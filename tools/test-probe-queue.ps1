@@ -31,10 +31,11 @@ function Get-Process {
     }
 }
 $options = @{ WaitSeconds = 30 }
-if ($Mode -in @('timeout', 'single', 'different-build', 'different-tree')) { $options.WaitSeconds = 1 }
+if ($Mode -in @('timeout', 'blocked-single', 'blocked-zero', 'different-build', 'different-tree')) { $options.WaitSeconds = 1 }
 if ($Mode -eq 'immediate') { $options.WaitSeconds = 0 }
 if ($Mode -eq 'separate') { $options.NoCoalesce = $true }
-if ($Mode -eq 'single') { $options.SingleScreen = $true }
+if ($Mode -in @('single', 'blocked-single')) { $options.SingleScreen = $true }
+if ($Mode -in @('screen-zero', 'blocked-zero')) { $options.Screen = 0 }
 if ($Mode -eq 'render') { $options.CopyScreenshots = $true }
 if ($Mode -eq 'baseline') { $options.Baseline = Join-Path $PSScriptRoot 'baseline.json' }
 & ./tools/probe-gate.ps1 -Exe (Join-Path $PSScriptRoot 'QueueFixture.exe') -Section $Section -ArchiveDirectory $Archive @options
@@ -185,6 +186,17 @@ function Test-Dispatch {
     Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'probe-*.ps1' | Copy-Item -Destination (Join-Path $main 'tools')
     Set-FixtureDisplays $main
     Set-FixtureDisplays $other
+    # 两种主屏选法都应保留完整分区。等两份请求入队后才释放占用，验证仍能共享同一次运行。
+    [IO.File]::WriteAllText($busy, 'busy')
+    try {
+        $single = Start-Request 'single-mixed' 'accounts,shaders' 'single' $main
+        $zero = Start-Request 'zero-mixed' 'accounts,shaders' 'screen-zero' $main
+    } finally { [IO.File]::Delete($busy) }
+    $one = Complete-Request $single -Shared 2
+    $two = Complete-Request $zero -Shared 2
+    if ($one.processId -ne $two.processId) { throw '指定主屏的相同分区未共享宿主。' }
+    Write-Output "-SingleScreen 和显式 -Screen 0 均保留 accounts,shaders，共享主屏宿主 $($one.processId)。"
+
     $serve = Join-Path $work 'dispatch.flag'
     $before = if (Test-Path -LiteralPath $events) { [IO.File]::ReadAllLines($events).Length } else { 0 }
     [IO.File]::WriteAllText($serve, 'serve')
@@ -215,7 +227,8 @@ function Test-Dispatch {
         if ($primary.Process.HasExited) { throw '副屏请求一直等到了主屏退出。' }
         # 这些请求在主屏占用期间只能等待，既不能走副屏也不能自行启动。
         Complete-Request (Start-Request 'blocked-tree' 'shaders' 'different-tree' $other) 2 -DuringDispatch
-        Complete-Request (Start-Request 'blocked-screen' 'shaders' 'single' $main) 2 -DuringDispatch
+        Complete-Request (Start-Request 'blocked-screen' 'shaders' 'blocked-single' $main) 2 -DuringDispatch
+        Complete-Request (Start-Request 'blocked-zero' 'shaders' 'blocked-zero' $main) 2 -DuringDispatch
     } finally { [IO.File]::Delete($serve) }
     $run = Complete-Request $primary
     if ([IO.File]::ReadAllText($primary.Log) -notmatch '副屏可接收' -or

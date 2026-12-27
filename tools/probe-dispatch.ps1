@@ -10,40 +10,6 @@ function Get-ProbeDisplayCount {
     }
 }
 
-function Test-ProbeDevelopment([string[]]$Selected) {
-    return -not ($SingleScreen -or ($DualScreen -and -not $automaticPair) -or $screenSpecified -or $Strict -or $NoCoalesce -or
-        $Baseline -or $UpdateBaseline -or $Selected.Count -eq $allSections.Count -or
-        ($Selected -match '^(performance(?:-journey|-scroll|-lifetime)?|motion|micro-motion|settings-scroll|playback|library-paging)$') -or
-        (Get-Item Env:MOMOKA_PROBE_*))
-}
-
-function Test-ProbeDispatchBuild([string]$Target) {
-    $assembly = [IO.Path]::ChangeExtension($Target, '.dll')
-    if (-not [IO.File]::Exists($assembly)) { return $false }
-    $bytes = [IO.File]::ReadAllBytes($assembly)
-    return (Test-ProbeMarker $bytes 'Momoka.ProbeDispatch' '1') -and (Test-ProbeMarker $bytes 'Momoka.DualScreen' '1')
-}
-
-function Test-AutoSplit([string[]]$Selected) {
-    if ($Selected.Count -lt 2 -or -not (Test-ProbeDevelopment $Selected)) { return $false }
-    if (-not ($Selected | Where-Object { $_ -in $renderSections }) -or
-        ($Selected | Where-Object { $_ -notin $renderSections -and $_ -notin $foregroundSections })) { return $false }
-    $target = if ($Exe) { [IO.Path]::GetFullPath($Exe) } else { Join-Path $root 'artifacts/probe-publish/win-x64/Momoka.exe' }
-    return (Test-ProbeDispatchBuild $target) -and (Get-ProbeDisplayCount) -gt 1
-}
-
-function New-ProbePlan([string[]]$Selected, [string]$Target, [string]$BuildHash) {
-    $plan = @{ sections = $Selected -join ','; cost = Get-ProbeCost $Selected; priority = Test-ProbeDevelopment $Selected
-        dispatchKey = ''; render = $false; host = $false }
-    if (-not $plan.priority -or ($Selected | Where-Object { $_ -notin $foregroundSections -and $_ -notin $renderSections }) -or
-        -not (Test-ProbeDispatchBuild $Target) -or (Get-ProbeDisplayCount) -lt 2) { return $plan }
-    $plan.dispatchKey = Get-ProbeHash (@('dispatch-v1', $root, $Target, $BuildHash, $env:LOCALAPPDATA) -join '|')
-    # 组合请求即使首项也可渲染，仍须由自己启动主屏、生成完整的两份报告。
-    $plan.render = -not $automaticPair -and -not ($Selected | Where-Object { $_ -notin $renderSections })
-    $plan.host = $true
-    return $plan
-}
-
 # 在与主队列相同的短锁内预留一份存活请求。主屏和副屏各自的调用者负责归档。
 function Take-ProbeSecondary($Queue, [string]$Carrier, $Plan) {
     try { $owned = $Queue.Mutex.WaitOne(50) }

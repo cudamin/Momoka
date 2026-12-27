@@ -5,7 +5,7 @@ param()
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'probe-queue.ps1')
-. (Join-Path $PSScriptRoot 'probe-dual-screen.ps1')
+. (Join-Path $PSScriptRoot 'probe-plan.ps1')
 . (Join-Path $PSScriptRoot 'probe-dispatch.ps1')
 $WaitSeconds = 30
 $busy = $true

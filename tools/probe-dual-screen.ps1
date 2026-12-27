@@ -1,23 +1,4 @@
-﻿# 与 DualScreenProbe.ValidateSections 双层核对。主屏保留系统输入，副屏只做不需激活的匿名检查。
-$renderSections = @('plex-state', 'jellyfin-latest', 'shaders', 'person-layout', 'search-state')
-$foregroundSections = @('shell', 'accounts', 'jellyfin-upload', 'calendar', 'fnnas-menu', 'jellyfin-card-menu', 'plex-menu', 'svp')
-
-function Split-ProbeSections([string[]]$Selected) {
-    $render = $renderSections
-    $foreground = $foregroundSections
-    $unsupported = @($Selected | Where-Object { $_ -notin $render -and $_ -notin $foreground })
-    if ($unsupported.Count) { throw "以下分区需要独占桌面，请单屏运行：$($unsupported -join ',')" }
-    $primary = @($Selected | Where-Object { $_ -in $foreground })
-    $secondary = @($Selected | Where-Object { $_ -in $render })
-    if (-not $primary.Count -and $secondary.Count -gt 1) {
-        $primary = @($secondary[0])
-        $secondary = @($secondary | Select-Object -Skip 1)
-    }
-    if (-not $primary.Count -or -not $secondary.Count) { throw '双屏需要两个可分开的分区，至少一个支持副屏渲染。' }
-    return @{ Primary = $primary; Secondary = $secondary }
-}
-
-function Read-ProbePair([string]$Directory, [int]$ProcessId) {
+﻿function Read-ProbePair([string]$Directory, [int]$ProcessId) {
     $path = Join-Path $Directory 'logs/dual-screen.json'
     $pair = Get-Content -LiteralPath $path -Raw -Encoding utf8 | ConvertFrom-Json
     $expected = [IO.Path]::GetFileName($Directory) -creplace '-[0-9]+$', ('-' + $pair.secondaryPid)

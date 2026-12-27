@@ -11,16 +11,6 @@ function Get-ProbeClockMs {
     return [long]([Diagnostics.Stopwatch]::GetTimestamp() * 1000.0 / [Diagnostics.Stopwatch]::Frequency)
 }
 
-function Get-ProbeRequestKey([string[]]$Selected, [string]$Target, [string]$BuildHash) {
-    # 全量、基线、计时及自定义取证环境需要各自一次独立运行。
-    if ($NoCoalesce -or $Baseline -or $UpdateBaseline -or $Selected.Count -eq $allSections.Count -or
-        ($Selected -match '^(performance(?:-journey|-scroll|-lifetime)?|motion|micro-motion|settings-scroll)$') -or (Get-Item Env:MOMOKA_PROBE_*)) {
-        return [guid]::NewGuid().ToString('N')
-    }
-    $sections = ($Selected | Sort-Object) -join ','
-    return Get-ProbeHash (@($root, $Target, $BuildHash, $env:LOCALAPPDATA, $Screen, $sections, [bool]$Strict) -join '|')
-}
-
 function Test-ProbeWaiter([string]$Name) {
     try { $signal = [Threading.EventWaitHandle]::OpenExisting($Name) }
     catch [Threading.WaitHandleCannotBeOpenedException] { return $false }
