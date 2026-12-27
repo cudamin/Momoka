@@ -198,6 +198,7 @@ Keep one checked UI workflow per run and finish with Cleanup above; do not rely 
 
 Correct properties do not prove correct pixels. A clipped poster or blank background can pass geometry checks; pair relevant assertions with actual screen evidence. Capture and launch commands, executable defaults, flag interactions and the settings-window title limitation belong to [本机工具与故障排查](../../../docs/开发与验证.md#本机工具与故障排查) and [命令行开关](../../../docs/开发与验证.md#命令行开关); read them there. Use the Windows primary display and confirm the actual screen in this run’s log.
 
+- To capture motion, use [单窗口录屏](../../../docs/开发与验证.md#单窗口录屏) with the current Doctor PID and verified HWND. Save the MP4 in this run’s evidence directory alongside the required screenshots.
 - For settings, identify the owning application and the settings window by its actual content before capturing it; do not substitute a guessed title or the main window. If no reliable window capture is available, report the screenshot gap.
 - An ignored resize helper may support chosen window dimensions, but must be inspected before reuse; do not assume a previous session's scratch file exists.
 - `--dump-ui` writes the final page's PNG and visual tree in the isolated run's log directory. It does not composite Mica; use a real screen capture for colors and `shot.ps1` for per-page photography.
