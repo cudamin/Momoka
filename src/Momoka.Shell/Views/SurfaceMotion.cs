@@ -37,6 +37,7 @@ internal sealed class SurfaceMotion
     private double _finalOffset;
     private int _generation;
     private bool _shown;
+    private bool _reduced;
 
     // 保持按钮命中区域不动时，只在内容上平移。透明度、离树与偏好始终归宿主管。
     internal FrameworkElement DriftTarget { get; }
@@ -73,7 +74,7 @@ internal sealed class SurfaceMotion
             return;
         }
 
-        var drift = HomeMotion.DriftFor(DriftTarget);
+        var drift = PrepareDrift();
         var opacity = _element.Opacity;
         if (!IsAnimating && opacity >= 1 && OffsetOf(drift) == 0)
         {
@@ -105,8 +106,17 @@ internal sealed class SurfaceMotion
         }
 
         _shown = false;
-        var drift = HomeMotion.DriftFor(DriftTarget);
+        var drift = PrepareDrift();
         Play(_element.Opacity, 0, drift, OffsetOf(drift), offset, milliseconds, EasingMode.EaseIn, landed);
+    }
+
+    private TranslateTransform? PrepareDrift()
+    {
+        _reduced = HomeMotion.IsReduced;
+        if (!_reduced) return HomeMotion.DriftFor(DriftTarget);
+        // 完整档离场后仍可能带着上一次的终点。精简档再次进入前先归位，不创建位移轨道。
+        if (_finalOffset != 0) Place(DriftTarget.RenderTransform as TranslateTransform, 0);
+        return null;
     }
 
     /// <summary>停掉动画，复位到「显示着」；待落定的回调作废。</summary>
@@ -130,7 +140,8 @@ internal sealed class SurfaceMotion
         var generation = _generation;
         _landed = landed;
         _finalOpacity = toOpacity;
-        _finalOffset = toOffset;
+        _finalOffset = drift is null ? 0 : toOffset;
+        if (_reduced) milliseconds = Math.Min(milliseconds, HomeMotion.ShortFadeMilliseconds);
 
         var ease = new CubicEase { EasingMode = mode };
         var board = new Storyboard();
@@ -189,7 +200,7 @@ internal sealed class SurfaceMotion
         var opacity = _element.Opacity;
         var drift = DriftTarget.RenderTransform as TranslateTransform;
         var offset = OffsetOf(drift);
-        board.Stop();
+        board.StopForCleanup(nameof(SurfaceMotion));
         _element.Opacity = opacity;
         Place(drift, offset);
     }
@@ -206,7 +217,7 @@ internal sealed class SurfaceMotion
 
     private void ApplyPreference()
     {
-        if (_board is not null && !HomeMotion.AnimationsEnabled) Finish();
+        if (_board is not null && (!_preferences.AnimationsEnabled || _reduced != HomeMotion.IsReduced)) Finish();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)

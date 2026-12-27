@@ -18,10 +18,10 @@ internal static class GlyphPulse
     /// <summary>单程时长；往返共 180ms，短到不挡下一次点击。</summary>
     internal const int HalfMilliseconds = 90;
     internal const double Peak = 1.14;
-    private static readonly ConditionalWeakTable<FrameworkElement, PulseMotion> Active = new();
+    private static readonly ConditionalWeakTable<FrameworkElement, PulseOwner> Owners = new();
 
     internal static Storyboard? CurrentBoard(FrameworkElement target) =>
-        Active.TryGetValue(target, out var motion) ? motion.Board : null;
+        Owners.TryGetValue(target, out var owner) ? owner.Current?.Board : null;
 
     // Click 包含指针、键盘与辅助技术操作。初次装载或外部回填 IsChecked 只更新字形。
     internal static void OnIconClick(object sender, RoutedEventArgs args)
@@ -32,13 +32,13 @@ internal static class GlyphPulse
     internal static bool Play(FrameworkElement? target)
     {
         if (target is null) return false;
-        if (target.XamlRoot is null || !HomeMotion.AnimationsEnabled || target.ActualWidth <= 0 || target.ActualHeight <= 0)
+        if (target.XamlRoot is null || !HomeMotion.DecorativeAnimationsEnabled || target.ActualWidth <= 0 || target.ActualHeight <= 0)
         {
             Stop(target);
             return false;
         }
 
-        if (Active.TryGetValue(target, out var current))
+        if (Owners.TryGetValue(target, out var owner) && owner.Current is { } current)
         {
             if (current.OwnsScale) return current.Rebound();
             Stop(target);
@@ -55,17 +55,18 @@ internal static class GlyphPulse
         var board = new Storyboard();
         board.Children.Add(Pulse(scale, "ScaleX", duration, ease));
         board.Children.Add(Pulse(scale, "ScaleY", duration, ease));
-        var motion = new PulseMotion(target, scale, board);
-        Active.Add(target, motion);
+        owner ??= Owners.GetValue(target, static element => new PulseOwner(element));
+        var motion = new PulseMotion(owner, scale, board);
+        owner.Current = motion;
         return motion.Start();
     }
 
     /// <summary>离树、再次点击与动画偏好改变共用；仅清理本次脉冲拥有的缩放。</summary>
     internal static void Stop(FrameworkElement target)
     {
-        if (!Active.TryGetValue(target, out var motion)) return;
-        Active.Remove(target);
-        motion.Stop();
+        if (!Owners.TryGetValue(target, out var owner)) return;
+        if (owner.Current is { } motion) motion.Finish();
+        else owner.Preferences.Stop();
     }
 
     private static DoubleAnimation Pulse(ScaleTransform scale, string property, Duration duration, CubicEase ease)
@@ -96,32 +97,50 @@ internal static class GlyphPulse
         return scale;
     }
 
+    // 复用观察者，保留退订未确认的失效代次。时钟与缩放只在脉冲期间持有。
+    private sealed class PulseOwner
+    {
+        internal readonly FrameworkElement Target;
+        internal readonly MotionPreferenceWatch Preferences;
+        internal PulseMotion? Current;
+
+        internal PulseOwner(FrameworkElement target)
+        {
+            Target = target;
+            Preferences = new MotionPreferenceWatch(target, ApplyPreference);
+        }
+
+        private void ApplyPreference()
+        {
+            if (!Preferences.AnimationsEnabled || HomeMotion.IsReduced) Current?.Finish();
+        }
+    }
+
     private sealed class PulseMotion
     {
-        private readonly FrameworkElement _target;
         private readonly ScaleTransform _scale;
         private readonly Storyboard _board;
         internal Storyboard Board => _board;
-        internal bool OwnsScale => ReferenceEquals(_target.RenderTransform, _scale);
-        private readonly MotionPreferenceWatch _preferences;
+        internal bool OwnsScale => ReferenceEquals(_owner.Target.RenderTransform, _scale);
+        private readonly PulseOwner _owner;
         private readonly EventHandler<object> _completed;
-        private bool _stopped;
+        private readonly RoutedEventHandler _unloaded;
 
-        internal PulseMotion(FrameworkElement target, ScaleTransform scale, Storyboard board)
+        internal PulseMotion(PulseOwner owner, ScaleTransform scale, Storyboard board)
         {
-            _target = target;
             _scale = scale;
             _board = board;
-            _preferences = new MotionPreferenceWatch(target, ApplyPreference);
+            _owner = owner;
             _completed = (_, _) => Finish();
+            _unloaded = (_, _) => Finish();
         }
 
         internal bool Start()
         {
             _board.Completed += _completed;
-            _target.Unloaded += OnUnloaded;
-            _preferences.Start();
-            if (!_preferences.AnimationsEnabled)
+            _owner.Target.Unloaded += _unloaded;
+            _owner.Preferences.Start();
+            if (!_owner.Preferences.AnimationsEnabled)
             {
                 Finish();
                 return false;
@@ -144,13 +163,24 @@ internal static class GlyphPulse
         {
             try
             {
+                // 新确认沿用原时钟，旧通知却只能结束原来的确认。仅在分派尚未完成时更换订阅。
+                if (_owner.Preferences.HasQueuedChanges)
+                {
+                    _owner.Preferences.Stop();
+                    _owner.Preferences.Start();
+                    if (!_owner.Preferences.AnimationsEnabled)
+                    {
+                        Finish();
+                        return false;
+                    }
+                }
                 var elapsed = _board.GetCurrentTime();
                 var half = TimeSpan.FromMilliseconds(HalfMilliseconds);
                 // 最后一帧已经提交、Completed 仍排在输入之后时，旧时钟无法再带出一次确认。
                 if (elapsed >= half + half || _board.GetCurrentState() != ClockState.Active)
                 {
                     Finish();
-                    return Play(_target);
+                    return Play(_owner.Target);
                 }
                 if (elapsed > half)
                     _board.SeekAlignedToLastTick(half + half - elapsed);
@@ -164,30 +194,17 @@ internal static class GlyphPulse
             }
         }
 
-        private void Finish()
+        internal void Finish()
         {
-            // 已投递的旧 Completed 不得停止下一次点击启动的脉冲。
-            if (!_stopped && Active.TryGetValue(_target, out var current) && ReferenceEquals(current, this))
-                GlyphPulse.Stop(_target);
-        }
-
-        internal void Stop()
-        {
-            if (_stopped) return;
-            _stopped = true;
+            // 旧时钟完成或离树事件仍在投递时，不能停止同一元素新一轮的脉冲。
+            if (!ReferenceEquals(_owner.Current, this)) return;
+            _owner.Current = null;
             _board.Completed -= _completed;
-            _target.Unloaded -= OnUnloaded;
-            _preferences.Stop();
-            _board.Stop();
+            _owner.Target.Unloaded -= _unloaded;
+            _owner.Preferences.Stop();
+            _board.StopForCleanup(nameof(GlyphPulse));
             _scale.ScaleX = 1;
             _scale.ScaleY = 1;
-        }
-
-        private void OnUnloaded(object sender, RoutedEventArgs args) => Finish();
-
-        private void ApplyPreference()
-        {
-            if (!HomeMotion.AnimationsEnabled) Finish();
         }
     }
 }

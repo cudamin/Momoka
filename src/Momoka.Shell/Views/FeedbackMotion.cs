@@ -8,13 +8,15 @@ internal sealed class FeedbackMotion
 {
     private readonly FrameworkElement _owner;
     private readonly MotionPreferenceWatch _preferences;
+    private bool _reduced;
     private Action? _landed;
+    internal bool DisabledAtLanding { get; private set; }
     internal Storyboard? Current { get; private set; }
 
     internal FeedbackMotion(FrameworkElement owner)
     {
         _owner = owner;
-        _preferences = new MotionPreferenceWatch(owner, Finish);
+        _preferences = new MotionPreferenceWatch(owner, ApplyPreference);
     }
 
     /// <summary>在停止旧时钟前取可见值。只写最终透明度，离树与关闭动画时直接露出该值。</summary>
@@ -25,7 +27,7 @@ internal sealed class FeedbackMotion
         _owner.Opacity = opacity;
         if (duration <= 0 || (float)from == (float)opacity || !_owner.IsLoaded || !HomeMotion.AnimationsEnabled) return;
         var board = new Storyboard();
-        board.AddDouble(_owner, "Opacity", from, opacity, duration);
+        board.AddDouble(_owner, "Opacity", from, opacity, HomeMotion.IsReduced ? Math.Min(duration, HomeMotion.ShortFadeMilliseconds) : duration);
         Play(board);
     }
 
@@ -35,14 +37,15 @@ internal sealed class FeedbackMotion
         Stop();
         if (!_owner.IsLoaded || !HomeMotion.AnimationsEnabled)
         {
-            landed?.Invoke();
+            Land(landed, !HomeMotion.AnimationsEnabled);
             return;
         }
+        _reduced = HomeMotion.IsReduced;
         _preferences.Start();
         if (!_preferences.AnimationsEnabled)
         {
             _preferences.Stop();
-            landed?.Invoke();
+            Land(landed, disabled: true);
             return;
         }
         Current = board;
@@ -61,17 +64,34 @@ internal sealed class FeedbackMotion
         _owner.Unloaded -= OnUnloaded;
         _preferences.Stop();
         board.Completed -= OnCompleted;
-        board.Stop();
+        board.StopForCleanup(nameof(FeedbackMotion));
     }
 
-    private void Finish()
+    private void Finish(bool disabled = false)
     {
         var landed = _landed;
         Stop();
-        landed?.Invoke();
+        Land(landed, disabled);
+    }
+
+    // 关闭可能已经排队，此刻的全局偏好又已开启。只在本次回调内保留原因，允许回调同步启动下一次动作。
+    private void Land(Action? landed, bool disabled)
+    {
+        if (landed is null) return;
+        var previous = DisabledAtLanding;
+        DisabledAtLanding = disabled;
+        try { landed(); }
+        finally { DisabledAtLanding = previous; }
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs args) => Finish();
+
+    private void ApplyPreference()
+    {
+        var disabled = !_preferences.AnimationsEnabled;
+        if (disabled || _reduced != HomeMotion.IsReduced) Finish(disabled);
+    }
+
     private void OnCompleted(object? sender, object args)
     {
         if (ReferenceEquals(Current, sender)) Finish();
