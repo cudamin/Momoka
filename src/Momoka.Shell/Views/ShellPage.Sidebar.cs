@@ -275,20 +275,13 @@ public sealed partial class ShellPage
         var shown = SidebarShown;
         var paneShown = SidebarPaneShown;
         SidebarHost.Visibility = paneShown ? Visibility.Visible : Visibility.Collapsed;
-        // 标题栏那一条与栏同色（2026-11-14 用户令「标题栏的颜色要和侧边栏一样」）：栏在屏上时整条铺
-        // EgSidebarBrush，栏顶那一格也归它画；栏收起（沉浸模式、登录页、播放）时整条撤下，让标题栏回到透明。
+        // 标题与同色背景跟随 SidebarShown。音乐详情收起侧栏面板时，仍保留标题栏。
         TitleBarBackground.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         AppTitleLabel.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
 
-        // 折叠开关只在商店侧栏出现且未打开音乐播放详情页时显示，主页位于最左，其他浏览页跟在返回右侧。
-        // 音乐播放详情页打开时隐藏打开导航按钮，并将返回位置换成主页按钮（见 SyncTitleActions）。
+        // 音乐详情隐藏折叠开关，用主页按钮替代返回按钮（见 SyncTitleActions）。
         NavToggleButton.Visibility = shown && !_musicPageOpen ? Visibility.Visible : Visibility.Collapsed;
-        // 标题栏那一格只在商店侧栏浏览态显示，独立于按钮行，位于导航按钮右侧；沉浸整块收起。
-        // SyncAppTitle 按当前页面显示影视、音乐、订阅库的标题，或日历、收藏和应用名。
-        // 主页与收藏也在这条栏出现时让给栏里的入口（2026-11-12 晚）：那一档左边只剩返回 · 折叠，
-        // 栏里第一项就是「主页」、收藏那条也在栏里 —— 同一页不出两个同样的入口。
-        // 登录卡上这一整排收起（2026-12-11 用户令）：栏不在屏上，主页与设置也没有可去的地方。
-        // 音乐播放详情页上侧边栏已收起，左上角展示主页按钮以替代返回按钮。
+        // 浏览时主页与设置由侧栏提供，登录时两个入口都收起。
         var signIn = SignInVisible;
         HomeButton.Visibility = (shown && !_musicPageOpen) || signIn ? Visibility.Collapsed : Visibility.Visible;
         SettingsButton.Visibility = shown || signIn ? Visibility.Collapsed : Visibility.Visible;

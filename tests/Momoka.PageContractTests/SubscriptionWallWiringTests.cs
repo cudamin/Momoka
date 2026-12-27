@@ -324,12 +324,20 @@ namespace Momoka.Tests
                 Assert.Equal("OnRefreshResources", (string?)Named(wall, "WallRefreshResources").Attribute("Click"));
                 Assert.Equal("OnRefreshMetadata", (string?)Named(wall, "WallRefreshMetadata").Attribute("Click"));
                 var popular = XDocument.Load(Path.Combine(views, "MoviePilotSubscriptionPopularView.xaml"));
+                XNamespace local = "using:Momoka.Shell.Views";
                 foreach (var name in new[] { "SortChips", "GenreChips" })
                 {
                     var chips = Named(popular, name);
+                    Assert.Equal(local + "WrapRow", chips.Name);
                     CenteredRow(chips);
                     Assert.Equal("Center", (string?)chips.Parent!.Attribute("HorizontalAlignment"));
                     Assert.Equal("Auto,*", (string?)chips.Parent.Attribute("ColumnDefinitions"));
+                }
+                foreach (var state in new[] { "Empty", "Error" })
+                {
+                    var panel = popular.Descendants().Single(node =>
+                        (string?)node.Attribute("Visibility") == $"{{x:Bind ViewModel.{state}Visibility, Mode=OneWay}}");
+                    Assert.Equal("True", (string?)panel.Attribute(local + "VisibilityReveal.IsEnabled"));
                 }
                 Assert.Null(Named(popular, "RatingSlider").Attribute("Width"));
             });
