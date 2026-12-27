@@ -34,7 +34,7 @@ public sealed partial class SettingsViewModel
                 },
                 () => HomeLibraryCoverPresets.Normalize(ui.HomeLibraryCoverPreset),
                 value => ui.HomeLibraryCoverPreset = value,
-                "全部媒体库入口使用同一套风格，切换后立即生效；动态封面仅在可见且应用与 Windows 动画均开启时播放。",
+                "所有媒体库入口立即使用同一风格。选择完整动画且 Windows 允许动画时，可见的动态封面才会播放。",
                 after: () => ShellPrefs.NotifyHomeLibraryCover(ui)));
         }
 

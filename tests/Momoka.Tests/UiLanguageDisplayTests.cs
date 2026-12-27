@@ -123,10 +123,10 @@ internal static class UiLanguageDisplayTests
         {
             var writes = 0;
             var saves = 0;
-            var row = fixture.NewRow("SettingToggleRow", "UI 动画", "自动保存，下次播放生效。", false,
+            var row = fixture.NewRow("SettingToggleRow", "隐藏功能下方说明", "自动保存，下次播放生效。", false,
                 (Action<bool>)(_ => writes++), (Action)(() => saves++), null);
-            Assert.Equal("UI 动画", fixture.Get<string>(row, "Label"));
-            Assert.Equal("UI animations", fixture.Get<string>(row, "DisplayLabel"));
+            Assert.Equal("隐藏功能下方说明", fixture.Get<string>(row, "Label"));
+            Assert.Equal("Hide setting descriptions", fixture.Get<string>(row, "DisplayLabel"));
             Assert.Equal("自动保存，下次播放生效。", fixture.Get<string>(row, "Note"));
             Assert.Equal("Saves automatically; applies to the next playback.", fixture.Get<string>(row, "DisplayNote"));
             var notices = new List<string>();
@@ -146,6 +146,60 @@ internal static class UiLanguageDisplayTests
             Assert.Equal("用户自定义电影名称甲", fixture.Get<string>(external, "DisplayLabel"));
             Assert.Equal("用户服务器说明甲", fixture.Get<string>(external, "DisplayNote"));
         }));
+
+        TestHarness.Test("界面动画：两种语言的三档选择、相邻行与无障碍模板一致，旧 GPU 偏好不生成控件", () =>
+        {
+            var settings = new SettingsPageStateTests.FakeSettings();
+            settings.Settings.Ui.AnimationLevel = UiAnimationLevel.Reduced;
+            settings.Settings.Ui.GpuAnimationsEnabled = true;
+            settings.Settings.Ui.HomeLibraryCoverOverride = true;
+            var vm = fixture.NewViewModel();
+            using var owner = (IDisposable)vm;
+            fixture.Attach(vm, settings, fixture.NewLauncher());
+            var rows = fixture.List(fixture.Invoke(vm, "InterfacePreferencesCard")!, "Rows");
+            var level = rows[0]!;
+            var alignment = rows[1]!;
+            var cover = fixture.List(fixture.Invoke(vm, "HomeLibraryCoverCard")!, "Rows")[1]!;
+            var choices = fixture.List(level, "Choices");
+            fixture.WithUiLanguage(UiLanguages.Chinese, () =>
+            {
+                Assert.Equal("UI 动画", Label(level));
+                Assert.Equal("关闭,精简,完整", string.Join(',', choices.Cast<object>().Select(Label)));
+                Assert.Equal("精简", Label(fixture.Get<object>(level, "Selected")));
+                Assert.Equal("封面文字对齐", Label(alignment));
+                Assert.Contains("Windows", Note(level));
+                Assert.False(rows.Cast<object>().Any(row => Label(row).Contains("GPU", StringComparison.Ordinal)
+                    || Note(row).Contains("GPU", StringComparison.Ordinal)));
+                Assert.Contains("完整动画", Note(cover));
+            });
+            English(() =>
+            {
+                Assert.Equal("UI animations", Label(level));
+                Assert.Equal("Off,Reduced,Full", string.Join(',', choices.Cast<object>().Select(Label)));
+                Assert.Equal("Reduced", Label(fixture.Get<object>(level, "Selected")));
+                Assert.Equal("Cover caption alignment", Label(alignment));
+                Assert.Contains("Windows", Note(level));
+                Assert.False(rows.Cast<object>().Any(row => Label(row).Contains("GPU", StringComparison.Ordinal)
+                    || Note(row).Contains("GPU", StringComparison.Ordinal)));
+                Assert.Contains("Full", Note(cover));
+            });
+            Assert.True(settings.Settings.Ui.GpuAnimationsEnabled);
+            Assert.Equal(0, settings.TrySaveCalls);
+            XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var page = XDocument.Load(Path.Combine(fixture.Root, "src/Momoka.Shell/Views/SettingsPage.xaml"));
+            foreach (var (type, control) in new[] { ("SettingChoiceRow", "ComboBox"), ("SettingToggleRow", "ToggleSwitch") })
+            {
+                var editor = page.Descendants(xaml + "DataTemplate")
+                    .Where(template => (string?)template.Attribute(x + "DataType") == "vm:" + type)
+                    .SelectMany(template => template.Descendants(xaml + control))
+                    .Single(element => (string?)element.Attribute("AutomationProperties.Name") == "{x:Bind DisplayLabel}");
+                Assert.Equal("{x:Bind DisplayNote, Mode=OneWay}", (string?)editor.Attribute("AutomationProperties.HelpText"));
+            }
+
+            string Label(object row) => fixture.Get<string>(row, "DisplayLabel");
+            string Note(object row) => fixture.Get<string>(row, "DisplayNote");
+        });
 
         TestHarness.Test("界面语言真实分类：导航键和路由不变，同名字典项不能翻译用户服务器名", () => English(() =>
         {

@@ -155,7 +155,34 @@ internal static partial class SettingsTests
                 Assert.Throws<JsonException>(() => SettingsMigration.FromJson(AnimationDocument(fields), Protector));
         });
 
-        Test("界面动画：三档和 GPU 六组合保存、重启、无身份导出、就地恢复和全局重置", () =>
+        Test("界面动画：只改三档和恢复备份时保留旧 GPU 字段的缺省、显式关和显式开", () =>
+        {
+            foreach (var gpu in new bool?[] { null, false, true })
+            {
+                using var temp = new FixtureDirectory();
+                var store = new SettingsStore(new AppPaths(temp.FullName), Protector);
+                var fields = gpu is null ? "{}" : JsonSerializer.Serialize(new { GpuAnimationsEnabled = gpu });
+                File.WriteAllText(store.Paths.SettingsFile, AnimationDocument(fields));
+                var export = Path.Combine(temp.FullName, "preferences.json");
+                foreach (var level in new[] { UiAnimationLevel.Reduced, UiAnimationLevel.Off, UiAnimationLevel.Full })
+                {
+                    var settings = store.LoadStrict();
+                    settings.Ui.AnimationLevel = level;
+                    store.Save(settings);
+                    AssertSavedAnimation(store.Paths.SettingsFile, level, level, gpu);
+                    using var service = new SettingsService(store, settings);
+                    service.ExportPreferences(export);
+                    AssertSavedAnimation(export, level, level, gpu);
+                    var restored = SettingsMigration.NewDefaults();
+                    SettingsPreferences.Apply(restored, service.ReadBackup(export));
+                    AssertAnimation(restored, level, gpu ?? false);
+                    store.Save(restored);
+                    AssertSavedAnimation(store.Paths.SettingsFile, level, level, gpu);
+                }
+            }
+        });
+
+        Test("界面动画：三档与兼容字段的六种存档保存、重启、无身份导出、就地恢复和全局重置", () =>
         {
             using var temp = new FixtureDirectory();
             var paths = new AppPaths(temp.FullName);
@@ -167,40 +194,40 @@ internal static partial class SettingsTests
             using var service = new SettingsService(store, source);
             var export = Path.Combine(temp.FullName, "export.json");
             foreach (var level in Enum.GetValues<UiAnimationLevel>())
-            foreach (var gpu in new[] { false, true })
-            {
-                source.Ui.GpuAnimationsEnabled = gpu;
-                source.Ui.AnimationLevel = level;
-                Assert.True(service.TrySave());
-                AssertSavedAnimation(paths.SettingsFile, level, level, gpu);
-                var restarted = new SettingsStore(paths, Protector);
-                AssertAnimation(restarted.Load(), level, gpu);
-                AssertAnimation(restarted.LoadStrict(), level, gpu);
-                service.ExportPreferences(export);
-                AssertSavedAnimation(export, level, level, gpu);
-                Assert.False(File.ReadAllText(export).Contains("source-", StringComparison.Ordinal));
-                var live = SettingsMigration.NewDefaults();
-                var server = live.Servers[0];
-                var device = live.DeviceId;
-                var ui = live.Ui;
-                ui.WindowLeft = 219;
-                ui.AnimationLevel = level == UiAnimationLevel.Off ? UiAnimationLevel.Full : UiAnimationLevel.Off;
-                ui.GpuAnimationsEnabled = !gpu;
-                SettingsPreferences.Apply(live, service.ReadBackup(export));
-                AssertAnimation(live, level, gpu);
-                store.Save(live);
-                AssertSavedAnimation(paths.SettingsFile, level, level, gpu);
-                AssertAnimation(store.LoadStrict(), level, gpu);
-                SettingsReset.Restore(live);
-                AssertAnimation(live, UiAnimationLevel.Full, false);
-                Assert.True(ReferenceEquals(ui, live.Ui));
-                Assert.True(ReferenceEquals(server, live.Servers[0]));
-                Assert.Equal(device, live.DeviceId);
-                Assert.Equal(219, live.Ui.WindowLeft);
-                store.Save(live);
-                AssertSavedAnimation(paths.SettingsFile, UiAnimationLevel.Full, null, null);
-                AssertAnimation(store.LoadStrict(), UiAnimationLevel.Full, false);
-            }
+                foreach (var gpu in new[] { false, true })
+                {
+                    source.Ui.GpuAnimationsEnabled = gpu;
+                    source.Ui.AnimationLevel = level;
+                    Assert.True(service.TrySave());
+                    AssertSavedAnimation(paths.SettingsFile, level, level, gpu);
+                    var restarted = new SettingsStore(paths, Protector);
+                    AssertAnimation(restarted.Load(), level, gpu);
+                    AssertAnimation(restarted.LoadStrict(), level, gpu);
+                    service.ExportPreferences(export);
+                    AssertSavedAnimation(export, level, level, gpu);
+                    Assert.False(File.ReadAllText(export).Contains("source-", StringComparison.Ordinal));
+                    var live = SettingsMigration.NewDefaults();
+                    var server = live.Servers[0];
+                    var device = live.DeviceId;
+                    var ui = live.Ui;
+                    ui.WindowLeft = 219;
+                    ui.AnimationLevel = level == UiAnimationLevel.Off ? UiAnimationLevel.Full : UiAnimationLevel.Off;
+                    ui.GpuAnimationsEnabled = !gpu;
+                    SettingsPreferences.Apply(live, service.ReadBackup(export));
+                    AssertAnimation(live, level, gpu);
+                    store.Save(live);
+                    AssertSavedAnimation(paths.SettingsFile, level, level, gpu);
+                    AssertAnimation(store.LoadStrict(), level, gpu);
+                    SettingsReset.Restore(live);
+                    AssertAnimation(live, UiAnimationLevel.Full, false);
+                    Assert.True(ReferenceEquals(ui, live.Ui));
+                    Assert.True(ReferenceEquals(server, live.Servers[0]));
+                    Assert.Equal(device, live.DeviceId);
+                    Assert.Equal(219, live.Ui.WindowLeft);
+                    store.Save(live);
+                    AssertSavedAnimation(paths.SettingsFile, UiAnimationLevel.Full, null, null);
+                    AssertAnimation(store.LoadStrict(), UiAnimationLevel.Full, false);
+                }
         });
 
         Test("界面动画：保存失败保留主备和内存选择，重试成功后过时的延迟快照不能改回旧档", () =>

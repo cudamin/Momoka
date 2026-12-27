@@ -298,8 +298,27 @@ public sealed partial class SettingChoiceRow : SettingRow
     [ObservableProperty]
     public partial IReadOnlyList<SettingChoice> Choices { get; private set; }
 
-    [ObservableProperty]
-    public partial SettingChoice? Selected { get; set; }
+    public SettingChoice? Selected
+    {
+        get;
+        set
+        {
+            // 拒绝选择时不触发通知。赋值后再 Fill 旧项会在 WinUI 仍处理选择时重入同一绑定。
+            if (ReferenceEquals(field, value)) return;
+            if (!Updating && CanWrite is { } canWrite && (value is null || !canWrite() || !Choices.Contains(value))) return;
+            OnPropertyChanging();
+            field = value;
+            if (!Updating && _saveAndNotify is not null && value is not null)
+            {
+                value.Apply();
+                _saveAndNotify();
+            }
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>由行的所有者拒绝过期控件的迟到选择，重填仍走 Fill。</summary>
+    internal Func<bool>? CanWrite { get; set; }
 
     /// <summary>
     /// Swap in a list that had to be fetched, and re-point the selection at the equivalent entry.
@@ -325,17 +344,6 @@ public sealed partial class SettingChoiceRow : SettingRow
         var selected = Choices.FirstOrDefault(choice => choice.Label == label);
         if (selected is null || ReferenceEquals(Selected, selected)) return;
         Fill(Choices, selected);
-    }
-
-    partial void OnSelectedChanged(SettingChoice? value)
-    {
-        if (_saveAndNotify is null || Updating || value is null) return;
-        value.Apply();
-
-        // Same shape as SettingNumberRow's: after the save, for the one row whose own note states what is
-        // actually in force. 视频同步 used to restate itself only when 启用插值 moved, so picking a value in
-        // its own drop-down left the line underneath contradicting the selection above it.
-        _saveAndNotify();
     }
 
     /// <summary>

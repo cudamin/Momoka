@@ -30,7 +30,7 @@ internal static class SettingsPageStateTests
     internal static int Run(string shellAssemblyPath, string sourceRoot)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
-        Console.WriteLine("设置页真实 VM／行命令回归（假服务、无窗口；不运行产品或真实目录操作）");
+        Console.WriteLine("设置页真实 VM／行命令回归（假服务或匿名临时设置、无窗口；不运行产品或访问用户设置）");
         try
         {
             Register(shellAssemblyPath, sourceRoot);
@@ -308,7 +308,7 @@ internal static class SettingsPageStateTests
             Assert.Contains("_appearance.Mode, TransparencyRow(ui), .. _appearance.Colors", card);
             Assert.Contains("vm.Sections.Add(vm._appearance!.Advanced)", source);
             Assert.Contains("vm.Sections.Add(vm.InterfacePreferencesCard())", source);
-            Assert.Contains("Toggle(\"UI 动画\"", card);
+            Assert.Contains("Choice(\"UI 动画\"", card);
             Assert.DoesNotContain("减少动态效果", card);
             // 2026-11-28 用户令「在设置中新增居中还是向左对齐的选项」：界面卡里这一行只换卡片的排法，
             // 写回设置后当场喊 CardCaption.Apply，不走 ShellPrefs.Apply 那根会让主页重读货架的线。
@@ -330,6 +330,110 @@ internal static class SettingsPageStateTests
             Assert.Contains("if (_startup is { Available: true }) rows.Add(StartupRow());", fixture.AboutSource);
             Assert.Contains(".. StartupSections()", fixture.ViewModelSource);
         });
+        foreach (var initialGpu in new[] { false, true })
+            TestHarness.Test($"界面动画真实行：兼容值 {initialGpu}，三档切换、搜索、旧行回写和重入", () =>
+            {
+                var service = new FakeSettings();
+                var ui = service.Settings.Ui;
+                ui.GpuAnimationsEnabled = initialGpu;
+                var vm = fixture.NewViewModel();
+                using var owner = (IDisposable)vm;
+                fixture.Attach(vm, service, fixture.NewLauncher());
+                var section = fixture.Invoke(vm, "InterfacePreferencesCard")!;
+                fixture.List(vm, "Sections").Add(section);
+                var rows = fixture.List(section, "Rows");
+                var level = rows[0]!;
+                var others = rows.Cast<object>().Skip(1).ToArray();
+                Assert.Equal("UI 动画", Label(level));
+                Assert.Equal("SettingChoiceRow", level.GetType().Name);
+                Assert.Equal("封面文字对齐", Label(rows[1]!));
+                var choices = fixture.List(level, "Choices");
+                Assert.True(choices.Cast<object>().Select(Label).SequenceEqual(["关闭", "精简", "完整"]));
+                Assert.Equal("完整", Label(fixture.Get<object>(level, "Selected")));
+                Assert.Equal(initialGpu, ui.GpuAnimationsEnabled);
+                Assert.Equal(0, service.TrySaveCalls);
+                var reloads = 0;
+                using var full = fixture.SubscribeShellPreference("Changed", _ => reloads++);
+                var changes = new List<NotifyCollectionChangedAction>();
+                ((INotifyCollectionChanged)rows).CollectionChanged += (_, args) => changes.Add(args.Action);
+                var hits = fixture.List(vm, "SettingsSearchResults");
+                NoGpuEntry();
+                Select(UiAnimationLevel.Reduced);
+                Assert.Equal(UiAnimationLevel.Reduced, ui.AnimationLevel);
+                NoGpuEntry();
+                service.NextSaveSucceeds = false;
+                Select(UiAnimationLevel.Off);
+                Assert.True(fixture.Get<bool>(vm, "HasUnsavedChanges"));
+                Assert.Equal(UiAnimationLevel.Off, ui.AnimationLevel);
+                NoGpuEntry();
+                Assert.Equal(2, service.TrySaveCalls);
+                service.NextSaveSucceeds = true;
+                Select(UiAnimationLevel.Full);
+                Assert.False(fixture.Get<bool>(vm, "HasUnsavedChanges"));
+                Assert.Equal(UiAnimationLevel.Full, ui.AnimationLevel);
+                NoGpuEntry();
+                Select(UiAnimationLevel.Reduced);
+                Select(UiAnimationLevel.Reduced);
+                Assert.Equal(4, service.TrySaveCalls);
+                fixture.Invoke(vm, "Cancel");
+                Select(UiAnimationLevel.Off);
+                Assert.Equal(UiAnimationLevel.Reduced, ui.AnimationLevel);
+                Assert.Equal(initialGpu, ui.GpuAnimationsEnabled);
+                ui.AnimationLevel = UiAnimationLevel.Off;
+                fixture.Invoke(vm, "Activate");
+                ((Task)fixture.Invoke(vm, "RefreshAudioDevicesAsync")!).GetAwaiter().GetResult();
+                Assert.Equal("关闭", Label(fixture.Get<object>(level, "Selected")));
+                Assert.True(others.SequenceEqual(rows.Cast<object>().Skip(1)));
+                ui.AnimationLevel = UiAnimationLevel.Reduced;
+                ui.GpuAnimationsEnabled = !initialGpu;
+                ((Task)fixture.Invoke(vm, "RefreshAudioDevicesAsync")!).GetAwaiter().GetResult();
+                Assert.Equal("精简", Label(fixture.Get<object>(level, "Selected")));
+                Assert.True(others.SequenceEqual(rows.Cast<object>().Skip(1)));
+                Assert.Equal(!initialGpu, ui.GpuAnimationsEnabled);
+                fixture.Set(vm, "SettingsSearchQuery", "UI 动画");
+                var oldHit = hits.Cast<object>().Single(item => Label(item) == "UI 动画");
+                var sections = fixture.List(vm, "Sections");
+                var replacement = fixture.Invoke(vm, "InterfacePreferencesCard")!;
+                sections[sections.IndexOf(section)] = replacement;
+                var newLevel = fixture.List(replacement, "Rows")[0]!;
+                Assert.False((bool)fixture.Invoke(vm, "SelectSettingsSearchResult", oldHit)!);
+                Assert.True(hits.Cast<object>().Any(item => ReferenceEquals(newLevel, fixture.Get<object>(item, "Row"))));
+                var rejected = 0;
+                ((INotifyPropertyChanged)newLevel).PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == "Selected") rejected++;
+                };
+                Select(UiAnimationLevel.Off);
+                fixture.Set(newLevel, "Selected", choices[(int)UiAnimationLevel.Full]!);
+                Assert.Equal("精简", Label(fixture.Get<object>(newLevel, "Selected")));
+                fixture.Set(newLevel, "Selected", null!);
+                Assert.Equal(0, rejected, "空选择和外来选择应在触发双向绑定前被拒绝");
+                Assert.True(ReferenceEquals(fixture.List(newLevel, "Choices")[(int)UiAnimationLevel.Reduced],
+                    fixture.Get<object?>(newLevel, "Selected")), "下拉绑定送回空选择后，当前档位不能消失");
+                Assert.Equal(UiAnimationLevel.Reduced, ui.AnimationLevel);
+                Assert.Equal(!initialGpu, ui.GpuAnimationsEnabled);
+                Assert.Equal(4, service.TrySaveCalls);
+                Assert.Equal(0, reloads);
+
+                void NoGpuEntry()
+                {
+                    Assert.Equal(initialGpu, ui.GpuAnimationsEnabled);
+                    Assert.True(ReferenceEquals(level, rows[0]) && others.SequenceEqual(rows.Cast<object>().Skip(1)));
+                    Assert.Equal(0, changes.Count);
+                    Assert.False(rows.Cast<object>().Any(row => Label(row) == "GPU 动画加速"));
+                    foreach (var query in new[] { "GPU 动画加速", "GPU acceleration for animations" })
+                    {
+                        fixture.Set(vm, "SettingsSearchQuery", query);
+                        Assert.Equal(0, hits.Count);
+                    }
+                }
+                string Label(object row) => fixture.Get<string>(row, "Label");
+                void Select(UiAnimationLevel target) => fixture.Set(level, "Selected", choices[(int)target]!);
+            });
+        TestHarness.Test("界面动画真实行与匿名设置服务：保存失败后重试，重启、全局重置和导入兼容旧偏好",
+            () => MotionPersistence(fixture));
+        TestHarness.Test("界面动画真实关于行：取消备份、拒绝损坏配置、取消恢复与重置均保留主备和当前选择",
+            () => fixture.WithUiLanguage(UiLanguages.Chinese, () => MotionBackupCommands(fixture)));
         TestHarness.Test("详情页内容：隐藏没有封面的演职人员默认关，拨一下写回设置", () =>
         {
             var settings = new FakeSettings();
@@ -463,6 +567,8 @@ internal static class SettingsPageStateTests
         {
             var settings = new AppSettings();
             var ui = settings.Ui;
+            ui.AnimationLevel = UiAnimationLevel.Reduced;
+            ui.GpuAnimationsEnabled = true;
             var subtitle = settings.Playback.SubtitleFontFamily;
             var danmaku = settings.Danmaku.FontFamily;
             var saves = 0;
@@ -518,8 +624,38 @@ internal static class SettingsPageStateTests
             Assert.Equal("system", ui.AppearanceMode);
             Assert.Equal(subtitle, settings.Playback.SubtitleFontFamily);
             Assert.Equal(danmaku, settings.Danmaku.FontFamily);
+            Assert.Equal(UiAnimationLevel.Reduced, ui.AnimationLevel);
+            Assert.True(ui.GpuAnimationsEnabled);
             Assert.Equal(18, ui.Appearance.Shared.FontSize);
         });
+        foreach (var explicitOff in new[] { false, true })
+            TestHarness.Test($"恢复当前外观单独落盘，保留动画缺省状态或隐藏的 GPU 选择，已关闭 {explicitOff}", () =>
+            {
+                using var temp = new FixtureDirectory();
+                var store = new SettingsStore(new AppPaths(temp.FullName), PassthroughSecretProtector.Instance);
+                var live = store.Load();
+                if (explicitOff)
+                {
+                    live.Ui.AnimationLevel = UiAnimationLevel.Off;
+                    live.Ui.GpuAnimationsEnabled = true;
+                }
+                live.Ui.Appearance = new() { Shared = new() { FontSize = 19 } };
+                var saves = 0;
+                var state = fixture.NewRow("AppearanceSettings", live.Ui, (Action)(() => { store.Save(live); saves++; }),
+                    (Action<UiSettings>)(_ => { }), (Func<bool>)(() => false));
+                var rows = fixture.List(fixture.Get<object>(state, "Advanced"), "Rows");
+                var restore = rows.Cast<object>().Single(row => fixture.Get<string>(row, "Label") == "恢复当前外观");
+                fixture.Command(restore, "RunCommand").Execute(null);
+                Assert.Equal(1, saves);
+                var saved = store.LoadStrict().Ui;
+                Assert.Equal(UiAppearanceProfile.DefaultSize, saved.Appearance.Shared.FontSize);
+                Assert.Equal(explicitOff ? UiAnimationLevel.Off : UiAnimationLevel.Full, saved.AnimationLevel);
+                Assert.Equal(explicitOff, saved.GpuAnimationsEnabled);
+                using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(store.Paths.SettingsFile));
+                var ui = json.RootElement.GetProperty("Ui");
+                Assert.Equal(explicitOff, ui.TryGetProperty("AnimationLevel", out _));
+                Assert.Equal(explicitOff, ui.TryGetProperty("GpuAnimationsEnabled", out _));
+            });
         TestHarness.Test("界面字体：缺失保留名称和回退提示，恢复后重扫不写入，英文显示调色及字体提示", () =>
             fixture.WithUiLanguage(UiLanguages.English, () =>
             {
@@ -948,6 +1084,151 @@ internal static class SettingsPageStateTests
             Assert.Equal(0, settings.TrySaveCalls);
             Assert.False(fixture.Get<bool>(vm, "NoticeOpen"));
         });
+    }
+
+    private static void MotionPersistence(ShellFixture fixture)
+    {
+        using var temp = new FixtureDirectory();
+        var paths = new AppPaths(temp.FullName);
+        var store = new SettingsStore(paths, PassthroughSecretProtector.Instance);
+        var export = Path.Combine(temp.FullName, "preferences.json");
+        using (var service = new SettingsService(store, store.Load()))
+        using (var vm = (IDisposable)fixture.NewViewModel())
+        {
+            Assert.False(File.Exists(paths.SettingsFile));
+            // 匿名旧存档带有显式偏好。页面建卡和后续操作都不能替用户改掉这一位。
+            service.Settings.Ui.GpuAnimationsEnabled = true;
+            Assert.True(service.TrySave());
+            var rows = AttachRows(vm, service);
+            Assert.Equal("封面文字对齐", fixture.Get<string>(rows[1]!, "Label"));
+            Assert.True(store.LoadStrict().Ui.GpuAnimationsEnabled);
+            var previous = File.ReadAllBytes(paths.SettingsFile);
+            using (var locked = new FileStream(paths.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+                Select(rows, UiAnimationLevel.Reduced);
+            Assert.True(fixture.Get<bool>(vm, "HasUnsavedChanges"));
+            Assert.Equal(UiAnimationLevel.Reduced, service.Settings.Ui.AnimationLevel);
+            Assert.True(previous.SequenceEqual(File.ReadAllBytes(paths.SettingsFile)));
+            var retry = fixture.Command(vm, "RetrySaveCommand");
+            Assert.True(retry.CanExecute(null));
+            retry.Execute(null);
+            Assert.False(fixture.Get<bool>(vm, "HasUnsavedChanges"));
+            Assert.Equal(UiAnimationLevel.Reduced, store.LoadStrict().Ui.AnimationLevel);
+            Select(rows, UiAnimationLevel.Off);
+            service.ExportPreferences(export);
+        }
+        var restarted = new SettingsStore(paths, PassthroughSecretProtector.Instance);
+        using var live = new SettingsService(restarted, restarted.Load());
+        using var next = (IDisposable)fixture.NewViewModel();
+        var backup = File.ReadAllBytes(paths.SettingsBackupFile);
+        var current = AttachRows(next, live);
+        Assert.True(backup.SequenceEqual(File.ReadAllBytes(paths.SettingsBackupFile)));
+        AssertHidden();
+        SettingsReset.Restore(live.Settings);
+        fixture.Invoke(next, "RefreshSettingsApplicability");
+        Assert.Equal("完整", Selected());
+        Assert.False(live.Settings.Ui.GpuAnimationsEnabled);
+        Assert.Equal("封面文字对齐", fixture.Get<string>(current[1]!, "Label"));
+        SettingsPreferences.Apply(live.Settings, live.ReadBackup(export));
+        fixture.Invoke(next, "RefreshSettingsApplicability");
+        AssertHidden();
+        Select(current, UiAnimationLevel.Reduced);
+        Assert.Equal("封面文字对齐", fixture.Get<string>(current[1]!, "Label"));
+        Assert.True(live.Settings.Ui.GpuAnimationsEnabled);
+        var saved = restarted.LoadStrict().Ui;
+        Assert.Equal(UiAnimationLevel.Reduced, saved.AnimationLevel);
+        Assert.True(saved.GpuAnimationsEnabled);
+
+        IList AttachRows(object vm, ISettingsService settings)
+        {
+            fixture.Attach(vm, settings, fixture.NewLauncher());
+            var section = fixture.Invoke(vm, "InterfacePreferencesCard")!;
+            fixture.List(vm, "Sections").Add(section);
+            return fixture.List(section, "Rows");
+        }
+        void Select(IList rows, UiAnimationLevel target) =>
+            fixture.Set(rows[0]!, "Selected", fixture.List(rows[0]!, "Choices")[(int)target]!);
+        string Selected() => fixture.Get<string>(fixture.Get<object>(current[0]!, "Selected"), "Label");
+        void AssertHidden()
+        {
+            Assert.Equal("关闭", Selected());
+            Assert.True(live.Settings.Ui.GpuAnimationsEnabled);
+            Assert.False(current.Cast<object>().Any(row => fixture.Get<string>(row, "Label") == "GPU 动画加速"));
+        }
+    }
+
+    private static void MotionBackupCommands(ShellFixture fixture)
+    {
+        using var temp = new FixtureDirectory();
+        var paths = new AppPaths(temp.FullName);
+        var store = new SettingsStore(paths, PassthroughSecretProtector.Instance);
+        using var service = new SettingsService(store, store.Load());
+        using var vm = (IDisposable)fixture.NewViewModel();
+        fixture.Attach(vm, service, fixture.NewLauncher());
+        var ui = service.Settings.Ui;
+        ui.AnimationLevel = UiAnimationLevel.Reduced;
+        ui.GpuAnimationsEnabled = true;
+        Assert.True(service.TrySave());
+        var export = Path.Combine(temp.FullName, "preferences.json");
+        var invalid = Path.Combine(temp.FullName, "invalid.json");
+        var prompts = new List<string>();
+        string? selected = null;
+        // 文件框和确认框是此处唯一的交互替身。同步返回保证行命令结束时能读到拒绝或取消的最终状态。
+        Func<string, Task<string?>> save = _ => Task.FromResult(selected);
+        Func<Task<string?>> open = () => Task.FromResult(selected);
+        Func<string, string, string, Task<bool>> cancel = (title, _, _) =>
+        {
+            prompts.Add(title);
+            return Task.FromResult(false);
+        };
+        var picker = fixture.Method("UseFilePickers").GetParameters();
+        fixture.Invoke(vm, "UseFilePickers", save.Method.CreateDelegate(picker[0].ParameterType, save.Target),
+            open.Method.CreateDelegate(picker[1].ParameterType, open.Target));
+        var confirm = fixture.Method("UseConfirm").GetParameters()[0].ParameterType;
+        fixture.Invoke(vm, "UseConfirm", cancel.Method.CreateDelegate(confirm, cancel.Target));
+        var rows = ((IEnumerable)fixture.Invoke(vm, "AboutSections")!).Cast<object>()
+            .SelectMany(card => fixture.List(card, "Rows").Cast<object>()).ToArray();
+        Run("备份配置文件");
+        Run("恢复配置");
+        Assert.False(fixture.Get<bool>(vm, "NoticeOpen"));
+        Assert.False(File.Exists(export));
+        selected = export;
+        Run("备份配置文件");
+        var exported = service.ReadBackup(export).Ui;
+        Assert.Equal(UiAnimationLevel.Reduced, exported.AnimationLevel);
+        Assert.True(exported.GpuAnimationsEnabled);
+        ui.AnimationLevel = UiAnimationLevel.Off;
+        Assert.True(service.TrySave());
+        var main = File.ReadAllBytes(paths.SettingsFile);
+        var recovery = File.ReadAllBytes(paths.SettingsBackupFile);
+        selected = invalid;
+        foreach (var fields in new[] { "\"AnimationLevel\":9", "\"GpuAnimationsEnabled\":\"bad\"", "\"AnimationLevel\":" })
+        {
+            var json = "{\"SchemaVersion\":" + AppSettings.CurrentSchemaVersion + ",\"Ui\":{" + fields + "}}";
+            File.WriteAllText(invalid, json);
+            fixture.Set(vm, "NoticeOpen", false);
+            Run("恢复配置");
+            Assert.True(fixture.Get<bool>(vm, "NoticeOpen"));
+            Assert.Equal("Warning", fixture.Get<object>(vm, "NoticeSeverity").ToString());
+            Assert.Equal("这个文件不是有效的配置备份", fixture.Get<string>(vm, "NoticeTitle"));
+            Assert.Equal(json, File.ReadAllText(invalid));
+            Assert.Equal(0, prompts.Count);
+            Unchanged();
+        }
+        selected = export;
+        Run("恢复配置");
+        Run("恢复默认设置");
+        Assert.True(prompts.SequenceEqual(["恢复配置", "恢复默认设置"]));
+        Unchanged();
+
+        void Run(string label) => fixture.Command(rows.Single(row => fixture.Get<string>(row, "Label") == label), "RunCommand").Execute(null);
+        void Unchanged()
+        {
+            Assert.Equal(UiAnimationLevel.Off, ui.AnimationLevel);
+            Assert.True(ui.GpuAnimationsEnabled);
+            Assert.False(service.HasUnsavedChanges);
+            Assert.True(main.SequenceEqual(File.ReadAllBytes(paths.SettingsFile)));
+            Assert.True(recovery.SequenceEqual(File.ReadAllBytes(paths.SettingsBackupFile)));
+        }
     }
 
     private static void CachedSaveTransition(ShellFixture fixture, bool nextSaveSucceeds)
