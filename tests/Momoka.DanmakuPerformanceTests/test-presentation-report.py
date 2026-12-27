@@ -149,6 +149,9 @@ class ReportTests(unittest.TestCase):
         for required in ('微小回退', '绝对截止', '480 Hz', 'vo-passes/count', '不是累计合成帧数',
                          'screen-capture.py', '哔哩哔哩', '同一显示器'):
             self.assertIn(required, guide)
+        for section in (clock_and_cadence, guide):
+            for required in ('仍高于视频帧率', '连续稳定 5 秒', '只尝试恢复一次', '持续过载'):
+                self.assertIn(required, section)
 
     def finalize(self, value, inject=False):
         pictures = {name: {'captured': True, 'white_pixels_top_half': white}
