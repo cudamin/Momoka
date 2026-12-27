@@ -464,6 +464,10 @@ internal static partial class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool IsWindowVisible(IntPtr window);
 
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsWindowEnabled(IntPtr window);
+
     /// <summary>
     /// 一个（多半是别人的）窗口的标题，给要指名道姓的日志行用 —— 光一个地址说不出去年让出置顶的那个
     /// 0x5040C 是谁。跨进程可用；没有标题的窗口得到零。

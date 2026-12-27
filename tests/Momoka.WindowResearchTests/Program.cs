@@ -104,6 +104,7 @@ internal static class Program
             Assert.Throws<InvalidOperationException>(() => _ = window.Content);
             Assert.Equal(0, window.ClosedSubscriptions);
         });
+        IslandFocusTests.Register();
         return Run();
     }
 }
