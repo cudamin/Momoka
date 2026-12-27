@@ -28,6 +28,7 @@ $automaticPair = $false
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $utf8 = [Text.UTF8Encoding]::new($false)
 . (Join-Path $PSScriptRoot 'probe-queue.ps1')
+. (Join-Path $PSScriptRoot 'probe-evidence.ps1')
 . (Join-Path $PSScriptRoot 'probe-dual-screen.ps1')
 . (Join-Path $PSScriptRoot 'probe-dispatch.ps1')
 
@@ -98,61 +99,6 @@ function Resolve-Selection {
     return $selected
 }
 
-function Get-JsonPath([string]$Directory) {
-    $candidates = @(
-        (Join-Path $Directory 'logs/shell-probe.json'),
-        (Join-Path $Directory 'shell-probe.json')
-    )
-    foreach ($candidate in $candidates) {
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
-    }
-    throw "目录里没有 shell-probe.json：$Directory"
-}
-
-function Assert-UniqueCheckName([hashtable]$Names, [string]$Name, [string]$Source) {
-    if ($Names.ContainsKey($Name)) { throw "${Source}存在重名检查，无法按名称比较：$Name" }
-    $Names[$Name] = $true
-}
-
-function Read-Checks([string]$JsonPath) {
-    try {
-        # Windows PowerShell 保留外层数组，PowerShell 7 默认展开它，单项分区会丢失数组身份。
-        $options = @{}
-        if ($PSVersionTable.PSVersion.Major -ge 7) { $options.NoEnumerate = $true }
-        $data = Get-Content -LiteralPath $JsonPath -Raw -Encoding utf8 | ConvertFrom-Json @options
-    } catch {
-        throw "探针报告不是合法 JSON：$JsonPath；$($_.Exception.Message)"
-    }
-    if ($null -eq $data) { throw "探针报告没有执行任何检查：$JsonPath" }
-    if ($data -isnot [System.Array]) { throw "探针报告必须是检查数组：$JsonPath" }
-    if ($data.Count -eq 0) { throw "探针报告没有执行任何检查：$JsonPath" }
-    $checks = @()
-    $names = @{}
-    foreach ($item in $data) {
-        $name = [string]$item.Name
-        if (-not $name) { throw "探针报告存在空名称：$JsonPath" }
-        Assert-UniqueCheckName $names $name '探针报告'
-        if ($item.Passed -isnot [bool]) { throw "探针报告缺少布尔 Passed：$name" }
-        $checks += [pscustomobject]@{
-            Name = $name
-            Passed = [bool]$item.Passed
-            Detail = [string]$item.Detail
-        }
-    }
-    return $checks
-}
-
-function Get-PairMarker([string]$Folder) {
-    foreach ($name in @('probe-secondary.json', 'dual-screen.json')) {
-        $file = Join-Path $Folder $name
-        if (Test-Path -LiteralPath $file -PathType Leaf) { return $file }
-    }
-    if ((Split-Path $Folder -Leaf) -in @('primary', 'secondary')) {
-        $file = Join-Path (Split-Path $Folder -Parent) 'dual-screen.json'
-        if (Test-Path -LiteralPath $file -PathType Leaf) { return $file }
-    }
-}
-
 function Read-Baseline([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "基线不存在：$Path" }
     $folder = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($Path))
@@ -160,7 +106,7 @@ function Read-Baseline([string]$Path) {
         throw '双屏开发检查不可用于单屏基线。'
     }
     try {
-        # 与 Read-Checks 一样保留单项数组，也兼容 Windows PowerShell。
+        # 与 ConvertFrom-ProbeChecks 一样保留单项数组，也兼容 Windows PowerShell。
         $options = @{}
         if ($PSVersionTable.PSVersion.Major -ge 7) { $options.NoEnumerate = $true }
         $data = Get-Content -LiteralPath $Path -Raw -Encoding utf8 | ConvertFrom-Json @options
@@ -227,16 +173,13 @@ function Get-ScreenLine([string]$RunDirectory) {
     return ''
 }
 
-function Read-ArchivedRun([string]$Directory) {
-    $path = Join-Path $Directory 'summary.json'
+function Read-ArchivedRun($Evidence) {
+    $path = Join-Path $Evidence.Directory 'summary.json'
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
     $summary = Get-Content -LiteralPath $path -Raw -Encoding utf8 | ConvertFrom-Json
     if ($summary.kind -ne 'probe-gate') { throw "不是探针门禁回执：$path" }
     if ($summary.schemaVersion -eq 2) {
-        $json = Get-JsonPath $Directory
-        $scope = Join-Path (Split-Path $json -Parent) 'shell-probe-scope.txt'
-        if ((Get-FileHash -LiteralPath $json).Hash -cne $summary.reportSha256 -or
-            (Get-FileHash -LiteralPath $scope).Hash -cne $summary.scopeSha256) {
+        if ($Evidence.ReportSha256 -cne $summary.reportSha256 -or $Evidence.ScopeSha256 -cne $summary.scopeSha256) {
             throw "归档报告或分区清单与运行回执不一致：$path"
         }
         return $summary.originalRun
@@ -266,61 +209,16 @@ function Get-ArchivedScreenLine([string]$Directory) {
     return $line.Matches[0].Groups[1].Value
 }
 
-function Copy-Evidence([string]$RunDirectory, [string]$Archive, [bool]$CopyPng, [string]$ScreenNote, [string]$ScreenActual) {
-    $json = Get-JsonPath $RunDirectory
-    Copy-Item -LiteralPath $json -Destination (Join-Path $Archive 'shell-probe.json')
-    # 对原始日志或组合子目录重判时也要保留身份，防止诊断副本成为单屏基线。
-    $marker = Get-PairMarker (Split-Path $json -Parent)
-    if ($marker) { Copy-Item -LiteralPath $marker -Destination $Archive }
-    $scope = Join-Path (Split-Path $json -Parent) 'shell-probe-scope.txt'
-    if (Test-Path -LiteralPath $scope -PathType Leaf) {
-        Copy-Item -LiteralPath $scope -Destination (Join-Path $Archive 'shell-probe-scope.txt')
-    }
-    $requestText = if ($ScreenNote) { $ScreenNote } else { '缺少原始运行请求记录' }
-    $actualText = if ($ScreenActual) { $ScreenActual } else { '没有开屏记录' }
-    [IO.File]::WriteAllText((Join-Path $Archive 'screen.txt'),
-        "请求：$requestText`n实际：$actualText`n", $utf8)
-    $screens = @(Get-ChildItem -LiteralPath $RunDirectory -Recurse -File -Filter '*.png' -ErrorAction SilentlyContinue)
-    $lines = @("共 $($screens.Count) 张截图", '原始目录：' + [IO.Path]::GetFullPath($RunDirectory))
-    foreach ($screen in $screens) {
-        $lines += ('{0}  {1} 字节' -f $screen.FullName, $screen.Length)
-        if ($CopyPng) {
-            $relative = $screen.FullName.Substring([IO.Path]::GetFullPath($RunDirectory).Length).TrimStart('\', '/')
-            $target = Join-Path $Archive ('screens/' + $relative)
-            [IO.Directory]::CreateDirectory((Split-Path $target -Parent)) | Out-Null
-            Copy-Item -LiteralPath $screen.FullName -Destination $target
-        }
-    }
-    [IO.File]::WriteAllText((Join-Path $Archive 'screens.txt'), ($lines -join "`n") + "`n", $utf8)
-}
-
-function Assert-Scope([string]$RunDirectory, [string[]]$Selected) {
-    $scope = Join-Path (Split-Path (Get-JsonPath $RunDirectory) -Parent) 'shell-probe-scope.txt'
-    if (-not (Test-Path -LiteralPath $scope -PathType Leaf)) { throw "探针没有写出分区清单：$scope" }
-    $first = (Get-Content -LiteralPath $scope -TotalCount 1 -Encoding utf8) -replace '^\s*执行区域：', ''
-    $actual = @($first -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
-    $expected = @($Selected | ForEach-Object { $_.ToLowerInvariant() })
-    if ($actual.Count -eq 1 -and $actual[0] -eq '全量') {
-        if ($selected.Count -eq $allSections.Count) { return }
-        throw "全量报告不能当作分区报告使用；分区报告必须由 --probe-section 生成。"
-    }
-    $missing = @($expected | Where-Object { $actual -notcontains $_ })
-    $extra = @($actual | Where-Object { $expected -notcontains $_ })
-    if ($missing.Count -or $extra.Count) {
-        throw "探针实际分区与请求不一致：缺 $($missing -join ',')；多 $($extra -join ',')"
-    }
-}
-
-function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selected,
-    $OriginalRun, [string]$ScreenActual) {
+function Invoke-Analysis($Evidence, [string]$Label, $OriginalRun, [string]$ScreenActual) {
+    $RunDirectory = $Evidence.Directory
+    $Selected = $Evidence.Sections
     $hostExitCode = if ($OriginalRun) { $OriginalRun.exitCode } else { $null }
     $screenNote = if ($OriginalRun) { $OriginalRun.screen } else { '' }
     if ($OriginalRun -and ($hostExitCode -isnot [int] -and $hostExitCode -isnot [long])) {
         throw "探针门禁回执缺少有效的宿主退出码：$RunDirectory"
     }
-    $json = Get-JsonPath $RunDirectory
-    $checks = @(Read-Checks $json)
-    $failed = @($checks | Where-Object { -not $_.Passed })
+    $checks = $Evidence.Checks
+    $failed = $Evidence.Failed
     $passedCount = $checks.Count - $failed.Count
     # 退出 1 可对应已登记的用例红项。宿主收尾失败和异常退出单独阻断。
     $hostCheckFailed = ($failed | ForEach-Object { $_.Name }) -contains '探针宿主'
@@ -360,7 +258,7 @@ function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selec
     if ($OriginalRun -and -not $OriginalRun.verdict) { $OriginalRun.verdict = $verdict }
 
     $archive = New-Archive $Label
-    Copy-Evidence $RunDirectory $archive ([bool]$CopyScreenshots) $screenNote $ScreenActual
+    Write-ProbeEvidence $Evidence $archive $screenNote $ScreenActual
     $summary = [ordered]@{
         schemaVersion = 2
         kind = 'probe-gate'
@@ -370,8 +268,8 @@ function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selec
         screen = $screenNote
         screenActual = $ScreenActual
         originalRun = $OriginalRun
-        reportSha256 = (Get-FileHash -LiteralPath (Join-Path $archive 'shell-probe.json')).Hash
-        scopeSha256 = (Get-FileHash -LiteralPath (Join-Path $archive 'shell-probe-scope.txt')).Hash
+        reportSha256 = $Evidence.ReportSha256
+        scopeSha256 = $Evidence.ScopeSha256
         total = $checks.Count
         passed = $passedCount
         failed = $failed.Count
@@ -462,6 +360,7 @@ function Get-LiveMomoka {
 }
 
 function Invoke-RunAnalysis($Run, [string]$Label, [string[]]$Selected) {
+    $evidence = Read-ProbeEvidence $Run.Directory $Selected
     $actual = Get-ScreenLine $Run.Directory
     $receipt = [pscustomobject]@{
         directory = $Run.Directory
@@ -484,7 +383,7 @@ function Invoke-RunAnalysis($Run, [string]$Label, [string[]]$Selected) {
             firstBusyPid = $Run.Queue.FirstBusyPid
         }
     }
-    return Invoke-Analysis $Run.Directory $Label $Selected $receipt $actual
+    return Invoke-Analysis $evidence $Label $receipt $actual
 }
 
 function Get-FreshProbeDirectory([string]$LogRoot, [string[]]$Before, [int]$ProcessId, [int]$ExitCode, [string]$NameHash = '') {
@@ -610,7 +509,6 @@ function Invoke-Run([string[]]$Selected, [string[]]$Secondary = @()) {
     }
     if ($queued.Result.PSObject.Properties['dispatchError']) { throw $queued.Result.dispatchError }
     $runDirectory = Get-FreshProbeDirectory $logRoot @() $queued.Result.processId $queued.Result.exitCode $queued.Result.logNameHash
-    Assert-Scope $runDirectory $Selected
     $run = @{
         Queue = $queued
         Directory = $runDirectory
@@ -628,7 +526,6 @@ function Invoke-Run([string[]]$Selected, [string[]]$Secondary = @()) {
     } elseif ($Secondary.Count) {
         $run.Pair = Read-ProbePair $runDirectory $run.ProcessId
         $run.SecondaryDirectory = Get-FreshProbeDirectory $logRoot @() $run.Pair.secondaryPid $run.Pair.secondaryExit $queued.Result.secondaryHash
-        Assert-Scope $run.SecondaryDirectory $Secondary
     }
     return $run
 }
@@ -706,6 +603,42 @@ if ($Mode -eq 'selftest') {
             $script:Baseline = $savedBaseline
         }
     }
+
+    # 在建立归档目录时替换原始文件，模拟判读后源日志被覆盖。回执和归档必须来自同一次读取。
+    function Test-ProbeEvidenceSnapshot {
+        $source = Write-Report 'snapshot' @('最初的检查') @($true)
+        $replacement = Write-Report 'replacement' @('后来失败的检查') @($false) $primaryScreen @('library')
+        foreach ($file in @('shell-probe.json', 'shell-probe-scope.txt')) {
+            $path = Join-Path $source "logs/$file"
+            $content = [IO.File]::ReadAllText($path) -replace '\r?\n', "`r`n"
+            [IO.File]::WriteAllText($path, $content, [Text.UTF8Encoding]::new($true))
+        }
+        $originalReport = (Get-FileHash -LiteralPath (Join-Path $source 'logs/shell-probe.json')).Hash
+        $originalScope = (Get-FileHash -LiteralPath (Join-Path $source 'logs/shell-probe-scope.txt')).Hash
+        $reserve = (Get-Command New-Archive -CommandType Function).ScriptBlock
+        function New-Archive([string]$Label) {
+            $destination = & $reserve $Label
+            foreach ($file in @('shell-probe.json', 'shell-probe-scope.txt')) {
+                [IO.File]::Copy((Join-Path $replacement "logs/$file"), (Join-Path $source "logs/$file"), $true)
+            }
+            return $destination
+        }
+        $copy = Invoke-RunCase 'source-replaced' $source 0 0
+        $result = Read-Summary $copy
+        Check ((Get-FileHash -LiteralPath (Join-Path $source 'logs/shell-probe.json')).Hash -cne $originalReport -and
+            (Get-FileHash -LiteralPath (Join-Path $source 'logs/shell-probe-scope.txt')).Hash -cne $originalScope) '测试未替换源文件。'
+        Check ($result.reportSha256 -ceq $originalReport -and $result.scopeSha256 -ceq $originalScope -and
+            (Get-FileHash -LiteralPath (Join-Path $copy 'shell-probe.json')).Hash -ceq $originalReport -and
+            (Get-FileHash -LiteralPath (Join-Path $copy 'shell-probe-scope.txt')).Hash -ceq $originalScope) '源文件替换后，归档报告、分区清单与判读时的内容不一致。'
+        $null = Invoke-ProbeCase 'replay-source-replaced' @('-Mode','analyze','-ReportDirectory',$copy,'-Section','shell') 0
+        # 替换后的清单与请求不符，即使直接从运行入口判读也必须阻断。
+        $rejected = $false
+        try { $null = Invoke-RunCase 'run-wrong-scope' $source 1 1 }
+        catch { $rejected = $_.Exception.Message.Contains('探针实际分区与请求不一致') }
+        Check ($rejected -and -not (Test-Path -LiteralPath (Join-Path $testRoot 'archive-run-wrong-scope'))) '未拒绝运行时的分区错配。'
+        $cases.Add([pscustomobject]@{ name = 'run-wrong-scope'; passed = $true })
+    }
+    Test-ProbeEvidenceSnapshot
 
     # Replace the process boundary with anonymous reports, then reanalyze through the real CLI.
     $overnight = Write-Report 'overnight' @('甲') @($true) ''
@@ -836,10 +769,15 @@ if ($Mode -eq 'selftest') {
         '-Baseline', $unknownBaseline, '-UpdateBaseline') 2
     Check (-not (Test-Path -LiteralPath $unknownBaseline)) '缺少原始运行证据或已有宿主/主屏失败的归档，不得用来写基线。'
 
-    $tampered = Join-Path $testRoot 'changed-report'
-    Copy-Item -LiteralPath $greenRun -Destination $tampered -Recurse
-    Add-Content -LiteralPath (Join-Path $tampered 'shell-probe.json') -Value ' ' -Encoding utf8
-    $null = Invoke-ProbeCase 'changed-report' @('-Mode', 'analyze', '-ReportDirectory', $tampered, '-Section', 'shell') 2
+    foreach ($file in @('shell-probe.json', 'shell-probe-scope.txt')) {
+        $name = if ($file -eq 'shell-probe.json') { 'changed-report' } else { 'changed-scope' }
+        $tampered = Join-Path $testRoot $name
+        Copy-Item -LiteralPath $greenRun -Destination $tampered -Recurse
+        [IO.File]::AppendAllText((Join-Path $tampered $file), ' ', $utf8)
+        $archive = Invoke-ProbeCase $name @('-Mode', 'analyze', '-ReportDirectory', $tampered, '-Section', 'shell') 2
+        $diagnostic = [IO.File]::ReadAllText((Join-Path $testRoot "$name.log")) -replace '\s+', ''
+        Check ($diagnostic.Contains('归档报告或分区清单与运行回执不一致') -and -not (Test-Path -LiteralPath $archive)) "未拒绝内容已变的 $file。"
+    }
 
     $newRed = Write-Report 'new-red' @('甲', '丙') @($false, $false)
     $candidate = Invoke-RunCase 'run-new-red' $newRed 1 1
@@ -855,16 +793,14 @@ if ($Mode -eq 'selftest') {
     $unknownSection = Invoke-ProbeCase 'unknown-section' @('-Mode', 'analyze', '-ReportDirectory', $green, '-Section', 'no-such') 2
     $both = Invoke-ProbeCase 'profile-and-section' @('-Mode', 'analyze', '-ReportDirectory', $green, '-Profile', 'shell', '-Section', 'shell') 2
 
-    $duplicate = Join-Path $testRoot 'duplicate'
-    [IO.Directory]::CreateDirectory((Join-Path $duplicate 'logs')) | Out-Null
-    [IO.File]::WriteAllText((Join-Path $duplicate 'logs/shell-probe.json'),
-        '[{"Name":"甲","Passed":true,"Detail":""},{"Name":"甲","Passed":false,"Detail":""}]', $utf8)
+    $duplicate = Write-Report 'duplicate' @('甲','甲') @($true,$false)
     $null = Invoke-ProbeCase 'duplicate' @('-Mode', 'analyze', '-ReportDirectory', $duplicate, '-Section', 'shell') 2
+    Check (([IO.File]::ReadAllText((Join-Path $testRoot 'duplicate.log')) -replace '\s+', '').Contains('探针报告存在重名检查')) '未按重名检查拒绝报告。'
 
-    $broken = Join-Path $testRoot 'broken'
-    [IO.Directory]::CreateDirectory((Join-Path $broken 'logs')) | Out-Null
+    $broken = Write-Report 'broken' @('甲') @($true)
     [IO.File]::WriteAllText((Join-Path $broken 'logs/shell-probe.json'), '{not json', $utf8)
     $null = Invoke-ProbeCase 'broken' @('-Mode', 'analyze', '-ReportDirectory', $broken, '-Section', 'shell') 2
+    Check (([IO.File]::ReadAllText((Join-Path $testRoot 'broken.log')) -replace '\s+', '').Contains('探针报告不是合法JSON')) '未按 JSON 格式错误拒绝报告。'
 
     $singleObject = Write-Report 'single-object' @('甲') @($true)
     [IO.File]::WriteAllText((Join-Path $singleObject 'logs/shell-probe.json'),
@@ -875,7 +811,7 @@ if ($Mode -eq 'selftest') {
     $empty = Write-Report 'empty' @() @()
     $null = Invoke-ProbeCase 'empty-report' @('-Mode', 'analyze', '-ReportDirectory', $empty, '-Section', 'shell') 2
     try {
-        Invoke-Analysis $empty 'empty-run' @('shell') $null ''
+        $null = Invoke-RunCase 'empty-run' $empty 0 0
         throw '空检查报告被运行门禁误判通过。'
     } catch {
         Check ($_.Exception.Message.Contains('探针报告没有执行任何检查')) '空检查报告必须因缺少执行证据而被拒绝。'
@@ -1007,6 +943,9 @@ if ($Mode -eq 'selftest') {
         $null = Invoke-ProbeCase 'dual-screen-no-replay' @('-Mode','analyze','-ReportDirectory',$dual,'-Section','plex-state') 2
         foreach ($role in @('primary', 'secondary')) {
             $source = Join-Path $dual $role
+            $report = (Read-Summary $dual).reports.$role
+            Check ($report.reportSha256 -ceq (Get-FileHash -LiteralPath (Join-Path $source 'shell-probe.json')).Hash -and
+                $report.scopeSha256 -ceq (Get-FileHash -LiteralPath (Join-Path $source 'shell-probe-scope.txt')).Hash) "双屏 $role 归档与回执摘要不一致。"
             $rejected = $false
             try { $null = Read-Baseline (Join-Path $source 'shell-probe.json') }
             catch { $rejected = $_.Exception.Message.Contains('不可用于单屏基线') }
@@ -1100,6 +1039,9 @@ if ($Mode -eq 'selftest') {
     $cases.Add([pscustomobject]@{ name = 'probe-queue-isolation'; passed = $true })
 
     $guide = [IO.File]::ReadAllText((Join-Path $root 'docs/开发与验证.md'))
+    $glossary = [IO.File]::ReadAllText((Join-Path $root 'GLOSSARY.md'))
+    Check ($glossary.Contains('## 探针证据快照') -and $guide.Contains('../GLOSSARY.md#探针证据快照') -and
+        $guide.Contains('reportSha256') -and $guide.Contains('scopeSha256')) '缺少探针证据快照或重判摘要说明。'
     foreach ($term in @('-DualScreen', 'tools/test-dual-screen.ps1', 'overlapMs', 'tools/test-probe-dispatch.ps1',
         'probe-secondary.json', 'probe-dispatch-secondary', 'tools/test-probe-order.ps1', '两次', '副屏可接收', '已分配副屏',
         '未发执行许可', '相同副屏请求合并执行', '-Before', '-SplitFirst', '副屏继续接单', 'excludingInitialQueueMs') + $foregroundSections + $renderSections) {
@@ -1159,15 +1101,15 @@ try {
         if (-not $ReportDirectory) { throw '-Mode analyze 需要 -ReportDirectory。' }
         $selected = @(Resolve-Selection)
         $directory = [IO.Path]::GetFullPath($ReportDirectory)
-        Assert-Scope $directory $selected
+        $evidence = Read-ProbeEvidence $directory $selected
         $label = if ($Profile) { $Profile } else { ($selected -join '-') }
-        $receipt = Read-ArchivedRun $directory
+        $receipt = Read-ArchivedRun $evidence
         $archivedScreen = Get-ArchivedScreenLine $directory
         if ($receipt -and $archivedScreen -and $archivedScreen -cne $receipt.screenActual) {
             throw "归档开屏记录与运行回执不一致：$directory"
         }
         $actual = if ($receipt) { $receipt.screenActual } else { $archivedScreen }
-        $code = Invoke-Analysis $directory $label $selected $receipt $actual
+        $code = Invoke-Analysis $evidence $label $receipt $actual
         exit $code
     }
 } catch {

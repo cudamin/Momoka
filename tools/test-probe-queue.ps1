@@ -102,6 +102,10 @@ function Complete-Request($Request, [int]$Expected = 0, [int]$Shared = 1, [switc
         return
     }
     $summary = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($summary.reportSha256 -cne (Get-FileHash -LiteralPath (Join-Path $Request.Archive 'shell-probe.json')).Hash -or
+        $summary.scopeSha256 -cne (Get-FileHash -LiteralPath (Join-Path $Request.Archive 'shell-probe-scope.txt')).Hash) {
+        throw "排队请求归档的报告或分区清单与回执不一致。$path"
+    }
     if ($CarrierId) {
         $render = Join-Path $Request.Archive 'screens/logs/fixture-render.png'
         $marker = Join-Path $Request.Archive 'probe-secondary.json'
