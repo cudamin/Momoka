@@ -93,6 +93,7 @@ namespace Microsoft.UI.Xaml.Controls
 {
     public sealed class MenuFlyout
     {
+        internal FrameworkElement? Anchor { get; set; }
         public event EventHandler<object>? Closed;
         public void Hide() => Closed?.Invoke(this, new object());
     }
@@ -200,6 +201,10 @@ namespace Momoka.Shell.Views
         public bool AllowRemoval { get; } = allowRemoval;
         public FnNasVersion? Selected { get; set; }
     }
+    internal static class DialogControls
+    {
+        internal static void ShowAtMenuAnchor(MenuFlyout menu, FrameworkElement owner) => menu.Anchor = owner;
+    }
     // Menu placement/visuals are a boundary; dispatch below enters the verbatim Invoke slice.
     internal static partial class ItemCommands
     {
@@ -212,10 +217,15 @@ namespace Momoka.Shell.Views
             Action<CardItem>? removed = null, Action<CardItem>? watched = null, Style? presenterStyle = null,
             Func<CardItem, Action?>? select = null, bool self = false,
             Action? restart = null, Action? trailer = null,
-            Action<CardItem>? resumeRemoved = null, Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null)
+            Action<CardItem>? resumeRemoved = null, Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+            Action<MenuFlyout, FrameworkElement>? showAtAnchor = null)
         {
+            var menu = new MenuFlyout();
+            if (position is null) showAtAnchor?.Invoke(menu, owner);
+            if (!ReferenceEquals(menu.Anchor, owner))
+                throw new InvalidOperationException("详情命令必须由原来的更多按钮定位菜单");
             Invoke(NextCommand, shell, owner, card, siblings, changed, removed, watched);
-            return new MenuFlyout();
+            return menu;
         }
         internal static IReadOnlyList<EmbyItem>? PlayFromHere(Momoka.Tests.DetailVmBridge viewModel, CardItem card) => null;
         // Plex 分支的菜单执行层不在删除命令夹具里；返回 false 走通用的删除／合集分支。
