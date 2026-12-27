@@ -64,6 +64,8 @@
     <Compile Remove="ShellNavigationProbe.FilterReturn.cs" />
     <Compile Remove="ShellNavigationProbe.SettingsRowsJourney.cs" />
     <Compile Remove="ShellNavigationProbe.SettingsRowsExecution.cs" />
+    <Compile Remove="ShellNavigationProbe.PosterMotion.cs" />
+    <Compile Remove="ShellNavigationProbe.PosterFixture.cs" />
     <Compile Remove="ShellNavigationProbe.cs" />
     <Compile Remove="ShellNavigationProbe.CustomConfig.cs" />
     <Compile Remove="ShellNavigationProbe.Danmaku.cs" />
