@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Composition;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
@@ -24,7 +25,8 @@ internal sealed partial class ShellNavigationProbe
         var landscape = await FixtureImageAsync(800, 400);
         var logoBytes = await FixtureImageAsync(420, 88);
         var originalTheme = ThemeHost.Current;
-        var originalMotion = HomeMotion.PreferenceEnabled;
+        var originalMotion = HomeMotion.PreferenceLevel;
+        var originalGpu = HomeMotion.GpuPreferenceEnabled;
         var shell = new ShellPage();
         shell.Attach(fixture.Services);
         Get<FrameworkElement>(shell, "SignIn").Visibility = Visibility.Collapsed;
@@ -240,9 +242,10 @@ internal sealed partial class ShellNavigationProbe
                                 HomeMotion.ApplyPreference(false);
                                 Require(completed == 1 && Get<Grid>(preview, "Panel").Visibility == Visibility.Collapsed, "关动画未立即落定");
                                 await HoverMorphFramesAsync(preview, readings);
+                                await HoverReducedFramesAsync(preview, readings);
                             }
                             else readings.Add("系统动画关闭，未覆盖有帧反转");
-                            HomeMotion.ApplyPreference(originalMotion);
+                            HomeMotion.ApplyPreference(originalMotion, originalGpu);
                             preview.PlayEnter();
                             await UntilAsync(() => !Get<bool>(preview, "_running"));
                             // 底边案例让整张原卡仍在视口内，避免焦点自动滚动按产品规则关闭预览。
@@ -304,7 +307,7 @@ internal sealed partial class ShellNavigationProbe
             shellRoot.Children.Remove(scroll);
             RemoveProbeShell(shell);
             ThemeHost.Apply(originalTheme);
-            HomeMotion.ApplyPreference(originalMotion);
+            HomeMotion.ApplyPreference(originalMotion, originalGpu);
             ResizeInspect(1420, 980);
         }
 
@@ -355,7 +358,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 Call(poster, "ClosePreview", true);
                 card.AbandonPoster();
-                HomeMotion.ApplyPreference(originalMotion);
+                HomeMotion.ApplyPreference(originalMotion, originalGpu);
             }
         }
 
@@ -529,6 +532,82 @@ internal sealed partial class ShellNavigationProbe
         Require(Get<Grid>(preview, "Panel").Opacity == 1, "半程卡片不应半透明");
         readings.Add($"冻结半程真实边框={middle}，最终={preview.ActualWidth:0.0}×{preview.ActualHeight:0.0}");
         state.InsertScalar("Progress", 1);
+    }
+
+    // 真实弹层上定点读取故事板。冻结采样仅验画面和折返起点，另跑自然结束，不用冻结时长估算帧率。
+    private async Task HoverReducedFramesAsync(CardPreview preview, List<string> readings)
+    {
+        var gpu = HomeMotion.GpuPreferenceEnabled;
+        var panel = Get<Grid>(preview, "Panel");
+        var surface = Get<Border>(preview, "Surface");
+        var main = Get<Image>(preview, "PreviewImage");
+        var incoming = Get<Image>(preview, "TransitionImage");
+        var closed = 0;
+        preview.PlayExit(() => closed++);
+        HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, gpu);
+        Require(closed == 1 && panel.Visibility == Visibility.Collapsed && !Get<bool>(preview, "_running"),
+            "完整档收起时换精简未立即交接");
+        preview.PlayEnter();
+        var enter = Get<Storyboard>(preview, "_panelFade");
+        Require(Get<ViewDebounce?>(preview, "_completion") is null && Track(enter).From == 0 && Track(enter).To == 1,
+            "精简档未从透明开始，或保留了完整档定时器");
+        enter.Pause();
+        enter.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(40));
+        await LayoutAsync(preview);
+        var opacity = panel.Opacity;
+        var middle = Bounds(surface, preview);
+        Require(opacity is > 0 and < 1 && Math.Abs(middle.Width - preview.ActualWidth) < 1
+            && Math.Abs(middle.Height - preview.ActualHeight) < 1, $"精简档不应撑开边框，opacity={opacity}，bounds={middle}");
+        await SaveProbeScreenAsync("hover-preview-reduced-enter-screen.png", PopupContaining(preview));
+        preview.PlayExit(() => closed++);
+        var exit = Get<Storyboard>(preview, "_panelFade");
+        Require(Track(exit).From == opacity && Track(exit).To == 0, "精简收起未延续当前透明度");
+        exit.Pause();
+        exit.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(25));
+        await LayoutAsync(preview);
+        var reverse = panel.Opacity;
+        Require(reverse > 0 && reverse < opacity, "精简反向后没有继续淡出");
+        await SaveProbeScreenAsync("hover-preview-reduced-exit-screen.png", PopupContaining(preview));
+        preview.PlayEnter();
+        var reopen = Get<Storyboard>(preview, "_panelFade");
+        Require(Track(reopen).From == reverse && Track(reopen).To == 1, "精简重开未从退场中帧接续");
+        HomeMotion.ApplyPreference(UiAnimationLevel.Full, gpu);
+        Require(panel.Visibility == Visibility.Visible && panel.Opacity == 1 && Get<Storyboard?>(preview, "_panelFade") is null,
+            "重开时换完整未落定");
+        await SaveProbeScreenAsync("hover-preview-reopened-screen.png", PopupContaining(preview));
+        Require(closed == 1 && !Get<bool>(preview, "_running"), "上次关闭回调覆盖了新面板");
+
+        var first = (await PosterLoader.DecodeAsync(await LibraryCoverFixtureAsync(1), 400))!;
+        var latest = (await PosterLoader.DecodeAsync(await LibraryCoverFixtureAsync(2), 400))!;
+        HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, gpu);
+        preview.SetArtwork(first);
+        var fade = Get<Storyboard>(preview, "_artworkFade");
+        fade.Pause();
+        fade.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(50));
+        await LayoutAsync(preview);
+        Require(Track(fade).From == 0 && Math.Abs(incoming.Opacity - 0.5) < 0.05 && panel.Opacity == 1
+            && ReferenceEquals(incoming.Source, first), "精简图片交接时长、透明度或当前图错误");
+        await SaveProbeScreenAsync("hover-preview-reduced-image-screen.png", PopupContaining(preview));
+        preview.SetArtwork(latest);
+        HomeMotion.ApplyPreference(UiAnimationLevel.Full, gpu);
+        Require(ReferenceEquals(main.Source, latest) && incoming.Source is null && Get<Storyboard?>(preview, "_artworkFade") is null,
+            "换档未采用最新图或仍覆盖着上一张图");
+        HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, gpu);
+        preview.PlayExit(() => closed++);
+        await UntilAsync(() => closed == 2 && panel.Visibility == Visibility.Collapsed);
+        preview.PlayEnter();
+        await UntilAsync(() => !Get<bool>(preview, "_running"));
+        Require(closed == 2 && panel.Opacity == 1 && ReferenceEquals(main.Source, latest), "精简自然收起、重开后留下旧时钟或旧图");
+        await SaveProbeScreenAsync("hover-preview-reduced-settled-screen.png", PopupContaining(preview));
+        readings.Add($"精简开合与图片轨各 100ms，面板={middle}，40ms 透明度={opacity}，反向 25ms={reverse}，关闭回调={closed}");
+        HomeMotion.ApplyPreference(UiAnimationLevel.Full, gpu);
+
+        static DoubleAnimation Track(Storyboard board)
+        {
+            var track = (DoubleAnimation)board.Children.Single();
+            Require(track.Duration.TimeSpan == TimeSpan.FromMilliseconds(100), "精简轨道不止 100ms 或缺少预期时长");
+            return track;
+        }
     }
 
     private async Task HoverArtworkFadeAsync(CardPreview preview, List<string> readings)

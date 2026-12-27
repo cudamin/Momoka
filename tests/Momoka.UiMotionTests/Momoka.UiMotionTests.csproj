@@ -146,8 +146,19 @@
                 var card = File.ReadAllText(Path.Combine(Views, "PosterCard.xaml.cs")).Replace("\r\n", "\n");
                 var episode = File.ReadAllText(Path.Combine(Views, "EpisodeRow.xaml.cs")).Replace("\r\n", "\n");
                 var tile = File.ReadAllText(Path.Combine(Views, "MoviePilotSubscriptionPoster.xaml.cs")).Replace("\r\n", "\n");
+                var preview = File.ReadAllText(Path.Combine(Views, "CardPreview.xaml.cs")).Replace("\r\n", "\n");
                 var text = "// Extracted at build time. Do not edit.\n#nullable enable\n" +
                     "using Microsoft.UI.Xaml.Media;\nusing Microsoft.UI.Xaml.Media.Animation;\nnamespace Momoka.Shell.Views;\n" +
+                    "internal sealed partial class CardPreview\n{\n" +
+                    block(preview, "    private const int EnterMs", "    private const double PanelPadding") +
+                    block(preview, "    private ViewDebounce? _completion;", "    private RectangleClip? _clip;") +
+                    block(preview, "    private Action? _exitCompleted;", "    private CardItem? _card;") +
+                    block(preview, "    private bool _running;", "    private readonly AnimatedPoster") +
+                    block(preview, "    private void OnLoaded(", "    internal FrameworkElement PlayAnchor") +
+                    block(preview, "    internal void SetSubscriptionPoster(", "    private bool UsesLibraryPresentation") +
+                    block(preview, "    internal void PlayEnter()", "    /// <summary>设置页改了预告片") +
+                    block(preview, "    private void OnMotionPreferenceChanged()", "    private void Morph(") +
+                    block(preview, "    private void OnPlayClicked(", "    private static Visibility Shown(") + "}\n" +
                     "internal sealed partial class PosterCard\n{\n" +
                     block(card, "    private FeedbackMotion? _motion;", "    private readonly ImageArrivalFade") +
                     block(card, "    private void AnimateCard()", "    /// <summary>\n    /// 删除确认") +

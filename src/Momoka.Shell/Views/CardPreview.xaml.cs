@@ -14,7 +14,7 @@ using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 
-/// <summary>固定内容布局，独立合成动画只撑开边框、裁剪区和原封面；文字不缩放也不淡出。</summary>
+/// <summary>固定内容布局，完整档以弹簧撑开边框、裁剪区和原封面，精简档整面短淡变。</summary>
 public sealed partial class CardPreview : UserControl
 {
     private const int EnterMs = 250;
@@ -39,6 +39,9 @@ public sealed partial class CardPreview : UserControl
     private Action? _exitCompleted;
     private BitmapImage? _pendingArtwork;
     private Storyboard? _artworkFade;
+    private Storyboard? _panelFade;
+    private EventHandler<object>? _panelCompleted;
+    private bool _reduced;
     private CardItem? _card;
 
     /// <summary>订阅模式下正被画的那张订阅卡；与 <see cref="_card"/> 二选一。</summary>
@@ -265,7 +268,8 @@ public sealed partial class CardPreview : UserControl
         // 过渡层保持首帧，交给主图后才播放，避免淡入结束时动画倒回第一帧。
         TransitionImage.Source = artwork;
         var board = new Storyboard();
-        var animation = new DoubleAnimation { From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(ArtworkFadeMs) };
+        var milliseconds = HomeMotion.IsReduced ? HomeMotion.ShortFadeMilliseconds : ArtworkFadeMs;
+        var animation = new DoubleAnimation { From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(milliseconds) };
         Storyboard.SetTarget(animation, TransitionImage);
         Storyboard.SetTargetProperty(animation, "Opacity");
         board.Children.Add(animation);
@@ -281,6 +285,7 @@ public sealed partial class CardPreview : UserControl
         catch (Exception)
         {
             // 离树或关闭过程中平台可能拒绝动画；新图仍正常显示，后续请求也不能卡在队列里。
+            if (!ReferenceEquals(_artworkFade, board)) return;
             PreviewImage.Source = artwork;
             StopArtworkFade();
             ApplyPendingArtwork();
@@ -299,7 +304,7 @@ public sealed partial class CardPreview : UserControl
     {
         var board = _artworkFade;
         _artworkFade = null;
-        board?.Stop();
+        board?.StopForCleanup(nameof(CardPreview));
         TransitionImage.Opacity = 0;
         TransitionImage.Source = null;
     }
@@ -576,10 +581,11 @@ public sealed partial class CardPreview : UserControl
         if (_state is null) return;
         // Popup 已经打开，但首帧可能早于 Loaded。先接上双开关，关闭时由 Reset 成对退订。
         WatchPreferences();
+        var opening = !_shown && !_running;
         _shown = true;
         Panel.Visibility = Visibility.Visible;
         TransitionCover.Visibility = Visibility.Visible;
-        Animate(1, EnterMs, null);
+        Animate(1, EnterMs, null, opening);
     }
 
     internal void PlayExit(Action closed)
@@ -591,17 +597,41 @@ public sealed partial class CardPreview : UserControl
         Animate(0, ExitMs, closed);
     }
 
-    private void Animate(float target, int milliseconds, Action? closed)
+    private void Animate(float target, int milliseconds, Action? closed, bool opening = false)
     {
         _completion?.Stop();
         _completion = null;
+        var from = opening ? 0 : Panel.Opacity;
+        StopPanelFade();
         _exitCompleted = closed;
+        _reduced = HomeMotion.IsReduced;
         if (!_preferences.AnimationsEnabled)
         {
             Finish(target, closed);
             return;
         }
         _running = true;
+        if (_reduced)
+        {
+            // 复用同一组圆角、命中区和按原图比例裁切的表达式，固定在展开端，不再启动弹簧或计时器。
+            _state!.StopAnimation("Progress");
+            _state.InsertScalar("Progress", 1);
+            if (from == target) { Finish(target, closed); return; }
+            Panel.Opacity = from; // 首拍可能推迟到下一帧，反向时先保留刚才读到的中帧。
+            var board = _panelFade = new Storyboard();
+            board.AddDouble(Panel, "Opacity", from, target, HomeMotion.ShortFadeMilliseconds);
+            _panelCompleted = (_, _) =>
+            {
+                if (ReferenceEquals(_panelFade, board)) Finish(target, closed);
+            };
+            board.Completed += _panelCompleted;
+            try { board.Begin(); }
+            catch (Exception)
+            {
+                if (ReferenceEquals(_panelFade, board)) Finish(target, closed);
+            }
+            return;
+        }
         var compositor = _state!.Compositor;
         // 弹簧驱动同一个 Progress，边框、裁剪区、命中区和封面的表达式一个都不用改。
         // 参考 WinUI Gallery 的自然运动（Samples/XamlCompInterop，固定提交 6de91fe）：那一份把
@@ -627,6 +657,16 @@ public sealed partial class CardPreview : UserControl
         }
     }
 
+    private void StopPanelFade()
+    {
+        if (_panelFade is not { } board) return;
+        _panelFade = null;
+        board.Completed -= _panelCompleted;
+        _panelCompleted = null;
+        board.StopForCleanup(nameof(CardPreview));
+        Panel.Opacity = 1;
+    }
+
     private void Finish(float target, Action? closed)
     {
         _completion?.Stop();
@@ -636,6 +676,7 @@ public sealed partial class CardPreview : UserControl
         _running = false;
         _exitCompleted = null;
         Panel.Visibility = target == 1 ? Visibility.Visible : Visibility.Collapsed;
+        StopPanelFade();
         if (target == 1) ApplyPendingArtwork();
         closed?.Invoke();
     }
@@ -659,6 +700,7 @@ public sealed partial class CardPreview : UserControl
         _subscription = null;
         _album = false;
         Panel.Visibility = Visibility.Collapsed;
+        StopPanelFade();
         PreviewImage.Source = TransitionImage.Source = LogoImage.Source = null;
     }
 
@@ -677,8 +719,10 @@ public sealed partial class CardPreview : UserControl
 
     private void OnMotionPreferenceChanged()
     {
-        if (_preferences.AnimationsEnabled) return;
-        if (_trailerFade is { } trailer)
+        var enabled = _preferences.AnimationsEnabled;
+        if (enabled && _reduced == HomeMotion.IsReduced) return;
+        _reduced = HomeMotion.IsReduced;
+        if (!enabled && _trailerFade is { } trailer)
         {
             _trailerFade = null;
             trailer.Stop();
@@ -749,8 +793,24 @@ public sealed partial class CardPreview : UserControl
         }
     }
 
-    private void OnPlayClicked(object sender, RoutedEventArgs e) => PlayRequested?.Invoke(this, EventArgs.Empty);
-    private void OnDetailsClicked(object sender, RoutedEventArgs e) => DetailsRequested?.Invoke(this, EventArgs.Empty);
-    private void OnEditSubscriptionClicked(object sender, RoutedEventArgs e) => EditRequested?.Invoke(this, EventArgs.Empty);
+    private void OnPlayClicked(object sender, RoutedEventArgs e)
+    {
+        if (CanInvoke(PlayButton)) PlayRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnDetailsClicked(object sender, RoutedEventArgs e)
+    {
+        if (CanInvoke(DetailsButton)) DetailsRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnEditSubscriptionClicked(object sender, RoutedEventArgs e)
+    {
+        if (CanInvoke(EditSubscriptionSlot)) EditRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    // 退场起点即作废排队的操作。指针命中与 UIA 相互独立，已展开的面板仍允许键盘操作。
+    private bool CanInvoke(FrameworkElement action) => _shown
+        && Panel.Visibility == Visibility.Visible && action.Visibility == Visibility.Visible;
+
     private static Visibility Shown(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 }
