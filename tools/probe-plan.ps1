@@ -2,6 +2,20 @@
 $renderSections = @('plex-state', 'jellyfin-latest', 'shaders', 'person-layout', 'search-state')
 $foregroundSections = @('shell', 'accounts', 'jellyfin-upload', 'calendar', 'fnnas-menu', 'jellyfin-card-menu', 'plex-menu', 'svp')
 
+# 排队、等待提示和实际派单共用同一对计划。首份副屏检查结束后可以再接相同分区，
+# 只有主屏分区始终占用。与宿主 ValidateSections 一致，拒绝重复或未获准的副屏分区。
+function Test-ProbeSecondaryMatch($Primary, $Candidate) {
+    if (-not $Primary -or -not $Candidate -or -not $Primary.host -or -not $Candidate.render -or
+        -not $Primary.dispatchKey -or $Primary.dispatchKey -cne $Candidate.dispatchKey) { return $false }
+
+    $occupied = @($Primary.sections -split ',')
+    foreach ($section in ($Candidate.sections -split ',')) {
+        if ($section -cnotin $renderSections -or $section -in $occupied) { return $false }
+        $occupied += $section
+    }
+    return $true
+}
+
 function Test-ProbeDispatchBuild([string]$Target) {
     $assembly = [IO.Path]::ChangeExtension($Target, '.dll')
     if (-not [IO.File]::Exists($assembly)) { return $false }
