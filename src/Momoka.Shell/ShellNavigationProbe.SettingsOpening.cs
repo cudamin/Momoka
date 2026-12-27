@@ -21,7 +21,7 @@ internal sealed partial class ShellNavigationProbe
 
     private Task SettingsOpeningAsync() => SettingsOpeningAsync(inspect: false);
 
-    private async Task SettingsOpeningAsync(bool inspect)
+    private async Task SettingsOpeningAsync(bool inspect, bool motionOnly = false)
     {
         using var fixture = CreateFixture();
         await fixture.SelectAsync("a.invalid", "a");
@@ -69,6 +69,14 @@ internal sealed partial class ShellNavigationProbe
             await LayoutSettingsAsync(page);
             await WaitForDiagnosticsFrameAsync();
             timing.Add($"首次正文稳定 {watch.ElapsedMilliseconds} ms；行={page.Realised}");
+            if (motionOnly)
+            {
+                presenter = (OverlappedPresenter)Get<Window>(window, "_window").AppWindow.Presenter;
+                wasTopMost = presenter.IsAlwaysOnTop;
+                presenter.IsAlwaysOnTop = true;
+                await CheckWindowAnimationAsync(page, window, fixture, services);
+                return;
+            }
 
             // 2026-11-14 用户报「点完设置会自动跑到主窗口后面，再点一次设置也不会跑到前面」。这一步走用户
             // 真正走的那条路：先把主窗口提到前面（盖住设置窗口），再按一次设置。Window.Activate 对已经
@@ -294,5 +302,148 @@ internal sealed partial class ShellNavigationProbe
             Y = (frame.Top + frame.Bottom) / 2
         });
         return hit != IntPtr.Zero && Native.GetAncestor(hit, Native.GaRoot) == window.Handle;
+    }
+
+    private async Task CheckWindowAnimationAsync(SettingsPage page, SettingsWindow window, Fixture fixture, IServiceProvider services)
+    {
+        var host = Get<Window>(window, "_window");
+        var values = fixture.Settings.Ui;
+        HomeMotion.ApplyPreference(values.AnimationLevel, values.GpuAnimationsEnabled);
+        var records = new List<object>();
+        var stage = "首开";
+        try
+        {
+            foreach (var gpu in new[] { true, false })
+            {
+                stage = gpu ? "精简，标题栏关闭" : "完整，隐藏";
+                SeedAnimationCompatibility(fixture, gpu);
+                var level = gpu ? UiAnimationLevel.Reduced : UiAnimationLevel.Full;
+                await ResizeSettingsProbeWindowAsync(host, gpu ? 1100 : 760, 760);
+                // 让关键词列表与界面卡片排序都走过正式 Loaded，再验证切分类、隐藏和恢复。
+                await LayoutSettingsAsync(page, "字幕");
+                await LayoutSettingsAsync(page, "界面");
+                var before = await ShowAnimationControlsAsync(page);
+                Require(!HasGpuEntry(before) && values.GpuAnimationsEnabled == gpu && HomeMotion.GpuPreferenceEnabled == gpu,
+                    "独立窗的兼容字段或档位入口不符");
+                await SelectAnimationLevelAsync(before.Combo, UiAnimationLevel.Off);
+                await LayoutSettingsAsync(page);
+                var hidden = ReadAnimationControls(page);
+                await VerifyAnimationControlsAsync(page, hidden, UiAnimationLevel.Off, gpu);
+                Require(values.GpuAnimationsEnabled == gpu && !HomeMotion.AnimationsEnabled && HomeMotion.GpuPreferenceEnabled == gpu && !HasGpuEntry(hidden),
+                    "关闭后出现闲置选项或旧偏好改变");
+                await RecordAsync(hidden, UiAnimationLevel.Off, gpu);
+
+                var system = HomeMotion.SystemAnimationsEnabled;
+                await SelectAnimationLevelAsync(hidden.Combo, level);
+                await LayoutSettingsAsync(page);
+                var (dependentRows, motion, start) = await StartDependentRowAsync(page);
+                if (system)
+                {
+                    await UntilAsync(() => motion.LastBeganAt >= start);
+                    Require(motion.IsAnimating && motion.LastEndedAt == 0 && motion.AddedFromOpacity == 0,
+                        "关窗前没有捕获详情页从属行的真实淡入");
+                }
+                var inFlight = SettingsRowsProbeExecution.Read(motion);
+                var rows = Get<Dictionary<ItemsControl, SettingsRowsMotion>>(page, "_rowMotions").Values.ToArray();
+                var priorities = Get<Dictionary<ListView, SettingsPriorityMotion>>(page, "_priorityMotions").Values.ToArray();
+                Require(priorities.Length > 0 && priorities.All(m => WatchCount(m) == 1 && WatchingSystem(m)),
+                    "切换分类后没有已接线的排序列表");
+                var surface = (Border)VisualTreeHelper.GetParent(dependentRows);
+                if (gpu) Native.SendMessage(window.Handle, Native.WmClose, IntPtr.Zero, IntPtr.Zero);
+                else window.Hide();
+                var stopped = SettingsRowsProbeExecution.Read(motion);
+                Require(!window.IsOpen && !Native.IsWindowVisible(window.Handle) && WatchCount(page) == 0
+                    && page.IsContentMotionSettled && surface.Clip is null && double.IsNaN(surface.Height)
+                    && Get<SettingsRowsFades>(motion, "_fades").Count == 0 && (!system || stopped.LastEndedAt >= inFlight.LastBeganAt),
+                    "独立窗退出未释放页面回调、裁切或行动画");
+                await Task.Delay(200);
+                Require(SettingsRowsProbeExecution.Read(motion) == stopped && !motion.IsAnimating, "隐藏后旧动画回调改写了状态");
+                records.Add(new
+                {
+                    stage,
+                    system,
+                    inFlight,
+                    stopped,
+                    hiddenLoaded = page.IsLoaded,
+                    pageWatches = WatchCount(page),
+                    rowWatches = rows.Sum(WatchCount),
+                    rowCount = rows.Length,
+                    rowSystem = rows.Count(WatchingSystem),
+                    priorityCount = priorities.Length,
+                    priorityWatches = priorities.Sum(WatchCount),
+                    prioritySystem = priorities.Count(WatchingSystem),
+                    priorityLayout = priorities.Count(WatchingLayout)
+                });
+                Require(rows.Length > 0 && rows.All(m => WatchCount(m) == 0 && !WatchingSystem(m)),
+                    "独立窗隐藏后设置行仍在监听动效偏好");
+                Require(priorities.All(m => WatchCount(m) == 0 && !WatchingSystem(m) && !WatchingLayout(m) && !m.IsAnimating),
+                    "独立窗隐藏后排序列表仍在监听偏好、测量布局或播放回弹");
+                window.Show(new SettingsRequest(services, "界面"));
+                await LayoutSettingsAsync(page);
+                var restored = await ShowAnimationControlsAsync(page);
+                await VerifyAnimationControlsAsync(page, restored, level, gpu);
+                var attached = Get<Dictionary<ItemsControl, SettingsRowsMotion>>(page, "_rowMotions").Values.ToArray();
+                var active = Get<Dictionary<ListView, SettingsPriorityMotion>>(page, "_priorityMotions").Values.ToArray();
+                Require(window.IsOpen && ReferenceEquals(page, window.Page) && WatchCount(page) == 1
+                    && attached.Length > 0 && attached.All(m => WatchCount(m) == 1 && WatchingSystem(m))
+                    && active.Length > 0 && active.All(m => WatchCount(m) == 1 && WatchingSystem(m)
+                        && WatchingLayout(m) == HomeMotion.DecorativeAnimationsEnabled)
+                    && values.AnimationLevel == level && values.GpuAnimationsEnabled == gpu
+                    && !fixture.SettingsService.HasUnsavedChanges && fixture.Actions.Plays == 0,
+                    "独立窗重开丢失缓存、重复接线或偏好错误");
+                await RecordAsync(restored, level, gpu);
+            }
+            stage = "完成";
+        }
+        finally
+        {
+            await WritePerformanceEvidenceAsync("motion-preferences-window.json", new
+            {
+                stage,
+                gpuSource = "anonymous-fixture",
+                levelSource = "UIA.SelectionItem",
+                dependentRow = "详情页自动播放",
+                records
+            });
+        }
+
+        static bool WatchingSystem(object motion) => Get<SettingsMotionSubscription>(motion, "_systemMotion").IsWatching;
+        static bool WatchingLayout(SettingsPriorityMotion motion) => Get<bool>(motion, "_watchingLayout");
+
+        async Task RecordAsync(AnimationControls current, UiAnimationLevel level, bool gpu)
+        {
+            var name = $"motion-preferences-window-{level}-gpu{(gpu ? 1 : 0)}-screen.png";
+            var scroll = Get<ScrollViewer>(page, "SettingsScroll");
+            var targets = current.Section.Rows.Take(2)
+                .Select(row => (FrameworkElement)current.Rows.ContainerFromItem(row)).ToArray();
+            targets[^1].StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 1 });
+            await UntilAsync(() => SettingsWindowIsInFront(window) && targets.All(Visible));
+            await WaitForDiagnosticsFrameAsync();
+            Require(targets.All(Visible), "独立设置窗截图目标不在可见区域");
+            await CompositionPlaybackProbe.SaveSettingsScreenAsync(window.Handle, (FrameworkElement)host.Content,
+                Path.Combine(_options.Paths.LogDirectory, name));
+            var priorities = Get<Dictionary<ListView, SettingsPriorityMotion>>(page, "_priorityMotions").Values.ToArray();
+            records.Add(new
+            {
+                stage,
+                name,
+                level = level.ToString(),
+                gpu,
+                pageWatches = WatchCount(page),
+                priorityCount = priorities.Length,
+                priorityWatches = priorities.Sum(WatchCount),
+                prioritySystem = priorities.Count(WatchingSystem),
+                priorityLayout = priorities.Count(WatchingLayout),
+                title = new ComboBoxAutomationPeer(current.Combo).GetName(),
+                gpuVisible = HasGpuEntry(current)
+            });
+
+            bool Visible(FrameworkElement row)
+            {
+                var bounds = row.TransformToVisual(scroll).TransformBounds(new Windows.Foundation.Rect(0, 0, row.ActualWidth, row.ActualHeight));
+                return row.IsLoaded && row.Visibility == Visibility.Visible && bounds.Height > 0 && bounds.Width > 0
+                    && bounds.Top >= -1 && bounds.Left >= -1 && bounds.Bottom <= scroll.ActualHeight + 1 && bounds.Right <= scroll.ActualWidth + 1;
+            }
+        }
     }
 }

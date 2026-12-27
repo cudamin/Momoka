@@ -70,6 +70,29 @@ internal static class ProbeIsolationTests
                 Assert.True(File.Exists(Path.Combine(shell, relative.Replace('/', Path.DirectorySeparatorChar))), $"排除清单列出了不存在的文件：{relative}");
             Assert.DoesNotContain("<Compile Remove=\"ProbeEntry.Disabled.cs\" />", props);
         });
+        Test("设置动画专项区分匿名兼容输入与真实档位选择，正式窗口中途关闭或隐藏后重入", () =>
+        {
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.SettingsAnimation.cs");
+            Assert.Contains("await SettingsOpeningAsync(inspect: false, motionOnly: true);", probe);
+            Assert.Contains("SeedAnimationCompatibility(fixture, gpu);", probe);
+            Assert.Contains("await SelectAnimationLevelAsync(controls.Combo, level);", probe);
+            Assert.Contains("gpuSource = \"anonymous-fixture\"", probe);
+            Assert.Contains("gpuSource = \"anonymous-snapshot\"", probe);
+            Assert.DoesNotContain("IToggleProvider", probe);
+            var window = Read("src/Momoka.Shell/ShellNavigationProbe.SettingsOpening.cs");
+            Assert.Contains("await CheckWindowAnimationAsync(page, window, fixture, services);", window);
+            var flow = window.Split("private async Task CheckWindowAnimationAsync(", StringSplitOptions.None)[1];
+            Assert.Contains("await StartDependentRowAsync(page);", flow);
+            Assert.DoesNotContain("IToggleProvider", flow);
+            Assert.Contains("Native.SendMessage(window.Handle, Native.WmClose", flow);
+            Assert.Contains("else window.Hide();", flow);
+            Assert.Contains("WatchCount(page) == 0", flow);
+            Assert.Contains("WatchCount(page) == 1", flow);
+            Assert.Contains("SettingsRowsProbeExecution.Read(motion) == stopped", flow);
+            Assert.Contains("await VerifyAnimationControlsAsync(page, restored, level, gpu);", flow);
+            Assert.Contains("SaveSettingsScreenAsync(window.Handle", flow);
+            Assert.DoesNotContain("SaveProbeScreenAsync", flow);
+        });
         Test("探针隔离：生产入口与生产页面只经 ProbeEntry 门面接触探针", () =>
         {
             var program = Read("src/Momoka.Shell/Program.cs");

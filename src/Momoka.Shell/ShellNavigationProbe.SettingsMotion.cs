@@ -290,9 +290,9 @@ internal sealed partial class ShellNavigationProbe
 
     private IDisposable MountMotionSettingsPage(SettingsPage page)
     {
-        var preference = HomeMotion.PreferenceEnabled;
-        HomeMotion.ApplyPreference(true);
-        return MountProbePage(page, restoreWindow: true, afterRemove: () => HomeMotion.ApplyPreference(preference));
+        var preference = HomeMotion.PreferenceLevel;
+        var gpu = HomeMotion.GpuPreferenceEnabled;
+        return MountProbePage(page, restoreWindow: true, afterRemove: () => HomeMotion.ApplyPreference(preference, gpu));
     }
 
     private static SettingsPage CreateMotionSettingsPage(Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)

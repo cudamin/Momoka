@@ -12,6 +12,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
     <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
+    <Compile Include="..\Momoka.Tests\FixtureDirectory.cs" Link="FixtureDirectory.cs" />
+    <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\ShellNavigationProbe.SettingsRestart.cs" Link="Production\SettingsRestart.cs" />
     <Compile Include="..\Momoka.UiMotionTests\DoubleAnimationBoundary.cs" Link="DoubleAnimationBoundary.cs" />
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\StoryboardTracks.cs" Link="Production\StoryboardTracks.cs" />
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\StoryboardCleanup.cs" Link="Production\StoryboardCleanup.cs" />
@@ -68,6 +70,7 @@
         var search = read("src/Momoka.Shell/ShellNavigationProbe.SettingsSearch.cs");
         var shared = read("src/Momoka.Shell/ShellNavigationProbe.cs");
         var conditional = between(motion, "    private async Task SettingsConditionalRowsAsync(int width)", "    private static SettingsPage CreateMotionSettingsPage");
+        read("src/Momoka.Shell/ShellNavigationProbe.SettingsRestart.cs");
         var support = read("tests/Momoka.SettingsLifetimeTests/Program.cs");
         var usings = "#nullable enable\nusing System.Collections.Concurrent;\nusing System.ComponentModel;\nusing System.Reflection;\n" +
             "using Momoka.Configuration;\nusing Momoka.Diagnostics;\nusing Momoka.Infrastructure;\nusing Momoka.Emby;\n" +

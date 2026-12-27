@@ -230,6 +230,8 @@
     <Compile Remove="ShellNavigationProbe.SeriesReorganize.cs" />
     <Compile Remove="ShellNavigationProbe.SeriesResourceBrowser.cs" />
     <Compile Remove="ShellNavigationProbe.Settings.cs" />
+    <Compile Remove="ShellNavigationProbe.SettingsAnimation.cs" />
+    <Compile Remove="ShellNavigationProbe.SettingsRestart.cs" />
     <Compile Remove="ShellNavigationProbe.SettingsMotion.cs" />
     <Compile Remove="ShellNavigationProbe.SettingsAppearance.cs" />
     <Compile Remove="ShellNavigationProbe.SettingsOpening.cs" />

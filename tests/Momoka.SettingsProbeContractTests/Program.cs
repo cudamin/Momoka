@@ -41,6 +41,7 @@ internal static class Program
 
     private static void Register()
     {
+        SettingsRestartTests.Register();
         Test("探针嵌套切换、提前恢复和异常退出保留所有六种动画偏好", () =>
         {
             using var original = new ShellNavigationProbe.ProbeMotionScope();
