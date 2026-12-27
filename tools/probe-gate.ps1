@@ -529,8 +529,9 @@ function Invoke-Run($RunPlan) {
 
 if ($Mode -eq 'selftest') {
     $hostExe = (Get-Process -Id $PID).Path
-    $testRoot = Join-Path $root ('artifacts/probe-gate-tests/' + [guid]::NewGuid().ToString('N'))
-    [IO.Directory]::CreateDirectory($testRoot) | Out-Null
+    . (Join-Path $PSScriptRoot 'regression-output.ps1')
+    $batch = New-RegressionOutput $root (Join-Path $root ('artifacts/probe-gate-tests/' + [guid]::NewGuid().ToString('N')))
+    $testRoot = New-RegressionOutput $root (Join-Path $batch 'fixtures')
     $cases = [Collections.Generic.List[object]]::new()
     $primaryNote = '主屏（--screen=-2，按 Windows 的 IsPrimary 认）'
     $primaryScreen = '主窗口开在第 2 块屏幕（共 2 块，主屏），工作区 2560x1440 @ 0,0'
@@ -1072,8 +1073,12 @@ if ($Mode -eq 'selftest') {
     Check ($verificationSkill.Contains('--probe-shell inspect --screen=-2') -and
         $danmakuVerification.Contains('--probe-shell --probe-section settings,playback --screen=-2')) '技能实屏取证命令须显式按 Windows 主屏标记选屏。'
     $cases.Add([pscustomobject]@{ name = 'documented-probe-commands'; passed = $true })
-    [IO.File]::WriteAllText((Join-Path $testRoot 'results.json'), ($cases.ToArray() | ConvertTo-Json) + "`n", $utf8)
-    Write-Output "通过 probe-gate 自测（$($cases.Count) 个路径）。证据 $testRoot"
+    [IO.File]::WriteAllText((Join-Path $batch 'results.json'), ($cases.ToArray() | ConvertTo-Json) + "`n", $utf8)
+    # 所有断言及报告写入成功才清理，异常时保留本轮现场。
+    Remove-RegressionFixture $batch $testRoot
+    $remaining = @(Get-ChildItem -LiteralPath $batch -Force)
+    Check ($remaining.Count -eq 1 -and $remaining[0].Name -eq 'results.json' -and -not $remaining[0].PSIsContainer) '成功后应只保留 results.json，请用 Remove-RegressionFixture 收回本轮模拟目录。'
+    Write-Output "通过 probe-gate 自测（$($cases.Count) 个路径）。证据 $batch"
     exit 0
 }
 

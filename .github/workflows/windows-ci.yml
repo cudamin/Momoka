@@ -70,6 +70,10 @@ jobs:
         shell: pwsh
         run: .\tools\test-run-regressions.ps1
 
+      - name: Check probe gate and self-test fixture cleanup
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/probe-gate.ps1 -Mode selftest
+
       - name: Run repository checks
         shell: pwsh
         run: |
