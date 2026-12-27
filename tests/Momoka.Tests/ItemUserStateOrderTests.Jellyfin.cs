@@ -30,6 +30,20 @@ internal static partial class ItemUserStateOrderTests
     private static void RegisterJellyfinMenuFlows()
     {
         RegisterJellyfinSelectOrderFlows();
+        Test("Jellyfin 菜单夹具：用例失败仍移走本次下载和图片目录", () =>
+        {
+            var root = "";
+            var expected = new InvalidOperationException("synthetic failure");
+            var error = Assert.Catch<InvalidOperationException>(() => ItemUserStateContext.Run(async () =>
+            {
+                await using var fixture = new JellyfinMenuFlowFixture();
+                root = fixture.Root;
+                File.WriteAllText(Path.Combine(fixture.DownloadFolder, "sample"), "offline");
+                throw expected;
+            }));
+            Assert.True(ReferenceEquals(expected, error));
+            Assert.False(Directory.Exists(root), root);
+        });
         Case("Jellyfin 流程：卡片菜单点「从这里开始播放」只收点击卡及其后的可见卡", async () =>
         {
             await using var f = new JellyfinMenuFlowFixture();
@@ -665,10 +679,10 @@ internal static partial class ItemUserStateOrderTests
 /// </summary>
 internal sealed class JellyfinMenuFlowFixture : IAsyncDisposable
 {
-    private readonly string _root = Path.Combine(AppContext.BaseDirectory, "fixtures", "jellyfin-flow", Guid.NewGuid().ToString("N"));
     private readonly List<CancellationTokenSource> _lifetimes = [];
     private readonly EmbyImageStore _images;
     private readonly Func<string> _previousDownloadRoot;
+    public string Root { get; } = ItemUserStateContext.CreateFixtureRoot();
     public EmbySession Session { get; }
     public EmbySessionScope Scope { get; }
     public JellyfinMenuHandler Handler { get; } = new();
@@ -677,11 +691,10 @@ internal sealed class JellyfinMenuFlowFixture : IAsyncDisposable
 
     public JellyfinMenuFlowFixture(bool uses12 = true)
     {
-        Directory.CreateDirectory(_root);
         var device = new DeviceIdentity("jellyfin-flow", "jellyfin-flow", "jellyfin-flow", "1");
         var protector = new NoSecrets();
         Session = (EmbySession)Activator.CreateInstance(typeof(EmbySession), BindingFlags.Instance | BindingFlags.NonPublic,
-            null, [new AppSettings(), new SettingsStore(new AppPaths(_root), protector), new CredentialVault(protector), device, Handler], null)!;
+            null, [new AppSettings(), new SettingsStore(new AppPaths(Root), protector), new CredentialVault(protector), device, Handler], null)!;
         var http = (EmbyHttp)typeof(EmbySession).GetField("_http", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Session)!;
         var connection = new EmbyConnection(new Uri("http://jellyfin-flow.invalid/"), "flow-token", "flow-user", "flow-user", "offline-flow", device)
         {
@@ -698,8 +711,8 @@ internal sealed class JellyfinMenuFlowFixture : IAsyncDisposable
             .GetField("_sources", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Session)!;
         sources.Add(Scope.Key, Scope);
         typeof(EmbySession).GetField("_current", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Session, Scope);
-        _images = new EmbyImageStore(Session, Path.Combine(_root, "images"));
-        DownloadFolder = Path.Combine(_root, "videos");
+        _images = new EmbyImageStore(Session, Path.Combine(Root, "images"));
+        DownloadFolder = Path.Combine(Root, "videos");
         Directory.CreateDirectory(DownloadFolder);
         _previousDownloadRoot = ItemCommands.DownloadRoot;
         ItemCommands.DownloadRoot = () => DownloadFolder;

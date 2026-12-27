@@ -36,6 +36,18 @@ internal static partial class DetailActionReadinessTests
             RegisterExtraTests(assembly, root);
             RegisterBangumiRatingTests(assembly, root);
 
+            Test("详情夹具释放后收回本轮图片目录", () =>
+            {
+                string output;
+                using (var fixture = new Fixture(assembly, root, Shape.Movie))
+                {
+                    Await(fixture.Load());
+                    output = fixture.OutputDirectory;
+                    Assert.True(Directory.Exists(Path.Combine(output, "images")));
+                }
+                Assert.False(Directory.Exists(output), "详情夹具未收回本轮目录");
+            });
+
             Test("P1 主体Apply前不提前放开按钮", () =>
             {
                 using var f = new Fixture(assembly, root, Shape.Movie);
@@ -207,6 +219,8 @@ internal static partial class DetailActionReadinessTests
         private readonly EmbySessionScope _scope;
         private readonly EmbyImageStore _images;
         private readonly BangumiClient? _bangumi;
+        private readonly FixtureDirectory _output;
+        internal string OutputDirectory => _output.FullName;
         public ReadinessTransport Transport { get; } = new();
         public DetailDeleteActionsProxy Actions { get; }
         public TrailerLauncherProxy Launcher { get; }
@@ -225,21 +239,34 @@ internal static partial class DetailActionReadinessTests
             // 2026-12-21 沉浸模式退役：出厂即唯一的商店版式，不再预设显示模式。
             var device = new DeviceIdentity("fixture", "fixture", "fixture", "0");
             var secrets = new NoSecrets();
-            var output = Path.Combine(root, "artifacts", "p1-detail-actions", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(output);
-            _session = new EmbySession(_settings.Settings, new SettingsStore(new AppPaths(output + "|no-settings"), secrets), new CredentialVault(secrets), device, Transport);
-            var http = (EmbyHttp)typeof(EmbySession).GetField("_http", Members)!.GetValue(_session)!;
-            var connection = new EmbyConnection(new Uri("https://detail-readiness.invalid/emby/"), accessToken, "fixture", "fixture", "fixture", device)
-            { ServerKind = kind, ServerVersion = version, ServerId = "fixture-server" };
-            var identity = new EmbySessionScope.Identity(new EmbyClient(http, connection), new ServerProfile { Id = "fixture", ServerKind = kind }, new AccountProfile { Id = "fixture" });
-            _scope = new EmbySessionScope(_session, identity);
-            ((Dictionary<string, EmbySessionScope>)typeof(EmbySession).GetField("_sources", Members)!.GetValue(_session)!).Add(_scope.Key, _scope);
-            typeof(EmbySession).GetField("_current", Members)!.SetValue(_session, _scope);
-            _images = new EmbyImageStore(_session, Path.Combine(output, "images"));
-            Actions = (DetailDeleteActionsProxy)DispatchProxy.Create(assembly.GetType("Momoka.Shell.Presentation.IShellActions", true)!, typeof(DetailDeleteActionsProxy));
-            Launcher = (TrailerLauncherProxy)DispatchProxy.Create(assembly.GetType("Momoka.Shell.Platform.ISystemLauncher", true)!, typeof(TrailerLauncherProxy));
-            Vm = Activator.CreateInstance(assembly.GetType("Momoka.Shell.ViewModels.DetailViewModel", true)!)!;
+            _output = new FixtureDirectory(Path.Combine(root, "artifacts", "p1-detail-actions"));
+            try
+            {
+                _session = new EmbySession(_settings.Settings, new SettingsStore(new AppPaths(OutputDirectory + "|no-settings"), secrets), new CredentialVault(secrets), device, Transport);
+                var http = (EmbyHttp)typeof(EmbySession).GetField("_http", Members)!.GetValue(_session)!;
+                var connection = new EmbyConnection(new Uri("https://detail-readiness.invalid/emby/"), accessToken, "fixture", "fixture", "fixture", device)
+                { ServerKind = kind, ServerVersion = version, ServerId = "fixture-server" };
+                var identity = new EmbySessionScope.Identity(new EmbyClient(http, connection), new ServerProfile { Id = "fixture", ServerKind = kind }, new AccountProfile { Id = "fixture" });
+                _scope = new EmbySessionScope(_session, identity);
+                ((Dictionary<string, EmbySessionScope>)typeof(EmbySession).GetField("_sources", Members)!.GetValue(_session)!).Add(_scope.Key, _scope);
+                typeof(EmbySession).GetField("_current", Members)!.SetValue(_session, _scope);
+                _images = new EmbyImageStore(_session, Path.Combine(OutputDirectory, "images"));
+                Actions = (DetailDeleteActionsProxy)DispatchProxy.Create(assembly.GetType("Momoka.Shell.Presentation.IShellActions", true)!, typeof(DetailDeleteActionsProxy));
+                Launcher = (TrailerLauncherProxy)DispatchProxy.Create(assembly.GetType("Momoka.Shell.Platform.ISystemLauncher", true)!, typeof(TrailerLauncherProxy));
+                Vm = Activator.CreateInstance(assembly.GetType("Momoka.Shell.ViewModels.DetailViewModel", true)!)!;
+                Seed = PopulateCatalog(shape);
+                Seed.IsStub = stub;
+                Reattach(Seed);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
 
+        private EmbyItem PopulateCatalog(Shape shape)
+        {
             var series = _scope.Bind(new EmbyItem
             {
                 Id = "series",
@@ -288,9 +315,7 @@ internal static partial class DetailActionReadinessTests
                 Type = EmbyItemType.Movie
             }));
 
-            Seed = shape switch { Shape.Episode => episode, Shape.Series => series, Shape.Season => season, _ => movie };
-            Seed.IsStub = stub;
-            Reattach(Seed);
+            return shape switch { Shape.Episode => episode, Shape.Series => series, Shape.Season => season, _ => movie };
         }
 
         public void Reattach(EmbyItem item)
@@ -325,8 +350,9 @@ internal static partial class DetailActionReadinessTests
             Transport.DetailRelease.TrySetResult(true);
             Transport.EpisodesRelease.TrySetResult(true);
             Transport.SimilarRelease.TrySetResult(true);
-            ((IDisposable)Vm).Dispose();
-            _session.Dispose();
+            using (_output)
+            using (_session)
+                ((IDisposable?)Vm)?.Dispose();
         }
 
         private static MediaSource Source(string episodeId) => new()

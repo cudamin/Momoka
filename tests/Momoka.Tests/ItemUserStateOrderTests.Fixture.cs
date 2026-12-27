@@ -18,9 +18,9 @@ namespace Momoka.Tests;
 
 internal sealed class ItemUserStateFixture : IAsyncDisposable
 {
-    private readonly string _root = Path.Combine(AppContext.BaseDirectory, "fixtures", "r016", Guid.NewGuid().ToString("N"));
     private readonly List<CancellationTokenSource> _sourceLifetimes = [];
     private readonly EmbyImageStore _images;
+    public string Root { get; } = ItemUserStateContext.CreateFixtureRoot();
     public EmbySession Session { get; }
     public EmbySessionScope Scope { get; }
     public ItemUserStateHandler Handler { get; } = new();
@@ -37,14 +37,13 @@ internal sealed class ItemUserStateFixture : IAsyncDisposable
     public ItemUserStateFixture(EmbyUserData? initial = null, string type = EmbyItemType.Movie,
         MediaServerKind kind = MediaServerKind.Emby)
     {
-        Directory.CreateDirectory(_root); // Test output only; retain it, never delete a computed tree.
         var device = new DeviceIdentity("r016-fixture", "r016-fixture", "r016-fixture", "1");
         var protector = new NoSecrets();
         Session = (EmbySession)Activator.CreateInstance(typeof(EmbySession), BindingFlags.Instance | BindingFlags.NonPublic,
-            null, [new AppSettings(), new SettingsStore(new AppPaths(_root), protector), new CredentialVault(protector), device, Handler], null)!;
+            null, [new AppSettings(), new SettingsStore(new AppPaths(Root), protector), new CredentialVault(protector), device, Handler], null)!;
         Scope = AddSource("original", device, kind);
         SetDefault(Scope);
-        _images = new EmbyImageStore(Session, Path.Combine(_root, "images"));
+        _images = new EmbyImageStore(Session, Path.Combine(Root, "images"));
         Card = NewCard(Scope.Bind(new EmbyItem
         {
             Id = "state-item",
@@ -64,7 +63,8 @@ internal sealed class ItemUserStateFixture : IAsyncDisposable
     {
         var http = (EmbyHttp)typeof(EmbySession).GetField("_http", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Session)!;
         var connection = new EmbyConnection(new Uri("http://item-state-" + name + ".invalid/" + (kind == MediaServerKind.FnNas ? "v/" : "emby/")), "",
-            name + "-user", name + "-user", "offline-" + name, device) { ServerKind = kind };
+            name + "-user", name + "-user", "offline-" + name, device)
+        { ServerKind = kind };
         var identityType = typeof(EmbySessionScope).GetNestedType("Identity", BindingFlags.NonPublic)!;
         var identity = Activator.CreateInstance(identityType, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
             null, [new EmbyClient(http, connection), new ServerProfile { Id = name + "-server" }, new AccountProfile { Id = name + "-account" }], null)!;
@@ -110,7 +110,7 @@ internal sealed class ItemUserStateFixture : IAsyncDisposable
 
     public void Hover(CardAction action, bool episode = false) =>
         ItemCommands.Handle(Session, Shell, episode ? Episode : Poster, new CardActionEventArgs(action, Owner)
-            { Confirmed = () => Confirmations.Add(action) },
+        { Confirmed = () => Confirmations.Add(action) },
             watched: _ => WatchedCallbacks++);
 
     public void Menu(ItemCommand command)
@@ -231,8 +231,16 @@ internal sealed class ItemUserStateRequest(HttpMethod method, string field, stri
             payload = JsonSerializer.Serialize(new
             {
                 code = 0,
-                data = new { guid = ItemId, title = "fixture", type = "Movie", watched = data.Played ? 1 : 0,
-                    is_favorite = data.IsFavorite ? 1 : 0, ts = data.PlaybackPositionTicks / (double)TimeSpan.TicksPerSecond, duration = 100d }
+                data = new
+                {
+                    guid = ItemId,
+                    title = "fixture",
+                    type = "Movie",
+                    watched = data.Played ? 1 : 0,
+                    is_favorite = data.IsFavorite ? 1 : 0,
+                    ts = data.PlaybackPositionTicks / (double)TimeSpan.TicksPerSecond,
+                    duration = 100d
+                }
             });
         else payload = native ? "{\"code\":0,\"data\":null}" : noContent ? "" : JsonSerializer.Serialize(data);
         var response = new HttpResponseMessage(!native && noContent ? HttpStatusCode.NoContent : HttpStatusCode.OK)
@@ -306,6 +314,15 @@ internal sealed class ItemUserStateContext : SynchronizationContext, IDisposable
     private readonly List<(SendOrPostCallback Call, object? State, bool Command)> _held = [];
     private static readonly Type CommandMachine = typeof(ItemCommands).GetMethod("RunAsync", BindingFlags.Static | BindingFlags.NonPublic)!
         .GetCustomAttribute<AsyncStateMachineAttribute>()!.StateMachineType;
+    // 单个用例会轮换多组假会话。让外层消息泵持有目录，夹具构造失败或超时中断也能整批清理。
+    private readonly FixtureDirectory _temp = new(Path.Combine(AppContext.BaseDirectory, "fixtures", "item-state"));
+
+    public static string CreateFixtureRoot()
+    {
+        var context = (ItemUserStateContext)Current!;
+        return Directory.CreateDirectory(Path.Combine(context._temp.FullName, Guid.NewGuid().ToString("N"))).FullName;
+    }
+
     private int _postedCommands;
     private int _completedCommands;
     public int PostedCommands => Volatile.Read(ref _postedCommands);
@@ -367,6 +384,10 @@ internal sealed class ItemUserStateContext : SynchronizationContext, IDisposable
         }
     }
 
-    public void Dispose() => _queue.CompleteAdding();
+    public void Dispose()
+    {
+        using var cleanup = _temp;
+        _queue.CompleteAdding();
+    }
 }
 #endif

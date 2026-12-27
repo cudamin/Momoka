@@ -31,6 +31,7 @@ Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户
 | 统一回归只清理本轮通过专项的指定匿名目录，保留报告、失败和跳过现场 | Windows CI 运行 `tools/test-run-regressions.ps1`，残留或误删时检查 `Clear-PassedFixtures`，清理受阻时查看 `summary.json` 的 `cleanup` 阶段 |
 | 用户点名某页面家族沿用详情「更多」菜单表面时，同族菜单与入口一起改，不得漏掉订阅列表等相邻入口 | `Momoka.Tests` 的 `AcrylicControlsTests`：订阅 `*Subscription*.cs` 直接 `new MenuFlyout` 即失败并提示改用 `MoviePilotMenuBrand.CreateDetailMenu()`；订阅 XAML 的 `MenuFlyout` 必须设 `EgDetailMenuPresenterStyle`；主页三处菜单接线有计数断言 |
 | C# 测试临时目录交给 `FixtureDirectory` 按作用域清理，禁止在原地递归删除 | `tools/check-main-tree-policy.py --self-test` 指出文件、行号和替代类型。`TestHarnessTests` 验证整目录移出、身份核对、失败恢复与重试 |
+| 用例中断时由外层调度器收回本轮图片和下载目录，独立运行也要清理 | Windows CI 的页面、音乐与条目状态专项覆盖 `CardImageContext` 和 `ItemUserStateContext`。详情与继续观看分别运行 `detail-action-readiness-fixture` 和 `library-resume-paging-fixture`，目录残留时检查 `FixtureDirectory` 的持有者和释放顺序 |
 | 清理工作树只走 `tools/remove-worktree.ps1`，未合入、未提交、被占用或检查失败即停。禁止强删、原地递归删除或用空目录镜像清空 | `tools/check-main-tree-policy.py --self-test` 拦截文档和脚本中的危险命令，`tools/test-remove-worktree.ps1` 验证拒绝、恢复与回收站条目数 |
 | 发布目录、打包暂存和切换后的旧目录先校验路径，再用 `Move-WorktreeToDeleteHolding` 整目录移出 | `tools/check-main-tree-policy.py --self-test` 指出违规脚本和行号。`tools/test-maintenance.ps1` 与 `tools/test-release-maintenance.ps1` 验证占用、保留和切换 |
 

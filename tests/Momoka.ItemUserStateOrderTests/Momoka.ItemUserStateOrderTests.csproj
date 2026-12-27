@@ -26,5 +26,6 @@
     <Using Include="Momoka.Shell.Presentation" />
     <Compile Include="..\Momoka.Tests\ItemUserStateOrderTests*.cs" Link="%(Filename)%(Extension)" />
     <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
+    <Compile Include="..\Momoka.Tests\FixtureDirectory.cs" Link="FixtureDirectory.cs" />
   </ItemGroup>
 </Project>

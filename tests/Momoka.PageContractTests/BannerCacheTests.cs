@@ -20,6 +20,12 @@ internal static partial class BannerCacheTests
     public static void Register()
     {
         RegisterExtensionOwnership();
+        Test("轮播夹具：释放后移走本次磁盘缓存目录", () =>
+        {
+            var fixture = new BannerFixture();
+            using (fixture) fixture.Seed("tag", "image");
+            Assert.False(Directory.Exists(fixture.Root), fixture.Root);
+        });
         Case("R16-002：轮播坏磁盘缓存重取有效图，重入不再请求", async () =>
         {
             var http = new RecoveryHttp();
@@ -298,18 +304,15 @@ internal static partial class BannerCacheTests
 
     internal sealed class BannerFixture : IDisposable
     {
-        private readonly string _root;
+        private readonly FixtureDirectory _temp = CardImageContext.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "fixtures", "banner-cache"));
         private readonly EmbySession _session;
         private readonly EmbySessionScope _scope;
         private readonly string _imageDirectory;
 
         public BannerFixture(HttpMessageHandler? handler = null)
         {
-            _root = Path.Combine(AppContext.BaseDirectory, "fixtures", "banner-cache", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(_root);
-
             var settings = new AppSettings();
-            _session = new EmbySession(settings, new SettingsStore(new AppPaths(_root), new NoSecrets()),
+            _session = new EmbySession(settings, new SettingsStore(new AppPaths(Root), new NoSecrets()),
                 new CredentialVault(new NoSecrets()), FixtureDevice, handler ?? new NoHttp());
             var http = (EmbyHttp)typeof(EmbySession)
                 .GetField("_http", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_session)!;
@@ -322,10 +325,11 @@ internal static partial class BannerCacheTests
                 .GetField("_sources", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_session)!;
             sources.Add(_scope.Key, _scope);
 
-            _imageDirectory = Path.Combine(_root, "images");
+            _imageDirectory = Path.Combine(Root, "images");
             Images = new EmbyImageStore(_session, _imageDirectory);
         }
 
+        public string Root => _temp.FullName;
         public EmbyImageStore Images { get; }
 
         public void Seed(string tag, string content)
@@ -353,6 +357,7 @@ internal static partial class BannerCacheTests
 
         public void Dispose()
         {
+            using var cleanup = _temp;
             BannerBackdropCache.Clear();
             BannerPictureLoader.Reset();
             _session.Dispose();

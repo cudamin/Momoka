@@ -10,9 +10,8 @@ internal static partial class SettingsTests
     private static void RegisterDirectoryRecovery()
     {
         foreach (var autoConnect in new[] { false, true })
-            Test($"R-009：当前备份优先于旧主文件并保留选择与自动连接={autoConnect}", () =>
+            RecoveryTest($"R-009：当前备份优先于旧主文件并保留选择与自动连接={autoConnect}", fixture =>
             {
-                var fixture = NewDirectoryRecovery();
                 var backup = RecoveryDocument("current", autoConnect);
                 var old = RecoveryDocument("old", !autoConnect);
                 File.WriteAllText(fixture.Paths.SettingsBackupFile, backup);
@@ -27,9 +26,8 @@ internal static partial class SettingsTests
                 Assert.Equal(old, File.ReadAllText(fixture.Legacy.SettingsFile));
             });
 
-        Test("R-009：坏主已隔离但还没保存，重启迁移仍选择当前备份", () =>
+        RecoveryTest("R-009：坏主已隔离但还没保存，重启迁移仍选择当前备份", fixture =>
         {
-            var fixture = NewDirectoryRecovery();
             const string damaged = "{broken-main";
             var backup = RecoveryDocument("current", false);
             File.WriteAllText(fixture.Paths.SettingsFile, damaged);
@@ -47,9 +45,8 @@ internal static partial class SettingsTests
             Assert.Equal(damaged, File.ReadAllText(preserved[0]));
         });
 
-        Test("R-009：多个旧目录候选不能遮蔽当前可读备份", () =>
+        RecoveryTest("R-009：多个旧目录候选不能遮蔽当前可读备份", fixture =>
         {
-            var fixture = NewDirectoryRecovery();
             var second = new AppPaths(Path.Combine(fixture.Root, "legacy-second"));
             Directory.CreateDirectory(second.Root);
             File.WriteAllText(fixture.Paths.SettingsBackupFile, RecoveryDocument("current", false));
@@ -59,9 +56,8 @@ internal static partial class SettingsTests
             AssertRecoveryChoice(fixture.Store.Load(), "current", false);
         });
 
-        Test("R-009：已有当前主文件仍优先，主备和旧源都不改写", () =>
+        RecoveryTest("R-009：已有当前主文件仍优先，主备和旧源都不改写", fixture =>
         {
-            var fixture = NewDirectoryRecovery();
             var main = RecoveryDocument("main", true);
             var backup = RecoveryDocument("current", false);
             var old = RecoveryDocument("old", false);
@@ -76,9 +72,8 @@ internal static partial class SettingsTests
         });
 
         foreach (var damaged in new[] { "", "{bad-json", "[]", "null", "7", "\"text\"" })
-            Test("R-009：无效备份不封死旧目录迁移：" + damaged, () =>
+            RecoveryTest("R-009：无效备份不封死旧目录迁移：" + damaged, fixture =>
             {
-                var fixture = NewDirectoryRecovery();
                 var old = RecoveryDocument("old", false);
                 File.WriteAllText(fixture.Paths.SettingsBackupFile, damaged);
                 File.WriteAllText(fixture.Legacy.SettingsFile, old);
@@ -88,9 +83,8 @@ internal static partial class SettingsTests
                 Assert.Equal(old, File.ReadAllText(fixture.Legacy.SettingsFile));
             });
 
-        Test("R-009：null 必需字段的不可用备份仍允许迁移旧有效主文件", () =>
+        RecoveryTest("R-009：null 必需字段的不可用备份仍允许迁移旧有效主文件", fixture =>
         {
-            var fixture = NewDirectoryRecovery();
             var damaged = RecoveryDocument("current", false).Replace("\"UserId\":\"remote-current\"", "\"UserId\":null", StringComparison.Ordinal);
             Assert.Contains("\"UserId\":null", damaged);
             File.WriteAllText(fixture.Paths.SettingsBackupFile, damaged);
@@ -100,9 +94,8 @@ internal static partial class SettingsTests
             Assert.Equal(damaged, File.ReadAllText(fixture.Paths.SettingsBackupFile));
         });
 
-        Test("R-009：备份暂不可读时迁移旧有效配置，不消费被锁的文件", () =>
+        RecoveryTest("R-009：备份暂不可读时迁移旧有效配置，不消费被锁的文件", fixture =>
         {
-            var fixture = NewDirectoryRecovery();
             var backup = RecoveryDocument("current", false);
             File.WriteAllText(fixture.Paths.SettingsBackupFile, backup);
             File.WriteAllText(fixture.Legacy.SettingsFile, RecoveryDocument("old", true));
@@ -114,9 +107,8 @@ internal static partial class SettingsTests
             Assert.Equal(backup, File.ReadAllText(fixture.Paths.SettingsBackupFile));
         });
 
-        Test("R-009：新装无当前主备仍复制旧目录，保留旧源与附属缓存", () =>
+        RecoveryTest("R-009：新装无当前主备仍复制旧目录，保留旧源与附属缓存", fixture =>
         {
-            var fixture = NewDirectoryRecovery();
             var old = RecoveryDocument("old", true);
             File.WriteAllText(fixture.Legacy.SettingsFile, old);
             var sourceCache = Path.Combine(fixture.Legacy.Root, "cache");
@@ -129,9 +121,8 @@ internal static partial class SettingsTests
             Assert.Null(fixture.Store.PrepareStartupData([fixture.Legacy.Root]));
         });
 
-        Test("R-009：无有效主备也无旧配置时默认可读，保留无效备份供恢复", () =>
+        RecoveryTest("R-009：无有效主备也无旧配置时默认可读，保留无效备份供恢复", fixture =>
         {
-            var fixture = NewDirectoryRecovery();
             File.WriteAllText(fixture.Paths.SettingsBackupFile, "{bad-json");
             Assert.Null(fixture.Store.PrepareStartupData([fixture.Legacy.Root]));
             Assert.Equal("{bad-json", File.ReadAllText(fixture.Paths.SettingsBackupFile));
@@ -139,16 +130,19 @@ internal static partial class SettingsTests
         });
     }
 
-    private static DirectoryRecoveryFixture NewDirectoryRecovery()
+    private static void RecoveryTest(string name, Action<DirectoryRecoveryFixture> run) => Test(name, () =>
     {
-        // All fake source/target files stay below the current tree's ignored test output; retain them.
-        var root = Path.Combine(AppContext.BaseDirectory, "fixtures", "r009", Guid.NewGuid().ToString("N"));
-        var paths = new AppPaths(Path.Combine(root, "current"));
-        var legacy = new AppPaths(Path.Combine(root, "legacy"));
-        Directory.CreateDirectory(paths.Root);
-        Directory.CreateDirectory(legacy.Root);
-        return new(root, paths, legacy, new SettingsStore(paths, Protector));
-    }
+        var directory = new FixtureDirectory(Path.Combine(AppContext.BaseDirectory, "fixtures", "r009"));
+        using (directory)
+        {
+            var paths = new AppPaths(Path.Combine(directory.FullName, "current"));
+            var legacy = new AppPaths(Path.Combine(directory.FullName, "legacy"));
+            Directory.CreateDirectory(paths.Root);
+            Directory.CreateDirectory(legacy.Root);
+            run(new(directory.FullName, paths, legacy, new SettingsStore(paths, Protector)));
+        }
+        Assert.False(Directory.Exists(directory.FullName), "配置迁移夹具未收回本轮目录");
+    });
 
     private static string RecoveryDocument(string identity, bool autoConnect)
     {

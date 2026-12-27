@@ -31,6 +31,27 @@ internal static class TestHarnessTests
             Assert.True(Directory.Exists(child.FullName));
         });
 
+        Test("测试目录：一个目录被替换时仍回收其余目录，恢复身份后可重试", () =>
+        {
+            using var parent = new FixtureDirectory();
+            using var scope = new FixtureDirectoryScope();
+            var first = scope.Create(parent.FullName);
+            var second = scope.Create(parent.FullName);
+            var parked = Path.Combine(parent.FullName, "parked");
+            Directory.Move(first.FullName, parked);
+            Directory.CreateDirectory(first.FullName);
+            Directory.SetCreationTimeUtc(first.FullName, OperatingSystem.IsWindows()
+                ? Directory.GetCreationTimeUtc(parked) : DateTime.UtcNow.AddDays(-1));
+            var error = Assert.Catch<AggregateException>(scope.Dispose);
+            Assert.Equal(1, error.InnerExceptions.Count);
+            Assert.True(Directory.Exists(first.FullName));
+            Assert.False(Directory.Exists(second.FullName));
+            Directory.Move(first.FullName, Path.Combine(parent.FullName, "replacement"));
+            Directory.Move(parked, first.FullName);
+            scope.Dispose();
+            Assert.False(Directory.Exists(first.FullName));
+        });
+
         Test("测试目录：拒绝清理被替换的目录", () =>
         {
             using var parent = new FixtureDirectory();
