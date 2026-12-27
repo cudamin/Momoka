@@ -1383,6 +1383,7 @@ internal sealed partial class ShellNavigationProbe
         internal string DetailFailure { get; set; } = "";
         internal bool FailSubscriptionRead { get; set; }
         internal bool FailHistoryRead { get; set; }
+        internal string? SeriesHistoryName { get; init; }
         private bool _historyReadFailed;
         internal bool FailStatistics { get; set; }
         internal bool NoLibrary { get; set; }
@@ -1431,9 +1432,11 @@ internal sealed partial class ShellNavigationProbe
                     return new HttpResponseMessage(HttpStatusCode.BadRequest);
                 }
                 // 侧栏夹具在失败重试后进入空态，热门订阅夹具直接读取电影历史记录。
-                var records = !_historyReadFailed && path == "/api/v1/subscribe/history/" + Uri.EscapeDataString("电影")
-                    ? new[] { new { id = 42, name = "星际远航", type = "电影", media_source = "themoviedb", media_id = "42" } }
-                    : [];
+                object[] records = [];
+                if (!_historyReadFailed && path == "/api/v1/subscribe/history/" + Uri.EscapeDataString("电影"))
+                    records = [new { id = 42, name = "星际远航", type = "电影", media_source = "themoviedb", media_id = "42" }];
+                if (!_historyReadFailed && SeriesHistoryName is { } name && path == "/api/v1/subscribe/history/" + Uri.EscapeDataString("电视剧"))
+                    records = [new { id = 777, name, type = "电视剧", year = 2026, season = 0, media_source = "themoviedb", media_id = "42" }];
                 var history = Json(records);
                 history.Headers.Add("X-Total-Count", records.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 return history;

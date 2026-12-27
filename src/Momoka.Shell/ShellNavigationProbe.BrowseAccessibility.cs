@@ -2,7 +2,9 @@ using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
+using Momoka.Shell.Media;
 using Momoka.Shell.Presentation;
+using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell;
@@ -33,6 +35,7 @@ internal sealed partial class ShellNavigationProbe
                 HomeMotion.ApplyPreference(UiAnimationLevel.Off, gpu);
                 await BrowseAsync(locale == UiLanguages.English);
                 await SidebarAsync(locale == UiLanguages.English);
+                await SubscriptionAsync(locale == UiLanguages.English);
             }
             Require(failures.Count == 0, $"浏览页有 {failures.Count} 处异常，详见 browse-accessibility.txt。{failures.FirstOrDefault()}");
         }
@@ -215,6 +218,139 @@ internal sealed partial class ShellNavigationProbe
                 }
             });
             Require(fixture.Actions.Plays == 0, "浏览读屏验证意外起播");
+        }
+
+        async Task SubscriptionAsync(bool english)
+        {
+            const string name = "播放 {0}\n搜索\n星河";
+            using var server = new SubscriptionProbeServer { Poster = image, SeriesHistoryName = name };
+            server.Items[4]["name"] = "搜索 {0}";
+            server.Items[4]["quality"] = "Blu-?Ray";
+            server.Items[4]["resolution"] = "";
+            server.Items[4]["last_update"] = DateTimeOffset.UtcNow.AddDays(-348).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+            using var service = SubscriptionService(server).Service;
+            var subscription = (await service.SubscriptionsAsync(default)).Single(item => item.Id == 4);
+            var card = new MoviePilotSubscriptionCard(subscription) { Poster = await PosterLoader.DecodeAsync(image, 144) };
+            var wall = new MoviePilotSubscriptionWallCard { Card = card, HorizontalAlignment = HorizontalAlignment.Left };
+            var history = new MoviePilotSubscriptionHistoryView();
+            var host = new StackPanel { Margin = new Thickness(24), Spacing = 24, Children = { wall, history } };
+            _root.Children.Add(host);
+            try
+            {
+                history.Attach(service, "电视剧", true,
+                    ConfirmDialog.ForLibrary(history, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
+                await history.ActivateAsync();
+                var rows = Get<StackPanel>(history, "Rows");
+                await UntilAsync(() => rows.Children.Count == 1 && !history.ViewModel.Busy);
+                var fields = (StackPanel)((Border)rows.Children[0]).Child;
+                var heading = name + " (2026) · " + (english ? "Season 0" : "第 0 季");
+                Match("history-title", ((TextBlock)fields.Children[0]).Text, heading);
+                Match("history-metadata", ((TextBlock)fields.Children[1]).Text,
+                    english ? "TMDB · 42 · TV series · Season 0" : "TMDB · 42 · 电视剧 · 第 0 季");
+                Match("history-count", Get<TextBlock>(history, "Count").Text, english ? "1 history record" : "共 1 条历史");
+                foreach (var width in new[] { 1000, 480 })
+                {
+                    wall.Width = width == 480 ? 320 : 400;
+                    await LayoutAtClientSizeAsync(host, width, 760);
+                    Match("wall-title", Get<TextBlock>(wall, "CardTitle").Text, english ? "搜索 {0} · Season 1" : "搜索 {0} · 第 1 季");
+                    Match("wall-year", Get<TextBlock>(wall, "CardYear").Text, "2026");
+                    Match("wall-progress", Get<TextBlock>(wall, "CardProgress").Text, english ? "2 / 4 episodes" : "2 / 4 集");
+                    Match("wall-updated", Get<TextBlock>(wall, "CardUpdated").Text, english ? "348 d ago" : "348天前");
+                    CheckButton("wall-more", Get<Button>(wall, "CardMore"), english ? "Subscription management" : "订阅管理", true);
+                    await CaptureAsync(host, $"subscriptions-{width}");
+                }
+                var delete = Descendants(rows).OfType<Button>().Single(button =>
+                    AutomationProperties.GetAutomationId(button) == "SubscriptionHistoryDelete_777");
+                CheckButton("history-delete", delete, english ? "Delete" : "删除");
+                InvokeSubscriptionButton(delete);
+                await UntilAsync(() => DialogsFor(_root.XamlRoot).Length == 1);
+                var confirm = DialogsFor(_root.XamlRoot).Single();
+                try
+                {
+                    await LayoutAsync(confirm);
+                    Match("delete-title", confirm.Title as string, english ? "Delete history record" : "删除历史记录");
+                    Match("delete-message", confirm.Content as string, english
+                        ? $"Delete the completed/archived history for “{heading}”? This will not cancel the current subscription."
+                        : $"确定删除“{heading}”的完成／归档历史记录吗？此操作不会取消当前订阅。");
+                    Require(confirm.DefaultButton == ContentDialogButton.Close, "历史删除确认默认项必须为取消");
+                    var cancel = Descendants(confirm).OfType<Button>().Single(button => button.Name == "CloseButton");
+                    CheckButton("cancel-deletion", cancel, english ? "Cancel" : "取消");
+                    if (!DualScreenProbe.IsSecondary)
+                        await SaveProbeScreenAsync($"browse-accessibility-{language}-cancel-history-screen.png", PopupContaining(confirm));
+                    InvokeSubscriptionButton(cancel);
+                    await UntilAsync(() => !history.ViewModel.Busy && DialogsFor(_root.XamlRoot).Length == 0);
+                    Require(history.ViewModel.Items.Single().Id == 777 && server.Writes.Count == 0, "取消后历史记录或请求发生变化");
+                }
+                finally { if (confirm.IsLoaded) confirm.Hide(); }
+            }
+            finally
+            {
+                history.Detach();
+                _root.Children.Remove(host);
+            }
+
+            var page = new MoviePilotSubscriptionPage();
+            _root.Children.Add(page);
+            try
+            {
+                await LayoutAtClientSizeAsync(page, 1200, 900);
+                page.Attach(new(service, subscription));
+                await UntilAsync(() => page.ViewModel.IsReady && page.MediaViewModel.IsReady);
+                var facts = Get<ItemsRepeater>(page, "SubscriptionFacts");
+                await LayoutAsync(page);
+                facts.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+                await LayoutAsync(page);
+                var words = Descendants(facts).OfType<TextBlock>().Where(text => text.ActualHeight > 0).Select(text => text.Text).ToArray();
+                logs.Add($"{language} subscription-details={string.Join(" | ", words)}");
+                foreach (var expected in english
+                    ? new[] { "Status", "Active", "Progress", "2 / 4 episodes", "Last updated" }
+                    : ["订阅状态", "订阅中", "订阅进度", "2 / 4 集", "上次更新"])
+                    if (!words.Contains(expected)) failures.Add($"{language} 订阅详情缺少 {expected}");
+                await CaptureAsync(page, "subscription-details");
+            }
+            finally { RemoveProbePage(page); }
+
+            await LayoutAtClientSizeAsync(_root, 1000, 900);
+            var removes = 0;
+            var showing = MoviePilotSubscriptionEditor.ShowAsync(_root, subscription, service,
+                remove: () => { removes++; throw NoPosterWrite(); });
+            ContentDialog? dialog = null;
+            try
+            {
+                await UntilAsync(() => (dialog = DialogsFor(_root.XamlRoot).SingleOrDefault()) is not null || showing.IsCompleted);
+                if (dialog?.Content is not MoviePilotSubscriptionEditor editor)
+                    throw new InvalidOperationException("订阅编辑器未打开");
+                await UntilAsync(() => !editor.ViewModel.Busy && editor.ViewModel.Paths.Count > 0);
+                await LayoutAsync(editor);
+                var header = (Grid)dialog.Title;
+                var labels = ((StackPanel)header.Children[1]).Children;
+                Match("editor-title", ((TextBlock)labels[0]).Text, english ? "Edit subscription" : "编辑订阅");
+                Match("editor-subtitle", ((TextBlock)labels[1]).Text,
+                    english ? "搜索 {0} (2026) · Season 1" : "搜索 {0} (2026) · 第 1 季");
+                var close = (Button)header.Children[2];
+                CheckButton("editor-dismiss", close, english ? "Close subscription editor" : "关闭编辑订阅");
+                foreach (var (part, label) in new[]
+                {
+                    ("PrimaryButton", english ? "Save" : "保存"), ("SecondaryButton", english ? "Unsubscribe" : "取消订阅"),
+                    ("CloseButton", english ? "Close" : "关闭")
+                }) CheckButton(part, Descendants(dialog).OfType<Button>().Single(button => button.Name == part), label);
+                var quality = (MoviePilotSubscriptionChoice)Get<ComboBox>(editor, "QualityInput").SelectedItem;
+                Match("editor-quality", quality.Label, english ? "Blu-ray" : "蓝光");
+                Match("editor-quality-value", editor.Read().Quality, "Blu-?Ray");
+                Match("editor-sites", editor.ViewModel.SitesSummary, "站点八");
+                Match("editor-path", Get<ComboBox>(editor, "SavePathInput").Text, "/媒体库/电视剧");
+                foreach (var width in new[] { 1000, 520 })
+                {
+                    await LayoutAtWindowSizeAsync(editor, width, 900);
+                    if (!DualScreenProbe.IsSecondary)
+                        await SaveProbeScreenAsync($"browse-accessibility-{language}-subscription-editor-{width}-screen.png", PopupContaining(dialog));
+                }
+                InvokeSubscriptionButton(close);
+                Require(await showing.WaitAsync(MoviePilotDialogTimeout) is null, "关闭编辑器意外提交修改");
+            }
+            finally { await CloseMoviePilotDialogAsync(dialog, showing); }
+            logs.Add($"{language} subscription-writes={server.Writes.Count} removes={removes}");
+            Require(removes == 0 && server.Writes.Count == 0, "订阅读屏验证意外写入");
         }
 
         async Task SidebarAsync(bool english)
