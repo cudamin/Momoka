@@ -356,6 +356,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(progress);
             Require(progress.IsIndeterminate && ReferenceEquals(original, progress.Template),
                 "快速切换动画后订阅等待条未恢复原模板");
+            RequireNativeProgressBar(progress, "subscription-toggle", waiting: true);
         }
         finally
         {
@@ -432,6 +433,7 @@ internal sealed partial class ShellNavigationProbe
             Require(loadingProgress.IsIndeterminate && ReferenceEquals(loadingProgress.Template, nativeBar)
                 && loadingShimmer.IsActive && ElementCompositionPreview.GetElementChildVisual(loadingShimmer) is SpriteVisual,
                 "恢复动画后订阅加载条或封面流光没有恢复");
+            RequireNativeProgressBar(loadingProgress, "subscription-detail", waiting: true);
             await SaveSettledFrameAsync(page, "mp-subscription-loading-1240.png");
             // 默认窗口 1422×800：图下沿正好在首屏底边，加载浮层必须仍然落在视口里。
             ResizeInspect(1422, 800);

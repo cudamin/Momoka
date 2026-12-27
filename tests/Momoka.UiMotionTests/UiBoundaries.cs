@@ -443,9 +443,14 @@ namespace Microsoft.UI.Xaml.Controls
     public class DataTemplateSelector;
     public sealed class Border : FrameworkElement
     {
+        public UIElement? Child { get; set; }
         public Thickness Padding { get; set; } = new(6);
     }
-    public sealed class Grid : FrameworkElement;
+    public sealed class Grid : FrameworkElement
+    {
+        public Dictionary<string, FrameworkElement> Parts { get; } = new();
+        public object? FindName(string name) => Parts.GetValueOrDefault(name);
+    }
     public sealed class ScrollView : FrameworkElement;
     public class ContentControl : FrameworkElement
     {

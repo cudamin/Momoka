@@ -133,6 +133,7 @@ internal sealed partial class ShellNavigationProbe
                         && ring.IsIndeterminate && geometry == (Bounds(ring, _root), Bounds(bar, _root), Bounds(card, _root))
                         && Bounds(query, _root) == anchor && query.FocusState == FocusState.Keyboard,
                         "等待中开关动画改变了进度、布局或焦点");
+                    if (HomeMotion.AnimationsEnabled) RequireNativeProgressBar(bar, "search-resumed", waiting: true);
                 }
             }
             server.Stream!.Send("{\"type\":\"progress\",\"value\":54,\"text\":\"已完成 9 / 15 个搜索来源\"}");
@@ -150,6 +151,7 @@ internal sealed partial class ShellNavigationProbe
             }
             Require(VisibilityReveal.CurrentBoard(card) is null, "关动画未释放进度卡时钟");
             await CaptureAsync("end");
+            RequireNativeProgressBar(bar, $"{mode}-end", waiting: false);
             server.Stream.Send("{\"type\":\"done\",\"value\":100,\"text\":\"搜索完成\",\"items\":[],\"total_items\":0}");
             server.Stream.Complete();
             await UntilAsync(() => !view.ViewModel.SearchProgress.IsActive && !view.ViewModel.Busy && view.ViewModel.ShowEmptyNotice);
@@ -175,6 +177,43 @@ internal sealed partial class ShellNavigationProbe
                 && query.FocusState == FocusState.Keyboard && Bounds(query, _root) == anchor, "进度卡跳帧或改变了输入焦点和按钮位置");
             await SaveProbeScreenAsync($"mp-progress-{mode}-{phase}-screen.png");
         }
+    }
+
+    private void RequireNativeProgressBar(ProgressBar bar, string stage, bool waiting)
+    {
+        var parts = Descendants(bar).OfType<FrameworkElement>().ToArray();
+        var border = parts.OfType<Border>().SingleOrDefault(p => p.Name == "ProgressBarRoot");
+        var applied = (border?.Child as Border)?.Clip as RectangleGeometry;
+        var clip = applied?.Rect ?? default;
+        var track = Part("ProgressBarTrack");
+        var first = Part(waiting ? "IndeterminateProgressBarIndicator" : "DeterminateProgressBarIndicator");
+        var second = Part("IndeterminateProgressBarIndicator2");
+        var settings = bar.TemplateSettings;
+        var details = $"{stage} bar={bar.ActualWidth:F2}x{bar.ActualHeight:F2} clip={clip.X:F2},{clip.Y:F2},{clip.Width:F2},{clip.Height:F2} "
+            + $"track={track?.ActualWidth:F2} first={first?.ActualWidth:F2} second={second?.ActualWidth:F2} "
+            + $"travel={settings.ContainerAnimationStartPosition:F2}..{settings.ContainerAnimationEndPosition:F2} "
+            + $"{settings.Container2AnimationStartPosition:F2}..{settings.Container2AnimationEndPosition:F2}";
+        File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "mp-progress-geometry.txt"), details + "\n");
+        var indicatorReady = waiting
+            ? Matches(first, .4) && Matches(second, .6)
+                && Fits(-settings.ContainerAnimationStartPosition, bar.ActualWidth * .4)
+                && Fits(settings.ContainerAnimationEndPosition, bar.ActualWidth * 1.2)
+                && Fits(-settings.Container2AnimationStartPosition, bar.ActualWidth * .9)
+                && Fits(settings.Container2AnimationEndPosition, bar.ActualWidth * .996)
+            : bar.Value == 54 && Matches(first, .54) && first!.Opacity > .99;
+        Require(bar.IsIndeterminate == waiting && bar.Visibility == Visibility.Visible && bar.Opacity > .99
+            && applied is not null && ReferenceEquals(applied, settings.ClipRect)
+            && Math.Abs(clip.X) < 1 && Math.Abs(clip.Y) < 1
+            && Fits(clip.Width, bar.ActualWidth) && Fits(clip.Height, bar.ActualHeight)
+            && Matches(track, 1) && indicatorReady,
+            "原生进度条裁切、指示宽度或动画范围不正确，" + details);
+        Require(!Fits(0, bar.ActualWidth) && !Fits(bar.ActualWidth * .4, bar.ActualWidth * .54),
+            "进度条尺寸守卫未拒绝空裁切或错误宽度");
+
+        FrameworkElement? Part(string name) => parts.SingleOrDefault(p => p.Name == name);
+        bool Matches(FrameworkElement? part, double ratio) => part is { Visibility: Visibility.Visible, ActualHeight: > 0 }
+            && Fits(part.ActualWidth, bar.ActualWidth * ratio);
+        static bool Fits(double actual, double expected) => actual > 0 && expected > 0 && Math.Abs(actual - expected) <= 1;
     }
 
     private sealed class SearchProgressServer : HttpMessageHandler
