@@ -1,5 +1,6 @@
 using System.Text;
 using Momoka.Shell.Interop;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Views;
 using Momoka.Theming;
 using Windows.UI;
@@ -166,10 +167,12 @@ internal sealed partial class ShellNavigationProbe
                         "快捷键静止底色检查未拒绝缺失、错误材质或错误颜色");
                     Require(IsShortcutRestBackground(shortcutFrame.Background, controlFill),
                         $"{theme.Id} 快捷键输入框静止时未使用官方控件面");
-                    Call(shortcut, "StartCapture");
+                    var label = Get<TextBlock>(shortcut, "ComboLabel");
+                    Call(shortcut, "StartCapture", FocusState.Keyboard);
                     try
                     {
                         await LayoutAsync(card);
+                        Require(label.Text == UiText.Translate("按快捷键…"), "键盘焦点未进入快捷键录制状态");
                         var border = Descendants(shortcut).OfType<Border>().Single(control => control.Name == "ComboBorder");
                         Require(IsNeutralInputBorder(border.BorderBrush, expected), $"{theme.Id} 快捷键抓取仍有主题色外圈");
                         Require(border.CornerRadius == new CornerRadius(10), "快捷键抓取时恢复了旧圆角");
@@ -179,7 +182,8 @@ internal sealed partial class ShellNavigationProbe
                             "快捷键的系统键盘焦点仍使用强调色");
                         await SaveProbeScreenAsync($"input-focus-{theme.Id}-{width}-shortcut-screen.png");
                     }
-                    finally { Call(shortcut, "EndCapture"); }
+                    finally { Call(shortcut, "FinishCapture", null, false); }
+                    Require(label.Text == "Ctrl+K" && shortcut.Combo == label.Text, "取消录制后未恢复原组合键");
                     Require(text.Text == "猫与龙" && search.Text == "*S01E0?*.mkv E02" && number.Value == 24,
                         "切换焦点或主题改变了输入内容");
                 }

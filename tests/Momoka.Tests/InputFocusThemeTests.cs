@@ -13,6 +13,15 @@ internal static class InputFocusThemeTests
 
     public static void Register()
     {
+        Test("设置输入探针：快捷键框按键盘焦点启动并确认抓键后才核对边线", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.InputTheme.cs"));
+            var start = source.IndexOf("Call(capture, \"StartCapture\", FocusState.Keyboard)", StringComparison.Ordinal);
+            var active = source.IndexOf("capture.IsCapturing && capture.FocusState == FocusState.Keyboard", StringComparison.Ordinal);
+            var border = source.IndexOf("captureBorder.BorderBrush", StringComparison.Ordinal);
+            Assert.True(start >= 0 && start < active && active < border);
+            Assert.DoesNotContain("Call(capture, \"StartCapture\")", source);
+        });
         Test("输入探针：客户区定位、完整工作区及四点归属证据保留，截图守卫不放宽", () =>
         {
             var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.InputFocus.cs"));
@@ -128,6 +137,10 @@ internal static class InputFocusThemeTests
             Assert.Contains("IsNeutralInputBorder(border.BorderBrush, expected)", source);
             Assert.Contains("shortcutFill.Color == background", source);
             Assert.Contains("IsNeutralInputBorder(shortcut.FocusVisualPrimaryBrush", source);
+            Assert.Contains("Call(shortcut, \"StartCapture\", FocusState.Keyboard)", source);
+            Assert.Contains("label.Text == UiText.Translate(\"按快捷键…\")", source);
+            Assert.Contains("Call(shortcut, \"FinishCapture\", null, false)", source);
+            Assert.Contains("label.Text == \"Ctrl+K\" && shortcut.Combo == label.Text", source);
         });
 
         Test("输入底色：播放器输入沿用画面玻璃背景，不被普通表单底色覆盖", () =>
