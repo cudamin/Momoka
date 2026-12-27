@@ -9,6 +9,19 @@ internal static class MotionProbeEvidenceTests
     {
         MotionScreenSamplerTests.Register();
         MotionScreenCaptureTests.Register();
+        Test("设置卡片首图不能只等第二次读到标记，需连续两次稳定且一致", () =>
+        {
+            var missing = new MotionMarkerFrame(1.3026, false, true, 1100, 760, -1, -1, 0, 0);
+            var ready = new MotionMarkerFrame(10, false, true, 253, 536, 322, 552, 646, 201.4);
+            Assert.False(MotionProbeEvidence.HasMarkerPair([]));
+            Assert.False(MotionProbeEvidence.HasMarkerPair([ready]));
+            Assert.False(MotionProbeEvidence.HasMarkerPair([missing, ready]));
+            Assert.False(MotionProbeEvidence.HasMarkerPair([ready, missing]));
+            Assert.False(MotionProbeEvidence.HasMarkerPair([ready, ready with { AtMs = 8 }]));
+            Assert.False(MotionProbeEvidence.HasMarkerPair([ready, ready with { AtMs = 20, Top = 538 }]));
+            Assert.False(MotionProbeEvidence.HasMarkerPair([ready, ready with { AtMs = 20, Stable = false }]));
+            Assert.True(MotionProbeEvidence.HasMarkerPair([missing, ready, ready with { AtMs = 20 }]));
+        });
         Test("待播删除抓取标记的完整移动范围，越界与未就位时拒绝采样", () =>
         {
             var first = new MotionMarkerFrame(0, false, true, 521, 362, 671, 374, 507, 198);

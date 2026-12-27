@@ -16,6 +16,10 @@ internal sealed record MotionRouteFailure(string Route, string ExceptionType, st
 
 internal static class MotionProbeEvidence
 {
+    internal static bool HasMarkerPair(IReadOnlyList<MotionMarkerFrame> samples) =>
+        samples.Count >= 2 && samples[^2].AtMs >= 0 && samples[^1].AtMs > samples[^2].AtMs
+        && double.IsFinite(samples[^1].AtMs) && SamePresentation(samples[^2], samples[^1]);
+
     internal static MotionMarkerRegion RepositionArea(MotionMarkerFrame first, double step, int width, int height)
     {
         if (!first.Stable || !first.Visible || !double.IsFinite(step) || step <= 0 || first.Top < step
