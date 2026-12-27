@@ -18,27 +18,25 @@ function Take-ProbeSecondary($Queue, [string]$Carrier, $Plan) {
     try {
         $items = @(Read-ProbeQueue $Queue.View)
         $now = Get-ProbeClockMs
-        $primary = $Plan.sections -split ','
+        # 选中首个可接单请求，只合并同键且同样符合接单条件的存活请求。
+        $batch = [Collections.Generic.List[object]]::new()
         foreach ($item in $items) {
+            if ($batch.Count -and $item.key -cne $batch[0].key) { continue }
             if ($item.leader -or $item.result -or $item.deadline -lt $now -or -not $item.PSObject.Properties['plan'] -or
-                -not $item.plan -or -not $item.plan.render -or $item.plan.dispatchKey -cne $Plan.dispatchKey -or
+                -not (Test-ProbeSecondaryMatch $Plan $item.plan) -or
                 $item.id -cnotmatch '^[0-9a-f]{32}$' -or -not (Test-ProbeWaiter ($Queue.Name + $item.id))) { continue }
-            $sections = @($item.plan.sections -split ',')
-            if ($sections.Count -gt $renderSections.Count -or ($sections | Where-Object { $_ -cnotin $renderSections -or $_ -in $primary })) { continue }
-            # 只共享派单前已经在等的相同请求。持有者是主屏，首个调用者取消不影响同批其他窗口。
-            $batch = @($items | Where-Object {
-                $_.key -ceq $item.key -and -not $_.leader -and -not $_.result -and $_.deadline -ge $now -and
-                $_.PSObject.Properties['plan'] -and $_.plan -and $_.plan.render -and $_.plan.dispatchKey -ceq $Plan.dispatchKey -and
-                ($_.id -eq $item.id -or (Test-ProbeWaiter ($Queue.Name + $_.id)))
-            })
-            foreach ($member in $batch) {
-                $member.leader = $item.id
-                $member.carrier = $Carrier
-                $member.started = $now
-            }
-            Write-ProbeQueue $Queue.View $items
-            return @{ Id = $item.id; Ids = @($batch.id); Sections = $item.plan.sections; Accepted = $false; Started = $now }
+            $batch.Add($item)
         }
+        if (-not $batch.Count) { return }
+        $first = $batch[0]
+        # 持有者是主屏，首个调用者取消不影响同批其他窗口。
+        foreach ($member in $batch) {
+            $member.leader = $first.id
+            $member.carrier = $Carrier
+            $member.started = $now
+        }
+        Write-ProbeQueue $Queue.View $items
+        return @{ Id = $first.id; Ids = @($batch.id); Sections = $first.plan.sections; Accepted = $false; Started = $now }
     } finally { $Queue.Mutex.ReleaseMutex() }
 }
 

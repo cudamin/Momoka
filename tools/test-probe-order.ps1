@@ -23,6 +23,37 @@ function Assert-Order([string]$Expected) {
     if ($actual -cne $Expected) { throw "队列顺序错误，期望 $Expected，实际 $actual。" }
 }
 
+# 同一对请求分别在主屏排队和已经启动时相遇。两者都很短，只有能接单才有理由让行。
+function Test-SecondaryMatch([string]$Sections, [bool]$Expected, [string]$Build = 'compatible') {
+    $pending = New-OrderRequest ([guid]::NewGuid().ToString('N')) $Sections 15
+    $pending.plan.host = $pending.plan.render = $true
+    $pending.plan.dispatchKey = $Build
+    $primary = New-OrderRequest 'primary' 'shaders' 30
+    $primary.plan.host = $true
+    $primary.plan.dispatchKey = 'compatible'
+    $primary.plan | Add-Member -NotePropertyName firstSecondary -NotePropertyValue 'plex-state'
+
+    Write-ProbeQueue $queue.View @($pending)
+    $null = Update-ProbeQueue $queue $primary $null
+    $ordered = @(Read-ProbeQueue $queue.View)
+    $ahead = $ordered[0].id -eq $primary.id
+    $passes = ($ordered | Where-Object { $_.id -eq $pending.id }).passedBy
+
+    $primary.leader = $primary.id
+    $primary.started = Get-ProbeClockMs
+    Write-ProbeQueue $queue.View @($primary)
+    $message = (Update-ProbeQueue $queue $pending $null).Wait
+    $promised = $message.Contains('可提前分配副屏')
+    $ticket = Take-ProbeSecondary $queue $primary.id $primary.plan
+    $accepted = $null -ne $ticket
+    $detail = "$Sections ($Build) 提前=$ahead 让行=$passes 提示=$promised 接单=$accepted"
+    if ($ahead -ne $Expected -or $passes -ne [int]$Expected -or $promised -ne $Expected -or $accepted -ne $Expected -or
+        ($accepted -and ($ticket.Id -ne $pending.id -or $ticket.Sections -cne $Sections))) {
+        throw "副屏接单资格与预期 $Expected 不符。$detail"
+    }
+    Write-Output $detail
+}
+
 $memory = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew(('Momoka.TestOrder.' + [guid]::NewGuid().ToString('N')), 1048576)
 $queue = @{ Mutex = [Threading.Mutex]::new(); Name = ''; View = $memory.CreateViewAccessor(); UserHash = 'fixture' }
 try {
@@ -57,6 +88,14 @@ try {
         $null = Update-ProbeQueue $queue $one $null
         Assert-Order 'barrier,one'
     }
+
+    Test-SecondaryMatch 'shaders' $false
+    Test-SecondaryMatch 'search-state' $true
+    Test-SecondaryMatch 'plex-state' $true
+    Test-SecondaryMatch 'search-state' $false 'other-build'
+    Test-SecondaryMatch 'search-state,shaders' $false
+    Test-SecondaryMatch 'accounts' $false
+    Test-SecondaryMatch 'search-state,search-state' $false
 
     $render = New-OrderRequest 'render' 'plex-state' 30
     $render.plan.render = $true
@@ -120,9 +159,14 @@ try {
         $member.plan = $render.plan
         $member
     })
-    Write-ProbeQueue $queue.View (@($main) + $batch)
+    # 同键不能代替接单资格。即使夹在同批请求中，主屏专用分区也必须留下。
+    $ineligible = New-OrderRequest ([guid]::NewGuid().ToString('N')) 'accounts' 80
+    $ineligible.key = $batch[0].key
+    $ineligible.plan.dispatchKey = 'compatible'
+    $ineligible.plan.render = $true
+    Write-ProbeQueue $queue.View @($main, $batch[0], $ineligible, $batch[1])
     $ticket = Take-ProbeSecondary $queue $main.id $main.plan
-    if ($ticket.Ids.Count -ne 2) { throw '副屏请求未合并。' }
+    if (($ticket.Ids -join ',') -cne ($batch.id -join ',')) { throw '副屏应只合并符合接单条件的两份请求。' }
     $ticket.Accepted = $true
     $remaining = @(Read-ProbeQueue $queue.View | Where-Object { $_.id -ne $ticket.Id })
     Write-ProbeQueue $queue.View $remaining

@@ -983,6 +983,11 @@ if ($Mode -eq 'selftest') {
         $swapped = New-ProbeRunPlan @{ Exe = $fixtureExe; Section = 'shaders,search-state,plex-state' }
         Check ($both.Key -ceq $same.Key -and $both.Key -cne $swapped.Key -and $both.Key -cne $render.Key) '共享须忽略同屏顺序，区分主副屏分工与单屏请求。'
         $cases.Add([pscustomobject]@{ name = 'probe-plan-pair-identity'; passed = $true })
+        # 两份组合包含相同分区，只有把 search-state 留在主屏的那份不能再接它。
+        Check (-not (Test-ProbeSecondaryMatch $both.Queue $render.Queue) -and
+            (Test-ProbeSecondaryMatch $swapped.Queue $render.Queue) -and
+            -not (Test-ProbeSecondaryMatch $manual.Queue $render.Queue)) '主屏分工或固定配对的副屏接单资格错误。'
+        $cases.Add([pscustomobject]@{ name = 'probe-plan-secondary-match'; passed = $true })
         foreach ($scope in @('accounts','shell,accounts','library,shaders','motion,search-state','performance,person-layout')) {
             $single = New-ProbeRunPlan @{ Exe = $fixtureExe; Section = $scope }
             Check (-not $single.Secondary.Count -and ($single.Primary -join ',') -ceq $scope) "不应自动拆分 $scope。"
@@ -1048,6 +1053,8 @@ if ($Mode -eq 'selftest') {
     $glossary = [IO.File]::ReadAllText((Join-Path $root 'GLOSSARY.md'))
     Check ($glossary.Contains('## 探针运行计划') -and $guide.Contains('../GLOSSARY.md#探针运行计划') -and
         $guide.Contains('仍可共用一次运行')) '缺少探针运行计划与主屏共享说明。'
+    Check ($glossary.Contains('## 副屏接单资格') -and $guide.Contains('../GLOSSARY.md#副屏接单资格') -and
+        $guide.Contains('shaders,plex-state') -and $guide.Contains('无需让行')) '缺少副屏接单资格与分区冲突示例。'
     Check ($glossary.Contains('## 探针证据快照') -and $guide.Contains('../GLOSSARY.md#探针证据快照') -and
         $guide.Contains('reportSha256') -and $guide.Contains('scopeSha256')) '缺少探针证据快照或重判摘要说明。'
     foreach ($term in @('-DualScreen', 'tools/test-dual-screen.ps1', 'overlapMs', 'tools/test-probe-dispatch.ps1',

@@ -27,10 +27,11 @@ function Add-ProbeRequest([object[]]$Items, $Request) {
             # 禁止越过已启动、旧版、专用检查或已经让行两次的任务。
             if ($older.leader -or -not $older.PSObject.Properties['plan'] -or -not $older.plan -or
                 -not $older.plan.priority -or $older.passedBy -ge 2) { break }
-            $sameBuild = $plan.dispatchKey -and $plan.dispatchKey -ceq $older.plan.dispatchKey
-            $pair = $sameBuild -and $plan.host -and -not $plan.render -and $older.plan.render
-            $short = $plan.cost -le 60 -and $older.plan.cost -ge 120
-            if (-not $pair -and (-not $short -or ($sameBuild -and $plan.render -and $older.plan.host))) { break }
+            # 两份都可交副屏时保持先到先跑。短任务也无需越过能接收它的主屏。
+            $pair = -not $plan.render -and (Test-ProbeSecondaryMatch $plan $older.plan)
+            $short = $plan.cost -le 60 -and $older.plan.cost -ge 120 -and
+                -not (Test-ProbeSecondaryMatch $older.plan $plan)
+            if (-not ($pair -or $short)) { break }
             $older.passedBy++
             $position = $i
         }
@@ -61,8 +62,7 @@ function Get-ProbeWaitMessage([object[]]$Active, $Mine, [long]$Now, [string]$Rea
             if ($item.plan.PSObject.Properties['firstSecondary'] -and $item.plan.firstSecondary -cmatch '^[a-z0-9,-]+$') {
                 $running += "组合副屏分区 $($item.plan.firstSecondary)"
             }
-            if (-not $item.carrier -and $item.plan.host -and $Mine.plan -and $Mine.plan.render -and
-                $item.plan.dispatchKey -ceq $Mine.plan.dispatchKey -and $Mine.plan.sections -notin ($item.plan.sections -split ',')) {
+            if (-not $item.carrier -and (Test-ProbeSecondaryMatch $item.plan $Mine.plan)) {
                 $canDispatch = $true
             }
             $left = $item.plan.cost - [Math]::Floor(($Now - $item.started) / 1000)
