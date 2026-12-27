@@ -100,7 +100,7 @@ internal sealed partial class ShellNavigationProbe
             Require(!group.Expanded && group.Count == 0 && vm.SelectedCount == 6 && original.All(row => row.Selected)
                 && picker.IsPrimaryButtonEnabled, "折叠状态的全选本组没有选择实际成员");
             await SaveProbeScreenAsync("mp-series-group-collapsed-screen.png", PopupContaining(picker));
-           await InvokeGroupAsync("ToggleSeriesResourceGroup");
+            await InvokeGroupAsync("ToggleSeriesResourceGroup");
             Require(group.Expanded && group.SequenceEqual(original, ReferenceEqualityComparer.Instance)
                 && vm.Rows.SequenceEqual(original, ReferenceEqualityComparer.Instance) && vm.SelectedCount == 6
                 && original.All(row => row.Selected) && picker.IsPrimaryButtonEnabled, "展开分组没有还原勾选的六条原始资源");

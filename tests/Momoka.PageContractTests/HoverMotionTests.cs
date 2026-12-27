@@ -113,7 +113,8 @@ internal static class HoverMotionTests
             Assert.Contains("started.ElapsedMilliseconds >= PosterHoverDwell.DelayMs", probe);
             Assert.True(probe.IndexOf("await UntilAsync(() => dwell.IsReady)", StringComparison.Ordinal)
                 < probe.IndexOf("started.ElapsedMilliseconds", StringComparison.Ordinal));
-            Assert.Contains("screenX = target.X, screenY = target.Y, localX = local.X, localY = local.Y", probe);
+            var trace = string.Join(" ", move.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            Assert.Contains("screenX = target.X, screenY = target.Y, localX = local.X, localY = local.Y, scale,", trace);
             Assert.DoesNotContain("target.X, target.Y, x = local.X", probe);
             Assert.Contains("frameP95Ms = intervals.Order().ElementAt(227)", probe);
             Assert.Contains("intervals.Count == 240", probe);
@@ -616,6 +617,11 @@ internal static class HoverMotionTests
         Test("整理菜单探针：保留真实菜单验收并记录激活结果，不强求前台", () =>
         {
             var source = Read("src/Momoka.Shell/ShellNavigationProbe.SeriesResourceBrowser.cs");
+            var collapsed = source.IndexOf("mp-series-group-collapsed-screen.png", StringComparison.Ordinal);
+            Assert.True(collapsed >= 0, "缺少折叠分组的实屏取证");
+            var expand = source.IndexOf("await InvokeGroupAsync(\"ToggleSeriesResourceGroup\")", collapsed, StringComparison.Ordinal);
+            var restored = source.IndexOf("Require(group.Expanded && group.SequenceEqual", collapsed, StringComparison.Ordinal);
+            Assert.True(expand > collapsed && expand < restored, "折叠取证后应先展开，再核对原始勾选项");
             Assert.DoesNotContain("UntilAsync(() => Native.GetForegroundWindow() == handle)", source);
             Assert.Contains("mp-series-menu-activation.txt", source);
             Assert.Contains("UntilAsync(() => menu.IsOpen", source);
