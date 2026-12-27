@@ -4,6 +4,7 @@ using Momoka.Configuration;
 using Momoka.MoviePilot;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
+using Windows.System;
 
 namespace Momoka.Shell;
 
@@ -19,7 +20,8 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Add(view);
         try
         {
-            view.Attach(service, fixture.Launcher);
+            var launcher = new AniBtRecordingLauncher();
+            view.Attach(service, launcher);
             await view.SearchAsync("测试资源");
             var browser = view.ViewModel.Browser;
             Require(browser.Rows.Count == 3 && browser.VisibleRows.Count == 4,
@@ -81,29 +83,73 @@ internal sealed partial class ShellNavigationProbe
                 "资源卡仍在画下载按钮");
             await SaveProbeScreenAsync("mp-resources-cards-screen.png");
 
+            ItemContainer Card(MoviePilotResourceRow item) => Descendants(list).OfType<ItemContainer>().Single(container =>
+                Descendants(container).OfType<Button>().Any(button => button.Name == "OpenTorrentPage" && ReferenceEquals(button.Tag, item)));
+
             var moreButton = Descendants(list).OfType<Button>().FirstOrDefault(button =>
                 button.Name == "MoreSources" && button.Visibility == Microsoft.UI.Xaml.Visibility.Visible);
             Require(moreButton is { Visibility: Microsoft.UI.Xaml.Visibility.Visible } &&
                 AutomationProperties.GetName(moreButton).Contains("其他来源", StringComparison.Ordinal), "折叠栏没有显示或没有读屏名称");
-            var moreDialog = list.OpenMoreSources(first);
-            Require(moreDialog is not null, "点折叠栏没有打开其他来源");
-            await LayoutAsync(moreDialog!);
-            Require(moreDialog!.Rows.Count == 1 && ReferenceEquals(moreDialog.Rows[0], first.More[0]), "弹窗清单不是这一组的其余站点");
+            // 截图用的已下载卡本来就不能再次下载，恢复为可下载状态才能检测按钮误触。
+            first.State = MoviePilotDownloadState.Idle;
+            Require(first.DownloadCommand.CanExecute(null), "更多来源所在卡片无法下载");
+            list.CardActions.Begin(Descendants(moreButton!).OfType<TextBlock>().First());
+            Press(moreButton!);
+            await UntilAsync(() => list.MoreSourcesDialog is not null);
+            var moreDialog = list.MoreSourcesDialog!;
+            await LayoutAsync(moreDialog);
+            Require(moreDialog.Rows.Count == 1 && ReferenceEquals(moreDialog.Rows[0], first.More[0]), "弹窗清单不是这一组的其余站点");
+            var source = moreDialog.Rows[0];
+            var sourcePage = Descendants(moreDialog).OfType<Button>().Single(b => b.Name == "OpenSourcePage");
+            Require(source.DownloadCommand.CanExecute(null), "其他来源样本必须可下载");
+            moreDialog.CardActions.Begin(sourcePage.Content);
+            Press(sourcePage);
+            await UntilAsync(() => launcher.Urls.Count > 0);
+            Require(launcher.Urls.Single() == source.Resource.DetailsUri!.AbsoluteUri && !moreDialog.ChooseSource(source)
+                && source.DownloadCommand.ExecutionTask is null && list.MoreSourcesDialog == moreDialog,
+                "点其他来源的站点详情选中了下载行或打开了错误页面");
             await SaveProbeScreenAsync("mp-more-sources-screen.png", PopupContaining(moreDialog));
             moreDialog.Hide();
             await UntilAsync(() => list.MoreSourcesDialog is null);
+            new ItemContainerAutomationPeer(Card(first)).Invoke();
+            await LayoutAsync(list);
+            Require(first.DownloadCommand.ExecutionTask is null, "更多来源按钮也触发了下载");
 
-            // 站点详情/更多来源自己按下去之后，ItemContainer 紧跟的那一次卡片调用要被吞掉：
-            // 不能再打开下载栏；过了那一小段，点卡片还是正常的下载入口。
-            Require(list.ProbeActionInvokeGuard(), "按钮之后紧跟的同一张卡调用没有被吞掉");
-            var actionRow = browser.Rows[1];
-            list.MarkCardAction(actionRow);
-            Require(!list.InvokeRow(actionRow), "点了站点详情之后紧跟的卡片调用又打开了下载栏");
-
+            // UIA 激活按钮不产生指针事件，显式从真实图标开始，重放延迟到达的整卡调用。
             var row = browser.Rows[1];
-            Require(list.OpenDownload(row), "点卡片没有开始下载确认");
-            var cancelled = row.DownloadCommand.ExecutionTask!;
+            var card = Card(row);
+            var details = Descendants(card).OfType<Button>().Single(b => b.Name == "OpenTorrentPage");
+            Require(row.DownloadCommand.CanExecute(null) && details.IsEnabled, "站点详情样本必须同时可打开且可下载");
+            list.CardActions.Begin(details.Content);
+            Press(details);
+            await UntilAsync(() => launcher.Urls.Count >= 2);
+            await Task.Delay(650);
+            new ItemContainerAutomationPeer(card).Invoke();
+            await LayoutAsync(list);
+            Require(launcher.Urls.Count == 2 && launcher.Urls[1] == row.Resource.DetailsUri!.AbsoluteUri
+                && row.DownloadCommand.ExecutionTask is null && server.Downloads.Count == 0
+                && !DialogsFor(list.XamlRoot).OfType<MoviePilotDownloadDialog>().Any(), "站点详情触发下载确认或打开了错误页面");
+            await SaveProbeScreenAsync("mp-site-details-screen.png");
+
+            foreach (var key in new[] { VirtualKey.Enter, VirtualKey.Space, VirtualKey.GamepadA })
+            {
+                list.CardActions.BeginKey(key, details);
+                Require(list.CardActions.Consume(row), $"详情按钮的 {key} 引发整卡下载");
+            }
+            foreach (var key in new[] { VirtualKey.Tab, VirtualKey.Right })
+            {
+                list.CardActions.Begin(details);
+                list.CardActions.BeginKey(key, details);
+                Require(!list.CardActions.Consume(row), $"{key} 离开按钮后误拦下一次选卡");
+            }
+
+            // 按钮操作没有补报时，下一次从卡片本身发起的调用依然有效。
+            list.CardActions.Begin(details);
+            list.CardActions.Begin(card);
+            new ItemContainerAutomationPeer(card).Invoke();
             var dialog = await DownloadDialogAsync();
+            var cancelled = row.DownloadCommand.ExecutionTask!;
+            await SaveProbeScreenAsync("mp-card-confirm-screen.png", PopupContaining(dialog));
             Require(dialog.DefaultButton == ContentDialogButton.None, "下载对话框不能由普通回车触发默认提交");
             InvokeDialog(dialog, "CloseButton");
             await cancelled;
