@@ -280,7 +280,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         RELEASE_PACKAGING: (
             ("1. ", "Before packaging", "close the ledger items", "required checks passed",
              "local deliverable was checked", "awaiting package or upload evidence open"),
-            ("2. ", "Build and verify", "requested distributables", "only remaining requirement was a package check that now passes"),
+            ("2. ", "Build and verify", "requested distributables", "only remaining requirement was a package check that now passes",
+             "For a stable release, carry the previous test version's updates into the notes"),
             ("3. ", "publish the Release", "Read back"),
             ("4. ", "only remaining requirement was an upload check that now passes", "preserve the release tag"),
         ),
@@ -294,6 +295,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         ),
         "Write GitHub release notes": (
             ("bro", ".cc-switch", "SKILL.md", "plain human language"),
+            ("carry the previous test version's updates into the notes", "include its 新增功能 and 问题修复 entries as well",
+             "cover every change since the previous stable release", "instead of only what came after the test version"),
         ),
         "Store package only": (
             ("docs/开发与验证.md#单独生成商店包", "verified", "MSIX path and SHA-256"),
@@ -1307,6 +1310,9 @@ def self_test(texts: dict[str, str]) -> int:
         (RULE_RELEASE, "设为 GitHub `Latest`", "保留旧版为 GitHub `Latest`"),
         (RULE_RELEASE, "`Momoka <版本号>`", "`Momoka <版本号>（预发布）`"),
         (RULE_RELEASE, "新增功能和问题修复", "验证细节和已知问题"),
+        (RELEASE_DETAILS, "carry the previous test version's updates into the notes", "list only changes after the test version"),
+        (RELEASE, "For a stable release, carry the previous test version's updates into the notes",
+         "For a stable release, list only changes after the test version"),
         (RULE_RELEASE, "MoviePilot 和各媒体库的适配版本", "内部构建版本"),
         (RULE_RELEASE, "安装包未签名", "安装包已签名"),
         (RULE_RELEASE, "相同提示也须核对原因再归并", "相同提示直接归并"),
