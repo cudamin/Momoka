@@ -103,6 +103,8 @@ def check(repo: Path, ledger: Path, version: str) -> list[str]:
             errors.append(
                 f"`### {number}.` 的 `**{version} 销账状态` 未写明「本条关闭」或「本条仍开放」"
             )
+        elif "本条关闭" in status and "本条仍开放" in status:
+            errors.append(f"第 {number} 条的 {version} 销账状态同时写了「本条关闭」和「本条仍开放」")
         if "已随" in entry["heading"] and version in entry["heading"] and "关闭" in entry["heading"]:
             if "本条关闭" not in status:
                 errors.append(f"`### {number}.` 标题已关闭，但状态行没有「本条关闭」")
@@ -123,12 +125,21 @@ def self_test(version: str) -> int:
 """
     missing_status = good.replace(f"- **{version} 销账状态**：发布级检查通过；真实服务器待补，本条仍开放。\n", "")
     missing_record = good.replace(f"### {version} 交付记录", "### 9.9.9 旧记录")
+    previous = f"\n### {version} 交付记录（上轮）\n\n- **本轮纳入批次** 101。\n"
+    mixed = (
+        f"### 101. 本地复验\n\n- **{version} 销账状态** 本条关闭。\n\n"
+        + good.replace("**本轮纳入批次**：100。", "**本轮纳入批次** 100、101。")
+        + previous
+    )
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         cases = [
             ("完整记录", good, 0),
             ("缺逐条状态", missing_status, 1),
             ("缺交付记录", missing_record, 1),
+            ("同版首轮记录同时包含开放与关闭批次", mixed, 0),
+            ("同版旧记录不能掩盖新记录缺项", mixed.replace("100、101。", "100、101、102。"), 1),
+            ("同一状态行结论矛盾", mixed.replace("本条关闭。", "本条关闭，本条仍开放。"), 1),
         ]
         for name, content, expected in cases:
             ledger = root / "ledger.md"
@@ -138,7 +149,7 @@ def self_test(version: str) -> int:
             if actual != expected:
                 print(f"自测失败：{name} 期望退出 {expected}，实际 {actual}: {errors}", file=sys.stderr)
                 return 1
-    print(f"check-release-ledger 自测通过（{version}，3 个用例）")
+    print(f"check-release-ledger 自测通过（{version}，{len(cases)} 个用例）")
     return 0
 
 
