@@ -25,6 +25,7 @@ internal static class WallTests
             OrderSaveRestore,
             BatchSelection,
             BatchOperations,
+            errors => RunSynchronously(SubscriptionSummaryLanguage, errors),
             Maintenance,
             MaintenanceAfterReattach,
             ExecutionBanner,
@@ -321,6 +322,39 @@ internal static class WallTests
         denied.Vm.ToggleWallSelectAll();
         await denied.Vm.WallBatchDeleteAsync();
         if (denied.Handler.Requests.Any(request => request.StartsWith("DELETE"))) failures.Add("batch: denied confirm still deleted");
+    }
+
+    private static void SubscriptionSummaryLanguage(List<string> failures)
+    {
+        var original = UiText.Language;
+        try
+        {
+            UiText.Language = UiLanguages.English;
+            using var vm = new MoviePilotSubscriptionsViewModel { SubscribedSeasons = 2 };
+            if (vm.DetailSummaryFacts.Count != 0) failures.Add("summary: pure media acquired subscription rows");
+            var card = new MoviePilotSubscriptionCard(Parse(Sub(1, "搜索", "电视剧", "R")));
+            vm.Selected = card;
+            foreach (var (code, status) in new[] { ("S", "Paused"), ("R", "Active"), ("N", "Pending"), ("P", "Pending"), ("?", "Unknown") })
+            {
+                card.Update(Parse(Sub(1, "搜索", "电视剧", code, total: 12, lack: 4, completed: 3, lastUpdate: "搜索", bestVersion: 1)));
+                var facts = vm.DetailSummaryFacts;
+                if (vm.DetailStatus != status || !facts.SequenceEqual(new MoviePilotSubscriptionFact[]
+                    {
+                        new("Status", status), new("Seasons", "2 seasons"), new("Progress", "8 / 12 episodes"),
+                        new("Last updated", "搜索", Last: true)
+                    })) failures.Add("summary: labels, status, download progress or original date changed for " + code);
+            }
+            vm.SubscribedSeasons = 1;
+            if (!vm.DetailSummaryFacts.Any(f => f.Label == "Seasons" && f.Value == "1 season")) failures.Add("summary: singular season");
+            vm.Deleted = true;
+            if (!vm.DetailSummaryFacts.SequenceEqual(new MoviePilotSubscriptionFact[]
+                {
+                    new("Status", "Unsubscribed"), new("Last updated", "搜索", Last: true)
+                })) failures.Add("summary: stale counts after unsubscribe");
+            UiText.Language = UiLanguages.Chinese;
+            if (!vm.DetailSummaryFacts.Any(f => f.Label == "订阅状态" && f.Value == "已取消订阅")) failures.Add("summary: Chinese status changed");
+        }
+        finally { UiText.Language = original; }
     }
 
     private static async Task Maintenance(List<string> failures)

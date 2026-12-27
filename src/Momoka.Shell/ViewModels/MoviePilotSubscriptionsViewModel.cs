@@ -307,7 +307,19 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
     /// 纯媒体详情（没有订阅）时为空，卡片那一段整块收起。
     /// </summary>
     public IReadOnlyList<MoviePilotSubscriptionFact> DetailSummaryFacts =>
-        MoviePilotSubscriptionFacts.Summary(Selected?.Subscription, SubscribedSeasons, Deleted ? _lastLibraryBadge : LibraryBadge, Deleted);
+        MoviePilotSubscriptionFacts.Summary(Selected?.Subscription, SubscribedSeasons, Deleted ? _lastLibraryBadge : LibraryBadge, Deleted)
+            .Select(fact => fact with
+            {
+                Label = UiText.Translate(fact.Label),
+                // 入库徽标已经本地化，时间解析失败时保留服务器原文。
+                Value = fact.Label switch
+                {
+                    "订阅状态" => DetailStatus,
+                    "订阅季数" => SubscribedSeasons == 1 ? UiText.Translate("1 季") : UiText.Format("{0} 季", SubscribedSeasons),
+                    "订阅进度" => Selected?.ProgressCount ?? "",
+                    _ => fact.Value
+                }
+            }).ToArray();
     public Visibility DetailSummaryVisibility => Show(DetailSummaryFacts.Count > 0);
 
     /// <summary>这部作品在服务器上已订阅的季数（由页面从媒体视图模型同步过来），只用来写「订阅季数」一行。</summary>
