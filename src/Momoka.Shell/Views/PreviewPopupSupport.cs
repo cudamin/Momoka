@@ -61,7 +61,8 @@ internal static class PreviewPopup
         return (width, height);
     }
 
-    internal static void Close(Popup popup, CardPreview preview, bool immediately, CoverHoverSession hover)
+    internal static void Close(Popup popup, CardPreview preview, bool immediately, CoverHoverSession hover,
+        FrameworkElement? caption = null)
     {
         preview.IsHitTestVisible = false;
         if (immediately || !HomeMotion.AnimationsEnabled) Reset();
@@ -70,6 +71,8 @@ internal static class PreviewPopup
         void Reset()
         {
             popup.IsOpen = false;
+            // 与实际退场绑定。切换卡片或中断时立即恢复，反向重开则旧收尾不会再改新卡。
+            if (caption is not null) caption.Opacity = 1;
             preview.Reset();
         }
     }

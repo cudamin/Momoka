@@ -125,6 +125,7 @@ internal sealed partial class ShellNavigationProbe
                     await UntilAsync(() => !Get<bool>(poster, "_previewOpen")
                         && Get<CancellationTokenSource?>(poster, "_previewArtwork") is null);
                     Require(sources.Count == 0, "关闭后仍保留滚动监听");
+                    Require(Get<Border>(poster, "CaptionSurface").Opacity == 1, "原生轻关闭后原卡标题仍隐藏");
                     Require(ShowPreview() == card.Title, "关闭后无法重新打开");
                     Require(sources.Contains(scroll), "重新展开后未恢复滚动监听");
                     await LayoutAsync(preview);
@@ -163,8 +164,17 @@ internal sealed partial class ShellNavigationProbe
                     var artBounds = Bounds(Get<FrameworkElement>(poster, "Art"), _root);
                     var caption = Get<Border>(poster, "CaptionSurface");
                     var captionBounds = Bounds(caption, _root);
-                    Require(caption.Opacity == 0 || captionBounds.Top >= bounds.Bottom || captionBounds.Bottom <= bounds.Bottom,
+                    var cut = captionBounds.Top < bounds.Bottom && captionBounds.Bottom > bounds.Bottom;
+                    var previewTitle = Get<TextBlock>(preview, "TitleText");
+                    readings.Add($"{width}/{scenario}: caption={captionBounds} panel={bounds} cut={cut} " +
+                        $"captionOpacity={caption.Opacity} title={previewTitle.Text} trimmed={previewTitle.IsTextTrimmed}");
+                    // 原版的空资料卡在这里露出半行。先存画面，失败也能和修复后的同态对照。
+                    if (scenario != "resume" || cut)
+                        await SaveProbeScreenAsync($"hover-preview-{scenario}-{width}-screen.png", PopupContaining(preview));
+                    Require(caption.Opacity == 0 || !cut,
                         $"原卡标题被预览切成半行：{width}/{scenario}，{captionBounds} / {bounds}");
+                    Require(previewTitle.Text == card.Title && previewTitle.ActualHeight > 0
+                        && (scenario != "empty" || !previewTitle.IsTextTrimmed), "预览标题缺字或与原卡不符");
                     Require(Math.Abs(bounds.Left + bounds.Width / 2 - artBounds.Left - artBounds.Width / 2) < 1
                         && Math.Abs(bounds.Top + bounds.Height / 2 - artBounds.Top - artBounds.Height / 2) < 1,
                         $"预览没有以封面中心对齐：panel={bounds}; art={artBounds}");
@@ -280,10 +290,14 @@ internal sealed partial class ShellNavigationProbe
                         await UntilAsync(() => fixture.Actions.Opened == opened + 1 && !popup.IsOpen);
                         Require(actions == expected, "打开详情错误触发了播放");
                     }
-                    else
+                    else CheckPicture(preview, popup, width, scenario);
+                    if (scenario == "empty" && cut)
                     {
-                        await SaveProbeScreenAsync($"hover-preview-{scenario}-{width}-screen.png", PopupContaining(preview));
-                        CheckPicture(preview, popup, width, scenario);
+                        Call(poster, "ClosePreview", false);
+                        Require(ShowPreview() == card.Title, "退场中断后空资料卡未重开");
+                        await UntilAsync(() => !Get<bool>(preview, "_running"));
+                        Require(popup.IsOpen && caption.Opacity == 0 && previewTitle.Text == card.Title,
+                            "上次退场恢复了重开后的半截片名");
                     }
                     readings.Add($"{width}/{scenario}: panel={before}; media={mediaBefore}; Closed后重开通过");
                     Call(poster, "ClosePreview", true);

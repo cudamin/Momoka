@@ -543,7 +543,9 @@ internal static class HoverMotionTests
                     "PreviewPopup.Open(_previewHost, _preview!", "Root, Art,", name == "PosterCard" ? "preview.Show(card)" : "preview.ShowSubscription(subscription)",
                     "_previewOpen = true", "_hover.OnPreviewOpened();", "_preview!.PlayEnter();");
                 RequireOrder(source, "private void ClosePreview(", "_previewOpen = false", "_hover.OnPreviewClosedExternally();",
-                    "_previewWatch?.Leave();", "PreviewPopup.Close(_previewHost, _preview, immediately, _hover)");
+                    "_previewWatch?.Leave();", name == "PosterCard"
+                        ? "PreviewPopup.Close(_previewHost, _preview, immediately, _hover, CaptionSurface)"
+                        : "PreviewPopup.Close(_previewHost, _preview, immediately, _hover)");
                 if (name == "PosterCard")
                     RequireOrder(source, "_preview!.PlayEnter();", "WatchPreviewScroll();", "private void ClosePreview(", "UnwatchPreviewScroll();");
             }

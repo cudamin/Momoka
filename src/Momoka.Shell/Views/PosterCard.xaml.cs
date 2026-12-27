@@ -907,6 +907,12 @@ public sealed partial class PosterCard : UserControl
         var origin = Root.TransformToVisual(content).TransformPoint(new Windows.Foundation.Point(0, 0));
         var (width, height) = PreviewPopup.Open(_previewHost, _preview!, content, Root, Art, Card!,
             static (preview, card) => preview.Show(card), Card?.Item.Type == EmbyItemType.MusicAlbum);
+        // 卡片居中和贴边夹取都以封面为准。面板下缘穿过原卡文字时，片名已由预览完整承接，
+        // 仅暂隐下方的重复文字，不移布局或改变命中。快速重开按新几何重算。
+        var caption = CaptionSurface.TransformToVisual(content).TransformBounds(
+            new Rect(0, 0, CaptionSurface.ActualWidth, CaptionSurface.ActualHeight));
+        var bottom = _previewHost.VerticalOffset + height;
+        CaptionSurface.Opacity = caption.Top < bottom && bottom < caption.Bottom ? 0 : 1;
         _previewOpen = true;
         _hover.OnPreviewOpened();
 
@@ -1078,7 +1084,7 @@ public sealed partial class PosterCard : UserControl
         ApplyCardMotion(snapOverlay: immediately);
 
         if (_preview is null || _previewHost is null) return;
-        PreviewPopup.Close(_previewHost, _preview, immediately, _hover);
+        PreviewPopup.Close(_previewHost, _preview, immediately, _hover, CaptionSurface);
     }
 
     /// <summary>
