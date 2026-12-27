@@ -337,6 +337,33 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    private async Task SubscriptionProgressToggleAsync()
+    {
+        var progress = new ProgressBar { Style = PanelToken<Style>("EgActivityBarStyle"), IsIndeterminate = true };
+        var saved = HomeMotion.PreferenceEnabled;
+        _root.Children.Add(progress);
+        try
+        {
+            await LayoutAsync(progress);
+            var original = progress.Template;
+            var still = ProgressMotion.GetStillTemplate(progress);
+            Require(HomeMotion.AnimationsEnabled && original is not null && still is not null && !ReferenceEquals(original, still),
+                "同帧切换前订阅等待条未启用原生动画，或缺少静态模板");
+            // 两次通知可能落在同一帧。单独验证原生控件，避免流光、封面和详情请求影响结果。
+            HomeMotion.ApplyPreference(false);
+            Require(ReferenceEquals(progress.Template, still), "关闭动画未安装静态等待模板");
+            HomeMotion.ApplyPreference(saved);
+            await LayoutAsync(progress);
+            Require(progress.IsIndeterminate && ReferenceEquals(original, progress.Template),
+                "快速切换动画后订阅等待条未恢复原模板");
+        }
+        finally
+        {
+            try { HomeMotion.ApplyPreference(saved); }
+            finally { _root.Children.Remove(progress); }
+        }
+    }
+
     private async Task MoviePilotSubscriptionDetailAsync()
     {
         using var server = new SubscriptionProbeServer();
@@ -387,14 +414,24 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<Grid>(page, "DetailContent").Visibility == Visibility.Visible && !loadingPanel.IsHitTestVisible,
                 "加载时正文被隐藏，或顶部状态层拦截输入");
             var motion = HomeMotion.PreferenceEnabled;
-            HomeMotion.ApplyPreference(false);
+            var nativeBar = loadingProgress.Template;
+            var stillBar = ProgressMotion.GetStillTemplate(loadingProgress);
+            Require(nativeBar is not null && stillBar is not null && !ReferenceEquals(nativeBar, stillBar),
+                "订阅加载条没有同时提供原生与减动效模板");
             try
             {
+                HomeMotion.ApplyPreference(false);
+                await LayoutAsync(page);
+                Require(loadingProgress.IsIndeterminate && ReferenceEquals(loadingProgress.Template, stillBar),
+                    "关闭动画后订阅加载条未换成静态等待标记");
                 Require(loadingShimmer.IsActive && ElementCompositionPreview.GetElementChildVisual(loadingShimmer) is null,
                     "关闭动画后封面流光仍在运行，或丢失加载状态");
             }
             finally { HomeMotion.ApplyPreference(motion); }
             await LayoutAsync(page);
+            Require(loadingProgress.IsIndeterminate && ReferenceEquals(loadingProgress.Template, nativeBar)
+                && loadingShimmer.IsActive && ElementCompositionPreview.GetElementChildVisual(loadingShimmer) is SpriteVisual,
+                "恢复动画后订阅加载条或封面流光没有恢复");
             await SaveSettledFrameAsync(page, "mp-subscription-loading-1240.png");
             // 默认窗口 1422×800：图下沿正好在首屏底边，加载浮层必须仍然落在视口里。
             ResizeInspect(1422, 800);
@@ -873,6 +910,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
+            detailGate.TrySetCanceled();
             try { await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, "mp-subscription-related-layout.txt"), relatedReadings); }
             finally { RemoveProbePage(page, restoreWindow: true); }
         }

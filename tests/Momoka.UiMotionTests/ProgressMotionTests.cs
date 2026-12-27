@@ -17,6 +17,12 @@ namespace Microsoft.UI.Xaml.Controls
             get => GetValue(TemplateProperty) as ControlTemplate;
             set => SetValue(TemplateProperty, value);
         }
+        public List<ControlTemplate?> AppliedTemplates { get; } = [];
+        public bool ApplyTemplate()
+        {
+            AppliedTemplates.Add(Template);
+            return true;
+        }
     }
 
     public sealed class ProgressBar : Control
@@ -80,6 +86,23 @@ namespace Momoka.Tests
                     });
                 });
             }
+            Test("同帧切换时等待条在恢复原生样式前已应用静态模板，改为确定进度仍保留数值", () =>
+            {
+                var bar = new ProgressBar { IsIndeterminate = true, Value = 63 };
+                With(bar, still =>
+                {
+                    HomeMotion.ApplyPreference(false);
+                    Assert.True(bar.AppliedTemplates.SequenceEqual([still]));
+                    HomeMotion.ApplyPreference(true);
+                    Assert.Null(bar.Template);
+                    HomeMotion.ApplyPreference(false);
+                    Assert.True(bar.AppliedTemplates.SequenceEqual([still, still]));
+                    bar.IsIndeterminate = false;
+                    Assert.Null(bar.Template);
+                    Assert.Equal(63d, bar.Value);
+                    Assert.Equal(0, Subscribers());
+                });
+            });
             Test("等待条收起或离树时解除偏好监听，后台迟到通知不影响复用，重新展开响应当前偏好", () =>
             {
                 var bar = new ProgressBar { Visibility = Visibility.Collapsed, IsIndeterminate = true, Value = 81 };

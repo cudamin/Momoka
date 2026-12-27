@@ -78,6 +78,9 @@ public static class ProgressMotion
             {
                 _installed = true;
                 _owner.Template = _still;
+                // 同帧恢复原生模板时，等待条不能在静态模板尚未实例化时就清掉它。
+                // 只应用控件自身的模板，不强制整页布局。
+                if (_owner is ProgressBar) _owner.ApplyTemplate();
             }
         }
 
