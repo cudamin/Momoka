@@ -101,6 +101,11 @@ internal static class CallerCases
             rows = [a, b];
             plan.BeforeReturn = _ => f.Settings.Playback.AutoPlayNextEpisode = false;
         }
+        if (mode == "stopped")
+        {
+            plan.BeforeReturn = _ => f.Vm.ShowStatsForFixture();
+            f.RefreshInput = () => Check.False(f.Vm.StatsVisible, "the current stop notification clears stats before refresh");
+        }
         await Signals.Done(f.Start(a, rows)).ConfigureAwait(true);
         f.Settled(lease);
         Check.Equal(1, f.Notices.Count, "one terminal feedback");
@@ -381,8 +386,11 @@ internal static class CallerCases
         child.OnAccepted = _ => old.Consumed = true;
         var runA = f.Start(a, [a, b]);
         await Signals.Done(first.Accepted.Task).ConfigureAwait(true);
+        f.Vm.ShowStatsForFixture();
         var runB = f.Start(b, [a, b], replace: true);
         await Signals.Done(child.Accepted.Task).ConfigureAwait(true);
+        Check.False(f.Vm.StatsVisible, "B does not inherit A's stats");
+        f.Vm.ShowStatsForFixture();
         first.Result.TrySetResult(Fixture.Eof(old));
         await Signals.Done(runA).ConfigureAwait(true);
         Check.Equal(1, old.ReleaseCalls, "stale caller still disposes its result");
@@ -395,6 +403,10 @@ internal static class CallerCases
         Check.False(f.Playback.Calls[1].Preparation.IsCancellationRequested, "old finally does not cancel B preparation");
         Check.False(f.Playback.Calls[1].Lifetime.IsCancellationRequested, "old finally does not cancel B lifetime");
         Check.Same(b, f.Vm.NowPlaying, "stale null NowPlaying update is rejected");
+        Check.True(f.Vm.StatsVisible, "A's late stop cannot dismiss B's stats");
+        // Drop the final notification so LeavePlayer must clear the panel independently.
+        f.Playback.NowPlaying = null;
+        f.LeaveInput = () => Check.False(f.Vm.StatsVisible, "stats are cleared before PlayerHidden");
         child.Result.TrySetResult(Fixture.Stopped(last));
         await Signals.Done(runB).ConfigureAwait(true);
         f.Settled(old, 2);

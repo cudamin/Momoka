@@ -66,6 +66,7 @@ public sealed partial class PlayerViewModel
         return StartVersionAsync(version.Source);
     }
     internal void SetStatusForFixture(PlayerStatus status) => Status = status;
+    internal void ShowStatsForFixture() => StatsVisible = true;
     internal bool? PreparingInHost => _preparingPictureInHost;
     internal bool PresentedHeadless => _presentedHeadless == true;
     internal bool HasEpisodeLookup => _episodeLookup is not null;
@@ -90,6 +91,7 @@ public sealed partial class PlayerViewModel
 
     internal double SubtitleDelay { get; private set; }
     internal double AudioDelay { get; private set; }
+    internal bool StatsVisible { get; private set; }
     internal IReadOnlyList<object> Tracks { get; private set; } = [];
     internal IReadOnlyList<SkipChapter> ChapterMarks { get; private set; } = [];
     internal EmbyItem? CurrentItem { get; private set; }
