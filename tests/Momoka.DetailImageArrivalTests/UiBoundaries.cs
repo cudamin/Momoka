@@ -52,10 +52,13 @@ namespace Microsoft.UI.Xaml
     public enum Visibility { Visible, Collapsed }
     public class UIElement : DependencyObject
     {
-        public Visibility Visibility { get; set; }
+        public static DependencyProperty VisibilityProperty { get; } = new("Visibility");
+        private Visibility _visibility;
+        public Visibility Visibility { get => _visibility; set { _visibility = value; Changed(VisibilityProperty); } }
         public DependencyObject? Parent { get; set; }
     }
     public sealed record EffectiveViewportChangedEventArgs(Windows.Foundation.Rect EffectiveViewport);
+    public sealed class SizeChangedEventArgs : EventArgs;
     public class DependencyObject
     {
         private readonly Dictionary<DependencyProperty, object> _values = [];
@@ -93,6 +96,14 @@ namespace Microsoft.UI.Xaml
         public event RoutedEventHandler? Loaded;
         public event RoutedEventHandler? Unloaded;
         public event Action<FrameworkElement, EffectiveViewportChangedEventArgs>? EffectiveViewportChanged;
+        public event Action<object, SizeChangedEventArgs>? SizeChanged;
+        public int SizeSubscriptions => SizeChanged?.GetInvocationList().Length ?? 0;
+        public void Resize(double width, double height)
+        {
+            ActualWidth = width;
+            ActualHeight = height;
+            SizeChanged?.Invoke(this, new());
+        }
         public void SetViewport(Windows.Foundation.Rect viewport) => EffectiveViewportChanged?.Invoke(this, new(viewport));
         public void Load() { IsLoaded = true; XamlRoot ??= new(); Loaded?.Invoke(this, new()); }
         public void Unload(bool phantom = false) { IsLoaded = false; if (!phantom) XamlRoot = null; Unloaded?.Invoke(this, new()); }
@@ -106,6 +117,11 @@ namespace Microsoft.UI.Xaml.Media
         public static event EventHandler<object>? Rendering;
         internal static int Subscriptions => Rendering?.GetInvocationList().Length ?? 0;
         internal static void Tick() => Rendering?.Invoke(null, EventArgs.Empty);
+        internal static Action CaptureTick()
+        {
+            var handlers = Rendering;
+            return () => handlers?.Invoke(null, EventArgs.Empty);
+        }
     }
     public static class VisualTreeHelper
     {
@@ -113,6 +129,7 @@ namespace Microsoft.UI.Xaml.Media
             (element as Microsoft.UI.Xaml.UIElement)?.Parent;
     }
     public class ImageSource : Microsoft.UI.Xaml.DependencyObject;
+    public sealed class AcrylicBrush { public bool AlwaysUseFallback { get; set; } }
     public sealed class ImageBrush : Microsoft.UI.Xaml.DependencyObject
     {
         public static Microsoft.UI.Xaml.DependencyProperty ImageSourceProperty { get; } = new("ImageSource");
@@ -182,7 +199,22 @@ namespace Microsoft.UI.Xaml.Controls
 
     // 封面转场表面（2026-11-19 起详情页用它包住转场图片）：这一套只编译关联封面抢排，
     // 圆角表面本身是纯占位，生产控件由页面那一侧覆盖。
-    public sealed class Border : Microsoft.UI.Xaml.FrameworkElement { public object? Background { get; init; } }
+    public sealed class Button : Microsoft.UI.Xaml.FrameworkElement { public object? Background { get; set; } }
+    public sealed class Border : Microsoft.UI.Xaml.FrameworkElement
+    {
+        public object? Background { get; init; }
+        public List<double> Values { get; } = [];
+        public Exception? WriteFailure { get; set; }
+        public new double Opacity
+        {
+            get => base.Opacity;
+            set
+            {
+                if (WriteFailure is { } failure) throw failure;
+                Values.Add(base.Opacity = value);
+            }
+        }
+    }
     public sealed class Grid : Microsoft.UI.Xaml.FrameworkElement { public object? Background { get; init; } }
 
     public sealed class Image : Microsoft.UI.Xaml.FrameworkElement

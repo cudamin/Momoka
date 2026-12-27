@@ -10,10 +10,117 @@ using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
 
-internal static class AnimatedPosterTests
+internal static partial class AnimatedPosterTests
 {
     public static void Register()
     {
+        RegisterBitmap();
+        Test("完整切精简须停 APNG 和逐帧回调，切回完整在原位恢复", () =>
+        {
+            using var fixture = new Fixture(withArrival: false);
+            var original = fixture.Original();
+            fixture.Image.Source = original;
+            fixture.InView();
+            var surface = fixture.Surface();
+            Assert.Equal(2, fixture.Animation.DecodedFrames);
+            Assert.Equal(1, fixture.Animation.PaintedFrames);
+            HomeMotion.SetMotion(true, true);
+            Assert.True(ReferenceEquals(original, fixture.Image.Source));
+            fixture.Ui.Until(() => Microsoft.UI.Xaml.Media.CompositionTarget.Subscriptions == 0, "精简仍有逐帧等待");
+            HomeMotion.SetMotion(false, true);
+            Assert.False(ReferenceEquals(surface, fixture.Surface()));
+        });
+        Test("可见 APNG 重挂同一窗口的新父级必须解绑旧观察者，静态图不增加订阅", () =>
+        {
+            using var fixture = new Fixture(withArrival: false);
+            var old = new FrameworkElement();
+            var current = new FrameworkElement();
+            fixture.Image.Parent = old;
+            var original = fixture.Original();
+            fixture.Image.Source = original;
+            fixture.InView();
+            var first = fixture.Surface();
+            fixture.Image.Unload(phantom: true);
+            fixture.Image.Parent = current;
+            fixture.Image.Load();
+            Assert.Equal(0, old.PropertySubscriptions);
+            old.Visibility = Visibility.Collapsed;
+            Assert.True(ReferenceEquals(first, fixture.Image.Source));
+            current.Visibility = Visibility.Collapsed;
+            Assert.True(ReferenceEquals(original, fixture.Image.Source));
+            fixture.Image.Source = new BitmapImage();
+            Assert.Equal(0, current.PropertySubscriptions);
+            Assert.Equal(0, fixture.Image.SizeSubscriptions);
+            Assert.Equal(0, fixture.Image.XamlRoot!.Subscriptions);
+        });
+        foreach (var hidden in new[] { false, true })
+            Test($"APNG 同窗换父层只收到旧卸载，新父层已收起={hidden}，不重播且能响应新父层", () =>
+            {
+                using var fixture = new Fixture(withArrival: false);
+                var previous = new FrameworkElement();
+                var current = new FrameworkElement { Visibility = hidden ? Visibility.Collapsed : Visibility.Visible };
+                var container = new FrameworkElement { Parent = previous };
+                fixture.Image.Parent = container;
+                var root = fixture.Image.XamlRoot!;
+                var original = fixture.Original();
+                fixture.Image.Source = original;
+                fixture.InView();
+                var first = fixture.Surface();
+                // 同一模板根全体迁移。重挂后只收到旧的 Unloaded，没有新 Loaded、滚动、尺寸或图源变化。
+                container.Parent = current;
+                fixture.Image.Unload(phantom: true);
+                Assert.Equal(0, previous.PropertySubscriptions);
+                Assert.Equal(1, current.PropertySubscriptions);
+                Assert.Equal(1, container.PropertySubscriptions);
+                Assert.Equal(1, root.Subscriptions);
+                Assert.Equal(1, fixture.Image.SizeSubscriptions);
+                previous.Visibility = Visibility.Collapsed;
+                if (!hidden)
+                {
+                    Assert.True(ReferenceEquals(first, fixture.Image.Source), "同窗可见重挂不能重启解码");
+                    current.Visibility = Visibility.Collapsed;
+                }
+                Assert.True(ReferenceEquals(original, fixture.Image.Source));
+                Assert.Equal(0, HomeMotion.Subscriptions);
+                Assert.Equal(0L, fixture.Animation.ReservedBytes);
+                fixture.Ui.Until(() => Microsoft.UI.Xaml.Media.CompositionTarget.Subscriptions == 0, "被收起还在等帧");
+                current.Visibility = Visibility.Visible;
+                var resumed = fixture.Surface();
+                Assert.False(ReferenceEquals(first, resumed));
+                previous.Visibility = Visibility.Visible;
+                Assert.True(ReferenceEquals(resumed, fixture.Image.Source));
+                fixture.Image.Unload();
+                Assert.Equal(0, current.PropertySubscriptions);
+                Assert.Equal(0, container.PropertySubscriptions);
+                Assert.Equal(0, root.Subscriptions);
+                Assert.Equal(0, fixture.Image.SizeSubscriptions);
+                Assert.Equal(0, HomeMotion.Subscriptions);
+            });
+        Test("父级收起或图片尺寸归零后没有视口事件，也须停 APNG 并能原地恢复", () =>
+        {
+            using var fixture = new Fixture(withArrival: false);
+            var parent = new FrameworkElement();
+            fixture.Image.Parent = parent;
+            var original = fixture.Original();
+            fixture.Image.Source = original;
+            fixture.InView();
+            var first = fixture.Surface();
+            parent.Visibility = Visibility.Collapsed;
+            Assert.True(ReferenceEquals(original, fixture.Image.Source));
+            Assert.Equal(0, HomeMotion.Subscriptions);
+            parent.Visibility = Visibility.Visible;
+            Assert.False(ReferenceEquals(first, fixture.Surface()));
+            fixture.Image.Resize(0, 100);
+            Assert.True(ReferenceEquals(original, fixture.Image.Source));
+            Assert.Equal(0, HomeMotion.Subscriptions);
+            fixture.Image.Resize(100, 100);
+            _ = fixture.Surface();
+            fixture.OutOfView();
+            Assert.Equal(0, parent.PropertySubscriptions);
+            Assert.Equal(0, fixture.Image.SizeSubscriptions);
+            Assert.Equal(0, fixture.Image.XamlRoot!.Subscriptions);
+            Assert.Equal(0, HomeMotion.Subscriptions);
+        });
         Test("原生帧预算耗尽时等待，取消不占容量，释放后继续且可重复释放", () => BudgetAsync().GetAwaiter().GetResult());
 
         static async Task BudgetAsync()
@@ -131,6 +238,8 @@ internal static class AnimatedPosterTests
             fixture.Ui.Until(() => fixture.Ui.Handled > handled, "迟到帧没有返回");
             Assert.Null(fixture.Image.Source);
             Assert.Equal(1, surface.PaintedPixels.Count);
+            Assert.Equal(0, fixture.Animation.DecodedFrames);
+            Assert.Equal(0, fixture.Animation.PaintedFrames);
         });
         Test("有限循环停在最后一帧，解码失败恢复原图", () =>
         {
@@ -405,6 +514,7 @@ internal static class AnimatedPosterTests
             Fade.Dispose();
             UISettings.Enabled = true;
             HomeMotion.PreferenceEnabled = true;
+            HomeMotion.SetMotion(false, false);
             PosterCache.Clear();
             Ui.Dispose();
         }

@@ -162,6 +162,7 @@ public sealed partial class PosterCard : UserControl
     private PreviewHeadingCapture? _previewHeading;
 
     internal bool PosterArrivalRunning => _posterArrival.IsRunning;
+    internal AnimatedPoster PosterAnimation { get; }
     internal Image ConnectedPoster => Poster;
     internal Border ConnectedPosterSurface => PosterSurface;
 
@@ -192,9 +193,109 @@ public sealed partial class PosterCard : UserControl
         {
             active = false;
             Poster.UnregisterPropertyChangedCallback(Image.SourceProperty, token);
-            if (ReferenceEquals(Card, card) && ReferenceEquals(Poster.Source, picture)) Poster.Source = card?.Poster;
+            // 取消时同一张动图仍在播放。把位图换回首图会重复解码并丢掉当前帧。
+            if (ReferenceEquals(Card, card) && ReferenceEquals(Poster.Source, picture)
+                && !ReferenceEquals(PosterAnimation.OriginalSource, card?.Poster)) Poster.Source = card?.Poster;
             _posterArrival.Stop();
         };
+    }
+
+    internal TimeProvider? BackdropClock = null;
+
+    // 刚交回原图时 XAML 和亚克力底图不一定已同时提交。给原图留 48ms，再让既有遮罩
+    // 的微调跨过至少 18ms，避免高刷新率下写入和恢复被合并。中断仍立即交还原值。
+    internal void RefreshPlayBackdrop()
+    {
+        CancelPlayBackdrop("Replaced");
+        if (!VisibleGlass() || Card is not { } card)
+        {
+            BackdropTrace?.Invoke("Ineligible", 0);
+            return;
+        }
+        var source = Poster.Source;
+        var brush = PlayButton?.Background;
+        var shade = HoverShade;
+        var original = shade.Opacity;
+        var temporary = (float)(original * .999);
+        var clock = BackdropClock ?? TimeProvider.System;
+        var phase = clock.GetTimestamp();
+        var pendingImage = true;
+        var updated = false;
+        var ended = false;
+        _cancelBackdrop = End;
+        BackdropTrace?.Invoke("Queued", original);
+        try { CompositionTarget.Rendering += OnRendering; }
+        catch
+        {
+            End();
+            throw;
+        }
+
+        bool VisibleGlass() => Hover is { Visibility: Visibility.Visible, Opacity: 1 } && HoverShade.Opacity > 0
+            && PlayButton is { Visibility: Visibility.Visible, Background: AcrylicBrush { AlwaysUseFallback: false } };
+
+        void OnRendering(object? sender, object args)
+        {
+            if (ended) return;
+            if (pendingImage)
+            {
+                pendingImage = false; // 首次回调尚不能假设原图已提交。
+                BackdropTrace?.Invoke("First", 0);
+                return;
+            }
+            if (clock.GetElapsedTime(phase).TotalMilliseconds < (updated ? 18 : 48)) return;
+            try
+            {
+                if (!updated && ReferenceEquals(card, Card) && ReferenceEquals(source, Poster.Source)
+                    && VisibleGlass() && ReferenceEquals(brush, PlayButton?.Background)
+                    && _motion?.Current is null && shade.Opacity == original)
+                {
+                    updated = true;
+                    shade.Opacity = temporary;
+                    phase = clock.GetTimestamp();
+                    BackdropTrace?.Invoke("Applied", shade.Opacity);
+                    return;
+                }
+                if (!updated)
+                {
+                    var reason = !ReferenceEquals(card, Card) ? "Card" : !ReferenceEquals(source, Poster.Source) ? "Source"
+                        : !VisibleGlass() ? "Hidden" : !ReferenceEquals(brush, PlayButton?.Background) ? "Brush"
+                        : _motion?.Current is not null ? "Motion" : "Shade";
+                    BackdropTrace?.Invoke("Rejected." + reason, shade.Opacity);
+                }
+            }
+            catch (Exception error) when (error is ObjectDisposedException or System.Runtime.InteropServices.COMException)
+            {
+                BackdropTrace?.Invoke("ApplyError", error.HResult);
+                Warn(error);
+            }
+            End();
+        }
+
+        void End()
+        {
+            if (ended) return;
+            ended = true;
+            _cancelBackdrop = null;
+            CompositionTarget.Rendering -= OnRendering;
+            try
+            {
+                if (updated && shade.Opacity == temporary)
+                {
+                    shade.Opacity = original;
+                    BackdropTrace?.Invoke("Restored", shade.Opacity);
+                }
+                else if (updated) BackdropTrace?.Invoke("OwnershipLost", shade.Opacity);
+            }
+            catch (Exception error) when (error is ObjectDisposedException or System.Runtime.InteropServices.COMException)
+            {
+                BackdropTrace?.Invoke("RestoreError", error.HResult);
+                Warn(error);
+            }
+            BackdropTrace?.Invoke("End", 0);
+        }
+
+        static void Warn(Exception error) => Log.Warn("海报", $"播放键底色刷新时控件已不可用（0x{error.HResult:X8}）");
     }
 
     internal bool IsRemoving => _focus.IsRemoving;
@@ -234,7 +335,7 @@ public sealed partial class PosterCard : UserControl
 
         // 绑定晚到就淡入，不依赖缓存 BitmapImage 不保证重发的 ImageOpened。
         _posterArrival = new ImageArrivalFade(Poster, () => Card);
-        _ = new AnimatedPoster(Poster, _posterArrival);
+        PosterAnimation = new AnimatedPoster(Poster, _posterArrival, card: this);
         ArtContent.SizeChanged += (_, _) => ClipArtToPosterCorners();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;

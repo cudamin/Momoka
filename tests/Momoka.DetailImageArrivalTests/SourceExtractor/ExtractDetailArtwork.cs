@@ -39,6 +39,7 @@ public sealed class ExtractDetailArtwork : BuildTask
                 "// Complete current-tree syntax nodes, emitted verbatim at build time.\n" +
                 "#nullable enable\n" +
                 "using System.ComponentModel;\n" +
+                "using Microsoft.UI.Xaml;\n" +
                 "using Microsoft.UI.Xaml.Controls;\n" +
                 "using Microsoft.UI.Xaml.Media;\n" +
                 "using Microsoft.UI.Xaml.Media.Imaging;\n" +
@@ -62,6 +63,11 @@ public sealed class ExtractDetailArtwork : BuildTask
                 "EmbyItem", "item");
             generated.Append("}\n}\nnamespace Momoka.Shell.Views\n{\ninternal sealed partial class PosterCard\n{\n");
             AppendMethod(generated, new[] { posterType }, "RetainConnectedPoster", "Action");
+            AppendField(generated, new[] { posterType }, "_cancelBackdrop", "Action?");
+            AppendField(generated, new[] { posterType }, "BackdropTrace", "Action<string, double>?");
+            AppendField(generated, new[] { posterType }, "BackdropClock", "TimeProvider?");
+            AppendMethod(generated, new[] { posterType }, "CancelPlayBackdrop", "void", "string", "reason");
+            AppendMethod(generated, new[] { posterType }, "RefreshPlayBackdrop", "void");
             generated.Append("}\n}\n");
 
             Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);

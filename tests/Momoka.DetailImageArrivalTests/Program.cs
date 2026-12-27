@@ -183,6 +183,44 @@ internal static class Program
             Assert.Null(vm.StillImage);
             Assert.Null(vm.PlateImage);
         });
+        foreach (var reduced in new[] { false, true })
+        {
+            Test($"迟到图的淡入时长跟随档位，单切 GPU 保持时钟，换档立即恢复原透明度，精简={reduced}", () =>
+            {
+                ResetUi();
+                var image = new Image { Opacity = 0.76 };
+                image.Load();
+                using var fade = new ImageArrivalFade(image);
+                try
+                {
+                    HomeMotion.SetMotion(reduced, false);
+                    image.Source = new BitmapImage();
+                    var first = Storyboard.Created.Single();
+                    Assert.Equal(TimeSpan.FromMilliseconds(reduced ? 100 : 220), first.Children.Single().Duration.TimeSpan);
+                    HomeMotion.SetMotion(reduced, true);
+                    Assert.True(first.Running && ReferenceEquals(fade.CurrentBoard, first));
+                    HomeMotion.SetMotion(!reduced, true);
+                    Assert.False(first.Running);
+                    Assert.Equal(0, first.CompletionSubscriptions);
+                    Assert.Equal(0.76, image.Opacity);
+                    Assert.Equal(0, HomeMotion.Subscriptions);
+                    image.Source = new BitmapImage();
+                    var next = Storyboard.Created.Last();
+                    first.Finish();
+                    Assert.True(next.Running && ReferenceEquals(fade.CurrentBoard, next));
+                    Assert.Equal(TimeSpan.FromMilliseconds(reduced ? 220 : 100), next.Children.Single().Duration.TimeSpan);
+                    HomeMotion.Change(false);
+                    Assert.False(next.Running);
+                    Assert.Equal(0.76, image.Opacity);
+                    Assert.Equal(0, HomeMotion.Subscriptions);
+                }
+                finally
+                {
+                    HomeMotion.SetMotion(false, false);
+                    HomeMotion.Change(true);
+                }
+            });
+        }
         Test("已在树的Source绑定更新立即220ms淡入，不等待ImageOpened", () =>
         {
             ResetUi();
