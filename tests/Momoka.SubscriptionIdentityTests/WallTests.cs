@@ -19,6 +19,7 @@ internal static class WallTests
     {
         Func<List<string>, Task>[] cases =
         [
+            errors => RunSynchronously(CardUpdatedLanguage, errors),
             FilterAndSort,
             SortPreference,
             OrderSaveRestore,
@@ -43,6 +44,55 @@ internal static class WallTests
             run(errors);
             return Task.CompletedTask;
         }
+    }
+
+    private static void CardUpdatedLanguage(List<string> failures)
+    {
+        var original = UiText.Language;
+        try
+        {
+            var now = new DateTimeOffset(2026, 11, 9, 12, 0, 0, TimeSpan.FromHours(8));
+            var card = new MoviePilotSubscriptionCard(Parse(Sub(1, "搜索", "电视剧", "R")));
+            foreach (var (seconds, chinese, english) in new[]
+            {
+                (-25, "几秒前", "Seconds ago"), (25, "几秒内", "In seconds"),
+                (-60, "1分钟前", "1 min ago"), (180, "3分钟内", "In 3 min"),
+                (-3600, "1小时前", "1 hr ago"), (7200, "2小时内", "In 2 hr"),
+                (86400, "1天内", "In 1 d"), (-348 * 86400, "348天前", "348 d ago")
+            })
+            {
+                // 固定时钟核对旧的两参入口。卡片走真实时钟，取远离阈值的样本。
+                if (MoviePilotSubscriptionPresentation.Updated(Stamp(now.AddSeconds(seconds)), now) != chinese)
+                    failures.Add("update: default output changed for " + seconds);
+                card.Update(Parse(Sub(1, "搜索", "电视剧", "R", lastUpdate: Stamp(DateTimeOffset.UtcNow.AddSeconds(seconds)))));
+                UiText.Language = UiLanguages.English;
+                if (card.UpdatedText != english) failures.Add("update: expected " + english + ", got " + card.UpdatedText);
+                UiText.Language = UiLanguages.Chinese;
+                if (card.UpdatedText != chinese) failures.Add("update: Chinese changed for " + seconds);
+            }
+            foreach (var (seconds, expected) in new[]
+            {
+                (44, "几秒前"), (45, "1分钟前"), (89, "1分钟前"), (90, "2分钟前"),
+                (2669, "44分钟前"), (2670, "1小时前"), (5369, "1小时前"), (5370, "1小时前"),
+                (5399, "1小时前"), (5400, "2小时前"), (77399, "21小时前"), (77400, "1天前"),
+                (127799, "1天前"), (127800, "1天前"), (129599, "1天前"), (129600, "2天前")
+            })
+            {
+                if (MoviePilotSubscriptionPresentation.Updated(Stamp(now.AddSeconds(-seconds)), now) != expected
+                    || MoviePilotSubscriptionPresentation.Updated(Stamp(now.AddSeconds(seconds)), now) != expected[..^1] + "内")
+                    failures.Add("update: time threshold changed for " + seconds);
+            }
+            UiText.Language = UiLanguages.English;
+            foreach (var value in new[] { "", "搜索" })
+            {
+                card.Update(Parse(Sub(1, "搜索", "电影", "R", lastUpdate: value)));
+                if (card.UpdatedText != "" || card.UpdatedVisibility != Microsoft.UI.Xaml.Visibility.Collapsed)
+                    failures.Add("update: invalid update became visible");
+            }
+        }
+        finally { UiText.Language = original; }
+
+        static string Stamp(DateTimeOffset time) => time.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static async Task FilterAndSort(List<string> failures)

@@ -116,7 +116,7 @@ Console.WriteLine(JsonSerializer.Serialize(new { production = "Actual subscripti
 
 Console.WriteLine($"{observations.Count} identity edit cases; {failures.Count} failures");
 Console.WriteLine($"{ownershipCases} actual availability-handler ownership case completed (foreign/current/departed).");
-Console.WriteLine($"{wallCases} subscription-wall cases completed (filter/sort, preference, order, selection, batch, maintenance, maintenance after reattach, banner, polling, full-list refresh gate, card execution, card language, card year/title, list failure).");
+Console.WriteLine($"{wallCases} subscription-wall cases completed (card update language, filter/sort, preference, order, selection, batch, maintenance, maintenance after reattach, banner, polling, full-list refresh gate, card execution, card language, card year/title, list failure).");
 Console.WriteLine("Search subscription management checked confirmation, refresh, editing and stale cards.");
 Console.WriteLine("Subscription refresh checked original ID, unique replacement and ambiguous replacements without writes.");
 if (failures.Count > 0) throw new InvalidOperationException(string.Join("; ", failures));

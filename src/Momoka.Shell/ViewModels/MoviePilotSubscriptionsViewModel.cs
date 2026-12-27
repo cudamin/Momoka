@@ -36,7 +36,7 @@ public sealed partial class MoviePilotSubscriptionCard : ObservableObject
     public string ProgressCount => Subscription.DownloadedEpisodes is { } count
         ? UiText.Format("{0} / {1} 集", count, Subscription.TotalEpisodes) : "";
     public Visibility ProgressVisibility => Progress.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string UpdatedText => MoviePilotSubscriptionPresentation.Updated(Subscription.LastUpdate, DateTimeOffset.Now);
+    public string UpdatedText => MoviePilotSubscriptionPresentation.Updated(Subscription.LastUpdate, DateTimeOffset.Now, UiText.Translate);
     public Visibility UpdatedVisibility => UpdatedText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MetadataVisibility => Progress.Length > 0 || UpdatedText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string SubscriberName => Subscription.Username.Trim();
