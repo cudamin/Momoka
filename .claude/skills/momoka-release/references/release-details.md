@@ -57,7 +57,7 @@ Use the requested version and [the applicable verification level](../../../../do
 
 Before drafting, read the user-level `bro` skill at `C:\Users\89400\.cc-switch\skills\bro\SKILL.md` (on another machine, locate `bro/SKILL.md` in that client's user-level skills directory) and apply its rule: restate in plain human language without jargon.
 
-Write concise Simplified Chinese for Momoka users. Use one short sentence per change in the tagged range. Structure the release notes in this order.
+Write concise Simplified Chinese for Momoka users. Use one short sentence per change in the tagged range. For a stable release, carry the previous test version's updates into the notes: when the preceding release is a `Pre-release`, include its 新增功能 and 问题修复 entries as well, so the stable notes cover every change since the previous stable release instead of only what came after the test version. Structure the release notes in this order.
 
 1. **新增功能**. Say what users can now do.
 2. **问题修复**. Describe the problem users encountered and what now works. Omit either change heading when it has no entries. Keep installation steps, validation details, known issues, and code in their project records. Put any required migration instructions in the relevant user documentation. Use everyday words in the notes.

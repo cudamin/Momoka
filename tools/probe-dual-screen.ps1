@@ -37,6 +37,10 @@ function Test-SecondaryPictures([string]$Directory, [string[]]$Selected) {
 
 function Write-DualScreenResult($Run, $Split) {
     $pair = $Run.Pair
+    $snapshots = [ordered]@{
+        primary = Read-ProbeEvidence $Run.Directory $Split.Primary
+        secondary = Read-ProbeEvidence $Run.SecondaryDirectory $Split.Secondary
+    }
     $archive = New-Archive 'dual-screen'
     Copy-Item -LiteralPath (Join-Path $Run.Directory 'logs/dual-screen.json') -Destination $archive
     $total = 0
@@ -47,30 +51,28 @@ function Write-DualScreenResult($Run, $Split) {
     if ($pair.primaryDisplay -eq $pair.secondaryDisplay -or $pair.overlapMs -le 0 -or
         $pair.overlapMs -gt $Run.Queue.Result.executionMs) { $issues += '缺少两块不同屏幕同时运行的证据' }
     $reports = [ordered]@{}
-    foreach ($role in @('primary', 'secondary')) {
+    foreach ($role in $snapshots.Keys) {
+        $evidence = $snapshots[$role]
         $isMain = $role -eq 'primary'
-        $source = if ($isMain) { $Run.Directory } else { $Run.SecondaryDirectory }
         $display = if ($isMain) { $pair.primaryDisplay } else { $pair.secondaryDisplay }
         $screenType = if ($isMain) { '主屏' } else { '非主屏' }
         $note = if ($isMain) { $Run.Screen } else { '副屏（仅渲染图，不作为主屏实拍）' }
-        $line = Get-ScreenLine $source
+        $line = Get-ScreenLine $evidence.Directory
         if ($display -notmatch '^[0-9]+$' -or $line -notmatch "^主窗口开在第 [1-9][0-9]* 块屏幕（共 [1-9][0-9]* 块，$screenType），.*，显示器 $display$") {
             $issues += "$screenType 窗口实际位置不匹配"
         }
         $folder = Join-Path $archive $role
         [IO.Directory]::CreateDirectory($folder) | Out-Null
-        Copy-Evidence $source $folder ([bool]$CopyScreenshots) $note $line
-        Assert-Scope $folder $Split[$role]
-        $json = Get-JsonPath $folder
-        $checks = @(Read-Checks $json)
-        $red = @($checks | Where-Object { -not $_.Passed } | ForEach-Object { $_.Name })
+        Write-ProbeEvidence $evidence $folder $note $line
+        $checks = $evidence.Checks
+        $red = @($evidence.Failed | ForEach-Object { $_.Name })
         $failed += $red.Count
         $total += $checks.Count
         $reports[$role] = [ordered]@{
-            sections = $Split[$role]; screenActual = $line; directory = $source
+            sections = $evidence.Sections; screenActual = $line; directory = $evidence.Directory
             total = $checks.Count; failed = $red
-            reportSha256 = (Get-FileHash -LiteralPath $json).Hash
-            scopeSha256 = (Get-FileHash -LiteralPath (Join-Path $folder 'shell-probe-scope.txt')).Hash
+            reportSha256 = $evidence.ReportSha256
+            scopeSha256 = $evidence.ScopeSha256
         }
         Write-Host "$note $($checks.Count) 项，失败 $($red.Count) 项 $($red -join '、')"
     }

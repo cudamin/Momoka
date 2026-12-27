@@ -7,6 +7,16 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-27 取消 0.4.7 正式版发布并在发布技能补充正式版发布说明要求
+
+- **用户令**：先「按照项目技能打包发布正式版」，随后「算了，不发正式版，改下规则，发正式版的时候要带上上个测试版本的更新内容」，再更正「不是改规则，说错了，是改技能」，最后「这次不发新版了，提交下代码完事」。
+- **取消的发版**：升版 `38e650d6`（`0.4.7`／`0.4.7.0`、`NOTICE.txt` 标签与 `approved-payload.json`）与 0.4.7 交付记录占位 `41cb311c` 已分别由 `9e645a66`、`2af4a3f0` 两笔回退，回退后工作树与 `3408c33b` 逐文件一致，版本回到 `0.4.6`；未打标签、未推送、未切换正式目录、未打包、未创建 Release。本轮已完成的闸门 1（12/12，`artifacts/quality/20261227-103532`）、闸门 2（主测试复跑 6414/6414；全量专项 79/79 套，`artifacts/release-0.4.7/regressions/summary.json`）与未切换候选件（`artifacts/candidates/release-0.4.7-20261227-1125`，546 文件 290.1 MB；带探针验证件 `artifacts/probe-candidates/release-0.4.7-20261227-1125`）只作本轮记录留在 `artifacts/release-0.4.7/`，不构成交付结论，也不进入任何版本记录。
+- **技能改动**（规则文档 `docs/rules/发布与依赖.md` 未改）：
+  - [发布技能](.claude/skills/momoka-release/SKILL.md#close-delivery-items-package-and-publish) 第 2 步补一句：正式版发布说明要带上一个测试版（`Pre-release`）的更新内容。
+  - [发布技能参考](.claude/skills/momoka-release/references/release-details.md#write-github-release-notes)「Write GitHub release notes」：稳定版要把上一个测试版的新增功能和问题修复条目一并写入，覆盖自上一个稳定版以来的全部改动，不只写测试版之后的改动。
+  - [主树政策检查器](tools/check-main-tree-policy.py) 在 `Close delivery items, package, and publish` 与 `Write GitHub release notes` 的 DECISIONS 片段补入新技能文本，并新增 2 条显式反例（改为「只写测试版之后的改动」与 `list only changes after the test version` 须被拒）。
+- **验证**：`py tools/check-main-tree-policy.py --self-test` 通过（20 文档、1051 条反例）；`py tools/check-docs.py` 234 文件 0 断链；`py tools/check-agent-docs.py` 0 问题；`py tools/check-review-docs.py` 26/26；`py tools/check-report-credentials.py` 0；`tools/check-doc-commands.ps1` 234 文档 216 代码块 0 问题；`tools/check-diff.ps1` 4 文件通过；`git diff --check` 通过。纯技能、检查器与进展记录改动，未构建应用、未跑探针、未发布。
+
 # 2026-12-27 媒体库字母跳转（已合入本地 master）
 
 - 来源树 `06ff/Momoka`，分支 `codex/library-alpha-06ff`。重构 `8dd35e26` 让 Emby、Jellyfin 跨库类型列表和 Plex 共用跳转取消、分页定位与失败恢复。按用户要求合并为 `54c739d2`，合并结果与验证分支文件一致。已归档证据并清理临时工作树和分支，未推送。
