@@ -295,9 +295,10 @@ internal sealed partial class ShellNavigationProbe
         return MountProbePage(page, restoreWindow: true, afterRemove: () => HomeMotion.ApplyPreference(preference, gpu));
     }
 
-    private static SettingsPage CreateMotionSettingsPage(Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)
+    private static SettingsPage CreateMotionSettingsPage(Fixture fixture, MoviePilotClient moviePilot, AppPaths paths,
+        RowSaveCounter? counter = null)
     {
-        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
+        var page = CreateProbeSettingsPage(fixture, moviePilot, paths, counter);
         page.ViewModel.UseHeroCacheClear(((Media.DetailHeroCache)fixture.Services.GetService(typeof(Media.DetailHeroCache))!).Clear);
         return page;
     }
@@ -310,24 +311,30 @@ internal sealed partial class ShellNavigationProbe
         return page;
     }
 
-    private static SettingsPage CreateProbeSettingsPage(Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)
+    private static SettingsPage CreateProbeSettingsPage(Fixture fixture, MoviePilotClient moviePilot, AppPaths paths,
+        RowSaveCounter? counter = null)
     {
         var page = new SettingsPage();
-        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
+        if (counter is null) AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
+        else AttachObservedSettings(page.ViewModel, fixture, moviePilot, paths, counter, new RejectRowSecrets());
         return page;
     }
 
-    private static void AttachProbeSettings(SettingsViewModel viewModel, Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)
+    private static void AttachProbeSettings(SettingsViewModel viewModel, Fixture fixture, MoviePilotClient moviePilot, AppPaths paths) =>
+        AttachObservedSettings(viewModel, fixture, moviePilot, paths, fixture.SettingsService, null);
+
+    private static void AttachObservedSettings(SettingsViewModel viewModel, Fixture fixture, MoviePilotClient moviePilot,
+        AppPaths paths, ISettingsService settings, ISecretProtector? protector)
     {
         // 设置探针只读空的字体缓存，不扫描本机字体；字体扫描另有专项。
         var fonts = new FontLibrary();
         Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
-        viewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
+        viewModel.Attach(settings, new ShaderStaging(fixture.Settings), fonts, paths,
             fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask,
             _ => Task.CompletedTask, () => Task.CompletedTask,
             new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings),
             new MoviePilotCredentials(PassthroughSecretProtector.Instance), new UpdateClient(new RejectNetwork()),
-            fixture.Capabilities, fixture.Images);
+            fixture.Capabilities, fixture.Images, protector is null ? null : new SubtitleTranslationCredentials(protector), protector);
     }
 
 }

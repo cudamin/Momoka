@@ -50,6 +50,28 @@ internal sealed record SettingsRowsProbeExecution(
         && LastTrackCount == 0 && LastOpacityCount == 0 && LastCompositionCount == 0 && LastDurationMs == 0
         && (copies == 0 ? LastLayoutAt == 0 : LastQueuedAt <= LastLayoutAt && LastLayoutAt <= input);
 
+    // 独立按实屏两端和固定 100 ms 时长复算。只接受中间 30% 时间窗内的真实交接，拒绝触底再展开。
+    internal static bool IsReducedMidpoint(double? firstMs, double? inputMs, double? turnMs, int? collapsedTop,
+        int expandedTop, long reverseQpc, (long At, int Top)[] frames)
+    {
+        if (firstMs is not (> 0 and < 28) || inputMs is not (> 0 and < 28) || inputMs < firstMs
+            || turnMs is not (>= 35 and <= 65) || collapsedTop is not { } end || expandedTop - end <= 4
+            || reverseQpc <= 0 || frames.Length < 3) return false;
+        var minimum = frames.Min(x => x.Top);
+        var expected = end + (expandedTop - end) * Math.Pow(1 - turnMs.Value / 100, 3);
+        if (minimum <= end + 2 || minimum >= expandedTop - 2 || Math.Abs(minimum - expected) > 2
+            || Math.Abs(frames[0].Top - expandedTop) > 2 || Math.Abs(frames[^1].Top - expandedTop) > 2
+            || frames[0].At >= reverseQpc) return false;
+        var reached = false;
+        for (var i = 1; i < frames.Length; i++)
+        {
+            var delta = frames[i].Top - frames[i - 1].Top;
+            if (frames[i].At <= frames[i - 1].At || (reached ? delta < -2 : delta > 2)) return false;
+            reached |= frames[i].At >= reverseQpc && frames[i].Top == minimum;
+        }
+        return reached;
+    }
+
     internal bool IsFadingIn(long start, long input, bool reduced, double observedMs, double elapsed)
     {
         var duration = reduced ? 100 : 160;

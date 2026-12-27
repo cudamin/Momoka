@@ -93,6 +93,44 @@ internal static class ProbeIsolationTests
             Assert.Contains("SaveSettingsScreenAsync(window.Handle", flow);
             Assert.DoesNotContain("SaveProbeScreenAsync", flow);
         });
+        Test("设置行副本只在实屏轮挑战匿名控件，检查保存边界与敏感行，回执不采集输入", () =>
+        {
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.SettingsRowsJourney.cs");
+            var settings = Read("src/Momoka.Shell/ShellNavigationProbe.SettingsMotion.cs");
+            Assert.Contains("counter, new RejectRowSecrets()", settings);
+            Assert.Contains("new SubtitleTranslationCredentials(protector)", settings);
+            Assert.Contains("capture ? new RowSaveCounter(fixture.SettingsService) : null", probe);
+            Assert.Contains("TrySaveCalls++; return inner.TrySave();", probe);
+            var capture = probe.Split("if (capture)", StringSplitOptions.None)[1].Split("using var process =", StringSplitOptions.None)[0];
+            Assert.Contains("await CheckRowCopiesAsync(journey, section, fixture, counter!);", capture);
+            var isolation = probe.Split("private async Task CheckRowCopiesAsync(", StringSplitOptions.None)[1]
+                .Split("private async Task CheckCarouselEarlyInputAsync(", StringSplitOptions.None)[0];
+            Assert.Contains("attempts == 1 && extras == 0", isolation);
+            Assert.Contains("sharedRows == 0 && motion.IsAnimating && carouselCopies == 5", isolation);
+            Assert.Contains("!ReferenceEquals(presenter.Content, row)", isolation);
+            Assert.Contains("Mutate(combo, Selector.SelectedIndexProperty", isolation);
+            Assert.Contains("Mutate(box, NumberBox.ValueProperty", isolation);
+            Assert.Contains("challenge.Choices == 3 && challenge.Numbers == 2", isolation);
+            Assert.Contains("challenge.Choices++;", isolation);
+            Assert.Contains("challenge.Numbers++;", isolation);
+            Assert.Contains("challenge.Notifications > before", isolation);
+            Assert.Contains("combo.SelectedIndex == -1 && combo.SelectedItem is null", isolation);
+            Assert.Contains("combo.SelectedIndex == 0 && ReferenceEquals(combo.SelectedItem, snapshot.Selected)", isolation);
+            Assert.Contains("error.HResult", isolation);
+            Assert.Contains("stage, challenge.Step, timeout = error is TimeoutException", isolation);
+            Assert.Contains("control.UnregisterPropertyChangedCallback(property, token)", isolation);
+            Assert.DoesNotContain("error.ToString", isolation);
+            Assert.DoesNotContain("error.StackTrace", isolation);
+            Assert.Contains("await ChooseAnimationProbeItemAsync(provider,", isolation);
+            Assert.Contains("row is SettingSecretRow or SettingTextRow", isolation);
+            Assert.Contains("button.Command is not null", isolation);
+            Assert.Contains("providerMotion.LastCopyPreparation == default", isolation);
+            Assert.Contains("providerMotion.LastGhostCount == 0", isolation);
+            Assert.Contains("carouselPassed && translationPassed", isolation);
+            Assert.Contains("settings-row-copies.json", isolation);
+            foreach (var forbidden in new[] { ".Password", ".Draft", ".Text", ".Execute(", "error.Message", "SaveProbeScreenAsync", "CaptureAsync(" })
+                Assert.DoesNotContain(forbidden, isolation);
+        });
         Test("探针隔离：生产入口与生产页面只经 ProbeEntry 门面接触探针", () =>
         {
             var program = Read("src/Momoka.Shell/Program.cs");

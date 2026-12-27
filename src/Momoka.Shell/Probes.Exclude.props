@@ -61,6 +61,7 @@
     <Compile Remove="ShellNavigationProbe.CoverPreviews.cs" />
     <Compile Remove="ShellNavigationProbe.Covers.cs" />
     <Compile Remove="ShellNavigationProbe.CoverSearch.cs" />
+    <Compile Remove="ShellNavigationProbe.SettingsRowsJourney.cs" />
     <Compile Remove="ShellNavigationProbe.SettingsRowsExecution.cs" />
     <Compile Remove="ShellNavigationProbe.cs" />
     <Compile Remove="ShellNavigationProbe.CustomConfig.cs" />

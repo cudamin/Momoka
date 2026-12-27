@@ -248,6 +248,36 @@ internal static partial class Program
                 Assert.Throws<ArgumentException>(() => (bounds with { Top = 0 }).Measure(idle, active, width, height));
                 Assert.Throws<ArgumentException>(() => (bounds with { Scale = double.NaN }).Measure(idle, active, width, height));
             });
+        Test("精简反向按实际交接时钟和实屏两端验中段，拒绝触底、迟到、错向和缺帧", () =>
+        {
+            static bool Check(double? first = 5, double? input = 7, double? turn = 50, int? collapsed = 181,
+                int minimum = 225, (long At, int Top)[]? frames = null) =>
+                SettingsRowsProbeExecution.IsReducedMidpoint(first, input, turn, collapsed, 536, 30,
+                    frames ?? [(10, 536), (20, 476), (40, 278), (50, minimum), (60, 301), (70, 536)]);
+            Assert.True(Check());
+            Assert.True(Check(turn: 35, minimum: 278));
+            Assert.True(Check(turn: 65, minimum: 196));
+            Assert.False(Check(first: 0));
+            Assert.False(Check(first: null));
+            Assert.False(Check(input: 4));
+            Assert.False(Check(input: 28));
+            Assert.False(Check(input: double.NaN));
+            Assert.False(Check(turn: null));
+            Assert.False(Check(turn: double.NaN));
+            Assert.False(Check(turn: 34.999));
+            Assert.False(Check(turn: 65.001, minimum: 196));
+            Assert.False(Check(turn: 98.0521, minimum: 181));
+            Assert.False(Check(turn: 88.0068, minimum: 182));
+            Assert.False(Check(minimum: 181));
+            Assert.False(Check(minimum: 228));
+            Assert.False(Check(collapsed: null));
+            Assert.False(Check(collapsed: 536));
+            Assert.False(Check(frames: []));
+            Assert.False(Check(frames: [(10, 536), (20, 225), (40, 536)]));
+            Assert.False(Check(frames: [(10, 536), (40, 225), (40, 536)]));
+            Assert.False(Check(frames: [(10, 536), (40, 225), (50, 280), (60, 240), (70, 536)]));
+            Assert.False(Check(frames: [(10, 536), (40, 225), (50, 420)]));
+        });
         Test("从属行中途切换须重读实际时钟，拒绝旧合成、回退及错报的淡变轨道", () =>
         {
             var reduced = new SettingsRowsProbeExecution("Storyboard", null, 8, 0, 1, 100, 0, 2, 0, null, 2, 3, 4, 0);
