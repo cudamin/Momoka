@@ -10,6 +10,7 @@
     <ProjectReference Include="../../src/Momoka.Core/Momoka.Core.csproj" />
     <Compile Include="../Momoka.Tests/TestHarness.cs" Link="TestHarness.cs" />
     <Compile Include="../../src/Momoka.Shell/Localization/UiText.cs" Link="Production/UiText.cs" />
+    <Compile Include="../../src/Momoka.Shell/Presentation/MoviePilotSubscriptionText.cs" Link="Production/MoviePilotSubscriptionText.cs" />
     <EmbeddedResource Include="../../src/Momoka.Shell/Localization/*English.json" Link="Production/%(Filename)%(Extension)" />
     <Compile Include="../../src/Momoka.Shell/Views/PosterHoverDwell.cs" Link="Production/PosterHoverDwell.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/ViewDebounce.cs" Link="Production/ViewDebounce.cs" />

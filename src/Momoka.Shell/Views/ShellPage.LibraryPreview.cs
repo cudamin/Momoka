@@ -404,8 +404,7 @@ public sealed partial class ShellPage
             Content = content,
             Tag = subscription
         };
-        var displayTitle = subscription.IsSeries && subscription.Media.Season is { } season
-            ? subscription.Media.Display + " · " + UiText.Format("第 {0} 季", season) : subscription.Media.Display;
+        var displayTitle = MoviePilotSubscriptionText.Title(subscription);
         AutomationProperties.SetAutomationId(button, "SidebarSubscriptionPreviewOpen_" + column);
         AutomationProperties.SetName(button, UiText.Format("打开订阅：{0}", displayTitle));
         button.Click += (_, _) => OnSubscriptionPreviewCoverClicked(button, subscription, load);

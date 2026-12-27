@@ -1,5 +1,6 @@
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
+using Momoka.Shell.Presentation;
 using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
@@ -25,7 +26,7 @@ public sealed partial class MoviePilotSubscriptionHistoryView : UserControl
         ConfirmRequest confirm)
     {
         ViewModel.Attach(service, mediaType, canChooseType,
-            (title, message, primary) => confirm(UiText.Translate(title), UiText.Translate(message), UiText.Translate(primary)));
+            (title, message, primary) => confirm(UiText.Translate(title), message, UiText.Translate(primary)));
         _attached = true;
         TypePicker.IsEnabled = canChooseType;
         TypePicker.SelectedIndex = mediaType == "电视剧" ? 1 : 0;
@@ -77,13 +78,13 @@ public sealed partial class MoviePilotSubscriptionHistoryView : UserControl
         {
             var title = new TextBlock
             {
-                Text = item.Title,
+                Text = MoviePilotSubscriptionText.Title(item),
                 Style = (Style)Application.Current.Resources["EgBodyStyle"],
                 TextWrapping = TextWrapping.Wrap
             };
             var metadata = new TextBlock
             {
-                Text = string.Join(" · ", new[] { item.Media.SourceLabel, item.Media.MediaId, item.Media.Type, item.Media.Season is { } season ? UiText.Format("第 {0} 季", season) : "" }.Where(value => !string.IsNullOrWhiteSpace(value))),
+                Text = MoviePilotSubscriptionText.Metadata(item),
                 Style = (Style)Application.Current.Resources["EgCaptionStyle"],
                 Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["EgTextDimBrush"]
             };

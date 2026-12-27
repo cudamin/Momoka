@@ -30,6 +30,7 @@ internal static class WallTests
             Polling,
             FullListRefreshGate,
             errors => RunSynchronously(CardExecution, errors),
+            errors => RunSynchronously(CardLanguage, errors),
             errors => RunSynchronously(CardYearAboveTitle, errors),
             ListFailure
         ];
@@ -518,6 +519,36 @@ internal static class WallTests
         typeof(MoviePilotSubscriptionsViewModel)
             .GetField("_wallListRequestedAt", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .SetValue(vm, value);
+
+    private static void CardLanguage(List<string> failures)
+    {
+        var original = UiText.Language;
+        try
+        {
+            const string name = "播放 {0}\n搜索\n第 0 季";
+            var series = Parse(new { id = 42, name, year = 2026, type = "tv", season = 0, state = "P",
+                total_episode = 12, lack_episode = 4, media_source = "搜索", media_id = "电影", username = "已暂停" });
+            var card = new MoviePilotSubscriptionCard(series);
+            foreach (var locale in new[] { UiLanguages.Chinese, UiLanguages.English })
+            {
+                UiText.Language = locale;
+                card.Update(series);
+                var english = locale == UiLanguages.English;
+                var season = english ? " · Season 0" : " · 第 0 季";
+                if (card.Title != name + " (2026)" + season || card.WallTitle != name + season || card.WallYear != "2026"
+                    || card.Meta != "搜索 · 电影 · " + (english ? "TV series" : "电视剧") + season
+                    || card.SubscriberName != "已暂停" || card.ProgressCount != (english ? "8 / 12 episodes" : "8 / 12 集"))
+                    failures.Add("card language: raw data, season zero, year or progress changed");
+                card.Update(series with { Media = series.Media with { Type = "电影", Title = "搜索", Season = null, Year = null } });
+                if (card.Title != "搜索" || card.WallTitle != "搜索" || card.ProgressCount != ""
+                    || card.Meta != "搜索 · 电影 · " + (english ? "Movie" : "电影"))
+                    failures.Add("card language: movie reused stale season or translated the title");
+                card.Update(series with { Media = series.Media with { Season = null, Type = "搜索", MediaSource = null, MediaId = null } });
+                if (card.Meta != "搜索" || card.Title != name + " (2026)") failures.Add("card language: unknown type translated");
+            }
+        }
+        finally { UiText.Language = original; }
+    }
 
     private static void CardExecution(List<string> failures)
     {

@@ -7,6 +7,7 @@ using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -41,8 +42,7 @@ public sealed partial class MoviePilotSubscriptionCard
     /// 电视剧再跟上季号。从前这里用的是带年份的 <see cref="Title"/>，年份和片名挤在同一行、正对着右上角
     /// 那颗更多键；拆开以后片名这一段整体下移到卡片中线上（2026-11-12 用户令）。
     /// </summary>
-    public string WallTitle => Subscription.Media.Title
-        + (Subscription.IsSeries && Subscription.Media.Season is { } season ? $" · 第 {season} 季" : "");
+    public string WallTitle => MoviePilotSubscriptionText.Title(Subscription, includeYear: false);
 
     /// <summary>年份那一行；服务器没给年份就不占位，片名照旧从中间排。</summary>
     public string WallYear => Subscription.Media.Year is { } year ? year.ToString(CultureInfo.InvariantCulture) : "";

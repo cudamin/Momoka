@@ -10,6 +10,7 @@ using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -29,10 +30,11 @@ public sealed partial class MoviePilotSubscriptionCard : ObservableObject
     public MoviePilotSubscriptionCard(MoviePilotSubscription subscription) => Subscription = subscription;
     internal void BindImages(Func<string, CancellationToken, Task<byte[]>> fetch) => _fetchImage ??= fetch;
     public MoviePilotSubscription Subscription { get; private set; }
-    public string Title => Subscription.Title;
+    public string Title => MoviePilotSubscriptionText.Title(Subscription);
     public string Status => Subscription.StateLabel;
     public string Progress => Subscription.ProgressLabel;
-    public string ProgressCount => Subscription.ProgressCount;
+    public string ProgressCount => Subscription.DownloadedEpisodes is { } count
+        ? UiText.Format("{0} / {1} 集", count, Subscription.TotalEpisodes) : "";
     public Visibility ProgressVisibility => Progress.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string UpdatedText => MoviePilotSubscriptionPresentation.Updated(Subscription.LastUpdate, DateTimeOffset.Now);
     public Visibility UpdatedVisibility => UpdatedText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -69,13 +71,7 @@ public sealed partial class MoviePilotSubscriptionCard : ObservableObject
     /// 标题下面那一行：这条订阅认的是哪部作品。来源与编号成对出现（豆瓣的 42 和 TMDB 的 42 不是一部片），
     /// 认不出的来源原样带出，见 <see cref="MoviePilotSourceNames"/>。
     /// </summary>
-    public string Meta => string.Join(" · ", new[]
-    {
-        Subscription.Media.SourceLabel,
-        Subscription.Media.MediaId ?? "",
-        Subscription.Media.Type ?? "",
-        Subscription.Media.Season is { } season ? UiText.Format("第 {0} 季", season) : ""
-    }.Where(part => !string.IsNullOrWhiteSpace(part)));
+    public string Meta => MoviePilotSubscriptionText.Metadata(Subscription);
 
     /// <summary>
     /// 详情页资料卡里「订阅信息」那一串事实，投影在 Core（见 <see cref="MoviePilotSubscriptionFacts"/>）。

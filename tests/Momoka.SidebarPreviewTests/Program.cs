@@ -53,6 +53,11 @@ internal static partial class Program
                     Assert.Equal(expected, caption.Tooltip as string);
                     Assert.Equal((english ? "Open subscription: " : "打开订阅：") + expected,
                         card.Children.OfType<Button>().Single().AutomationName);
+                    var special = s.SubscriptionCover(new()
+                    {
+                        Id = 2, Data = default, Media = new() { Title = "搜索", Type = "电视剧", Season = 0 }
+                    });
+                    Assert.Equal(english ? "搜索 · Season 0" : "搜索 · 第 0 季", special.Children.OfType<TextBlock>().Single().Text);
                     s.HideNow();
                     f.Http.Items["series"] = [];
                     await s.Show(f.Anchors.Series);

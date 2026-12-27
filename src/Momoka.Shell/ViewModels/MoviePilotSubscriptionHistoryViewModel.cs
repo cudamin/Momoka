@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Momoka.Diagnostics;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -121,7 +122,7 @@ public sealed class MoviePilotSubscriptionHistoryViewModel : IDisposable
         Busy = true; NoticeOpen = false; Notice = ""; RaiseChanged();
         try
         {
-            var accepted = await (_confirm?.Invoke("删除历史记录", UiText.Format("确定删除“{0}”的完成／归档历史记录吗？此操作不会取消当前订阅。", item.Title), "删除")
+            var accepted = await (_confirm?.Invoke("删除历史记录", UiText.Format("确定删除“{0}”的完成／归档历史记录吗？此操作不会取消当前订阅。", MoviePilotSubscriptionText.Title(item)), "删除")
                 ?? Task.FromResult(false));
             if (!accepted || !Current(service, token, generation)) return false;
             await service.DeleteSubscriptionHistoryAsync(item, token);

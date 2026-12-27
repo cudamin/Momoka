@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Momoka.MoviePilot;
+using Momoka.Shell.Presentation;
 using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
@@ -61,7 +62,7 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
         title.Children.Add(new FontIcon { Glyph = "\uE9D5" });
         var heading = new StackPanel { Spacing = 4 };
         heading.Children.Add(new TextBlock { Text = "编辑订阅", Style = (Style)Application.Current.Resources["EgDialogTitleStyle"] });
-        heading.Children.Add(new TextBlock { Text = subscription.Title, Style = (Style)Application.Current.Resources["EgCaptionStyle"], TextTrimming = TextTrimming.CharacterEllipsis });
+        heading.Children.Add(new TextBlock { Text = MoviePilotSubscriptionText.Title(subscription), Style = (Style)Application.Current.Resources["EgCaptionStyle"], TextTrimming = TextTrimming.CharacterEllipsis });
         Grid.SetColumn(heading, 1); title.Children.Add(heading);
         var dialog = new ContentDialog
         {

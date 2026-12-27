@@ -36,6 +36,45 @@ internal static class MoviePilotSubscriptionHistoryViewTests
             Assert.Contains("SetAutomationId(delete, $\"SubscriptionHistoryDelete_{item.Id}\")", source);
         });
 
+        Test("MoviePilot 历史：英文季号、原始片名与取消删除", () =>
+        {
+            const string first = SeriesPath + "?page=1&count=30";
+            const string name = "播放 {0}\n搜索\n星河";
+            using var transport = BaseTransport().Answer(first, JsonSerializer.Serialize(new[]
+            {
+                new { id = 777, name, type = "电视剧", year = 2026, season = 0, media_source = "themoviedb", media_id = "42" }
+            })).Header(first, "X-Total-Count", "1");
+            using var service = Service(transport);
+            EnsureConnected(service);
+            var vm = shell.CreateViewModel();
+            var language = shell.Assembly.GetType("Momoka.Shell.Localization.UiText", true)!.GetProperty("Language")!;
+            var previous = language.GetValue(null);
+            try
+            {
+                language.SetValue(null, UiLanguages.English);
+                var prompt = "";
+                shell.Attach(vm, service, "电视剧", canChooseType: false, (_, message, _) =>
+                {
+                    prompt = message;
+                    return Task.FromResult(false);
+                });
+                shell.InvokeTask(vm, "ActivateAsync").GetAwaiter().GetResult();
+                var item = shell.Items(vm).Single();
+                Assert.False(((Task<bool>)shell.Invoke(vm, "DeleteAsync", item)).GetAwaiter().GetResult());
+                Assert.Equal($"Delete the completed/archived history for “{name} (2026) · Season 0”? This will not cancel the current subscription.", prompt);
+                Assert.Equal(0, transport.Count("subscribe/history/777"));
+                Assert.Equal(name, shell.Items(vm).Single().Media.Title);
+                Assert.Equal("电视剧", shell.Get<string>(vm, "MediaType"));
+                var views = Path.Combine(sourceRoot, "src", "Momoka.Shell", "Views");
+                var history = File.ReadAllText(Path.Combine(views, "MoviePilotSubscriptionHistoryView.xaml.cs"));
+                Assert.Contains("Text = MoviePilotSubscriptionText.Title(item)", history);
+                Assert.Contains("Text = MoviePilotSubscriptionText.Metadata(item)", history);
+                Assert.DoesNotContain("UiText.Translate(message)", history);
+                Assert.Contains("Text = MoviePilotSubscriptionText.Title(subscription)", File.ReadAllText(Path.Combine(views, "MoviePilotSubscriptionEditor.xaml.cs")));
+            }
+            finally { language.SetValue(null, previous); shell.Detach(vm); }
+        });
+
         Test("MoviePilot 订阅历史 VM：仅首屏读取失败可重试，成功空态收起重试", () =>
         {
             const string first = MoviePath + "?page=1&count=30";
