@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.UI.Xaml;
+using Momoka.Configuration;
 using Momoka.MoviePilot;
 using Momoka.Shell.ViewModels;
 using static Momoka.Tests.SubscriptionFixture;
@@ -31,6 +32,48 @@ internal static class Program
             Equal(1, vm.Read().Changes(original).Count); Equal("old-group", vm.Read().EpisodeGroup);
             Equal("custom quality", vm.Quality!.Value); Equal("/old/sub", vm.SavePath);
             return Task.CompletedTask;
+        });
+        Add("编辑订阅只翻译内置预设，保留自定义规则、站点名、路径和提交值", async () =>
+        {
+            var previous = UiText.Language;
+            try
+            {
+                foreach (var english in new[] { true, false })
+                {
+                    UiText.Language = english ? UiLanguages.English : UiLanguages.Chinese;
+                    var original = MoviePilotSubscription.Parse(Json(Snapshot.Replace("custom quality", "搜索")
+                        .Replace("旧下载器", "默认").Replace("旧规则", "播放")))!;
+                    var vm = Create(original);
+                    Equal("搜索", vm.Quality!.Label);
+                    Equal("默认", vm.Downloader!.Label);
+                    Equal("播放", vm.FilterSummary);
+                    Equal(english ? "Default" : "默认", vm.Downloaders[0].Label);
+                    Equal(english ? "All" : "全部", vm.Resolutions[0].Label);
+                    Equal(english ? "Blu-ray" : "蓝光", vm.Qualities.Single(item => item.Value == "Blu-?Ray").Label);
+                    Equal(english ? "Dolby Vision" : "杜比视界", vm.Effects[1].Label);
+                    Equal(english ? "Site 8, Site 99" : "站点 8、站点 99", vm.SitesSummary);
+                    Equal(1, vm.Read().Changes(original).Count);
+                    vm.Season = 2.5;
+                    try { vm.Read(); throw new InvalidOperationException("接受了非整数季号"); }
+                    catch (MoviePilotException error) { Equal(english ? "Season must be a whole number." : "季号必须是整数", error.Message); }
+                    foreach (var row in vm.Sites) row.Selected = false;
+                    Equal(english ? "Follow system" : "跟随系统", vm.SitesSummary);
+                    vm.Cancel();
+                    using var fixture = await Connected("rule/groups");
+                    var existing = await fixture.ExistingAsync(12);
+                    var loaded = Create(existing, fixture.Service);
+                    await loaded.ReloadAsync();
+                    Equal(english ? "Some options are unavailable" : "部分选项未读取", loaded.NoticeTitle);
+                    Equal(english ? "Could not load filter groups. Your choices were kept. Try again." : "过滤规则组读取失败，已有设置已保留，可重试。", loaded.NoticeMessage);
+                    Equal(english ? "Default" : "默认", loaded.EpisodeGroups[0].Label);
+                    Equal(english ? "站点甲, Site 99" : "站点甲、站点 99", loaded.SitesSummary);
+                    Equal("旧规则", loaded.FilterSummary);
+                    Equal("剧集 (/downloads)", loaded.Paths.Single().Label);
+                    Equal(1, loaded.Read().Changes(existing).Count);
+                    loaded.Cancel();
+                }
+            }
+            finally { UiText.Language = previous; }
         });
         Add("周期由自定义切系统显式发送 null，其余字段省略", () =>
         {

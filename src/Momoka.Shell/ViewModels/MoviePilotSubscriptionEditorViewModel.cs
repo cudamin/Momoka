@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
+using Momoka.Configuration;
 using Momoka.MoviePilot;
+using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -59,8 +61,8 @@ public sealed partial class MoviePilotSubscriptionEditorViewModel : PageViewMode
     public Visibility GroupVisibility => Show(IsSeries && _subscription?.Media.MediaSource == "themoviedb");
     public Visibility IntervalVisibility => Show(IntervalMode == 1);
     public Visibility FullUpgradeVisibility => Show(IsSeries && BestVersion);
-    public string SitesSummary => Summary(Sites, "跟随系统");
-    public string FilterSummary => Summary(FilterGroups, "跟随系统");
+    public string SitesSummary => Summary(Sites);
+    public string FilterSummary => Summary(FilterGroups);
 
     internal void Attach(MoviePilotSubscription subscription, MoviePilotService? service)
     {
@@ -73,12 +75,12 @@ public sealed partial class MoviePilotSubscriptionEditorViewModel : PageViewMode
         TotalEpisodes = edit.TotalEpisodes; StartEpisode = edit.StartEpisode; Season = edit.Season ?? double.NaN;
         IntervalMode = edit.SearchInterval.HasValue ? 1 : 0; SearchInterval = edit.SearchInterval ?? 24;
         BestVersion = edit.BestVersion; BestVersionFull = edit.BestVersionFull; SearchImdbId = edit.SearchImdbId;
-        Quality = Fill(Qualities, MoviePilotSubscriptionPresets.Qualities, edit.Quality);
-        Resolution = Fill(Resolutions, MoviePilotSubscriptionPresets.Resolutions, edit.Resolution);
-        Effect = Fill(Effects, MoviePilotSubscriptionPresets.Effects, edit.Effect);
-        Downloader = Fill(Downloaders, [new("默认", "")], edit.Downloader);
-        EpisodeGroup = Fill(EpisodeGroups, [new("默认", "")], edit.EpisodeGroup);
-        FillRows(Sites, edit.Sites.Select(id => new MoviePilotSubscriptionChoice($"站点 {id}", id.ToString())), edit.Sites.Select(id => id.ToString()));
+        Quality = Fill(Qualities, LocalizePresets(MoviePilotSubscriptionPresets.Qualities), edit.Quality);
+        Resolution = Fill(Resolutions, LocalizePresets(MoviePilotSubscriptionPresets.Resolutions), edit.Resolution);
+        Effect = Fill(Effects, LocalizePresets(MoviePilotSubscriptionPresets.Effects), edit.Effect);
+        Downloader = Fill(Downloaders, [DefaultChoice], edit.Downloader);
+        EpisodeGroup = Fill(EpisodeGroups, [DefaultChoice], edit.EpisodeGroup);
+        FillRows(Sites, edit.Sites.Select(id => new MoviePilotSubscriptionChoice(UiText.Format("站点 {0}", id), id.ToString())), edit.Sites.Select(id => id.ToString()));
         FillRows(FilterGroups, edit.FilterGroups.Select(name => new MoviePilotSubscriptionChoice(name, name)), edit.FilterGroups);
         OnPropertyChanged(nameof(SeriesVisibility)); OnPropertyChanged(nameof(GroupVisibility)); OnPropertyChanged(nameof(FullUpgradeVisibility));
     }
@@ -126,24 +128,36 @@ public sealed partial class MoviePilotSubscriptionEditorViewModel : PageViewMode
             var filters = FilterGroups.Where(row => row.Selected).Select(row => row.Value).ToArray();
             FillRows(Sites, choices.Sites.Select(site => new MoviePilotSubscriptionChoice(site.Name, site.Id.ToString())), sites);
             FillRows(FilterGroups, choices.FilterGroups.Select(name => new MoviePilotSubscriptionChoice(name, name)), filters);
-            Downloader = Fill(Downloaders, new[] { new MoviePilotSubscriptionChoice("默认", "") }.Concat(choices.Downloaders.Select(name => new MoviePilotSubscriptionChoice(name, name))), Downloader?.Value ?? "");
-            EpisodeGroup = Fill(EpisodeGroups, new[] { new MoviePilotSubscriptionChoice("默认", "") }.Concat(choices.EpisodeGroups.Where(group => !group.IsDefault).Select(group => new MoviePilotSubscriptionChoice(group.Label + (group.Summary.Length == 0 ? "" : " · " + group.Summary), group.Id))), EpisodeGroup?.Value ?? "");
+            Downloader = Fill(Downloaders, new[] { DefaultChoice }.Concat(choices.Downloaders.Select(name => new MoviePilotSubscriptionChoice(name, name))), Downloader?.Value ?? "");
+            EpisodeGroup = Fill(EpisodeGroups, new[] { DefaultChoice }.Concat(choices.EpisodeGroups.Where(group => !group.IsDefault).Select(group => new MoviePilotSubscriptionChoice(group.Label + (group.Summary.Length == 0 ? "" : " · " + group.Summary), group.Id))), EpisodeGroup?.Value ?? "");
             Paths.Clear(); foreach (var path in choices.Paths) Paths.Add(path);
-            if (choices.Notice.Length > 0) Notify("部分选项未读取", choices.Notice + "读取失败，已有设置已保留，可重试。", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);
+            if (choices.Notice.Length > 0)
+            {
+                // Core 只返回未加载的目录标签，不包含用户保存的站点名、路径或规则。
+                var missing = string.Join(Separator, choices.Notice.Split('、').Select(UiText.Translate));
+                Notify(UiText.Translate("部分选项未读取"), UiText.Format("{0}读取失败，已有设置已保留，可重试。", missing),
+                    Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);
+            }
         }
         catch (OperationCanceledException) { }
-        catch (Exception error) { if (_active && IsCurrent(token)) Report("读取订阅选项失败", error); }
+        catch (Exception error) { if (_active && IsCurrent(token)) Report(UiText.Translate("读取订阅选项失败"), error); }
         finally { EndLoad(token); }
     }
 
-    internal void ReportSave(Exception error) => Report("保存订阅失败", error);
+    internal void ReportSave(Exception error) => Report(UiText.Translate("保存订阅失败"), error);
     public override void Cancel() { _active = false; base.Cancel(); }
     private static int Integer(double value, string label) => double.IsFinite(value) && value == Math.Truncate(value) && value is >= int.MinValue and <= int.MaxValue
-        ? (int)value : throw new MoviePilotException(label + "必须是整数");
-    private static string Summary(IEnumerable<MoviePilotSubscriptionEditorChoiceRow> rows, string fallback)
+        ? (int)value : throw new MoviePilotException(UiText.Format("{0}必须是整数", UiText.Translate(label)));
+    private static MoviePilotSubscriptionChoice DefaultChoice => new(UiText.Translate("默认"), "");
+    private static string Separator => UiText.Language == UiLanguages.English ? ", " : "、";
+
+    private static IEnumerable<MoviePilotSubscriptionChoice> LocalizePresets(IEnumerable<MoviePilotSubscriptionChoice> presets) =>
+        presets.Select(choice => choice with { Label = UiText.Translate(choice.Label) });
+
+    private static string Summary(IEnumerable<MoviePilotSubscriptionEditorChoiceRow> rows)
     {
         var names = rows.Where(row => row.Selected).Select(row => row.Label).ToArray();
-        return names.Length == 0 ? fallback : string.Join("、", names);
+        return names.Length == 0 ? UiText.Translate("跟随系统") : string.Join(Separator, names);
     }
     private static MoviePilotSubscriptionChoice Fill(ObservableCollection<MoviePilotSubscriptionChoice> target, IEnumerable<MoviePilotSubscriptionChoice> choices, string value)
     {

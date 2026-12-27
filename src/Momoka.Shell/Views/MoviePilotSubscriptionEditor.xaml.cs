@@ -3,7 +3,9 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Momoka.Configuration;
 using Momoka.MoviePilot;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Presentation;
 using Momoka.Shell.ViewModels;
 
@@ -61,7 +63,7 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
         title.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         title.Children.Add(new FontIcon { Glyph = "\uE9D5" });
         var heading = new StackPanel { Spacing = 4 };
-        heading.Children.Add(new TextBlock { Text = "编辑订阅", Style = (Style)Application.Current.Resources["EgDialogTitleStyle"] });
+        heading.Children.Add(new TextBlock { Text = UiText.Translate("编辑订阅"), Style = (Style)Application.Current.Resources["EgDialogTitleStyle"] });
         heading.Children.Add(new TextBlock { Text = MoviePilotSubscriptionText.Title(subscription), Style = (Style)Application.Current.Resources["EgCaptionStyle"], TextTrimming = TextTrimming.CharacterEllipsis });
         Grid.SetColumn(heading, 1); title.Children.Add(heading);
         var dialog = new ContentDialog
@@ -71,15 +73,15 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
             RequestedTheme = owner.ActualTheme,
             Title = title,
             Content = editor,
-            PrimaryButtonText = "保存",
-            CloseButtonText = "关闭",
-            SecondaryButtonText = remove is null ? "" : "取消订阅",
+            PrimaryButtonText = UiText.Translate("保存"),
+            CloseButtonText = UiText.Language == UiLanguages.English ? UiText.Translate("关闭对话框") : "关闭",
+            SecondaryButtonText = remove is null ? "" : UiText.Translate("取消订阅"),
             DefaultButton = ContentDialogButton.None
         };
         dialog.Resources["ContentDialogMaxWidth"] = 740d;
         dialog.SecondaryButtonStyle = (Style)Application.Current.Resources["EgDialogDangerButtonStyle"];
         var close = new Button { Content = new FontIcon { Glyph = "\uE8BB" }, Style = (Style)Application.Current.Resources["EgPanelCloseButtonStyle"] };
-        AutomationProperties.SetAutomationId(close, "DismissSubscriptionEditor"); AutomationProperties.SetName(close, "关闭编辑订阅");
+        AutomationProperties.SetAutomationId(close, "DismissSubscriptionEditor"); AutomationProperties.SetName(close, UiText.Translate("关闭编辑订阅"));
         close.Click += (_, _) => { if (!editor.ViewModel.Working) dialog.Hide(); };
         Grid.SetColumn(close, 2); title.Children.Add(close);
         editor._dialog = dialog; editor._remove = remove;
