@@ -299,7 +299,9 @@ internal static partial class ShortcutTests
         {
             var bindings = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["toggle-pause"] = "Ctrl+F8", ["video-pan-left"] = "", [ShortcutCatalog.DismissNotice] = "Ctrl+F8"
+                ["toggle-pause"] = "Ctrl+F8",
+                ["video-pan-left"] = "",
+                [ShortcutCatalog.DismissNotice] = "Ctrl+F8"
             };
             var swap = ShortcutCatalog.Rebind(bindings, "toggle-pause", Key("M"));
             Assert.Equal("toggle-mute", swap.Conflict?.Occupant.Id);
@@ -317,6 +319,8 @@ internal static partial class ShortcutTests
             Assert.Equal("video-pan-left", native[Mpv.VideoWindowShortcuts.Key(Key("M"))!]);
             Assert.Equal("toggle-mute", native["Ctrl+F8"]);
             Assert.Equal(ShortcutCatalog.DismissNotice, ShortcutCatalog.Lookup(final, Key("F8", ctrl: true), noticeShown: true));
+            Assert.Equal("toggle-mute", ShortcutCatalog.Lookup(final, Key("F8", ctrl: true), noticeShown: false));
+            Assert.Null(ShortcutCatalog.Lookup(final, Key("Space")), "连续换键后暂停的默认键不应恢复");
         });
 
         Test("快捷键冲突：原键改变、占用解除或换人时旧确认都不能交换", () =>
