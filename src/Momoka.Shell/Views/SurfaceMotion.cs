@@ -74,7 +74,7 @@ internal sealed class SurfaceMotion
             return;
         }
 
-        var drift = PrepareDrift();
+        var drift = PrepareDrift(out var reduced);
         var opacity = _element.Opacity;
         if (!IsAnimating && opacity >= 1 && OffsetOf(drift) == 0)
         {
@@ -85,7 +85,7 @@ internal sealed class SurfaceMotion
         }
 
         _shown = true;
-        Play(opacity, 1, drift, OffsetOf(drift), 0, milliseconds, EasingMode.EaseOut, landed);
+        Play(opacity, 1, drift, OffsetOf(drift), 0, milliseconds, EasingMode.EaseOut, reduced, landed);
     }
 
     internal void Exit(int milliseconds = ExitMilliseconds, double offset = ExitOffset, Action? landed = null)
@@ -106,17 +106,14 @@ internal sealed class SurfaceMotion
         }
 
         _shown = false;
-        var drift = PrepareDrift();
-        Play(_element.Opacity, 0, drift, OffsetOf(drift), offset, milliseconds, EasingMode.EaseIn, landed);
+        var drift = PrepareDrift(out var reduced);
+        Play(_element.Opacity, 0, drift, OffsetOf(drift), offset, milliseconds, EasingMode.EaseIn, reduced, landed);
     }
 
-    private TranslateTransform? PrepareDrift()
+    private TranslateTransform? PrepareDrift(out bool reduced)
     {
-        _reduced = HomeMotion.IsReduced;
-        if (!_reduced) return HomeMotion.DriftFor(DriftTarget);
-        // 完整档离场后仍可能带着上一次的终点。精简档再次进入前先归位，不创建位移轨道。
-        if (_finalOffset != 0) Place(DriftTarget.RenderTransform as TranslateTransform, 0);
-        return null;
+        reduced = HomeMotion.IsReduced;
+        return reduced ? null : HomeMotion.DriftFor(DriftTarget);
     }
 
     /// <summary>停掉动画，复位到「显示着」；待落定的回调作废。</summary>
@@ -134,9 +131,13 @@ internal sealed class SurfaceMotion
     }
 
     private void Play(double fromOpacity, double toOpacity, TranslateTransform? drift, double fromOffset, double toOffset,
-        int milliseconds, EasingMode mode, Action? landed)
+        int milliseconds, EasingMode mode, bool reduced, Action? landed)
     {
+        // 先行换档回调可以在完整档中途反向。Cancel 会抄回旧时钟的中帧，须在停表后再归零。
+        var clearOffset = reduced && (_finalOffset != 0 || (!_reduced && IsAnimating));
         Cancel();
+        if (clearOffset) Place(DriftTarget.RenderTransform as TranslateTransform, 0);
+        _reduced = reduced;
         var generation = _generation;
         _landed = landed;
         _finalOpacity = toOpacity;
