@@ -179,23 +179,29 @@ namespace Microsoft.UI.Xaml.Media.Animation
         private static double _now;
         private double _started;
         public List<DoubleAnimationUsingKeyFrames> Children { get; } = [];
+        public static Action<Storyboard, bool>? OnBegin { get; set; }
+        public Exception? StopFailure { get; set; }
         public event EventHandler<object>? Completed;
+        public int CompletionSubscriberCount => Completed?.GetInvocationList().Length ?? 0;
         public static IReadOnlyList<Storyboard> Active => Running;
         public static List<Storyboard> Begun { get; } = [];
         public static void SetTarget(DoubleAnimationUsingKeyFrames animation, Microsoft.UI.Xaml.DependencyObject target) => animation.Target = target;
         public static void SetTargetProperty(DoubleAnimationUsingKeyFrames animation, string property) => animation.Property = property;
         public void Begin()
         {
+            OnBegin?.Invoke(this, false);
             _started = _now;
             Running.Add(this);
             Begun.Add(this);
             Step();
+            OnBegin?.Invoke(this, true);
         }
         public void Stop()
         {
             Running.Remove(this);
             foreach (var animation in Children)
                 if (animation.Target is Microsoft.UI.Xaml.Media.TranslateTransform drift) drift.ClearAnimation(this);
+            if (StopFailure is { } error) throw error;
         }
         public Action CapturePostedCompletion()
         {
@@ -228,6 +234,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
         {
             foreach (var board in Running.ToArray()) board.Stop();
             Begun.Clear();
+            OnBegin = null;
             _now = 0;
         }
     }
@@ -256,8 +263,19 @@ namespace Momoka.Shell.Views
         private static Action? _changed;
         private static bool _preference = true;
         internal static bool AnimationsEnabled => _preference && Windows.UI.ViewManagement.UISettings.Enabled;
+        internal static bool IsReduced { get; private set; }
+        internal static bool DecorativeAnimationsEnabled => AnimationsEnabled && !IsReduced;
+        internal static void SetReduced(bool reduced)
+        {
+            IsReduced = reduced;
+            _changed?.Invoke();
+        }
+        private static Action? _preferenceChanged;
+        internal static void ToggleGpu() => _preferenceChanged?.Invoke();
+        internal static int GpuObservers => _preferenceChanged?.GetInvocationList().Length ?? 0;
         internal static int Subscribers => _changed?.GetInvocationList().Length ?? 0;
-        internal static event Action? PreferenceChanged { add => _changed += value; remove => _changed -= value; }
+        internal static event Action? PreferenceChanged { add => _preferenceChanged += value; remove => _preferenceChanged -= value; }
+        internal static event Action? LevelChanged { add => _changed += value; remove => _changed -= value; }
         internal static void ApplyPreference(bool enabled)
         {
             if (_preference == enabled) return;
@@ -266,8 +284,9 @@ namespace Momoka.Shell.Views
         }
         internal static void Reset()
         {
-            if (Subscribers != 0) throw new InvalidOperationException("Preference subscription leak.");
+            if (Subscribers != 0 || GpuObservers != 0) throw new InvalidOperationException("Preference subscription leak.");
             _preference = true;
+            IsReduced = false;
         }
     }
 }
