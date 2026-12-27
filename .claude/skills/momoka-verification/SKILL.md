@@ -41,6 +41,16 @@ Start 返回的 `ProbeRoot` 是本次临时目录，`Run` 是本树的持久证�
 
 它核对回执中的进程、启动时刻、程序路径/哈希、隔离目录、就绪标记和 HWND。失败时停止输入，保留失败原因并按 Cleanup 结束本次实例。成功后仍须从 Computer Use 返回的窗口中选择本树程序，确认回执和实际窗口一致；Doctor 不证明功能、像素或登录已经通过。匿名实例没有真实鉴权前件。
 
+## Record
+
+需要确认切页、动画、拖动或弹窗的变化过程时，由代理在独立执行会话运行[单窗口录屏](../../../docs/开发与验证.md#单窗口录屏)，使用本次 Start 的实际 Run 路径。不要让用户启动录屏或操作程序。
+
+```powershell
+& ./.claude/skills/momoka-verification/scripts/control.ps1 -Action Record -Run $verifyRun.Run -Seconds 30 -Fps 30
+```
+
+等本次 `window-*.progress` 显示已有帧且仍在录制，再按 Drive 操作。录完检查 `Video`、`Preview`、`Report` 与实际动作，必要时回看原帧；确认已完成再 Cleanup。预览漏掉瞬时变化时不能据此判定没有发生。单窗录像无法证明屏幕合成、其他独立窗口或指针事件送达，保留原有截图和 UI 树。
+
 ## Drive
 
 使用当前工具可用的官方 Computer Use，先读其安装的技能与 API。此环境使用持久 `node_repl` 的 `@oai/sky`；只通过它驱动 Windows 控件。先 `sky.list_apps()`/`sky.list_windows()`，按 Doctor 的程序路径和实际检查台内容选择唯一返回窗口，再 `sky.get_window({ id, app })`。禁止猜 HWND、复用旧窗口对象、硬编码 UI 树索引或按进程名选第一个窗口。
@@ -92,7 +102,7 @@ Cleanup 只处理本次回执匹配的实例，先归档本次日志，再移除
 
 ## Helpers
 
-[control.ps1](scripts/control.ps1) 的 Start/Doctor/Cleanup 调用如上；它管理生命周期与归档，不替代窗口的用户操作或功能断言。无桌面的边界回归和技能/地图内容检查入口：
+[control.ps1](scripts/control.ps1) 的 Start/Doctor/Record/Cleanup 调用如上；它管理生命周期与归档，不替代窗口的用户操作或功能断言。无桌面的边界回归和技能/地图内容检查入口：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-verification-control.ps1
@@ -198,7 +208,6 @@ Keep one checked UI workflow per run and finish with Cleanup above; do not rely 
 
 Correct properties do not prove correct pixels. A clipped poster or blank background can pass geometry checks; pair relevant assertions with actual screen evidence. Capture and launch commands, executable defaults, flag interactions and the settings-window title limitation belong to [本机工具与故障排查](../../../docs/开发与验证.md#本机工具与故障排查) and [命令行开关](../../../docs/开发与验证.md#命令行开关); read them there. Use the Windows primary display and confirm the actual screen in this run’s log.
 
-- To capture motion, use [单窗口录屏](../../../docs/开发与验证.md#单窗口录屏) with the current Doctor PID and verified HWND. Save the MP4 in this run’s evidence directory alongside the required screenshots.
 - For settings, identify the owning application and the settings window by its actual content before capturing it; do not substitute a guessed title or the main window. If no reliable window capture is available, report the screenshot gap.
 - An ignored resize helper may support chosen window dimensions, but must be inspected before reuse; do not assume a previous session's scratch file exists.
 - `--dump-ui` writes the final page's PNG and visual tree in the isolated run's log directory. It does not composite Mica; use a real screen capture for colors and `shot.ps1` for per-page photography.

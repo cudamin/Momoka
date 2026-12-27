@@ -6,6 +6,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import time
 import tkinter as tk
 import unittest
@@ -52,21 +53,24 @@ class Options(unittest.TestCase):
         skill = (ROOT / ".claude/skills/momoka-verification/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("docs/开发与验证.md#单窗口录屏", skill)
         section = guide.split("### 单窗口录屏\n", 1)[1].split("\n##", 1)[0]
-        for marker in ("./tools/record-window.cmd --list", recorder.BUILD + ".7z", "artifacts/recordings/",
-                       "py tools/test_record_window.py", "--pid", "--hwnd", "--ffmpeg", "--no-cursor"):
+        for marker in ("-Action Record -Run", recorder.BUILD + ".7z", "artifacts/verification/",
+                       "py tools/test_record_window.py", "-WindowHandle", "-Seconds", "-Fps"):
             self.assertIn(marker, section)
-        with patch("sys.argv", ["record_window.py", "--help"]), redirect_stdout(io.StringIO()) as help_text:
-            with self.assertRaises(SystemExit) as outcome:
-                recorder.main()
-        self.assertEqual(outcome.exception.code, 0)
-        example = next(line for line in section.splitlines() if line.startswith("./tools/record-window.cmd --seconds"))
-        for option in example.split():
-            if option.startswith("--"):
-                self.assertIn(option, help_text.getvalue())
+        self.assertIn("-Action Record -Run", skill)
+        self.assertNotIn("双击", section)
 
     def test_invalid_capture_limits(self):
         for flag, value in [("--seconds", 0), ("--seconds", 10**15), ("--fps", 0), ("--fps", 121)]:
-            with self.subTest(flag=flag, value=value), patch("sys.argv", ["record_window.py", flag, str(value)]), \
+            argv = ["record_window.py", "--pid", "7", "--hwnd", "10", "--out", "test.mp4", flag, str(value)]
+            with self.subTest(flag=flag, value=value), patch("sys.argv", argv), \
+                    redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as outcome:
+                recorder.main()
+            self.assertEqual(outcome.exception.code, 2)
+
+    def test_no_implicit_target_or_output(self):
+        for flags in ([], ["--pid", "7"], ["--pid", "7", "--out", "test.mp4"],
+                      ["--pid", "7", "--hwnd", "10"], ["--pid", "7", "--hwnd", "0", "--out", "test.mp4"]):
+            with self.subTest(flags=flags), patch("sys.argv", ["record_window.py", *flags]), \
                     redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as outcome:
                 recorder.main()
             self.assertEqual(outcome.exception.code, 2)
@@ -100,7 +104,7 @@ class Options(unittest.TestCase):
                 neighbor.write_bytes(b"existing")
                 output = Path(folder) / "recording.mp4"
                 with (
-                    patch("sys.argv", ["record_window.py", "--out", str(output)]),
+                    patch("sys.argv", ["record_window.py", "--pid", "7", "--hwnd", "10", "--out", str(output), "--evidence"]),
                     patch.object(recorder, "windows", return_value=[window]),
                     patch.object(recorder, "find_ffmpeg", return_value=Path("ffmpeg.exe")),
                     patch.object(subprocess, "run", side_effect=fail_after_writing),
@@ -115,9 +119,9 @@ class Options(unittest.TestCase):
         secondary = recorder.Window(1, 11, "WinUI", False)
         other = recorder.Window(2, 12, "MomokaHost", False)
         minimized = recorder.Window(3, 13, "MomokaHost", True)
-        self.assertEqual(recorder.select_window([secondary, main], None), main)
+        self.assertEqual(recorder.select_window([secondary, main], 10), main)
         self.assertEqual(recorder.select_window([secondary, main], 11), secondary)
-        for choices, hwnd in [([], None), ([main, other], None), ([main], 0), ([minimized], 13)]:
+        for choices, hwnd in [([], None), ([main], None), ([main, other], None), ([main], 0), ([minimized], 13)]:
             with self.subTest(hwnd=hwnd), self.assertRaises(ValueError):
                 recorder.select_window(choices, hwnd)
 
@@ -132,15 +136,31 @@ class Options(unittest.TestCase):
         with self.assertRaises(ValueError):
             recorder.find_ffmpeg(ROOT / "no-such-ffmpeg.exe")
         with patch.object(subprocess, "check_output") as probe, self.assertRaises(ValueError):
-            recorder.find_ffmpeg(ROOT / "tools/record-window.cmd")
+            recorder.find_ffmpeg(ROOT / "tools/record_window.py")
         probe.assert_not_called()
+
+    def test_short_clip_is_not_verified(self):
+        with TemporaryDirectory() as folder:
+            output = Path(folder) / "test.mp4"
+            window = recorder.Window(7, 10, "MomokaHost", False)
+            args = ["record_window.py", "--pid", "7", "--hwnd", "10", "--out", str(output), "--evidence"]
+            short = dict(codec_name="h264", r_frame_rate="30/1", nb_read_frames="1")
+            with (
+                patch("sys.argv", args), patch.object(recorder, "windows", return_value=[window]),
+                patch.object(recorder, "find_ffmpeg", return_value=Path("ffmpeg.exe")),
+                patch.object(subprocess, "run", side_effect=lambda cmd, **kw: Path(cmd[-1]).write_bytes(b"short")),
+                patch.object(subprocess, "check_output", return_value=json.dumps(dict(streams=[short]))),
+                redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "录制不完整"),
+            ):
+                recorder.main()
+            self.assertEqual(list(Path(folder).iterdir()), [])
 
 
 class WindowRecording(unittest.TestCase):
     def test_record_covered_window(self):
         folder = ROOT / "artifacts/verification" / uuid4().hex
         folder.mkdir(parents=True)
-        ffmpeg = recorder.find_ffmpeg(None)
+        ffmpeg = recorder.find_ffmpeg(None, evidence=True)
         ffprobe = ffmpeg.with_name("ffprobe.exe")
         with desktop_lock():
             window = tk.Tk()
@@ -169,6 +189,13 @@ class WindowRecording(unittest.TestCase):
             colors = list(zip(pixels[::3], pixels[1::3], pixels[2::3]))
             if name != "early.mp4":
                 self.assertEqual(len(colors), 2 * 30, name)
+                report = json.loads(output.with_suffix(".json").read_text(encoding="utf-8"))
+                self.assertEqual(report["pid"], os.getpid())
+                self.assertEqual(report["video"], name)
+                self.assertEqual(int(report["stream"]["nb_read_frames"]), len(colors))
+                self.assertFalse(output.with_suffix(".progress").exists())
+                jpeg = output.with_suffix(".jpg")
+                subprocess.run([ffmpeg, "-v", "error", "-xerror", "-i", jpeg, "-f", "null", "-"], check=True, timeout=10)
             self.assertTrue(any(g > r + 60 for r, g, b in colors), colors)
             self.assertEqual(any(r > g + 60 for r, g, b in colors), name == "窗口 sample.mp4")
             self.assertFalse(any(b > max(r, g) + 60 for r, g, b in colors), colors)
@@ -193,8 +220,10 @@ class WindowRecording(unittest.TestCase):
         window.update()
 
         def run(pid, output, moving=False, early=False):
-            command = [ROOT / "tools/record-window.cmd", "--pid", str(pid), "--hwnd", str(hwnd),
+            command = [sys.executable, ROOT / "tools/record_window.py", "--pid", str(pid), "--hwnd", str(hwnd),
                        "--seconds", "12" if early else "2", "--fps", "30", "--no-cursor", "--out", output]
+            if not early:
+                command.append("--evidence")
             with subprocess.Popen(command, cwd=folder, stdin=subprocess.PIPE) as child:
                 started = time.monotonic()
                 while child.poll() is None:

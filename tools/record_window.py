@@ -1,17 +1,16 @@
-"""用 FFmpeg 的 Windows Graphics Capture 录制一个已打开的窗口。"""
+"""为验证控制脚本录制指定进程的单个窗口。"""
 
 import argparse
 import ctypes
 from ctypes import wintypes
 from dataclasses import dataclass
-from datetime import datetime
+import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 from uuid import uuid4
 
-ROOT = Path(__file__).resolve().parents[1]
 BUILD = "ffmpeg-2026-12-24-git-2e805fa820-essentials_build"
 TIMEOUT_MARGIN = 15
 # Windows 等待子进程时使用 DWORD 毫秒，0xFFFFFFFF 表示无限等待。
@@ -30,21 +29,6 @@ class Window:
         return f"PID {self.pid}  HWND {self.hwnd}  {self.kind}{state}"
 
 
-def is_momoka(pid):
-    kernel = ctypes.windll.kernel32
-    kernel.OpenProcess.restype = wintypes.HANDLE
-    process = wintypes.HANDLE(kernel.OpenProcess(0x1000, False, pid))  # QUERY_LIMITED_INFORMATION
-    if not process:
-        return False
-    try:
-        path = ctypes.create_unicode_buffer(32768)
-        size = wintypes.DWORD(len(path))
-        return (kernel.QueryFullProcessImageNameW(process, 0, path, ctypes.byref(size))
-                and Path(path.value).name.lower() == "momoka.exe")
-    finally:
-        kernel.CloseHandle(process)
-
-
 def windows(pid):
     user = ctypes.windll.user32
     found = []
@@ -56,30 +40,19 @@ def windows(pid):
             owner = wintypes.DWORD()
             user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
             kind = ctypes.create_unicode_buffer(256)
-            if owner.value and user.GetClassNameW(hwnd, kind, len(kind)):
+            if owner.value == pid and user.GetClassNameW(hwnd, kind, len(kind)):
                 found.append(Window(owner.value, handle, kind.value, bool(user.IsIconic(hwnd))))
         return True
 
     if not user.EnumWindows(collect, 0):
         raise OSError("无法枚举当前桌面的窗口。")
-    # 只检查 Momoka 主窗的进程名。设置等副窗可以没有标题，按同一进程列出。
-    owners = {pid} if pid is not None else {
-        w.pid for w in found if w.kind == "MomokaHost" and is_momoka(w.pid)
-    }
-    return [w for w in found if w.pid in owners]
+    return found
 
 
 def select_window(candidates, hwnd):
-    if hwnd is not None:
-        candidates = [w for w in candidates if w.hwnd == hwnd]
-    else:
-        main = [w for w in candidates if w.kind == "MomokaHost"]
-        if main:
-            candidates = main
-    if not candidates:
-        raise ValueError("找不到目标窗口。请打开 Momoka，或核对 --pid 和 --hwnd。")
+    candidates = [w for w in candidates if w.hwnd == hwnd]
     if len(candidates) != 1:
-        raise ValueError("有多个窗口，请用 --list 查看后指定 --hwnd。")
+        raise ValueError("目标进程中没有唯一匹配的可见窗口，请重新核对回执。")
     if candidates[0].minimized:
         raise ValueError("请先还原要录制的窗口。")
     return candidates[0]
@@ -94,10 +67,12 @@ def ffmpeg_paths():
             yield path / "ffmpeg.exe"
 
 
-def find_ffmpeg(explicit):
+def find_ffmpeg(explicit, evidence=False):
     candidates = [explicit.absolute()] if explicit else ffmpeg_paths()
     for exe in candidates:
         if exe.suffix.lower() != ".exe" or not exe.is_file():
+            continue
+        if evidence and not exe.with_name("ffprobe.exe").is_file():
             continue
         try:
             # 部分旧版在找不到滤镜时也返回 0，必须核对选项。静止窗口需要补帧才能按时结束。
@@ -112,7 +87,33 @@ def find_ffmpeg(explicit):
         except (OSError, subprocess.SubprocessError):
             continue
     raise ValueError("缺少支持 libx264 和 gfxcapture 的 hwnd、dup_frames 选项的 FFmpeg。"
-                     "请按 docs/开发与验证.md 安装，或用 --ffmpeg 指定新版 ffmpeg.exe。")
+                     "请按 docs/开发与验证.md 安装，取证还需要同目录的 ffprobe.exe。")
+
+
+def write_evidence(args, window, exe, video, output):
+    # 即使目标窗口提前关闭，FFmpeg 也可能以成功状态退出。完整解码并核对实际帧数。
+    data = subprocess.check_output([
+        exe.with_name("ffprobe.exe"), "-v", "error", "-count_frames", "-show_entries",
+        "stream=codec_name,width,height,duration,r_frame_rate,nb_read_frames", "-of", "json", video,
+    ], timeout=args.seconds + TIMEOUT_MARGIN)
+    stream, = json.loads(data)["streams"]
+    if (stream.get("codec_name") != "h264" or stream.get("r_frame_rate") != f"{args.fps}/1"
+            or stream.get("nb_read_frames") != str(args.seconds * args.fps)):
+        raise ValueError("录制不完整或帧率不符，未生成通过回执。")
+    # 取 12 个等间隔画面，方便代理先看变化，再按需逐帧定位。
+    preview = video.with_suffix(".jpg")
+    report = video.with_suffix(".json")
+    try:
+        subprocess.run([exe, "-v", "error", "-nostdin", "-n", "-xerror", "-i", video, "-vf",
+                        f"fps=12/{args.seconds},scale=360:-2,tile=3x4", "-frames:v", "1", "-q:v", "3",
+                        "-abort_on", "empty_output", preview], check=True, timeout=args.seconds + TIMEOUT_MARGIN)
+        result = dict(pid=window.pid, hwnd=window.hwnd, video=output.name, stream=stream)
+        report.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        preview.rename(output.with_suffix(".jpg"))
+        report.rename(output.with_suffix(".json"))
+    finally:
+        preview.unlink(missing_ok=True)
+        report.unlink(missing_ok=True)
 
 
 def record(args, window, exe, output):
@@ -122,34 +123,43 @@ def record(args, window, exe, output):
              "width=-2:height=-2:resize_mode=scale_aspect,hwdownload,format=bgra,format=yuv420p")
     output.parent.mkdir(parents=True, exist_ok=True)
     partial = output.with_name(f".{uuid4().hex}.mp4")
-    print(f"正在录制 {window}，最长 {args.seconds} 秒。回到此终端按小写 q 可提前保存。", flush=True)
+    progress = output.with_suffix(".progress")
+    options = ["-nostdin", "-progress", progress] if args.evidence else []
+    print(f"录制 {window}，最长 {args.seconds} 秒，目标 {output}", flush=True)
     try:
-        subprocess.run([exe, "-hide_banner", "-loglevel", "error", "-stats", "-n",
+        subprocess.run([exe, "-hide_banner", "-loglevel", "error", "-n", *options,
                         "-abort_on", "empty_output", "-filter_complex", graph, "-an",
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
                         "-r", str(args.fps), "-fps_mode", "cfr", "-t", str(args.seconds),
                         "-movflags", "+faststart", partial], check=True, timeout=args.seconds + TIMEOUT_MARGIN)
+        if args.evidence:
+            write_evidence(args, window, exe, partial, output)
         partial.rename(output)  # Windows 在目标已存在时拒绝重命名，包括录制期间创建的同名文件。
     finally:
         partial.unlink(missing_ok=True)
+        if args.evidence:
+            progress.unlink(missing_ok=True)
     print(f"已保存 {output}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pid", type=int, help="目标进程 ID，默认只找 Momoka")
-    parser.add_argument("--hwnd", type=lambda s: int(s, 0), help="窗口句柄，默认选 Momoka 主窗口")
+    parser.add_argument("--pid", type=int, required=True, help="本轮验证进程 ID")
+    parser.add_argument("--hwnd", type=lambda s: int(s, 0), help="已核对的窗口句柄")
     parser.add_argument("--list", action="store_true", help="只列出目标进程的窗口")
     parser.add_argument("--seconds", type=int, default=15, help="最长录制秒数，默认 15")
     parser.add_argument("--fps", type=int, default=30, help="每秒帧数，默认 30")
     parser.add_argument("--no-cursor", action="store_true", help="隐藏鼠标指针")
-    parser.add_argument("--out", type=Path, help="新 MP4 文件路径，默认存入 artifacts/recordings")
+    parser.add_argument("--out", type=Path, help="本轮证据目录中的新 MP4 文件")
+    parser.add_argument("--evidence", action="store_true", help="禁用终端输入，核对解码帧数，生成预览和回执")
     parser.add_argument("--ffmpeg", type=Path, help="指定 ffmpeg.exe 路径")
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("录屏需要 Windows 桌面。")
     if not 1 <= args.seconds <= MAX_SECONDS or not 1 <= args.fps <= 120:
         parser.error(f"--seconds 范围为 1 到 {MAX_SECONDS}，--fps 范围为 1 到 120。")
+    if args.pid <= 0:
+        parser.error("--pid 必须是正整数。")
     if args.list:
         candidates = windows(args.pid)
         if not candidates:
@@ -157,11 +167,14 @@ def main():
         for window in candidates:
             print(window)
         return
-    output = (args.out.absolute() if args.out else ROOT / "artifacts/recordings" /
-              datetime.now().strftime("Momoka-%Y%m%d-%H%M%S-%f.mp4"))
+    if not args.hwnd or args.hwnd < 0 or not args.out:
+        parser.error("录制必须提供本次的 --hwnd 与 --out。")
+    output = args.out.absolute()
     if output.suffix.lower() != ".mp4" or output.exists():
         raise ValueError("请指定尚不存在的 .mp4 文件，已有录像不会被覆盖。")
-    exe = find_ffmpeg(args.ffmpeg)
+    if args.evidence and any(output.with_suffix(s).exists() for s in (".jpg", ".json", ".progress")):
+        raise ValueError("录制证据路径已被占用。")
+    exe = find_ffmpeg(args.ffmpeg, args.evidence)
     record(args, select_window(windows(args.pid), args.hwnd), exe, output)
 
 

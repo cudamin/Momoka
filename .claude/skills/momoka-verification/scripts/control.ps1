@@ -1,8 +1,11 @@
 ﻿[CmdletBinding()]
 param(
-    [ValidateSet('Start', 'Doctor', 'Cleanup')][string]$Action,
+    [ValidateSet('Start', 'Doctor', 'Record', 'Cleanup')][string]$Action,
     [string]$Exe,
     [string]$Run,
+    [ValidateRange(1, 480)][int]$Seconds = 15,
+    [ValidateRange(1, 120)][int]$Fps = 30,
+    [long]$WindowHandle = 0,
     [ValidateRange(1, 120)][int]$ReadyTimeoutSeconds = 30
 )
 
@@ -149,6 +152,34 @@ function Get-MvkDoctor($Session) {
     }
 }
 
+function Invoke-MvkRecorder([int]$ProcessId, [long]$WindowHandle, [int]$Seconds, [int]$Fps, [string]$OutputPath) {
+    $tool = Join-Path $script:MvkRepo 'tools/record_window.py'
+    $launcher = Join-Path $env:SystemRoot 'py.exe'
+    if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { $launcher = 'py.exe' }
+    & $launcher -3 $tool --pid $ProcessId --hwnd $WindowHandle --seconds $Seconds --fps $Fps --out $OutputPath --evidence | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "单窗口录制或解码校验失败，退出码 $LASTEXITCODE。" }
+    foreach ($extension in '.jpg', '.json') {
+        $file = [IO.Path]::ChangeExtension($OutputPath, $extension)
+        if ((Get-Item -LiteralPath $file).Length -le 0) { throw '录屏预览或解码回执为空。' }
+    }
+}
+
+function Invoke-MvkRecording($Session, [int]$Seconds, [int]$Fps, [long]$WindowHandle = 0) {
+    $doctor = Get-MvkDoctor $Session
+    if ($WindowHandle -eq 0) { $WindowHandle = [long]$doctor.MainWindowHandle }
+    if ($WindowHandle -le 0) { throw '目标窗口句柄无效。' }
+    $name = 'window-' + [guid]::NewGuid().ToString('N') + '.mp4'
+    $video = Assert-MvkChildPath (Join-Path $doctor.Run $name) $doctor.Run
+    Invoke-MvkRecorder $doctor.ProcessId $WindowHandle $Seconds $Fps $video
+    if ((Get-Item -LiteralPath $video).Length -le 0) { throw '录屏文件为空。' }
+    [pscustomobject]@{
+        Run = $doctor.Run; ProcessId = $doctor.ProcessId; WindowHandle = $WindowHandle
+        Seconds = $Seconds; Fps = $Fps; Video = $video
+        Preview = [IO.Path]::ChangeExtension($video, '.jpg')
+        Report = [IO.Path]::ChangeExtension($video, '.json')
+    }
+}
+
 function Complete-MvkCleanup($Session) {
     if ($Session.ProcessId) {
         $identity = Get-MvkProcessIdentity $Session.ProcessId
@@ -263,7 +294,8 @@ if ($MyInvocation.InvocationName -ne '.') {
             Start-MvkVerification $target $ReadyTimeoutSeconds
         }
         'Doctor' { Get-MvkDoctor (Read-MvkSession $Run) }
+        'Record' { Invoke-MvkRecording (Read-MvkSession $Run) $Seconds $Fps $WindowHandle }
         'Cleanup' { Complete-MvkCleanup (Read-MvkSession $Run) }
-        default { throw '请指定 -Action Start、Doctor 或 Cleanup。' }
+        default { throw '请指定 -Action Start、Doctor、Record 或 Cleanup。' }
     }
 }
