@@ -837,6 +837,32 @@ internal static partial class Program
             Assert.DoesNotContain(".Click()", pointer);
             Assert.DoesNotContain(".Invoke()", pointer);
         });
+        Test("预览晚图和遮罩折返拍屏关闭提示但不移开光标，离开后恢复普通拍屏", () =>
+        {
+            var capture = ReadSource("ShellNavigationProbe.cs");
+            var tips = Between(capture, "    private void CloseToolTipsAndParkPointer()", "    private static bool IsFocusVisualPopup(");
+            var close = tips.IndexOf("popup.IsOpen = false;", StringComparison.Ordinal);
+            var hold = tips.IndexOf("if (_heldCapturePointer is { } held)", StringComparison.Ordinal);
+            var park = tips.IndexOf("pointer.Park(", StringComparison.Ordinal);
+            Assert.True(close >= 0 && close < hold && hold < park);
+            Assert.Contains("held.CheckPosition()", tips[hold..park]);
+            Assert.Contains("return;", tips[hold..park]);
+            var settle = Between(capture, "    private async Task SettleUnexpectedPopupsAsync(", "    private ProbePopup[] OpenProbePopups(");
+            Assert.Contains("ProbeCaptureGuard.RequireOnlyPopups(open, allowed);", settle);
+            Assert.Contains("CloseToolTipsAndParkPointer();", settle);
+
+            var pointer = Between(ReadSource("ShellNavigationProbe.Sidebar.cs"), "    private async Task CheckSidebarPreviewPointerAsync(",
+                "    private async Task InspectSubscriptionPreviewAsync(");
+            var acquire = pointer.IndexOf("_heldCapturePointer = pointer;", StringComparison.Ordinal);
+            var late = pointer.IndexOf("await CheckDelayedArtworkAsync(", StringComparison.Ordinal);
+            var last = pointer.IndexOf("await CaptureAsync(\"disabled\")", StringComparison.Ordinal);
+            var release = pointer.IndexOf("_heldCapturePointer = null;", StringComparison.Ordinal);
+            Assert.True(acquire >= 0 && acquire < late && late < last && last < release);
+            Assert.Contains("await CaptureAsync(\"reverse\")", pointer[late..last]);
+            Assert.Contains("finally", pointer[last..release]);
+            Assert.Contains("pointer.Dispose()", pointer[release..]);
+            Assert.Contains("_heldCapturePointer?.CheckPosition();", pointer[..acquire]);
+        });
         Test("侧栏库重建接线：已处理的Moved仍进入静止计时，每项都有独立状态", () =>
         {
             var preview = ReadSource("Views/ShellPage.LibraryPreview.cs");

@@ -944,6 +944,7 @@ internal sealed partial class ShellNavigationProbe
     }
 
     private ShellProbePointer? _parkedPointer;
+    private ShellProbePointer? _heldCapturePointer;
 
     private void RestoreParkedPointer()
     {
@@ -992,6 +993,13 @@ internal sealed partial class ShellNavigationProbe
 
         // 不需要系统输入的定向检查只关提示框，仍按相同的弹层遮挡规则验收截图。
         if (DualScreenProbe.IsSecondary || !ShellProbeSections.AllowsPointer(_options.ProbeSections)) return;
+
+        // 真实悬停时，移到标题栏再归还会触发退出。只关闭提示，仍由拍屏前的两轮检查拒绝遮挡。
+        if (_heldCapturePointer is { } held)
+        {
+            Require(held.CheckPosition(), "关闭提示时预览光标已被接管");
+            return;
+        }
 
         // 指针停在卡片上时 ToolTip 会重新弹出；先挪到标题栏空白处，让悬停态退出。
         // 原位置留到截图之后还原，否则这次拍屏会把后续悬停/滚动断言所在的指针状态改掉。

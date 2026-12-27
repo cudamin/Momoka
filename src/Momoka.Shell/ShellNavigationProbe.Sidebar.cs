@@ -1036,7 +1036,13 @@ internal sealed partial class ShellNavigationProbe
         var scale = _root.XamlRoot.RasterizationScale;
         var moves = 0;
         Point delivered = default;
-        PointerEventHandler moved = (_, args) => { delivered = args.GetCurrentPoint(_root).Position; moves++; };
+        PointerEventHandler moved = (_, args) =>
+        {
+            delivered = args.GetCurrentPoint(_root).Position;
+            moves++;
+            // 真正移开后再归位也算中断。探针主动移到下一目标时会先解除固定。
+            _heldCapturePointer?.CheckPosition();
+        };
         _root.AddHandler(UIElement.PointerMovedEvent, moved, true);
         try
         {
@@ -1072,13 +1078,18 @@ internal sealed partial class ShellNavigationProbe
             var bounds = Bounds(cover, _root);
             var inside = new Point(bounds.Left + 12, bounds.Top + 16);
             var atTitle = delivered;
+            _heldCapturePointer = pointer;
             void HoldPreviewInput()
             {
                 Require(pointer.CheckPosition() && pointer.Owns(ProbeScreenPoint(atTitle)),
                     $"预览取帧期间光标或前台已易主，收到 {moves} 次移动");
+                var hit = Hit(title, atTitle);
+                var sameCard = ReferenceEquals(open.Tag, play.Tag);
                 Require(panel.Visibility == Visibility.Visible && panel.IsHitTestVisible && surface.IsShown
-                    && Hit(title, atTitle) && image.IsLoaded && ReferenceEquals(open.Tag, play.Tag),
-                    "指针仍停在标题时预览提前退出、改位或被回收");
+                    && hit && image.IsLoaded && sameCard,
+                    $"指针仍停在标题时预览提前退出、改位或被回收。moves={moves} title={atTitle} last={delivered} "
+                    + $"panel={panel.Visibility} interactive={panel.IsHitTestVisible} shown={surface.IsShown} "
+                    + $"hit={hit} loaded={image.IsLoaded} sameCard={sameCard}");
             }
             await CheckDelayedArtworkAsync(image, () => release.TrySetResult(true), panel, "sidebar-preview", HoldPreviewInput);
             Require(!mask.Hovered && !play.IsHitTestVisible && play.Opacity == 0 && shade.Opacity == 0,
@@ -1166,11 +1177,13 @@ internal sealed partial class ShellNavigationProbe
                 && ShadeBoard() is null && PlayBoard() is null;
             async Task CaptureAsync(string phase)
             {
-                Require(pointer.CheckPosition() && panel.IsHitTestVisible && Bounds(cover, _root) == bounds
-                    && !play.IsTabStop && !shade.IsHitTestVisible, "悬停改变了封面位置、大小或焦点规则");
+                var target = ProbeScreenPoint(delivered);
+                Require(pointer.CheckPosition() && pointer.Owns(target) && panel.IsHitTestVisible && Bounds(cover, _root) == bounds
+                    && !play.IsTabStop && !shade.IsHitTestVisible, $"预览 {phase} 取帧前光标、封面或焦点规则异常，收到 {moves} 次移动");
                 samples.Add(new { phase, shade = shade.Opacity, play = play.Opacity, play.IsHitTestVisible, mask.Hovered, bounds.Width, bounds.Height });
                 await SaveProbeScreenAsync($"sidebar-preview-hover-{phase}-screen.png");
-                Require(pointer.CheckPosition() && Bounds(cover, _root) == bounds, "预览截图期间光标被接管或布局发生变化");
+                Require(pointer.CheckPosition() && pointer.Owns(target) && panel.IsHitTestVisible && surface.IsShown
+                    && Bounds(cover, _root) == bounds, $"预览 {phase} 截图期间光标被接管或布局发生变化，收到 {moves} 次移动");
             }
         }
         catch (Exception error)
@@ -1180,6 +1193,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
+            _heldCapturePointer = null;
             _root.RemoveHandler(UIElement.PointerMovedEvent, moved);
             HomeMotion.ApplyPreference(false);
             try { pointer.Dispose(); }
