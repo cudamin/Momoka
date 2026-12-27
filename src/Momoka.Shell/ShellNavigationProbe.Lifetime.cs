@@ -314,9 +314,13 @@ internal sealed partial class ShellNavigationProbe
                         var timer = Get<Microsoft.UI.Dispatching.DispatcherQueueTimer>(movie, "_appearanceSystemTimer");
                         Require(timer.IsRunning, "详情初次上树没有监听系统外观");
                         _root.Children.Remove(frame);
-                        await UntilAsync(() => !movie.IsLoaded && !timer.IsRunning);
+                        await UntilAsync(() => !movie.IsLoaded && !timer.IsRunning
+                            && Get<object?>(movie, "_appearanceSystemTimer") is null);
                         _root.Children.Add(frame);
-                        await UntilAsync(() => movie.IsLoaded && timer.IsRunning);
+                        // Loaded 会新建外观计时器，离树前保存的实例必须保持停止。
+                        await UntilAsync(() => movie.IsLoaded && !timer.IsRunning
+                            && Get<Microsoft.UI.Dispatching.DispatcherQueueTimer?>(movie, "_appearanceSystemTimer") is { IsRunning: true } current
+                            && !ReferenceEquals(timer, current));
                     }
                     page = movie;
                     models.Add(new(movie.ViewModel));

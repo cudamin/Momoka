@@ -144,6 +144,25 @@ internal static class ConnectedProbeSourceTests
             Assert.Contains("MeasurePlaceholdersAsync(\"宽矮\", 1280, 580)", sidebar);
             Assert.Contains("Math.Abs(_root.ActualWidth - width) < 1 && Math.Abs(_root.ActualHeight - height) < 1", sidebar);
         });
+        Test("详情回收探针检查离树后计时器清空，重挂只接受新实例启动", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.Lifetime.cs"));
+            var start = probe.IndexOf("var movie = await NavigateDetailAsync(", StringComparison.Ordinal);
+            Assert.True(start >= 0);
+            var end = probe.IndexOf("page = movie;", start, StringComparison.Ordinal);
+            Assert.True(end > start);
+            var visit = probe[start..end];
+            Assert.DoesNotContain("movie.IsLoaded && timer.IsRunning", visit);
+            var remove = visit.IndexOf("_root.Children.Remove(frame);", StringComparison.Ordinal);
+            var add = visit.IndexOf("_root.Children.Add(frame);", StringComparison.Ordinal);
+            Assert.True(remove >= 0 && add > remove);
+            Assert.Contains("Require(timer.IsRunning,", visit[..remove]);
+            Assert.Contains("!movie.IsLoaded && !timer.IsRunning", visit[remove..add]);
+            Assert.Contains("Get<object?>(movie, \"_appearanceSystemTimer\") is null", visit[remove..add]);
+            Assert.Contains("movie.IsLoaded && !timer.IsRunning", visit[add..]);
+            Assert.Contains("(movie, \"_appearanceSystemTimer\") is { IsRunning: true } current", visit[add..]);
+            Assert.Contains("!ReferenceEquals(timer, current)", visit[add..]);
+        });
         Test("导航性能场景离树前释放缓存与双向历史，连续七次零缓存切库独立计时", () =>
         {
             var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
