@@ -1337,6 +1337,7 @@ public sealed partial class PosterCard : UserControl
         // 详情这一下是从悬停面板里出发的：面板收起之后，那枚徽标和片名要从原位飞进详情页。
         // 位置只有在面板还开着时才量得到，所以先量，再让 SuppressHoverDwell 把它收掉。
         _previewHeading = action == CardAction.Details && _previewOpen && _preview is not null && _previewHost is not null
+            && HomeMotion.ConnectedAnimationsEnabled
             ? _preview.CaptureHeading(_previewHost.HorizontalOffset, _previewHost.VerticalOffset, card.Item)
             : null;
 

@@ -856,6 +856,7 @@ internal static class HoverMotionTests
             var capture = raise.IndexOf("CaptureHeading(", StringComparison.Ordinal);
             Assert.True(capture >= 0 && capture < raise.IndexOf("SuppressHoverDwell();", StringComparison.Ordinal),
                 "位置只能在面板收起之前量");
+            Assert.Contains("HomeMotion.ConnectedAnimationsEnabled", raise[..capture]);
             Assert.Contains("internal PreviewHeadingCapture? TakePreviewHeading()", poster);
 
             Assert.Contains("PreviewHeadingTransition.Prepare(Frame, poster);", Read("src/Momoka.Shell/Views/HomePage.xaml.cs"));
@@ -868,7 +869,7 @@ internal static class HoverMotionTests
             Assert.Contains("PreviewHeadingPlacement.Scale(capture.TitleFontSize, TitleText.FontSize)", flight);
             Assert.Contains("SeedConnectedLayoutWidth();", flight);
             Assert.Contains("ForceConnectedLayout();", flight);
-            Assert.Contains("HomeMotion.AnimationsEnabled", flight);
+            Assert.Contains("HomeMotion.ConnectedAnimationsEnabled", flight);
             Assert.Contains("StopConnectedPlateArrival();", flight);
 
             var transition = Read("src/Momoka.Shell/Views/PreviewHeadingTransition.cs");
