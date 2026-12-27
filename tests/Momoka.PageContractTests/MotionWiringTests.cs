@@ -38,11 +38,16 @@ internal static class MotionWiringTests
                 var setter = style.Elements().Single(c => (string?)c.Attribute("Property") == "local:ProgressMotion.StillTemplate");
                 Assert.Equal($"{{StaticResource {templateKey}}}", (string?)setter.Attribute("Value"));
                 var template = styles.Descendants().Single(c => (string?)c.Attribute(x + "Key") == templateKey);
-                Assert.Equal(native, (string?)template.Attribute("TargetType"));
+                Assert.Equal(kind == "Bar" ? "ContentControl" : native, (string?)template.Attribute("TargetType"));
                 Assert.False(template.Descendants().Any(e => e.Name.LocalName is "Storyboard" or "AnimatedVisualPlayer"));
                 Assert.True(template.Descendants().Attributes().Any(a => a.Value == "{TemplateBinding Foreground}"));
             }
             var stillBar = styles.Descendants().Single(c => (string?)c.Attribute(x + "Key") == "EgStillProgressBarTemplate");
+            var dots = stillBar.Descendants().Single(c => c.Name.LocalName == "StackPanel");
+            Assert.Equal("4", (string?)dots.Attribute("Spacing"));
+            Assert.Equal(3, dots.Elements().Count());
+            Assert.True(dots.Elements().All(dot => dot.Name.LocalName == "Border" && (string?)dot.Attribute("Width") == "4"
+                && (string?)dot.Attribute("Background") == "{TemplateBinding Foreground}"));
             var radii = stillBar.Descendants().Attributes("CornerRadius").Select(a => a.Value).ToArray();
             Assert.Equal(4, radii.Length);
             Assert.Equal("{StaticResource EgHairlineCornerRadius}", radii[0]);

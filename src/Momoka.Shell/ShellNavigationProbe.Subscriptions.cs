@@ -386,15 +386,29 @@ internal sealed partial class ShellNavigationProbe
                 "首次读取媒体详情时顶部进度或封面局部流光没有启动");
             Require(Get<Grid>(page, "DetailContent").Visibility == Visibility.Visible && !loadingPanel.IsHitTestVisible,
                 "加载时正文被隐藏，或顶部状态层拦截输入");
-            var motion = HomeMotion.PreferenceEnabled;
+            using var motion = new ProbeMotionScope();
+            var originalTemplate = loadingProgress.Template;
+            var stillTemplate = ProgressMotion.GetStillTemplate(loadingProgress);
+            var originalValue = loadingProgress.Value;
+            Require(stillTemplate is not null && originalTemplate is not null && !ReferenceEquals(originalTemplate, stillTemplate),
+                "订阅加载进度条缺少原生或静态模板");
+            // 两次偏好切换之间不得等待布局。进度条若未及时生成静态内容，恢复后的首轮布局会失败。
             HomeMotion.ApplyPreference(false);
             try
             {
                 Require(loadingShimmer.IsActive && ElementCompositionPreview.GetElementChildVisual(loadingShimmer) is null,
                     "关闭动画后封面流光仍在运行，或丢失加载状态");
+                Require(ReferenceEquals(loadingProgress.Template, originalTemplate) && ProgressBarMatches(loadingProgress, true)
+                    && loadingProgress.IsIndeterminate
+                    && loadingProgress.Value == originalValue && VisualTreeHelper.GetChildrenCount(loadingProgress) > 0,
+                    "关动画时进度条没有立即生成静态内容，或改变了等待语义");
             }
-            finally { HomeMotion.ApplyPreference(motion); }
+            finally { motion.Restore(); }
             await LayoutAsync(page);
+            Require(ReferenceEquals(loadingProgress.Template, originalTemplate) && ProgressBarMatches(loadingProgress, false)
+                && loadingProgress.IsIndeterminate
+                && loadingProgress.Value == originalValue && ElementCompositionPreview.GetElementChildVisual(loadingShimmer) is SpriteVisual,
+                "同帧恢复动画后订阅加载进度或封面流光未还原");
             await SaveSettledFrameAsync(page, "mp-subscription-loading-1240.png");
             // 默认窗口 1422×800：图下沿正好在首屏底边，加载浮层必须仍然落在视口里。
             ResizeInspect(1422, 800);

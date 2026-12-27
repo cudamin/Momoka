@@ -9,6 +9,60 @@ internal static class MotionProbeEvidenceTests
     {
         MotionScreenSamplerTests.Register();
         MotionScreenCaptureTests.Register();
+        Test("单集进度条只认控件范围内比空闲帧新增的连续前景，拒绝残留静态模板", () =>
+        {
+            const int width = 66, height = 5;
+            var idle = new byte[width * height * 4];
+            var busy = new byte[idle.Length];
+            var area = new MotionMarkerRegion(1, 1, 64, 3);
+            bool Visible(bool still = false, double scale = 1) => MotionProbeEvidence.ProgressInk(
+                idle, busy, width, height, area, scale, still, 33, 155, 239).Visible;
+            static void Paint(byte[] image, int row, int left, int count, byte alpha = 255, byte blue = 239)
+            {
+                for (var x = left; x < left + count; x++)
+                {
+                    var i = (row * width + x) * 4;
+                    image[i] = blue;
+                    image[i + 1] = 155;
+                    image[i + 2] = 33;
+                    image[i + 3] = alpha;
+                }
+            }
+            Assert.False(Visible());
+            Paint(busy, 0, 0, width);
+            Paint(busy, 1, 1, 64, alpha: 0);
+            Paint(busy, 2, 1, 64, blue: 70);
+            Paint(busy, 3, 1, 64);
+            Paint(idle, 3, 1, 64, blue: 237);
+            Assert.False(Visible());
+            foreach (var x in new[] { 23, 31, 39 }) Paint(busy, 1, x, 4);
+            Assert.True(Visible(still: true));
+            Assert.False(Visible());
+            Assert.False(Visible(still: true, scale: 2));
+            Paint(busy, 1, 23, 20);
+            Assert.True(Visible());
+            Assert.False(Visible(still: true));
+            Array.Clear(busy);
+            foreach (var x in new[] { 13, 29, 45 }) Paint(busy, 2, x, 8);
+            Assert.True(Visible(still: true, scale: 2));
+            Assert.False(Visible(scale: 2));
+            Array.Clear(busy);
+            foreach (var x in new[] { 22, 32, 42 }) Paint(busy, 2, x, 2);
+            Assert.True(Visible(still: true, scale: 1.25));
+            Assert.False(Visible(scale: 1.25));
+            Paint(busy, 1, 1, 16);
+            Assert.False(Visible(still: true, scale: 1.25));
+            Assert.False(Visible(scale: 1.25));
+            Array.Clear(busy);
+            Paint(busy, 2, 0, 8);
+            Assert.False(Visible());
+            Paint(busy, 2, 8, 1);
+            Assert.True(Visible());
+            Assert.Throws<ArgumentException>(() => Visible(scale: double.NaN));
+            Assert.Throws<ArgumentException>(() => MotionProbeEvidence.ProgressInk(idle, [], width, height, area, 1, false, 0, 0, 0));
+            Assert.Throws<ArgumentException>(() => MotionProbeEvidence.ProgressInk(idle, busy, width, height,
+                area with { Right = width }, 1, false, 0, 0, 0));
+        });
         Test("设置卡片首图不能只等第二次读到标记，需连续两次稳定且一致", () =>
         {
             var missing = new MotionMarkerFrame(1.3026, false, true, 1100, 760, -1, -1, 0, 0);

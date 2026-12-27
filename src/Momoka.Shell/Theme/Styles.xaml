@@ -388,8 +388,8 @@
             <Ellipse Margin="2" Stroke="{TemplateBinding Foreground}" StrokeThickness="2" StrokeDashArray="2,2" />
         </Grid>
     </ControlTemplate>
-    <ControlTemplate x:Key="EgStillProgressBarTemplate" TargetType="ProgressBar">
-        <Grid x:Name="ProgressBarRoot" MaxHeight="4" VerticalAlignment="Center">
+    <ControlTemplate x:Key="EgStillProgressBarTemplate" TargetType="ContentControl">
+        <Grid x:Name="StillProgressBarRoot" MaxHeight="4" VerticalAlignment="Center">
             <Border Height="2" Background="{TemplateBinding Background}" CornerRadius="{StaticResource EgHairlineCornerRadius}" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4" MaxHeight="4">
                 <Border Width="4" CornerRadius="{StaticResource EgProgressCornerRadius}" Background="{TemplateBinding Foreground}" />

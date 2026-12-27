@@ -16,6 +16,50 @@ internal sealed record MotionRouteFailure(string Route, string ExceptionType, st
 
 internal static class MotionProbeEvidence
 {
+    // 仅统计控件内比同进程空闲帧新增的前景。原生条要有一段连续颜色，静态三点要留出两个间隔。
+    internal static (int LongestRun, bool ThreeDots, int MaxDelta, bool Visible) ProgressInk(byte[] idle, byte[] busy,
+        int width, int height, MotionMarkerRegion area, double scale, bool still, byte red, byte green, byte blue)
+    {
+        if (width <= 0 || height <= 0 || (long)width * height * 4 != idle.Length || busy.Length != idle.Length
+            || !double.IsFinite(scale) || scale <= 0 || area.Left < 0 || area.Right < area.Left || area.Right >= width
+            || area.Top < 0 || area.Bottom < area.Top || area.Bottom >= height)
+            throw new ArgumentException("进度条帧尺寸或取样区域无效");
+        var center = (area.Left + area.Right + 1) * 0.5;
+        var best = 0;
+        var delta = 0;
+        var dots = false;
+        for (var y = area.Top; y <= area.Bottom; y++)
+        {
+            var run = 0;
+            var left = 0;
+            var middle = 0;
+            var right = 0;
+            var gap = false;
+            for (var x = area.Left; x <= area.Right; x++)
+            {
+                var i = (y * width + x) * 4;
+                var change = Math.Max(Math.Abs(busy[i] - idle[i]),
+                    Math.Max(Math.Abs(busy[i + 1] - idle[i + 1]), Math.Abs(busy[i + 2] - idle[i + 2])));
+                delta = Math.Max(delta, change);
+                if (busy[i + 3] < 192 || Math.Abs(busy[i] - blue) > 40 || Math.Abs(busy[i + 1] - green) > 40
+                    || Math.Abs(busy[i + 2] - red) > 40 || idle[i + 3] >= 64 && change < 48)
+                {
+                    run = 0;
+                    continue;
+                }
+                best = Math.Max(best, ++run);
+                // EgStillProgressBarTemplate 每点宽 4 DIP，间距 4 DIP。只认同一行的三个中心。
+                var offset = (x + 0.5 - center) / scale;
+                if (Math.Abs(offset + 8) <= 2) left++;
+                if (Math.Abs(offset) <= 2) middle++;
+                if (Math.Abs(offset - 8) <= 2) right++;
+                if (Math.Abs(Math.Abs(offset) - 4) <= 0.6) gap = true;
+            }
+            dots |= !gap && Math.Min(left, Math.Min(middle, right)) >= Math.Max(2, Math.Floor(2 * scale));
+        }
+        return (best, dots, delta, still ? dots && best < 8 * scale : !dots && best >= 8 * scale);
+    }
+
     internal static bool HasMarkerPair(IReadOnlyList<MotionMarkerFrame> samples) =>
         samples.Count >= 2 && samples[^2].AtMs >= 0 && samples[^1].AtMs > samples[^2].AtMs
         && double.IsFinite(samples[^1].AtMs) && SamePresentation(samples[^2], samples[^1]);

@@ -163,7 +163,7 @@ namespace Microsoft.UI.Xaml
             new(name, metadata.DefaultValue) { Changed = metadata.PropertyChangedCallback };
 
         public static DependencyProperty Register(string name, Type propertyType, Type ownerType, PropertyMetadata metadata) =>
-            new(name, metadata.DefaultValue);
+            new(name, metadata.DefaultValue) { Changed = metadata.PropertyChangedCallback };
     }
 
     public delegate void PropertyChangedCallback(DependencyObject sender, DependencyPropertyChangedEventArgs args);
@@ -443,11 +443,17 @@ namespace Microsoft.UI.Xaml.Controls
     public class DataTemplateSelector;
     public sealed class Border : FrameworkElement
     {
+        public string Name { get; set; } = "";
+        public UIElement? Child { get; set; }
         public Thickness Padding { get; set; } = new(6);
     }
-    public sealed class Grid : FrameworkElement;
+    public class Grid : FrameworkElement
+    {
+        public Grid() => Children = new(this);
+        public ElementCollection Children { get; }
+    }
     public sealed class ScrollView : FrameworkElement;
-    public class ContentControl : FrameworkElement
+    public class ContentControl : Control
     {
         public object? Content { get; set; }
     }

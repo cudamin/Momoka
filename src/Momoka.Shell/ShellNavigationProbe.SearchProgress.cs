@@ -118,7 +118,7 @@ internal sealed partial class ShellNavigationProbe
             var stillBar = ProgressMotion.GetStillTemplate(bar);
             Require(stillRing is not null && stillBar is not null && bar.IsIndeterminate, "未加载减动效等待样式");
             bool UsingStill(bool value) => ReferenceEquals(ring.Template, stillRing) == value
-                && ReferenceEquals(bar.Template, stillBar) == value && ring.Template is not null && bar.Template is not null;
+                && ProgressBarMatches(bar, value) && ring.Template is not null;
             Require(UsingStill(!animated), "等待控件未响应动画开关");
             await CaptureAsync("start");
             if (!animated)

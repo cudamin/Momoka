@@ -11,6 +11,7 @@ using Momoka.Emby;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Views;
 using Momoka.Shell.Presentation;
+using Windows.Graphics.Imaging;
 
 namespace Momoka.Shell;
 
@@ -20,22 +21,29 @@ internal sealed partial class ShellNavigationProbe
     private async Task ProbeUserStateMotionAsync()
     {
         var evidence = new List<object>();
-        var preference = HomeMotion.PreferenceEnabled;
+        var checkNative = HomeMotion.SystemAnimationsEnabled;
+        var missingProgress = new List<string>();
+        using var preference = new ProbeMotionScope();
         try
         {
             HomeMotion.ApplyPreference(true);
             foreach (var surface in new[] { "Poster", "Column", "NarrowMovie", "NarrowEpisode" })
+            {
+                // 对照另建页面和匿名请求。同帧回归仍在全新的进度条上进行，关开之间绝不插入等待。
+                if (surface == "NarrowEpisode" && checkNative) await CheckAsync(surface, progressControl: true);
                 await CheckAsync(surface);
+            }
             await CheckEpisodeHandoffAsync(evidence);
+            Require(missingProgress.Count == 0, "未拍到单集刷新进度指示：" + string.Join("、", missingProgress));
         }
         finally
         {
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "confirmed-state.json"),
                 JsonSerializer.Serialize(evidence, new JsonSerializerOptions { WriteIndented = true }));
         }
 
-        async Task CheckAsync(string surface)
+        async Task CheckAsync(string surface, bool progressControl = false)
         {
             using var fixture = CreateFixture();
             await fixture.SelectAsync("confirmed-state.invalid");
@@ -133,11 +141,15 @@ internal sealed partial class ShellNavigationProbe
                         await ScrollProbeAsync(scroll, threshold + 8);
                         await UntilAsync(() => header.Visibility == Visibility.Visible && header.IsHitTestVisible && anchor.Opacity == 0);
                         Require(play.Focus(FocusState.Keyboard), "窄版悬浮播放键无法聚焦");
-                        await SaveProbeScreenAsync("confirmed-episode-sticky-screen.png");
+                        if (!progressControl) await SaveProbeScreenAsync("confirmed-episode-sticky-screen.png");
                         await ScrollProbeAsync(scroll, 0);
                         await UntilAsync(() => header.Visibility == Visibility.Collapsed && !header.IsHitTestVisible && anchor.Opacity == 1);
                         Require(ReferenceEquals(FocusManager.GetFocusedElement(detail.XamlRoot), anchor), "窄版收起后焦点未回到可见播放键");
-                        await SaveProbeScreenAsync("confirmed-episode-focus-return-screen.png");
+                        var idleStem = progressControl ? "confirmed-episode-control-idle" : "confirmed-episode-focus-return";
+                        await SaveProbeScreenAsync(idleStem + "-screen.png");
+                        Require(HomeMotion.DecorativeAnimationsEnabled == checkNative, "检查期间系统动画许可改变");
+                        await CheckEpisodeProgressAsync(detail, fixture.Transport, subject, progressControl, idleStem, missingProgress);
+                        if (progressControl) return;
                     }
                 }
 
@@ -280,6 +292,203 @@ internal sealed partial class ShellNavigationProbe
                 frame.Content = null;
                 _root.Children.Remove(frame);
             }
+        }
+    }
+
+    // 检查真实可视树。静态三点不得抢焦点、增加读屏控件或销毁原生裁剪。
+    private static bool ProgressBarMatches(ProgressBar bar, bool still)
+    {
+        var template = ProgressMotion.GetStillTemplate(bar);
+        if (template is null || bar.Template is null || ReferenceEquals(bar.Template, template)
+            || VisualTreeHelper.GetChildrenCount(bar) == 0 || VisualTreeHelper.GetChild(bar, 0) is not Grid layout) return false;
+        var surface = layout.Children.OfType<Border>().SingleOrDefault(part => part.Name == "ProgressBarRoot");
+        if (surface?.Child is not Border { Clip: { } clip } || !ReferenceEquals(clip, bar.TemplateSettings.ClipRect)) return false;
+        var marker = layout.Children.OfType<ContentControl>().SingleOrDefault(part => ReferenceEquals(part.Template, template));
+        var state = VisualStateManager.GetVisualStateGroups(layout).Single(group => group.Name == "CommonStates").CurrentState?.Name;
+        return still
+            ? surface.Opacity == 0 && state == "Normal" && marker is { IsHitTestVisible: false, IsTabStop: false }
+                && AutomationProperties.GetAccessibilityView(marker) == AccessibilityView.Raw && VisualTreeHelper.GetChildrenCount(marker) > 0
+            : surface.Opacity == 1 && marker is null && (!bar.IsIndeterminate || state == "Indeterminate");
+    }
+
+    // 在单集真实刷新期间同帧关开动画。原生布局、边框和裁剪绑定应始终保留。
+    private async Task CheckEpisodeProgressAsync(DetailPage page, FakeTransport transport, EmbyItem item,
+        bool control, string idleStem, List<string> missing)
+    {
+        static Border? Host(ProgressBar bar) => Descendants(bar).OfType<Border>()
+            .SingleOrDefault(part => part.Name == "ProgressBarRoot")?.Child as Border;
+
+        using var preference = new ProbeMotionScope();
+        var progress = Descendants(page).OfType<ProgressBar>()
+            .Single(bar => bar.IsIndeterminate && ProgressMotion.GetStillTemplate(bar) is not null);
+        var value = progress.Value;
+        var original = transport.Reply;
+        var read = Pending<bool>();
+        var hold = Pending<HttpResponseMessage>();
+        Task? reload = null;
+        try
+        {
+            transport.Reply = (request, token) => request.Method == HttpMethod.Get
+                && request.RequestUri!.AbsolutePath.EndsWith("/Items/confirmed", StringComparison.Ordinal)
+                && read.TrySetResult(true) ? hold.Task : original?.Invoke(request, token);
+            reload = page.ViewModel.ReloadAsync();
+            await UntilAsync(() => read.Task.IsCompletedSuccessfully && page.ViewModel.Busy && progress.IsLoaded
+                && progress.Visibility == Visibility.Visible && progress.ActualWidth > 0);
+            progress.ApplyTemplate();
+            var nativeTemplate = progress.Template;
+            if (control)
+            {
+                Require(HomeMotion.DecorativeAnimationsEnabled && Host(progress)?.Clip is not null,
+                    "未切档原生对照缺少模板或系统动画许可");
+                await CaptureAsync("confirmed-episode-native", staticExpected: false);
+                HomeMotion.ApplyPreference(false);
+                progress.UpdateLayout();
+                Require(ReferenceEquals(progress.Template, nativeTemplate) && ProgressBarMatches(progress, true), "对照未显示静态三点");
+                await CaptureAsync("confirmed-episode-static", staticExpected: true);
+            }
+            else if (HomeMotion.DecorativeAnimationsEnabled)
+            {
+                var previous = Host(progress);
+                Require(previous?.Clip is not null && ReferenceEquals(previous.Clip, progress.TemplateSettings.ClipRect),
+                    "原生进度条尚未绑定裁剪");
+                HomeMotion.ApplyPreference(false);
+                Require(ReferenceEquals(progress.Template, nativeTemplate) && ReferenceEquals(Host(progress), previous)
+                    && ProgressBarMatches(progress, true), "关闭动画后原生边框丢失或未显示静态三点");
+                HomeMotion.ApplyPreference(true);
+                progress.ApplyTemplate();
+                progress.UpdateLayout();
+                var current = Host(progress);
+                Require(ReferenceEquals(progress.Template, nativeTemplate) && ReferenceEquals(previous, current)
+                    && ProgressBarMatches(progress, false), "恢复动画后原生进度条边框、裁剪绑定或动画状态异常");
+            }
+            else Require(ProgressBarMatches(progress, true), "系统关闭动画时未保留静态进度条");
+            if (!control) await CaptureAsync("confirmed-episode-progress", !HomeMotion.DecorativeAnimationsEnabled);
+        }
+        finally
+        {
+            transport.Reply = original;
+            if (read.Task.IsCompletedSuccessfully) hold.TrySetResult(Json(item));
+            else hold.TrySetCanceled();
+            if (reload is not null) await reload;
+        }
+        await UntilAsync(() => !page.ViewModel.Busy && progress.Visibility == Visibility.Collapsed);
+        Require(page.CurrentItem?.Id == item.Id && progress.IsIndeterminate && progress.Value == value,
+            "刷新后单集或进度值改变");
+
+        async Task CaptureAsync(string stem, bool staticExpected)
+        {
+            if (!await CaptureEpisodeProgressAsync(page, progress, stem, idleStem, staticExpected)) missing.Add(stem);
+        }
+    }
+
+    // 使用同一次真实刷新之前的空闲帧。原生两条指示条的周期为 2 秒，单帧可能恰好都在裁剪区外。
+    // 失败帧另存，保持整窗验证。副屏渲染图单列，不代替主屏取证。
+    private async Task<bool> CaptureEpisodeProgressAsync(DetailPage page, ProgressBar progress,
+        string stem, string idleStem, bool still)
+    {
+        var suffix = DualScreenProbe.IsSecondary ? "-render.png" : "-screen.png";
+        var directory = _options.Paths.LogDirectory;
+        var baseline = idleStem + suffix;
+        var target = stem + suffix;
+        var idle = await ReadAsync(baseline);
+        var bounds = Bounds(progress, _root);
+        var scale = _root.XamlRoot.RasterizationScale;
+        var area = new MotionMarkerRegion((int)Math.Floor(bounds.Left * scale), (int)Math.Floor(bounds.Top * scale),
+            (int)Math.Ceiling(bounds.Right * scale) - 1, (int)Math.Ceiling(bounds.Bottom * scale) - 1);
+        var color = (progress.Foreground as SolidColorBrush)?.Color
+            ?? throw new InvalidOperationException("无法核验进度条前景色");
+        var samples = new List<object>();
+        var start = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            for (var i = 1; ; i++)
+            {
+                await SaveProbeScreenAsync(stem + "-screen.png");
+                var ms = start.ElapsedMilliseconds;
+                var busy = await ReadAsync(target);
+                Require(busy.Width == idle.Width && busy.Height == idle.Height && progress.IsLoaded && page.ViewModel.Busy
+                    && progress.Visibility == Visibility.Visible && progress.IsIndeterminate && bounds.Equals(Bounds(progress, _root))
+                    && scale == _root.XamlRoot.RasterizationScale && HomeMotion.DecorativeAnimationsEnabled != still
+                    && ProgressBarMatches(progress, still),
+                    "进度条取证时尺寸、档位、模板或可见性改变");
+                var ink = MotionProbeEvidence.ProgressInk(idle.Pixels, busy.Pixels, idle.Width, idle.Height,
+                    area, scale, still, color.R, color.G, color.B);
+                var file = ink.Visible ? target : $"{stem}-wait-{i}" + suffix;
+                if (!ink.Visible) File.Move(Path.Combine(directory, target), Path.Combine(directory, file));
+                samples.Add(new
+                {
+                    file,
+                    ms,
+                    ink.LongestRun,
+                    ink.ThreeDots,
+                    ink.MaxDelta,
+                    ink.Visible,
+                    native = NativeFrame(progress)
+                });
+                if (ink.Visible) return true;
+                if (still ? i >= 2 : ms >= 2200 && i >= 5) return false;
+                if (DualScreenProbe.IsSecondary) await Task.Delay(180);
+            }
+        }
+        finally
+        {
+            await WritePerformanceEvidenceAsync(stem + ".json", new
+            {
+                processId = Environment.ProcessId,
+                baseline,
+                idle.Width,
+                idle.Height,
+                area,
+                scale,
+                still,
+                color.R,
+                color.G,
+                color.B,
+                samples
+            });
+        }
+
+        // 只记录现有帧取证后的模板状态。控件属性和视觉状态不参与像素判定。
+        static object NativeFrame(ProgressBar bar)
+        {
+            var settings = bar.TemplateSettings;
+            var clip = settings.ClipRect?.Rect;
+            var parts = Descendants(bar).OfType<FrameworkElement>().Where(part => part.Name is
+                "LayoutRoot" or "ProgressBarRoot" or "ProgressBarTrack" or "IndeterminateProgressBarIndicator"
+                or "IndeterminateProgressBarIndicator2").ToArray();
+            var layout = parts.FirstOrDefault(part => part.Name == "LayoutRoot");
+            return new
+            {
+                bar.ActualWidth,
+                bar.ActualHeight,
+                bar.ShowPaused,
+                bar.ShowError,
+                clipWidth = clip?.Width,
+                clipHeight = clip?.Height,
+                settings.ContainerAnimationStartPosition,
+                settings.ContainerAnimationEndPosition,
+                settings.Container2AnimationStartPosition,
+                settings.Container2AnimationEndPosition,
+                state = layout is null ? null : VisualStateManager.GetVisualStateGroups(layout)
+                    .FirstOrDefault(group => group.Name == "CommonStates")?.CurrentState?.Name,
+                parts = parts.Select(part => new
+                {
+                    part.Name,
+                    part.ActualWidth,
+                    part.ActualHeight,
+                    part.Opacity,
+                    x = (part.RenderTransform as CompositeTransform)?.TranslateX
+                }).ToArray()
+            };
+        }
+
+        async Task<(byte[] Pixels, int Width, int Height)> ReadAsync(string file)
+        {
+            using var stream = File.OpenRead(Path.Combine(directory, file)).AsRandomAccessStream();
+            var decoder = await BitmapDecoder.CreateAsync(BitmapDecoder.PngDecoderId, stream);
+            var pixels = (await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight,
+                new BitmapTransform(), ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage)).DetachPixelData();
+            return (pixels, (int)decoder.PixelWidth, (int)decoder.PixelHeight);
         }
     }
 
