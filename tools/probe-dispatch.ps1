@@ -184,6 +184,7 @@ function Wait-ProbeDispatch($Process, $Queue, [string]$Carrier, $Plan, [string]$
 
 function Write-ProbeSecondary($Run, [string[]]$Selected) {
     $side = $Run.Side
+    $evidence = Read-ProbeEvidence $Run.Directory $Selected
     $line = Get-ScreenLine $Run.Directory
     $issues = @()
     if ($line -notmatch ('^主窗口开在第 [1-9][0-9]* 块屏幕（共 [1-9][0-9]* 块，非主屏），.*，显示器 ' + $side.secondaryDisplay + '$')) {
@@ -191,11 +192,9 @@ function Write-ProbeSecondary($Run, [string[]]$Selected) {
     }
     if ($Run.ExitCode -ne 0) { $issues += '副屏进程非零退出' }
     $archive = New-Archive 'secondary'
-    Copy-Evidence $Run.Directory $archive ([bool]$CopyScreenshots) '副屏（仅渲染图）' $line
-    Assert-Scope $archive $Selected
-    $json = Get-JsonPath $archive
-    $checks = @(Read-Checks $json)
-    $failed = @($checks | Where-Object { -not $_.Passed } | ForEach-Object { $_.Name })
+    Write-ProbeEvidence $evidence $archive '副屏（仅渲染图）' $line
+    $checks = $evidence.Checks
+    $failed = @($evidence.Failed | ForEach-Object { $_.Name })
     if (-not (Test-SecondaryPictures $Run.Directory $Selected)) { $issues += '副屏截图类型或数量不符' }
     $summary = [ordered]@{
         schemaVersion = 1; kind = 'probe-dispatch-secondary'; generatedAt = [DateTime]::UtcNow.ToString('o')
@@ -206,8 +205,8 @@ function Write-ProbeSecondary($Run, [string[]]$Selected) {
         overlapMs = $side.overlapMs; executionMs = $side.executionMs; queueWaitMs = $Run.Queue.QueueWaitMs
         sharedCount = $side.sharedCount; ticket = $side.ticket
         buildSha256 = $Run.BuildSha256; executable = $Run.Executable; sourceDirectory = $Run.Directory
-        reportSha256 = (Get-FileHash -LiteralPath $json).Hash
-        scopeSha256 = (Get-FileHash -LiteralPath (Join-Path $archive 'shell-probe-scope.txt')).Hash
+        reportSha256 = $evidence.ReportSha256
+        scopeSha256 = $evidence.ScopeSha256
     }
     [IO.File]::WriteAllText((Join-Path $archive 'summary.json'), (ConvertTo-Json -InputObject $summary -Depth 5) + [Environment]::NewLine, $utf8)
     Write-Host "副屏 $($summary.verdict)，$($checks.Count) 项，失败 $($failed.Count) 项，重叠 $($side.overlapMs) ms。证据：$archive"
