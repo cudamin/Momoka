@@ -30,7 +30,7 @@ public sealed partial class DetailPage
 
     private ConnectedAnimation? PrepareHeaderPlayMove(Button source)
     {
-        if (!HeaderAnimationsEnabled || source.Visibility != Visibility.Visible
+        if (!HomeMotion.ConnectedAnimationsEnabled || source.Visibility != Visibility.Visible
             || !source.IsLoaded || source.ActualWidth <= 0 || source.ActualHeight <= 0
             || XamlRoot is null || !ReferenceEquals(source.XamlRoot, XamlRoot)) return null;
         try
@@ -70,11 +70,14 @@ public sealed partial class DetailPage
         }
     }
 
-    private void BeginHeaderPlayMove(ConnectedAnimation? animation, Button anchor, bool returning)
+    private void BeginHeaderPlayMove(ConnectedAnimation? animation, Button anchor, int preparedGeneration, bool returning)
     {
-        if (animation is null)
+        // 显示后的 UpdateLayout 和返回时的焦点交接都能同步离页或切档，旧动作不能覆盖新落点。
+        if (preparedGeneration != _headerPlayGeneration || animation is null || !HomeMotion.ConnectedAnimationsEnabled)
         {
-            if (!returning) SettleHeaderPlayPosition();
+            try { animation?.Cancel(); }
+            catch (Exception) { /* 准备期间切到静态，按钮仍按当前滚动位置落定。 */ }
+            if (preparedGeneration == _headerPlayGeneration) SettleHeaderPlayPosition();
             return;
         }
         _headerPlayReturning = returning;
@@ -103,6 +106,7 @@ public sealed partial class DetailPage
                 if (XamlRoot is { } root && ReferenceEquals(FocusManager.GetFocusedElement(root), anchor))
                     StickyPlayButton.Focus(FocusState.Keyboard);
             }
+            if (!ReferenceEquals(_headerPlayAnimation, animation)) return;
             if (!animation.TryStart(returning ? anchor : StickyPlayButton))
             {
                 FinishHeaderPlayMove();
