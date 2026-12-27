@@ -61,6 +61,10 @@ public static class ShellPrefs
 
     public static void ApplySidebar(UiSettings ui) => SidebarChanged?.Invoke(ui);
 
+    /// <summary>启动、切换档位或 GPU 及恢复偏好共用。单独切换时不重查主页或重排详情。</summary>
+    public static void ApplyMotion(UiSettings ui) =>
+        Views.HomeMotion.ApplyPreference(ui.AnimationLevel, ui.GpuAnimationsEnabled);
+
     /// <summary>按钮底色、背景图和沉浸模式只更新画面，不触发主页重新查询。</summary>
     public static event Action<UiSettings>? AppearanceChanged;
 
@@ -137,7 +141,7 @@ public static class ShellPrefs
     {
         // 「封面文字对齐」先落地：它只改卡片的排法，改完屏上那些卡片各自重画，不重建货架、不重读条目。
         CardCaption.Apply(ui.CardCaptionAlignment);
-        Views.HomeMotion.ApplyPreference(ui.AnimationsEnabled);
+        ApplyMotion(ui);
         ApplyAppearance(ui);
         ApplyDetailLayout(ui);
         ApplyDetailCast(ui);

@@ -1,9 +1,9 @@
 using System.Runtime.CompilerServices;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Momoka.Configuration;
 using Windows.UI.ViewManagement;
 
 namespace Momoka.Shell.Views;
@@ -15,30 +15,48 @@ namespace Momoka.Shell.Views;
 internal static class HomeMotion
 {
     private const int DurationMs = 440;
+    internal const int ShortFadeMilliseconds = 100;
     private const int ShelfLimit = 4;
     private const int StaggerMs = 36;
     private static readonly UISettings Settings = new();
+    private static readonly ConditionalWeakTable<FrameworkElement, MotionPreferenceWatch> Watches = new();
     private static readonly ConditionalWeakTable<FrameworkElement, Motion> Active = new();
     private static readonly ConditionalWeakTable<FrameworkElement, WaitingEntrance> Waiting = new();
     private static readonly ConditionalWeakTable<ItemsRepeater, ShelfEntrance> Shelves = new();
 
-    internal static bool PreferenceEnabled { get; private set; } = true;
-    internal static bool AnimationsEnabled => PreferenceEnabled && Settings.AnimationsEnabled;
+    internal static UiAnimationLevel PreferenceLevel { get; private set; } = UiAnimationLevel.Full;
+    internal static bool GpuPreferenceEnabled { get; private set; }
+    internal static bool PreferenceEnabled => PreferenceLevel != UiAnimationLevel.Off;
+    internal static bool SystemAnimationsEnabled => Settings.AnimationsEnabled;
+    internal static UiAnimationLevel EffectiveLevel => PreferenceEnabled && SystemAnimationsEnabled ? PreferenceLevel : UiAnimationLevel.Off;
+    internal static bool AnimationsEnabled => EffectiveLevel != UiAnimationLevel.Off;
+    internal static bool IsReduced => EffectiveLevel == UiAnimationLevel.Reduced;
+    internal static bool DecorativeAnimationsEnabled => EffectiveLevel == UiAnimationLevel.Full;
+    internal static bool ConnectedAnimationsEnabled => EffectiveLevel == UiAnimationLevel.Full;
 
     internal static Storyboard? CurrentBoard(FrameworkElement target) =>
         Active.TryGetValue(target, out var motion) ? motion.Board : null;
 
+    // 界面效果只观察档位。偏好回执另计旧 GPU 保存值的变化，不能据此判定实际路径。
+    internal static event Action? LevelChanged;
     internal static event Action? PreferenceChanged;
 
-    /// <summary>启动、设置开关及恢复配置共用；关闭时将尚未完成的入场直接落定。</summary>
-    internal static void ApplyPreference(bool enabled)
+    internal static void ApplyPreference(bool enabled) =>
+        ApplyPreference(enabled ? UiAnimationLevel.Full : UiAnimationLevel.Off, GpuPreferenceEnabled);
+
+    /// <summary>切换档位时撤销旧入场。仅兼容值有变时保留当前效果。</summary>
+    internal static void ApplyPreference(UiAnimationLevel level, bool gpu)
     {
-        if (PreferenceEnabled == enabled) return;
-        PreferenceEnabled = enabled;
-        if (!enabled)
+        var changedLevel = PreferenceLevel != level;
+        if (!changedLevel && GpuPreferenceEnabled == gpu) return;
+        PreferenceLevel = level;
+        GpuPreferenceEnabled = gpu;
+        if (changedLevel)
         {
+            foreach (var entrance in Shelves.Select(pair => pair.Value).ToArray()) entrance.Detach();
             foreach (var element in Active.Select(pair => pair.Key).ToArray()) Stop(element);
             foreach (var element in Waiting.Select(pair => pair.Key).ToArray()) Stop(element);
+            LevelChanged?.Invoke();
         }
         PreferenceChanged?.Invoke();
     }
@@ -73,7 +91,7 @@ internal static class HomeMotion
         }
         // 数据可能晚于 Loaded。纵向 HomeRowsLayout 会实现全部行，屏外行不等动画才可读。
         var entrance = Shelves.GetValue(repeater, owner => new ShelfEntrance(root, owner));
-        for (var row = 0; row < Math.Min(count, ShelfLimit); row++)
+        for (var row = 0; row < Math.Min(count, IsReduced ? 1 : ShelfLimit); row++)
             if (repeater.TryGetElement(row) is FrameworkElement shelf) entrance.Prepare(row, shelf);
     }
 
@@ -150,6 +168,12 @@ internal static class HomeMotion
         }
         StopCore(element, horizontal);
         if (element.XamlRoot is null || !AnimationsEnabled || durationMs <= 0) return;
+        if (IsReduced)
+        {
+            delay = 0;
+            durationMs = Math.Min(durationMs, ShortFadeMilliseconds);
+            distance = 0;
+        }
 
         // 2026-09-16 十六报：这一段原来是 composition 的 SetIsTranslationEnabled + GetElementVisual +
         // StartAnimation。系统窗口动画被打开的这一天现形 —— 动画关着的时候这里全部短路，雷埋着不响；
@@ -210,6 +234,7 @@ internal static class HomeMotion
     {
         if (element is null) return;
 
+        if (Watches.TryGetValue(element, out var watch)) watch.Stop();
         if (Waiting.TryGetValue(element, out var waiting))
         {
             Waiting.Remove(element);
@@ -238,9 +263,16 @@ internal static class HomeMotion
         else drift.Y = 0;
     }
 
-    private static void OnUnloaded(object sender, RoutedEventArgs e)
+    // 一个模板从等待加载交给入场时复用观察者。系统拒绝退订后，下次使用先重试，
+    // 已排队的旧通知只持有撤销的代次，不能让模板一直驻留。
+    private static bool StartWatch(FrameworkElement element)
     {
-        if (sender is FrameworkElement element) Stop(element);
+        var watch = Watches.GetValue(element, static target => new MotionPreferenceWatch(target, () =>
+        {
+            if (Watches.TryGetValue(target, out var current) && !current.AnimationsEnabled) Stop(target);
+        }));
+        watch.Start();
+        return watch.AnimationsEnabled;
     }
 
     private sealed class WaitingEntrance(FrameworkElement element, int delay)
@@ -249,34 +281,25 @@ internal static class HomeMotion
         {
             element.Loaded += OnLoaded;
             element.Unloaded += OnUnloaded;
-            Settings.AnimationsEnabledChanged += OnSystemPreferenceChanged;
+            if (!StartWatch(element)) HomeMotion.Stop(element);
         }
 
         internal void Stop()
         {
             element.Loaded -= OnLoaded;
             element.Unloaded -= OnUnloaded;
-            try { Settings.AnimationsEnabledChanged -= OnSystemPreferenceChanged; }
-            catch (Exception) { /* 票据已摘除，旧原生通知不能重新安排入场。 */ }
         }
 
         private bool IsCurrent => Waiting.TryGetValue(element, out var current) && ReferenceEquals(current, this);
 
+        private void OnUnloaded(object sender, RoutedEventArgs args)
+        {
+            if (IsCurrent) HomeMotion.Stop(element);
+        }
+
         private void OnLoaded(object sender, RoutedEventArgs args)
         {
             if (IsCurrent) RevealShelf(element, delay);
-        }
-
-        private void OnSystemPreferenceChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args)
-        {
-            if (AnimationsEnabled || !IsCurrent) return;
-            void StopCurrent()
-            {
-                // 通知本身已经看到关闭；即使排队期间重新开启，也不能重播此前那次等待。
-                if (IsCurrent) HomeMotion.Stop(element);
-            }
-            if (element.DispatcherQueue.HasThreadAccess) StopCurrent();
-            else element.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, StopCurrent);
         }
     }
 
@@ -302,36 +325,23 @@ internal static class HomeMotion
         {
             _element.Unloaded += OnUnloaded;
             _board.Completed += _completed;
-            Settings.AnimationsEnabledChanged += OnSystemPreferenceChanged;
-            _board.Begin();
+            if (StartWatch(_element)) _board.Begin();
+            else HomeMotion.Stop(_element);
         }
 
         internal void Stop()
         {
             _element.Unloaded -= OnUnloaded;
             _board.Completed -= _completed;
-            try { Settings.AnimationsEnabledChanged -= OnSystemPreferenceChanged; }
-            catch (Exception)
-            {
-                // 退订失败仅说明原生观察者释放未知；当前记录已摘除，不能挡住时钟与可读终值清理。
-            }
-            finally { _board.Stop(); }
+            _board.StopForCleanup(nameof(HomeMotion));
         }
+
+        private void OnUnloaded(object sender, RoutedEventArgs args) => StopCurrent();
 
         private void StopCurrent()
         {
             if (Active.TryGetValue(_element, out var current) && ReferenceEquals(current, this))
                 HomeMotion.Stop(_element);
-        }
-
-        private void OnSystemPreferenceChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args)
-        {
-            void ApplyCurrentPreference()
-            {
-                if (!AnimationsEnabled) StopCurrent();
-            }
-            if (_element.DispatcherQueue.HasThreadAccess) ApplyCurrentPreference();
-            else _element.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, ApplyCurrentPreference);
         }
     }
 
@@ -360,7 +370,8 @@ internal static class HomeMotion
 
         internal void Prepare(int index, FrameworkElement element)
         {
-            if ((uint)index >= ShelfLimit || _root.XamlRoot is null || !AnimationsEnabled || _played[index]) return;
+            if ((uint)index >= ShelfLimit || _root.XamlRoot is null || !AnimationsEnabled || _played[index]
+                || index != 0 && IsReduced) return;
             var target = TargetOf(element);
             if (target is null || ReferenceEquals(_targets[index], target)) return;
             if (_targets[index] is { } previous) Stop(previous);

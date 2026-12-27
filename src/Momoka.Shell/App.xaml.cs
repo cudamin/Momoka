@@ -101,7 +101,7 @@ public partial class App : Application
             var services = _container ?? throw new InvalidOperationException("Application services were not initialized");
             var settings = services.GetRequiredService<ISettingsService>();
             var ui = settings.Settings.Ui;
-            Views.HomeMotion.ApplyPreference(ui.AnimationsEnabled);
+            ShellPrefs.ApplyMotion(ui);
             // 封面文字对齐在任何一个卡片出现之前先落地：设置里选了向左对齐，第一帧就不该先居中再跳。
             CardCaption.Apply(ui.CardCaptionAlignment);
             ShellPrefs.ApplyTrailers(settings.Settings.Trailer);

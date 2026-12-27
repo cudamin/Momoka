@@ -610,6 +610,9 @@ namespace Microsoft.UI.Xaml.Media.Animation
         }
         private EventHandler<object>? _completed;
         public static bool ThrowOnBegin { get; set; }
+        public static bool DeferFirstTick { get; set; }
+        public bool ThrowAfterBegin { get; set; }
+        public Exception? StopFailure { get; set; }
         public static int Count => Running.Count;
         public static IReadOnlyList<Storyboard> Active => Running;
         public static List<Storyboard> Begun { get; } = [];
@@ -621,12 +624,14 @@ namespace Microsoft.UI.Xaml.Media.Animation
             _started = _now;
             Running.Add(this);
             Begun.Add(this);
-            Step();
+            if (!DeferFirstTick) Step();
+            if (ThrowAfterBegin) throw new InvalidOperationException("Injected partial Storyboard.Begin failure.");
         }
         public void Stop()
         {
             foreach (var animation in Children) animation.Target?.ClearAnimation(animation.Property, this);
             Running.Remove(this);
+            if (StopFailure is { } error) throw error;
         }
         public Action CapturePostedCompletion()
         {
@@ -668,7 +673,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
             foreach (var board in Running.ToArray()) board.Stop();
             Begun.Clear();
             _now = 0;
-            ThrowOnBegin = ThrowOnSeek = false;
+            ThrowOnBegin = ThrowOnSeek = DeferFirstTick = false;
             Microsoft.UI.Xaml.Controls.Primitives.Popup.Created.Clear();
         }
     }

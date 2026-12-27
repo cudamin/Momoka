@@ -252,9 +252,28 @@ namespace Momoka.Shell.Views
         internal static object? CurrentBoard(Microsoft.UI.Xaml.FrameworkElement element) => ReferenceEquals(element, Entering) ? element : null;
         internal static bool AnimationsEnabled => PreferenceEnabled && Windows.UI.ViewManagement.UISettings.Enabled;
         internal static bool PreferenceEnabled { get; set; } = true;
+        internal const int ShortFadeMilliseconds = 100;
+        internal static bool IsReduced { get; private set; }
+        internal static bool DecorativeAnimationsEnabled => AnimationsEnabled && !IsReduced;
+        internal static bool GpuPreferenceEnabled { get; private set; }
+        internal static void SetMotion(bool reduced, bool gpu)
+        {
+            var changedLevel = IsReduced != reduced;
+            IsReduced = reduced;
+            GpuPreferenceEnabled = gpu;
+            if (changedLevel) LevelChanged?.Invoke();
+            PreferenceChanged?.Invoke();
+        }
+        internal static event Action? LevelChanged;
         internal static event Action? PreferenceChanged;
-        internal static int Subscriptions => PreferenceChanged?.GetInvocationList().Length ?? 0;
-        internal static void Change(bool enabled) { PreferenceEnabled = enabled; PreferenceChanged?.Invoke(); }
+        internal static int Subscriptions => (LevelChanged?.GetInvocationList().Length ?? 0)
+            + (PreferenceChanged?.GetInvocationList().Length ?? 0);
+        internal static void Change(bool enabled)
+        {
+            PreferenceEnabled = enabled;
+            LevelChanged?.Invoke();
+            PreferenceChanged?.Invoke();
+        }
     }
     internal static class BrowsePresentation
     {

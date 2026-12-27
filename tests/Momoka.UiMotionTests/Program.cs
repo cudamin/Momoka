@@ -746,6 +746,7 @@ internal static class Program
         });
 
         HomeEntranceTests.Register();
+        MotionSettingsIntegrationTests.Register();
         VisibilityRevealTests.Register();
         SubscriptionFailureTests.Register();
         ShelfFocusTests.Register();

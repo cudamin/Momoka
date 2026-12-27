@@ -306,6 +306,7 @@ namespace Windows.UI.ViewManagement
     {
         public enum EventFailure { None, Before, After }
         public static bool Enabled { get; set; } = true;
+        public bool AnimationsEnabled => Enabled;
         public static EventFailure AddFailure { get; set; }
         public static EventFailure RemoveFailure { get; set; }
         public static List<UISettings> Created { get; } = [];
@@ -461,6 +462,7 @@ namespace Momoka.Shell.Views
         public static bool Preference { get; set; } = true;
         public static bool AnimationsEnabled => Preference && Windows.UI.ViewManagement.UISettings.Enabled;
         public static Action? Handlers;
+        public static event Action? LevelChanged { add => Handlers += value; remove => Handlers -= value; }
         public static event Action? PreferenceChanged { add => Handlers += value; remove => Handlers -= value; }
         public static void Change(bool value) { Preference = value; Handlers?.Invoke(); }
     }
