@@ -1530,6 +1530,9 @@ public sealed class MoviePilotAniBtDownloadPreference
     public string SavePath { get; set; } = "";
 }
 
+/// <summary>界面动效的丰富程度，独立于 Windows 许可与合成路径。</summary>
+public enum UiAnimationLevel { Off = 0, Reduced = 1, Full = 2 }
+
 public sealed class UiSettings
 {
     public Dictionary<string, List<RecentSearchEntry>> RecentSearches { get; set; } = new(StringComparer.Ordinal);
@@ -1552,8 +1555,64 @@ public sealed class UiSettings
     /// </summary>
     public bool TransparencyEffects { get; set; } = true;
 
-    /// <summary>界面动效开关；默认保留现有动画，关闭时直接显示最终状态。仍遵循 Windows 的动画设置。</summary>
-    public bool AnimationsEnabled { get; set; } = true;
+    // 未选择过时沿用旧开关和原有执行路径。只保存用户明确选择的两项，系统限制和运行时回退不写入这里。
+    private bool _legacyAnimationsEnabled = true;
+    private UiAnimationLevel? _animationLevel;
+    private bool? _gpuAnimationsEnabled;
+
+    [JsonIgnore]
+    public UiAnimationLevel AnimationLevel
+    {
+        get => _animationLevel ?? (_legacyAnimationsEnabled ? UiAnimationLevel.Full : UiAnimationLevel.Off);
+        set => _animationLevel = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value));
+    }
+
+    [JsonIgnore]
+    public bool GpuAnimationsEnabled
+    {
+        get => _gpuAnimationsEnabled ?? false;
+        set => _gpuAnimationsEnabled = value;
+    }
+
+    /// <summary>兼容旧调用者。开关只改变档位，不改变 GPU 偏好。</summary>
+    [JsonIgnore]
+    public bool AnimationsEnabled
+    {
+        get => AnimationLevel != UiAnimationLevel.Off;
+        set
+        {
+            if (value != AnimationsEnabled) AnimationLevel = value ? UiAnimationLevel.Full : UiAnimationLevel.Off;
+        }
+    }
+
+    // 旧字段仍按当前档位写给旧版。反序列化仅用作缺省值，不因 JSON 中字段顺序覆盖新的选择。
+    [JsonInclude, JsonPropertyName(nameof(AnimationsEnabled))]
+    private bool LegacyAnimationsEnabled
+    {
+        get => AnimationsEnabled;
+        set => _legacyAnimationsEnabled = value;
+    }
+
+    [JsonInclude, JsonPropertyName(nameof(AnimationLevel)), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    private UiAnimationLevel? SavedAnimationLevel
+    {
+        get => _animationLevel;
+        set => _animationLevel = value is { } level && Enum.IsDefined(level) ? level : throw new JsonException();
+    }
+
+    [JsonInclude, JsonPropertyName(nameof(GpuAnimationsEnabled)), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    private bool? SavedGpuAnimationsEnabled
+    {
+        get => _gpuAnimationsEnabled;
+        set => _gpuAnimationsEnabled = value ?? throw new JsonException();
+    }
+
+    internal void CopyAnimationPreferencesFrom(UiSettings source)
+    {
+        _legacyAnimationsEnabled = source._legacyAnimationsEnabled;
+        _animationLevel = source._animationLevel;
+        _gpuAnimationsEnabled = source._gpuAnimationsEnabled;
+    }
 
     /// <summary>
     /// 封面底下说明文字的对齐：<c>center</c>（装机默认，2026-11-28「封面下方的文本改为居中」之后的样子）

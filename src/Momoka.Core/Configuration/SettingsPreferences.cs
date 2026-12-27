@@ -126,6 +126,8 @@ public static class SettingsPreferences
         var recentSearches = ui.RecentSearches;
 
         Overwrite(ui, source.Ui);
+        // 公开属性读取的是兼容旧开关后的档位。备份、恢复与全局重置还要保留“未选择过”。
+        ui.CopyAnimationPreferencesFrom(source.Ui);
 
         ui.WindowLeft = left;
         ui.WindowTop = top;
@@ -164,6 +166,7 @@ public static class SettingsPreferences
     /// </summary>
     private static void Overwrite<T>(T destination, T source) where T : class
     {
+        if (ReferenceEquals(destination, source)) return;
         foreach (var property in typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             if (property is { CanRead: true, CanWrite: true })
