@@ -403,6 +403,7 @@ public sealed partial class PlayerPage
     private void CompletePlayerExit()
     {
         _playerPreferences.Stop();
+        ResetChromeStrips();
         CancelPageTransition();
         Visibility = Visibility.Collapsed;
         Stage.Visibility = Visibility.Collapsed;
@@ -452,6 +453,7 @@ public sealed partial class PlayerPage
     private void StopPlayerMotion()
     {
         _playerPreferences.Stop();
+        ResetChromeStrips();
         HidePulse();
         _inputSuspended = true;
         // 收摊这条路绕过 CompletePlayerExit，播放层这一位要在这里还 —— 一笔没人还的账就是「主页从此不再翻档」。

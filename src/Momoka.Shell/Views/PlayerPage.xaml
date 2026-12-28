@@ -131,6 +131,7 @@
              （Core 的 PlayerPalette.TopGlassAlphaAt）与一处接线（页面按指针高度调它）。
              空壳子，颜色由 PaintPalette 从 Core 那张表写进来。 -->
         <SolidColorBrush x:Key="PlayerGlassTopBrush" />
+        <SolidColorBrush x:Key="PlayerDanmakuInputBrush" />
 
         <!-- ================= 菜单的底 =================
              2026-11-03 用户令「集成模式下所有的菜单都要用亚克力背景」。2026-12-21 用户令集成模式播放页的菜单
@@ -566,7 +567,7 @@
              （＝独占的 `title_spacing`）。 -->
         <Grid
             x:Name="TitleStrip"
-            Height="96"
+            MinHeight="96"
             VerticalAlignment="Top"
             ColumnSpacing="0"
             Visibility="Collapsed">
@@ -577,7 +578,7 @@
                 <ScalarTransition Duration="0:0:0.22" />
             </Grid.OpacityTransition>
             <!-- 行内容（返回键、标题、右上那一排）包在这一层三列 Grid 里；第二行那块文件信息框在它**外面**
-                 直接挂 TitleStrip（见下面 SubtitleBox 那段）—— 它比 0 号列宽得多，放进列里会把 Auto 列撑开、
+                 挂在 TitleStrip 的 PlayerFileInfo 下（见下面 SubtitleBox）—— 它比 0 号列宽得多，放进列里会把 Auto 列撑开、
                  把标题推右。 -->
             <Grid ColumnDefinitions="Auto,*,Auto">
 
@@ -670,13 +671,8 @@
                  —— 于是全屏档返回键玻璃 40 见方、让 6，标题框 40 高，第二行上沿 47、高 31，字号 26/16.5、
                  内边距 13（照写 ApplyTitleScale，挂在 ApplyFullscreen 上）。窗口档就是本段写的这些数。 -->
             <Grid x:Name="TitleAndDanmaku" Grid.Column="1" SizeChanged="OnDanmakuTitleSizeChanged">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="PlayerTitleColumn" Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
             <Border
                 x:Name="TitleBox"
-                Grid.Column="0"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Top"
                 Margin="1,5,0,0"
@@ -685,68 +681,87 @@
                 CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
                 Background="{StaticResource PlayerGlassTopBrush}"
                 IsHitTestVisible="False">
-                <TextBlock
-                    x:Name="TitleText"
-                    FontSize="{StaticResource EgTitleFontSize}"
-                    FontWeight="SemiBold"
-                    VerticalAlignment="Center"
-                    MaxLines="1"
-                    Text="{x:Bind ViewModel.Title, Mode=OneWay}"
-                    TextTrimming="CharacterEllipsis" />
+                <Grid>
+                    <Border x:Name="TitleInk" IsHitTestVisible="False" />
+                    <TextBlock
+                        x:Name="TitleText"
+                        FontSize="{StaticResource EgTitleFontSize}"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                        MaxLines="1"
+                        Text="{x:Bind ViewModel.Title, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis" />
+                </Grid>
             </Border>
-                <StackPanel x:Name="DanmakuInputBar" Grid.Column="1" Orientation="Horizontal" Spacing="4"
-                    HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,5,4,0"
-                    Visibility="{x:Bind ViewModel.DanmakuInputVisibility, Mode=OneWay}"
-                    GotFocus="OnDanmakuInputGotFocus" LostFocus="OnDanmakuInputLostFocus">
-                    <TextBox x:Uid="PlayerPage_DanmakuInputBox" x:Name="DanmakuInputBox" Width="208" MinWidth="40" Height="32" MinHeight="32" Padding="8,4"
-                        CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
-                        FontSize="{StaticResource EgBodyFontSize}" MaxLength="100"
-                        Background="{StaticResource PlayerGlassTopBrush}" Foreground="{StaticResource PlayerInkBrush}"
-                        Text="{x:Bind ViewModel.DanmakuDraft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        PlaceholderText="{x:Bind ViewModel.DanmakuInputPlaceholder, Mode=OneWay}"
-                        KeyDown="OnDanmakuInputKeyDown" TextCompositionStarted="OnDanmakuCompositionStarted"
-                        TextCompositionEnded="OnDanmakuCompositionEnded" AutomationProperties.Name="弹幕内容">
-                        <TextBox.Resources>
-                            <ResourceDictionary>
-                                <ResourceDictionary.ThemeDictionaries>
-                                    <!-- 画面上的输入区跟播放器玻璃背景一致，悬停/聚焦不换成普通表单底色。 -->
-                                    <ResourceDictionary x:Key="Dark">
-                                        <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="PlayerGlassTopBrush" />
-                                        <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="PlayerGlassTopBrush" />
-                                    </ResourceDictionary>
-                                    <ResourceDictionary x:Key="Light">
-                                        <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="PlayerGlassTopBrush" />
-                                        <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="PlayerGlassTopBrush" />
-                                    </ResourceDictionary>
-                                    <ResourceDictionary x:Key="HighContrast" />
-                                </ResourceDictionary.ThemeDictionaries>
-                            </ResourceDictionary>
-                        </TextBox.Resources>
-                    </TextBox>
-                    <Button x:Uid="PlayerPage_SendDanmakuButton" x:Name="SendDanmakuButton" Height="32" MinHeight="32" MinWidth="44" Padding="8,0"
-                        CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
-                        Background="{StaticResource PlayerGlassTopBrush}" Foreground="{StaticResource PlayerInkBrush}"
-                        Content="{x:Bind ViewModel.DanmakuSendButtonText, Mode=OneWay}"
-                        Command="{x:Bind ViewModel.SendDanmakuCommand}"
-                        IsEnabled="{x:Bind ViewModel.DanmakuSendEnabled, Mode=OneWay}"
-                        Visibility="{x:Bind ViewModel.DanmakuSendVisibility, Mode=OneWay}"
-                        AutomationProperties.Name="发送弹幕">
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="PlayerGlassTopBrush" />
-                            <StaticResource x:Key="ButtonForegroundDisabled" ResourceKey="PlayerInkDimBrush" />
-                        </Button.Resources>
-                    </Button>
-                </StackPanel>
-                <TextBlock x:Name="DanmakuInputStatus" Grid.Column="1" Margin="8,42,8,0" MaxWidth="320"
-                    VerticalAlignment="Top" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}"
-                    Text="{x:Bind ViewModel.DanmakuSendStatus, Mode=OneWay}"
-                    Visibility="{x:Bind ViewModel.DanmakuInputVisibility, Mode=OneWay}" />
             </Grid>
 
+            <!-- 只有这一套输入控件。宽窗与标题同排，窄窗跨三列排到文件信息下方。
+                 发送按钮按当前内容取宽，其余空间留给输入框。回执独占下一行，跟随标题条退场。 -->
+            <Grid x:Name="DanmakuEditor" Grid.ColumnSpan="3" VerticalAlignment="Top" RowDefinitions="Auto,Auto"
+                  PreviewKeyDown="OnDanmakuEditorPreviewKeyDown">
+                <StackPanel x:Name="DanmakuInputBar" VerticalAlignment="Top"
+                    Visibility="{x:Bind ViewModel.DanmakuInputVisibility, Mode=OneWay}"
+                    GotFocus="OnDanmakuInputGotFocus" LostFocus="OnDanmakuInputLostFocus"
+                    SizeChanged="OnDanmakuTitleSizeChanged">
+                    <Grid ColumnDefinitions="*,Auto">
+                            <TextBox x:Uid="PlayerPage_DanmakuInputBox" x:Name="DanmakuInputBox" MinWidth="40" MinHeight="32" Padding="8,4"
+                                CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
+                                MaxLength="100"
+                                Background="{StaticResource PlayerDanmakuInputBrush}" Foreground="{StaticResource PlayerInkBrush}"
+                                Text="{x:Bind ViewModel.DanmakuDraft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="{x:Bind ViewModel.DanmakuInputPlaceholder, Mode=OneWay}"
+                                KeyDown="OnDanmakuInputKeyDown" TextCompositionStarted="OnDanmakuCompositionStarted"
+                                TextCompositionEnded="OnDanmakuCompositionEnded" AutomationProperties.Name="弹幕内容">
+                                <TextBox.Resources>
+                                    <ResourceDictionary>
+                                        <ResourceDictionary.ThemeDictionaries>
+                                            <!-- 悬停与聚焦保留输入区的衬底，高对比度交给系统。 -->
+                                            <ResourceDictionary x:Key="Dark">
+                                                <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="PlayerDanmakuInputBrush" />
+                                                <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="PlayerDanmakuInputBrush" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="Light">
+                                                <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="PlayerDanmakuInputBrush" />
+                                                <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="PlayerDanmakuInputBrush" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="HighContrast" />
+                                        </ResourceDictionary.ThemeDictionaries>
+                                    </ResourceDictionary>
+                                </TextBox.Resources>
+                            </TextBox>
+                            <Button x:Uid="PlayerPage_SendDanmakuButton" x:Name="SendDanmakuButton" Grid.Column="1" Margin="4,0,0,0" VerticalAlignment="Stretch" MinHeight="32" MinWidth="44" Padding="8,0"
+                                CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
+                                Background="{StaticResource PlayerDanmakuInputBrush}" Foreground="{StaticResource PlayerInkBrush}"
+                                Content="{x:Bind ViewModel.DanmakuSendButtonText, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.SendDanmakuCommand}"
+                                IsEnabled="{x:Bind ViewModel.DanmakuSendEnabled, Mode=OneWay}"
+                                Visibility="{x:Bind ViewModel.DanmakuSendVisibility, Mode=OneWay}"
+                                AutomationProperties.Name="发送弹幕">
+                                <Button.Resources>
+                                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
+                                    <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
+                                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
+                                    <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
+                                    <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="PlayerDanmakuInputBrush" />
+                                    <StaticResource x:Key="ButtonForegroundDisabled" ResourceKey="PlayerInkDimBrush" />
+                                </Button.Resources>
+                            </Button>
+                    </Grid>
+                </StackPanel>
+                <ScrollViewer x:Name="DanmakuReceiptViewer" Grid.Row="1" Visibility="Collapsed" Margin="0,4,0,0"
+                    SizeChanged="OnDanmakuTitleSizeChanged"
+                    HorizontalAlignment="Left" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollMode="Auto" VerticalScrollBarVisibility="Auto" IsTabStop="False" IsHitTestVisible="False"
+                    GotFocus="OnDanmakuInputGotFocus" LostFocus="OnDanmakuInputLostFocus">
+                    <Border x:Name="DanmakuStatusPlate" Visibility="Collapsed" Padding="8,3" IsHitTestVisible="False"
+                        SizeChanged="OnDanmakuTitleSizeChanged" CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
+                        Background="{StaticResource PlayerDanmakuInputBrush}">
+                        <TextBlock x:Name="DanmakuInputStatus" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}"
+                            Foreground="{StaticResource PlayerInkBrush}" AutomationProperties.LiveSetting="Polite"
+                            Text="{x:Bind ViewModel.DanmakuSendStatus, Mode=OneWay}" />
+                    </Border>
+                </ScrollViewer>
+            </Grid>
 
             <!-- 右上角这一栏：**置顶、最小化、最大化、关闭**（用户令 2026-09-27 傍晚第三批「把统计的
                  亚克力背景去掉，然后换个图标，排列在置顶的左边」；置顶那颗是同一批前一条令搬进来的）。
@@ -963,29 +978,34 @@
                  1 就是独占那两行之间的 `title_spacing`；高 24＝独占的 `alt_title_size`。全屏档这几处
                  （上沿 47、高 31、内边距 13、字号 16.5）由 ApplyTitleScale 一起改。IsHitTestVisible=False：
                  压在这行字上仍然算按在条上、可以拖窗口。 -->
-            <Border
-                x:Name="SubtitleBox"
-                HorizontalAlignment="Left"
-                VerticalAlignment="Top"
-                Margin="5,36,0,0"
-                Height="24"
-                Padding="10,0"
-                CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
-                Background="{StaticResource PlayerGlassTopBrush}"
-                IsHitTestVisible="False"
-                Visibility="{x:Bind ViewModel.SubtitleVisibility, Mode=OneWay}">
-                <TextBlock
-                    x:Name="SubtitleText"
-                    FontFamily="{StaticResource EgSublineFontFamily}"
-                    FontSize="{StaticResource EgSublineFontSize}"
-                    FontStyle="Italic"
-                    Foreground="{StaticResource PlayerInkMetaBrush}"
-                    VerticalAlignment="Center"
-                    MaxLines="1"
-                    TextTrimming="CharacterEllipsis">
-                    <Run Text="└ " FontFamily="Microsoft YaHei UI" FontStyle="Italic" /><Run Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}" />
-                </TextBlock>
-            </Border>
+            <Grid x:Name="PlayerFileInfo" VerticalAlignment="Top">
+                <Border
+                    x:Name="SubtitleBox"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Margin="5,36,0,0"
+                    Height="24"
+                    Padding="10,0"
+                    CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
+                    Background="{StaticResource PlayerGlassTopBrush}"
+                    IsHitTestVisible="False"
+                    Visibility="{x:Bind ViewModel.SubtitleVisibility, Mode=OneWay}">
+                    <Grid>
+                        <Border x:Name="SubtitleInk" IsHitTestVisible="False" />
+                        <TextBlock
+                            x:Name="SubtitleText"
+                            FontFamily="{StaticResource EgSublineFontFamily}"
+                            FontSize="{StaticResource EgSublineFontSize}"
+                            FontStyle="Italic"
+                            Foreground="{StaticResource PlayerInkMetaBrush}"
+                            VerticalAlignment="Center"
+                            MaxLines="1"
+                            TextTrimming="CharacterEllipsis">
+                            <Run Text="└ " FontFamily="Microsoft YaHei UI" FontStyle="Italic" /><Run Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}" />
+                        </TextBlock>
+                    </Grid>
+                </Border>
+            </Grid>
         </Grid>
 
         <!-- 播放统计面板 2026-09-22 起不在这棵树上：它由 mpv 自己画进 OSD 层（中文覆盖版脚本装箱在

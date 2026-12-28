@@ -46,6 +46,7 @@ internal static class StandalonePlaybackProbe
         ExitCode = 1;
         var passed = false;
         StreamWriter? report = null;
+        var previewFailures = new List<string>();
         LibMpvHandle? handle = null;
         var ownedWindows = new HashSet<IntPtr>();
         var tag = "Momoka-Standalone-" + Guid.NewGuid().ToString("N");
@@ -123,16 +124,30 @@ internal static class StandalonePlaybackProbe
             // 样片只有四秒，暂停后在当前播放会话临时写入章节，不改动固定哈希素材。
             await handle.SetPropertyAsync("pause", true, token);
             await handle.SetPropertyAsync("speed", 1.5, token);
+            Require(await handle.CommandAsync(["script-message-to", "uosc", "set-min-visibility", "1", "timeline,controls,speed"], token),
+                "已请求展开独占控制条");
+            await UntilAsync(() => handle.Status.Paused && Math.Abs(handle.Status.Speed - 1.5) < 0.001, token, "青色样片已暂停");
+            Require((handle.Status.Chapters?.Count ?? 0) == 0, "青色样片原本无章");
+            // 与更新章节后一样等临时倍速提示淡出。初次跳亮可能来自 OSD，不能拿它当稳定的按钮帧。
+            await Task.Delay(2600, token);
+            await CheckSkipPreviewAsync(handle, window, "none", token);
             const string chapters = """[{"time":0,"title":"A"},{"time":1.5,"title":"B"},{"time":3,"title":"C"}]""";
             Require(await handle.CommandAsync(["script-message-to", MpvAnalysis.ScriptName, "chapters", chapters], token),
                 "已发出本地章节更新");
             await UntilAsync(() => handle.Status.Chapters?.Count == 3 && Math.Abs(handle.Status.Speed - 1.5) < 0.001,
                 token, "独占窗口已载入三章，倍速为 1.5×");
-            Require(await handle.CommandAsync(["script-message-to", "uosc", "set-min-visibility", "1", "timeline,controls,speed"], token),
-                "已请求展开独占控制条");
             await Task.Delay(2600, token); // 等待「章节已更新」的临时提示淡出。
             RequireSampleWindow(window);
             await CompositionPlaybackProbe.SaveScreenAsync(window, Path.Combine(options.Paths.LogDirectory, "standalone-speed-screen.png"));
+            await CheckSkipAsync(handle, window, token);
+            await CheckSkipPreviewAsync(handle, window, "short", token);
+            const string longChapter = """[{"time":0,"title":"第三章 微风吹过的地方 一起去散步 好邻居们遇见了山林的守望者"}]""";
+            Require(await handle.CommandAsync(["script-message-to", MpvAnalysis.ScriptName, "chapters", longChapter], token),
+                "已发出匿名长章节更新");
+            await UntilAsync(() => handle.Status.Chapters is { Count: 1 } current && current[0].Title?.StartsWith("第三章", StringComparison.Ordinal) == true,
+                token, "独占播放器已载入匿名长章");
+            await Task.Delay(2600, token); // 和短章同样等临时消息消退，不把它计作预览。
+            await CheckSkipPreviewAsync(handle, window, "long", token);
             await CloseWindowAsync(handle, window, token);
             await handle.DisposeAsync();
             await handle.NativeShutdownCompletion.WaitAsync(TimeSpan.FromSeconds(8), token);
@@ -166,8 +181,11 @@ internal static class StandalonePlaybackProbe
                 "重启实例销毁完成后窗口句柄消失");
             handle = null;
             ownedWindows.Remove(restartedWindow);
-            passed = true;
             Write("结果：关闭窗口、原生销毁任务完成、重启和再起播均通过；真实屏幕色彩有变化。");
+            Require(previewFailures.Count == 0, previewFailures.Count == 0
+                ? "独占三场预览的亮字增量、移出和撤回均通过"
+                : $"独占预览共 {previewFailures.Count} 处异常：{string.Join("；", previewFailures)}");
+            passed = true;
             Write("范围不包括真实鼠标菜单操作、播放页集成、外置 mpv 或 Emby 上报。");
         }
         catch (Exception error)
@@ -246,6 +264,125 @@ internal static class StandalonePlaybackProbe
             }
             Log.Info("独占播放本地探针", message);
         }
+        async Task CheckSkipAsync(LibMpvHandle player, IntPtr window, CancellationToken token)
+        {
+            // 青色样片固定暂停，控制条保持展开。走生产脚本消息，用同一窗口撤回后的画面做负对照。
+            // 两段固定样片都没有音轨，音量区的逐像素缩放和点击另由 uosc 交互测试覆盖。
+            RequireSampleWindow(window);
+            if (!Native.GetClientRect(window, out var client) || client.Width <= 0 || client.Height <= 0)
+                throw new InvalidOperationException("无法取得独占跳过提示的客户区");
+            var left = client.Width / 3;
+            var top = client.Height / 4;
+            var sample = new Windows.Foundation.Rect(left, top, client.Width - left, client.Height - top);
+            int Ink() => CompositionPlaybackProbe.BrightPixels(window, sample);
+            var before = Ink();
+            foreach (var (caption, key) in new[] { ("跳过片头", "opening"), ("跳过片尾", "ending") })
+            {
+                Require(await player.CommandAsync(["script-message", VideoWindowContract.SkipOffer, caption], token),
+                    $"已发送独占{caption}提示");
+                await UntilAsync(() => Ink() >= before + 24, token, $"独占{caption}在固定画面增加可见亮字");
+                RequireSampleWindow(window);
+                var shown = Ink();
+                await CompositionPlaybackProbe.SaveScreenAsync(window,
+                    Path.Combine(options.Paths.LogDirectory, $"standalone-skip-{key}-screen.png"));
+                Require(await player.CommandAsync(["script-message", VideoWindowContract.SkipOffer, ""], token),
+                    $"已撤回独占{caption}提示");
+                await UntilAsync(() => Math.Abs(Ink() - before) <= 6, token, $"独占{caption}撤回后亮像素回到初始范围");
+                var restored = Ink();
+                Require(shown >= before + 24 && Math.Abs(restored - before) <= 6,
+                    $"独占{caption} {client.Width}×{client.Height} 亮像素 {before} → {shown} → {restored}");
+            }
+            RequireSampleWindow(window);
+            await CompositionPlaybackProbe.SaveScreenAsync(window,
+                Path.Combine(options.Paths.LogDirectory, "standalone-skip-cleared-screen.png"));
+        }
+
+        async Task CheckSkipPreviewAsync(LibMpvHandle player, IntPtr window, string scene, CancellationToken token)
+        {
+            // 只移动本次 libmpv 会话中的虚拟指针，不向操作系统发送输入。正式包未启用 thumbfast。
+            RequireSampleWindow(window);
+            if (!Native.GetClientRect(window, out var client) || client.Width <= 0 || client.Height <= 0)
+                throw new InvalidOperationException("无法取得独占预览的客户区");
+            var scale = Native.GetDpiForWindow(window) / 96d;
+            var x = (client.Width - (int)Math.Round(58 * scale)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var y = (client.Height - (int)Math.Round(15 * scale)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var top = Math.Max(0, client.Height - (int)Math.Round(165 * scale));
+            var bottom = client.Height - (int)Math.Round(34 * scale);
+            var area = new Windows.Foundation.Rect(0, top, client.Width, bottom - top);
+            int Ink() => CompositionPlaybackProbe.BrightPixels(window, area);
+            async Task SendAsync(params string[] args)
+            {
+                if (!await player.CommandAsync(args, token))
+                    throw new InvalidOperationException($"独占预览 {scene} 拒绝 {args[0]}");
+            }
+
+            await SendAsync("keypress", "MOUSE_LEAVE");
+            await Task.Delay(400, token);
+            var empty = await FrameAsync("empty");
+            await SendAsync("script-message", VideoWindowContract.SkipOffer, "跳过片尾");
+            await WaitForInkAsync(value => value >= empty + 24, "片尾按钮可见");
+            var buttonOnly = await FrameAsync("button");
+            CheckInk(buttonOnly >= empty + 24, $"片尾按钮稳定帧 {empty} → {buttonOnly}");
+            await SendAsync("keypress", "MOUSE_ENTER");
+            await SendAsync("mouse", x, y);
+            await Task.Delay(350, token);
+            Require(await player.GetTextAsync("mouse-pos/hover", token) == "yes"
+                && await player.GetTextAsync("mouse-pos/x", token) == x && await player.GetTextAsync("mouse-pos/y", token) == y
+                && player.Status.Paused, $"独占预览 {scene} 内部指针已在时间轴 {x},{y}，播放仍暂停");
+            var both = await FrameAsync("preview");
+            // 悬停时间轴时 uosc 会收起底排按钮与倍速尺；扣除片尾按钮净增量后再核对预览亮字。
+            CheckInk(ProbeCaptureGuard.PreviewInkVisible(empty, buttonOnly, both),
+                $"时间轴上方亮像素 {empty} → {buttonOnly} → {both}（片尾按钮 {buttonOnly - empty}）");
+            await SendAsync("keypress", "MOUSE_LEAVE");
+            await WaitForInkAsync(value => Math.Abs(value - buttonOnly) <= 6, "移出后恢复片尾按钮");
+            var left = await FrameAsync("left");
+            CheckInk(Math.Abs(left - buttonOnly) <= 6, $"移出后稳定帧 {buttonOnly} → {left}");
+            await SendAsync("script-message", VideoWindowContract.SkipOffer, "");
+            await WaitForInkAsync(value => Math.Abs(value - empty) <= 6, "撤回后无残影");
+            var cleared = await FrameAsync("cleared");
+            CheckInk(Math.Abs(cleared - empty) <= 6, $"撤回后稳定帧 {empty} → {cleared}");
+
+            // 先留实屏再判定。仅把像素断言合并到重启后报告，窗口、指针、命令和取消仍立即阻断。
+            async Task<int> FrameAsync(string phase)
+            {
+                RequireSampleWindow(window);
+                var first = Ink();
+                await Task.Delay(100, token);
+                var second = Ink();
+                await Task.Delay(100, token);
+                var last = Ink();
+                RequireSampleWindow(window);
+                await CompositionPlaybackProbe.SaveScreenAsync(window,
+                    Path.Combine(options.Paths.LogDirectory, $"standalone-skip-{phase}-{scene}-screen.png"));
+                Write($"独占预览 {scene} {phase} 亮像素 {first} → {second} → {last}");
+                CheckInk(Math.Abs(last - second) <= 6, $"{phase} 连续两帧不稳定 {second} → {last}");
+                return last;
+            }
+
+            async Task WaitForInkAsync(Func<int, bool> matches, string reason)
+            {
+                var timer = Stopwatch.StartNew();
+                while (!matches(Ink()))
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (timer.Elapsed > TimeSpan.FromSeconds(12))
+                    {
+                        CheckInk(false, reason);
+                        return;
+                    }
+                    await Task.Delay(80, token);
+                }
+                CheckInk(true, reason);
+            }
+
+            void CheckInk(bool matched, string reason)
+            {
+                var detail = $"独占预览 {scene} {reason}";
+                Write($"{(matched ? "通过" : "失败")}：{detail}");
+                if (!matched) previewFailures.Add(detail);
+            }
+        }
+
         void RequireSampleWindow(IntPtr window)
         {
             const uint monitorInfoPrimary = 1;

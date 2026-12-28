@@ -309,6 +309,9 @@ public static class PlayerPalette
         // 曲线见 TopGlassAlphaAt 的注释。它是全表唯一一支值不是常数的画刷。
         (TopGlassKey, Film.WithAlpha(GlassAlpha)),
 
+        // 编辑区只在开启输入栏时出现。输入、发送和回复共用局部衬底，白色画面上也能辨认禁用文字。
+        ("PlayerDanmakuInputBrush", Film.WithAlpha(0xCC)),
+
         // 标题条右上那五颗的悬停/按下（用户令 2026-09-27 傍晚第四批、第五批）：四颗一层半透明的白，
         // 关闭那颗一个红；白底上那四颗的图标转深色（第五批问实的那一半）。理由见 StripHoverAlpha 那段注释。
         ("PlayerStripHoverBrush", White.WithAlpha(StripHoverAlpha)),

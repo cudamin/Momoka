@@ -868,6 +868,30 @@ internal static class MpvUiTests
                 "还在调 keyunbind：随包内核没有这条命令，收摊时条条报错、键不还");
         });
 
+        TestHarness.Test("独占跳过按钮：修改日期、两处归属记录和 uosc 补丁清单一致", () =>
+        {
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            while (root is not null && !File.Exists(Path.Combine(root.FullName, "Momoka.sln"))) root = root.Parent;
+            Assert.NotNull(root);
+            var ui = Path.Combine(root!.FullName, "assets", "mpv-ui");
+            var uosc = Path.Combine(ui, "scripts", "uosc");
+            var main = File.ReadAllText(Path.Combine(uosc, "main.lua"));
+            foreach (var name in new[] { "elements/SkipButton.lua", "elements/Volume.lua", "elements/Timeline.lua" })
+            {
+                Assert.Contains("2026-12-28", File.ReadLines(Path.Combine(uosc, name)).First());
+                Assert.Contains(name + "\n-- │     MOMOKA[skip-button]", main.ReplaceLineEndings("\n"));
+            }
+            foreach (var path in new[] { Path.Combine(root.FullName, "THIRD-PARTY-NOTICES.md"), Path.Combine(ui, "README.md") })
+            {
+                var line = File.ReadLines(path).Single(value => value.StartsWith("2026-12-28 修改 ", StringComparison.Ordinal)
+                    && value.Contains("elements/SkipButton.lua", StringComparison.Ordinal));
+                Assert.Contains("elements/Volume.lua", line);
+                Assert.Contains("elements/Timeline.lua", line);
+                Assert.Contains("main.lua", line);
+                Assert.Contains("LGPL-2.1", line);
+            }
+        });
+
         TestHarness.Test("独占快捷键：提示显示覆盖重叠键，关闭后恢复且改绑清除旧键", () =>
         {
             var bindings = new Dictionary<string, string>

@@ -478,7 +478,6 @@ public sealed partial class PlayerPage
         ApplyRailScale(fullscreen);
         ApplySkipScale(fullscreen);
         ApplyPulseScale(fullscreen);
-        ArrangeDanmakuInput();
 
         // 宽度分档与高度公式那两处（倍速条宽度档、音量轨上限）按新档重算一遍：形态变了但 Root 尺寸
         // 恰好没变的路（最大化↔全屏尺寸相同时）没有 SizeChanged 来替它跑。没进页面时它自己会早退，
@@ -503,6 +502,7 @@ public sealed partial class PlayerPage
 
             TitleText.FontSize = WindowTitleFont;
             SubtitleText.FontSize = WindowSubtitleFont;
+            ArrangeDanmakuInput();
             return;
         }
 
@@ -519,6 +519,7 @@ public sealed partial class PlayerPage
 
         TitleText.FontSize = FullscreenTitleFont;
         SubtitleText.FontSize = FullscreenSubtitleFont;
+        ArrangeDanmakuInput();
     }
 
     /// <summary>
@@ -951,8 +952,9 @@ public sealed partial class PlayerPage
     /// </summary>
     private void PlaceOverlays()
     {
-        var top = TitleStrip.Height;
+        var top = TitleStrip.MinHeight;
         var bar = BarHeight();
+        if (TransportRow.Visibility == Visibility.Visible) _danmakuBarHeight = bar;
         var rise = WindowSkipRowGap * ChromeFactor - TransportRow.Margin.Top;
         var gap = OverlayGap * ChromeFactor;
         // 多留一格空隙给放大文字。优先平移轨道，矮窗才缩短滑杆，静音键保持整格。
@@ -964,9 +966,11 @@ public sealed partial class PlayerPage
         if (VolumeTrack.Height != track) VolumeTrack.Height = track;
         var rail = new Thickness(0, top + layout.Top, Rail.Margin.Right, bar);
         if (Rail.Margin != rail) Rail.Margin = rail;
-
         var margin = new Thickness(0, 0, Rail.Margin.Right + layout.SkipOffset, bar + rise);
         if (SkipButton.Margin != margin) SkipButton.Margin = margin;
+        if (Attached && ViewModel.DanmakuInputVisible) ArrangeDanmakuInput();
+        // 只拖动窗口高度时，进度条和按钮本身可能都没有 SizeChanged，预览仍需跟随新的行顶。
+        RealignVisibleChapterPeek();
     }
 
     /// <summary>
@@ -1056,7 +1060,7 @@ public sealed partial class PlayerPage
 
     /// <summary>显隐和高度共用同一份可用空间，避免小窗已缩短轨道却仍被旧尺寸门槛挡住。</summary>
     private bool RailRoom() => Root.ActualWidth > 0
-        && ChromeReveal.RailRoom(Root.ActualHeight - TitleStrip.Height - Rail.Margin.Bottom, Rail.Width);
+        && ChromeReveal.RailRoom(Root.ActualHeight - TitleStrip.MinHeight - Rail.Margin.Bottom, Rail.Width);
 
     /// <summary>
     /// The volume rail's uosc proximity for a pointer at <paramref name="point"/> (Root coordinates): the
@@ -1119,6 +1123,9 @@ public sealed partial class PlayerPage
         if (!ReferenceEquals(node, Root)) return false;
 
         var origin = OriginIn(element);
+        // 换行回执可越过原拖窗带。扩展部分只认实际交互控件，空白仍属于影片和右侧音量轨。
+        if (ReferenceEquals(element, TitleStrip) && point.Y > origin.Y + TitleStrip.MinHeight)
+            return Covers(DanmakuInputBar, point) || Covers(DanmakuReceiptViewer, point);
         return point.X >= origin.X && point.X <= origin.X + element.ActualWidth
             && point.Y >= origin.Y && point.Y <= origin.Y + element.ActualHeight;
     }
@@ -1164,7 +1171,16 @@ public sealed partial class PlayerPage
     // 只在进场和设置变更时调整。指针高频移动时不反复读系统开关或三个 WinRT 属性。
     private void ApplyChromeDuration(bool enabled)
     {
-        var duration = enabled ? TimeSpan.FromMilliseconds(220) : TimeSpan.Zero;
+        var milliseconds = enabled && !_timelineAccessibility.HighContrast
+            ? HomeMotion.IsReduced ? HomeMotion.ShortFadeMilliseconds : 220
+            : 0;
+        if (_chromeMilliseconds != milliseconds)
+        {
+            _chromeMilliseconds = milliseconds;
+            _titleStripInput.Finish();
+            _barInput.Finish();
+        }
+        var duration = TimeSpan.FromMilliseconds(milliseconds);
         Apply(TitleStrip);
         Apply(TransportRow);
         Apply(Rail);
@@ -1173,7 +1189,7 @@ public sealed partial class PlayerPage
         {
             if (element.OpacityTransition.Duration == duration) return;
             element.OpacityTransition.Duration = duration;
-            if (enabled) return;
+            if (milliseconds > 0) return;
             // 已经在淡入的层也要立即落定。过渡归 XAML 独占，不能同时索取合成 Visual。
             var transition = element.OpacityTransition;
             element.OpacityTransition = null;
@@ -1181,11 +1197,20 @@ public sealed partial class PlayerPage
         }
     }
 
+    // 重置、换片和离场不把上一轮标题或控制键的淡出带进下一次播放。
+    private void ResetChromeStrips()
+    {
+        _titleStripInput.Present(false, 0);
+        _barInput.Present(false, 0);
+        _rowInput.AllowInput(false);
+        _railInput.AllowInput(false);
+        FadeStrip(TitleStrip, 0);
+        FadeStrip(TransportRow, 0);
+        FadeRail(0);
+    }
+
     /// <summary>
-    /// The reveal rule's whole visible effect: two <c>Visibility</c> flips, the rail's fade, and the
-    /// cursor. Flips for the bar and the strip because requirement 9 was
-    /// 「不要淡入淡出了，鼠标移动到对应位置直接显示」; the rail is the one exception the user later asked for,
-    /// see <see cref="FadeRail"/>.
+    /// 只有正常离开边缘才保留退出画面。双击纯净、拖窗、右键菜单和交接立即收起。
     /// <para>
     /// 音量条那道尺寸门槛（用户令 2026-09-23「窗口小于一定程度的时候自动隐藏音量条」）也收在这一句里：
     /// 可用高度不足以放下滑杆和静音键时才不画 —— 不为指针走近右缘画，也不为滚轮／按键的读数画。
@@ -1199,8 +1224,13 @@ public sealed partial class PlayerPage
         // 独立展示和设置预览没有进场订阅，按当下开关取值。
         if (!_onStage) ApplyChromeDuration(HomeMotion.AnimationsEnabled);
         var state = _chrome.State;
-        Bar.Visibility = state.Bar ? Visibility.Visible : Visibility.Collapsed;
-        TitleStrip.Visibility = state.Title ? Visibility.Visible : Visibility.Collapsed;
+        var exit = !_inputSuspended && !_chrome.Silenced && !_chrome.WindowDragging && !_chrome.PictureMenuOpen
+            && (_onStage || _playerPreferences.AnimationsEnabled) ? _chromeMilliseconds : 0;
+        _barInput.Present(state.Bar, exit);
+        _titleStripInput.Present(state.Title, exit);
+        // 时间轴不参与退场，保留同一行高以免按钮下坠。两像素细线独立接手。
+        var seekOpacity = state.Bar ? 1d : 0d;
+        if (SeekTrack.Opacity != seekOpacity) SeekTrack.Opacity = seekOpacity;
 
         // 三条边现在都按指针的近度分级淡入，不再二值直显（用户令 2026-09-27「参独占模式……」，见
         // ChromeReveal 类注里那次反转）：标题条与按钮行写各自的强度到 Opacity（隐式过渡在 XAML 里补间），
@@ -1270,10 +1300,8 @@ public sealed partial class PlayerPage
     private void FadeRail(double strength)
     {
         var wanted = Math.Clamp(strength, 0, 1);
-        if (Math.Abs(Rail.Opacity - wanted) < 0.001) return;
-
-        Rail.Opacity = wanted;
-        Rail.IsHitTestVisible = wanted > 0;
+        if (Math.Abs(Rail.Opacity - wanted) >= 0.001) Rail.Opacity = wanted;
+        _railInput.AllowInput(wanted > 0);
     }
 
     /// <summary>
@@ -1282,13 +1310,13 @@ public sealed partial class PlayerPage
     /// 的条子会吞掉画面上的点击（标题条里还压着窗口按钮）。「该不该出现」仍由 <see cref="Render"/> 按
     /// <c>State</c> 收 <c>Visibility</c>，这里只管明不明显。
     /// </summary>
-    private static void FadeStrip(FrameworkElement element, double strength)
+    private void FadeStrip(FrameworkElement element, double strength)
     {
         var wanted = Math.Clamp(strength, 0, 1);
         if (Math.Abs(element.Opacity - wanted) >= 0.001) element.Opacity = wanted;
 
-        var hit = wanted > 0;
-        if (element.IsHitTestVisible != hit) element.IsHitTestVisible = hit;
+        var input = ReferenceEquals(element, TransportRow) ? _rowInput : _titleStripInput;
+        input.AllowInput(wanted > 0);
     }
 
     private const double TimelineThin = 2;

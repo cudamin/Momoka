@@ -885,6 +885,260 @@ do
 				assert(stored_space and not leftover_quit, 'closing menu left a stale keyboard guard')
 				assert(not has_mouse_or_close_override, 'menu swallowed mouse or window events')
 			end)
+			local function skip_window(width, height, scale, full)
+				display.width, display.height, display.bx, display.by = width, height, width, height
+				state.scale, state.fullormaxed = scale, full or false
+				Elements:trigger('display')
+			end
+			local function skip_fixture(name, run)
+				test(name, function()
+					local audio, volume, maximum, side = state.has_audio, state.volume, state.volume_max, options.volume
+					state.has_audio, state.volume, state.volume_max, options.volume = true, 50, 100, 'right'
+					local border = state.border
+					state.border = false
+					Elements.top_bar:decide_enabled()
+					local ok, reason = pcall(run, Elements.skip_button, Elements.volume)
+					fixture_messages['momoka-skip-offer']('')
+					state.has_audio, state.volume, state.volume_max, options.volume = audio, volume, maximum, side
+					state.border = border
+					Elements.top_bar:decide_enabled()
+					skip_window(1280, 720, 1)
+					if not ok then error(reason) end
+				end)
+			end
+			local function preview_window(name, run)
+				skip_fixture(name, function(button, rail)
+					local item, mt = Elements.timeline, getmetatable(assdraw.ass_new())
+					local tooltip, rect = mt.tooltip, mt.rect
+					local saved = {'time_human', 'destination_time_human', 'chapters', 'chapter_ranges', 'speed', 'ab_loop_a', 'ab_loop_b'}
+					local prior = {}; for _, key in ipairs(saved) do prior[key] = state[key] end
+					local forced, hovered = item.forced_visibility, item.is_hovered
+					local old_thumbnail, has_thumbnail = thumbnail, item.has_thumbnail
+					local boxes, label, line
+					mt.tooltip = function(self, anchor, value, opts)
+						label = value
+						local pos = tooltip(self, anchor, value, opts)
+						label = nil
+						return pos
+					end
+					mt.rect = function(self, ax, ay, bx, by, opts)
+						if label or (type(opts.opacity) == 'table' and opts.opacity.main == config.opacity.thumbnail and opts.border == 1) then
+							boxes[#boxes + 1] = {label or 'thumbnail', ax, ay, bx, by}
+						elseif opts.opacity == 0.33 then line = (ax + bx) / 2 end
+						return rect(self, ax, ay, bx, by, opts)
+					end
+					local function draw(x, title, width, height)
+						boxes, line = {}, nil
+						state.chapters = title and serialize_chapters({{time=0,title=title}}) or {}
+						thumbnail = {disabled=false, width=width or 0, height=height or 0}
+						cursor:clear_zones()
+						cursor.x, cursor.y = x, (item.ay + item.by) / 2
+						Elements:update_proximities()
+						local rendered = item:render()
+						button:render()
+						assert(rendered and rendered.text ~= '', 'missing timeline')
+						assert(#boxes >= 1, 'missing preview')
+						require_equal(line, x, 'timeline cursor must remain on the pointer')
+						return boxes, rendered.text
+					end
+					item.forced_visibility = 1
+					state.time_human, state.destination_time_human, state.speed = '01:40', '15:00', 1
+					state.chapter_ranges, state.ab_loop_a, state.ab_loop_b = {}, nil, nil
+					local ok, reason = pcall(run, button, rail, draw)
+					mt.tooltip, mt.rect = tooltip, rect
+					item.forced_visibility, item.is_hovered = forced, hovered
+					thumbnail, item.has_thumbnail = old_thumbnail, has_thumbnail
+					for _, key in ipairs(saved) do state[key] = prior[key] end
+					if not ok then error(reason) end
+				end)
+			end
+			local function clear_preview(button, boxes)
+				local gap = round(8 * state.scale)
+				for _, box in ipairs(boxes) do
+					local title, ax, ay, bx, by = unpack(box)
+					assert(ax >= 0 and ay >= 0 and bx <= display.width and by <= Elements.timeline.ay, title .. ' off screen')
+					assert(bx <= button.ax - gap or ax >= button.bx + gap or by <= button.ay - gap or ay >= button.by + gap,
+						table.concat(box, ' ') .. ' intersects skip ' .. table.concat({button.ax, button.ay, button.bx, button.by}, ' '))
+				end
+			end
+			preview_window('skip preview preserves pointer, seek target and title under scale and resize', function(button, _, draw)
+				local title = '第二章'
+				for _, s in ipairs({{760,500,1}, {1920,1080,1.3,true}, {950,625,1.25}, {2280,1500,1.95,true}, {1520,1000,2}}) do
+					skip_window(unpack(s))
+					local x = display.width - round(26 * state.scale)
+					local prior = draw(x, title)
+					local left = draw(display.width / 4, title)
+					local time_only = draw(x)
+					fixture_messages['momoka-skip-offer']('跳过片尾')
+					local boxes, rendered = draw(x, title)
+					require_equal(#boxes, 2)
+					require_equal(boxes[1][1], prior[1][1])
+					require_equal(boxes[2][1], title)
+					assert(rendered:find(title, 1, true), 'chapter text omitted')
+					clear_preview(button, boxes)
+					down(); up()
+					local seek = commands[#commands]
+					require_equal(seek[1], 'seek')
+					require_equal(seek[3], 'absolute+exact')
+					assert(math.abs(seek[2] - (x - 0.5) * 1000 / (display.width - 1)) < 0.001, 'seek moved with label')
+					require_equal(count_command('script-message', 'momoka-skip-take'), 0)
+					require_equal(table.concat(draw(x)[1], ' '), table.concat(time_only[1], ' '), 'isolated time moved')
+					local other = draw(display.width / 4, title)
+					for i, box in ipairs(other) do require_equal(table.concat(box, ' '), table.concat(left[i], ' ')) end
+					fixture_messages['momoka-skip-offer']('')
+					for i, box in ipairs(draw(x, title)) do require_equal(table.concat(box, ' '), table.concat(prior[i], ' ')) end
+				end
+			end)
+			preview_window('skip preview keeps wrapped title and optional thumbnail in a narrow window', function(button, _, draw)
+				local title = '第二章 微风吹过的地方 一起去散步 好邻居们遇见了山林的守望者'
+				skip_window(320, 300, 1)
+				fixture_messages['momoka-skip-offer']('跳过片头')
+				local x = button.bx - 6
+				local boxes = draw(x, title, 160, 90)
+				require_equal(#boxes, 3)
+				require_equal(boxes[2][1], 'thumbnail')
+				assert(boxes[3][1]:find('第二章', 1, true) and boxes[3][1]:find('守望者', 1, true), 'lost chapter')
+				clear_preview(button, boxes)
+				local thumb = commands[#commands]
+				require_equal(thumb[3], 'thumb')
+				assert(math.abs(thumb[4] - (x - 0.5) * 1000 / 319) < 0.001, 'thumbnail time changed')
+				assert(thumb[5] > boxes[2][2] and thumb[6] > boxes[2][3], 'thumbnail detached from border')
+				local restricted = draw(x, title, 480, 270)
+				require_equal(#restricted, 2)
+				require_equal(commands[#commands][3], 'clear', 'oversize thumbnail left behind')
+				clear_preview(button, restricted)
+				local resumed = draw(x, title, 160, 90)
+				require_equal(#resumed, 3)
+				clear_preview(button, resumed)
+			end)
+			preview_window('skip preview remains clear on consecutive one-pixel height changes', function(button, _, draw)
+				fixture_messages['momoka-skip-offer']('Skip credits')
+				for h = 380, 240, -1 do
+					skip_window(560, h, 1)
+					local x = button.bx - 3
+					local before = button.bx
+					local boxes = draw(x, 'Chapter 3', 160, 90)
+					require_equal(#boxes, 3)
+					clear_preview(button, boxes)
+					require_equal(button.bx, before)
+					require_equal(Elements.controls.ay - button.by, 12)
+					for i, box in ipairs(draw(x, 'Chapter 3', 160, 90)) do
+						require_equal(table.concat(box, ' '), table.concat(boxes[i], ' '), 'preview oscillates')
+					end
+				end
+			end)
+			preview_window('skip preview keeps a long unbroken caption visible inside the viewport', function(button, _, draw)
+				local title = '第二章微风吹过的地方一起去散步好邻居们遇见了山林的守望者'
+				for _, s in ipairs({{320,300,1}, {400,375,1.25}, {640,600,2}}) do
+					skip_window(unpack(s))
+					fixture_messages['momoka-skip-offer']('跳过片尾')
+					local boxes = draw(button.bx - 3, title)
+					require_equal(#boxes, 2)
+					clear_preview(button, boxes)
+					require_equal((boxes[2][1]:gsub('\239\187\191\\N', '')), title, 'truncated or repeated chapter text')
+				end
+				skip_window(320, 200, 1)
+				local tiny = draw(button.bx - 3, title:rep(8), 160, 90)
+				require_equal(#tiny, 2)
+				assert(tiny[2][1]:find('…', 1, true), 'missing overflow indicator')
+				clear_preview(button, tiny)
+			end)
+			skip_fixture('skip opening and credits align at window and fullscreen scale without moving the rail', function(button, rail)
+				for _, sample in ipairs({{760, 500, 1, '跳过片头'}, {1100, 680, 1, 'Skip credits'}, {1920, 1080, 1.3, '跳过片尾', true}}) do
+					local width, height, scale, caption, full = unpack(sample)
+					skip_window(width, height, scale, full)
+					local top, bottom = rail.ay, rail.by
+					fixture_messages['momoka-skip-offer'](caption)
+					require_equal(button.by - button.ay, round(40 * scale), 'skip target height')
+					require_equal(button.font_size, round(14 / 0.75 * scale), 'skip icon and caption font')
+					require_equal(button.bx, rail.bx, 'skip and volume must share the right edge')
+					require_equal(Elements.controls.ay - button.by, round(12 * scale), 'skip gap above controls')
+					assert(button.ax >= 0 and button.ay >= rail.by + round(8 * scale), 'skip overlaps volume')
+					assert(point_at(button):find(caption, 1, true), 'render omitted caption')
+					require_equal(rail.ay, top); require_equal(rail.by, bottom)
+					fixture_messages['momoka-skip-offer']('')
+					assert(not button:render(), 'empty offer should not draw')
+					require_equal(rail.ay, top); require_equal(rail.by, bottom)
+				end
+			end)
+			skip_fixture('skip and volume stay separated through consecutive one-pixel resizes and left placement', function(button, rail)
+				skip_window(560, 500, 1)
+				fixture_messages['momoka-skip-offer']('跳过片尾')
+				local last = button.bx
+				for height = 499, 200, -1 do
+					skip_window(560, height, 1)
+					assert(math.abs(last - button.bx) <= 1, 'skip jumped at ' .. height)
+					last = button.bx
+					local room = Elements.controls.ay - Elements.top_bar.by
+					require_equal(rail.enabled, round(room * 0.8) > 80, 'volume visibility at ' .. height)
+					if rail.enabled then
+						assert(rail.ay >= Elements.top_bar.by and rail.by <= Elements.controls.ay, 'rail outside viewport')
+						assert(rail.slider.by - rail.slider.ay > 40 and rail.by - rail.mute_ay == 40, 'small hot zone')
+						assert(button.ay >= rail.by + 8 or button.bx <= rail.ax - 8, 'overlap at ' .. height)
+					end
+				end
+				options.volume = 'left'
+				skip_window(560, 340, 1)
+				local available = Elements.controls.ay - Elements.top_bar.by
+				require_equal(rail.by - rail.ay, round(available * 0.8), 'left volume must retain its full length')
+				assert(rail.bx < button.ax and display.width - button.bx <= 22, 'left volume displaced skip')
+			end)
+			skip_fixture('skip retains hit clearance when DPI and fullscreen scale change near the short window boundary', function(button, rail)
+				fixture_messages['momoka-skip-offer']('Skip intro')
+				for _, dpi in ipairs({1, 1.25, 1.5, 2}) do
+					for _, full in ipairs({false, true}) do
+						local scale = dpi * (full and 1.3 or 1)
+						local width = round(760 * scale)
+						skip_window(width, round(500 * scale), scale, full)
+						local size, gap = round(40 * scale), round(8 * scale)
+						local occupied = display.height - Elements.controls.ay + Elements.top_bar.by
+						local edge = size * 3 + 1 + round(12 * scale) + 2 * gap + occupied
+						local last
+						for height = edge + size + gap + 1, edge - 1, -1 do
+							skip_window(width, height, scale, full)
+							assert(not last or math.abs(button.bx - last) <= 1, 'one-pixel resize jumped at scale ' .. scale)
+							last = button.bx
+							require_equal(button.by - button.ay, size)
+							require_equal(Elements.controls.ay - button.by, round(12 * scale))
+							assert(button.bx <= rail.ax - gap or button.ay >= rail.by + gap, 'scaled skip hit area overlaps rail')
+						end
+					end
+				end
+			end)
+			skip_fixture('skip hit area is distinct from mute and both volume endpoints in a short window', function(button, rail)
+				skip_window(320, 300, 1)
+				fixture_messages['momoka-skip-offer']('跳过片头')
+				assert(rail.enabled and rail.slider.enabled, 'volume missing in short window')
+				assert(button.ax >= 0 and (button.bx <= rail.ax - 8 or button.ay >= rail.by + 8), 'skip hot zone overlaps volume')
+				local function click(x, y)
+					cursor:clear_zones()
+					cursor.x, cursor.y = x, y
+					Elements:update_proximities()
+					button:render(); rail:render(); rail.slider:render()
+					down(); up(); advance(0.02)
+				end
+				local function last_volume()
+					for i = #commands, 1, -1 do
+						local command = commands[i]
+						if command[1] == 'no-osd' and command[2] == 'set' and command[3] == 'volume' then
+							return command[4]
+						end
+					end
+				end
+				local x = (rail.ax + rail.bx) / 2
+				click(x, rail.slider.ay)
+				require_equal(last_volume(), 100)
+				click(x, rail.slider.by - 1)
+				require_equal(last_volume(), 0)
+				click(x, (rail.mute_ay + rail.by) / 2)
+				require_equal(count_command('cycle', 'mute'), 1)
+				require_equal(count_command('script-message', 'momoka-skip-take'), 0)
+				click(button.bx - 2, button.by - 2)
+				require_equal(count_command('script-message', 'momoka-skip-take'), 1)
+				require_equal(count_command('cycle', 'mute'), 1)
+				require_equal(count_command('no-osd', 'set'), 2)
+				require_equal(count_command('cycle', 'pause'), 0)
+			end)
 			test('skip prompt borrows a custom key and restores the ordinary action', function()
 				fixture_messages['momoka-shortcuts'](utils.format_json({SPACE = 'toggle-pause', ESC = 'exit-fullscreen-or-stop', ENTER = '', DEL = ''}))
 				keys.SPACE.callback()

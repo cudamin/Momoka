@@ -67,8 +67,8 @@ public sealed partial class PlayerViewModel
     public bool DanmakuCanSend => _danmaku.CanSend;
     public Visibility DanmakuSendVisibility => DanmakuCanSend ? Visibility.Visible : Visibility.Collapsed;
     public bool DanmakuSendEnabled => _danmaku.SendEnabled;
-    public string DanmakuInputPlaceholder => _danmaku.InputPlaceholder;
-    public string DanmakuSendButtonText => _danmaku.SendButtonText;
+    public string DanmakuInputPlaceholder => Localization.UiText.Translate(_danmaku.InputPlaceholder);
+    public string DanmakuSendButtonText => Localization.UiText.Translate(_danmaku.SendButtonText);
 
     internal Task<string> DanmakuEntryAirDateAsync() => _danmaku.EntryAirDateAsync(_lifetime.Token);
 
@@ -184,7 +184,7 @@ public sealed partial class PlayerViewModel
                 OnPropertyChanged(nameof(DanmakuSendButtonText));
                 break;
             case nameof(DanmakuSession.SendStatus):
-                DanmakuSendStatus = _danmaku.SendStatus;
+                DanmakuSendStatus = Localization.UiText.Translate(_danmaku.SendStatus);
                 break;
             case nameof(DanmakuSession.Draft):
                 DanmakuDraft = _danmaku.Draft;

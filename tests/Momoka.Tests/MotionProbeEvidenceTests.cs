@@ -9,6 +9,119 @@ internal static class MotionProbeEvidenceTests
     {
         MotionScreenSamplerTests.Register();
         MotionScreenCaptureTests.Register();
+        Test("静音采屏用同一裁切的真实首尾作参照，拒绝单色跳变、缺帧和错尺寸", () =>
+        {
+            var sound = new byte[16 * 4];
+            var mute = new byte[sound.Length];
+            var middle = new byte[sound.Length];
+            var noise = new byte[sound.Length];
+            for (var index = 0; index < sound.Length; index++)
+            {
+                if (index % 4 == 3) { sound[index] = 255; continue; }
+                sound[index] = (byte)(index < 32 ? 200 : 0);
+                mute[index] = (byte)(200 - sound[index]);
+                middle[index] = 100;
+            }
+            var before = MotionProbeEvidence.VolumeFrame(sound, mute, sound);
+            var half = MotionProbeEvidence.VolumeFrame(sound, mute, middle);
+            var after = MotionProbeEvidence.VolumeFrame(sound, mute, mute);
+            Assert.True(before.Near(false) && !before.Near(true) && !before.Intermediate);
+            Assert.True(half.Intermediate && half.Fraction == .5 && half.Residual == 0 && !half.Near(true) && !half.Near(false));
+            Assert.True(after.Near(true) && !after.Near(false) && !after.Intermediate);
+            Assert.False(MotionProbeEvidence.VolumeFrame(sound, mute, noise).Intermediate);
+            Array.Fill(noise, (byte)255);
+            Assert.False(MotionProbeEvidence.VolumeFrame(sound, mute, noise).Intermediate);
+            Assert.Throws<InvalidOperationException>(() => MotionProbeEvidence.VolumeFrame(sound, sound, mute));
+            Assert.Throws<ArgumentException>(() => MotionProbeEvidence.VolumeFrame(sound, mute, []));
+            Assert.Throws<ArgumentException>(() => MotionProbeEvidence.VolumeFrame([1], [2], [3]));
+        });
+        Test("静音实屏拒绝单边淡出、纯色背景与只有一种方向的端点", () =>
+        {
+            static byte[] Glyph(int first, int second, int shared = 200)
+            {
+                var pixels = new byte[32 * 4];
+                for (var i = 0; i < pixels.Length; i++)
+                {
+                    var value = (i / 32) switch { 1 => first, 2 => second, 3 => shared, _ => 0 };
+                    pixels[i] = (byte)(i % 4 == 3 ? i : 10 * (i % 4) + value);
+                }
+                return pixels;
+            }
+            var sound = Glyph(200, 0);
+            var mute = Glyph(0, 200);
+            VolumeScreenReading Read(byte[] pixels) => MotionProbeEvidence.VolumeFrame(sound, mute, pixels);
+            Assert.True(Read(sound).Intact && Read(mute).Intact && Read(Glyph(100, 100)).Mixed);
+            var fade = Read(Glyph(160, 0));
+            Assert.True(fade.Intermediate && !fade.Mixed);
+            Assert.False(Read(Glyph(0, 160)).Mixed);
+            Assert.False(Read(Glyph(0, 0, 0)).Intact);
+            Assert.False(Read(Glyph(40, 40)).Intact);
+            Assert.False(Read(Glyph(150, 50)).CanTurn(true));
+            Assert.True(Read(Glyph(140, 60)).CanTurn(true));
+            Assert.True(Read(Glyph(150, 50)).CanTurn(false));
+            Assert.Throws<InvalidOperationException>(() => MotionProbeEvidence.VolumeFrame(sound, Glyph(0, 0), mute));
+        });
+        Test("静音回程只认请求前与回报后的独立图片，拒绝峰前、跨请求、过近、空白及贴端点", () =>
+        {
+            static VolumeScreenReading At(double p) => new(p, 0, p, 1 - p, 1 - p, p, 200);
+            static bool Has(params (long At, long End, VolumeScreenReading Shape)[] frames) =>
+                MotionProbeEvidence.HasVolumeReturn(frames, 18, 20);
+            Assert.True(Has((10, 17, At(.352)), (23, 29, At(.491)), (30, 35, At(.299)), (42, 47, At(.053))));
+            Assert.False(Has((10, 17, At(.352)), (23, 29, At(.491)), (42, 47, At(.048))));
+            Assert.False(Has((10, 17, At(.352)), (19, 24, At(.2)), (25, 30, At(0))));
+            Assert.False(Has((10, 17, At(.352)), (23, 29, At(.4)), (30, 35, At(.491)), (42, 47, At(0))));
+            Assert.False(Has((10, 17, At(.352)), (23, 29, At(.491)), (30, 35, At(.48))));
+            Assert.False(Has((10, 17, At(.352)), (23, 29, At(.965)), (30, 35, At(.299))));
+            Assert.False(Has((10, 17, At(.352)), (23, 29, At(.491)), (30, 35, At(.299)), (42, 47, default)));
+            Assert.False(Has((17, 24, At(.352)), (25, 30, At(.25))));
+            Assert.False(Has());
+        });
+        Test("静音旧保存值双向负对照拒绝未切换、换驱动、帧数清零、提前落定和停滞", () =>
+        {
+            foreach (var saved in new[] { false, true })
+            {
+                var control = new VolumePreferenceControl(saved, !saved, true, true, 4, 4, 0, 0);
+                bool Runs(VolumePreferenceControl value) => value.Continued(saved, "Rendering", 7);
+                Assert.True(Runs(control));
+                Assert.False(Runs(control with { Before = !saved }));
+                Assert.False(Runs(control with { After = saved }));
+                Assert.False(Runs(control with { SameDriver = false }));
+                Assert.False(Runs(control with { SameLevel = false }));
+                Assert.False(Runs(control with { BeforeCount = 0, AfterCount = 0 }));
+                Assert.False(Runs(control with { AfterCount = 0 }));
+                Assert.False(Runs(control with { AfterCount = 5 }));
+                Assert.False(Runs(control with { BeforeSettledAt = 1 }));
+                Assert.False(Runs(control with { AfterSettledAt = 2 }));
+                Assert.False(control.Continued(saved, "Rendering", 4));
+                Assert.False(control.Continued(saved, "Storyboard", 0));
+                var reduced = control with { BeforeCount = 0, AfterCount = 0 };
+                Assert.True(reduced.Continued(saved, "Storyboard", 0));
+                Assert.False(reduced.Continued(saved, "Storyboard", 1));
+                Assert.False(reduced.Continued(saved, "Composition", 0));
+                Assert.False(reduced.Continued(saved, "Static", 0));
+            }
+        });
+        Test("静音计时拒绝回退、并跑、漏驱动、旧时钟及颠倒的命令回执", () =>
+        {
+            Assert.False(MotionProbeEvidence.VolumeRunMatches("Composition", "Composition", null, 0, true,
+                100, 110, 120, 130, 180, 190));
+            foreach (var path in new[] { "Rendering", "Storyboard", "Static" })
+            {
+                var count = path == "Rendering" ? 5 : 0;
+                var running = path != "Static";
+                bool Accept(string actual, int frames, string? fallback = null, long command = 110, long end = 180) =>
+                    MotionProbeEvidence.VolumeRunMatches(path, actual, fallback, frames, running, 100, command, 120, 130, end, 190);
+                Assert.True(Accept(path, count));
+                Assert.False(Accept("Composition", 0));
+                Assert.False(Accept(path, count, "init-failed"));
+                Assert.False(Accept(running ? "Static" : "Composition", count));
+                Assert.False(Accept(path, count == 0 ? 1 : 0));
+                Assert.False(Accept(path, count, command: 121));
+                Assert.False(Accept(path, count, end: 119));
+                Assert.False(Accept(path, count, end: 191));
+                Assert.Equal(!running, Accept(path, count, end: 125));
+            }
+        });
         Test("单集进度条只认控件范围内比空闲帧新增的连续前景，拒绝残留静态模板", () =>
         {
             const int width = 66, height = 5;

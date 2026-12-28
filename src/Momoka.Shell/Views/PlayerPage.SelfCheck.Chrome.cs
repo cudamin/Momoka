@@ -285,10 +285,16 @@ public sealed partial class PlayerPage
         {
             MuteButton.ApplyTemplate();
             UpdateLayout();
-            var corners = new CornerRadius(radius);
-            Want($"静音键 {size} DIP 档圆角应为 {radius} DIP", MuteButton.CornerRadius == corners
-                && PartNamed(MuteButton, "ContentPresenter") is ContentPresenter face && face.CornerRadius == corners
-                && Math.Abs(face.ActualWidth - size) < 1 && Math.Abs(face.ActualHeight - size) < 1);
+            var face = PartNamed(MuteButton, "ContentPresenter") as ContentPresenter;
+            bool Fits(double side, double corner) => face is not null
+                && MuteButton.CornerRadius == new CornerRadius(corner) && face.CornerRadius == new CornerRadius(corner)
+                && Math.Abs(face.ActualWidth - side) < 1 && Math.Abs(face.ActualHeight - side) < 1;
+            var wrongSizeRejected = !Fits(size == 40 ? 52 : 40, radius);
+            var wrongRadiusRejected = !Fits(size, radius == 2 ? 3 : 2);
+            report.Add($"静音键实框 {face?.ActualWidth:0.###}×{face?.ActualHeight:0.###} DIP，圆角 {face?.CornerRadius.TopLeft}，"
+                + $"拒绝异档尺寸/圆角 {wrongSizeRejected}/{wrongRadiusRejected}");
+            Want($"静音键 {size} DIP 档圆角应为 {radius} DIP", Fits(size, radius));
+            Want("静音键检查须识别不同档的尺寸与圆角", wrongSizeRejected && wrongRadiusRejected);
         }
 
         CheckMuteShape(40, 2);
@@ -321,7 +327,8 @@ public sealed partial class PlayerPage
         var fade = Rail.OpacityTransition;
         report.Add($"淡入淡出={(fade is null ? "无" : $"{fade.Duration.TotalMilliseconds:F0}ms")}");
         Want("淡入淡出遵循动画开关", fade is not null && fade.Duration ==
-            (HomeMotion.AnimationsEnabled ? TimeSpan.FromMilliseconds(220) : TimeSpan.Zero));
+            (HomeMotion.AnimationsEnabled && !_timelineAccessibility.HighContrast
+                ? TimeSpan.FromMilliseconds(HomeMotion.IsReduced ? 100 : 220) : TimeSpan.Zero));
         Want("音量条常驻可见", Rail.Visibility == Visibility.Visible);
 
         // One pointer position, through the page's own geometry, read back off the element.
@@ -1043,6 +1050,8 @@ public sealed partial class PlayerPage
             && transport.Count(glyphSets.ContainsKey) == 14);
         Want("返回、静音和右上四键都有图标", glyphSets.Count == 20);
 
+        var comparedStates = 0;
+        var neighborMismatchRejected = false;
         void CheckGlyphs(Button button, List<string> errors)
         {
             if (!glyphSets.TryGetValue(button, out var glyphs)) return;
@@ -1067,8 +1076,17 @@ public sealed partial class PlayerPage
                         || !ReferenceEquals(face.Foreground, Resources[key])
                         || glyphs.Any(icon => !ReferenceEquals(icon.Foreground, Resources[key])))
                         errors.Add($"{button.Name} {state} 模板和图标应同为 {key}");
-                    if (others.Any(pair => !ReferenceEquals(pair.Icon.Foreground, pair.Ink)))
-                        errors.Add($"{button.Name} {state} 改动了邻键图标");
+                    comparedStates++;
+                    bool NeighborChanged() => others.Any(pair => !ReferenceEquals(pair.Icon.Foreground, pair.Ink));
+                    if (NeighborChanged()) errors.Add($"{button.Name} {state} 改动了邻键图标");
+                    if (ReferenceEquals(button, MuteButton) && state == "Pressed" && others.Length != 0)
+                    {
+                        // 只替换快照中的一支画刷，验证同一判据能识别串色，不改邻键的真实前景或绑定。
+                        var original = others[0];
+                        others[0] = (original.Icon, new SolidColorBrush());
+                        neighborMismatchRejected = NeighborChanged();
+                        others[0] = original;
+                    }
                 }
             }
             finally
@@ -1107,6 +1125,8 @@ public sealed partial class PlayerPage
             UpdateLayout();
         }
         Want("底部按钮显隐已恢复", transportWas.All(p => p.Button.Visibility == p.Visibility));
+        report.Add($"邻键隔离 {glyphSets.Count} 键/{comparedStates} 态，拒绝串色快照 {neighborMismatchRejected}");
+        Want("每颗图标五态检查邻键并识别串色", comparedStates == 100 && neighborMismatchRejected);
         report.Add(transportDull.Count == 0
             ? $"底部一排 {transportWas.Length} 颗的模板与图标匹配（含倍速文字、播放双帧和弹幕常亮态）"
             : $"底部按钮状态不对：{string.Join('、', transportDull)}");

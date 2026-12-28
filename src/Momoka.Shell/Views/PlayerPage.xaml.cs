@@ -308,10 +308,23 @@ public sealed partial class PlayerPage : UserControl
     /// for why this is a set rather than the single flag the rule in Core carries.
     /// </summary>
     private ChromeHold _holds;
+    private readonly PlayerChromeStrip _titleStripInput;
+    private readonly PlayerChromeStrip _barInput;
+    private readonly PlayerChromeStrip _rowInput;
+    private readonly PlayerChromeStrip _railInput;
+    private int _chromeMilliseconds;
 
     public PlayerPage()
     {
         InitializeComponent();
+        _titleStripInput = new PlayerChromeStrip(TitleStrip, this,
+            [BackButton, DanmakuInputBox, SendDanmakuButton, PinButton, MinimizeButton, MaximizeButton, CloseButton]);
+        _barInput = new PlayerChromeStrip(Bar, this, [SeekSlider]);
+        _rowInput = new PlayerChromeStrip(TransportRow, this,
+            [PreviousButton, PlayButton, NextButton, TransportStatsButton, DanmakuButton, DanmakuToggleButton,
+                ChapterButton, EpisodeButton, VersionButton, PreviousChapterButton, InlineSpeedSlider, SpeedButton,
+                NextChapterButton, SubtitleButton, AudioButton, FullscreenButton]);
+        _railInput = new PlayerChromeStrip(Rail, this, [VolumeSlider, MuteButton]);
         WireButtonBrushes();
 
         _videoTarget = new CompositionVideoTarget(VideoHost);
@@ -323,6 +336,9 @@ public sealed partial class PlayerPage : UserControl
 
         // 图标保留模板前景。包影子只改变视觉树的层次，不单独写入图标颜色。
         WireGlyphInk();
+        // 只沿片名与文件信息的笔画投影，保留原有玻璃浓度、字号和命中区域。
+        TextInk.Attach(TitleInk, TitleText, blur: 2, opacity: 1);
+        TextInk.Attach(SubtitleInk, SubtitleText, blur: 2, opacity: 1);
 
         // 换主题时那两支画上去的颜色（退场底、以及 Palette 里那些）要跟着翻。本页没有登记进
         // ThemeHost.Register —— RequestedTheme 是写死的 Dark，见标记 —— 所以只能自己听一声。
@@ -733,6 +749,7 @@ public sealed partial class PlayerPage : UserControl
         CancelExitFade();
         if (_cursorHidden) _woke = "播放页就位";
         _chrome.Reset(Now);
+        ResetChromeStrips();
         Render();
         PlaceOverlays();
         // 进场按上次保存的那一档立起窗口置顶（2026-11-20 用户令「持久化保存播放页面右上角的置顶状态，不再
@@ -778,6 +795,7 @@ public sealed partial class PlayerPage : UserControl
         // 留下实际画出的姿势，撤掉进场时钟。否则迟到的进场完成会取消本次等待浏览页的计时器。
         CancelPageTransition();
         _inputSuspended = true;
+        ResetChromeStrips();
         EndSpeedDrag();
         _pendingModifierShortcut = null;
         _ticker.Stop();
@@ -926,6 +944,7 @@ public sealed partial class PlayerPage : UserControl
         if (_cursorHidden) _woke = "新的播放开始了";
 
         _chrome.Reset(Now);
+        ResetChromeStrips();
         Render();
     }
 

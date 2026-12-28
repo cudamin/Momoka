@@ -6,7 +6,7 @@
 -- │ 基线：上游 uosc 5.12.0（见下方 uosc_version）。
 -- │ 改动日期：2026-09-19、2026-09-21、2026-09-23、2026-09-24、2026-09-26、2026-09-29、
 -- │           2026-10-07、2026-10-08、2026-10-11、2026-10-16、2026-10-18、2026-10-23、
--- │           2026-10-25、2026-11-02、2026-11-04、2026-11-07、2026-11-10、2026-11-20、2026-12-06、2026-12-16
+-- │           2026-10-25、2026-11-02、2026-11-04、2026-11-07、2026-11-10、2026-11-20、2026-12-06、2026-12-16、2026-12-28
 -- │
 -- │ 补丁清单（升级 uosc 时按此逐条重打）。每处改动都用 `MOMOKA[槽名]` 标记，
 -- │ 全仓一条命令即可枚举全部落点：
@@ -52,17 +52,8 @@
 -- │                             start-file 时清一次（换集途中不挂上一集的 offer）。
 -- │                             **尺寸与集成那颗同一个观感**（2026-09-30 用户令「缩小图标跳过按钮
 -- │                             两倍」＋「参考集成模式的跳过按钮修改独占模式的跳过按钮」）。
--- │     MOMOKA[skip-keys]     同上那条 offer 的**第二半**（2026-09-30 用户报「按回车和 esc 确认
--- │                             跳过不生效」）：offer 立着那一段，SkipButton 元件用 keybind 把
--- │                             ENTER/KP_ENTER/DEL 借到本脚本的两条无默认键绑定上（momoka-ui-skip-take /
--- │                             momoka-ui-skip-dismiss，见下面的 bind_command），收摊时把原绑定
--- │                             keybind 按回去（随包内核没有 keyunbind，2026-10-02 实测，还原写法
--- │                             见 SkipButton 的 MOMOKA[skip-keys-restore]）。独占模式的键盘归
--- │                             mpv（input-default-bindings=yes），回车没有绑定、删除键也没有，
--- │                             不借这两把键，提示立着按它们什么都不会发生。2026-11-02 用户令关闭键
--- │                             从 Esc 换成删除键，Esc 不再被借，独占模式按 Esc 始终归 mpv 退全屏。
--- │                             集成模式那半在 shell 侧（PlayerPage 的 Root 兜底 + Win32 钩子），
--- │                             不走本通道。
+-- │     MOMOKA[skip-keys]     由宿主随 offer 更新快捷键，支持确认、取消与自定义映射。
+-- │                             收起时恢复原按键职责，按钮元件只画图文并接收点击。
 -- │     MOMOKA[topbar-subline] 宿主 → uosc 的通道：momoka-subline <文件大小·分辨率·视频编码·音频格式·组名|空>
 -- │                             写进顶栏副标题（第二行），空串＝收起。集成模式那一行是 XAML 的 SubtitleBox，
 -- │                             独占模式由 uosc 顶栏画在返回按钮正下方 —— 两模式同源同显。
@@ -71,7 +62,7 @@
 -- │                             （撤在按下不撤在松开——独占全屏切换会把光标挪走、松开过不了位置闸）
 -- │     MOMOKA[wheel-volume]  空白画面滚轮＝音量（no-osd，只闪右侧音量条，不落 mpv 的 OSD）
 -- │   elements/SkipButton.lua
--- │     MOMOKA[skip-button]   「跳过片头/片尾」按钮元件本体（右下角常驻可见，offer 在才画）
+-- │     MOMOKA[skip-button]   「跳过片头/片尾」单行按钮与矮窗避让布局（右下角常驻可见，offer 在才画）
 -- │   elements/Controls.lua
 -- │     MOMOKA[episode]       控制条快捷项映射到上面的绑定
 -- │     MOMOKA[controls]      控制条新加的两项快捷项：版本、画面菜单
@@ -123,6 +114,7 @@
 -- │     MOMOKA[topbar-no-chapter] 标题下方的「当前章节＋剩余时间」一行整段撤下（用户令 2026-09-28
 -- │                             「去掉独占模式下左上角标题下方的章节和时间」）；章节菜单（控制条那颗）照旧。
 -- │   elements/Volume.lua
+-- │     MOMOKA[skip-button]   与跳过按钮对齐右边缘，矮窗先上移音量条，再收短滑杆并逐步横向避让
 -- │     MOMOKA[vol-osd]       音量条自己改音量也走 no-osd（拖条/滚条不再冒 mpv 的 OSD）
 -- │   lib/cursor.lua
 -- │     MOMOKA[cursor-hold]   指针压在控件本体的命中区上（进度条、控制条/顶栏那一排按钮、音量条）时把
@@ -138,6 +130,7 @@
 -- │   lib/menus.lua
 -- │     MOMOKA[subdl-removed] 在线字幕下载整块删除
 -- │   elements/Timeline.lua
+-- │     MOMOKA[skip-button]   进度条预览避开跳过按钮；竖线、命中与时刻不动（2026-12-28）
 -- │     MOMOKA[timeline-drag] 松键按位置提交精确 seek；离开画面只还原暂停（2026-10-07）
 -- │   elements/DanmakuInput.lua
 -- │     MOMOKA[danmaku-input] 标题右侧弹幕输入栏（2026-10-25 新增）

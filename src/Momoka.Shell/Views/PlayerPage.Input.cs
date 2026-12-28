@@ -389,7 +389,8 @@ public sealed partial class PlayerPage : IWin32KeySink
     private bool OnStripControl(Point point) =>
         Covers(BackButton, point)
         || Covers(WindowButtons, point)
-        || Covers(DanmakuInputBar, point);
+        || Covers(DanmakuInputBar, point)
+        || Covers(DanmakuReceiptViewer, point);
 
     /// <summary>
     /// One step of the drag, from wherever the OS says the cursor is. Asked of the OS rather than read off

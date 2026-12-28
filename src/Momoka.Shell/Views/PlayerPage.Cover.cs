@@ -26,6 +26,18 @@ public sealed partial class PlayerPage
         // 页面展示接线；跳过按钮的显隐和文案直接绑定，不再需要倒计时插值的页面计时器。
         switch (e.PropertyName)
         {
+            case nameof(PlayerViewModel.ChapterStill):
+                // 图可能在指针停住后才到。只让缩略图进场，时间、章名、吸附线与外框都必须当帧可读。
+                if (ViewModel.ChapterStill is not null && _timelineHovering && !_inputSuspended
+                    && !_timelinePointerDown && _playerPreferences.AnimationsEnabled)
+                    HomeMotion.RevealSection(ChapterImage, duration: 140, distance: 2);
+                else HomeMotion.Stop(ChapterImage);
+                break;
+            case nameof(PlayerViewModel.SkipOffered):
+                // 提示可能在指针静止时出现或收回。只重排章图，按钮和竖线保留原来的落点。
+                RealignVisibleChapterPeek();
+                if (Attached && ViewModel.DanmakuInputVisible) ArrangeDanmakuInput();
+                break;
             case nameof(PlayerViewModel.ShortcutBindings):
                 RefreshPlaybackShortcutHints();
                 break;
@@ -49,6 +61,8 @@ public sealed partial class PlayerPage
                 break;
             case nameof(PlayerViewModel.DanmakuInputVisible):
             case nameof(PlayerViewModel.DanmakuCanSend):
+            case nameof(PlayerViewModel.DanmakuSendStatus):
+            case nameof(PlayerViewModel.SubtitleVisibility):
                 ArrangeDanmakuInput();
                 break;
             case nameof(PlayerViewModel.SpeedValue):

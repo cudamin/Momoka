@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Momoka.Mpv;
 using Momoka.Playback;
+using Momoka.Shell.Views;
 
 namespace Momoka.Tests;
 
@@ -28,6 +29,157 @@ internal static class PlayerInteractionTests
 
     internal static void Register()
     {
+        TestHarness.Test("集成播放标题和底排的淡出不移动时间轴，三档与键盘同一次收尾", () =>
+        {
+            var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
+            var views = Path.Combine(shell, "Views");
+            var chrome = File.ReadAllText(Path.Combine(views, "PlayerPage.Chrome.cs"));
+            var page = File.ReadAllText(Path.Combine(views, "PlayerPage.xaml.cs"));
+            foreach (var token in new[] { "_barInput.Present(state.Bar, exit)", "_titleStripInput.Present(state.Title, exit)",
+                "SeekTrack.Opacity = seekOpacity", "!_chrome.Silenced", "!_chrome.WindowDragging", "!_chrome.PictureMenuOpen",
+                "HomeMotion.ShortFadeMilliseconds", "_railInput.AllowInput(wanted > 0)", "!_timelineAccessibility.HighContrast" })
+                Assert.Contains(token, chrome);
+            Assert.DoesNotContain("Bar.Visibility = state.Bar ?", chrome);
+            Assert.DoesNotContain("TitleStrip.Visibility = state.Title ?", chrome);
+            Assert.Equal(3, page.Split("ResetChromeStrips();").Length - 1);
+            var init = page[page.IndexOf("_titleStripInput = new", StringComparison.Ordinal)..page.IndexOf("WireButtonBrushes();", StringComparison.Ordinal)];
+            var xml = XDocument.Load(Path.Combine(views, "PlayerPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            foreach (var host in new[] { "TitleStrip", "Bar", "Rail" })
+            {
+                var surface = xml.Descendants().Single(element => (string?)element.Attribute(x + "Name") == host);
+                foreach (var control in surface.Descendants().Where(element => element.Name.LocalName is "Button" or "TextBox" or "PlayerSlider"))
+                    Assert.True(init.Split([' ', ',', '[', ']', '(', ')']).Contains(control.Attribute(x + "Name")!.Value), host);
+            }
+        });
+
+        TestHarness.Test("弹幕输入避让文件、窗口键和音量热区，窄窗保留长标题和大字编辑空间", () =>
+        {
+            // 360 DIP 窗口，返回键右缘 35，窗口键起点 200。右侧音量轨占用 60。
+            var narrow = DanmakuInputLayout.Fit(165, 35, 5, 5, 39, 60, 60, 450, 38, 50, 1);
+            Assert.True(narrow.Stacked && narrow.ShowFile && narrow.TitleWidth >= 140);
+            Assert.True(narrow.Top >= 64 && narrow.Left == 5 && narrow.Right >= 64);
+            Assert.True(narrow.FileWidth + 5 < 200 && narrow.TitleWidth + 35 < 200);
+            Assert.True(360 - narrow.Left - narrow.Right - 100 - 4 >= 180, "按 100 DIP 的长译文按钮留位后编辑区过小");
+            Assert.True(narrow.ReceiptHeight >= 50);
+            var wide = DanmakuInputLayout.Fit(565, 35, 5, 5, 39, 60, 60, 450, 38, 50, 1);
+            Assert.True(!wide.Stacked && wide.ShowFile && wide.Top == 5 && wide.Left >= wide.TitleWidth + 4);
+            Assert.True(5 + wide.FileWidth < 35 + wide.Left && 565 - wide.Left - wide.Right >= 280);
+            Assert.True(wide.Right >= 4 && wide.ReceiptHeight >= 50);
+            foreach (var middle in new[] { 431d, 432d, 433d })
+            {
+                var sample = DanmakuInputLayout.Fit(middle, 35, 5, 5, 39, 60, 60, 450, 32, 0, 1);
+                Assert.Equal(middle < 432, sample.Stacked);
+                Assert.True(sample.TitleWidth >= 140);
+            }
+            var full = DanmakuInputLayout.Fit(506, 46, 6, 6, 52, 78, 78, 420, 40, 65, 1.3);
+            Assert.True(full.Stacked && full.Top >= 82 && full.Right >= 82 && full.Left == 6);
+        });
+
+        TestHarness.Test("弹幕回执在极矮窗临时让出文件行，恢复高度、清空回执或缺少文件信息都重排", () =>
+        {
+            static DanmakuInputLayout Fit(double available, double file, double status) =>
+                DanmakuInputLayout.Fit(165, 35, 5, 5, 39, file, 0, available, 38, status, 1);
+            var shortWindow = Fit(115, 60, 50);
+            Assert.True(shortWindow.Stacked && !shortWindow.ShowFile && shortWindow.Top >= 39);
+            Assert.Equal(30d, shortWindow.ReceiptHeight);
+            Assert.True(shortWindow.Top + 38 + 4 + shortWindow.ReceiptHeight <= 115);
+            Assert.Equal(5d, shortWindow.Right, "矮窗音量轨已收起，不能继续挤压编辑区");
+            Assert.True(Fit(115, 60, 0).ShowFile && Fit(156, 60, 50).ShowFile);
+            Assert.Equal(43d, Fit(440, 0, 30).Top);
+            Assert.Equal(64d, Fit(440, 60, 30).Top);
+            Assert.Equal(0d, Fit(0, 60, 50).ReceiptHeight);
+        });
+
+        TestHarness.Test("弹幕编辑只在持焦且不足一行时暂收播放按钮，进度与跳过留位可逆", () =>
+        {
+            static DanmakuInputLayout Fit(int height, bool editing, double feedback, bool skip = false) =>
+                DanmakuInputLayout.Fit(165, 35, 5, 5, 39, 60, 0, height - 89 - 4, 35, feedback, 1,
+                    editing ? height - 31 - 4 : 0, 23, skip ? 44 : 0, skip ? 145 : 0);
+            var tiny = Fit(160, true, 70);
+            Assert.True(tiny.HideTransport && !tiny.ShowFile && tiny.Top == 43 && tiny.ReceiptHeight == 43);
+            Assert.True(tiny.Top + 35 + 4 + tiny.ReceiptHeight < 160 - 31);
+            Assert.True(Fit(160, true, 0).HideTransport && !Fit(160, false, 70).HideTransport);
+            // 下沿 78。160 高时底栏从 71 开始，按钮从 79 开始。167 高时边缘刚好相接。
+            Assert.Equal(8d, Fit(160, false, 70).TransportClipTop(35, 71, 8));
+            Assert.Equal(8d, Fit(166, false, 0).TransportClipTop(35, 77, 8));
+            Assert.Equal(0d, Fit(167, false, 70).TransportClipTop(35, 78, 8));
+            Assert.Equal(0d, tiny.TransportClipTop(35, 71, 8));
+            Assert.Equal(0d, Fit(200, false, 70).TransportClipTop(35, 111, 8));
+            Assert.True(Fit(197, true, 70).HideTransport && !Fit(198, true, 70).HideTransport);
+            Assert.True(!Fit(200, true, 70).HideTransport && Fit(200, true, 70).ReceiptHeight == 25);
+            foreach (var height in new[] { 160, 200 })
+            {
+                var offer = Fit(height, true, 70, true);
+                Assert.True(offer.HideTransport && offer.ReceiptRight == 144 && offer.Right == 5);
+                Assert.True(offer.Top + 35 < height - 31 - 44 && offer.ReceiptHeight >= 23);
+                Assert.True(360 - offer.Left - offer.Right - offer.ReceiptRight >= 200);
+            }
+            var normal = Fit(540, true, 70, true);
+            Assert.True(!normal.HideTransport && normal.ShowFile && normal.ReceiptRight == 0);
+            Assert.Equal(tiny, Fit(160, true, 70));
+        });
+
+        TestHarness.Test("弹幕键鼠检查台只读匿名主屏事件，等待实际焦点、末行与恢复", () =>
+        {
+            var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
+            var inspect = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.Inspect.cs"));
+            var editor = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.DanmakuSend.cs"));
+            Assert.Contains("InspectDanmakuInputAsync, ShellProbeSections.Playback", inspect);
+            Assert.Contains("_options.ProbeShell && _options.AnonymousProbe && _options.InspectShell", editor);
+            Assert.Contains("_options.Screen == ScreenPlacement.Primary", editor);
+            Assert.Contains("Interop.Native.GetForegroundWindow() == window.Handle", editor);
+            var start = editor.IndexOf("async Task ObserveEditorAsync(", StringComparison.Ordinal);
+            var end = editor.IndexOf("async Task CheckShortHeightAsync()", StringComparison.Ordinal);
+            Assert.True(start >= 0 && end > start);
+            var proof = editor[start..end];
+            foreach (var action in new[] { "escape", "click", "send", "receipt", "end", "leave" })
+                Assert.Contains($"await StepAsync(\"{action}\"", proof);
+            foreach (var routed in new[] { "PointerPressedEvent", "PointerReleasedEvent", "PreviewKeyDownEvent" })
+            {
+                Assert.Contains($"page.AddHandler(UIElement.{routed}", proof);
+                Assert.Contains($"page.RemoveHandler(UIElement.{routed}", proof);
+            }
+            Assert.Contains("viewer.VerticalOffset - viewer.ScrollableHeight", proof);
+            Assert.Contains("vm.Status == original", proof);
+            Assert.Contains("transport.Posts == 1", proof);
+            foreach (var injected in new[] { "SendInput(", "ChangeView(", "keys.Handle(", "Invoke(button)", "button.Focus(", "viewer.Focus(" })
+                Assert.DoesNotContain(injected, proof);
+        });
+
+        TestHarness.Test("弹幕输入只有一套焦点与绑定，原生网格按发送内容分配剩余宽度，回执与文件分层", () =>
+        {
+            var page = XDocument.Load(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views", "PlayerPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            XElement Named(string name) => page.Descendants().Single(node => (string?)node.Attribute(x + "Name") == name);
+            // 标题由返回与窗口键之间的星宽列约束。内层 Auto 列会令关闭后的长片名溢出。
+            var title = Named("TitleAndDanmaku");
+            Assert.True(ReferenceEquals(Named("TitleBox").Parent, title));
+            Assert.True(!title.Elements().Any(element => element.Name.LocalName == "Grid.ColumnDefinitions"));
+            Assert.Null(title.Attribute("ColumnDefinitions"));
+            var bar = Named("DanmakuInputBar");
+            var input = Named("DanmakuInputBox");
+            var send = Named("SendDanmakuButton");
+            Assert.True(ReferenceEquals(input.Parent, send.Parent) && ReferenceEquals(input.Parent!.Parent, bar));
+            Assert.Equal("*,Auto", (string?)input.Parent!.Attribute("ColumnDefinitions"));
+            Assert.Null(input.Attribute("Width"));
+            Assert.Equal("1", (string?)send.Attribute("Grid.Column"));
+            Assert.Equal("OnDanmakuInputGotFocus", (string?)bar.Attribute("GotFocus"));
+            Assert.Equal("OnDanmakuInputLostFocus", (string?)bar.Attribute("LostFocus"));
+            Assert.Equal("OnDanmakuInputKeyDown", (string?)input.Attribute("KeyDown"));
+            Assert.Equal("OnDanmakuEditorPreviewKeyDown", (string?)Named("DanmakuEditor").Attribute("PreviewKeyDown"));
+            Assert.Equal("OnDanmakuTitleSizeChanged", (string?)Named("DanmakuReceiptViewer").Attribute("SizeChanged"));
+            Assert.Equal("OnDanmakuCompositionStarted", (string?)input.Attribute("TextCompositionStarted"));
+            Assert.Equal("OnDanmakuCompositionEnded", (string?)input.Attribute("TextCompositionEnded"));
+            var status = Named("DanmakuInputStatus");
+            Assert.True(ReferenceEquals(status.Parent, Named("DanmakuStatusPlate")));
+            Assert.Equal("Wrap", (string?)status.Attribute("TextWrapping"));
+            Assert.Equal("Polite", (string?)status.Attribute("AutomationProperties.LiveSetting"));
+            Assert.Equal("1", (string?)Named("DanmakuReceiptViewer").Attribute("Grid.Row"));
+            Assert.Equal("96", (string?)Named("TitleStrip").Attribute("MinHeight"));
+            Assert.Null(Named("TitleStrip").Attribute("Height"));
+        });
+
         TestHarness.Test("关动画时播放器三条边仍由 XAML 独占过渡，不能再向 WinUI 索取同一个 Visual", () =>
         {
             var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
@@ -172,11 +324,19 @@ internal static class PlayerInteractionTests
             Assert.Equal(corners, (string?)osd.Elements(ui + "Setter").Single(node => (string?)node.Attribute("Property") == "CornerRadius").Attribute("Value"));
             Assert.Equal("{StaticResource OsdButtonStyle}", (string?)Named("MuteButton").Attribute("Style"));
             Assert.Null(Named("MuteButton").Attribute("CornerRadius"));
+            var palette = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views", "PlayerPage.Palette.cs"));
+            Assert.Contains("DanmakuInputBox.FontSize = SendDanmakuButton.FontSize = ThemeHost.CurrentProfile.Scale(body);", palette);
+            var receipt = Named("DanmakuStatusPlate");
+            Assert.Equal("{StaticResource PlayerDanmakuInputBrush}", (string?)receipt.Attribute("Background"));
+            Assert.Equal(corners, (string?)receipt.Attribute("CornerRadius"));
+            Assert.Equal("{StaticResource PlayerInkBrush}", (string?)Named("DanmakuInputStatus").Attribute("Foreground"));
+            Assert.Equal("{StaticResource PlayerGlassTopBrush}", (string?)Named("TitleBox").Attribute("Background"));
             var send = Named("SendDanmakuButton");
             foreach (var control in new[] { Named("DanmakuInputBox"), send })
             {
+                Assert.Null(control.Attribute("FontSize"));
                 Assert.Equal(corners, (string?)control.Attribute("CornerRadius"));
-                Assert.Equal("{StaticResource PlayerGlassTopBrush}", (string?)control.Attribute("Background"));
+                Assert.Equal("{StaticResource PlayerDanmakuInputBrush}", (string?)control.Attribute("Background"));
                 Assert.Equal("{StaticResource PlayerInkBrush}", (string?)control.Attribute("Foreground"));
             }
             var keys = send.Element(ui + "Button.Resources")!.Elements(ui + "StaticResource")
@@ -185,7 +345,7 @@ internal static class PlayerInteractionTests
             Assert.Equal("PlayerStripPressedBrush", keys["ButtonBackgroundPressed"]);
             Assert.Equal("PlayerStripHoverInkBrush", keys["ButtonForegroundPointerOver"]);
             Assert.Equal("PlayerStripHoverInkBrush", keys["ButtonForegroundPressed"]);
-            Assert.Equal("PlayerGlassTopBrush", keys["ButtonBackgroundDisabled"]);
+            Assert.Equal("PlayerDanmakuInputBrush", keys["ButtonBackgroundDisabled"]);
             Assert.Equal("PlayerInkDimBrush", keys["ButtonForegroundDisabled"]);
         });
 
@@ -247,6 +407,19 @@ internal static class PlayerInteractionTests
             Assert.DoesNotContain("SetTransportGlyphInk", input);
             var pinProbe = File.ReadAllText(Path.Combine(views, "..", "ShellNavigationProbe.PlayerPin.cs"));
             Assert.Contains("await PlayerButtonInkAsync(page);", pinProbe);
+            foreach (var name in new[] { "Title", "Subtitle" })
+            {
+                var plate = Named(name + "Box");
+                Assert.Equal("{StaticResource PlayerGlassTopBrush}", (string?)plate.Attribute("Background"));
+                Assert.Equal("False", (string?)plate.Attribute("IsHitTestVisible"));
+                var layers = plate.Element(ui + "Grid")?.Elements().ToArray()
+                    ?? throw new InvalidOperationException($"{name} 缺少亮底上的字形影子");
+                Assert.Equal(2, layers.Length);
+                Assert.Equal(Named(name + "Ink"), layers[0]);
+                Assert.Equal("False", (string?)layers[0].Attribute("IsHitTestVisible"));
+                Assert.Equal(Named(name + "Text"), layers[1]);
+                Assert.Contains($"TextInk.Attach({name}Ink, {name}Text,", constructor);
+            }
             var shadows = File.ReadAllText(Path.Combine(views, "PlayerPage.Ink.cs"));
             Assert.Contains("? PinInkBlur : ButtonInkBlur;", shadows);
             Assert.Contains("private const double GlyphInkBlur = 5;", shadows);
@@ -254,6 +427,24 @@ internal static class PlayerInteractionTests
                 File.ReadAllText(Path.Combine(views, "PlayerPage.InlineSpeed.cs")));
             Assert.Contains("Math.Abs(shadow.BlurRadius - 2)", pinProbe);
             Assert.Contains("Require(failures.Count == 0", pinProbe);
+            Assert.Contains("ProbePlayerChromeSlice(page);", pinProbe);
+            var start = pinProbe.IndexOf("private void ProbePlayerChromeSlice(", StringComparison.Ordinal);
+            var end = pinProbe.IndexOf("private async Task PlayerButtonInkAsync(", StringComparison.Ordinal);
+            Assert.True(start > 0 && end > start);
+            var slice = pinProbe[start..end];
+            Assert.True(slice.IndexOf("page.ProbeRailFade();", StringComparison.Ordinal) >= 0
+                && slice.IndexOf("page.ProbeRailFade();", StringComparison.Ordinal) < slice.IndexOf("page.ShowChromeForShot(", StringComparison.Ordinal));
+            foreach (var required in new[] { "page.ProbeClearance();", "missing = page.ProbeGlyphInk();",
+                "finally { list.Insert(index, pin); }", "restored = page.ProbeGlyphInk();", "!missing.Ok && restored.Ok",
+                "chrome.WindowFocused = false;", "chrome.WindowFocused = focused;", "player-chrome-slice.txt" })
+                Assert.Contains(required, slice);
+            foreach (var excluded in new[] { "ShellSelfCheck", "ResizeProbeClient(", "SetCursorPos(", "SetFullscreen(", "PlayAsync(" })
+                Assert.DoesNotContain(excluded, slice);
+            var chromeSlice = File.ReadAllText(Path.Combine(views, "PlayerPage.SelfCheck.Chrome.cs"));
+            Assert.Equal(2, chromeSlice.Split("CheckMuteShape(40, 2);").Length - 1);
+            Assert.Contains("CheckMuteShape(52, 3);", chromeSlice);
+            Assert.Contains("wrongSizeRejected && wrongRadiusRejected", chromeSlice);
+            Assert.Contains("comparedStates == 100 && neighborMismatchRejected", chromeSlice);
         });
 
         TestHarness.Test("播放控件取景接管并恢复框架三键，匿名图保留正常输入，命令行仍可采样悬停态", () =>
@@ -263,6 +454,16 @@ internal static class PlayerInteractionTests
             Assert.Contains("ShowChromeForShot(string? state, bool sampleMinimize = true)", chrome);
             var early = chrome.IndexOf("if (!sampleMinimize) return;", StringComparison.Ordinal);
             Assert.True(early > 0 && early < chrome.IndexOf("VisualStateManager.GoToState(MinimizeButton", StringComparison.Ordinal));
+            var editor = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.DanmakuSend.cs"));
+            Assert.Contains("await InspectTitleGlassAsync(name, subline);", editor);
+            var sample = editor.IndexOf("Call(page, \"NotePointer\", point, part);", StringComparison.Ordinal);
+            var restore = editor.IndexOf("Call(page, \"NotePointer\", savedPoint, savedPart);", StringComparison.Ordinal);
+            Assert.True(sample >= 0 && restore > sample);
+            Assert.Contains("await SaveProbeScreenAsync(filename);", editor[sample..restore]);
+            Assert.Contains("player-glass-{name}-reference-screen.png", editor[sample..restore]);
+            Assert.Contains("finally { film.Background = original; }", editor[sample..restore]);
+            Assert.Contains("finally", editor[sample..restore]);
+            Assert.DoesNotContain("ApplyTopGlass", editor[sample..restore]);
             var transport = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.PlayerTransport.cs"));
             Assert.Contains("window.PlaybackTitleBar = true;", transport);
             Assert.Contains("window.UsesCustomTitleBar && window.PlaybackTitleBar && current is (0, 0)", transport);
@@ -270,10 +471,15 @@ internal static class PlayerInteractionTests
             Assert.Contains("window.PlaybackTitleBar = previous;", transport);
             Assert.Contains("restored == before", transport);
             foreach (var name in new[] { "PlayerPin", "PlayerSkip", "PlayerSpeed", "PlayerTransport", "PlayerQueue",
-                "HdrPlayback", "DanmakuSend", "DanmakuHeat", "TransportMotion" })
+                "HdrPlayback", "DanmakuSend", "DanmakuHeat", "TransportMotion", "ChapterPointer" })
             {
                 var probe = File.ReadAllText(Path.Combine(shell, $"ShellNavigationProbe.{name}.cs"));
-                Assert.Equal(name == "DanmakuSend" ? 2 : 1, probe.Split("using var playerTitle = UsePlayerProbeTitleBar();").Length - 1, name);
+                var hosts = probe.Split('\n').Select(line => line.Trim())
+                    .Where(line => line.StartsWith("using var playerTitle = UsePlayerProbeTitleBar(", StringComparison.Ordinal)).ToList();
+                Assert.Equal(name == "DanmakuSend" ? 2 : 1, hosts.Count, name);
+                Assert.Equal(1, hosts.Count(line => line == "using var playerTitle = UsePlayerProbeTitleBar();"), name);
+                if (name == "DanmakuSend")
+                    Assert.Equal(1, hosts.Count(line => line == "using var playerTitle = UsePlayerProbeTitleBar(scene is null ? nameof(DanmakuSendAsync) : nameof(DanmakuInputContrastAsync));"), name);
                 var shots = probe.Split('\n').Where(line => line.Contains("page.ShowChromeForShot(", StringComparison.Ordinal)).ToList();
                 Assert.True(shots.Count > 0 && shots.All(line => line.Contains("sampleMinimize: false", StringComparison.Ordinal)), name);
             }

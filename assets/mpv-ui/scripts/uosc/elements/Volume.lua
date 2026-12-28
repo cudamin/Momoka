@@ -1,4 +1,4 @@
--- Momoka 修改（2026-09-19、2026-10-08、2026-11-05、2026-11-07）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
+-- Momoka 修改（2026-09-19、2026-10-08、2026-11-05、2026-11-07、2026-12-28）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 local Element = require('elements/Element')
 
 --[[ VolumeSlider ]]
@@ -243,12 +243,20 @@ function Volume:update_dimensions()
 	self.enabled = height > self.size * 2 -- don't render if too small
 	local margin = (self.size / 2) + Elements:v('window_border', 'size', 0)
 	self.ax = round(options.volume == 'left' and margin or display.width - margin - self.size)
-	self.ay = min_y + round((available_height - height) / 2)
+	-- MOMOKA[skip-button] 右侧音量条与跳过按钮共用右沿，保持静音键整格和原来的显隐阈值。
+	local top = round((available_height - height) / 2)
+	self.skip_offset = 0
+	if options.volume == 'right' and Elements.skip_button then
+		top, height, self.skip_offset = Elements.skip_button:place_rail(available_height, self.size, height)
+	end
+	self.ay = min_y + top
 	self.bx = round(self.ax + self.size)
 	self.by = round(self.ay + height)
 	self.mute_ay = self.by - self.size
 	self.slider.enabled = self.enabled
 	self.slider:set_coordinates(self.ax, self.ay, self.bx, self.mute_ay)
+	-- display 和控制行重排均可能晚于按钮的本轮布局，在同一帧按最终坐标更新命中区。
+	Elements:maybe('skip_button', 'layout')
 end
 
 function Volume:on_display() self:update_dimensions() end

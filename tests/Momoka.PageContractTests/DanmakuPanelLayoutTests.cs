@@ -23,6 +23,32 @@ internal static class DanmakuPanelLayoutTests
             Assert.Equal("Collapsed", (string?)Find("Filters").Attribute("Visibility"));
         });
 
+        Test("弹幕匹配：两库查询表单共用文字框表面，仅季集与日期五格允许小于 64 DIP", () =>
+        {
+            var panel = PanelDocument();
+            var match = panel.Descendants().Single(element => Name(element) == "Matching");
+            var ns = match.Name.Namespace;
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            const string source = "ms-appx:///Theme/TextInputs.xaml";
+            Assert.Equal(source, (string?)match.Element(ns + "StackPanel.Resources")?
+                .Element(ns + "ResourceDictionary")?.Attribute("Source"));
+            Assert.Equal(1, panel.Descendants().Count(item => (string?)item.Attribute("Source") == source));
+            foreach (var name in new[] { "TitleBox", "CustomTitleBox", "TmdbIdBox", "EpisodeBox" })
+            {
+                var field = match.Descendants(ns + "TextBox").Single(item => Name(item) == name);
+                Assert.True(field.Attribute("Header") is not null && field.Element(ns + "TextBox.Resources") is null
+                    && field.Attribute("Background") is null && field.Attribute("BorderBrush") is null, name);
+            }
+            foreach (var name in new[] { "SearchButton", "CustomSearchButton" })
+                Assert.Equal("OnSearch", (string?)match.Descendants().Single(item => Name(item) == name).Attribute("Click"));
+            var grid = match.Descendants().Single(item => Name(item) == "SeasonDateRow");
+            var minimum = panel.Descendants().Single(item => (string?)item.Attribute(x + "Key") == "TextControlThemeMinWidth");
+            Assert.Equal(grid.Element(ns + "Grid.Resources"), minimum.Parent);
+            Assert.Equal("0", minimum.Value);
+            Assert.Equal(5, grid.Elements(ns + "TextBox").Count());
+            Assert.False(grid.Elements(ns + "TextBox").Any(item => item.Attribute("MinWidth") is not null));
+        });
+
         Test("R：集成弹幕面板按视口宽度换行并保留纵向滚动", () =>
         {
             var panel = PanelDocument();

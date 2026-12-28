@@ -22,7 +22,16 @@ public sealed partial class PlayerPage
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Visibility = Visibility.Collapsed
         };
-        var term = new TextBox { Name = "VideoQueueSearchTerm", Header = UiText.Translate("查找媒体"), PlaceholderText = UiText.Translate("输入片名") };
+        var term = new TextBox
+        {
+            Name = "VideoQueueSearchTerm",
+            Header = UiText.Translate("查找媒体"),
+            PlaceholderText = UiText.Translate("输入片名"),
+            Style = (Style)Application.Current.Resources["EgSearchFieldStyle"]
+        };
+        // 原生 TextBox 的外层高度包含标头。把最小高度同时给输入区，仅此框使用搜索面。
+        term.Resources["TextControlThemeMinHeight"] = Application.Current.Resources["EgSearchMinHeight"];
+        term.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Theme/TextInputs.xaml") });
         var search = new Button { Name = "VideoQueueSearch", Content = UiText.Translate("搜索") };
         var matches = new ObservableCollection<EmbyItem>();
         var results = new ListView
