@@ -595,6 +595,19 @@ internal static class SettingsSearchTests
             });
         });
 
+        TestHarness.Test("设置：多服务器飞牛外观使用来源键时仍计入卡片别名", () =>
+        {
+            var vm = fixture.NewViewModel();
+            var group = fixture.NewRow("SettingsCategoryGroup", "帐号", null, false, true);
+            var entry = fixture.Invoke(group, "Add", "外观", "32:abcdef", null, "界面", "飞牛")!;
+            fixture.List(vm, "Categories").Add(entry);
+            var key = fixture.Get<string>(entry, "Key");
+            Assert.Equal("32:abcdef\u001f外观", key);
+            var aliases = fixture.List(vm, "CardAliases").Cast<object>().Select(item => item.ToString()).ToArray();
+            Assert.True(aliases.Contains(key), "多服务器飞牛外观的来源键应计入卡片别名");
+            Assert.False(aliases.Contains("外观"), "带来源键的外观不应再退回裸分类名别名");
+        });
+
         Array Rows(params object[] rows)
         {
             var array = Array.CreateInstance(rows[0].GetType().BaseType!, rows.Length);

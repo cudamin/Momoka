@@ -331,10 +331,9 @@ public sealed partial class SettingsViewModel : PageViewModel
         }
     }
 
-    /// <summary>自检用：飞牛「外观」挂在「界面」卡上，分组表比卡片多这一项。</summary>
+    /// <summary>自检用：飞牛「外观」挂在「界面」卡上，分组表比卡片多这一项；多服务器时它的键带来源前缀，按实际条目取键。</summary>
     internal IReadOnlyList<string> CardAliases =>
-        Categories.Any(entry => string.Equals(entry.Label, FnNasAppearanceCategory, StringComparison.Ordinal))
-            ? [FnNasAppearanceCategory] : [];
+        [.. Categories.Where(entry => string.Equals(entry.Label, FnNasAppearanceCategory, StringComparison.Ordinal)).Select(entry => entry.Key)];
 
     public Visibility CardsVisibility => Show(!ShowsHosted);
 

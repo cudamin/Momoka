@@ -265,6 +265,8 @@ public static class ThemeHost
         // 同一个分工。这键不加进表里的话，自检「主题角色覆盖」那条红：调色板里有了，ThemeHost 却不涂。
         ("ComboBoxDropDownBackground", theme => theme.Colors.SurfaceElevated),
         ("ComboBoxDropDownBorderBrush", theme => theme.Colors.Border),
+        // 设置页选择浮层用的别名（Palette 里指向 ComboBoxDropDownBackground），同取抬升面。
+        ("EgPickerDropDownBrush", theme => theme.Colors.SurfaceElevated),
 
         // 详情页三颗文件选项下拉**闭合态**的底（2026-10-09）。tint 与上面那支同取抬升面，两个 Opacity
         // 归 Palette 两份字典 —— 比浮层那支松一档，闭合态才透得出底下那张压暗的剧照。这键不加进表里

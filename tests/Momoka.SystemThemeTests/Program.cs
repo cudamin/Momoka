@@ -222,6 +222,32 @@ internal static class Program
                 }
             }
         });
+        Test("主题：调色板每个 Eg 画刷角色都由 ThemeHost 涂色或明确系统管理", () =>
+        {
+            var file = Path.Combine(Root(), "src", "Momoka.Shell", "Theme", "Palette.xaml");
+            System.Xml.Linq.XName key = "{http://schemas.microsoft.com/winfx/2006/xaml}Key";
+            var dictionaries = System.Xml.Linq.XDocument.Load(file).Descendants()
+                .Where(node => node.Name.LocalName == "ResourceDictionary" && node.Attribute(key) is not null)
+                .ToDictionary(node => node.Attribute(key)!.Value);
+            var painted = ThemeHost.BrushKeys.ToHashSet(StringComparer.Ordinal);
+            bool SystemManaged(string name) => name == "EgDetailContentLayerBrush"
+                && new[] { "Dark", "Light", "HighContrast" }.All(theme =>
+                    dictionaries.TryGetValue(theme, out var dictionary)
+                    && dictionary.Elements().FirstOrDefault(item => (string?)item.Attribute(key) == name) is { } brush
+                    && brush.Name.LocalName == "SolidColorBrush"
+                    && ((string?)brush.Attribute("Color") ?? "").StartsWith("{ThemeResource ", StringComparison.Ordinal));
+            foreach (var theme in new[] { "Dark", "Light" })
+            {
+                var keys = dictionaries[theme].Elements().Select(item => item.Attribute(key)!.Value).ToHashSet(StringComparer.Ordinal);
+                var unpainted = keys.Where(name => name.StartsWith("Eg", StringComparison.Ordinal)
+                        && name.EndsWith("Brush", StringComparison.Ordinal)
+                        && !painted.Contains(name) && !SystemManaged(name))
+                    .Order().ToArray();
+                Assert.True(unpainted.Length == 0, $"{theme} 调色板有 ThemeHost 不涂的角色：{string.Join("、", unpainted)}");
+                var absent = painted.Where(name => !keys.Contains(name)).Order().ToArray();
+                Assert.True(absent.Length == 0, $"{theme} 调色板缺 ThemeHost 要涂的键：{string.Join("、", absent)}");
+            }
+        });
         Test("透明效果：关掉时画布与侧栏落成实色、亚克力走回退；重新打开恢复浓度", () =>
         {
             Reset(true);
