@@ -375,6 +375,22 @@ internal static class SettingsPageStateTests
                 Select(UiAnimationLevel.Reduced);
                 Select(UiAnimationLevel.Reduced);
                 Assert.Equal(4, service.TrySaveCalls);
+                var resyncs = 0;
+                ((INotifyPropertyChanged)level).PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == "Selected") resyncs++;
+                };
+                fixture.Invoke(vm, "Cancel");
+                if (initialGpu) fixture.Set(level, "Selected", null!);
+                else Select(UiAnimationLevel.Off);
+                Assert.Equal(0, resyncs, "迟到选择不可重入控件绑定");
+                fixture.Invoke(vm, "Activate");
+                ((Task)fixture.Invoke(vm, "RefreshAudioDevicesAsync")!).GetAwaiter().GetResult();
+                Assert.Equal(1, resyncs, "原档位未变时，重开仍须纠正下拉框");
+                Assert.True(ReferenceEquals(choices[(int)UiAnimationLevel.Reduced], fixture.Get<object>(level, "Selected")));
+                ((Task)fixture.Invoke(vm, "RefreshAudioDevicesAsync")!).GetAwaiter().GetResult();
+                Assert.Equal(1, resyncs, "相同刷新不能重复通知");
+                Assert.Equal(4, service.TrySaveCalls);
                 fixture.Invoke(vm, "Cancel");
                 Select(UiAnimationLevel.Off);
                 Assert.Equal(UiAnimationLevel.Reduced, ui.AnimationLevel);

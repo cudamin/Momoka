@@ -303,6 +303,8 @@ public sealed partial class SettingChoiceRow : SettingRow
 {
     private readonly Action _saveAndNotify;
 
+    private bool _selectionRejected;
+
     internal SettingChoiceRow(
         string label,
         string? note,
@@ -340,7 +342,12 @@ public sealed partial class SettingChoiceRow : SettingRow
         {
             // 拒绝选择时不触发通知。赋值后再 Fill 旧项会在 WinUI 仍处理选择时重入同一绑定。
             if (ReferenceEquals(field, value)) return;
-            if (!Updating && CanWrite is { } canWrite && (value is null || !canWrite() || !Choices.Contains(value))) return;
+            if (!Updating && CanWrite is { } canWrite && (value is null || !canWrite() || !Choices.Contains(value)))
+            {
+                _selectionRejected = true;
+                return;
+            }
+            _selectionRejected = false;
             OnPropertyChanging();
             field = value;
             if (!Updating && _saveAndNotify is not null && value is not null)
@@ -377,8 +384,14 @@ public sealed partial class SettingChoiceRow : SettingRow
     internal void ReseedSelection(string? label)
     {
         var selected = Choices.FirstOrDefault(choice => choice.Label == label);
-        if (selected is null || ReferenceEquals(Selected, selected)) return;
-        Fill(Choices, selected);
+        if (selected is null) return;
+        if (!ReferenceEquals(Selected, selected)) Fill(Choices, selected);
+        else if (_selectionRejected)
+        {
+            // 隐藏窗口会保留下拉框。迟到的选择只改了控件，在重开时按原档位校正一次。
+            _selectionRejected = false;
+            OnPropertyChanged(nameof(Selected));
+        }
     }
 
     /// <summary>
