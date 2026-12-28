@@ -131,6 +131,14 @@ def self_test(version: str) -> int:
         + good.replace("**本轮纳入批次**：100。", "**本轮纳入批次** 100、101。")
         + previous
     )
+    # 同版增量复核须按最新交付范围判定。已结项的历史条目不应混入本轮。
+    retired = f"- **{version} 销账状态** 本条关闭。功能已移除。"
+    incremental = (
+        "### 285. 上轮已结项\n\n"
+        f"### 287. 退役核对\n\n{retired}\n\n"
+        + good.replace("**本轮纳入批次**：100。", "**本轮纳入批次** 100、287。")
+        + previous.replace("101。", "285。")
+    )
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         cases = [
@@ -140,6 +148,9 @@ def self_test(version: str) -> int:
             ("同版首轮记录同时包含开放与关闭批次", mixed, 0),
             ("同版旧记录不能掩盖新记录缺项", mixed.replace("100、101。", "100、101、102。"), 1),
             ("同一状态行结论矛盾", mixed.replace("本条关闭。", "本条关闭，本条仍开放。"), 1),
+            ("同版退役关闭并保留上轮范围", incremental, 0),
+            ("退役说明不能代替关闭结论", incremental.replace(retired, retired.replace("本条关闭。", "")), 1),
+            ("误纳入无本轮状态的旧条目", incremental.replace("100、287。", "100、285、287。"), 1),
         ]
         for name, content, expected in cases:
             ledger = root / "ledger.md"
