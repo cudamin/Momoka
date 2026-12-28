@@ -13,6 +13,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>The current player and native picker are real; the handle cannot load media or report history.</summary>
     private async Task PlayerQueueAsync()
     {
+        using var playerTitle = UsePlayerProbeTitleBar();
         using var fixture = CreateFixture();
         await fixture.SelectAsync("queue-picker.invalid");
         var scope = fixture.Session.Capture();
@@ -33,7 +34,7 @@ internal sealed partial class ShellNavigationProbe
         Get<SessionPlaybackQueue>(vm, "_sessionQueue").Begin();
         Field(playback, "_current", new SkipProbeHandle());
         _root.Children.Add(page);
-        page.ShowChromeForShot(null);
+        page.ShowChromeForShot(null, sampleMinimize: false);
         fixture.Transport.Reply = (request, token) =>
         {
             token.ThrowIfCancellationRequested();

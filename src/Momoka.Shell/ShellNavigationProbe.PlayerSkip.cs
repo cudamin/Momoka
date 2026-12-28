@@ -16,6 +16,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>假播放句柄只记录命令；不创建 mpv、不读取媒体或真实帐号，也不上报观看记录。</summary>
     private async Task PlayerSkipAsync()
     {
+        using var playerTitle = UsePlayerProbeTitleBar();
         using var fixture = CreateFixture();
         fixture.Settings.Mpv.Pipeline = VideoPipelineKind.Integrated;
         fixture.Settings.Mpv.Backend = MpvBackendKind.BuiltInLibMpv;
@@ -32,7 +33,7 @@ internal sealed partial class ShellNavigationProbe
         var page = new PlayerPage();
         page.Attach(vm, new ShellPage(), _window!);
         _root.Children.Add(page);
-        page.ShowChromeForShot(null);
+        page.ShowChromeForShot(null, sampleMinimize: false);
         var button = Get<Button>(page, "SkipButton");
         var row = Get<StackPanel>(page, "SkipRow");
         var text = Get<TextBlock>(page, "SkipText");
@@ -128,7 +129,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var (width, height, section) in new[] { (1100, 680, opening), (760, 500, ending) })
             {
                 ResizeProbeClient(width, height);
-                page.ShowChromeForShot(null);
+                page.ShowChromeForShot(null, sampleMinimize: false);
                 Arm(section);
                 await UntilAsync(() => VisibilityReveal.CurrentBoard(button) is null);
                 await SettlePictureAsync();

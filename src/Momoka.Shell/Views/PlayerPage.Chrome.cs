@@ -1318,7 +1318,7 @@ public sealed partial class PlayerPage
     /// 给足强度。徽标停在满亮上而不是让它跑那 0.2 秒的动画：0.2 秒里拍不到任何一帧。
     /// </para>
     /// </summary>
-    internal void ShowChromeForShot(string? state)
+    internal void ShowChromeForShot(string? state, bool sampleMinimize = true)
     {
         Visibility = Visibility.Visible;
         UpdateLayout();
@@ -1352,6 +1352,9 @@ public sealed partial class PlayerPage
         _chrome.FlashRail(Now);
         Render();
         UpdateLayout();
+
+        // --show-osd 保留指定的悬停样本。匿名取景只保持控制栏可见，不伪造指针状态或断开输入事件。
+        if (!sampleMinimize) return;
 
         // 右上那几颗也是「指针压上去才有底」，而这台机器注不进鼠标事件 —— 悬停态本来拍不到照。把「最小化」
         // 那颗按进 PointerOver（走的正是自检里那条 GoToState，不是另开一条路），照片里就量得到那一档白底的

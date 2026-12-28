@@ -22,6 +22,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task PlayerPinInkAsync()
     {
+        using var playerTitle = UsePlayerProbeTitleBar();
         using var fixture = await CreateFixture().SelectDefaultAsync();
         var settings = fixture.Settings;
         settings.Mpv.Pipeline = VideoPipelineKind.Integrated;
@@ -42,7 +43,7 @@ internal sealed partial class ShellNavigationProbe
         {
             // 亮底：与用户截图里那帧近白画面同一档，白图标只剩影子勾边，中空孔里有没有被糊住一眼可见。
             Get<Grid>(page, "VideoHost").Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xF2, 0xF2, 0xF2));
-            page.ShowChromeForShot(null);
+            page.ShowChromeForShot(null, sampleMinimize: false);
             await LayoutAtClientSizeAsync(page, 1100, 640);
 
             var pin = Get<Button>(page, "PinButton");

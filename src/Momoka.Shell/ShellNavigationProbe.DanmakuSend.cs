@@ -25,6 +25,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task DanmakuSendAsync()
     {
+        using var playerTitle = UsePlayerProbeTitleBar();
         using var fixture = CreateFixture();
         fixture.Settings.Mpv.Pipeline = VideoPipelineKind.Integrated;
         fixture.Settings.Danmaku.Enabled = true;
@@ -176,7 +177,7 @@ internal sealed partial class ShellNavigationProbe
             ResizeProbeClient(width, 720);
             _window!.SynchronizeContentLayout();
             await LayoutAsync(page);
-            page.ShowChromeForShot("playing");
+            page.ShowChromeForShot("playing", sampleMinimize: false);
             Call(page, "ArrangeTransport");
             await LayoutAsync(page);
             Require(panelButton.Visibility == Visibility.Visible && toggle.Visibility == Visibility.Visible,
@@ -471,6 +472,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task DanmakuNoticeAsync()
     {
+        using var playerTitle = UsePlayerProbeTitleBar();
         using var fixture = CreateFixture();
         var settings = fixture.Settings;
         settings.Mpv.Pipeline = VideoPipelineKind.Integrated;
@@ -510,7 +512,7 @@ internal sealed partial class ShellNavigationProbe
             var image = new BitmapImage();
             using (var stream = new MemoryStream(await FixtureImageAsync(640, 360)).AsRandomAccessStream()) await image.SetSourceAsync(stream);
             Get<Grid>(page, "VideoHost").Background = new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill };
-            page.ShowChromeForShot(null);
+            page.ShowChromeForShot(null, sampleMinimize: false);
             await LayoutAtClientSizeAsync(shell, 1100, 640);
             var movie = new EmbyItem { Type = EmbyItemType.Movie, Name = "测试作品" };
             vm.ResetDanmaku(movie);

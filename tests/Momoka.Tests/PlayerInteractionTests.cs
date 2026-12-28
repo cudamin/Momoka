@@ -190,6 +190,29 @@ internal static class PlayerInteractionTests
             Assert.Equal("{StaticResource PlayerInkBrush}", (string?)Named("CloseGlyph").Attribute("Foreground"));
         });
 
+        TestHarness.Test("播放控件取景接管并恢复框架三键，匿名图保留正常输入，命令行仍可采样悬停态", () =>
+        {
+            var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
+            var chrome = File.ReadAllText(Path.Combine(shell, "Views", "PlayerPage.Chrome.cs"));
+            Assert.Contains("ShowChromeForShot(string? state, bool sampleMinimize = true)", chrome);
+            var early = chrome.IndexOf("if (!sampleMinimize) return;", StringComparison.Ordinal);
+            Assert.True(early > 0 && early < chrome.IndexOf("VisualStateManager.GoToState(MinimizeButton", StringComparison.Ordinal));
+            var transport = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.PlayerTransport.cs"));
+            Assert.Contains("window.PlaybackTitleBar = true;", transport);
+            Assert.Contains("window.UsesCustomTitleBar && window.PlaybackTitleBar && current is (0, 0)", transport);
+            Assert.Contains("return new ProbePageScope(Restore);", transport);
+            Assert.Contains("window.PlaybackTitleBar = previous;", transport);
+            Assert.Contains("restored == before", transport);
+            foreach (var name in new[] { "PlayerPin", "PlayerSkip", "PlayerSpeed", "PlayerTransport", "PlayerQueue",
+                "HdrPlayback", "DanmakuSend", "DanmakuHeat", "TransportMotion" })
+            {
+                var probe = File.ReadAllText(Path.Combine(shell, $"ShellNavigationProbe.{name}.cs"));
+                Assert.Equal(name == "DanmakuSend" ? 2 : 1, probe.Split("using var playerTitle = UsePlayerProbeTitleBar();").Length - 1, name);
+                var shots = probe.Split('\n').Where(line => line.Contains("page.ShowChromeForShot(", StringComparison.Ordinal)).ToList();
+                Assert.True(shots.Count > 0 && shots.All(line => line.Contains("sampleMinimize: false", StringComparison.Ordinal)), name);
+            }
+        });
+
         TestHarness.Test("集成播放器版本与剧集菜单共同维持播放控件和快捷键归属", () =>
         {
             var views = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views");

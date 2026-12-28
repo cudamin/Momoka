@@ -20,6 +20,7 @@ internal sealed partial class ShellNavigationProbe
     // 真实 Button → VM → PlaybackService → 匿名句柄。只有收到正确命令才模拟播放器的状态回报。
     private async Task TransportMotionAsync()
     {
+        using var playerTitle = UsePlayerProbeTitleBar();
         using var fixture = CreateFixture();
         await fixture.SelectAsync();
         fixture.Settings.Mpv.Pipeline = VideoPipelineKind.Integrated;
@@ -58,7 +59,7 @@ internal sealed partial class ShellNavigationProbe
             // 宽窗隐藏了重复的播放键。窄窗同时露出原生播放键和音量条。
             ResizeProbeClient(560, 680);
             Call(vm, "ApplyStatus", handle.Status);
-            page.ShowChromeForShot(null);
+            page.ShowChromeForShot(null, sampleMinimize: false);
             await LayoutAsync(page);
             var play = Get<MorphingStateGlyph>(page, "PlayMotion");
             var mute = Get<MorphingStateGlyph>(page, "MuteMotion");
