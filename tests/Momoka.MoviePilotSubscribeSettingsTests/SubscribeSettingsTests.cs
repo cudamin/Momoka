@@ -18,6 +18,58 @@ internal static class SubscribeSettingsTests
     internal static void Register(List<(string Name, Func<Task> Run)> cases)
     {
         void Test(string name, Func<Task> test) => cases.Add((name, test));
+        Test("详情英文计数的单复数和缺省值，来源相同编号、组请求及文件摘要不串用", async () =>
+        {
+            var previous = UiText.Language;
+            try
+            {
+                UiText.Language = UiLanguages.English;
+                using var f = new SubscriptionFixture();
+                await f.ConnectAsync();
+                using var vm = new MoviePilotMediaViewModel();
+                f.Http.Before = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path == "media/42"
+                    ? FakeMoviePilot.Reply(Json("""
+                        {"title":"搜索","type":"电影","media_source":"douban","media_id":"42","tmdb_id":42,"douban_id":"42",
+                         "vote_count":1,"runtime":90,"release_dates":[{"type":4,"date":"2026-06-09","iso_code":"JP"}]}
+                        """)) : null);
+                vm.Attach(f.Service, f.Media("电影", "douban"));
+                await vm.ReloadAsync();
+                Check.True(vm.Facts.Any(fact => fact.Label == "ID" && fact.Value == "42"));
+                Check.True(vm.Facts.Any(fact => fact.Label == "Digital release" && fact.Value == "2026-06-09" && fact.ReleaseCountry == "JP"));
+                Check.True(vm.Facts.Any(fact => fact.Label == "Runtime" && fact.Value == "90 min"));
+                Check.True(vm.Facts.Any(fact => fact.Label == "Ratings" && fact.Value == "1 vote"));
+                f.Http.Groups = Json("""
+                    [{"id":"only","name":"搜索","episode_count":1},{"id":"few","name":"电影","group_count":1}]
+                    """);
+                f.Http.Before = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path switch
+                {
+                    "media/42" => FakeMoviePilot.Reply(Json("""
+                        {"title":"搜索","type":"电视剧","media_source":"themoviedb","media_id":"42","episode_run_time":[0,"invalid"],
+                         "number_of_seasons":1,"number_of_episodes":1,"vote_count":0,"season_info":[{"season_number":1,"episode_count":1}]}
+                        """)),
+                    "tmdb/42/7" => FakeMoviePilot.Reply(Json("[]")),
+                    _ => null
+                });
+                vm.Attach(f.Service, f.Media());
+                await vm.ReloadAsync();
+                Check.True(vm.Facts.Select(fact => fact.Value).SequenceEqual(new[] { "1 season", "1 episode" }));
+                Check.True(vm.Groups.Select(row => row.Summary).SequenceEqual(new[] { "1 season · 1 ep", "1 episode", "1 season" }));
+                var choice = vm.Groups[1];
+                Check.Equal("搜索", choice.Label);
+                await choice.SwitchCommand.ExecuteAsync(null);
+                var row = vm.Seasons.Single();
+                await vm.LoadEpisodesAsync(row);
+                Check.Equal("?episode_group=only", f.Http.Requests.Single(request => request.Path == "tmdb/42/7").Query);
+                Check.Equal("No episode information available", row.EpisodeNotice);
+                row.Files = new MoviePilotSubscriptionsViewModel();
+                row.FilesSummary = "搜索";
+                Check.Equal("搜索", row.HeaderStatus);
+                row.Files = null;
+                Check.Equal("Missing", row.HeaderStatus);
+                Check.Equal(0, f.Http.Writes);
+            }
+            finally { UiText.Language = previous; }
+        });
         Test("同一份订阅清单：搜索按季跨组汇总，详情与取消计划只认当前组", async () =>
         {
             using var f = new SubscriptionFixture();
@@ -149,6 +201,55 @@ internal static class SubscribeSettingsTests
             Check.Equal("已全部订阅", vm.SubscribeLabel);
             Check.True(vm.IsFullySubscribed);
             Check.Equal(0, f.Http.Writes);
+        });
+        Test("详情季行、展开的集和入库状态按语言展示，保留上游标题、业务状态与搜索季号", async () =>
+        {
+            var previous = UiText.Language;
+            try
+            {
+                foreach (var language in new[] { UiLanguages.English, UiLanguages.Chinese })
+                {
+                    UiText.Language = language;
+                    var english = language == UiLanguages.English;
+                    using var f = new SubscriptionFixture();
+                    await f.ConnectAsync();
+                    f.Seed(Subscription(1));
+                    f.Http.Before = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path == "tmdb/42/3"
+                        ? FakeMoviePilot.Reply(Json("""
+                            [{"episode_number":1,"name":"搜索","overview":"已暂停","air_date":"电影"},
+                             {"episode_number":3,"name":"默认"}]
+                            """)) : null);
+                    using var vm = new MoviePilotMediaViewModel();
+                    (int? Season, int? Episode) search = default;
+                    vm.Attach(f.Service, f.Media(), search: (season, episode) => search = (season, episode));
+                    await vm.ReloadAsync();
+                    var first = vm.Seasons.Single(row => row.Season.Number == 1);
+                    Check.Equal(english ? "Season 1" : "第 1 季", first.Title);
+                    Check.Equal(english ? "8 episodes" : "8 集", first.EpisodeCountLabel);
+                    Check.Equal(english ? "Missing" : "缺失", first.HeaderStatus);
+                    Check.Equal("缺失", first.Status);
+                    Check.Equal(english ? "Subscribed · Standard" : "已订阅 · 普通订阅", first.SubscribeLabel);
+                    var special = vm.Seasons.Single(row => row.Season.Number == 0);
+                    Check.Equal(english ? "Season 0 · Specials" : "第 0 季 · 特别篇", special.Title);
+                    var third = vm.Seasons.Single(row => row.Season.Number == 3);
+                    Check.Equal(english ? "Not subscribed" : "未订阅", third.SubscribeLabel);
+                    Check.Equal(english ? "Partly in library · 2 / 12 episodes" : "部分入库 · 2 / 12 集", third.HeaderStatus);
+                    Check.Equal("部分入库 · 2 / 12 集", third.Status);
+                    await vm.LoadEpisodesAsync(third);
+                    Check.Equal("1 - 搜索", third.Episodes[0].Title);
+                    Check.Equal("已暂停", third.Episodes[0].Overview);
+                    Check.Equal(english ? "电影 · In library" : "电影 · 已入库", third.Episodes[0].Meta);
+                    Check.Equal(english ? "Missing" : "缺失", third.Episodes[1].Meta);
+                    third.Episodes[1].SearchCommand.Execute(null);
+                    Check.True(search == (3, 3));
+                    Check.Equal(1, f.Http.Count("GET", "tmdb/42/3"));
+                    var one = new MoviePilotMediaSeasonRow(new(9, "搜索", 1, "", "", null), null, _ => { }, _ => { });
+                    Check.Equal(english ? "1 episode" : "1 集", one.EpisodeCountLabel);
+                    Check.Equal(english ? "Library status unknown" : "入库状态未知", one.HeaderStatus);
+                    Check.Equal(0, f.Http.Writes);
+                }
+            }
+            finally { UiText.Language = previous; }
         });
         Test("详情订阅键缺季表时去重计数，不伪造全部订阅", async () =>
         {
