@@ -48,6 +48,9 @@ internal static class SettingsPageStateTests
         var fixture = new ShellFixture(shellAssemblyPath, sourceRoot);
         SettingsNotificationTests.Register(fixture);
         UiLanguageDisplayTests.Register(fixture);
+        foreach (var language in new[] { UiLanguages.Chinese, UiLanguages.English })
+            TestHarness.Test($"恢复配置 {language}：匿名坏档和路径不外漏，取消和失败不写入且可重开", () =>
+                fixture.WithUiLanguage(language, () => RestoreWarnings(fixture, language == UiLanguages.English)));
         TestHarness.Test("主页位置真实 VM：商店和轮播开关只改变有效值，切回立即恢复保存偏好", () =>
         {
             var settings = new FakeSettings();
@@ -950,6 +953,99 @@ internal static class SettingsPageStateTests
         });
     }
 
+    private static void RestoreWarnings(ShellFixture fixture, bool english)
+    {
+        var marker = "restore-" + Guid.NewGuid().ToString("N");
+        var file = Path.Combine(fixture.Paths.Root, marker + ".json");
+        var stage = "";
+        var opens = 0;
+        var reads = 0;
+        var confirms = 0;
+        var settings = new FakeSettings
+        {
+            ReadPreferences = path =>
+            {
+                reads++;
+                return stage switch
+                {
+                    "missing" => throw new FileNotFoundException(path, path),
+                    "denied" => throw new UnauthorizedAccessException(path),
+                    "future" => SettingsMigration.FromStrictJson($$"""{"SchemaVersion":{{AppSettings.CurrentSchemaVersion + 1}}}""", marker),
+                    "type" => SettingsMigration.FromStrictJson("""{"SchemaVersion":2,"Video":false}""", marker),
+                    "decline" or "dialog" => SettingsMigration.FromStrictJson("""{"SchemaVersion":2,"Video":{"NetworkCacheMegabytes":512}}""", marker),
+                    _ => SettingsMigration.FromStrictJson("""{"SchemaVersion":2,"Video":""", marker)
+                };
+            }
+        };
+        settings.Settings.Buffer.LanMegabytes = 128;
+        var vm = fixture.NewViewModel();
+        using var lifetime = (IDisposable)vm;
+        fixture.Attach(vm, settings, fixture.NewLauncher());
+        var row = ((IEnumerable)fixture.Invoke(vm, "AboutSections")!).Cast<object>()
+            .SelectMany(card => fixture.List(card, "Rows").Cast<object>())
+            .Single(item => fixture.Get<string>(item, "Label") == "恢复配置");
+        var command = fixture.Command(row, "RunCommand");
+        Delegate Bind(string name, int index, Delegate callback) =>
+            callback.Method.CreateDelegate(fixture.Method(name).GetParameters()[index].ParameterType, callback.Target);
+        Func<string, Task<string?>> save = _ => throw new AssertionException("恢复配置误入导出");
+        Func<Task<string?>> open = () =>
+        {
+            opens++;
+            return stage switch
+            {
+                "cancel" => Task.FromCanceled<string?>(new CancellationToken(true)),
+                "picker" => Task.FromException<string?>(new InvalidOperationException(file)),
+                _ => Task.FromResult<string?>(file)
+            };
+        };
+        Func<string, string, string, Task<bool>> confirm = (_, _, _) =>
+        {
+            confirms++;
+            return stage == "dialog" ? Task.FromException<bool>(new InvalidOperationException(file)) : Task.FromResult(false);
+        };
+        fixture.Invoke(vm, "UseFilePickers", Bind("UseFilePickers", 0, save), Bind("UseFilePickers", 1, open));
+        fixture.Invoke(vm, "UseConfirm", Bind("UseConfirm", 0, confirm));
+        var log = new RingBufferLogSink();
+        Log.UseSink(log);
+        try
+        {
+            // 选择器和确认都只返回已完成的任务。每次都从同一行重开，上一轮的提示不能替下一轮通过。
+            foreach (var step in new[] { "broken", "future", "type", "missing", "denied", "cancel", "picker", "dialog", "decline", "retry" })
+            {
+                stage = step;
+                opens = reads = confirms = 0;
+                fixture.Invoke(vm, "DismissNotice");
+                command.Execute(null);
+                Assert.Equal(1, opens, step);
+                Assert.Equal(step is "cancel" or "picker" ? 0 : 1, reads, step);
+                Assert.Equal(step is "dialog" or "decline" ? 1 : 0, confirms, step);
+                Assert.Equal(0, settings.TrySaveCalls, step);
+                Assert.Equal(128, settings.Settings.Buffer.LanMegabytes, step);
+                Assert.False(log.Snapshot().Any(entry => entry.Detail is not null || entry.ToString().Contains(marker, StringComparison.Ordinal)), step);
+                if (step is "cancel" or "decline")
+                {
+                    Assert.False(fixture.Get<bool>(vm, "NoticeOpen"), step);
+                    continue;
+                }
+                var (severity, title, message) = step switch
+                {
+                    "missing" or "denied" => ("Warning", english ? "Could not read the preferences backup" : "无法读取配置备份",
+                        english ? "Check that the file exists and you can read it, then try again." : "请确认文件存在且有读取权限，然后重试。"),
+                    "picker" or "dialog" => ("Error", english ? "Could not restore preferences" : "恢复配置失败",
+                        english ? "Check your current preferences before trying again." : "请检查当前设置后再重试。"),
+                    _ => ("Warning", english ? "This file is not a valid preferences backup" : "这个文件不是有效的配置备份",
+                        english ? "Your preferences are unchanged. Choose a backup supported by this version of Momoka." : "当前设置未更改。请选择此版本的 Momoka 支持的备份文件。")
+                };
+                Assert.True(fixture.Get<bool>(vm, "NoticeOpen"), step);
+                Assert.Equal(severity, fixture.Get<object>(vm, "NoticeSeverity").ToString(), step);
+                // 失败报告也不回显异常正文或文件名。
+                Assert.True(title == fixture.Get<string>(vm, "NoticeTitle"), step + " 标题");
+                Assert.True(message == fixture.Get<string>(vm, "NoticeMessage"), step + " 正文");
+            }
+        }
+        finally { Log.UseSink(NullLogSink.Instance); }
+    }
+
     private static void CachedSaveTransition(ShellFixture fixture, bool nextSaveSucceeds)
     {
         var settings = new FakeSettings { NextSaveSucceeds = !nextSaveSucceeds };
@@ -1111,7 +1207,8 @@ internal static class SettingsPageStateTests
         public ServerProfile ResolveServer(string url) => throw new InvalidOperationException("禁止真实账号路径");
         public AccountProfile ResolveAccount(ServerProfile server, string username) => throw new InvalidOperationException("禁止真实账号路径");
         public void ExportPreferences(string path) => throw new InvalidOperationException("禁止配置 IO");
-        public AppSettings ReadBackup(string path) => throw new InvalidOperationException("禁止配置 IO");
+        public Func<string, AppSettings> ReadPreferences { get; init; } = _ => throw new InvalidOperationException("禁止配置 IO");
+        public AppSettings ReadBackup(string path) => ReadPreferences(path);
     }
 
     private sealed class RetrySecretProtector : ISecretProtector

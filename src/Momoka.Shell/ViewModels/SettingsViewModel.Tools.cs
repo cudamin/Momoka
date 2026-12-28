@@ -1,5 +1,5 @@
+using System.Text.Json;
 using Momoka.Configuration;
-using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Playback;
@@ -167,17 +167,25 @@ public sealed partial class SettingsViewModel : PageViewModel
         _restoring = true;
         try
         {
-            var path = await _openFile.Invoke().ConfigureAwait(true);
-            if (path is null) return;
-
             AppSettings loaded;
             try
             {
+                var path = await _openFile.Invoke().ConfigureAwait(true);
+                if (path is null) return;
                 loaded = _settings.ReadBackup(path);
             }
-            catch (Exception error)
+            catch (OperationCanceledException) { return; }
+            // 解析异常可能包含备份内容，文件异常可能包含完整路径。只显示固定的恢复建议。
+            catch (Exception error) when (error is JsonException or InvalidDataException)
             {
-                Notify(UiText.Translate("这个文件不是有效的配置备份"), Failure.Describe(error), InfoBarSeverity.Warning);
+                Notify(UiText.Translate("这个文件不是有效的配置备份"),
+                    UiText.Translate("当前设置未更改。请选择此版本的 Momoka 支持的备份文件。"), InfoBarSeverity.Warning);
+                return;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Notify(UiText.Translate("无法读取配置备份"),
+                    UiText.Translate("请确认文件存在且有读取权限，然后重试。"), InfoBarSeverity.Warning);
                 return;
             }
 
@@ -189,9 +197,9 @@ public sealed partial class SettingsViewModel : PageViewModel
             await ReapplyAndReloadAsync("已从备份恢复偏好设置。服务器、账号、登录状态和窗口位置都没有动。")
                 .ConfigureAwait(true);
         }
-        catch (Exception error)
+        catch (Exception)
         {
-            Report(UiText.Translate("恢复配置失败"), error);
+            Notify(UiText.Translate("恢复配置失败"), UiText.Translate("请检查当前设置后再重试。"), InfoBarSeverity.Error);
         }
         finally
         {
