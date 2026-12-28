@@ -248,6 +248,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
         // 深浅跟着当前主题走。登记之后换主题会连带把这棵树翻过去 —— 框架自己那些没被调色板覆盖的刷子
         // 只认 ElementTheme，不登记的话浅色主题下就是「白面配深色控件」。
         ThemeHost.Register(this);
+        // 音乐页的标题栏仍用深色。搜索框底色跟随应用，原生占位文字和图标也要跟随。
+        ThemeHost.Register(TitleSearchBox);
 
         PaintTitleActions();
         WireTitleFeedback();

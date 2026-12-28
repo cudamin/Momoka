@@ -105,6 +105,7 @@
         </Style>
         <!-- 歌词：与播放页的标题簇同一支正文族，字号取项目 20 的刻度，不另造一档。 -->
         <Style x:Key="MusicLyricStyle" TargetType="TextBlock" BasedOn="{StaticResource EgBodyStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource EgMediaCaptionForegroundBrush}" />
             <Setter Property="FontSize" Value="{StaticResource EgTitleFontSize}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="LineHeight" Value="38" />
@@ -180,6 +181,7 @@
                         <Grid ColumnSpacing="4" ColumnDefinitions="*,Auto,Auto">
                             <TextBlock
                                 x:Name="TrackTitle"
+                                Foreground="{ThemeResource EgMediaCaptionForegroundBrush}"
                                 AutomationProperties.HeadingLevel="Level1"
                                 Style="{StaticResource EgPageTitleStyle}"
                                 MaxLines="1"
@@ -220,6 +222,7 @@
                         </Grid>
                         <TextBlock
                             x:Name="TrackSubtitle"
+                            Foreground="{ThemeResource EgMediaCaptionSecondaryBrush}"
                             Style="{StaticResource EgCaptionStyle}"
                             MaxLines="1"
                             Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}"
@@ -247,7 +250,7 @@
                                 </Slider.Resources>
                             </Slider>
                             <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
-                                <TextBlock Style="{StaticResource EgDataStyle}" Text="{x:Bind ViewModel.PositionClock, Mode=OneWay}" />
+                                <TextBlock Style="{StaticResource EgDataStyle}" Foreground="{ThemeResource EgMediaCaptionSecondaryBrush}" Text="{x:Bind ViewModel.PositionClock, Mode=OneWay}" />
                                 <Border
                                     Grid.Column="1"
                                     Background="{ThemeResource EgSurfaceAltBrush}"
@@ -257,7 +260,7 @@
                                     Visibility="{x:Bind ViewModel.FormatVisibility, Mode=OneWay}">
                                     <TextBlock Style="{StaticResource EgDataStyle}" Text="{x:Bind ViewModel.FormatLabel, Mode=OneWay}" />
                                 </Border>
-                                <TextBlock Grid.Column="2" Style="{StaticResource EgDataStyle}" Text="{x:Bind ViewModel.DurationClock, Mode=OneWay}" />
+                                <TextBlock Grid.Column="2" Style="{StaticResource EgDataStyle}" Foreground="{ThemeResource EgMediaCaptionSecondaryBrush}" Text="{x:Bind ViewModel.DurationClock, Mode=OneWay}" />
                             </Grid>
                         </Grid>
                     </StackPanel>
@@ -337,6 +340,7 @@
                 <Grid x:Name="LyricsHost" Grid.Column="2" VerticalAlignment="Stretch" RowDefinitions="Auto,*">
                     <TextBlock x:Uid="MusicPlayerPage_LyricsNote"
                         x:Name="LyricsNote"
+                        Foreground="{ThemeResource EgMediaCaptionSecondaryBrush}"
                         Margin="0,0,0,10"
                         Style="{StaticResource EgCaptionStyle}"
                         Text="纯文本歌词不支持自动滚动"
@@ -371,8 +375,8 @@
                             local:VisibilityReveal.IsEnabled="True"
                             Visibility="{x:Bind ViewModel.LyricsEmptyVisibility, Mode=OneWay}">
                             <FontIcon Style="{StaticResource MusicEmptyGlyphStyle}" Foreground="{ThemeResource EgTextFaintBrush}" Glyph="&#xE8D6;" HorizontalAlignment="Center" />
-                            <TextBlock Style="{StaticResource EgSubheadStyle}" Text="{x:Bind ViewModel.LyricsEmptyText, Mode=OneWay}" HorizontalAlignment="Center" />
-                            <TextBlock x:Uid="MusicPlayerPage_Localization2" Style="{StaticResource EgCaptionStyle}" Text="音频文件与服务端都没有找到歌词" HorizontalAlignment="Center" />
+                            <TextBlock Style="{StaticResource EgSubheadStyle}" Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" Text="{x:Bind ViewModel.LyricsEmptyText, Mode=OneWay}" HorizontalAlignment="Center" />
+                            <TextBlock x:Uid="MusicPlayerPage_Localization2" Foreground="{ThemeResource EgMediaCaptionSecondaryBrush}" Style="{StaticResource EgCaptionStyle}" Text="音频文件与服务端都没有找到歌词" HorizontalAlignment="Center" />
                         </StackPanel>
                         <ProgressBar Style="{StaticResource EgActivityBarStyle}"
                             Height="2"

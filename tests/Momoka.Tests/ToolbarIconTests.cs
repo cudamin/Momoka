@@ -309,6 +309,27 @@ internal static class ToolbarIconTests
                         $"{locale} 缺登录卡返回按钮的本地化资源");
             }
         });
+        TestHarness.Test("音乐播放页：暗罩文字使用高对比度适配的媒体前景，格式标签保留独立底色", () =>
+        {
+            var page = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MusicPlayerPage.xaml"));
+            const string title = "{ThemeResource EgMediaCaptionForegroundBrush}";
+            const string caption = "{ThemeResource EgMediaCaptionSecondaryBrush}";
+            Assert.Equal(title, Named(page, "TrackTitle").Attribute("Foreground")?.Value);
+            foreach (var name in new[] { "TrackSubtitle", "LyricsNote" })
+                Assert.Equal(caption, Named(page, name).Attribute("Foreground")?.Value);
+            XElement Bound(string name) => page.Descendants().Single(node =>
+                (string?)node.Attribute("Text") == "{x:Bind ViewModel." + name + ", Mode=OneWay}");
+            Assert.Equal(title, Bound("LyricsEmptyText").Attribute("Foreground")?.Value);
+            var empty = page.Descendants().Single(node => node.Attribute(Xaml + "Uid")?.Value == "MusicPlayerPage_Localization2");
+            Assert.Equal(caption, empty.Attribute("Foreground")?.Value);
+            foreach (var name in new[] { "PositionClock", "DurationClock" })
+                Assert.Equal(caption, Bound(name).Attribute("Foreground")?.Value);
+            var lyric = page.Descendants().Single(node => node.Attribute(Xaml + "Key")?.Value == "MusicLyricStyle");
+            Assert.Equal(title, lyric.Elements().Single(node => (string?)node.Attribute("Property") == "Foreground")
+                .Attribute("Value")?.Value);
+            Assert.True(Bound("FormatLabel").Attribute("Foreground") is null);
+            Assert.Equal("{ThemeResource EgSurfaceAltBrush}", Bound("FormatLabel").Parent?.Attribute("Background")?.Value);
+        });
         TestHarness.Test("音乐播放详情页标题栏：隐藏打开导航按钮，返回按钮更换为主页按钮", () =>
         {
             var sidebar = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.Sidebar.cs"));

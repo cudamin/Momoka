@@ -511,8 +511,23 @@ internal sealed partial class ShellNavigationProbe
     }
     private async Task MusicPlayerTitleBarAsync()
     {
+        var restore = ThemeHost.Capture();
+        var failures = new List<string>();
+        try
+        {
+            // 先在建树前应用浅色，再从原有的深色入口验证页面打开期间的实时切换。
+            await MusicTitleVisitAsync(ElementTheme.Light, failures);
+            await MusicTitleVisitAsync(ElementTheme.Dark, failures);
+            Require(failures.Count == 0, string.Join(Environment.NewLine, failures));
+        }
+        finally { restore(); }
+    }
+
+    private async Task MusicTitleVisitAsync(ElementTheme expected, List<string> failures)
+    {
+        var light = expected == ElementTheme.Light;
+        ThemeHost.Apply(new UiSettings { AppearanceMode = light ? UiThemes.ModeLight : UiThemes.ModeDark });
         var originalAnimations = HomeMotion.PreferenceEnabled;
-        var originalTheme = ThemeHost.Current;
         using var fixture = CreateFixture();
         fixture.Settings.Ui.AnimationsEnabled = false;
         var cover = await MusicCoverAsync(0);
@@ -551,7 +566,6 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             HomeMotion.ApplyPreference(false);
-            ThemeHost.Apply(UiThemes.DefaultId);
             await fixture.SelectAsync();
             fixture.Session.Capture().Bind(track);
             Field(shell, "_music", vm);
@@ -585,11 +599,78 @@ internal sealed partial class ShellNavigationProbe
             Require(homeButton.Visibility == Visibility.Visible && homeButton.IsEnabled, "音乐播放详情页标题栏未显示可用主页按钮");
             Require(homeButton.Content is Viewbox { Width: 20, Height: 20 }, "音乐播放详情页标题栏主页按钮字形未与返回键保持 20");
             Require(appTitle.Visibility == Visibility.Visible, "音乐播放详情页标题栏应用名异常消失");
-            await SaveMusicLayoutAsync("music-player-titlebar");
+            var search = Get<AutoSuggestBox>(shell, "TitleSearchBox");
+            var chrome = Get<Grid>(shell, "Chrome");
+            var account = Get<Grid>(shell, "AccountCluster");
+            await CaptureAsync(light ? "music-player-titlebar-light-first" : "music-player-titlebar", expected);
+            if (!light)
+            {
+                ThemeHost.Apply(new UiSettings { AppearanceMode = UiThemes.ModeLight });
+                await CaptureAsync("music-player-titlebar-light-live", ElementTheme.Light);
+                await LayoutAtClientSizeAsync(shell, 760, 820);
+                await CaptureAsync("music-player-titlebar-light-narrow", ElementTheme.Light);
+                await LayoutAtClientSizeAsync(shell, 1240, 820);
+                ThemeHost.Apply(new UiSettings { AppearanceMode = UiThemes.ModeDark });
+                await CaptureAsync("music-player-titlebar-dark-restored", ElementTheme.Dark);
+            }
+
+            async Task CaptureAsync(string name, ElementTheme theme)
+            {
+                await LayoutAsync(shell);
+                await SaveMusicLayoutAsync(name);
+                Require(search.Visibility == Visibility.Visible, $"{name} 标题栏搜索框缺失");
+                var title = Get<TextBlock>(musicPlayer, "TrackTitle");
+                var subtitle = Get<TextBlock>(musicPlayer, "TrackSubtitle");
+                Require(title.Text == track.Name && !string.IsNullOrWhiteSpace(subtitle.Text), "缺少匿名曲目文字");
+                var frame = new RenderTargetBitmap();
+                await frame.RenderAsync(shell);
+                var buffer = await frame.GetPixelsAsync();
+                var pixels = new byte[buffer.Length];
+                using var reader = Windows.Storage.Streams.DataReader.FromBuffer(buffer);
+                reader.ReadBytes(pixels);
+                var scale = shell.XamlRoot.RasterizationScale;
+                // 取文字内部的亮暗分布，避开搜索框轮廓、放大镜和收藏按钮。
+                var hint = Read(search, 12, 6);
+                var song = Read(title, 1, 1);
+                var artist = Read(subtitle, 1, 1);
+                var line = $"{name} hint={hint:F2} title={song:F2} subtitle={artist:F2} scale={scale} hc={NativePanelContrast} "
+                    + $"expected={theme} shell={shell.ActualTheme} search={search.ActualTheme} requested={search.RequestedTheme} "
+                    + $"chrome={chrome.RequestedTheme} account={account.RequestedTheme} plays={fixture.Actions.Plays}";
+                await File.AppendAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "music-title-contrast.txt"), line + Environment.NewLine);
+                if (shell.RequestedTheme != theme
+                    || (!NativePanelContrast && (shell.ActualTheme != theme || search.ActualTheme != theme))
+                    || chrome.RequestedTheme != ElementTheme.Dark || account.RequestedTheme != ElementTheme.Dark
+                    || fixture.Actions.Plays != 0 || hint < 4.5 || song < 3 || artist < 4.5)
+                    failures.Add(line);
+
+                double Read(FrameworkElement node, double left, double top)
+                {
+                    var origin = node.TransformToVisual(shell).TransformPoint(default);
+                    var x0 = (int)Math.Ceiling((origin.X + left) * scale);
+                    var x1 = (int)Math.Floor((origin.X + Math.Min(node.ActualWidth - left, 108)) * scale);
+                    var y0 = (int)Math.Ceiling((origin.Y + top) * scale);
+                    var y1 = (int)Math.Floor((origin.Y + node.ActualHeight - top) * scale);
+                    Require(x0 >= 0 && y0 >= 0 && x0 < x1 && y0 < y1 && x1 <= frame.PixelWidth && y1 <= frame.PixelHeight,
+                        $"{name} 取样越界 {node.Name}");
+                    var samples = new List<double>();
+                    for (var y = y0; y < y1; y++)
+                        for (var x = x0; x < x1; x++)
+                        {
+                            var i = (y * frame.PixelWidth + x) * 4;
+                            samples.Add(ThemeColor.Rgb(pixels[i + 2], pixels[i + 1], pixels[i]).Luminance);
+                        }
+                    samples.Sort();
+                    var trim = samples.Count / 100;
+                    return (samples[samples.Count - trim - 1] + 0.05) / (samples[trim] + 0.05);
+                }
+            }
 
             ((IInvokeProvider)new ButtonAutomationPeer(collapseButton).GetPattern(PatternInterface.Invoke)).Invoke();
             await UntilAsync(() => musicPlayer.Visibility == Visibility.Collapsed);
             await LayoutAsync(shell);
+            Require(chrome.RequestedTheme == ElementTheme.Default && account.RequestedTheme == ElementTheme.Default
+                && (NativePanelContrast || search.ActualTheme == expected), "收起后标题栏或搜索框主题未恢复");
+            await SaveMusicLayoutAsync(light ? "music-player-collapse-light" : "music-player-collapse-dark");
             Require(backButton.Visibility == Visibility.Visible
                 && navToggle.Visibility == Visibility.Visible
                 && homeButton.Visibility == Visibility.Collapsed,
@@ -627,7 +708,6 @@ internal sealed partial class ShellNavigationProbe
             vm.CoverArtwork?.AbandonPoster();
             RemoveNavigatingSidebar(shell);
             HomeMotion.ApplyPreference(originalAnimations);
-            ThemeHost.Apply(originalTheme.Id);
         }
     }
 
