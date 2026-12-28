@@ -55,6 +55,7 @@
                             <Grid Margin="12,12,12,10">
                                 <TextBox x:Uid="MoviePilotSubscriptionWallView_WallKeywordBox" x:Name="WallKeywordBox"
                                     Style="{StaticResource EgSearchFieldStyle}" Padding="32,6,30,6" PlaceholderText="名称"
+                                    GotFocus="OnWallKeywordGotFocus" LostFocus="OnWallKeywordLostFocus"
                                     Text="{x:Bind ViewModel.WallKeyword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
                                     <TextBox.Resources>
                                         <ResourceDictionary Source="ms-appx:///Theme/TextInputs.xaml" />

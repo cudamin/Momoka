@@ -1107,6 +1107,11 @@ internal static class InputControlThemeTests
             Assert.Equal("False", (string?)icon.Attribute("IsHitTestVisible"));
             Assert.Equal("Raw", (string?)icon.Attribute("AutomationProperties.AccessibilityView"));
             Assert.Equal("OnClearKeyword", (string?)Named(wall, "WallKeywordClear").Attribute("Click"));
+            Assert.Equal("OnWallKeywordGotFocus", (string?)keyword.Attribute("GotFocus"));
+            Assert.Equal("OnWallKeywordLostFocus", (string?)keyword.Attribute("LostFocus"));
+            var wallCode = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionWallView.xaml.cs"));
+            Assert.Contains("keyword.Length > 0 && !_wallKeywordFocused", wallCode);
+            Assert.Contains("WallKeywordBox.Focus(FocusState.Keyboard);", wallCode);
         });
         Test("搜索输入圆角：六处普通关键词框继续接共享键", () =>
         {

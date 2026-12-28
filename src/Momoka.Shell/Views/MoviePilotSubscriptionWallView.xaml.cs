@@ -43,6 +43,7 @@ public sealed partial class MoviePilotSubscriptionWallView : UserControl
     private Action<MoviePilotSubscription>? _open;
     private bool _attached;
     private bool _loaded;
+    private bool _wallKeywordFocused;
 
     private MoviePilotHomeSubscriptions Source => _owner ?? _standalone;
     internal MoviePilotSubscriptionsViewModel ViewModel => Source.ViewModel;
@@ -115,8 +116,24 @@ public sealed partial class MoviePilotSubscriptionWallView : UserControl
 
     private void OnFilterFlyoutOpening(object sender, object e) => BuildFilterPanel();
 
-    /// <summary>清掉名称筛选；输入框自己那一颗清除键，和网页端可清空的输入框一致。</summary>
-    private void OnClearKeyword(object sender, RoutedEventArgs e) => ViewModel.WallKeyword = "";
+    /// <summary>清掉名称筛选并把焦点还给输入框，聚焦时原生清除键与退焦后的独立键不会同时出现。</summary>
+    private void OnClearKeyword(object sender, RoutedEventArgs e)
+    {
+        ViewModel.WallKeyword = "";
+        WallKeywordBox.Focus(FocusState.Keyboard);
+    }
+
+    private void OnWallKeywordGotFocus(object sender, RoutedEventArgs e)
+    {
+        _wallKeywordFocused = true;
+        Bindings.Update();
+    }
+
+    private void OnWallKeywordLostFocus(object sender, RoutedEventArgs e)
+    {
+        _wallKeywordFocused = false;
+        Bindings.Update();
+    }
 
     /// <summary>
     /// 筛选浮层的内容（网页端 subscribe.vue 那颗筛选键的 VMenu）：名称搜索、状态列表、排序列表。
@@ -297,7 +314,7 @@ public sealed partial class MoviePilotSubscriptionWallView : UserControl
 
     private Brush ToneBrush(MoviePilotExecutionTone tone) => MoviePilotWallUi.Tone(tone);
     private Visibility VisibleWhen(bool value) => MoviePilotWallUi.Show(value);
-    private Visibility KeywordClearVisibility(string keyword) => MoviePilotWallUi.Show(keyword.Length > 0);
+    private Visibility KeywordClearVisibility(string keyword) => MoviePilotWallUi.Show(keyword.Length > 0 && !_wallKeywordFocused);
     private bool NotBusy(bool busy) => !busy;
     private string SelectAllLabel(bool all) => all ? "取消全选订阅" : "选择全部订阅";
 
