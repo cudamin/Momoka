@@ -147,7 +147,7 @@ internal sealed class LibraryMotion
         _target.Unloaded -= OnUnloaded;
         _board.Completed -= OnCompleted;
         _preferences.Stop();
-        try { _board.Stop(); }
+        try { _board.StopForCleanup("媒体库与文字页签"); }
         finally
         {
             if (ReferenceEquals(_target.RenderTransform, _transform))

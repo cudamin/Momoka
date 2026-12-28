@@ -61,6 +61,26 @@ internal static class LibraryMotionTests
                     focus.Detach();
                 }));
 
+        foreach (var reason in new[] { "宿主已释放", "原生时钟断开" })
+            Test($"分类滑块遇到{reason}仍然归还底色和变换，重复停止无效", () => At(UiAnimationLevel.Full, true, () =>
+            {
+                var pill = new FrameworkElement();
+                var resets = 0;
+                LibraryMotion.SlidePill(pill, 32, .7, () => resets++);
+                var board = Storyboard.Active.Single();
+                var late = board.CapturePostedCompletion();
+                board.StopFailure = reason == "宿主已释放" ? new ObjectDisposedException("分类滑块")
+                    : new System.Runtime.InteropServices.COMException("分类滑块");
+                pill.RaiseUnload();
+                LibraryMotion.Stop(pill);
+                late();
+                Assert.Equal(1, resets);
+                Assert.Null(pill.RenderTransform);
+                Assert.Null(LibraryMotion.CurrentBoard(pill));
+                Assert.Equal(0, board.CompletionSubscriptionCount);
+                Assert.Equal(0, pill.UnloadedSubscriptionCount);
+            }));
+
         foreach (var reason in new[] { "切档", "系统关闭", "离树", "启动失败", "拒绝监听", "覆盖", "反向" })
             Test($"精简分类签{reason}只恢复一次，旧回调不影响新动作", () => At(UiAnimationLevel.Reduced, true, () =>
             {
