@@ -23,7 +23,7 @@
                 <ItemsRepeater.Layout><UniformGridLayout MinItemWidth="76" MinItemHeight="48" MaximumRowsOrColumns="3" MinColumnSpacing="4" MinRowSpacing="6" ItemsStretch="Fill" /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="vm:MoviePilotEpisodeGroupRow">
-                        <Button x:Name="SwitchEpisodeGroup" Command="{x:Bind SwitchCommand}" Style="{StaticResource EgArtworkTileStyle}" BorderThickness="0" MinWidth="0"
+                        <Button x:Name="SwitchEpisodeGroup" Command="{x:Bind SwitchCommand}" Style="{StaticResource EgEpisodeGroupButtonStyle}" BorderThickness="0" MinWidth="0"
                             Background="Transparent" Padding="0" HorizontalContentAlignment="Stretch"
                             AutomationProperties.Name="{x:Bind SwitchName}" ToolTipService.ToolTip="{x:Bind SwitchHelp}">
                             <Button.Resources>

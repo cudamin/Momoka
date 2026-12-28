@@ -116,6 +116,7 @@
 
     <!-- 输入、操作和分段选择。输入和媒体操作各自是可独立调整的一组。 -->
     <CornerRadius x:Key="EgSearchCornerRadius">10</CornerRadius>
+    <CornerRadius x:Key="EgEpisodeGroupCornerRadius">9</CornerRadius>
     <CornerRadius x:Key="EgMediaActionCornerRadius">16</CornerRadius>
     <CornerRadius x:Key="EgSmallActionCornerRadius">6</CornerRadius>
     <CornerRadius x:Key="EgChromeButtonCornerRadius">8</CornerRadius>
@@ -1466,16 +1467,22 @@
       虚线框是「这儿本来该有张图、现在没有」：实线发丝框说的是「这是一张图」，虚线的意思是「这儿少一张」。
       ContentDialog 的描边比卡片上那根粗一档才看得出来，所以 DashStyle 用的是 3,2 而不是 1,1。
     -->
-    <Style x:Key="EgArtworkTileStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+    <!-- 图片与剧集组文字按钮共用布局、底色和描边，圆角分别由各自的样式提供。 -->
+    <Style x:Key="EgTileButtonBaseStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
         <Setter Property="Padding" Value="0" />
         <Setter Property="Background" Value="{ThemeResource EgSurfaceAltBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
         <Setter Property="BorderThickness" Value="{StaticResource EgHairline}" />
-        <Setter Property="CornerRadius" Value="{StaticResource EgPosterCornerRadius}" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="VerticalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style x:Key="EgArtworkTileStyle" TargetType="Button" BasedOn="{StaticResource EgTileButtonBaseStyle}">
+        <Setter Property="CornerRadius" Value="{StaticResource EgPosterCornerRadius}" />
+    </Style>
+    <Style x:Key="EgEpisodeGroupButtonStyle" TargetType="Button" BasedOn="{StaticResource EgTileButtonBaseStyle}">
+        <Setter Property="CornerRadius" Value="{StaticResource EgEpisodeGroupCornerRadius}" />
     </Style>
 
     <!-- 空格子里那颗加号：比图小一圈、比读数淡一档 —— 它是「这儿少一张」而不是「按我」。 -->

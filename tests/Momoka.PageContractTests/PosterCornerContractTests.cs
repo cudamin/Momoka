@@ -7,6 +7,66 @@ internal static class PosterCornerContractTests
 {
     internal static void Register()
     {
+        Test("共享圆角表逐项列出样式字典中的角色和当前值", () =>
+        {
+            var root = RepositoryRoot();
+            var manual = File.ReadAllText(Path.Combine(root, "docs", "前端一致性.md"));
+            var start = manual.IndexOf("### 2.4 全部共享圆角", StringComparison.Ordinal);
+            var end = manual.IndexOf("### 2.5 ", StringComparison.Ordinal);
+            Assert.True(start >= 0 && end > start, "缺少共享圆角表");
+            var table = manual[start..end];
+            var styles = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Theme", "Styles.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            foreach (var role in styles.Root!.Elements().Where(e => e.Name.LocalName == "CornerRadius"))
+                Assert.Contains($"`{role.Attribute(x + "Key")?.Value}={role.Value.Trim()}`", table);
+        });
+
+        Test("MoviePilot 借用海报描边的选中行和整理缩略图各取独立圆角", () =>
+        {
+            var root = RepositoryRoot();
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var picker = Load(root, "MoviePilotSeasonPicker.xaml");
+            var button = picker.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "PickEpisodeGroup");
+            var selection = button.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "EpisodeGroupSelection");
+            var outline = button.Descendants().Single(e => (string?)e.Attribute("Style") == "{StaticResource EgFrameActiveStyle}");
+            foreach (var layer in new[] { selection, outline })
+                Assert.Equal("{StaticResource EgListRowCornerRadius}", (string?)layer.Attribute("CornerRadius"));
+            var artwork = Load(root, "MoviePilotSeriesReorganizeDialog.xaml").Descendants()
+                .Single(e => (string?)e.Attribute(x + "Name") == "SeriesResourceArtwork");
+            Assert.Equal("{StaticResource EgSmallArtworkCornerRadius}", (string?)artwork.Attribute("CornerRadius"));
+            var manual = File.ReadAllText(Path.Combine(root, "docs", "前端一致性.md"));
+            Assert.Contains("`EpisodeGroupSelection` 和选中描边都取 `EgListRowCornerRadius`", manual);
+            Assert.Contains("`SeriesResourceArtwork` 取 `EgSmallArtworkCornerRadius`", manual);
+            Assert.Contains("描边和整理缩略图另查 XAML 资源引用", manual);
+        });
+
+        Test("剧集组：选季弹窗与媒体页的文字按钮共用独立圆角，封面和评分各按自己的角色取值", () =>
+        {
+            var root = RepositoryRoot();
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var styles = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Theme", "Styles.xaml"));
+            XElement Resource(string key) => styles.Root!.Elements().Single(e => (string?)e.Attribute(x + "Key") == key);
+            string? Radius(string key) => Resource(key).Elements().Single(e => (string?)e.Attribute("Property") == "CornerRadius")
+                .Attribute("Value")?.Value;
+
+            foreach (var (view, name) in new[] { ("MoviePilotSeasonPicker.xaml", "PickEpisodeGroup"),
+                ("MoviePilotMediaSeasonsView.xaml", "SwitchEpisodeGroup") })
+            {
+                var button = Load(root, view).Descendants().Single(e => (string?)e.Attribute(x + "Name") == name);
+                Assert.Equal("{StaticResource EgEpisodeGroupButtonStyle}", button.Attribute("Style")?.Value, name);
+                Assert.True(button.Attribute("CornerRadius") is null, name);
+            }
+            Assert.Equal("9", Resource("EgEpisodeGroupCornerRadius").Value.Trim());
+            Assert.Equal("{StaticResource EgEpisodeGroupCornerRadius}", Radius("EgEpisodeGroupButtonStyle"));
+            Assert.Equal("{StaticResource EgPosterCornerRadius}", Radius("EgArtworkTileStyle"));
+            Assert.Equal("9", Resource("EgRatingBadgeCornerRadius").Value.Trim());
+            var picker = Load(root, "MoviePilotSeasonPicker.xaml");
+            var badge = picker.Descendants().Single(e => (string?)e.Attribute("Visibility") == "{x:Bind RatingVisibility}");
+            Assert.Equal("{StaticResource EgRatingBadgeCornerRadius}", badge.Attribute("CornerRadius")?.Value);
+            var season = picker.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "SeasonSelection");
+            Assert.Equal("{StaticResource EgPosterCornerRadius}", season.Attribute("CornerRadius")?.Value);
+        });
+
         Test("封面圆角：海报、媒体库、继续观看、集列表、音乐列表和人物封面共用 Emby 折算档", () =>
         {
             var root = RepositoryRoot();
