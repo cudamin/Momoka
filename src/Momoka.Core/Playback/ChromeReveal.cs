@@ -314,16 +314,46 @@ public sealed class ChromeReveal
     /// </summary>
     public const double RailFloor = 0;
 
+    private const double RailHeightFraction = 0.8;
+
     /// <summary>
     /// uosc Volume.lua 的整条高度（含静音键）：占上下控件间可用高度的八成，上限八个按钮格。
     /// 窄窗只缩短轨道，不再按 720×560 的固定窗口尺寸隐藏音量反馈。
     /// </summary>
     public static double RailHeight(double availableHeight, double size) =>
-        Math.Floor(Math.Min(size * 8, Math.Max(0, availableHeight) * 0.8) + 0.5);
+        Math.Floor(Math.Min(size * 8, Math.Max(0, availableHeight) * RailHeightFraction) + 0.5);
 
     /// <summary>与独占模式一致：至少容得下一个滑杆格和一个静音键格才显示。</summary>
     public static bool RailRoom(double availableHeight, double size) =>
         size > 0 && RailHeight(availableHeight, size) > size * 2;
+
+    /// <summary>
+    /// 音量条和跳过按钮共用右缘。先把整条向上挪，再缩短轨道。最矮时仍留一整格静音键和
+    /// 一格以上滑杆，按钮在两者相交前逐步左移。轨道已不显示的极矮窗口逐步收回横向让位。
+    /// </summary>
+    public static (double Top, double Height, double SkipOffset) RailPlacement(
+        double availableHeight, double size, double reserve, double gap, double extraTextHeight = 0)
+    {
+        if (size <= 0) return default;
+        var room = availableHeight - reserve;
+        var minimum = size * 2 + 1;
+        var height = Math.Min(RailHeight(availableHeight, size), Math.Max(minimum, room));
+        var top = Math.Max(0, Math.Min((availableHeight - height) / 2, room - height));
+        var clearance = size + gap;
+        var offset = clearance - (room - minimum);
+        // 文字放大时，只调按钮，轨道不会跟着提示挪动。两格留白中最多用一格半来逐步让位，
+        // 留下半格净距。高窗还有额外纵向空间时，横向让位也随之逐步收回。
+        if (extraTextHeight > 0 && gap > 0)
+        {
+            var allowance = 1.5 * gap;
+            var spare = room - top - height;
+            var byText = clearance * extraTextHeight / allowance;
+            var byWindow = clearance + extraTextHeight - allowance - spare;
+            offset = Math.Max(offset, Math.Min(byText, byWindow));
+        }
+        var limit = Math.Clamp(clearance + availableHeight - size * 2 / RailHeightFraction, 0, clearance);
+        return (top, height, Math.Clamp(offset, 0, limit));
+    }
 
     /// <summary>最后一记活动的时刻（<see cref="CursorIdleMilliseconds"/> 那条钟的起点；2026-09-28 起只量光标）。</summary>
     private long _lastActivity;

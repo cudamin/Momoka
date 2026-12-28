@@ -319,6 +319,20 @@ class VerificationSkillTests(unittest.TestCase):
         for file in ("AppearanceSettings.cs", "SettingsViewModel.Shortcuts.cs", "ShortcutFilterOption.cs"):
             self.assertIn(file, read(ROOT / "docs/源码结构.md"))
 
+    def test_skip_button_stays_clear_of_volume_in_short_windows(self) -> None:
+        guide = read(ROOT / "docs/开发与验证.md")
+        roles = read(ROOT / "docs/前端一致性.md")
+        self.assertRegex(roles, r"集成播放页的跳过片头和片尾.*14.*间隔 8 DIP.*14 DIP.*8 DIP.*最小高度 40 DIP"
+                                r".*EgPlayerControlCornerRadius.*1\.3 倍.*12 DIP.*20 DIP.*RailPlacement"
+                                r".*上移.*缩短滑杆.*逐步左移.*不移动音量热区")
+        recipe = next((s for s in guide.splitlines() if s.startswith("- **集成跳过按钮用例**")), "")
+        self.assertNotIn("21／27.3", recipe)
+        self.assertRegex(recipe, r"playback.*1100×680.*760×500.*UIA.*40 DIP.*20 DIP.*12 DIP.*1\.3 倍"
+                                 r".*560×360.*320×300.*临界值.*英文标题字号加倍.*不压音量条.*重合")
+        self.assertRegex(recipe, r"命中区固定.*精简档只淡入.*关闭档.*UIA Invoke.*按键处理器.*回车.*Delete.*Esc.*暂停.*十五秒"
+                                 r".*-screen\.png.*主屏截图.*-render\.png.*渲染图.*只检查姿态"
+                                 r".*player-skip-layout\.txt.*独占 uosc 与真实媒体播放另验")
+
     def test_shortcut_recipe_distinguishes_text_filter_and_binding_reset(self) -> None:
         settings = read(FEATURES / "settings-search.md")
         self.assertLessEqual({"快捷键分类", "搜索快捷键", "ClearShortcutSearchButton"}, set(HANDLE.findall(settings)))

@@ -74,13 +74,64 @@ internal static class PlayerInteractionTests
             var button = SkipButtonMarkup();
             var row = button.Elements().Single(element => element.Name.LocalName == "StackPanel");
             Assert.Equal("Horizontal", row.Attribute("Orientation")?.Value);
-            Assert.Equal("7.5", row.Attribute("Spacing")?.Value);
+            Assert.Equal("8", row.Attribute("Spacing")?.Value);
             Assert.Equal("FontIcon,TextBlock", string.Join(',', row.Elements().Select(element => element.Name.LocalName)));
-            Assert.Equal("18,21", button.Attribute("Padding")?.Value);
+            Assert.Equal("14,8", button.Attribute("Padding")?.Value);
+            Assert.Equal("40", button.Attribute("MinHeight")?.Value);
+            Assert.Equal("0,0,20,0", button.Attribute("Margin")?.Value);
+            Assert.True(button.Attribute("Height") is null, "放大文字时不能锁死单行按钮高度");
             Assert.Equal("{StaticResource EgPlayerControlCornerRadius}", button.Attribute("CornerRadius")?.Value);
             Assert.Equal("Bold", row.Elements().Last().Attribute("FontWeight")?.Value);
             Assert.False(button.Descendants().Any(element => element.Name.LocalName == "ProgressBar"));
             Assert.False(button.Descendants().Any(element => element.Attributes().Any(attribute => attribute.Value.Contains("SkipTip", StringComparison.Ordinal))));
+        });
+
+        TestHarness.Test("跳过按钮与音量条共用右边线，连续缩放无跳位且始终留出滑杆和静音键", () =>
+        {
+            // 标题条 96、底栏 89，760×500 的可用空间 315。宽窗保持居中，矮窗保留原长。
+            var wide = ChromeReveal.RailPlacement(495, 40, 60, 8);
+            Assert.Equal((87.5, 320.0, 0.0), wide);
+            var narrow = ChromeReveal.RailPlacement(315, 40, 60, 8);
+            Assert.Equal((3.0, 252.0, 0.0), narrow);
+            foreach (var (size, reserve, gap) in new[] { (40.0, 60.0, 8.0), (52.0, 78.4, 10.4) })
+            {
+                double last = 0;
+                for (var room = 0; room <= 720; room++)
+                {
+                    var (top, height, left) = ChromeReveal.RailPlacement(room, size, reserve, gap);
+                    Assert.True(Math.Abs(last - left) <= 1.001, $"{room} DIP 临界处跳位 {last} → {left}");
+                    last = left;
+                    Assert.True(top >= 0 && top + height <= room + 0.5);
+                    if (Math.Floor(room * 0.8 + 0.5) <= size * 2) continue;
+                    Assert.True(height > 2 * size && height <= size * 8);
+                    Assert.True(top + height <= room - reserve + 0.01 || left >= size + gap - 0.01,
+                        $"{room} DIP 跳过按钮和音量热区重叠");
+                }
+            }
+        });
+
+        TestHarness.Test("跳过按钮放大文字时逐步让位，提示显隐不移动音量轨道", () =>
+        {
+            foreach (var (size, reserve, gap) in new[] { (40.0, 60.0, 8.0), (52.0, 78.4, 10.4) })
+            {
+                var last = new double[81];
+                for (var room = 0; room <= 720; room++)
+                {
+                    var baseline = ChromeReveal.RailPlacement(room, size, reserve, gap);
+                    var previous = baseline.SkipOffset;
+                    for (var extra = 1; extra < last.Length; extra++)
+                    {
+                        var (top, height, left) = ChromeReveal.RailPlacement(room, size, reserve, gap, extra);
+                        Assert.Equal((baseline.Top, baseline.Height), (top, height));
+                        Assert.True(Math.Abs(last[extra] - left) <= 1.001 && Math.Abs(previous - left) <= 4.001,
+                            "实高增加或调整窗口时跳过按钮突然跳位");
+                        previous = last[extra] = left;
+                        if (Math.Floor(room * 0.8 + 0.5) <= size * 2) continue;
+                        var vertical = room - top - height - (reserve - 2 * gap + extra);
+                        Assert.True(vertical >= gap / 2 - 0.01 || left >= size + gap - 0.01, "大字按钮占用音量热区");
+                    }
+                }
+            }
         });
 
         TestHarness.Test("集成跳过按钮：简化后保留动态文案、显隐、命令和悬停画刷", () =>

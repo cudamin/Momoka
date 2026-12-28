@@ -512,7 +512,7 @@ public sealed partial class PlayerPage
         }
 
         // 量的锚点与 PlaceOverlays 摆的是同一个：**控制行上沿**（不是控制条顶 —— 行顶上还压着这一行自己的
-        // 内缩）。按钮底边离它正好一个 SkipInset，与独占 SkipButton.lua 的落点同一个数。
+        // 内缩）。窗口档距行顶 12，与独占 SkipButton.lua 同步。
         var rowTop = BoundsOf(TransportRow).Top;
         var below = rowTop - skip.Bottom;
 
@@ -1126,13 +1126,7 @@ public sealed partial class PlayerPage
         Want("跳过按钮在画面里", Encloses(picture, skip));
         CheckButton(SkipButton, wrong);
 
-        // The distances themselves, which is what says they were derived rather than typed: each overlay
-        // sits exactly one gap off the edge of what it clears. A margin re-hardcoded to some number that
-        // happens not to overlap today would pass the two checks above and fail these two.
-        // 2026-10-27 起那颗按钮离的是**控制行上沿**一个 SkipInset（＝它自己的右让位，独占 SkipButton.lua 用
-        // 同一个数管右边与底边），不再叠加 OverlayGap + SkipLift；量的仍是行顶而不是控制条顶 ——
-        // 行顶上还压着这一行自己的内缩，见 PlaceOverlays。
-        Want("跳过按钮的间距是量出来的", Math.Abs(below - WindowSkipPadY) < GeometrySlack);
+        Want("跳过按钮的间距是量出来的", Math.Abs(below - WindowSkipRowGap) < GeometrySlack);
 
         // 单行展示取代原倒计时插值检查；时限和暂停语义继续由 SkipCoordinator 的测试覆盖。
         Want("跳过按钮只有图标和标题", SkipContentIsSimple);
