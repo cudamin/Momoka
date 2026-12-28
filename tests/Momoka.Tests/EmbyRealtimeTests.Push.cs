@@ -27,7 +27,8 @@ internal static partial class EmbyRealtimeTests
         {
             var device = new DeviceIdentity(DeviceIdentity.ClientName, "offline-shell", "", "test");
             var source = new EmbyConnection(new Uri("https://home-navigation-plex.invalid/media"),
-                "synthetic", "user", "user", "fixture", device) { ServerKind = MediaServerKind.Plex };
+                "synthetic", "user", "user", "fixture", device)
+            { ServerKind = MediaServerKind.Plex };
             var refused = Assert.Catch<ArgumentException>(() => EmbyRealtimeProtocol.Handshake(source));
             Assert.Equal("deviceId", refused.ParamName);
             var accepted = EmbyRealtimeProtocol.Handshake(source with { Device = device with { DeviceId = "offline-shell" } });

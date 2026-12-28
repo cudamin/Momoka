@@ -352,6 +352,53 @@ internal static class ResourceFilterCardTests
                 Assert.Contains("Mode=TwoWay", toggle.Attribute("IsChecked")?.Value);
             }
         });
+        Test("资源筛选：综合与快捷选项用小圆角和柔和控件底，保留原生选中态与高对比度边线", () =>
+        {
+            var styles = Load(sourceRoot, "MoviePilotResourceFilterStyles.xaml");
+            var option = Keyed(styles, "ResourceFilterOptionStyle");
+            var setters = option.Elements().ToDictionary(node => (string)node.Attribute("Property")!, node => (string?)node.Attribute("Value"));
+            Assert.Equal("{StaticResource EgSmallSurfaceCornerRadius}", setters.GetValueOrDefault("CornerRadius"));
+            Assert.Equal("{ThemeResource ControlFillColorQuarternaryBrush}", setters.GetValueOrDefault("Background"));
+            Assert.Equal("{ThemeResource EgCardStrokeBrush}", setters.GetValueOrDefault("BorderBrush"));
+            Assert.Equal("{StaticResource EgPickerRowHeight}", setters.GetValueOrDefault("MinHeight"));
+            Assert.Equal("92", setters.GetValueOrDefault("MinWidth"));
+            Assert.Equal("5,5", setters.GetValueOrDefault("Padding"));
+            Assert.False(setters.ContainsKey("Width") || setters.ContainsKey("Template") || setters.ContainsKey("Foreground"));
+        });
+        Test("资源筛选：季集与长标签居中换行，勾号出现与收起均保留双侧间距", () =>
+        {
+            var styles = Load(sourceRoot, "MoviePilotResourceFilterStyles.xaml");
+            var picker = Load(sourceRoot, "MoviePilotResourceFacetPicker.xaml");
+            var dialog = Load(sourceRoot, "MoviePilotResourceFilterDialog.xaml");
+            foreach (var toggle in new[] { Named(picker, "SelectChoice"), Named(dialog, "SelectChoice"),
+                Named(dialog, "SeededFilter"), Named(dialog, "HitAndRunFilter") })
+            {
+                Assert.Equal("{StaticResource ResourceFilterOptionStyle}", (string?)toggle.Attribute("Style"));
+                var content = toggle.Elements().Single();
+                Assert.Equal("Grid", content.Name.LocalName);
+                var label = content.Elements().Single(node => node.Name.LocalName == "TextBlock");
+                var check = content.Elements().Single(node => node.Name.LocalName == "FontIcon");
+                Assert.Equal("{StaticResource ResourceFilterLabelStyle}", (string?)label.Attribute("Style"));
+                Assert.Equal("Wrap", (string?)label.Attribute("TextWrapping"));
+                Assert.Equal("{StaticResource ResourceFilterCheckStyle}", (string?)check.Attribute("Style"));
+                Assert.Contains("Mode=OneWay", (string?)check.Attribute("Visibility"));
+                Assert.False(content.Descendants().Attributes().Any(a => a.Name.LocalName is "Foreground" or "Margin" or "Width" or "MaxLines"));
+            }
+            var labelStyle = Keyed(styles, "ResourceFilterLabelStyle");
+            var checkStyle = Keyed(styles, "ResourceFilterCheckStyle");
+            Assert.Equal("15,0", Setting(labelStyle, "Margin"));
+            Assert.Equal("Center", Setting(labelStyle, "TextAlignment"));
+            Assert.Equal("True", Setting(labelStyle, "theme:InterfaceTypography.Enabled"));
+            Assert.Equal("{StaticResource EgEyebrowFontSize}", Setting(checkStyle, "FontSize"));
+            Assert.Equal("False", Setting(checkStyle, "IsTextScaleFactorEnabled"));
+            Assert.Equal("Left", Setting(checkStyle, "HorizontalAlignment"));
+            Assert.Equal("Center", Setting(checkStyle, "VerticalAlignment"));
+            foreach (var style in new[] { labelStyle, checkStyle })
+                Assert.False(style.Elements().Any(node => (string?)node.Attribute("Property") == "Foreground"));
+
+            static string? Setting(XElement style, string property) => (string?)style.Elements().SingleOrDefault(node =>
+                (string?)node.Attribute("Property") == property)?.Attribute("Value");
+        });
         foreach (var (file, buttonName, style) in new[]
         {
             ("MoviePilotResourceBrowser.xaml", "FilterExpander", "EgPanelToolbarButtonStyle"),
@@ -457,6 +504,23 @@ internal static class ResourceFilterCardTests
                     Assert.True(names.Contains(line[prefix.Length..]), "旧句柄消失：" + line);
             }
         });
+        Test("资源快捷筛选：浮层按内容收窄，长标签保留换行宽度和滚动安全带", () =>
+        {
+            var picker = Load(sourceRoot, "MoviePilotResourceFacetPicker.xaml");
+            var flyout = Named(picker, "ChoicesFlyout");
+            var body = flyout.Elements().Single(node => node.Name.LocalName == "StackPanel");
+            var items = Named(body, "FacetChoices");
+            var scroll = items.Parent!;
+            Assert.Equal("ScrollViewer", scroll.Name.LocalName);
+            Assert.Equal("280", (string?)body.Attribute("MaxWidth"));
+            Assert.Equal("{StaticResource EgScrollBarLane}", (string?)scroll.Attribute("Padding"));
+            Assert.Equal("Auto", (string?)scroll.Attribute("VerticalScrollBarVisibility"));
+            var wrap = items.Descendants().Single(node => node.Name.LocalName == "WrapRow");
+            Assert.Equal("8", (string?)wrap.Attribute("Spacing"));
+            foreach (var element in new[] { body, scroll, items, wrap })
+                Assert.False(element.Attributes().Any(a => a.Name.LocalName is "Width" or "MinWidth"),
+                    $"{element.Name.LocalName} 固定宽度会在两列短集号右侧留下整块空白");
+        });
         Test("资源筛选：快捷下拉和综合筛选的选项在各自弹出树内共用选中、悬停、按下配色", () =>
         {
             const string styles = "MoviePilotResourceFilterStyles.xaml";
@@ -516,6 +580,12 @@ internal static class ResourceFilterCardTests
                 foreach (var surface in new[] { c.Surface, c.SurfaceAlt })
                 {
                     Assert.True(ThemeColor.Contrast(danger, surface) >= 4.5, $"{theme.Id} 清除或清除全部文字过淡");
+                    // WinUI 2.7.0 ControlFillColorQuarternaryBrush。浅色快捷浮层为白底，白色控件面会与它合并。
+                    var rest = ThemeColor.Parse(theme.IsDark ? "#0FFFFFFF" : "#C2F3F3F3");
+                    var choice = surface.Mix(rest, rest.A / 255d);
+                    Assert.False(surface.Equals(choice), $"{theme.Id} 未选项与承载面同色");
+                    Assert.False(c.SurfaceHover.Equals(choice) || c.AccentSoft.Equals(choice), $"{theme.Id} 未选项和悬停或选中同色");
+                    Assert.True(ThemeColor.Contrast(c.Text, choice) >= 4.5, $"{theme.Id} 未选项文字过淡");
                     var selected = surface.Mix(c.AccentMuted, c.AccentMuted.A / 255d);
                     Assert.True(ThemeColor.Contrast(c.Text, selected) >= 4.5, $"{theme.Id} 选项按下文字过淡");
                 }

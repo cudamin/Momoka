@@ -70,11 +70,14 @@ internal sealed partial class HostWindow
         _backdrop?.SetInputActive(active);
     }
 
-    private void ReleaseBackdrop()
+    private void ReleaseIsland()
     {
         FocusChanged -= OnBackdropFocusChanged;
-        try { if (_source is not null) _source.SystemBackdrop = null; }
-        catch (Exception error) { Log.Warn(Category, "关闭窗口时摘除 Mica 失败", error); }
+        // 桥可能已经先关了岛。WinUI 的 Close 幂等且会主动断开云母目标，
+        // 关闭后再读写 SystemBackdrop 却会访问已释放的岛。先交还引用，避免回调重入。
+        var source = _source;
+        _source = null;
         _backdrop = null;
+        source?.Dispose();
     }
 }

@@ -27,6 +27,14 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
+        <!-- 只有系统高对比度需要隔开透出的海报。底色限于选中图标周围，不碰按钮模板和焦点环。 -->
+        <Style x:Key="EgPosterSelectedSurfaceStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource EgWindowBrush}" />
+            <Setter Property="Opacity" Value="{ThemeResource EgPosterSelectedSurfaceOpacity}" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="Margin" Value="-2" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgSmallActionCornerRadius}" />
+        </Style>
         <!-- 播放键的尺寸、圆角与三态玻璃在 Theme/Styles.xaml 的 EgOverlayPlayButtonStyle —— 详情页左上角
              那张封面上新加的一颗用同一份（2026-11-08）。悬停／按下换成强调色玻璃、字翻成深墨，写在下面
              按钮自己的 Resources 里：框架模板从 Button* 键取色，样式只能给常态。 -->
@@ -367,6 +375,8 @@
                             ToolTipService.ToolTip="{x:Bind views:PosterCard.WatchedLabel(Card.Watched), Mode=OneWay}"
                             Visibility="{x:Bind Card.UserStateVisibility, Mode=OneWay}">
                             <Grid x:Name="WatchedGlyphs">
+                                <Border Style="{StaticResource EgPosterSelectedSurfaceStyle}" AutomationProperties.AccessibilityView="Raw"
+                                    Visibility="{x:Bind Card.WatchedVisibility, Mode=OneWay}" />
                                 <FontIcon FontSize="20" Glyph="&#xE73E;" Visibility="{x:Bind Card.NotWatchedVisibility, Mode=OneWay}" />
                                 <FontIcon FontSize="20" Foreground="{ThemeResource EgPosterWatchedBrush}" Glyph="&#xEC61;" Visibility="{x:Bind Card.WatchedVisibility, Mode=OneWay}" />
                             </Grid>
@@ -379,6 +389,8 @@
                             ToolTipService.ToolTip="{x:Bind views:PosterCard.FavoriteLabel(Card.IsFavorite), Mode=OneWay}"
                             Visibility="{x:Bind Card.FavoriteActionVisibility, Mode=OneWay}">
                             <Grid x:Name="FavoriteGlyphs">
+                                <Border Style="{StaticResource EgPosterSelectedSurfaceStyle}" AutomationProperties.AccessibilityView="Raw"
+                                    Visibility="{x:Bind Card.FavoriteVisibility, Mode=OneWay}" />
                                 <FontIcon FontSize="20" Glyph="&#xEB51;" Visibility="{x:Bind Card.NotFavoriteVisibility, Mode=OneWay}" />
                                 <FontIcon FontSize="20" Foreground="{ThemeResource EgPosterFavoriteBrush}" Glyph="&#xEB52;" Visibility="{x:Bind Card.FavoriteVisibility, Mode=OneWay}" />
                             </Grid>

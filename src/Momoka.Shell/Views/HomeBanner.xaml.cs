@@ -89,6 +89,7 @@ public sealed partial class HomeBanner : UserControl
     /// </summary>
     private long _cycleStarted;
     private readonly BannerCycleClock _cycleClock = new();
+    private readonly MotionViewport _bannerViewport;
 
     // 每一种动画只有一个所有者：换片先收尾，卸载全部停止，避免上一张的 Completed 改到下一张。
     private readonly Dictionary<string, (Storyboard Board, Action Settle)> _motions = [];
@@ -581,6 +582,7 @@ public sealed partial class HomeBanner : UserControl
     {
         InitializeComponent();
         _motion = new MotionPreferenceWatch(this, OnAnimationPreferenceChanged);
+        _bannerViewport = new MotionViewport(this, OnBannerVisibilityChanged);
         SetCardCornerRadius((CornerRadius)Application.Current.Resources["EgCardCornerRadius"]);
         _pointerGlow = new BannerPointerGlow(PointerGlow, PointerGlowBrush, Root);
         PaintPointerGlowInk();
@@ -618,6 +620,7 @@ public sealed partial class HomeBanner : UserControl
             _timer.IsRepeating = true;
         }
 
+        _bannerViewport.SetActive(true);
         SizeChanged += OnResized;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -1283,7 +1286,7 @@ public sealed partial class HomeBanner : UserControl
         CountdownScale.ScaleX = 0;
         _cycleStarted = Environment.TickCount64;
         _cycleClock.Restart(_cycleStarted);
-        _cycleClock.SetPaused(_layout == CarouselLayout.Store && _heroHover, _cycleStarted);
+        _cycleClock.SetPaused(CyclePaused, _cycleStarted);
         PaintCountdown(0);
 
         _timer?.Stop();
@@ -1737,7 +1740,7 @@ public sealed partial class HomeBanner : UserControl
         _colorSystemTimer.Interval = TimeSpan.FromSeconds(1);
         _colorSystemTimer.Tick -= OnColorSystemTick;
         _colorSystemTimer.Tick += OnColorSystemTick;
-        _colorSystemTimer.Start();
+        if (_bannerViewport.IsVisible) _colorSystemTimer.Start();
         _motion.Start();
 
         // 控件返回可视树时重新订阅当前图片；Unloaded 释放过的图允许从磁盘缓存重读。
@@ -1804,6 +1807,29 @@ public sealed partial class HomeBanner : UserControl
         LogoImage.Source = null;
     }
 
+    // 仍在树上的轮播随滚动、祖先收起或窗口最小化暂停。只结束装饰，保留台上那张和已发出的图片请求。
+    private void OnBannerVisibilityChanged()
+    {
+        if (!_active) return;
+        UpdateCyclePause();
+        if (_bannerViewport.IsVisible)
+        {
+            if (_colorSystemTimer is { IsRunning: false } timer)
+            {
+                OnColorSystemTick(timer, EventArgs.Empty);
+                timer.Start();
+            }
+            return;
+        }
+
+        _colorSystemTimer?.Stop();
+        // 悬停离开会通知柔光淡出。离屏先清掉指针，避免刚启动退场又同步取消。
+        _pointerGlow.Leave(immediate: true);
+        _watch.Leave();
+        _heroWatch.Leave();
+        StopMotions();
+    }
+
     private void OnColorSystemTick(DispatcherQueueTimer sender, object args)
     {
         _pointerGlow.SetEnabled(_active && !_colorAccessibility.HighContrast && _uiSettings.AdvancedEffectsEnabled);
@@ -1811,7 +1837,7 @@ public sealed partial class HomeBanner : UserControl
             || _lastColorEffects != _uiSettings.AdvancedEffectsEnabled)) ApplyAppearance(ui);
     }
 
-    private bool CanAnimate => _active && XamlRoot is not null && _motion.AnimationsEnabled;
+    private bool CanAnimate => _active && XamlRoot is not null && _bannerViewport.IsVisible && _motion.AnimationsEnabled;
 
     private void OnAnimationPreferenceChanged()
     {

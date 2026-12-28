@@ -23,6 +23,22 @@ internal static class MoviePilotCalendarWiringTests
             Assert.Contains("calendar-expansion-observations.txt", probe);
             Assert.Contains("scroll.ViewChanged -= OnExpansionViewChanged", probe);
         });
+        Test("日历更多安排只由展开键带出，隐藏、换月同步停表，月历切换时不重叠", () =>
+        {
+            var page = Read("MoviePilotCalendarPage.xaml.cs");
+            var click = Between(page, "more.Click +=", "var offset = day.DayNumber");
+            Assert.Contains("!ReferenceEquals(current, cell)", click);
+            Assert.Contains("cell.Expanded && HomeMotion.AnimationsEnabled && HomeMotion.CurrentBoard(MonthGrid) is null", click);
+            Assert.Contains("!new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast", click);
+            Assert.Contains("HomeMotion.RevealSection(extraCards, 160, -4)", click);
+            Assert.DoesNotContain("HomeMotion.RevealSection(", Between(page, "private void SyncDay(", "private void FocusCalendar("));
+            Assert.Contains("HomeMotion.Stop(cell.ExtraCards)", Between(page, "private void ClearMonth(", "private void ReleaseImages("));
+            Assert.Contains("HomeMotion.Stop(cell.ExtraCards)", Between(page, "private void SyncDay(", "private void SyncCards("));
+            var probe = File.ReadAllText(Path.Combine(Root(), "src/Momoka.Shell/ShellNavigationProbe.Calendar.cs"));
+            Assert.Contains("await CheckExtraCardsAsync(page, crowdedDay, more, scroll);", probe);
+            Assert.Contains("() => InvokeCalendarButton(more)", probe);
+            Assert.Contains("CalendarCards(day).Take(5).SequenceEqual(preview)", probe);
+        });
         Test("MP 日历接线：侧栏真实入口与页面 Tag 指向同一目的地", () =>
         {
             var xaml = XDocument.Load(Path.Combine(Root(), "src/Momoka.Shell/Views/ShellPage.xaml"));

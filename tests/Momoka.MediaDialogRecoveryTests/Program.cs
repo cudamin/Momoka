@@ -21,9 +21,25 @@ internal static class Program
                         try { await (identify ? probe.IdentifyForFixtureAsync() : probe.FnNasForFixtureAsync()); }
                         catch (Exception failure) { error = failure; }
                         Assert.Equal(captureFailure, error is IOException, "截图失败不能冒成功；finally必须结清在飞保存后退出");
-                        Assert.Equal(2, probe.Captures);
+                        if (!captureFailure) Assert.Null(error);
+                        Assert.Equal(identify ? 2 : captureFailure ? 5 : 6, probe.Captures);
                     });
                 });
+        foreach (var stage in new[] { "editing", "failed", "pending" })
+            Test($"飞牛清除键 {stage} 错位须失败且保留其余阶段", () =>
+            {
+                using var queue = new UiQueue();
+                queue.Run(async () =>
+                {
+                    var probe = new Momoka.Shell.ShellNavigationProbe { MisalignedStage = stage };
+                    Exception? error = null;
+                    try { await probe.FnNasForFixtureAsync(); }
+                    catch (AssertionException failure) { error = failure; }
+                    Assert.NotNull(error);
+                    Assert.Contains("飞牛名称框清除键", error!.Message);
+                    Assert.Equal(6, probe.Captures);
+                });
+            });
         Test("R07-008 超限选图明确失败且不读取，取消保持无错误", () =>
         {
             using var queue = new UiQueue();
@@ -117,6 +133,24 @@ internal static class Program
                 Assert.True(dialog.Problem.IsOpen);
                 Assert.True(dialog.TryClose());
             });
+        });
+        Test("飞牛名称框的可用宽度只随视口和表面参数变化，提示展开收回保持稳定", () =>
+        {
+            var dialog = new FnNasMetadataDialog(new JsonObject { ["title"] = "匿名" }, _ => Task.CompletedTask);
+            foreach (var (viewport, width) in new[] { (900, 510), (593, 510), (592, 510), (591, 509), (540, 458), (380, 298), (900, 510) })
+            {
+                dialog.Resize(viewport);
+                Assert.Equal((double)width, dialog.FormBody.Width);
+                dialog.Problem.IsOpen = true;
+                dialog.Resize(viewport);
+                Assert.Equal((double)width, dialog.FormBody.Width);
+                dialog.Problem.IsOpen = false;
+            }
+            dialog.Resources["ContentDialogMaxWidth"] = 520d;
+            dialog.Resize(900);
+            Assert.Equal(470d, dialog.FormBody.Width);
+            dialog.Resize(20);
+            Assert.Equal(0d, dialog.FormBody.Width);
         });
         Test("R07-006 在飞关闭受保护，无改动及取消零保存", () =>
         {

@@ -49,9 +49,12 @@ internal static class ShellChromeTests
             Assert.Equal("56", sidebar.Attribute("CompactPaneLength")?.Value, "图标栏那一档不是 56");
 
             // 标题栏正中那颗搜索框与右边那颗账号都落在同一条中线上（中心 24）。
-            Assert.Equal("34", Named(document, "TitleSearchBox").Attribute("Height")?.Value);
-            Assert.Equal("0,7,0,0", Named(document, "TitleSearchBox").Attribute("Margin")?.Value,
-                "搜索框没有落在 48 的中线上");
+            var search = Named(document, "TitleSearchBox");
+            Assert.Equal("{StaticResource EgSearchBoxStyle}", search.Attribute("Style")?.Value);
+            Assert.Equal("Center", search.Attribute("VerticalAlignment")?.Value);
+            Assert.Null(search.Attribute("Height"));
+            Assert.Null(search.Attribute("Margin"));
+            Assert.Equal(Named(document, "AppTitleBar").Parent, search.Parent);
         });
 
         Test("标题栏那一排：40×40 的托盘，返回与折叠 20、工具字形 28", () =>

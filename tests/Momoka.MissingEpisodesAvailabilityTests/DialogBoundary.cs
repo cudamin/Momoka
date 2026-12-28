@@ -24,6 +24,7 @@ public sealed partial class MissingEpisodesDialog
     internal object? ListSource => List.ItemsSource;
     internal Visibility ListVisibility => List.Visibility;
     internal string SummaryText => Summary.Text;
+    internal TextBlock Heading => Summary;
     internal void InvokeMoviePilot(EmbyItem episode) => OnSearchMoviePilot(new Button { Tag = episode }, new RoutedEventArgs());
     internal void InvokeAniBt(EmbyItem episode) => OnSearchAniBt(new Button { Tag = episode }, new RoutedEventArgs());
     internal void SetFilters(bool specials, bool unaired)
@@ -32,4 +33,13 @@ public sealed partial class MissingEpisodesDialog
         UnairedSwitch.IsOn = unaired;
     }
     internal Task<byte[]?> Fetch(ArtworkRef artwork) => _fetch(artwork, CancellationToken.None);
+}
+
+// 这里只记录生产控件对动画边界的调用。时钟由 UiMotionTests 覆盖，实屏走 anibt。
+internal static class HomeMotion
+{
+    internal static bool AnimationsEnabled { get; set; } = true;
+    internal static void RevealSection(TextBlock target, int duration, double distance) =>
+        target.Entrances.Add((target.Text, duration, distance));
+    internal static void Stop(TextBlock target) => target.Stops++;
 }

@@ -27,6 +27,49 @@ internal static class Program
             return Task.CompletedTask;
         });
         foreach (var anime in new[] { false, true }) Register(anime);
+        Case("特别篇切换由空转有，摘要只提示数量变化，关动画或高对比度时保持静止", () =>
+        {
+            var owner = new EmbyItem { Id = "series", Name = "匿名剧集", Type = EmbyItemType.Series };
+            var special = new EmbyItem { Id = "special", Type = EmbyItemType.Episode, ParentIndexNumber = 0 };
+            var dialog = new MissingEpisodesDialog(owner, [special], (_, _) => Task.FromResult<byte[]?>(null));
+            var summary = dialog.Heading;
+            var empty = summary.Text;
+            try
+            {
+                Check.True(empty.Length > 0 && dialog.ListVisibility == Visibility.Collapsed, "empty heading");
+                Check.Equal(0, summary.Entrances.Count, "constructor must not animate");
+                dialog.SetFilters(true, false);
+                Check.True(ReferenceEquals(dialog.Rows.Single().Episode, special) && summary.Text != empty, "actual result");
+                Check.True(summary.Entrances.Single() == (summary.Text, 135, 4d), "feedback must follow the new heading");
+                dialog.SetFilters(true, true);
+                Check.Equal(1, summary.Entrances.Count, "no replay for unchanged results");
+                dialog.SetFilters(false, true);
+                Check.Equal(empty, summary.Text, "return to empty");
+                Check.Equal(2, summary.Entrances.Count, "empty heading changed too");
+                HomeMotion.AnimationsEnabled = false;
+                dialog.SetFilters(true, false);
+                Check.Equal(1, dialog.Rows.Count, "disabled motion cannot delay results");
+                HomeMotion.AnimationsEnabled = true;
+                Windows.UI.ViewManagement.AccessibilitySettings.Contrast = true;
+                dialog.SetFilters(false, false);
+                Check.Equal(empty, summary.Text, "high contrast still updates results");
+                Windows.UI.ViewManagement.AccessibilitySettings.Contrast = false;
+                summary.IsLoaded = false;
+                dialog.SetFilters(true, false);
+                Check.Equal(2, summary.Entrances.Count, "disabled, high contrast or detached view animated");
+                dialog.DeliverClosed();
+                Check.Equal(1, summary.Stops, "close must cancel heading");
+                dialog.SetFilters(false, false);
+                Check.Equal(1, dialog.Rows.Count, "late toggle should not change closed dialog");
+            }
+            finally
+            {
+                Windows.UI.ViewManagement.AccessibilitySettings.Contrast = false;
+                HomeMotion.AnimationsEnabled = true;
+                dialog.DeliverClosed();
+            }
+            return Task.CompletedTask;
+        });
         Case("遗漏集到图前切换特别篇只请求一次，结果只涂在当前行，切回不重解", async () =>
         {
             var pending = new TaskCompletionSource<byte[]?>();

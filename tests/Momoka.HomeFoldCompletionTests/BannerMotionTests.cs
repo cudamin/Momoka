@@ -54,6 +54,26 @@ internal static class BannerMotionTests
             Check(previous.StopCount == 1 && banner.Readable && banner.Running == 0 && Storyboard.Created.Count == 1,
                 "reduced must not construct another text timeline or leave a hidden row");
         });
+        foreach (var reduced in new[] { false, true })
+        {
+            test($"banner/offscreen/late-art-is-static-and-not-lost/{reduced}", () =>
+            {
+                HomeMotion.IsReduced = reduced;
+                var banner = new BannerReturnFixture();
+                banner.SetVisible(false);
+                var arrived = new BitmapImage();
+                banner.Turn(arrived, 1, 0);
+                banner.RestoreLogo();
+                banner.Rise();
+                banner.Arrows(true);
+                Check(Storyboard.Created.Count == 0 && banner.Running == 0, "off-screen callback allocated a storyboard");
+                Check(banner.Readable && banner.Contribution(arrived) == 1 && banner.LogoOpacity == 1,
+                    "deferred picture and final text should remain available");
+                banner.SetVisible(true);
+                banner.Turn(new BitmapImage(), 1, 0);
+                CheckTracks(banner, "image", 1, reduced ? 100 : 360);
+            });
+        }
         test("banner/off/content-arrives-without-a-clock", () =>
         {
             HomeMotion.AnimationsEnabled = false;

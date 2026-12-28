@@ -323,14 +323,19 @@ namespace Microsoft.UI.Xaml.Hosting
         private SystemBackdrop? _assigned;
         private Windows.UI.Composition.CompositionBrush? _brush;
         public XamlRoot Root { get; } = new();
+        private bool _closed;
         public int SetterCalls { get; private set; }
         public int ConnectCalls { get; private set; }
         public int DisconnectCalls { get; private set; }
+        public int DisposeCalls { get; private set; }
+        public int ClosedPropertyCalls { get; private set; }
+        public Action? Closing { get; set; }
         public SystemBackdrop? SystemBackdrop
         {
-            get => _assigned;
+            get { CheckOpen(); return _assigned; }
             set
             {
+                CheckOpen();
                 SetterCalls++;
                 if (ReferenceEquals(_assigned, value)) return;
                 Momoka.Tests.MaterialFaults.Hit("host.Assign");
@@ -346,7 +351,31 @@ namespace Microsoft.UI.Xaml.Hosting
             get => _brush;
             set { Momoka.Tests.MaterialFaults.Hit("host.BrushAssign"); _brush = value; }
         }
-        public void Dispose() => SystemBackdrop = null;
+        private void CheckOpen()
+        {
+            if (!_closed) return;
+            ClosedPropertyCalls++;
+            throw new ObjectDisposedException(nameof(DesktopWindowXamlSource));
+        }
+
+        // WinUI 2.7.0 的桥关闭回调也会调用 Close。该方法幂等，直接断开岛上的目标，
+        // 不经过 DesktopWindowXamlSource.SystemBackdrop 的公开属性。
+        internal void CloseBridge()
+        {
+            if (_closed) return;
+            _closed = true;
+            Closing?.Invoke();
+            var previous = _assigned;
+            _assigned = null;
+            if (previous is not null) { DisconnectCalls++; previous.Disconnect(this); }
+        }
+
+        public void Dispose()
+        {
+            DisposeCalls++;
+            CloseBridge();
+            Momoka.Tests.MaterialFaults.Hit("host.Close");
+        }
     }
 }
 namespace Momoka.Theming
@@ -410,13 +439,7 @@ namespace Momoka.Shell.Windowing
             if (_source is null) OnBackdropFocusChanged(active);
             else FocusChanged?.Invoke(active);
         }
-        internal void DisposeForTest() => ReleaseBackdrop();
-        public void Dispose()
-        {
-            ReleaseBackdrop();
-            _source?.Dispose();
-            _source = null;
-        }
+        public void Dispose() => ReleaseIsland();
     }
 }
 

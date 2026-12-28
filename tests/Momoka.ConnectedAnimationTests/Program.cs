@@ -1320,6 +1320,152 @@ internal static partial class Program
 
     private static void RegisterMusicTransitions()
     {
+        foreach (var reduced in new[] { false, true })
+        {
+            Test($"切歌前景只保留一条前封面淡出，档位精简={reduced}", () =>
+            {
+                using var fixture = new Fixture();
+                HomeMotion.Change(true, reduced);
+                var current = fixture.Target.ConnectedPoster;
+                var former = new Image();
+                var old = current.Source;
+                using var fade = new MusicArtworkCrossfade(current, former, fixture.Target, () => "b");
+                fade.TrackChanged("a", "b");
+                current.Source = null;
+                Assert.True(ReferenceEquals(old, former.Source));
+                var timeout = DispatcherTimer.Created.Last();
+                Assert.Equal(TimeSpan.FromMilliseconds(1400), timeout.Interval);
+                current.Source = new BitmapSource();
+                Assert.True(!timeout.IsRunning && fade.CurrentBoard is not null);
+                Assert.Equal(1, current.CoveredArrivals);
+                var board = fade.CurrentBoard!;
+                var track = board.Children.Single();
+                Assert.Equal(TimeSpan.FromMilliseconds(reduced ? 100 : 220), track.Duration.TimeSpan);
+                Assert.True(ReferenceEquals(track.Target, former) && track.From == 1 && track.To == 0);
+                board.Complete();
+                Assert.Null(former.Source);
+                Assert.Equal(1, board.StopCalls);
+            });
+            Test($"切歌背景保留迟到前的原图，精简={reduced}", () =>
+            {
+                using var fixture = new Fixture();
+                HomeMotion.Change(true, reduced);
+                var current = fixture.Target.ConnectedPoster;
+                var previous = current.Source;
+                var former = new Image();
+                var card = new CardItem { ImagePending = true };
+                current.ArtworkItem = card;
+                using var fade = new MusicArtworkCrossfade(current, former, fixture.Target, () => card.Item.IdentityKey, ambient: true);
+                fade.TrackChanged("previous", card.Item.IdentityKey);
+                fade.WatchAmbientArrival(card);
+                current.Source = null;
+                Assert.True(ReferenceEquals(previous, former.Source));
+                Assert.Equal(Visibility.Visible, former.Visibility);
+                var count = Storyboard.Created.Count;
+                current.Source = card.RowPoster = new BitmapSource();
+                card.FinishLoading();
+                Assert.True(ReferenceEquals(card.RowPoster, current.Source));
+                Assert.Equal(0, current.CoveredArrivals);
+                Assert.Equal(count + (reduced ? 0 : 1), Storyboard.Created.Count);
+                if (!reduced)
+                {
+                    var board = fade.CurrentBoard!;
+                    Assert.Equal(TimeSpan.FromMilliseconds(500), board.Children.Single().Duration.TimeSpan);
+                    board.Complete();
+                }
+                Assert.Null(fade.CurrentBoard);
+                Assert.Null(former.Source);
+                Assert.Equal(Visibility.Collapsed, former.Visibility);
+            });
+            Test($"切歌前景换档立即收尾且旧回调不能夺回，起始精简={reduced}", () =>
+            {
+                using var fixture = new Fixture();
+                HomeMotion.Change(true, reduced);
+                var current = fixture.Target.ConnectedPoster;
+                var former = new Image();
+                var key = "b";
+                using var fade = new MusicArtworkCrossfade(current, former, fixture.Target, () => key);
+                fade.TrackChanged("a", key);
+                current.Source = new BitmapSource();
+                var previous = fade.CurrentBoard!;
+                HomeMotion.Change(true, !reduced);
+                Assert.True(fade.CurrentBoard is null && former.Source is null && !previous.HasHandlers);
+                Assert.Equal(1, previous.StopCalls);
+                key = "c";
+                fade.TrackChanged("b", key);
+                current.Source = new BitmapSource();
+                var newest = fade.CurrentBoard!;
+                previous.Complete();
+                Assert.True(ReferenceEquals(newest, fade.CurrentBoard));
+                HomeMotion.Change(false);
+                Assert.Null(fade.CurrentBoard);
+                Assert.Null(former.Source);
+            });
+        }
+        Test("等待封面时换档保留旧图并按到图时的新档切换", () =>
+        {
+            using var fixture = new Fixture();
+            var current = fixture.Target.ConnectedPoster;
+            var former = new Image();
+            var previous = current.Source;
+            using var fade = new MusicArtworkCrossfade(current, former, fixture.Target, () => "b");
+            fade.TrackChanged("a", "b");
+            current.Source = null;
+            HomeMotion.Change(true, reduced: true);
+            Assert.True(ReferenceEquals(previous, former.Source));
+            current.Source = new BitmapSource();
+            Assert.Equal(TimeSpan.FromMilliseconds(100), fade.CurrentBoard!.Children.Single().Duration.TimeSpan);
+        });
+        foreach (var hidden in new[] { "collapsed", "unloaded" })
+        {
+            Test($"隐藏的播放页或底栏切歌不留旧封面、不启计时器，恢复后能够换图/{hidden}", () =>
+            {
+                using var fixture = new Fixture();
+                var current = fixture.Target.ConnectedPoster;
+                var former = new Image();
+                var key = "b";
+                using var fade = new MusicArtworkCrossfade(current, former, fixture.Target, () => key);
+                if (hidden == "collapsed") fixture.Target.Visibility = Visibility.Collapsed;
+                else fixture.Target.Unload();
+                var timers = DispatcherTimer.Created.Count;
+                var boards = Storyboard.Created.Count;
+                fade.TrackChanged("a", key);
+                current.Source = new BitmapSource();
+                Assert.Null(former.Source);
+                Assert.Null(fade.CurrentBoard);
+                Assert.Equal(timers, DispatcherTimer.Created.Count);
+                Assert.Equal(boards, Storyboard.Created.Count);
+                Assert.Null(HomeMotion.Handlers);
+                fixture.Target.Visibility = Visibility.Visible;
+                if (!fixture.Target.IsLoaded) fixture.Target.Load();
+                key = "c";
+                fade.TrackChanged("b", key);
+                current.Source = new BitmapSource();
+                Assert.Equal(1, fade.CurrentBoard!.BeginCalls);
+                fixture.Target.Unload();
+                Assert.Null(former.Source);
+                Assert.Null(fade.CurrentBoard);
+            });
+        }
+        Test("切歌等图途中收起，迟到图不再唤起覆盖层", () =>
+        {
+            using var fixture = new Fixture();
+            var current = fixture.Target.ConnectedPoster;
+            var former = new Image();
+            using var fade = new MusicArtworkCrossfade(current, former, fixture.Target, () => "b");
+            fade.TrackChanged("a", "b");
+            var timer = DispatcherTimer.Created.Last();
+            Assert.True(timer.IsRunning);
+            current.Source = null;
+            fixture.Target.Visibility = Visibility.Collapsed;
+            var arrived = new BitmapSource();
+            current.Source = arrived;
+            Assert.True(!timer.IsRunning && ReferenceEquals(arrived, current.Source));
+            Assert.Null(former.Source);
+            Assert.Null(fade.CurrentBoard);
+            Assert.Equal(0, current.CoveredArrivals);
+            Assert.Null(HomeMotion.Handlers);
+        });
         Test("连续切歌后上一首的到图超时不能清掉当前封面", () =>
         {
             using var fixture = new Fixture();

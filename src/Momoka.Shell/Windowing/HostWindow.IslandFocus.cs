@@ -34,7 +34,9 @@ internal sealed partial class HostWindow
         IslandNativeFocusDecision = "None";
         IslandFocusDecision = minimized ? "Minimized" : activation switch
         {
-            0 => "Leaving", 1 => previous is null ? "NoOwner" : "Returning", _ => "Pointer"
+            0 => "Leaving",
+            1 => previous is null ? "NoOwner" : "Returning",
+            _ => "Pointer"
         };
         if (activation == 0 && !minimized)
         {

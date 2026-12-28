@@ -186,6 +186,35 @@ namespace Momoka.Tests
                     Assert.Equal(1, page.ContractHistoryDetaches);
                 }
             });
+            Test("订阅历史重按当前标签不回第一页，切走再进与返回仍重新激活", () =>
+            {
+                foreach (var key in new[] { HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries, MoviePilotSubscriptionsRequest.LibraryKey })
+                {
+                    var request = Request(key);
+                    var page = new MoviePilotSubscriptionsPage();
+                    page.ContractNavigateTo(request);
+                    page.ContractClickTab("history");
+                    var enters = page.ContractHistoryActivations;
+                    var leaves = page.ContractHistoryDeactivations;
+                    var reveals = HomeMotion.Reveals.Count;
+                    page.ContractClickTab("history");
+                    page.ContractClickTab("history");
+                    Assert.Equal(SubscriptionLibraryTab.History, page.ContractTab);
+                    Assert.Equal(Visibility.Visible, page.ContractHistoryVisibility);
+                    Assert.Equal(enters, page.ContractHistoryActivations, "重按历史触发了重新读取，已翻到的页将丢失");
+                    Assert.Equal(leaves, page.ContractHistoryDeactivations);
+                    Assert.Equal(reveals, HomeMotion.Reveals.Count);
+                    page.ContractClickTab("detail");
+                    page.ContractClickTab("history");
+                    Assert.Equal(enters + 1, page.ContractHistoryActivations);
+                    page.ContractNavigateFrom();
+                    var back = new MoviePilotSubscriptionsPage();
+                    back.ContractNavigateTo(request);
+                    Assert.Equal(SubscriptionLibraryTab.History, back.ContractTab);
+                    Assert.Equal(1, back.ContractHistoryActivations);
+                    back.ContractNavigateFrom();
+                }
+            });
             Test("订阅库接线：返回时回到离开前的标签", () =>
             {
                 var request = Request(HomeLayout.MoviePilotMovies);
@@ -270,7 +299,13 @@ namespace Momoka.Tests
                 var scroller = page.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "Scroller");
                 Assert.True(ReferenceEquals(surface.Parent, scroller.Parent), "标签不应随着订阅内容滚走");
                 Assert.Equal("1", (string?)scroller.Attribute("Grid.Row"));
-                var row = surface.Elements().Single();
+                var grid = surface.Elements().Single();
+                Assert.Equal("Grid", grid.Name.LocalName);
+                var layers = grid.Elements().ToArray();
+                Assert.Equal(2, layers.Length);
+                Assert.Equal("Canvas", layers[0].Name.LocalName);
+                Assert.Equal("False", (string?)layers[0].Attribute("IsHitTestVisible"));
+                var row = layers[1];
                 Assert.Equal("WrapRow", row.Name.LocalName);
                 Assert.Equal("True", (string?)row.Attribute("CenterRows"));
                 Assert.Equal(4, row.Elements().Count());

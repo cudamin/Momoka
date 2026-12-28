@@ -21,6 +21,39 @@ internal static class PosterCornerContractTests
                 Assert.Contains($"`{role.Attribute(x + "Key")?.Value}={role.Value.Trim()}`", table);
         });
 
+        Test("前端一致性手册列出剧集组圆角、独立对照与可执行的三轮检查入口", () =>
+        {
+            var root = RepositoryRoot();
+            var manual = File.ReadAllText(Path.Combine(root, "docs", "前端一致性.md"));
+            Assert.Contains("EgEpisodeGroupCornerRadius=9", manual);
+            Assert.Contains("`StorePageLayout` 常规档 35 → 43 → 35 DIP", manual);
+            Assert.Contains("`EgPosterCornerRadius` 9 → 13 → 9 DIP", manual);
+            Assert.Contains("重采整轮", manual);
+            Assert.Contains("`lostForegroundAt` 记录首次失去前台的阶段", manual);
+            Assert.Contains("移窗重试单列在 `resizeAttempts`", manual);
+            foreach (var item in new[] { "三轮同一场景", "实际顺序", "Theme/Styles.xbf", "Momoka.pri",
+                "保持执行状态不变", "同一容器改绑", "hc-resources", "hc-system" })
+                Assert.Contains(item, manual);
+            Assert.Contains("选季另查选中框、季卡外框和缩略图的四角属性", manual);
+            foreach (var role in new[] { "StorePageLayout.HorizontalInset", "LibraryLoadingPosterTemplate", "ClipArtToPosterCorners",
+                "EgEpisodeGroupButtonStyle", "10 次指针聚焦", "至少 5 行", "左右沿", "1 个物理像素", "不可辨" })
+                Assert.Contains(role, manual);
+            foreach (var path in new[] { "src/Momoka.Shell/ShellNavigationProbe.DesignTokens.cs", "tools/probe-gate.ps1",
+                "tools/check-design-tokens.py", "src/Momoka.Shell/Views/StorePageLayout.cs", "src/Momoka.Shell/Views/HomePage.Carousel.cs",
+                "src/Momoka.Shell/Views/LibraryPage.Header.cs", "src/Momoka.Shell/Views/PosterCard.LibraryCover.cs" })
+            {
+                Assert.True(File.Exists(Path.Combine(root, path)), path);
+                Assert.Contains($"](../{path})", manual);
+            }
+            Assert.Contains("-Section design-tokens -Strict -SingleScreen -NoCoalesce", manual);
+            Assert.Contains("-Exe $exe", manual);
+            Assert.Contains("-ArchiveDirectory $archive", manual);
+            Assert.Contains("sourceDirectory", manual);
+            Assert.Contains("tools/check-design-tokens.py inset $base $inset $insetRestored", manual);
+            Assert.Contains("tools/check-design-tokens.py poster $base $poster $posterRestored", manual);
+            Assert.Contains("tools/test-design-tokens.py -v", manual);
+        });
+
         Test("MoviePilot 借用海报描边的选中行和整理缩略图各取独立圆角", () =>
         {
             var root = RepositoryRoot();

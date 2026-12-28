@@ -13,6 +13,48 @@ internal static class HomeEntranceTests
 {
     internal static void Register()
     {
+        Test("章节缩略图局部入场换档、清图与迟到完成，完整档位移与精简档淡入", () =>
+        {
+            Reset();
+            var image = new FrameworkElement();
+            try
+            {
+                HomeMotion.RevealSection(image, 140, 2);
+                var full = HomeMotion.CurrentBoard(image)!;
+                var stale = full.CapturePostedCompletion();
+                var drift = (TranslateTransform)image.RenderTransform!;
+                Assert.Equal(2, full.Children.Count);
+                Assert.True(full.Children.All(track => !track.EnableDependentAnimation && track.Duration.TimeSpan.TotalMilliseconds == 140));
+                Assert.Equal(0.68, image.Opacity);
+                Assert.Equal(2d, drift.Y);
+                Storyboard.Advance(35);
+                Assert.True(image.Opacity is > 0.68 and < 1 && drift.Y is > 0 and < 2);
+                HomeMotion.Stop(image);
+                Assert.Equal((1d, 0d, 0), (image.Opacity, drift.Y, Listeners()));
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, false);
+                HomeMotion.RevealSection(image, 140, 2);
+                var fade = HomeMotion.CurrentBoard(image)!;
+                stale();
+                Assert.True(ReferenceEquals(fade, HomeMotion.CurrentBoard(image)));
+                Assert.Equal("Opacity", fade.Children.Single().Property);
+                Assert.Equal(TimeSpan.FromMilliseconds(100), fade.Children.Single().Duration.TimeSpan);
+                Assert.Equal(0d, drift.Y);
+                UISettings.SetAnimationsEnabled(false);
+                Assert.Equal((1d, 0, 0), (image.Opacity, Storyboard.Count, Listeners()));
+                UISettings.SetAnimationsEnabled(true);
+                Assert.Equal(0, Storyboard.Count);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Off, false);
+                HomeMotion.RevealSection(image, 140, 2);
+                Assert.Equal((1d, 0d, 0, 0), (image.Opacity, drift.Y, Storyboard.Count, Listeners()));
+            }
+            finally
+            {
+                HomeMotion.Stop(image);
+                UISettings.SetAnimationsEnabled(true);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
+            }
+        });
+
         Test("档位与旧存值变化各记一次，效果只响应档位和系统，恢复不重播", () =>
         {
             Reset();

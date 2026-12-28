@@ -466,6 +466,8 @@ namespace Momoka.Shell.Views
         private static bool _reduced;
         public static bool Preference { get; set { field = value; _reduced = false; } } = true;
         public static bool AnimationsEnabled => Preference && Windows.UI.ViewManagement.UISettings.Enabled;
+        public const int ShortFadeMilliseconds = 100;
+        public static bool IsReduced => AnimationsEnabled && _reduced;
         public static bool ConnectedAnimationsEnabled => AnimationsEnabled && !_reduced;
         public static Action? Handlers;
         public static event Action? LevelChanged { add => Handlers += value; remove => Handlers -= value; }

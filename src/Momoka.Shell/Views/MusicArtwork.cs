@@ -248,6 +248,7 @@ internal sealed class MusicArtworkCrossfade : IDisposable
     }
 
     internal Storyboard? CurrentBoard => _board;
+    private bool HostVisible => _host.IsLoaded && _host.Visibility == Visibility.Visible && _host.XamlRoot is not null;
 
     internal void TrackChanged(string? previousIdentity, string? nextIdentity)
     {
@@ -255,7 +256,7 @@ internal sealed class MusicArtworkCrossfade : IDisposable
         var previous = _current.Source ?? (_former.Opacity > 0 ? _former.Source : null);
         Cancel();
         if (string.IsNullOrEmpty(previousIdentity) || string.IsNullOrEmpty(nextIdentity)
-            || previousIdentity == nextIdentity || previous is null || _host.XamlRoot is null
+            || previousIdentity == nextIdentity || previous is null || !HostVisible
             || !HomeMotion.AnimationsEnabled) return;
 
         _former.Source = previous;
@@ -302,7 +303,7 @@ internal sealed class MusicArtworkCrossfade : IDisposable
     private void OnSourceChanged(DependencyObject sender, DependencyProperty property)
     {
         if (!_pending || _disposed) return;
-        if (!string.Equals(_identity(), _expectedIdentity, StringComparison.Ordinal))
+        if (!HostVisible || !string.Equals(_identity(), _expectedIdentity, StringComparison.Ordinal))
         {
             Cancel();
             return;
@@ -331,17 +332,25 @@ internal sealed class MusicArtworkCrossfade : IDisposable
             return;
         }
 
+        // 精简档也保留等待期间的上一张背景。新图身份核对完成即可交接，不再并行淡出两层。
+        if (_ambient && HomeMotion.IsReduced)
+        {
+            Cancel();
+            return;
+        }
         StopWaiting();
         _pending = false;
 
         // 旧图已盖住画面，新图必须不透明。否则两层同时半透明时会透出底下的音符占位。
         if (!_ambient) CardArtwork.SettleCoveredArrival(_current);
 
+        var duration = _ambient ? AmbientMilliseconds
+            : HomeMotion.IsReduced ? HomeMotion.ShortFadeMilliseconds : DurationMilliseconds;
         var fade = new DoubleAnimation
         {
             From = _former.Opacity,
             To = 0,
-            Duration = new Duration(TimeSpan.FromMilliseconds(_ambient ? AmbientMilliseconds : DurationMilliseconds)),
+            Duration = new Duration(TimeSpan.FromMilliseconds(duration)),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
         Storyboard.SetTarget(fade, _former);
@@ -360,7 +369,8 @@ internal sealed class MusicArtworkCrossfade : IDisposable
 
     private void OnPreferenceChanged()
     {
-        if (_preferenceWatch is { AnimationsEnabled: false }) Cancel();
+        // 正在交接就落到新图。仍在等图时，完整与精简切换不提前抹掉上一张。
+        if (_board is not null || _preferenceWatch is { AnimationsEnabled: false }) Cancel();
     }
 
     private void OnArrivalTimeout(object? sender, object args)

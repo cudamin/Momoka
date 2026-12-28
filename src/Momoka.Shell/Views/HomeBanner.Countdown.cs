@@ -9,7 +9,7 @@ public sealed partial class HomeBanner
 {
     private void UpdateCyclePause()
     {
-        var paused = _layout == CarouselLayout.Store && _heroHover;
+        var paused = CyclePaused;
         if (_cycleClock.IsPaused == paused) return;
 
         _cycleClock.SetPaused(paused, Environment.TickCount64);
@@ -19,6 +19,9 @@ public sealed partial class HomeBanner
         if (paused) _timer?.Stop();
         else if (_active && _slides.Count > 1) _timer?.Start();
     }
+
+    // 两个独立暂停原因。换布局、移出指针或重建片单都不能单独解除离屏暂停。
+    private bool CyclePaused => !_bannerViewport.IsVisible || (_layout == CarouselLayout.Store && _heroHover);
 
     /// <summary>从 12 点顺时针绘制剩余时间，圆点、线性条和翻页都不另开动画。</summary>
     private void PaintCountdown(double progress)

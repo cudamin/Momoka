@@ -5,6 +5,11 @@ namespace Microsoft.UI.Xaml
     public enum Visibility { Visible, Collapsed }
     public enum ElementTheme { Default, Light, Dark }
     public sealed class RoutedEventArgs : EventArgs;
+    public readonly record struct Thickness(double Left, double Right);
+    public sealed class SizeChangedEventArgs(double width) : EventArgs
+    {
+        public Windows.Foundation.Size NewSize { get; } = new() { Width = width };
+    }
     public class FrameworkElement
     {
         public object? Tag { get; set; }
@@ -12,11 +17,17 @@ namespace Microsoft.UI.Xaml
         public XamlRoot? XamlRoot { get; set; }
         // 识别弹窗按窗口宽度给正文一个下限（2026-12-05），边界只读不排。
         public double MinWidth { get; set; }
+        public double Width { get; set; }
+        public double ActualWidth => Width;
     }
     public sealed class Application
     {
         public static Application Current { get; } = new();
-        public Dictionary<string, object> Resources { get; } = new() { ["EgSpaceXS"] = 4d };
+        public Dictionary<string, object> Resources { get; } = new()
+        {
+            ["EgSpaceXS"] = 4d, ["EgSpaceL"] = 16d, ["EgPanelPadding"] = new Thickness(24, 24),
+            ["EgCardBorderThickness"] = new Thickness(1, 1)
+        };
     }
     public sealed class XamlRoot
     {
@@ -179,7 +190,10 @@ namespace Momoka.Shell.Views
     }
     public sealed partial class FnNasMetadataDialog
     {
-        internal Microsoft.UI.Xaml.Controls.TextBox NameBox = new(), OverviewBox = new(), RatingBox = new(), ReleaseBox = new();
+        internal Microsoft.UI.Xaml.Controls.TextBox NameBox = new() { Width = 270 }, OverviewBox = new(), RatingBox = new(), ReleaseBox = new();
+        internal Microsoft.UI.Xaml.Controls.StackPanel FormBody = new();
+        internal Dictionary<string, object> Resources { get; } = new() { ["ContentDialogMaxWidth"] = 560d };
+        internal void Resize(double width) => OnDialogSizeChanged(this, new(width));
         internal Microsoft.UI.Xaml.Controls.InfoBar Problem = new();
         private void InitializeComponent() { }
         internal void Save() => OnSave(this, new());

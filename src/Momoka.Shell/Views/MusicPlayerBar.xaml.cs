@@ -32,10 +32,10 @@ public sealed partial class MusicPlayerBar : UserControl
             volumeFlyout.Opening += (_, _) => { VolumeToolTip.IsOpen = false; ToolTipService.SetToolTip(VolumeButton, null); };
             volumeFlyout.Closed += (_, _) => ToolTipService.SetToolTip(VolumeButton, VolumeToolTip);
         }
-        Unloaded += (_, _) => { VolumeToolTip.IsOpen = false; EndFavoriteFeedback(); };
+        Unloaded += (_, _) => { VolumeToolTip.IsOpen = false; EndSurfaceFeedback(); };
         RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
         {
-            if (Visibility != Visibility.Visible) EndFavoriteFeedback();
+            if (Visibility != Visibility.Visible) EndSurfaceFeedback();
         });
     }
     internal void Attach(MusicPlaybackViewModel viewModel)
@@ -45,7 +45,7 @@ public sealed partial class MusicPlayerBar : UserControl
         VolumePanel.Attach(viewModel);
         Bindings.Update();
         _lastTrackIdentity = ViewModel.CurrentKey;
-        _artworkCrossfade = new MusicArtworkCrossfade(CoverImage, FormerCover, CoverFrame, () => ViewModel.CurrentKey);
+        _artworkCrossfade = new MusicArtworkCrossfade(CoverImage, FormerCover, this, () => ViewModel.CurrentKey);
         ViewModel.PropertyChanged += OnViewModelChanged;
         _attached = true;
         _seekInput ??= new MusicSeekInput(this, SeekSlider, () => _attached ? ViewModel : null);
@@ -69,7 +69,7 @@ public sealed partial class MusicPlayerBar : UserControl
         var identity = ViewModel.CurrentKey;
         _artworkCrossfade?.TrackChanged(_lastTrackIdentity, identity);
         _lastTrackIdentity = identity;
-        if (!string.IsNullOrEmpty(identity) && Visibility == Visibility.Visible)
+        if (!string.IsNullOrEmpty(identity) && IsLoaded && Visibility == Visibility.Visible)
             HomeMotion.Reveal(TrackTitle, delay: 0, durationMs: MusicArtworkCrossfade.DurationMilliseconds, distance: 6);
     }
     /// <summary>主页底部那一条是空底：栏只留控件，不铺胶囊；压在封面上的页面仍用玻璃。</summary>
@@ -95,6 +95,12 @@ public sealed partial class MusicPlayerBar : UserControl
                 GlyphPulse.Play(FavoriteIcon);
         }
         catch (Exception error) { Log.Warn("音乐", "底栏收藏反馈失败", error); }
+    }
+    private void EndSurfaceFeedback()
+    {
+        EndFavoriteFeedback();
+        _artworkCrossfade?.Cancel();
+        HomeMotion.Stop(TrackTitle);
     }
     private void EndFavoriteFeedback()
     {

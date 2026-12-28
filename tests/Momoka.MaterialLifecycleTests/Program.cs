@@ -124,8 +124,64 @@ internal static class Program
             host.VideoVisible = false;
             Assert.False(host.VideoVisible); Assert.True(host.BackdropConnected);
             var second = MaterialFaults.Controllers.Last();
-            host.DisposeForTest(); host.DisposeForTest();
-            Assert.Equal(1, second.DisposeCalls); Assert.Null(host.SourceForTest.SystemBackdrop);
+            var source = host.SourceForTest;
+            var writes = source.SetterCalls;
+            host.Dispose(); host.Dispose();
+            Assert.Equal(writes, source.SetterCalls, "关闭岛时不再额外写入材质");
+            Assert.Equal(1, source.DisposeCalls); Assert.Equal(2, source.DisconnectCalls);
+            Assert.Equal(1, second.RemoveCalls); Assert.Equal(1, second.DisposeCalls);
+            Assert.False(host.BackdropConnected);
+        });
+        Case("主岛：系统先关闭桥，迟到的宿主清理不再读写已关闭岛的材质", () =>
+        {
+            using var host = new HostWindow(); host.InitializeForTest();
+            var source = host.SourceForTest;
+            var controller = MaterialFaults.Controllers.Single();
+            source.CloseBridge();
+            Assert.Equal(1, controller.DisposeCalls);
+            host.Dispose(); host.Dispose();
+            Assert.Equal(0, source.ClosedPropertyCalls, "已经关闭的岛不再允许材质属性访问");
+            Assert.Equal(1, source.DisposeCalls); Assert.Equal(1, source.DisconnectCalls);
+            Assert.Equal(1, controller.RemoveCalls); Assert.Equal(1, controller.DisposeCalls);
+            Assert.False(host.BackdropConnected);
+        });
+        Case("主岛：关闭回调重入切换材质时已交还所有权", () =>
+        {
+            using var host = new HostWindow(); host.InitializeForTest();
+            var source = host.SourceForTest;
+            source.Closing = () =>
+            {
+                host.VideoVisible = true;
+                host.VideoVisible = false;
+                host.Dispose();
+            };
+            host.Dispose();
+            Assert.Equal(0, source.ClosedPropertyCalls);
+            Assert.Equal(1, source.DisposeCalls); Assert.Equal(1, source.DisconnectCalls);
+            Assert.Equal(1, MaterialFaults.Controllers.Single().DisposeCalls);
+            Assert.False(host.BackdropConnected);
+        });
+        Case("主岛：播放已撤材质，关闭不再重复摘除", () =>
+        {
+            using var host = new HostWindow(); host.InitializeForTest();
+            host.VideoVisible = true;
+            var source = host.SourceForTest;
+            var writes = source.SetterCalls;
+            host.Dispose();
+            Assert.Equal(writes, source.SetterCalls);
+            Assert.Equal(1, source.DisposeCalls); Assert.Equal(1, source.DisconnectCalls);
+            Assert.Equal(1, MaterialFaults.Controllers.Single().DisposeCalls);
+        });
+        Case("主岛：关闭失败可观察，后续清理不再访问失效源", () =>
+        {
+            using var host = new HostWindow(); host.InitializeForTest();
+            var source = host.SourceForTest;
+            MaterialFaults.FailOnce("host.Close");
+            Assert.Throws<InjectedFailure>(host.Dispose);
+            host.VideoVisible = true;
+            host.Dispose();
+            Assert.Equal(0, source.ClosedPropertyCalls); Assert.Equal(1, source.DisposeCalls);
+            Assert.Equal(1, MaterialFaults.Controllers.Single().DisposeCalls);
         });
         Case("主岛：透明效果关闭时不挂系统底材，重新打开同值启用可重连", () =>
         {

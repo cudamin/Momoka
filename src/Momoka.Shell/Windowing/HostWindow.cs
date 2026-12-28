@@ -3459,9 +3459,7 @@ internal sealed partial class HostWindow : IDisposable
             _blank = IntPtr.Zero;
         }
 
-        ReleaseBackdrop();
-        _source?.Dispose();
-        _source = null;
+        ReleaseIsland();
 
         if (Handle != IntPtr.Zero) Native.DestroyWindow(Handle);
     }

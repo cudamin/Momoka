@@ -12,6 +12,60 @@ internal static class Program
 {
     private static int Main()
     {
+        foreach (var (name, duration, start) in new[] { ("日历新增安排", 160, -4d), ("遗漏集筛选摘要", 135, 4d) })
+            Test(name + "只动局部，连点从中帧接续，换档、离树和启动失败还原", () =>
+            {
+                Reset();
+                var section = new FrameworkElement();
+                void Reveal() => HomeMotion.RevealSection(section, duration, start);
+                void Settled()
+                {
+                    Assert.Null(HomeMotion.CurrentBoard(section));
+                    Assert.Equal(1d, section.Opacity);
+                    Assert.Equal(0d, Drift(section).Y);
+                    Assert.Equal(0, Storyboard.Count);
+                }
+                try
+                {
+                    Reveal();
+                    var first = HomeMotion.CurrentBoard(section)!;
+                    var stale = first.CapturePostedCompletion();
+                    Assert.Equal(2, first.Children.Count);
+                    Assert.Equal(.68, section.Opacity);
+                    Assert.Equal(start, Drift(section).Y);
+                    Storyboard.Advance(33);
+                    var opacity = section.Opacity;
+                    var y = Drift(section).Y;
+                    Assert.True(opacity is > .68 and < 1 && y / start is > 0 and < 1);
+                    Reveal();
+                    stale();
+                    Assert.Equal(1, Storyboard.Count);
+                    Assert.Equal(opacity, section.Opacity);
+                    Assert.Equal(y, Drift(section).Y);
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, false);
+                    Settled();
+                    Reveal();
+                    Assert.Equal(TimeSpan.FromMilliseconds(100), HomeMotion.CurrentBoard(section)!.Children.Single().Duration.TimeSpan);
+                    Storyboard.Advance(40);
+                    Assert.Equal(0d, Drift(section).Y);
+                    Assert.True(section.Opacity is > .68 and < 1);
+                    section.RaiseUnload();
+                    Settled();
+                    section.RaiseLoaded();
+                    HomeMotion.ApplyPreference(false);
+                    Reveal();
+                    Settled();
+                    HomeMotion.ApplyPreference(true);
+                    Storyboard.ThrowOnBegin = true;
+                    Reveal();
+                    Settled();
+                }
+                finally
+                {
+                    HomeMotion.Stop(section);
+                    Reset();
+                }
+            });
         foreach (var horizontal in new[] { true, false })
             Test($"精简浮层只淡入，反向连续，换档收尾一次，横向={horizontal}", () =>
             {
@@ -886,6 +940,7 @@ internal static class Program
         DecorativeMotionTests.Register();
         PosterPressTests.Register();
         LibraryMotionTests.Register();
+        PageTabMotionTests.Register();
 
         var result = Run();
         Reset();

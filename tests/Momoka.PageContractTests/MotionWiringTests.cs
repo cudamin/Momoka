@@ -13,6 +13,50 @@ internal static class MotionWiringTests
 {
     internal static void Register()
     {
+        Test("三处文字页签的实窗核对包含 UIA、业务先行、三个档位、反向中帧和收尾", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.PageTabs.cs"));
+            foreach (var token in new[] { "ShellProbeSections.PageTabs", "new ProbeMotionScope()", "provider.Toggle()",
+                "UiAnimationLevel.Full, UiAnimationLevel.Reduced, UiAnimationLevel.Off", "new[] { false, true }",
+                "selectionAtStart = Selected() && Updated()", "changes() == before + 1", "clicks == 1",
+                "ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), first)",
+                "ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), button)",
+                "middle = await SeekAsync(forward, 38)", "Close(pose, reversed)", "RequirePageTab(first)",
+                "SaveProbeScreenAsync(name, PopupContaining(dialog))", "page-tab-motion.txt", "pill.UnregisterPropertyChangedCallback" })
+                Assert.Contains(token, probe);
+            foreach (var (source, scene) in new[] { ("Music", "music"), ("Sidebar", "subscriptions"), ("FnNasMenu", "episodes") })
+            {
+                var entry = File.ReadAllText(Path.Combine(shell, $"ShellNavigationProbe.{source}.cs"));
+                Assert.Contains($"await ProbePageTabPairAsync(\"{scene}\"", entry);
+                Assert.Contains("await WaitForPageTabAsync(", entry);
+            }
+        });
+        Test("Shell 探针还原临时动效时不得把三个档位压成布尔值", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var probes = Directory.GetFiles(shell, "ShellNavigationProbe*.cs");
+            Assert.True(probes.Length > 0);
+            var lossy = new Regex(@"\b(?:var|bool)\s+\w+\s*=\s*HomeMotion\.PreferenceEnabled\s*;");
+            foreach (var path in probes)
+                Assert.False(lossy.IsMatch(File.ReadAllText(path)), Path.GetFileName(path) + " 只保存开关会丢失精简档和 GPU 偏好");
+        });
+        Test("旧 GPU 值仅供兼容，海报保留原值，普通效果只观察档位", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var views = Path.Combine(shell, "Views");
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.PosterMotion.cs"));
+            Assert.DoesNotContain("HomeMotion.UseGpuAnimations", probe);
+            Assert.Contains("var gpu = HomeMotion.GpuPreferenceEnabled;", probe);
+            Assert.DoesNotContain("UseGpuAnimations", File.ReadAllText(Path.Combine(views, "HomeMotion.cs")));
+            foreach (var file in new[] { "ConnectedMotionTicket.cs", "DetailPage.StickyHeader.cs", "MotionPreferenceWatch.cs", "PreviewHeadingTransition.cs" })
+            {
+                var source = File.ReadAllText(Path.Combine(views, file));
+                Assert.DoesNotContain("HomeMotion.PreferenceChanged", source);
+                Assert.Contains("HomeMotion.LevelChanged +=", source);
+                Assert.Contains("HomeMotion.LevelChanged -=", source);
+            }
+        });
         Test("不确定等待共用减动效模板，续播和时间轴的确定进度不参与切换", () =>
         {
             var shell = Path.Combine(Root(), "src", "Momoka.Shell");
@@ -499,22 +543,109 @@ internal static class MotionWiringTests
             Assert.Equal(0, ScrollViolations("a.cs",
                 "v.ScrollTo(0, 1, new ScrollingScrollOptions(HomeMotion.AnimationsEnabled ? ScrollingAnimationMode.Auto : ScrollingAnimationMode.Disabled));").Count);
         });
-        Test("加载流光同时听应用与 Windows 动画开关，只在真加载时挂观察", () =>
+        Test("流光和动态封面共享视口与完整动效条件，离树撤销窗口、父层和偏好观察", () =>
         {
-            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "Shimmer.xaml.cs"));
-            Assert.Contains("_motion = new MotionPreferenceWatch(this, Start);", source);
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var source = File.ReadAllText(Path.Combine(views, "Shimmer.xaml.cs"));
+            Assert.Contains("_motion = new MotionPreferenceWatch(this, Refresh)", source);
+            Assert.Contains("_viewport.SetActive((bool)args.NewValue!)", source);
+            Assert.Contains("if (!_viewport.IsVisible)", source);
+            Assert.Contains("_motion.Stop();", source);
+            Assert.Contains("_motion.Start();", source);
+            Assert.Contains("if (!_motion.AnimationsEnabled || !HomeMotion.DecorativeAnimationsEnabled)", source);
             Assert.False(source.Contains("HomeMotion.PreferenceChanged", StringComparison.Ordinal), "流光不能只挂应用开关");
-            Assert.False(source.Contains("HomeMotion.AnimationsEnabled", StringComparison.Ordinal), "流光要读双开关观察的读数");
-            var start = source[source.IndexOf("    private void Start()", StringComparison.Ordinal)..];
-            start = start[..start.IndexOf("        var width", StringComparison.Ordinal)];
-            Assert.Contains("if (XamlRoot is null || !IsActive)", start);
-            Assert.Contains("_motion.Stop();", start);
-            Assert.Contains("_motion.Start();", start);
-            Assert.Contains("if (!_motion.AnimationsEnabled)", start);
-            var unload = Between(source.Replace("\r\n", "\n"), "    private void OnUnloaded(", "\n    }\n");
-            var attached = unload.IndexOf("if (XamlRoot is not null) return;", StringComparison.Ordinal);
-            Assert.True(attached >= 0 && unload.IndexOf("_motion.Stop();", StringComparison.Ordinal) > attached,
-                "复用卡片迟到的 Unloaded 不能摘掉屏上流光");
+            var viewport = File.ReadAllText(Path.Combine(views, "MotionViewport.cs"));
+            Assert.Contains("if (_owner.XamlRoot is null) _viewport = default;", viewport);
+            Assert.Contains("Refresh(remounted: true)", viewport);
+            Assert.Contains("remounted && root is not null", viewport);
+            Assert.Contains("_owner.EffectiveViewportChanged -= OnViewportChanged", viewport);
+            Assert.Contains("_root.Changed -= OnRootChanged", viewport);
+            Assert.Contains("UnregisterPropertyChangedCallback(UIElement.VisibilityProperty", viewport);
+        });
+        Test("候选封面探针核对两种路径的三档与恢复，聚合货架回顶复核离屏残留", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var dialog = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.LibraryDialogChrome.cs"));
+            Assert.Contains("foreach (var accelerated in new[] { false, true })", dialog);
+            Assert.Contains("UiAnimationLevel.Full, UiAnimationLevel.Reduced, UiAnimationLevel.Off, UiAnimationLevel.Full", dialog);
+            Assert.Contains("shimmers.Length == found.Images.Count", dialog);
+            Assert.Contains("expected ? running == visible : visuals.All(visual => visual is null)", dialog);
+            Assert.Contains("HomeMotion.ApplyPreference(preference, gpu)", dialog);
+            Assert.Contains("cover-loading-shimmer.json", dialog);
+            Assert.Contains("CaptureSweepAsync(level, accelerated, false)", dialog);
+            Assert.Contains("CaptureSweepAsync(UiAnimationLevel.Full, accelerated, system)", dialog);
+            Assert.Contains("moving ? changed >= 3 : changed == 0", dialog);
+            Assert.Contains("cover-loading-frames.json", dialog);
+            Assert.Contains("ReferenceEquals(grid.ContainerFromIndex(i), slots[i])", dialog);
+            Assert.Contains("ReferenceEquals(choice.Info, found.Images[i])", dialog);
+            Assert.Contains("VisibleArea(shimmer, picker) >= rect.Width * rect.Height", dialog);
+            Assert.Contains("ReferenceEquals(PopupContaining(picker)[0], panel)", dialog);
+            Assert.Contains("root.RasterizationScale == scale", dialog);
+            Assert.Contains("columns = before[i].Columns, y = before[i].Y", dialog);
+            var scan = dialog.IndexOf("async Task<ProbeCaptureGuard.ShimmerLine[]> ScanAsync(", StringComparison.Ordinal);
+            Assert.True(scan >= 0);
+            var first = dialog.IndexOf("Require(Regions().SequenceEqual(regions)", scan, StringComparison.Ordinal);
+            var capture = dialog.IndexOf("await SaveProbeScreenAsync(name, PopupContaining(picker))", scan, StringComparison.Ordinal);
+            Assert.True(first >= scan && capture > first);
+            var second = dialog.IndexOf("Require(Regions().SequenceEqual(regions)", capture, StringComparison.Ordinal);
+            var read = dialog.IndexOf("ProbeCaptureGuard.ReadShimmerLines(pixels, client.Width, client.Height", capture, StringComparison.Ordinal);
+            Assert.True(second > capture && read > second);
+            var preview = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.LibraryHover.cs"));
+            Assert.Contains("foreach (var accelerated in new[] { false, true })", preview);
+            Assert.Contains("UiAnimationLevel.Full, UiAnimationLevel.Reduced, UiAnimationLevel.Full, UiAnimationLevel.Off", preview);
+            Assert.Contains("MovedFrom(before)", preview);
+            Assert.Contains("after.SequenceEqual(initial)", preview);
+            Assert.Contains("HomeMotion.ApplyPreference(originalMotion, originalGpu)", preview);
+            var rows = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.HomeRowsScroll.cs"));
+            Assert.Contains("lastRow.Add(shimmer)", rows);
+            Assert.Contains("offscreen.Length == 0 || stillRunning != 0", rows);
+            Assert.Contains("Require(gaps.Count == 0", rows);
+            var transport = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.TransportMotion.cs"));
+            Assert.Contains("HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, accelerated)", transport);
+            Assert.Contains("Math.Abs(opacities.Sum() - 1) < .002", transport);
+            Assert.Contains("fixture.Actions.Plays == 0 && handle.Presses == 12", transport);
+            Assert.Contains("HomeMotion.ApplyPreference(original, originalGpu)", transport);
+        });
+        Test("静音实屏与计时共用匿名播放器，计时段不采图或挂渲染心跳", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var fixture = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.TransportMotion.cs"));
+            var volume = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.VolumeMotion.cs"));
+            Assert.Contains("allowPlayback: false", fixture);
+            Assert.Contains("UsePerformanceMotion(fixture.Settings.Ui)", fixture);
+            Assert.Contains("MuteReceived?.TrySetResult", fixture);
+            Assert.Contains("glyph.LastPath == \"Rendering\" && glyph.LastRenderingCount > 0", fixture);
+            Assert.Contains("glyph.LastPath == \"Storyboard\" && glyph.LastRenderingCount == 0", fixture);
+            Assert.Contains("glyph.LastPath == \"Static\" && glyph.LastRenderingCount == 0", fixture);
+            Assert.DoesNotContain("\"Composition\"", fixture);
+            Assert.DoesNotContain("\"Composition\"", volume);
+            Assert.Contains("preferenceRole = \"negative-control\"", volume);
+            Assert.Contains("UiAnimationLevel.Full => (\"Rendering\", 150)", volume);
+            Assert.Contains("UiAnimationLevel.Reduced => (\"Storyboard\", 90)", volume);
+            Assert.Contains("_ => (\"Static\", 0)", volume);
+            Assert.Contains("HomeMotion.ApplyPreference(level, !gpu)", volume);
+            Assert.Contains("ReferenceEquals(driver, Get<object?>(glyph, field))", volume);
+            Assert.Contains("legacyControl?.Continued(gpu, glyph.LastPath, glyph.LastRenderingCount) != true", volume);
+            Assert.Contains("var finalInput = reverse ?? input", volume);
+            Assert.Contains("motionPolicy.Equals(ReadPerformanceMotion(ui))", volume);
+            Assert.Contains("RunTransportMotionAsync(capture)", volume);
+            Assert.Contains("Get<Button>(page, \"MuteButton\")", volume);
+            Assert.Contains("invoke.Invoke()", volume);
+            Assert.Contains("Call(vm, \"ApplyStatus\", handle.Status)", volume);
+            Assert.Contains("fixture.Actions.Plays == 0", volume);
+            Assert.Contains("glyph.LastSettledAt", volume);
+            Assert.Contains("CompositionPlaybackProbe.CaptureMotionFrame", volume);
+            Assert.Contains("MotionProbeEvidence.VolumeFrame", volume);
+            Assert.Contains("var requestQpc = reverse?.StartQpc ?? turnQpc", volume);
+            Assert.Contains("frame.Pixels.At >= feedback", volume);
+            Assert.Contains("x.End == triggerQpc", volume);
+            Assert.Contains("MotionProbeEvidence.HasVolumeReturn(readings, requestQpc, turnEndQpc)", volume);
+            Assert.Contains("readings.Any(x => !x.Shape.Intact)", volume);
+            Assert.Contains("x.At >= turnEndQpc && x.Shape.Mixed", volume);
+            Assert.False(volume.Contains("CompositionTarget.Rendering", StringComparison.Ordinal));
+            var measured = volume[..volume.IndexOf("async Task ScreenAsync(", StringComparison.Ordinal)];
+            foreach (var call in new[] { "CaptureMotionFrame(", "SaveProbeScreenAsync(", "SaveRenderAsync(", "MotionScreenSampler.", "WaitForDiagnosticsFrameAsync(" })
+                Assert.False(measured.Contains(call, StringComparison.Ordinal));
         });
         Test("媒体库加载时没有顶部进度条，仍保留封面流光和失败重试", () =>
         {
@@ -668,6 +799,11 @@ internal static class MotionWiringTests
                 Assert.Contains("GlyphPulse.Play(FavoriteIcon)", code);
                 Assert.Contains("HomeMotion.Reveal(TrackTitle", code);
                 Assert.Contains("_artworkCrossfade?.Dispose();", code);
+                Assert.Contains("new MusicArtworkCrossfade(CoverImage, FormerCover, this,", code);
+                Assert.Contains("_artworkCrossfade?.Cancel();", code);
+                Assert.Contains("HomeMotion.Stop(TrackTitle);", code);
+                if (name == "MusicPlayerBar") Assert.Contains("if (Visibility != Visibility.Visible) EndSurfaceFeedback();", code);
+                else Assert.Contains("var showing = _motion?.IsShown == true && Visibility == Visibility.Visible", code);
                 Assert.Contains("ViewModel.PropertyChanged -= OnViewModelChanged;", code);
                 var xaml = XDocument.Load(Path.Combine(views, name + ".xaml"));
                 XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";

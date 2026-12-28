@@ -27,6 +27,8 @@ namespace Momoka.Shell.Views
             internal bool AnimationsEnabled => HomeMotion.AnimationsEnabled;
         }
         private bool _active = true;
+        private readonly BannerViewportBoundary _bannerViewport = new();
+        internal void SetVisible(bool visible) => _bannerViewport.IsVisible = visible;
         private bool _hover;
         private bool _focusWithin;
         private object? XamlRoot { get; set; } = new();

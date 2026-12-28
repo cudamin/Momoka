@@ -882,7 +882,7 @@ internal static partial class Program
     {
         Test("图标栏实屏探针仅在允许鼠标的分区通过真实停驻、晚图、悬停和移出验收", () =>
         {
-            Assert.Contains("SidebarPreviewPointerAsync, 45, section: ShellProbeSections.Library, requiresPointer: true)",
+            Assert.Contains("SidebarPreviewPointerAsync, 45, section: ShellProbeSections.SidebarPointer, requiresPointer: true)",
                 ReadSource("ShellNavigationProbe.cs"));
             var source = ReadSource("ShellNavigationProbe.Sidebar.cs");
             var pointer = Between(source, "    private async Task CheckSidebarPreviewPointerAsync(",
@@ -894,6 +894,20 @@ internal static partial class Program
             Assert.Contains("VisualTreeHelper.FindElementsInHostCoordinates(", pointer);
             Assert.Contains("await CheckDelayedArtworkAsync(", pointer);
             Assert.Contains("HoldPreviewInput", pointer);
+            var capture = ReadSource("ShellNavigationProbe.cs");
+            var tips = Between(capture, "    private void CloseToolTipsAndParkPointer()", "    private static bool IsFocusVisualPopup(");
+            var close = tips.IndexOf("tip.IsOpen = false;", StringComparison.Ordinal);
+            var hold = tips.IndexOf("if (_heldCapturePointer is { } held)", StringComparison.Ordinal);
+            var park = tips.IndexOf("pointer.Park(", StringComparison.Ordinal);
+            Assert.True(close >= 0 && close < hold && hold < park);
+            Assert.Contains("held.CheckPosition()", tips[hold..park]);
+            Assert.Contains("return;", tips[hold..park]);
+            var acquire = pointer.IndexOf("_heldCapturePointer = pointer;", StringComparison.Ordinal);
+            var late = pointer.IndexOf("await CheckDelayedArtworkAsync(", StringComparison.Ordinal);
+            var release = pointer.IndexOf("_heldCapturePointer = null;", StringComparison.Ordinal);
+            Assert.True(acquire >= 0 && acquire < late && late < release);
+            Assert.Contains("finally", pointer[late..release]);
+            Assert.Contains("pointer.Dispose()", pointer[release..]);
             Assert.Contains("pointer.Owns(", pointer);
             var delivery = ReadSource("ShellNavigationProbe.EpisodeSearch.cs");
             Assert.Contains("verifyHost?.Invoke()", delivery);

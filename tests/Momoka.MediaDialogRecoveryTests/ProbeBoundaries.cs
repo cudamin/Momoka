@@ -10,6 +10,14 @@ internal sealed partial class ShellNavigationProbe
     private readonly FrameworkElement _root = new() { XamlRoot = new() };
     internal bool FailPendingCapture { get; init; }
     internal int Captures { get; private set; }
+    internal string? MisalignedStage { get; init; }
+    // 无窗口夹具仅验证分阶段采集、异常和状态结果如何传播，命中与像素由实屏核对。
+    private async Task<bool> CaptureFnNasFieldAsync(FnNasMetadataDialog dialog, string stage)
+    {
+        await SaveProbeScreenAsync($"fnnas-metadata-{stage}-screen.png", PopupContaining(dialog));
+        await SaveProbeScreenAsync($"fnnas-metadata-{stage}-settled-screen.png", PopupContaining(dialog));
+        return stage != MisalignedStage;
+    }
     internal Task IdentifyForFixtureAsync() => IdentifyRecoveryAsync();
     internal Task FnNasForFixtureAsync() => FnNasMetadataRecoveryAsync();
     private static TaskCompletionSource<T> Pending<T>() => new(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -12,6 +12,7 @@
         <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\StoryboardTracks.cs" Link="Production\StoryboardTracks.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\LibraryMotion.cs" Link="Production\LibraryMotion.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\PageTabMotion.cs" Link="Production\PageTabMotion.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\ResumeRemoval.cs" Link="Production\ResumeRemoval.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\FocusWatch.cs" Link="Production\FocusWatch.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\PlayerPoseDriver.cs" Link="Production\PlayerPoseDriver.cs" />

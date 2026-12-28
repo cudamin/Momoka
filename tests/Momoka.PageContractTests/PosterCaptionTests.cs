@@ -161,6 +161,37 @@ internal static class PosterCaptionTests
             var badge = card.Descendants().Single(node => (string?)node.Attribute("Visibility") == "{x:Bind Card.FavoriteBadgeVisibility, Mode=OneWay}");
             Assert.Equal("{ThemeResource EgDangerBrush}", (string?)badge.Attribute("Foreground"));
         });
+        Test("海报系统底只在高对比度选中图标下出现，按钮模板、焦点与命中仍归原控件", () =>
+        {
+            var shell = Path.Combine(FindRoot(), "src", "Momoka.Shell");
+            var card = XDocument.Load(Path.Combine(shell, "Views", "PosterCard.xaml"));
+            var palette = XDocument.Load(Path.Combine(shell, "Theme", "Palette.xaml"));
+            foreach (var mode in new[] { "Dark", "Light", "HighContrast" })
+                Assert.Equal(mode == "HighContrast" ? "1" : "0", Keyed(Keyed(palette, mode), "EgPosterSelectedSurfaceOpacity").Value);
+            Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)Keyed(Keyed(palette, "HighContrast"), "EgWindowBrush").Attribute("Color"));
+            var style = Keyed(card, "EgPosterSelectedSurfaceStyle");
+            var setters = style.Elements().ToDictionary(node => (string)node.Attribute("Property")!, node => (string)node.Attribute("Value")!);
+            Assert.Equal("{ThemeResource EgWindowBrush}", setters["Background"]);
+            Assert.Equal("{ThemeResource EgPosterSelectedSurfaceOpacity}", setters["Opacity"]);
+            Assert.Equal("False", setters["IsHitTestVisible"]);
+            Assert.Equal("-2", setters["Margin"]);
+            Assert.Equal(2, card.Descendants().Count(e => (string?)e.Attribute("Style") == "{StaticResource EgPosterSelectedSurfaceStyle}"));
+            foreach (var name in new[] { "Watched", "Favorite" })
+            {
+                var button = Named(card, name + "Button");
+                Assert.Equal("{StaticResource EgCardActionButtonStyle}", (string?)button.Attribute("Style"));
+                Assert.True(button.Attribute("Background") is null && button.Attribute("UseSystemFocusVisuals") is null);
+                var plate = Named(button, name + "Glyphs").Elements().First();
+                Assert.Equal("Border", plate.Name.LocalName);
+                Assert.Equal("{StaticResource EgPosterSelectedSurfaceStyle}", (string?)plate.Attribute("Style"));
+                Assert.Equal("Raw", (string?)plate.Attribute("AutomationProperties.AccessibilityView"));
+                Assert.Equal("{x:Bind Card." + name + "Visibility, Mode=OneWay}", (string?)plate.Attribute("Visibility"));
+            }
+            var window = ThemeColor.Parse("#111111");
+            var ink = ThemeColor.Parse("#888888");
+            Assert.True(ThemeColor.Contrast(ink, window) >= 4.5);
+            Assert.True(ThemeColor.Contrast(ink, ThemeColor.Parse("#FFFFFF").Mix(window, 0.78)) < 3);
+        });
         Test("订阅墙执行状态与勾号在媒体层保持可读，批次横幅使用普通页面色", () =>
         {
             var root = FindRoot();
