@@ -21,6 +21,8 @@ internal sealed partial class ShellNavigationProbe
     {
         var section = RenderMusicLayout ? ShellProbeSections.MusicLayout : ShellProbeSections.Music;
         await CaseAsync("音乐库原序、搜索、失败重试和专辑往返", MusicLibraryOrderAsync, 60, TabSection(section));
+        if (_options.ProbeSections is { Count: 1 } tabs && tabs.Contains(ShellProbeSections.PageTabs))
+            await CaseAsync("音乐底栏展开与收起、两处音量面板只读核对（禁播）", MusicIdleSurfacesAsync, 30, ShellProbeSections.PageTabs);
         await CaseAsync("音乐播放页随机退出单曲循环与自然换曲", MusicModesAsync, 60, section);
         await CaseAsync("音乐播放详情页标题栏隐藏导航开关并将返回换为主页", MusicPlayerTitleBarAsync, 60, section);
         await CaseAsync("音乐媒体库与底部亚克力播放栏", MusicAsync, 120, section);
@@ -670,6 +672,137 @@ internal sealed partial class ShellNavigationProbe
             }
         }
         return EncodeFixturePngAsync(pixels, size, size);
+    }
+
+    // 没有曲目、媒体源、账号或播放句柄。只设置页面展示值，不向服务发布播放状态。
+    private async Task MusicIdleSurfacesAsync()
+    {
+        Require(!ShellProbeSections.AllowsPointer(_options.ProbeSections) && _parkedPointer is null, "音乐只读探针不接受系统指针");
+        using var fixture = CreateFixture();
+        var guard = new IdleMusicSettings(fixture.Settings);
+        fixture.Settings.Playback.ReportProgressToServer = false;
+        var saved = (fixture.Settings.Audio.Volume, fixture.Settings.Ui.MusicPlaybackShuffle);
+        fixture.Transport.Reply = (_, _) => throw guard.Reject("网络请求");
+        var playback = new PlaybackService(fixture.Session, fixture.Settings,
+            () => throw guard.Reject("视频后端"), new PlaybackPlanner(fixture.Settings, new ShaderGroupResolver(fixture.Settings.Shaders)),
+            allowPlayback: false, audioBackendFactory: () => throw guard.Reject("音频后端"));
+        using var vm = new MusicPlaybackViewModel(playback, fixture.Session, fixture.Images, fixture.Dispatcher, guard)
+        {
+            BeforeStart = () => throw guard.Reject("播放意图"), Title = "离线展示", Subtitle = "无媒体源",
+            Visible = true, Paused = true, Volume = 37, FavoriteVisibility = Visibility.Collapsed
+        };
+        var bar = new MusicPlayerBar { VerticalAlignment = VerticalAlignment.Bottom };
+        var page = new MusicPlayerPage { Visibility = Visibility.Collapsed };
+        try
+        {
+            bar.Attach(vm);
+            page.Attach(vm, _window!);
+            bar.ExpandRequested += Expand;
+            page.CollapseRequested += page.Close;
+            _root.Children.Add(bar);
+            _root.Children.Add(page);
+            await LayoutAtClientSizeAsync(bar, 1120, 740);
+            Require(page.Visibility == Visibility.Collapsed, "音乐整页初始状态错误");
+            await InspectAsync(bar, "bar");
+            Invoke(VisibleButton(bar, "TitleButton"));
+            await UntilAsync(() => page.Visibility == Visibility.Visible && page.IsHitTestVisible);
+            await LayoutAsync(page);
+            await InspectAsync(page, "page");
+            Invoke(VisibleButton(page, "CollapseButton"));
+            await UntilAsync(() => page.Visibility == Visibility.Collapsed && !page.IsHitTestVisible);
+            await LayoutAsync(bar);
+            Require(VisibleButton(bar, "TitleButton").IsEnabled && Get<TextBlock>(bar, "TrackTitle").Text == vm.Title,
+                "收起后音乐底栏入口或标题丢失");
+        }
+        finally
+        {
+            bar.ExpandRequested -= Expand;
+            page.CollapseRequested -= page.Close;
+            page.Release();
+            bar.Release();
+            _root.Children.Remove(page);
+            _root.Children.Remove(bar);
+            VerifyIdle();
+        }
+
+        void Expand() => page.Open();
+
+        static Button VisibleButton(FrameworkElement surface, string name)
+        {
+            var button = Get<Button>(surface, name);
+            Require(button.IsLoaded && button.Visibility == Visibility.Visible && button.IsHitTestVisible
+                && button.ActualWidth > 0 && button.ActualHeight > 0 && button.IsEnabled, "音乐按钮不可达：" + name);
+            return button;
+        }
+
+        async Task InspectAsync(FrameworkElement surface, string name)
+        {
+            VerifyIdle();
+            Require(Get<TextBlock>(surface, "TrackTitle").Text == "离线展示", "标题未绑定到只读展示值");
+            await SaveSettledFrameAsync(surface, $"music-idle-{name}-render.png");
+            var button = VisibleButton(surface, "VolumeButton");
+            var panel = Get<MusicVolumePanel>(surface, "VolumePanel");
+            var flyout = button.Flyout ?? throw new InvalidOperationException("缺少音量弹层");
+            Require(!flyout.IsOpen && AutomationProperties.GetName(button) == vm.VolumeLabel, "音量入口初态不符");
+            Popup owner;
+            try
+            {
+                Invoke(button);
+                await UntilAsync(() => flyout.IsOpen && panel.IsLoaded);
+                await LayoutAsync(panel);
+                var slider = Get<Slider>(panel, "VolumeSlider");
+                var mute = VisibleButton(panel, "MuteButton");
+                await WaitForDiagnosticsFrameAsync();
+                owner = PopupContaining(panel).Single();
+                bool Current() => owner.IsOpen && flyout.IsOpen && panel.IsLoaded && panel.ActualWidth > 0 && panel.ActualHeight > 0
+                    && ReferenceEquals(PopupContaining(panel).Single(), owner) && ReferenceEquals(panel.ViewModel, vm)
+                    && slider.IsLoaded && slider.ActualWidth > 0 && slider.ActualHeight > 0
+                    && slider.Minimum == 0 && slider.Maximum == 100 && slider.Value == 37
+                    && Get<TextBlock>(panel, "VolumeReadout").Text == "37%"
+                    && AutomationProperties.GetName(mute) == vm.MuteLabel;
+                Require(Current(), "音量弹层的归属、读数或按钮名称错误");
+                if (DualScreenProbe.IsSecondary || _options.Screen != ScreenPlacement.Primary)
+                    await SaveSettledFrameAsync(panel, $"music-idle-{name}-volume-render.png");
+                else
+                    await SaveProbeScreenAsync($"music-idle-{name}-volume-screen.png", owner);
+                Require(Current(), "取图期间音量面板更换、关闭或读数改变");
+            }
+            finally { flyout.Hide(); }
+            await UntilAsync(() => !flyout.IsOpen && !owner.IsOpen);
+            VerifyIdle();
+        }
+
+        void VerifyIdle()
+        {
+            Require(guard.Attempts == 0 && fixture.Transport.Requests.Count == 0
+                && saved == (fixture.Settings.Audio.Volume, fixture.Settings.Ui.MusicPlaybackShuffle), "只读音乐探针触发了外部操作或设置变更");
+            Require(playback.Generation == 0 && !playback.IsPlaying && !playback.IsAudioOnly && playback.NowPlaying is null
+                && !vm.HasIntent && !vm.Preparing && vm.CurrentItem is null && vm.CurrentKey.Length == 0 && vm.Queue.Count == 0
+                && vm.Visible && vm.Paused && vm.Volume == 37 && !vm.Muted, "只读音乐探针出现播放状态或音量变化");
+        }
+    }
+
+    // 先登记再拒绝，即使异步调用者已捕捉异常，核对点也会失败。
+    private sealed class IdleMusicSettings(AppSettings settings) : Momoka.Services.ISettingsService
+    {
+        private int _attempts;
+        internal int Attempts => Volatile.Read(ref _attempts);
+        internal InvalidOperationException Reject(string operation)
+        {
+            Interlocked.Increment(ref _attempts);
+            return new InvalidOperationException("只读音乐探针禁止" + operation);
+        }
+        public AppSettings Settings { get; } = settings;
+        public bool HasUnsavedChanges => false;
+        public event EventHandler? SaveStateChanged { add { } remove { } }
+        public void Save() => throw Reject("保存");
+        public void SaveDeferred() => throw Reject("延后保存");
+        public bool TrySave() => throw Reject("尝试保存");
+        public Task<bool> FlushAsync() => throw Reject("刷盘");
+        public ServerProfile ResolveServer(string url) => throw Reject("修改服务器");
+        public AccountProfile ResolveAccount(ServerProfile server, string username) => throw Reject("修改账号");
+        public void ExportPreferences(string path) => throw Reject("导出");
+        public AppSettings ReadBackup(string path) => throw Reject("读取备份");
     }
 
     private sealed class MusicProbeBackend : IPlaybackBackend

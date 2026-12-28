@@ -202,6 +202,33 @@ internal static class MusicTests
             Assert.Equal(null, MusicVolumeWheel.Step(-120, horizontal: true));
             Assert.Equal(null, MusicVolumeWheel.Step(0, horizontal: true));
         });
+        Test("音乐只读探针：页签独选参数与禁播、禁保存接线", () =>
+        {
+            string[] args = ["--probe-shell", "--probe-section", "PAGE-TABS", "--screen=-2"];
+            Infrastructure.StartupArgs.ValidateShellProbe(args);
+            var selected = Infrastructure.StartupArgs.ShellProbeSectionFilter(args)!;
+            Assert.True(selected.SetEquals([Infrastructure.ShellProbeSections.PageTabs]));
+            Assert.False(Infrastructure.ShellProbeSections.AllowsPointer(selected));
+            Assert.Throws<ArgumentException>(() => Infrastructure.StartupArgs.ValidateShellProbe([.. args, "--play"]));
+            var source = File.ReadAllText(Path.Combine(FindRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.Music.cs"));
+            var start = source.IndexOf("private async Task MusicIdleSurfacesAsync()", StringComparison.Ordinal);
+            var end = source.IndexOf("private sealed class MusicProbeBackend", StringComparison.Ordinal);
+            Assert.True(start >= 0 && end > start);
+            var body = source[start..end];
+            Assert.Contains("{ Count: 1 } tabs && tabs.Contains(ShellProbeSections.PageTabs)", source);
+            Assert.Contains("MusicIdleSurfacesAsync, 30, ShellProbeSections.PageTabs)", source);
+            foreach (var required in new[] { "allowPlayback: false", "audioBackendFactory: () => throw", "BeforeStart = () => throw",
+                "fixture.Transport.Reply = (_, _) => throw", "fixture.Transport.Requests.Count == 0", "guard.Attempts == 0",
+                "playback.Generation == 0", "!vm.HasIntent", "SaveDeferred() => throw", "TrySave() => throw", "Save() => throw",
+                "Invoke(VisibleButton(bar, \"TitleButton\"))", "Invoke(VisibleButton(page, \"CollapseButton\"))",
+                "await InspectAsync(bar,", "await InspectAsync(page,", "PopupContaining(panel)", "finally { flyout.Hide(); }",
+                "!ShellProbeSections.AllowsPointer(_options.ProbeSections)", "DualScreenProbe.IsSecondary",
+                "SaveSettledFrameAsync(panel,", "-volume-screen.png\", owner)", "!flyout.IsOpen && !owner.IsOpen" })
+                Assert.Contains(required, body);
+            foreach (var forbidden in new[] { ".PlayAsync(", "MusicVolumeBackend", "MusicProbeBackend", "SetValue(",
+                "ShellProbePointer(", "fixture.SettingsService", "SelectDefaultAsync(", "SelectAsync(", "Invoke(mute)" })
+                Assert.DoesNotContain(forbidden, body);
+        });
         Test("音乐布局检查：单独选择且拒绝与真实起播混用", () =>
         {
             string[] args = ["--probe-shell", "--probe-section", "MUSIC-LAYOUT", "--screen=-2"];
