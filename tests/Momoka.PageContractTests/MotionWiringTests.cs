@@ -474,6 +474,29 @@ internal static class MotionWiringTests
             Assert.Equal(8, LibraryCardMetrics.VisiblePosterCount(4, 600, 300, 20_000));
             Assert.Equal(0, LibraryCardMetrics.VisiblePosterCount(4, 0, 300, null));
         });
+        Test("更新横幅实际计时判据覆盖同步关闭、退场动画与焦点中断", () =>
+        {
+            static Shell.UpdateFocusProbeEvidence Observe(double hold = 6500, double restart = 6000, double fade = 160,
+                bool automatic = true, bool loseFocus = true)
+            {
+                var timing = new Shell.UpdateFocusProbeEvidence();
+                timing.Focus(0);
+                if (loseFocus) timing.Blur(hold);
+                if (fade == 0) timing.Close(hold + restart, automatic);
+                timing.Fire(hold + restart);
+                if (fade != 0) timing.Close(hold + restart + fade, automatic);
+                return timing;
+            }
+
+            Observe().Validate();
+            Observe(restart: 8500, fade: 0).Validate();
+            var interrupted = Observe();
+            interrupted.Focus(2);
+            foreach (var invalid in new[] { interrupted, Observe(hold: 6000), Observe(restart: 5999), Observe(restart: 8501),
+                Observe(fade: 1001), Observe(automatic: false), Observe(loseFocus: false) })
+                Assert.Throws<InvalidOperationException>(invalid.Validate);
+        });
+
         Test("外壳提示条经 ToastPresence 进出：关闭钮先淡出，指针与焦点停留暂停倒计时，探针字段不变", () =>
         {
             var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));

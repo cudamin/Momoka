@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Momoka.Configuration;
@@ -13,7 +14,7 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
-    private async Task UpdateBannerAsync()
+    private async Task UpdateBannerAsync(bool checkFocus)
     {
         using var fixture = CreateFixture();
         var feed = new UpdateProbeFeed();
@@ -37,6 +38,11 @@ internal sealed partial class ShellNavigationProbe
             await shell.StartAsync();
             await LayoutAtClientSizeAsync(shell, 1100, 760);
             var bar = Get<InfoBar>(shell, "Toast");
+            if (checkFocus)
+            {
+                await CheckUpdateFocusAsync(shell, bar, feed);
+                return;
+            }
             await shell.CheckForUpdatesAsync();
             await CheckAsync(bar, "9.8.0", 0);
             await shell.CheckForUpdatesAsync();
@@ -151,6 +157,96 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => !bar.IsOpen);
             Require(bar.ActionButton is null && feed.Urls.Count == previous + 1 && feed.Urls[^1] == feed.Page,
                 "下载链接次数或版本错误，或关闭后未清理链接");
+        }
+    }
+
+    // 在匿名登录页和下载链接之间转移键盘焦点。只观察生产计时器，不向桌面发送按键。
+    private async Task CheckUpdateFocusAsync(ShellPage shell, InfoBar bar, UpdateProbeFeed feed)
+    {
+        // 发现服务器按钮会在键盘聚焦时弹出提示，选用无提示的连接按钮，只聚焦不执行命令。
+        var origin = Descendants(shell).OfType<Button>().Single(x => AutomationProperties.GetAutomationId(x) == "SignInConnectButton");
+        var timer = Get<DispatcherTimer>(shell, "_toast");
+        var elapsed = Stopwatch.StartNew();
+        var trace = new List<object>();
+        var timing = new UpdateFocusProbeEvidence();
+        // 观察岛内控件焦点，不抢桌面前台。前台状态必须保持不变，实际 Tab 导航另验。
+        var startedInForeground = Interop.Native.GetForegroundWindow() == _window!.Handle;
+        var hovered = false;
+        bar.GotFocus += Got;
+        bar.LostFocus += Lost;
+        bar.PointerEntered += Entered;
+        bar.Closed += Closed;
+        timer.Tick += Tick;
+        try
+        {
+            Require(!bar.IsOpen && !timer.IsEnabled && timer.Interval == TimeSpan.FromSeconds(6)
+                && origin.Focus(FocusState.Keyboard), "未能从登录页按钮开始六秒计时检查");
+            await UntilAsync(() => Focused(origin));
+            await shell.CheckForUpdatesAsync();
+            await UntilAsync(() => bar.IsOpen && bar.ActionButton is HyperlinkButton { IsLoaded: true } && bar.Opacity == 1);
+            var link = (HyperlinkButton)bar.ActionButton;
+            Require(timer.IsEnabled && link.IsTabStop && bar.Message.Contains("9.8.0", StringComparison.Ordinal)
+                && AutomationProperties.GetAutomationId(link) == "OpenUpdateDownload" && link.Focus(FocusState.Keyboard),
+                "匿名更新下载链接未在计时中获得焦点");
+            await UntilAsync(() => Focused(link) && timing.Got >= 0);
+            while (elapsed.Elapsed.TotalMilliseconds - timing.Got < 6500)
+            {
+                Observe(link);
+                Require(!timer.IsEnabled && shell.NoticeShown && bar.ActionButton == link && timing.Lost < 0 && timing.Tick < 0,
+                    "键盘聚焦时更新横幅没有持续停表");
+                await Task.Delay(50);
+            }
+            await SaveProbeScreenAsync("update-focus-held-screen.png");
+            Observe(link);
+            Require(origin.Focus(FocusState.Keyboard), "下载链接无法交还焦点");
+            await UntilAsync(() => Focused(origin) && timing.Lost >= 0);
+            Require(timer.IsEnabled && timing.Lost - timing.Got > 6000, "离开更新横幅后未重新启动倒计时");
+            while (bar.IsOpen && elapsed.Elapsed.TotalMilliseconds - timing.Lost < 9500)
+            {
+                Observe(origin);
+                Require(bar.ActionButton == link && (timer.IsEnabled || timing.Tick >= 0), "离焦后倒计时中断或链接被替换");
+                await Task.Delay(50);
+            }
+            Observe(origin);
+            timing.Validate();
+            Require(!bar.IsOpen && !timer.IsEnabled && bar.ActionButton is null, "自动关闭后仍有计时或残留链接");
+            await SaveProbeScreenAsync("update-focus-closed-screen.png");
+        }
+        finally
+        {
+            timer.Tick -= Tick;
+            bar.GotFocus -= Got;
+            bar.LostFocus -= Lost;
+            bar.PointerEntered -= Entered;
+            bar.Closed -= Closed;
+            await WritePerformanceEvidenceAsync("update-focus-timing.json", new
+            {
+                input = "FocusState.Keyboard",
+                startedInForeground,
+                timing,
+                hovered,
+                feed.Requests,
+                launches = feed.Urls.Count,
+                trace
+            });
+        }
+
+        void Got(object sender, RoutedEventArgs args) => timing.Focus(elapsed.Elapsed.TotalMilliseconds);
+        void Lost(object sender, RoutedEventArgs args) => timing.Blur(elapsed.Elapsed.TotalMilliseconds);
+        void Entered(object sender, PointerRoutedEventArgs args) => hovered = true;
+        void Tick(object? sender, object args) => timing.Fire(elapsed.Elapsed.TotalMilliseconds);
+        void Closed(InfoBar sender, InfoBarClosedEventArgs args) =>
+            timing.Close(elapsed.Elapsed.TotalMilliseconds, args.Reason == InfoBarCloseReason.Programmatic);
+        bool Focused(Control control) => control.FocusState == FocusState.Keyboard
+            && ReferenceEquals(FocusManager.GetFocusedElement(shell.XamlRoot), control);
+        void Observe(Control control)
+        {
+            var focused = Focused(control);
+            var foreground = Interop.Native.GetForegroundWindow() == _window!.Handle;
+            var popups = OpenProbePopups().Length;
+            trace.Add(new { ms = elapsed.Elapsed.TotalMilliseconds, focused, foreground, popups, timer.IsEnabled, bar.IsOpen });
+            Require(focused && foreground == startedInForeground && !hovered && popups == 0 && feed.Urls.Count == 0,
+                $"更新横幅计时受到干扰：焦点 {focused}，前台 {foreground}，悬停 {hovered}，浮层 {popups}，跳转 {feed.Urls.Count}");
         }
     }
 

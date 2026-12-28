@@ -283,6 +283,7 @@
     <Compile Remove="StoreTrailerScrollProbeEvidence.cs" />
     <Compile Remove="SubscriptionShelfProbeEvidence.cs" />
     <Compile Remove="SubtitleSettingsProbe.cs" />
+    <Compile Remove="UpdateFocusProbeEvidence.cs" />
     <Compile Remove="ViewModels\PlayerViewModel.SelfCheck.Transport.cs" />
     <Compile Remove="ViewModels\SettingsViewModel.Probe.cs" />
     <Compile Remove="Views\DetailPage.SelfCheck.cs" />
