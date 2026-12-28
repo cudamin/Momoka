@@ -812,6 +812,15 @@ internal static class AcrylicControlsTests
                     Assert.Equal("AcrylicBrush", brush.Name.LocalName, theme + "/" + key);
                     Assert.Equal("{StaticResource " + tint + "}", (string?)brush.Attribute("TintColor"), theme + "/" + key);
                     Assert.Equal((string?)brush.Attribute("TintColor"), (string?)brush.Attribute("FallbackColor"), theme + "/" + key);
+                    // 静止态必须兼顾黑、白海报。两个强调态各自保留原来的亮度和着色。
+                    var expected = key switch
+                    {
+                        "EgPlayGlassBrush" => ("0.55", theme == "Light" ? "0.55" : "0.35"),
+                        "EgPlayGlassHoverBrush" => ("0.8", "0.25"),
+                        _ => ("0.9", "0.2")
+                    };
+                    Assert.Equal(expected.Item1, (string?)brush.Attribute("TintOpacity"), theme + "/" + key);
+                    Assert.Equal(expected.Item2, (string?)brush.Attribute("TintLuminosityOpacity"), theme + "/" + key);
                     foreach (var opacity in new[] { "TintOpacity", "TintLuminosityOpacity" })
                     {
                         var value = double.Parse((string?)brush.Attribute(opacity) ?? "1", CultureInfo.InvariantCulture);

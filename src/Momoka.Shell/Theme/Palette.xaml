@@ -583,7 +583,7 @@
                 x:Key="EgPlayGlassBrush"
                 FallbackColor="{StaticResource EgWindowColor}"
                 TintColor="{StaticResource EgWindowColor}"
-                TintLuminosityOpacity="0.35"
+                TintLuminosityOpacity="0.55"
                 TintOpacity="0.55" />
             <AcrylicBrush
                 x:Key="EgPlayGlassHoverBrush"
