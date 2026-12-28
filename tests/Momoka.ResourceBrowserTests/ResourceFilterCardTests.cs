@@ -886,6 +886,37 @@ internal static class ResourceFilterCardTests
             Assert.Equal(large + 60, Height(94, 30, 26, 23));
             Assert.Equal(compact + 42, Height(94, 21, 18, 16));
         });
+        Test("360×880 的六条短资源保留全部快捷项并露出三张完整卡片", () =>
+        {
+            var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
+            var toolbar = Named(xml, "FilterToolbar");
+            var badge = Named(toolbar, "ResultCountBadge");
+            var padding = badge.Attribute("Padding")!.Value.Split(',').Select(System.Xml.XmlConvert.ToDouble).ToArray();
+            var layout = Named(xml, "ResourceList").Descendants().Single(node => node.Name.LocalName == "UniformGridLayout");
+            // search-persistent-resources，100% 缩放。图标和六项计数合宽 69，余下为排序、站点、季、分辨率和筛选。
+            (double Width, double Height)[] boxes = [(69 + padding[0] + padding[2], (double)badge.Attribute("MinHeight")!),
+                (110, 32), (84, 32), (72, 32), (96, 32), (84, 32)];
+            WrapPlan Plan(int width) => WrapLayout.Place(boxes, width - 68, (double)toolbar.Attribute("Spacing")!,
+                (double)toolbar.Attribute("RowSpacing")!);
+            var vm = new MoviePilotResourceBrowserViewModel();
+            vm.SetResults(Enumerable.Range(1, 6).Select(i => Row(new MoviePilotResource
+            {
+                Title = $"离线资源 S01E{i:00} 1080p WEB-DL",
+                SiteName = "站点甲",
+                Seeders = 12,
+                Size = 2147483648,
+                Resolution = "1080p",
+                Seasons = [1],
+                Episodes = [i],
+                TorrentInfo = JsonSerializer.SerializeToElement(new { title = "fixture" })
+            })).ToArray());
+            var narrow = Plan(360);
+            // 扣去系统栏、搜索区、结果标题、外边距和滚动器留白，工具栏与卡片共用 661 DIP。
+            var needed = narrow.Height + 3 * RowHeight(vm) + 2 * (double)layout.Attribute("MinRowSpacing")!;
+            Assert.True(needed <= 661, $"工具栏 {narrow.Rows} 行，三张完整短卡合计需要 {needed} DIP，超过 661 DIP");
+            Assert.Equal(2, narrow.Rows);
+            Assert.Equal(1, Plan(1040).Rows);
+        });
         Test("短资源用紧凑网格，补齐详情后留足空间，筛选和排序不反复改行高", () =>
         {
             var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");

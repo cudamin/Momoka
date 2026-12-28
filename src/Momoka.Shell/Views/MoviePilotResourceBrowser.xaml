@@ -17,7 +17,7 @@
             <TextBlock x:Uid="MoviePilotResourceBrowser_Localization1" Text="资源搜索结果" Style="{StaticResource EgPanelRowHeadingStyle}" />
             <Border Padding="8" Background="{ThemeResource EgSurfaceBrush}" CornerRadius="{StaticResource EgSmallSurfaceCornerRadius}">
                 <local:WrapRow x:Name="FilterToolbar" SizeChanged="OnBrowserSizeChanged" Spacing="6" RowSpacing="6">
-                    <Border x:Name="ResultCountBadge" SizeChanged="OnShortcutSizeChanged" MinHeight="28" Padding="8,4,10,4"
+                    <Border x:Name="ResultCountBadge" SizeChanged="OnShortcutSizeChanged" MinHeight="28" Padding="8,4,8,4"
                         CornerRadius="{StaticResource EgPill28CornerRadius}" Background="{ThemeResource EgAccentBrush}" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <FontIcon x:Name="ResultCountIcon" Glyph="&#xE721;" FontSize="{StaticResource EgCaptionFontSize}"
