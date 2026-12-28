@@ -227,6 +227,19 @@ internal static class PlayerInteractionTests
             Assert.Contains("flyout.Closed += (_, _) => Hold(false, ChromeHold.Menu);", handlers);
         });
 
+        TestHarness.Test("播放器多版本场景沿用匿名拒播边界和真实菜单按钮，不注入桌面按键", () =>
+        {
+            var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.PlayerVersionMenu.cs"));
+            Assert.Contains("using var playerTitle = UsePlayerProbeTitleBar();", probe);
+            Assert.Contains("page.ShowChromeForShot(null, sampleMinimize: false)", probe);
+            Assert.Contains("new ButtonAutomationPeer(button).Invoke()", probe);
+            Assert.Contains("allowPlayback: false", probe);
+            Assert.DoesNotContain("SendInput", probe);
+            Assert.Contains("PlayerVersionMenuAsync, 45, section: ShellProbeSections.Playback", File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.cs")));
+            Assert.Contains("ShellNavigationProbe.PlayerVersionMenu.cs", File.ReadAllText(Path.Combine(shell, "Probes.Exclude.props")));
+        });
+
         TestHarness.Test("自检媒体库视图：只轮巡 Emby 的七种，不掺入 Jellyfin 专属布局", () =>
         {
             var root = RepositoryRoot();
