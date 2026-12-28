@@ -280,6 +280,26 @@ public sealed partial class PlayerPage
         report.Add($"音量条 {Rail.ActualWidth:F0}×{Rail.ActualHeight:F0}，滑杆高 {VolumeSlider.ActualHeight:F0}");
         Want("填充音量条尺寸", VolumeSlider.ActualHeight >= 80 && Math.Abs(Rail.ActualWidth - 40) < 1);
 
+        // 同时核对按钮与模板实际画出的四角。单独切换侧轨样式，不改变宿主窗口或播放状态。
+        void CheckMuteShape(double size, double radius)
+        {
+            MuteButton.ApplyTemplate();
+            UpdateLayout();
+            var corners = new CornerRadius(radius);
+            Want($"静音键 {size} DIP 档圆角应为 {radius} DIP", MuteButton.CornerRadius == corners
+                && PartNamed(MuteButton, "ContentPresenter") is ContentPresenter face && face.CornerRadius == corners
+                && Math.Abs(face.ActualWidth - size) < 1 && Math.Abs(face.ActualHeight - size) < 1);
+        }
+
+        CheckMuteShape(40, 2);
+        try
+        {
+            ApplyRailScale(fullscreen: true);
+            CheckMuteShape(52, 3);
+        }
+        finally { ApplyRailScale(fullscreen: false); }
+        CheckMuteShape(40, 2);
+
         Want("音量滑杆上限跟随真实音量", Math.Abs(VolumeSlider.Maximum - AudioSettings.MaxVolume) < 0.5);
         var track = PartNamed(VolumeSlider, "VerticalTrackRect");
         var rail = BoundsOf(Rail);

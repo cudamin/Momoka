@@ -648,6 +648,7 @@ public sealed partial class PlayerPage
         Rail.Margin = new Thickness(0, Rail.Margin.Top, fullscreen ? FullscreenRailInset : WindowRailInset, Rail.Margin.Bottom);
         VolumeSlider.Width = size;
         MuteButton.Width = MuteButton.Height = size;
+        MuteButton.CornerRadius = PlayerControlCorners(fullscreen);
         MuteGlyph.FontSize = SilentGlyph.FontSize = fullscreen ? FullscreenRailGlyph : WindowRailGlyph;
         var mark = fullscreen ? 7.8 : 6.0;
         VolumeHundredMark.BorderThickness = new Thickness(mark, 0, mark, 0);

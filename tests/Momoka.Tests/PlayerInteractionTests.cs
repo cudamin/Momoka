@@ -161,6 +161,34 @@ internal static class PlayerInteractionTests
             }
         });
 
+        TestHarness.Test("集成播放器的静音和弹幕输入组使用播放页圆角，发送键各态成对取本页前景和背景", () =>
+        {
+            var page = XDocument.Load(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views", "PlayerPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var ui = page.Root!.Name.Namespace;
+            XElement Named(string name) => page.Descendants().Single(node => (string?)node.Attribute(x + "Name") == name);
+            const string corners = "{StaticResource EgPlayerControlCornerRadius}";
+            var osd = page.Descendants(ui + "Style").Single(node => (string?)node.Attribute(x + "Key") == "OsdButtonStyle");
+            Assert.Equal(corners, (string?)osd.Elements(ui + "Setter").Single(node => (string?)node.Attribute("Property") == "CornerRadius").Attribute("Value"));
+            Assert.Equal("{StaticResource OsdButtonStyle}", (string?)Named("MuteButton").Attribute("Style"));
+            Assert.Null(Named("MuteButton").Attribute("CornerRadius"));
+            var send = Named("SendDanmakuButton");
+            foreach (var control in new[] { Named("DanmakuInputBox"), send })
+            {
+                Assert.Equal(corners, (string?)control.Attribute("CornerRadius"));
+                Assert.Equal("{StaticResource PlayerGlassTopBrush}", (string?)control.Attribute("Background"));
+                Assert.Equal("{StaticResource PlayerInkBrush}", (string?)control.Attribute("Foreground"));
+            }
+            var keys = send.Element(ui + "Button.Resources")!.Elements(ui + "StaticResource")
+                .ToDictionary(node => node.Attribute(x + "Key")!.Value, node => node.Attribute("ResourceKey")!.Value);
+            Assert.Equal("PlayerStripHoverBrush", keys["ButtonBackgroundPointerOver"]);
+            Assert.Equal("PlayerStripPressedBrush", keys["ButtonBackgroundPressed"]);
+            Assert.Equal("PlayerStripHoverInkBrush", keys["ButtonForegroundPointerOver"]);
+            Assert.Equal("PlayerStripHoverInkBrush", keys["ButtonForegroundPressed"]);
+            Assert.Equal("PlayerGlassTopBrush", keys["ButtonBackgroundDisabled"]);
+            Assert.Equal("PlayerInkDimBrush", keys["ButtonForegroundDisabled"]);
+        });
+
         TestHarness.Test("集成按钮：模板挂接前的三组直属按钮包含文字倍速，关闭键保留专属底色", () =>
         {
             var views = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views");

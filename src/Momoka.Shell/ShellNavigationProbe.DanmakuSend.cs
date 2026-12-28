@@ -92,6 +92,11 @@ internal sealed partial class ShellNavigationProbe
                 var inputBorder = Descendants(input).OfType<Border>().Single(element => element.Name == "BorderElement");
                 Require(ReferenceEquals(inputBorder.Background, page.Resources["PlayerGlassTopBrush"]),
                     $"{width}播放器玻璃输入框聚焦后被普通表单底色盖住");
+                var corners = (CornerRadius)Application.Current.Resources["EgPlayerControlCornerRadius"];
+                Require(input.CornerRadius == corners && inputBorder.CornerRadius == corners
+                    && button.CornerRadius == corners && button.IsTabStop && button.UseSystemFocusVisuals,
+                    $"{width}弹幕输入框和发送按钮的圆角或焦点不符");
+                if (width == 760) await CheckSendStatesAsync();
                 await SaveProbeScreenAsync($"danmaku-input-{width}-screen.png");
                 fixture.Settings.Danmaku.ShowInput = false;
                 vm.RefreshDanmakuProperties();
@@ -113,6 +118,8 @@ internal sealed partial class ShellNavigationProbe
             invocation!.Invoke();
             await UntilAsync(() => transport.Posts == 1);
             Require(vm.DanmakuSending && !button.IsEnabled, "发送中未阻止重复提交");
+            await LayoutAsync(button);
+            CheckSendAppearance("Disabled", "PlayerGlassTopBrush", "PlayerInkDimBrush");
             await vm.SendDanmakuCommand.ExecuteAsync(null);
             Require(transport.Posts == 1, "并发发送重复写入");
             input.Text = "下一条草稿";
@@ -154,6 +161,41 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Remove(page);
             page.ReleaseVideoSurface();
             await vm.ShutdownAsync();
+        }
+
+        void CheckSendAppearance(string state, string fill, string ink)
+        {
+            var face = PanelPart<ContentPresenter>(button, "ContentPresenter");
+            var current = VisualStateManager.GetVisualStateGroups(face).Single(group => group.Name == "CommonStates").CurrentState?.Name;
+            Require(current == state && face.CornerRadius == button.CornerRadius
+                && ReferenceEquals(face.Background, page.Resources[fill]) && ReferenceEquals(face.Foreground, page.Resources[ink]),
+                $"弹幕发送模板应为 {state}、{fill}、{ink}，实测 {current}、{BrushColor(face.Background)}、{BrushColor(face.Foreground)}");
+        }
+
+        async Task CheckSendStatesAsync()
+        {
+            var face = PanelPart<ContentPresenter>(button, "ContentPresenter");
+            var states = VisualStateManager.GetVisualStateGroups(face).Single(group => group.Name == "CommonStates");
+            var previous = states.CurrentState?.Name ?? "Normal";
+            try
+            {
+                foreach (var (state, fill, ink) in new[]
+                {
+                    ("Normal", "PlayerGlassTopBrush", "PlayerInkBrush"),
+                    ("PointerOver", "PlayerStripHoverBrush", "PlayerStripHoverInkBrush"),
+                    ("Pressed", "PlayerStripPressedBrush", "PlayerStripHoverInkBrush")
+                })
+                {
+                    Require(VisualStateManager.GoToState(button, state, false), $"弹幕发送按钮缺少 {state}");
+                    await LayoutAsync(button);
+                    CheckSendAppearance(state, fill, ink);
+                }
+            }
+            finally
+            {
+                Require(VisualStateManager.GoToState(button, previous, false), $"弹幕发送按钮未恢复 {previous}");
+                await LayoutAsync(button);
+            }
         }
 
         Rect Bounds(FrameworkElement element)

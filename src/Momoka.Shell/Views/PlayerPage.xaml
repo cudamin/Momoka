@@ -206,7 +206,7 @@
             <Setter Property="Foreground" Value="{StaticResource PlayerInkBrush}" />
             <Setter Property="Padding" Value="10,6" />
             <Setter Property="MinWidth" Value="40" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgSmallActionCornerRadius}" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgPlayerControlCornerRadius}" />
             <Setter Property="FontFamily" Value="{StaticResource EgUiFontFamily}" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
         </Style>
@@ -702,6 +702,7 @@
                     Visibility="{x:Bind ViewModel.DanmakuInputVisibility, Mode=OneWay}"
                     GotFocus="OnDanmakuInputGotFocus" LostFocus="OnDanmakuInputLostFocus">
                     <TextBox x:Uid="PlayerPage_DanmakuInputBox" x:Name="DanmakuInputBox" Width="208" MinWidth="40" Height="32" MinHeight="32" Padding="8,4"
+                        CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
                         FontSize="{StaticResource EgBodyFontSize}" MaxLength="100"
                         Background="{StaticResource PlayerGlassTopBrush}" Foreground="{StaticResource PlayerInkBrush}"
                         Text="{x:Bind ViewModel.DanmakuDraft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -726,11 +727,22 @@
                         </TextBox.Resources>
                     </TextBox>
                     <Button x:Uid="PlayerPage_SendDanmakuButton" x:Name="SendDanmakuButton" Height="32" MinHeight="32" MinWidth="44" Padding="8,0"
+                        CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
+                        Background="{StaticResource PlayerGlassTopBrush}" Foreground="{StaticResource PlayerInkBrush}"
                         Content="{x:Bind ViewModel.DanmakuSendButtonText, Mode=OneWay}"
                         Command="{x:Bind ViewModel.SendDanmakuCommand}"
                         IsEnabled="{x:Bind ViewModel.DanmakuSendEnabled, Mode=OneWay}"
                         Visibility="{x:Bind ViewModel.DanmakuSendVisibility, Mode=OneWay}"
-                        AutomationProperties.Name="发送弹幕" />
+                        AutomationProperties.Name="发送弹幕">
+                        <Button.Resources>
+                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
+                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
+                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
+                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
+                            <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="PlayerGlassTopBrush" />
+                            <StaticResource x:Key="ButtonForegroundDisabled" ResourceKey="PlayerInkDimBrush" />
+                        </Button.Resources>
+                    </Button>
                 </StackPanel>
                 <TextBlock x:Name="DanmakuInputStatus" Grid.Column="1" Margin="8,42,8,0" MaxWidth="320"
                     VerticalAlignment="Top" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}"
