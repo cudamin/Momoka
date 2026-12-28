@@ -94,6 +94,21 @@ internal static class Program
             }
             finally { backdrop.Disconnect(target); }
         });
+        Case("主岛：框架重算配置抛错时不崩溃且仍钉回宿主状态", () =>
+        {
+            var backdrop = new IslandMicaBackdrop(); var target = new MaterialTarget();
+            backdrop.Connect(target, new());
+            try
+            {
+                backdrop.SetInputActive(false);
+                MaterialFaults.FailOnce("framework.Change");
+                backdrop.Change(target, config => { config.IsInputActive = true; });
+                var config = MaterialFaults.Controllers.Single().Configuration!;
+                Assert.False(config.IsInputActive);
+                Assert.Equal(1, backdrop.ConnectedTargetCount);
+            }
+            finally { backdrop.Disconnect(target); }
+        });
         Case("主岛：系统Fallback是成功连接而非未接入", () =>
         {
             MaterialFaults.NextState = SystemBackdropState.Fallback;

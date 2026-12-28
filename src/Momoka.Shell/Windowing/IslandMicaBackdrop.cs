@@ -127,7 +127,8 @@ internal sealed class IslandMicaBackdrop : SystemBackdrop
     protected override void OnDefaultSystemBackdropConfigurationChanged(
         ICompositionSupportsSystemBackdrop target, XamlRoot xamlRoot)
     {
-        base.OnDefaultSystemBackdropConfigurationChanged(target, xamlRoot);
+        try { base.OnDefaultSystemBackdropConfigurationChanged(target, xamlRoot); }
+        catch (Exception error) { Log.Warn(Category, "框架重算云母默认配置失败，继续钉回宿主状态", error); }
 
         if (!_entries.TryGetValue(target, out var entry)) return;
 
