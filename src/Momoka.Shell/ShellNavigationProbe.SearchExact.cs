@@ -23,6 +23,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var locale in new[] { UiLanguages.Chinese, UiLanguages.English })
             {
                 UiLanguage.Initialize(locale);
+                var english = locale == UiLanguages.English;
                 var server = FilterServer();
                 server.MediaResults = [new
                 {
@@ -87,8 +88,25 @@ internal sealed partial class ShellNavigationProbe
                             && text.Width > 0 && text.Height > 0 && text.Right <= page.ActualWidth + 1 && !warning.IsTextTrimmed
                             && text.Bottom <= results.Top + 1 && (width < 600 || viewport >= MoviePilotResourceBrowserViewModel.CompactCardHeight)
                             && CheckFirstResourceHeading(list, browser.ViewModel.Rows[0]);
+                        var labelEvidence = "";
+                        if (state == "restored")
+                        {
+                            var sort = Get<TextBlock>(browser, "SortLabel");
+                            var order = Get<DropDownButton>(browser, "SortOrder");
+                            var filter = Get<Button>(browser, "FilterExpander");
+                            var summary = ((StackPanel)filter.Content).Children.OfType<TextBlock>().Single();
+                            var localized = sort.Text == (english ? "Default" : "默认排序") && !sort.IsTextTrimmed && sort.ActualWidth > 0
+                                && AutomationProperties.GetName(order) == (english ? "Sort releases: Default, Descending" : "资源排序：默认排序，降序")
+                                && summary.Text == (english ? "All filters" : "综合筛选") && !summary.IsTextTrimmed && summary.ActualWidth > 0
+                                && AutomationProperties.GetName(filter) == summary.Text;
+                            if (width == 1040)
+                                localized &= ResourceCardLabels(FirstResourceCard(list)).Any(label =>
+                                    label.Text.StartsWith(english ? "Published " : "发布于 ", StringComparison.Ordinal));
+                            labelEvidence = $" localized={localized} sort={sort.Text} filters={summary.Text}";
+                            if (!localized) failures.Add(id + "-labels");
+                        }
                         var details = string.Join(" ", buttons.Select(b => $"{b.Name}={Bounds(b, page)}"));
-                        var sample = $"{id} fits={fits} hits={visible} heading={Bounds(heading, page)} warning={text} viewport={viewport} {details} results={results}";
+                        var sample = $"{id} fits={fits} hits={visible} heading={Bounds(heading, page)} warning={text} viewport={viewport} {details} results={results}{labelEvidence}";
                         await SaveProbeScreenAsync($"search-exact-{id}-screen.png");
                         var afterText = Bounds(warning, page);
                         var afterResults = Bounds(browser, page);
@@ -154,7 +172,6 @@ internal sealed partial class ShellNavigationProbe
                     Press(Opener());
                     await UntilAsync(() => panel.Visibility == Visibility.Visible && header.Visibility == Visibility.Collapsed);
                     await LayoutAsync(panel);
-                    var english = locale == UiLanguages.English;
                     await File.AppendAllTextAsync(log, $"{locale} quick=ok motion={HomeMotion.AnimationsEnabled} close={close.Content} search={search.Content} id={AutomationProperties.GetAutomationId(panel)}\n");
                     Require(AutomationProperties.GetAutomationId(panel) == "ResourceOverlay" && panel.Opacity == 1 && Hits(close) && Hits(search)
                         && Equals(close.Content, english ? "Back" : "返回") && Equals(search.Content, english ? "Search releases" : "搜索资源"),

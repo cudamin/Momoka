@@ -45,14 +45,72 @@ internal static class ResourceFilterCardTests
                 Assert.Equal("0 / 1 resources", vm.WidestFilteredCountText);
                 vm.SetResults(Enumerable.Range(1, 20).Select(i => Row(Season($"第 {i} 集", $"S{i:00}", i))));
                 Assert.Equal("19 / 20 resources", vm.WidestFilteredCountText);
-                Assert.Equal("季 · 20", vm.SeasonFacet.WidestSummary);
-                Assert.Equal("季", vm.SeasonFacet.Summary);
+                Assert.Equal("Season · 20", vm.SeasonFacet.WidestSummary);
+                Assert.Equal("Season", vm.SeasonFacet.Summary);
                 vm.SeasonFacet.SelectAllCommand.Execute(null);
                 Assert.Equal(vm.SeasonFacet.WidestSummary, vm.SeasonFacet.Summary);
                 vm.ResetCommand.Execute(null);
+                Assert.Equal("Season", vm.SeasonFacet.Summary);
+                UiText.Language = UiLanguages.Chinese;
+                Assert.Equal("季 · 20", vm.SeasonFacet.WidestSummary);
                 Assert.Equal("季", vm.SeasonFacet.Summary);
             }
             finally { UiText.Language = previousLanguage; }
+        });
+        Test("资源搜索：英文排序、筛选恢复和发布时间只翻译程序文案", () =>
+        {
+            var language = UiText.Language;
+            try
+            {
+                UiText.Language = UiLanguages.English;
+                var vm = new MoviePilotResourceBrowserViewModel();
+                var data = Season("默认排序", "S01", 1) with { SiteName = "站点", Labels = ["时间"], PublishedAt = null, PublishedText = "字幕" };
+                var row = Row(data);
+                vm.SetResults([row]);
+                Assert.Equal("Default", vm.SortLabel);
+                Assert.Equal("Sort releases: Default, Descending", vm.SortAutomationName);
+                Assert.Equal("All filters", vm.AdvancedSummary);
+                Assert.Equal("Site,Season,Source,Subtitles,Promotion,Video codec,Quality,Resolution,Release group",
+                    string.Join(',', vm.Facets.Select(facet => facet.Label)));
+                Assert.Equal("默认排序", row.Title);
+                Assert.Equal("Published 字幕", row.PublishedLine);
+                Assert.Equal("Publication time unavailable", Row(data with { PublishedText = " " }).PublishedLine);
+                var when = new DateTimeOffset(2026, 10, 20, 12, 0, 0, TimeSpan.Zero);
+                Assert.Equal($"Published {when.ToLocalTime():yyyy-MM-dd HH:mm}", Row(data with { PublishedAt = when }).PublishedLine);
+                var site = vm.SiteFacet.Choices.Single();
+                Assert.Equal("Site · 站点", site.FilterLabel);
+                Assert.Equal("Remove filter: Site · 站点", site.RemoveName);
+                site.Selected = true;
+                Assert.Equal("Site · 1", vm.SiteFacet.Summary);
+                Assert.Equal("站点", vm.CaptureFilter().Sites.Single());
+                var fields = new[] { "Default", "Site", "Size", "Seeders", "Published" };
+                for (var i = 0; i < fields.Length; i++)
+                {
+                    vm.SortIndex = i;
+                    Assert.Equal(fields[i], vm.SortLabel);
+                }
+                vm.RestoreFilter(new MoviePilotResourceFilter
+                {
+                    Text = "默认排序",
+                    Label = "时间",
+                    Episode = 1,
+                    PublishedWithinDays = 7,
+                    SeededOnly = true,
+                    ExcludeHitAndRun = true,
+                    Sort = MoviePilotResourceSort.Seeders,
+                    SortDescending = false
+                });
+                Assert.Equal("Sort releases: Seeders, Ascending", vm.SortAutomationName);
+                Assert.Equal("Filters · E01 · Keyword · 时间 · Time · Seeded only · Exclude HR", vm.AdvancedSummary);
+                Assert.Equal("默认排序", vm.CaptureFilter().Text);
+                Assert.Equal("时间", vm.CaptureFilter().Label);
+                vm.ResetCommand.Execute(null);
+                Assert.Equal("All filters", vm.AdvancedSummary);
+                UiText.Language = UiLanguages.Chinese;
+                Assert.Equal("综合筛选", vm.AdvancedSummary);
+                Assert.Equal("发布于 字幕", row.PublishedLine);
+            }
+            finally { UiText.Language = language; }
         });
         Test("资源筛选卡片：坏季集字段不阻断整批铺设，筛选与清除保留集合", () =>
         {

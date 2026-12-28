@@ -105,8 +105,8 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SortAutomationName))]
     public partial bool SortDescending { get; set; } = true;
-    public string SortLabel => SortLabels[SortIndex >= 0 && SortIndex < SortLabels.Count ? SortIndex : 0];
-    public string SortAutomationName => $"资源排序：{SortLabel}，{(SortDescending ? "降序" : "升序")}";
+    public string SortLabel => UiText.Translate(SortLabels[SortIndex >= 0 && SortIndex < SortLabels.Count ? SortIndex : 0]);
+    public string SortAutomationName => UiText.Format("资源排序：{0}，{1}", SortLabel, UiText.Translate(SortDescending ? "降序" : "升序"));
     [ObservableProperty] public partial int DateIndex { get; set; }
     [ObservableProperty] public partial bool SeededOnly { get; set; }
     [ObservableProperty] public partial bool ExcludeHitAndRun { get; set; }
@@ -147,10 +147,11 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         get
         {
             var labels = new[] { SelectedEpisode == AllEpisodes ? "" : SelectedEpisode,
-                Text.Length > 0 ? "关键词" : "", SelectedLabel == AllLabels ? "" : SelectedLabel,
-                DateIndex > 0 ? "时间" : "", SeededOnly ? "有做种" : "", ExcludeHitAndRun ? "排除 HR" : "" };
+                Text.Length > 0 ? UiText.Translate("关键词") : "", SelectedLabel == AllLabels ? "" : SelectedLabel,
+                DateIndex > 0 ? UiText.Translate("时间") : "", SeededOnly ? UiText.Translate("有做种") : "",
+                ExcludeHitAndRun ? UiText.Translate("排除 HR") : "" };
             var active = string.Join(" · ", labels.Where(label => label.Length > 0));
-            return active.Length == 0 ? "综合筛选" : $"筛选 · {active}";
+            return active.Length == 0 ? UiText.Translate("综合筛选") : UiText.Format("筛选 · {0}", active);
         }
     }
 
@@ -604,7 +605,7 @@ public sealed partial class MoviePilotResourceFacet(string key, string label, st
 {
     private bool _settingAll;
     public string Key { get; } = key;
-    public string Label { get; } = label;
+    public string Label => UiText.Translate(label);
     public string Glyph { get; } = glyph;
     public ObservableCollection<MoviePilotResourceChoice> Choices { get; } = [];
     public IReadOnlyList<string> Selected => Choices.Where(choice => choice.Selected).Select(choice => choice.Value).ToArray();
@@ -618,7 +619,7 @@ public sealed partial class MoviePilotResourceFacet(string key, string label, st
     {
         var desired = values.Select(item => Choices.FirstOrDefault(choice =>
             string.Equals(choice.Value, item.Value, StringComparison.OrdinalIgnoreCase))
-            ?? new MoviePilotResourceChoice(item.Value, item.Label, Label, Changed)).ToArray();
+            ?? new MoviePilotResourceChoice(item.Value, item.Label, label, Changed)).ToArray();
         MoviePilotResourceBrowserViewModel.Sync(Choices, desired);
         Announce();
     }
@@ -654,8 +655,8 @@ public sealed partial class MoviePilotResourceChoice(string value, string label,
 {
     public string Value { get; } = value;
     public string Label { get; } = label;
-    public string FilterLabel => $"{category} · {Label}";
-    public string RemoveName => $"移除筛选：{category} · {Label}";
+    public string FilterLabel => $"{UiText.Translate(category)} · {Label}";
+    public string RemoveName => UiText.Format("移除筛选：{0}", FilterLabel);
     public Visibility CheckVisibility => Selected ? Visibility.Visible : Visibility.Collapsed;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CheckVisibility))]

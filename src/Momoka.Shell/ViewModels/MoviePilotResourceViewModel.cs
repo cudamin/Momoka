@@ -221,7 +221,14 @@ public sealed partial class MoviePilotResourceRow : ObservableObject
     public string PromotionText => Resource.PromotionText;
     public string PromotionHint => string.IsNullOrWhiteSpace(Resource.FreeUntil)
         ? "优惠以站点当前规则为准" : $"优惠截止：{Resource.FreeUntil}；以站点为准";
-    public string PublishedLine => Resource.PublishedLine;
+    public string PublishedLine
+    {
+        get
+        {
+            var value = Resource.PublishedAt is { } time ? $"{time.ToLocalTime():yyyy-MM-dd HH:mm}" : Resource.PublishedText;
+            return string.IsNullOrWhiteSpace(value) ? UiText.Translate("发布时间未提供") : UiText.Format("发布于 {0}", value);
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(CanOpenDetails))]
     private void OpenDetails() => _openDetails?.Invoke(this);
