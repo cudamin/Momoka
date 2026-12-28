@@ -12,13 +12,13 @@
                 VerticalAlignment="Bottom" Margin="0,0,0,8" />
         </local:WrapRow>
         <ProgressBar Style="{StaticResource EgActivityBarStyle}" x:Name="Progress" IsIndeterminate="True" Visibility="Collapsed" />
-        <InfoBar x:Name="Notice" IsClosable="False" IsOpen="False" Visibility="Collapsed" />
         <Button x:Uid="MoviePilotSubscriptionPopularView_Retry" x:Name="HistoryRetry" Content="重试"
             Style="{StaticResource EgSecondaryButtonStyle}" HorizontalAlignment="Center" Visibility="Collapsed" Click="OnRetry" />
         <TextBlock x:Name="Empty" Style="{StaticResource EgBodyStyle}" TextAlignment="Center" TextWrapping="Wrap"
             Foreground="{ThemeResource EgTextDimBrush}"
             local:VisibilityReveal.IsEnabled="True" Visibility="Collapsed" />
         <StackPanel x:Name="Rows" Spacing="8" />
+        <InfoBar x:Name="Notice" IsClosable="False" IsOpen="False" Visibility="Collapsed" />
         <Button x:Name="More" Style="{StaticResource EgSecondaryButtonStyle}"
             AutomationProperties.AutomationId="SubscriptionHistoryMore" HorizontalAlignment="Center"
             Visibility="Collapsed" Click="OnMore" />

@@ -36,6 +36,22 @@ internal static class MoviePilotSubscriptionHistoryViewTests
             Assert.Contains("SetAutomationId(delete, $\"SubscriptionHistoryDelete_{item.Id}\")", source);
         });
 
+        Test("MoviePilot 历史：续页失败把错误说明与续读键带回视口并还焦", () =>
+        {
+            var views = Path.Combine(sourceRoot, "src", "Momoka.Shell", "Views");
+            var xaml = File.ReadAllText(Path.Combine(views, "MoviePilotSubscriptionHistoryView.xaml"));
+            var rows = xaml.IndexOf("x:Name=\"Rows\"", StringComparison.Ordinal);
+            var notice = xaml.IndexOf("x:Name=\"Notice\"", StringComparison.Ordinal);
+            var more = xaml.IndexOf("x:Name=\"More\"", StringComparison.Ordinal);
+            Assert.True(rows > 0 && notice > rows && more > notice, "续页失败说明应紧挨在记录与续读键之间");
+            var code = File.ReadAllText(Path.Combine(views, "MoviePilotSubscriptionHistoryView.xaml.cs"));
+            Assert.Contains("_morePending = true;", code);
+            Assert.Contains("ViewModel.NoticeOpen && More.Visibility == Visibility.Visible", code);
+            Assert.Contains("RevealFooter(focusMore: true)", code);
+            Assert.Contains("More.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 1 })", code);
+            Assert.Contains("if (focusMore) More.Focus(FocusState.Keyboard);", code);
+        });
+
         Test("MoviePilot 历史：英文季号、原始片名与取消删除", () =>
         {
             const string first = SeriesPath + "?page=1&count=30";

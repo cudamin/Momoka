@@ -10,6 +10,8 @@ public sealed partial class MoviePilotSubscriptionHistoryView : UserControl
 {
     internal MoviePilotSubscriptionHistoryViewModel ViewModel { get; } = new();
     private bool _attached;
+    private bool _noticeOpen;
+    private bool _morePending;
 
     public MoviePilotSubscriptionHistoryView()
     {
@@ -58,6 +60,8 @@ public sealed partial class MoviePilotSubscriptionHistoryView : UserControl
     {
         Count.Text = ViewModel.CountText;
         Progress.Visibility = ViewModel.Busy ? Visibility.Visible : Visibility.Collapsed;
+        var noticeOpened = !_noticeOpen && ViewModel.NoticeOpen;
+        _noticeOpen = ViewModel.NoticeOpen;
         Notice.IsOpen = ViewModel.NoticeOpen;
         Notice.Visibility = ViewModel.NoticeOpen ? Visibility.Visible : Visibility.Collapsed;
         Notice.Message = ViewModel.Notice;
@@ -68,6 +72,29 @@ public sealed partial class MoviePilotSubscriptionHistoryView : UserControl
         More.Visibility = ViewModel.HasMore ? Visibility.Visible : Visibility.Collapsed;
         TypePicker.IsEnabled = ViewModel.CanChooseType && !ViewModel.Busy;
         SyncRows();
+        if (_morePending && !ViewModel.Busy)
+        {
+            _morePending = false;
+            if (ViewModel.NoticeOpen && More.Visibility == Visibility.Visible) RevealFooter(focusMore: true);
+        }
+        else if (noticeOpened)
+        {
+            RevealFooter(focusMore: false);
+        }
+    }
+
+    /// <summary>续页失败后把错误说明与续读键带回当前视口；还焦只针对用户刚点的续读键。</summary>
+    private void RevealFooter(bool focusMore)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            UpdateLayout();
+            if (More.Visibility == Visibility.Visible)
+                More.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 1 });
+            else
+                Notice.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            if (focusMore) More.Focus(FocusState.Keyboard);
+        });
     }
 
     private void SyncRows()
@@ -130,5 +157,9 @@ public sealed partial class MoviePilotSubscriptionHistoryView : UserControl
     }
 
     private void OnRetry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
-    private void OnMore(object sender, RoutedEventArgs e) => _ = ViewModel.LoadMoreAsync();
+    private void OnMore(object sender, RoutedEventArgs e)
+    {
+        _morePending = true;
+        _ = ViewModel.LoadMoreAsync();
+    }
 }
