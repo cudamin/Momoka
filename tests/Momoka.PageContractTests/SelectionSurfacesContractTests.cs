@@ -12,6 +12,7 @@ internal static class SelectionSurfacesContractTests
             while (root is not null && !File.Exists(Path.Combine(root.FullName, "Momoka.sln"))) root = root.Parent;
             Assert.NotNull(root);
             string Read(string name) => File.ReadAllText(Path.Combine(root!.FullName, "src", "Momoka.Shell", name));
+            static string Squash(string value) => System.Text.RegularExpressions.Regex.Replace(value, @"\s+", " ");
             Assert.Contains("SelectionSurfacesAsync, 240, ShellProbeSections.SelectionSurfaces", Read("ShellNavigationProbe.cs"));
             Assert.Contains("InspectSelectionSurfacesAsync, ShellProbeSections.SelectionSurfaces", Read("ShellNavigationProbe.Inspect.cs"));
             Assert.Contains("<Compile Remove=\"ShellNavigationProbe.SelectionSurfaces.cs\" />", Read("Probes.Exclude.props"));
@@ -45,7 +46,7 @@ internal static class SelectionSurfacesContractTests
                 "media.SelectedIndex == 0 && ui.CarouselMedia == CarouselMediaType.All", "CapturePickerSurfaceAsync(", "SettingsSectionCard",
                 "PopupBorder", "LayoutRoot", "CheckGlyph", "Pill", "GetBoundingRectangle()", "ReferenceEquals(beforeFocus, focus)",
                 "SaveProbeScreenAsync(file, allowed)", "foregroundAfter", "OpenAsync(\"layout-open\"", "SeparateModes", "restore();" })
-                Assert.Contains(step, code);
+                Assert.Contains(Squash(step), Squash(code));
             foreach (var step in new[] { "extras: true", "media.IsEnabled = false", "SwitchSkinAsync", "SameOpenItem()",
                 "ReferenceEquals(active, media.ContainerFromIndex(0))", "await SelectAnimationLevelAsync(controls.Combo, next)",
                 "HomeMotion.SystemAnimationsEnabled", "HomeMotion.ApplyPreference(prior, priorGpu)",

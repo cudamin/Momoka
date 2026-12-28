@@ -566,6 +566,7 @@ internal static class MotionWiringTests
         {
             var shell = Path.Combine(Root(), "src", "Momoka.Shell");
             var dialog = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.LibraryDialogChrome.cs"));
+            var flatDialog = System.Text.RegularExpressions.Regex.Replace(dialog, @"\s+", " ");
             Assert.Contains("foreach (var accelerated in new[] { false, true })", dialog);
             Assert.Contains("UiAnimationLevel.Full, UiAnimationLevel.Reduced, UiAnimationLevel.Off, UiAnimationLevel.Full", dialog);
             Assert.Contains("shimmers.Length == found.Images.Count", dialog);
@@ -581,7 +582,7 @@ internal static class MotionWiringTests
             Assert.Contains("VisibleArea(shimmer, picker) >= rect.Width * rect.Height", dialog);
             Assert.Contains("ReferenceEquals(PopupContaining(picker)[0], panel)", dialog);
             Assert.Contains("root.RasterizationScale == scale", dialog);
-            Assert.Contains("columns = before[i].Columns, y = before[i].Y", dialog);
+            Assert.Contains("columns = before[i].Columns, y = before[i].Y", flatDialog);
             var scan = dialog.IndexOf("async Task<ProbeCaptureGuard.ShimmerLine[]> ScanAsync(", StringComparison.Ordinal);
             Assert.True(scan >= 0);
             var first = dialog.IndexOf("Require(Regions().SequenceEqual(regions)", scan, StringComparison.Ordinal);
