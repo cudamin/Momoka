@@ -157,6 +157,28 @@ internal static class DevelopmentStructureTests
                     $"{name} 类型族现有 {files.Length} 个文件，超过上限 {cap}；禁止继续给这个类型堆 partial");
             }
         });
+        Test("开发结构：链接弹窗契约的测试工程同时编译本地化源码", () =>
+        {
+            var tests = Path.Combine(Root(), "tests");
+            var linked = Directory.GetFiles(tests, "*.csproj", SearchOption.AllDirectories)
+                .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                    && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                .Where(path => File.ReadAllText(path).Contains("DialogChromeTests.cs", StringComparison.Ordinal))
+                .ToArray();
+            Assert.True(linked.Length >= 1, "应有测试工程编译 DialogChromeTests.cs");
+            foreach (var path in linked)
+            {
+                var xml = System.Xml.Linq.XDocument.Load(path);
+                var compile = xml.Descendants("Compile")
+                    .Select(node => ((string?)node.Attribute("Include"))?.Replace('\\', '/'))
+                    .ToArray();
+                var resources = xml.Descendants("EmbeddedResource").Select(node => (string?)node.Attribute("Include")).ToArray();
+                Assert.True(compile.Any(item => item != null && item.EndsWith("Localization/UiText.cs", StringComparison.Ordinal)),
+                    $"{Path.GetFileName(path)} 链接了 DialogChromeTests.cs，须同时编译 Localization/UiText.cs");
+                Assert.True(resources.Any(item => item != null && item.Contains("English.json", StringComparison.Ordinal)),
+                    $"{Path.GetFileName(path)} 链接了 DialogChromeTests.cs，须同时嵌入英文语言资源");
+            }
+        });
         Test("开发结构：使用编译期源码切片的测试工程不超过 20 个", () =>
         {
             var projects = Directory.GetFiles(Path.Combine(Root(), "tests"), "*.csproj", SearchOption.AllDirectories)

@@ -17,6 +17,12 @@
     <Compile Include="../../src/Momoka.Shell/Views/ItemCommands.Root.cs" Link="Production/ItemCommands.Root.cs" />
   </ItemGroup>
   <ItemGroup>
+    <!-- DialogChromeTests 检查界面文字翻译，须与生产同源编译本地化。 -->
+    <Compile Include="../../src/Momoka.Shell/Localization/UiText.cs" Link="Production/UiText.cs" />
+    <EmbeddedResource Include="../../src/Momoka.Shell/Localization/*English.json" Link="Production/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Momoka.Shell.Localization" />
     <Using Include="Momoka.Shell.Presentation" />
   </ItemGroup>
 </Project>
