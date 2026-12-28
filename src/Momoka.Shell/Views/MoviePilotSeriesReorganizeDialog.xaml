@@ -38,7 +38,8 @@
         </StackPanel>
         <StackPanel Grid.Row="1" Spacing="8">
             <AutoSuggestBox x:Uid="MoviePilotSeriesReorganizeDialog_ResourceSearch" x:Name="ResourceSearch" PlaceholderText="搜索标题、季集或路径，支持 * / ?"
-                Text="{x:Bind ViewModel.SearchText, Mode=TwoWay}" QueryIcon="Find" Height="{StaticResource EgPickerRowHeight}"
+                Style="{StaticResource EgSearchBoxStyle}" TextBoxStyle="{StaticResource EgSearchTextBoxStyle}" VerticalContentAlignment="Center"
+                Text="{x:Bind ViewModel.SearchText, Mode=TwoWay}" QueryIcon="Find" MinHeight="{StaticResource EgPickerRowHeight}"
                 TextChanged="OnSearchTextChanged" QuerySubmitted="OnSearchSubmitted" AutomationProperties.Name="搜索当前剧的整理资源"
                 ToolTipService.ToolTip="输入自定义关键词；多个词用空格分隔，* 匹配任意文字，? 匹配一个字符。" />
             <StackPanel x:Name="ResourceToolbar" Orientation="Horizontal" Spacing="6">

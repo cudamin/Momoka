@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 表单与设置卡片共用原生单选框的闭合状态和展开表面。窗口化弹层使用不透明的主题面，
+     选中行的留白、短线几何和交互状态留给 WinUI。详情选轨和筛选多选沿用自己的资源范围。 -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="ms-appx:///Theme/TextInputs.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+            <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="EgControlStrokeBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="EgControlStrokeSecondaryBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="EgControlStrokeSecondaryBrush" />
+            <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="EgSurfaceHoverBrush" />
+            <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="EgControlStrokeSecondaryBrush" />
+            <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="EgAccentBrush" />
+            <StaticResource x:Key="ComboBoxBackground" ResourceKey="EgControlFillBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="EgControlFillSecondaryBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="EgControlFillTertiaryBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundFocused" ResourceKey="EgControlFillBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="EgControlFillBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="EgControlFillDisabledBrush" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="EgControlStrokeBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="EgControlStrokeSecondaryBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="EgControlStrokeSecondaryBrush" />
+            <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="EgSurfaceBrush" />
+            <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="EgControlStrokeSecondaryBrush" />
+            <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="EgAccentHoverBrush" />
+            <StaticResource x:Key="ComboBoxBackground" ResourceKey="EgControlFillBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="EgControlFillSecondaryBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="EgControlFillTertiaryBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundFocused" ResourceKey="EgControlFillBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="EgControlFillBrush" />
+            <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="EgControlFillDisabledBrush" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="ComboBoxBackground" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ComboBoxBackgroundFocused" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ComboBoxBackgroundUnfocused" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ComboBoxBackgroundDisabled" Color="{ThemeResource SystemColorWindowColor}" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

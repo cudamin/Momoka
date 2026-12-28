@@ -45,7 +45,7 @@
 
             <!-- 只在真出错时才占位置，平时收着。 -->
             <InfoBar
-                x:Name="Problem"
+                x:Name="Problem" Visibility="{x:Bind Problem.IsOpen, Mode=OneWay}"
                 IsClosable="False"
                 IsOpen="False"
                 Severity="Error" />
@@ -64,8 +64,7 @@
                     <TextBlock
                         x:Name="PathText"
                         IsTextSelectionEnabled="True"
-                        Style="{StaticResource EgCaptionStyle}"
-                        TextWrapping="Wrap" />
+                        Style="{StaticResource EgPanelHintStyle}" />
                 </StackPanel>
 
                 <TextBox x:Uid="IdentifyDialog_NameBox" x:Name="NameBox" Header="标题" />

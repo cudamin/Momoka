@@ -42,7 +42,7 @@
                     <StackPanel Spacing="16">
                         <StackPanel x:Name="HistoryLookupPanel" Spacing="10" Visibility="Collapsed">
                             <TextBlock x:Name="HistorySummary" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
-                            <AutoSuggestBox TextBoxStyle="{StaticResource EgPanelSuggestTextBoxStyle}" x:Uid="MoviePilotReorganizeDialog_HistoryQuery" x:Name="HistoryQuery" Header="查找整理历史" PlaceholderText="输入原片名或文件名"
+                            <AutoSuggestBox Style="{StaticResource EgSearchBoxStyle}" TextBoxStyle="{StaticResource EgPanelSuggestTextBoxStyle}" x:Uid="MoviePilotReorganizeDialog_HistoryQuery" x:Name="HistoryQuery" Header="查找整理历史" PlaceholderText="输入原片名或文件名"
                                 QueryIcon="Find" QuerySubmitted="OnHistoryQuery" />
                             <ComboBox x:Uid="MoviePilotReorganizeDialog_HistoryBox" x:Name="HistoryBox" Header="原整理记录"
                                 DisplayMemberPath="Display" SelectionChanged="OnHistoryChanged" />

@@ -11,7 +11,7 @@
     x:Class="Momoka.Shell.Views.MetadataDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    DefaultButton="Primary">
+    DefaultButton="Primary" SizeChanged="OnDialogSizeChanged">
 
     <ContentDialog.Resources>
         <ResourceDictionary>
@@ -24,115 +24,110 @@
         </ResourceDictionary>
     </ContentDialog.Resources>
 
-    <ScrollViewer
-        x:Name="EditorScroll"
-        HorizontalScrollMode="Disabled"
-        MaxHeight="520"
-        VerticalScrollBarVisibility="Auto" Padding="{StaticResource EgScrollBarLane}">
-        <StackPanel Spacing="{StaticResource EgSpaceM}">
-            <ProgressBar Style="{StaticResource EgActivityBarStyle}" x:Name="SavingProgress" IsIndeterminate="True" Visibility="Collapsed" />
+    <!-- 错误和保存进度固定在滚动区外。即使用户在标签或季集编号处保存，仍能看到反馈。 -->
+    <Grid x:Name="DialogBody" RowDefinitions="Auto,*" MaxHeight="520">
+        <InfoBar x:Name="Problem" IsClosable="False" IsOpen="False" Severity="Error"
+            Visibility="{x:Bind Problem.IsOpen, Mode=OneWay}" Margin="0,0,0,12" />
+        <ProgressBar x:Name="SavingProgress" Style="{StaticResource EgActivityBarStyle}"
+            IsIndeterminate="True" Visibility="Collapsed" Margin="0,0,0,12" />
+        <ScrollViewer x:Name="EditorScroll" Grid.Row="1"
+            HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto" Padding="{StaticResource EgScrollBarLane}">
+            <StackPanel Spacing="{StaticResource EgSpaceM}">
+                <TextBox
+                    x:Name="NameBox"
+                    x:Uid="MetadataDialog_NameBox"
+                    TextChanged="OnEdited" />
 
-            <!-- Only ever the reason the 保存 button is off, so it stays out of the way until there
-                 is one rather than sitting empty above every field. -->
-            <InfoBar
-                x:Name="Problem"
-                IsClosable="False"
-                IsOpen="False"
-                Severity="Error" />
+                <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="*,*">
 
-            <TextBox
-                x:Name="NameBox"
-                x:Uid="MetadataDialog_NameBox"
-                TextChanged="OnEdited" />
+                    <TextBox
+                        x:Name="OriginalTitleBox"
+                        x:Uid="MetadataDialog_OriginalTitleBox" VerticalAlignment="Bottom"
+                        TextChanged="OnEdited" />
 
-            <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="*,*">
+                    <TextBox
+                        x:Name="SortNameBox"
+                        x:Uid="MetadataDialog_SortNameBox" VerticalAlignment="Bottom"
+                        Grid.Column="1"
+                        TextChanged="OnEdited" />
+                </Grid>
 
                 <TextBox
-                    x:Name="OriginalTitleBox"
-                x:Uid="MetadataDialog_OriginalTitleBox"
+                    x:Name="OverviewBox"
+                    x:Uid="MetadataDialog_OverviewBox"
+                    AcceptsReturn="True"
+                    Height="120"
+                    TextChanged="OnEdited"
+                    TextWrapping="Wrap" />
+
+                <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="*,*,*">
+
+                    <TextBox
+                        x:Name="OfficialRatingBox"
+                        x:Uid="MetadataDialog_OfficialRatingBox" VerticalAlignment="Bottom"
+                        PlaceholderText="PG-13"
+                        TextChanged="OnEdited" />
+
+                    <TextBox
+                        x:Name="CommunityRatingBox"
+                        x:Uid="MetadataDialog_CommunityRatingBox" VerticalAlignment="Bottom"
+                        Grid.Column="1"
+                        PlaceholderText="0 – 10"
+                        TextChanged="OnEdited" />
+
+                    <TextBox
+                        x:Name="CriticRatingBox"
+                        x:Uid="MetadataDialog_CriticRatingBox" VerticalAlignment="Bottom"
+                        Grid.Column="2"
+                        PlaceholderText="0 – 100"
+                        TextChanged="OnEdited" />
+                </Grid>
+
+                <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="*,*">
+
+                    <TextBox
+                        x:Name="ProductionYearBox"
+                        x:Uid="MetadataDialog_ProductionYearBox" VerticalAlignment="Bottom"
+                        TextChanged="OnEdited" />
+
+                    <TextBox
+                        x:Name="PremiereDateBox"
+                        x:Uid="MetadataDialog_PremiereDateBox" VerticalAlignment="Bottom"
+                        Grid.Column="1"
+                        PlaceholderText="2024-05-01"
+                        TextChanged="OnEdited" />
+                </Grid>
+
+                <TextBox
+                    x:Name="GenresBox"
+                    x:Uid="MetadataDialog_GenresBox"
                     TextChanged="OnEdited" />
 
                 <TextBox
-                    x:Name="SortNameBox"
-                x:Uid="MetadataDialog_SortNameBox"
-                    Grid.Column="1"
-                    TextChanged="OnEdited" />
-            </Grid>
-
-            <TextBox
-                x:Name="OverviewBox"
-                x:Uid="MetadataDialog_OverviewBox"
-                AcceptsReturn="True"
-                Height="120"
-                TextChanged="OnEdited"
-                TextWrapping="Wrap" />
-
-            <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="*,*,*">
-
-                <TextBox
-                    x:Name="OfficialRatingBox"
-                x:Uid="MetadataDialog_OfficialRatingBox"
-                    PlaceholderText="PG-13"
+                    x:Name="TagsBox"
+                    x:Uid="MetadataDialog_TagsBox"
                     TextChanged="OnEdited" />
 
-                <TextBox
-                    x:Name="CommunityRatingBox"
-                x:Uid="MetadataDialog_CommunityRatingBox"
-                    Grid.Column="1"
-                    PlaceholderText="0 – 10"
-                    TextChanged="OnEdited" />
+                <!-- Shown only for a season or an episode; a film has no season to be in. -->
+                <Grid
+                    x:Name="IndexRow"
+                    ColumnSpacing="{StaticResource EgSpaceM}"
+                    Visibility="Collapsed"
+                    ColumnDefinitions="*,*">
 
-                <TextBox
-                    x:Name="CriticRatingBox"
-                x:Uid="MetadataDialog_CriticRatingBox"
-                    Grid.Column="2"
-                    PlaceholderText="0 – 100"
-                    TextChanged="OnEdited" />
-            </Grid>
+                    <TextBox
+                        x:Name="ParentIndexBox"
+                        x:Uid="MetadataDialog_ParentIndexBox" VerticalAlignment="Bottom"
+                        TextChanged="OnEdited" />
 
-            <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="*,*">
-
-                <TextBox
-                    x:Name="ProductionYearBox"
-                x:Uid="MetadataDialog_ProductionYearBox"
-                    TextChanged="OnEdited" />
-
-                <TextBox
-                    x:Name="PremiereDateBox"
-                x:Uid="MetadataDialog_PremiereDateBox"
-                    Grid.Column="1"
-                    PlaceholderText="2024-05-01"
-                    TextChanged="OnEdited" />
-            </Grid>
-
-            <TextBox
-                x:Name="GenresBox"
-                x:Uid="MetadataDialog_GenresBox"
-                TextChanged="OnEdited" />
-
-            <TextBox
-                x:Name="TagsBox"
-                x:Uid="MetadataDialog_TagsBox"
-                TextChanged="OnEdited" />
-
-            <!-- Shown only for a season or an episode; a film has no season to be in. -->
-            <Grid
-                x:Name="IndexRow"
-                ColumnSpacing="{StaticResource EgSpaceM}"
-                Visibility="Collapsed"
-                ColumnDefinitions="*,*">
-
-                <TextBox
-                    x:Name="ParentIndexBox"
-                x:Uid="MetadataDialog_ParentIndexBox"
-                    TextChanged="OnEdited" />
-
-                <TextBox
-                    x:Name="IndexBox"
-                x:Uid="MetadataDialog_IndexBox"
-                    Grid.Column="1"
-                    TextChanged="OnEdited" />
-            </Grid>
-        </StackPanel>
-    </ScrollViewer>
+                    <TextBox
+                        x:Name="IndexBox"
+                        x:Uid="MetadataDialog_IndexBox" VerticalAlignment="Bottom"
+                        Grid.Column="1"
+                        TextChanged="OnEdited" />
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
 </ContentDialog>

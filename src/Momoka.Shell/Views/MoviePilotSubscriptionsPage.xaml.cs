@@ -143,8 +143,13 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
             : ReferenceEquals(sender, PopularTabButton) ? SubscriptionLibraryTab.Popular
             : ReferenceEquals(sender, HistoryTabButton) ? SubscriptionLibraryTab.History
             : SubscriptionLibraryTab.Subscriptions;
-        // 点已选中的胶囊时恢复选中态。
-        if (tab == _tab) { ApplyTab(tab, navigate: false); return; }
+        // 重按历史只恢复勾选。重新激活会清空续页，把读到一半的列表换回第一页。
+        if (tab == _tab)
+        {
+            if (tab == SubscriptionLibraryTab.History) HistoryTabButton.IsChecked = true;
+            else ApplyTab(tab, navigate: false);
+            return;
+        }
         ApplyTab(tab);
     }
 

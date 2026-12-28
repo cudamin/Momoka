@@ -1065,7 +1065,7 @@ internal static class AcrylicControlsTests
             Assert.Contains("card.Background = (Brush)dark[\"EgSurfaceBrush\"]", source);
             Assert.Contains("Require(!Correct()", source);
             Assert.Contains("finally { card.Background = original; }", source);
-            Assert.Contains("HomeMotion.ApplyPreference(savedMotion); ThemeHost.Apply(savedTheme); _root.Background = savedBackground", source);
+            Assert.Contains("savedMotion.Restore(); ThemeHost.Apply(savedTheme); _root.Background = savedBackground", source);
         });
     }
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Momoka.Diagnostics;
 using Momoka.Emby;
+using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.Views;
 
@@ -8,6 +9,7 @@ namespace Momoka.Shell.Views;
 public sealed partial class EmbyMetadataDialog : ContentDialog
 {
     private readonly EmbyMetadataEdit _initial;
+    private readonly object _episodeHeader;
     private readonly Func<EmbyMetadataEdit, Task<bool>> _save;
     private readonly List<ToggleButton> _locks = [];
     private readonly Dictionary<string, TextBox> _providerBoxes = new(StringComparer.OrdinalIgnoreCase);
@@ -24,7 +26,9 @@ public sealed partial class EmbyMetadataDialog : ContentDialog
         _save = save;
         InitializeComponent();
         RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light;
-        Title = $"编辑元数据 — {name}";
+        // 标题和两个编号的字段名来自本次启动的 x:Uid 资源。保存原始集号标签，切换类型后仍可恢复。
+        Title = $"{Title} — {name}";
+        _episodeHeader = IndexBox.Header;
         ItemPathText.Text = edit.Path;
         ItemPathText.Visibility = edit.Path.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         NameBox.Text = edit.Basic.Name;
@@ -59,16 +63,16 @@ public sealed partial class EmbyMetadataDialog : ContentDialog
             toggle.Click += GlyphPulse.OnIconClick;
             var header = (string)toggle.Tag switch
             {
-                "Name" => "标题",
-                "SortName" => "排序标题",
-                "Overview" => "概要",
-                "CommunityRating" => "社区评分",
-                "OfficialRating" => "家长评分",
-                "OriginalTitle" => "原始标题",
-                "CriticRating" => "影评指数",
-                _ => "此字段"
+                "Name" => NameBox.Header,
+                "SortName" => SortNameBox.Header,
+                "Overview" => OverviewBox.Header,
+                "CommunityRating" => CommunityRatingBox.Header,
+                "OfficialRating" => OfficialRatingBox.Header,
+                "OriginalTitle" => OriginalTitleBox.Header,
+                "CriticRating" => CriticRatingBox.Header,
+                _ => UiText.Translate("此字段")
             };
-            AutomationProperties.SetName(toggle, $"锁定{header}，阻止自动刷新覆盖");
+            AutomationProperties.SetName(toggle, UiText.Format("锁定{0}，阻止自动刷新覆盖", header));
         }
         GenresEditor.Configure("类型", "Genres", edit.Genres.Select(MetadataEntry.ForName), edit.LockedFields.Contains("Genres"));
         PeopleEditor.Configure("人物", "Cast", edit.People.Select(MetadataEntry.ForPerson), edit.LockedFields.Contains("Cast"), people: true);
@@ -83,9 +87,28 @@ public sealed partial class EmbyMetadataDialog : ContentDialog
     {
         IndexRow.Visibility = type is EmbyItemType.Episode or EmbyItemType.Season ? Visibility.Visible : Visibility.Collapsed;
         ParentIndexBox.Visibility = type == EmbyItemType.Episode ? Visibility.Visible : Visibility.Collapsed;
-        IndexBox.Header = type == EmbyItemType.Season ? "季编号" : "集编号";
+        IndexBox.Header = type == EmbyItemType.Season ? ParentIndexBox.Header : _episodeHeader;
+        ArrangeIndexFields(IndexRow.ActualWidth);
         VideoFormatBox.Visibility = type is EmbyItemType.Movie or EmbyItemType.Episode or EmbyItemType.Video or EmbyItemType.Trailer
             ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnIndexSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width != e.PreviousSize.Width) ArrangeIndexFields(e.NewSize.Width);
+    }
+
+    // 按扣除滚动条和内边距后的正文宽度排版。季只有一个编号，独占整行。
+    private void ArrangeIndexFields(double width)
+    {
+        const double minimumFieldWidth = 240;
+        var pair = ParentIndexBox.Visibility == Visibility.Visible;
+        var sideBySide = pair && width >= 2 * minimumFieldWidth + IndexRow.ColumnSpacing;
+        Grid.SetColumnSpan(ParentIndexBox, sideBySide ? 1 : 2);
+        Grid.SetColumn(IndexBox, sideBySide ? 1 : 0);
+        Grid.SetColumnSpan(IndexBox, sideBySide ? 1 : 2);
+        Grid.SetRow(IndexBox, pair && !sideBySide ? 1 : 0);
+        IndexRow.RowSpacing = pair && !sideBySide ? IndexRow.ColumnSpacing : 0;
     }
 
     public EmbyMetadataEdit Edit => _initial with
@@ -140,12 +163,14 @@ public sealed partial class EmbyMetadataDialog : ContentDialog
                 descriptors.Add(new ExternalIdInfo { Key = key, Name = key });
         foreach (var info in descriptors)
         {
-            var row = new Grid { ColumnSpacing = 8 };
+            var row = new Grid { ColumnSpacing = (double)Application.Current.Resources["EgSpaceS"] };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var box = new TextBox { Header = $"{Label(info.Name, info.Key)} 标识符", Text = _initial.ProviderIds.GetValueOrDefault(info.Key) ?? "" };
+            var provider = Label(info.Name, info.Key);
+            var header = UiText.Format("{0} 标识符", provider);
+            var box = new TextBox { Header = header, Text = _initial.ProviderIds.GetValueOrDefault(info.Key) ?? "" };
             AutomationProperties.SetAutomationId(box, $"ProviderId_{info.Key}");
-            AutomationProperties.SetName(box, $"{Label(info.Name, info.Key)} 标识符");
+            AutomationProperties.SetName(box, header);
             _providerBoxes[info.Key] = box;
             row.Children.Add(box);
             // Framework navigation rather than process creation in the view; only a validated URI is supplied.
@@ -155,13 +180,15 @@ public sealed partial class EmbyMetadataDialog : ContentDialog
                 Content = new FontIcon { Glyph = "\uE8A7" }
             };
             AutomationProperties.SetAutomationId(link, $"ProviderLink_{info.Key}");
-            AutomationProperties.SetName(link, $"打开 {Label(info.Name, info.Key)} 页面");
-            ToolTipService.SetToolTip(link, "在浏览器中打开");
+            AutomationProperties.SetName(link, UiText.Format("打开 {0} 页面", provider));
+            ToolTipService.SetToolTip(link, UiText.Translate("在浏览器中打开"));
             Grid.SetColumn(link, 1);
             void RefreshLink()
             {
                 link.NavigateUri = EmbyMetadataLink.Create(info, box.Text);
-                link.Visibility = link.NavigateUri is null ? Visibility.Collapsed : Visibility.Visible;
+                var hasLink = link.NavigateUri is not null;
+                link.Visibility = hasLink ? Visibility.Visible : Visibility.Collapsed;
+                Grid.SetColumnSpan(box, hasLink ? 1 : 2);
             }
             box.TextChanged += (_, _) => RefreshLink();
             RefreshLink();
@@ -173,7 +200,7 @@ public sealed partial class EmbyMetadataDialog : ContentDialog
 
     private static void FillChoices(ComboBox box, IEnumerable<(string Key, string Name)> choices, string selected, string empty)
     {
-        box.Items.Add(new ComboBoxItem { Content = empty, Tag = "" });
+        box.Items.Add(new ComboBoxItem { Content = UiText.Translate(empty), Tag = "" });
         foreach (var (key, name) in choices.Where(choice => choice.Key.Length > 0).DistinctBy(choice => choice.Key))
             box.Items.Add(new ComboBoxItem { Content = name, Tag = key });
         var current = box.Items.OfType<ComboBoxItem>().FirstOrDefault(item => (string)item.Tag == selected);
@@ -189,10 +216,10 @@ public sealed partial class EmbyMetadataDialog : ContentDialog
     private static string Label(string display, string fallback) => string.IsNullOrWhiteSpace(display) ? fallback : display;
     private static string FormatName(string format) => format switch
     {
-        "HalfSideBySide" => "左右半宽",
-        "FullSideBySide" => "左右全宽",
-        "HalfTopAndBottom" => "上下半高",
-        "FullTopAndBottom" => "上下全高",
+        "HalfSideBySide" => UiText.Translate("左右半宽"),
+        "FullSideBySide" => UiText.Translate("左右全宽"),
+        "HalfTopAndBottom" => UiText.Translate("上下半高"),
+        "FullTopAndBottom" => UiText.Translate("上下全高"),
         "MVC" => "MVC",
         _ => format
     };
@@ -201,7 +228,7 @@ public sealed partial class EmbyMetadataDialog : ContentDialog
     {
         if (sender is not ToggleButton toggle) return;
         if (toggle.Content is FontIcon icon) icon.Glyph = toggle.IsChecked == true ? "\uE72E" : "\uE785";
-        ToolTipService.SetToolTip(toggle, toggle.IsChecked == true ? "已锁定，点击允许自动刷新" : "点击锁定，防止自动刷新覆盖");
+        ToolTipService.SetToolTip(toggle, UiText.Translate(toggle.IsChecked == true ? "已锁定，点击允许自动刷新" : "点击锁定，防止自动刷新覆盖"));
     }
     private void OnCreatedDateOpening(object sender, object e)
     {
@@ -229,7 +256,7 @@ public sealed partial class EmbyMetadataDialog : ContentDialog
     {
         if (!_ready || _saving) return;
         var problem = Edit.Problem;
-        Problem.Message = problem ?? "";
+        Problem.Message = UiText.Translate(problem ?? "");
         Problem.IsOpen = problem is not null;
         IsPrimaryButtonEnabled = problem is null;
         // Auto 列折叠后 Grid 仍保留 ColumnSpacing。无日期时让输入框占满两列。
@@ -259,7 +286,7 @@ public sealed partial class EmbyMetadataDialog : ContentDialog
         catch (Exception error)
         {
             Log.Warn("ui", "编辑元数据保存失败", error);
-            Problem.Message = $"保存失败：{Failure.Describe(error)}。输入已保留，可以重试或取消。";
+            Problem.Message = UiText.Format("保存失败：{0}。输入已保留，可以重试或取消。", Failure.Describe(error));
             Problem.IsOpen = true;
         }
         finally

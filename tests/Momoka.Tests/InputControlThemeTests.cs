@@ -275,12 +275,99 @@ internal static class InputControlThemeTests
             Assert.Equal("SolidColorBrush", glass.Name.LocalName);
             Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)glass.Attribute("Color"));
         });
-        Test("输入主题：设置卡片区的输入框与选择框改吃官方控件面，聚焦仍回侧栏色，搜索框留在原样", () =>
+        Test("选择栏：设置和表单复用原生左侧选中标记，不再叠加右勾", () =>
         {
-            var page = Read("src/Momoka.Shell/Views/SettingsPage.xaml");
-            var scroll = page.Descendants(Xaml + "ScrollViewer")
-                .Single(element => (string?)element.Attribute(X + "Name") == "SettingsScroll");
-            var resources = scroll.Element(Xaml + "ScrollViewer.Resources")!.Element(Xaml + "ResourceDictionary")!;
+            var settings = Read("src/Momoka.Shell/Views/SettingsPage.xaml");
+            var combo = ImplicitStyle(settings, "ComboBox");
+            Assert.Equal(GlobalComboStyle, (string?)combo.Attribute("BasedOn"));
+            Assert.Equal("{StaticResource EgSelectionItemStyle}", ChoiceSetter(combo, "ItemContainerStyle"));
+            Assert.False(settings.Descendants(Xaml + "ControlTemplate").Any(element =>
+                (string?)element.Attribute("TargetType") == "ComboBoxItem"), "设置页仍有私有条目模板");
+            var styles = Read(StylesFile).Root!;
+            var item = Resource(styles, "EgSelectionItemStyle");
+            Assert.Equal("{StaticResource DefaultComboBoxItemStyle}", (string?)item.Attribute("BasedOn"));
+            Assert.False(item.Descendants(Xaml + "ControlTemplate").Any(), "原生条目选中、禁用和读屏状态不可被局部模板遮盖");
+            Assert.Equal(CompactRadius, ChoiceSetter(item, "CornerRadius"));
+            var category = Named(settings, "CompactCategoryNavigation");
+            Assert.Equal("ms-appx:///Theme/FormInputs.xaml", (string?)category.Element(Xaml + "ComboBox.Resources")!
+                .Elements(Xaml + "ResourceDictionary").Single().Attribute("Source"));
+            Assert.Equal("{StaticResource EgSelectionItemStyle}", ChoiceSetter(Resource(styles, "EgPanelComboBoxStyle"), "ItemContainerStyle"));
+
+            static string? ChoiceSetter(XElement style, string property) => (string?)style.Elements(Xaml + "Setter")
+                .Single(setter => (string?)setter.Attribute("Property") == property).Attribute("Value");
+        });
+        Test("选择栏：表单菜单使用同调实心面与细边，高对比度归系统，多选保留原底", () =>
+        {
+            var choices = Read("src/Momoka.Shell/Theme/FormInputs.xaml").Root!;
+            foreach (var theme in new[] { "Dark", "Light", "HighContrast" })
+            {
+                var scope = Resource(choices.Element(Xaml + "ResourceDictionary.ThemeDictionaries")!, theme);
+                foreach (var key in new[] { "ComboBoxDropDownBackground", "ComboBoxDropDownBorderBrush" })
+                    Assert.Equal(1, scope.Elements().Count(e => (string?)e.Attribute(X + "Key") == key), $"{theme}/{key}");
+                if (theme == "HighContrast")
+                {
+                    Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)Resource(scope, "ComboBoxDropDownBackground").Attribute("Color"));
+                    Assert.Equal("{ThemeResource SystemColorWindowTextColor}", (string?)Resource(scope, "ComboBoxDropDownBorderBrush").Attribute("Color"));
+                    continue;
+                }
+                var palette = Dictionaries().Single(element => (string?)element.Attribute(X + "Key") == theme);
+                var surface = theme == "Dark" ? "EgSurfaceHoverBrush" : "EgSurfaceBrush";
+                AssertAlias(scope, "ComboBoxDropDownBackground", surface);
+                Assert.Equal(Xaml + "SolidColorBrush", Resource(palette, surface).Name);
+                AssertAlias(scope, "ComboBoxItemPillFillBrush", theme == "Dark" ? "EgAccentBrush" : "EgAccentHoverBrush");
+                AssertAlias(scope, "ComboBoxBorderBrush", "EgControlStrokeBrush");
+                foreach (var state in new[] { "PointerOver", "Pressed" })
+                    AssertAlias(scope, "ComboBoxBorderBrush" + state, "EgControlStrokeSecondaryBrush");
+                AssertAlias(scope, "ComboBoxDropDownBorderBrush", "EgControlStrokeSecondaryBrush");
+                Assert.Equal(Xaml + "AcrylicBrush", Resource(palette, "ComboBoxDropDownBackground").Name);
+            }
+            var filter = Read("src/Momoka.Shell/Views/FilterPanel.xaml");
+            Assert.False(filter.Descendants(Xaml + "ResourceDictionary").Any(e => (string?)e.Attribute("Source") is
+                "ms-appx:///Theme/FormInputs.xaml" or "ms-appx:///Theme/DialogControls.xaml"), "多选值浮层借到了单选表单资源");
+        });
+        Test("输入主题：更多表单不能用旧玻璃覆盖设置输入框的普通和悬停状态", () =>
+        {
+            var dialogs = Read("src/Momoka.Shell/Theme/DialogControls.xaml").Root!;
+            var styles = Read(StylesFile).Root!;
+            foreach (var key in new[] { "EgPanelTextBoxStyle", "EgPanelComboBoxStyle" })
+                CheckInput(Resource(styles, key));
+            foreach (var style in dialogs.Elements(Xaml + "Style").Where(element =>
+                (string?)element.Attribute("TargetType") is "NumberBox" or "AutoSuggestBox" or "PasswordBox" or "TextBox" or "ComboBox"))
+                CheckInput(style);
+            foreach (var alias in dialogs.Descendants().Where(element =>
+                (string?)element.Attribute(X + "Key") is "TextControlBackground" or "TextControlBackgroundPointerOver"))
+                Assert.False((string?)alias.Attribute("ResourceKey") == "EgInputGlassBrush", alias.ToString());
+
+            static void CheckInput(XElement style)
+            {
+                foreach (var setter in style.Elements(Xaml + "Setter").Where(element =>
+                    (string?)element.Attribute("Property") is "Background" or "BorderBrush"))
+                    Assert.False((string?)setter.Attribute("Value") is "{ThemeResource EgInputGlassBrush}" or "{ThemeResource EgBorderBrush}",
+                        $"{style.Attribute("TargetType")} 仍用旧输入表面 {setter}");
+            }
+        });
+        Test("输入主题：更多表单与设置卡片共享输入资源，聚焦和禁用保留原生状态", () =>
+        {
+            var settings = Read("src/Momoka.Shell/Views/SettingsPage.xaml");
+            var scroll = settings.Descendants(Xaml + "ScrollViewer").Single(e => (string?)e.Attribute(X + "Name") == "SettingsScroll");
+            var dialogs = Read("src/Momoka.Shell/Theme/DialogControls.xaml").Root!;
+            const string source = "ms-appx:///Theme/FormInputs.xaml";
+            foreach (var scope in new[] { scroll.Element(Xaml + "ScrollViewer.Resources")!, dialogs })
+            {
+                Assert.Equal(1, scope.Descendants(Xaml + "ResourceDictionary").Count(e => (string?)e.Attribute("Source") == source), scope.Name.LocalName);
+                Assert.False(scope.Descendants().Any(e => (string?)e.Attribute(X + "Key") is
+                    "TextControlBackground" or "TextControlBackgroundPointerOver" or "TextControlBorderBrush" or "TextControlBorderBrushPointerOver"
+                    or "TextControlBackgroundFocused" or "TextControlBackgroundDisabled"), "局部资源盖住了公共输入状态");
+            }
+            Assert.False(Read("src/Momoka.Shell/App.xaml").Descendants().Any(e => (string?)e.Attribute("Source") == source),
+                "表单输入面不可外溢到全局搜索和播放页");
+        });
+        Test("输入主题：表单普通和悬停状态跟随设置控件面，聚焦与禁用继续读全局文本状态", () =>
+        {
+            var resources = Read("src/Momoka.Shell/Theme/FormInputs.xaml").Root!;
+            var text = Read("src/Momoka.Shell/Theme/TextInputs.xaml").Root!;
+            Assert.Equal("ms-appx:///Theme/TextInputs.xaml", (string?)resources.Element(Xaml + "ResourceDictionary.MergedDictionaries")!
+                .Elements(Xaml + "ResourceDictionary").Single().Attribute("Source"));
             var comboStates = new (string Key, string Resource)[]
             {
                 ("ComboBoxBackground", "EgControlFillBrush"),
@@ -292,31 +379,39 @@ internal static class InputControlThemeTests
             };
             foreach (var theme in new[] { "Dark", "Light" })
             {
-                var dictionary = resources.Descendants(Xaml + "ResourceDictionary")
-                    .Single(element => (string?)element.Attribute(X + "Key") == theme);
+                var dictionary = Themed(text, theme);
                 AssertAlias(dictionary, "TextControlBackground", "EgControlFillBrush");
                 AssertAlias(dictionary, "TextControlBackgroundPointerOver", "EgControlFillSecondaryBrush");
                 AssertAlias(dictionary, "TextControlBorderBrush", "EgControlStrokeBrush");
                 AssertAlias(dictionary, "TextControlBorderBrushPointerOver", "EgControlStrokeSecondaryBrush");
-                foreach (var (key, resource) in comboStates) AssertAlias(dictionary, key, resource);
+                foreach (var (key, resource) in comboStates) AssertAlias(Themed(resources, theme), key, resource);
             }
-            var contrast = resources.Descendants(Xaml + "ResourceDictionary")
-                .Single(element => (string?)element.Attribute(X + "Key") == "HighContrast");
-            foreach (var key in new[] { "TextControlBackground", "TextControlBackgroundPointerOver",
-                "ComboBoxBackground", "ComboBoxBackgroundPointerOver", "ComboBoxBackgroundPressed",
-                "ComboBoxBackgroundFocused", "ComboBoxBackgroundUnfocused", "ComboBoxBackgroundDisabled" })
+            var contrast = Themed(text, "HighContrast");
+            foreach (var key in new[] { "TextControlBackground", "TextControlBackgroundPointerOver" })
                 Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)Resource(contrast, key).Attribute("Color"));
+            foreach (var (key, _) in comboStates)
+                Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)Resource(Themed(resources, "HighContrast"), key).Attribute("Color"));
             foreach (var key in new[] { "TextControlBorderBrush", "TextControlBorderBrushPointerOver" })
                 Assert.Equal("{ThemeResource SystemColorWindowTextColor}", (string?)Resource(contrast, key).Attribute("Color"));
-            Assert.True(!resources.Descendants().Any(element =>
-                (string?)element.Attribute(X + "Key") == "TextControlBackgroundFocused"), "聚焦底色被局部覆盖，回不到侧栏色");
+            foreach (var theme in new[] { "Dark", "Light", "HighContrast" })
+            {
+                Assert.Equal(4, Themed(text, theme).Elements().Count(), theme);
+                Assert.Equal(theme == "HighContrast" ? 8 : 12, Themed(resources, theme).Elements().Count(), theme);
+            }
 
+            static XElement Themed(XElement scope, string theme) =>
+                Resource(scope.Element(Xaml + "ResourceDictionary.ThemeDictionaries")!, theme);
+        });
+        Test("输入主题：设置搜索在设置卡片的输入资源范围外", () =>
+        {
+            var page = Read("src/Momoka.Shell/Views/SettingsPage.xaml");
             var search = page.Descendants(Xaml + "AutoSuggestBox")
                 .Single(element => (string?)element.Attribute(X + "Name") == "SettingsSearchBox");
-            Assert.Equal("{ThemeResource EgWindowBrush}", (string?)search.Attribute("Background"));
-            Assert.True(!search.Descendants().Attributes().Any(attribute => attribute.Value.Contains("EgAccentBrush", StringComparison.Ordinal)),
-                "搜索框局部资源仍强制主题色边框");
-
+            Assert.False(search.Ancestors().Any(e => (string?)e.Attribute(X + "Name") == "SettingsScroll"));
+        });
+        Test("输入主题：设置数字框保留隐藏微调键和垂直居中", () =>
+        {
+            var page = Read("src/Momoka.Shell/Views/SettingsPage.xaml");
             foreach (var number in page.Descendants(Xaml + "NumberBox"))
             {
                 Assert.Equal("Hidden", (string?)number.Attribute("SpinButtonPlacementMode"));
@@ -402,7 +497,7 @@ internal static class InputControlThemeTests
             Assert.Null(shelf.Attribute("Invoked"));
             Assert.Null(shelf.Attribute("Glyph"));
         });
-        Test("输入主题：点空白处把焦点交给卡片区，输入框回到玻璃", () =>
+        Test("输入主题：点空白处把焦点交给卡片区，输入框回到普通控件面", () =>
         {
             var page = Read("src/Momoka.Shell/Views/SettingsPage.xaml");
             Assert.Equal("OnSettingsPointerPressed", (string?)page.Root!.Attribute("PointerPressed"));
@@ -439,27 +534,39 @@ internal static class InputControlThemeTests
                 Assert.Equal($"{{StaticResource {role}}}", (string?)card.Attribute("FallbackColor"), themeName + "/卡片回退色");
             }
         });
-        Test("输入主题：设置搜索框不再局部覆盖为卡片底色", () =>
+        Test("输入主题：设置导航搜索与快捷键搜索共享控件面，拒绝私设底色、描边和尺寸", () =>
         {
             var page = Read("src/Momoka.Shell/Views/SettingsPage.xaml");
-            var search = page.Descendants(Xaml + "AutoSuggestBox")
-                .Single(element => (string?)element.Attribute(X + "Name") == "SettingsSearchBox");
-            Assert.Equal("{ThemeResource EgWindowBrush}", (string?)search.Attribute("Background"));
-            Assert.True(!search.Descendants().Attributes().Any(attribute => attribute.Value.Contains("EgAccentBrush", StringComparison.Ordinal)),
-                "搜索框局部资源仍强制主题色边框");
+            var search = Named(page, "SettingsSearchBox");
+            var shortcuts = Named(page, "ShortcutSearchBox");
+            Assert.Equal("ms-appx:///Theme/TextInputs.xaml", (string?)search.Element(Xaml + "AutoSuggestBox.Resources")?
+                .Element(Xaml + "ResourceDictionary")?.Attribute("Source"));
+            Assert.True(shortcuts.Ancestors().Contains(Named(page, "SettingsScroll")));
+            Assert.Null(shortcuts.Element(Xaml + "AutoSuggestBox.Resources"));
+            foreach (var box in new[] { search, shortcuts })
+            {
+                AssertSearchSuggestBox("SettingsPage.xaml", box);
+                foreach (var (key, value) in new[] { ("Background", "{ThemeResource EgWindowBrush}"),
+                    ("BorderBrush", "Transparent"), ("MinHeight", "32"), ("TextBoxStyle", "{StaticResource SettingsSearchTextBox}") })
+                {
+                    var fork = new XElement(box);
+                    fork.SetAttributeValue(key, value);
+                    Assert.Throws<AssertionException>(() => AssertSearchSuggestBox("SettingsPage.xaml", fork));
+                }
+            }
         });
         Test("输入主题：播放器悬浮输入区仍沿用玻璃背景，不强制改成普通表单底色", () =>
         {
             var player = Read("src/Momoka.Shell/Views/PlayerPage.xaml");
             var input = player.Descendants(Xaml + "TextBox")
                 .Single(element => (string?)element.Attribute(X + "Name") == "DanmakuInputBox");
-            Assert.Equal("{StaticResource PlayerGlassTopBrush}", (string?)input.Attribute("Background"));
+            Assert.Equal("{StaticResource PlayerDanmakuInputBrush}", (string?)input.Attribute("Background"));
             var themes = input.Descendants(Xaml + "ResourceDictionary")
                 .Where(dictionary => (string?)dictionary.Attribute(X + "Key") is "Dark" or "Light").ToArray();
             Assert.Equal(2, themes.Length);
             foreach (var dictionary in themes)
                 foreach (var key in new[] { "TextControlBackgroundPointerOver", "TextControlBackgroundFocused" })
-                    Assert.Equal("PlayerGlassTopBrush", (string?)Resource(dictionary, key).Attribute("ResourceKey"));
+                    Assert.Equal("PlayerDanmakuInputBrush", (string?)Resource(dictionary, key).Attribute("ResourceKey"));
         });
         Test("输入主题：快捷键抓键框静止用官方控件面，抓键中回侧栏色和中性焦点", () =>
         {
@@ -499,37 +606,41 @@ internal static class InputControlThemeTests
             Assert.Equal("{x:Bind ViewModel.MinimumFileSize, Mode=TwoWay}", (string?)number.Attribute("Value"));
             Assert.Equal("{x:Bind ViewModel.MinimumSizeVisibility, Mode=OneWay}", (string?)number.Attribute("Visibility"));
         });
-        Test("设置输入圆角：设置下拉仍用原列表项，搜索颜色内边距与绑定不变", () =>
+        Test("设置输入圆角：两处搜索共用快捷键页尺寸和原生输入模板", () =>
         {
             var page = Read("src/Momoka.Shell/Views/SettingsPage.xaml");
-            var combo = ImplicitStyle(page, "ComboBox");
-            Assert.Equal(GlobalComboStyle, (string?)combo.Attribute("BasedOn"));
-            var itemSetter = combo.Elements().Single();
-            Assert.Equal("ItemContainerStyle", (string?)itemSetter.Attribute("Property"));
-            Assert.Equal("{StaticResource EgComboItemStyle}", (string?)itemSetter.Attribute("Value"));
-            var itemStyle = page.Descendants(Xaml + "Style")
-                .Single(element => (string?)element.Attribute(X + "Key") == "EgComboItemStyle");
-            Assert.Equal(CompactRadius, (string?)itemStyle.Elements(Xaml + "Setter")
-                .Single(element => (string?)element.Attribute("Property") == "CornerRadius").Attribute("Value"));
-            Assert.Equal(1, itemStyle.Descendants(Xaml + "ControlTemplate").Count());
-
-            var searchStyle = page.Descendants(Xaml + "Style")
-                .Single(element => (string?)element.Attribute(X + "Key") == "SettingsSearchTextBox");
-            Assert.Equal("{StaticResource AutoSuggestBoxTextBoxStyle}", (string?)searchStyle.Attribute("BasedOn"));
-            Assert.Equal(2, searchStyle.Elements().Count());
-            Assert.Equal("32,6,8,6", (string?)searchStyle.Elements(Xaml + "Setter")
-                .Single(element => (string?)element.Attribute("Property") == "Padding").Attribute("Value"));
-            Assert.Equal(SearchRadius, (string?)searchStyle.Elements(Xaml + "Setter")
-                .Single(element => (string?)element.Attribute("Property") == "CornerRadius").Attribute("Value"));
+            var styles = Read(StylesFile).Root!;
+            var outer = Resource(styles, "EgSearchBoxStyle");
+            Assert.Equal("{StaticResource DefaultAutoSuggestBoxStyle}", (string?)outer.Attribute("BasedOn"));
+            Assert.Equal(4, outer.Elements().Count());
+            Assert.Equal("36", Resource(styles, "EgSearchMinHeight").Value);
+            Assert.Equal("{StaticResource EgSearchMinHeight}", Value(outer, "MinHeight"));
+            Assert.Equal("0", Value(outer, "MinWidth"));
+            Assert.Equal(SearchRadius, Value(outer, "CornerRadius"));
+            Assert.Equal("{StaticResource EgSearchLeadingTextBoxStyle}", Value(outer, "TextBoxStyle"));
+            var inner = Resource(styles, "EgSearchLeadingTextBoxStyle");
+            Assert.Equal("{StaticResource AutoSuggestBoxTextBoxStyle}", (string?)inner.Attribute("BasedOn"));
+            Assert.Equal(2, inner.Elements().Count());
+            Assert.Equal("32,6,8,6", Value(inner, "Padding"));
+            Assert.Equal(SearchRadius, Value(inner, "CornerRadius"));
+            var glyph = Resource(styles, "EgSearchGlyphStyle");
+            Assert.Equal("\uE721", Value(glyph, "Glyph"));
+            Assert.Equal("{StaticResource EgBodyFontSize}", Value(glyph, "FontSize"));
+            Assert.Equal("{ThemeResource EgTextDimBrush}", Value(glyph, "Foreground"));
+            Assert.Equal("32", Value(glyph, "Width"));
             var search = Named(page, "SettingsSearchBox");
-            Assert.Equal(SearchRadius, (string?)search.Attribute("CornerRadius"));
-            Assert.Equal("{StaticResource SettingsSearchTextBox}", (string?)search.Attribute("TextBoxStyle"));
-            Assert.Equal("{ThemeResource EgWindowBrush}", (string?)search.Attribute("Background"));
             Assert.Equal("{x:Bind ViewModel.SettingsSearchQuery, Mode=TwoWay}", (string?)search.Attribute("Text"));
             var shortcuts = Named(page, "ShortcutSearchBox");
-            Assert.Equal(SearchRadius, (string?)shortcuts.Attribute("CornerRadius"));
-            Assert.Equal("{StaticResource SettingsSearchTextBox}", (string?)shortcuts.Attribute("TextBoxStyle"));
-            Assert.Equal("False", (string?)shortcuts.Parent!.Element(Xaml + "FontIcon")?.Attribute("IsHitTestVisible"));
+            var decoration = shortcuts.Parent!.Element(Xaml + "FontIcon")!;
+            Assert.Equal("False", (string?)decoration.Attribute("IsHitTestVisible"));
+            Assert.Equal("Raw", (string?)decoration.Attribute("AutomationProperties.AccessibilityView"));
+            foreach (var icon in new[] { Named(page, "SettingsSearchButton").Element(Xaml + "FontIcon")!, decoration })
+            {
+                Assert.Equal("{StaticResource EgSearchGlyphStyle}", (string?)icon.Attribute("Style"));
+                foreach (var key in new[] { "Glyph", "FontSize", "Foreground", "Width" }) Assert.Null(icon.Attribute(key));
+            }
+            static string? Value(XElement style, string property) => (string?)style.Elements(Xaml + "Setter")
+                .Single(element => (string?)element.Attribute("Property") == property).Attribute("Value");
             Assert.Equal("OnClearShortcutFilters", (string?)Named(page, "ClearShortcutSearchButton").Attribute("Click"));
             Assert.Equal("{x:Bind ViewModel.ShortcutSearchQuery, Mode=TwoWay}", (string?)shortcuts.Attribute("Text"));
             var filters = Named(page, "ShortcutFilters");
@@ -625,6 +736,16 @@ internal static class InputControlThemeTests
             var missingNumber = new XDocument(shared);
             ImplicitStyle(missingNumber, "NumberBox").Remove();
             Assert.Throws<AssertionException>(() => AssertGlobalInputStyles(missingNumber));
+            const string playerPath = "src/Momoka.Shell/Views/PlayerPage.xaml";
+            var player = Read(playerPath);
+            var overlay = Named(player, "DanmakuInputBox");
+            AssertProductInputRadii(playerPath, player, shared);
+            Assert.Throws<AssertionException>(() => AssertProductInputRadii("SettingsPage.xaml", player, shared));
+            overlay.SetAttributeValue(X + "Name", "OtherInput");
+            Assert.Throws<AssertionException>(() => AssertProductInputRadii(playerPath, player, shared));
+            overlay.SetAttributeValue(X + "Name", "DanmakuInputBox");
+            overlay.SetAttributeValue("CornerRadius", SearchRadius);
+            Assert.Throws<AssertionException>(() => AssertProductInputRadii(playerPath, player, shared));
             var login = Read("src/Momoka.Shell/Views/SignInPage.xaml");
             Named(login, "ServerBox").SetAttributeValue("CornerRadius", "8");
             Assert.Throws<AssertionException>(() => AssertProductInputRadii("SignInPage.xaml", login, shared));
@@ -757,8 +878,8 @@ internal static class InputControlThemeTests
             Assert.Equal("{StaticResource EgSearchCornerRadius}", fieldSetters["CornerRadius"]);
             Assert.Equal("{StaticResource EgCardBorderThickness}", fieldSetters["BorderThickness"]);
             Assert.Equal("12,5,0,7", fieldSetters["Padding"]);
-            Assert.Equal("{ThemeResource EgInputGlassBrush}", fieldSetters["Background"]);
-            Assert.Equal("{ThemeResource EgBorderBrush}", fieldSetters["BorderBrush"]);
+            Assert.Equal("{ThemeResource ComboBoxBackground}", fieldSetters["Background"]);
+            Assert.Equal("{ThemeResource TextControlBorderBrush}", fieldSetters["BorderBrush"]);
             Assert.Equal("Stretch", fieldSetters["HorizontalAlignment"]);
             Assert.Equal("Stretch", fieldSetters["HorizontalContentAlignment"]);
 
@@ -877,12 +998,115 @@ internal static class InputControlThemeTests
                         path + " 不局部重定义共享搜索圆角");
             }
             Assert.Equal(11, count, "番剧、主搜索、标题搜索、版本、字幕弹窗、整理、剧集整理、音乐与两处设置搜索均纳入检查");
-            foreach (var page in new[] { "LibraryPage.xaml", "MoviePilotVersionsView.xaml" })
+        });
+        Test("搜索栏：标题、库、音乐、版本、字幕与剧资源沿用快捷键输入面，保留原生右侧提交和站点", () =>
+        {
+            foreach (var (page, name, submitted) in new[] { ("ShellPage.xaml", "TitleSearchBox", ""),
+                ("LibraryPage.xaml", "SearchInput", "OnSearchSubmitted"), ("MusicLibraryPage.xaml", "MusicSearch", "OnSearch"),
+                ("MoviePilotVersionsView.xaml", "SearchInput", "OnSearch"), ("MoviePilotSearchDialog.xaml", "SubtitleSearchInput", "OnSubtitleSearch"),
+                ("MoviePilotSeriesReorganizeDialog.xaml", "ResourceSearch", "OnSearchSubmitted") })
             {
-                var search = Named(Read("src/Momoka.Shell/Views/" + page), "SearchInput");
-                Assert.Equal(SearchRadius, (string?)search.Attribute("CornerRadius"), page);
-                Assert.Equal("{StaticResource EgSearchTextBoxStyle}", (string?)search.Attribute("TextBoxStyle"));
+                var document = Read("src/Momoka.Shell/Views/" + page);
+                var search = Named(document, name);
+                AssertSearchSuggestBox(page, search);
+                Assert.Equal(submitted, (string?)search.Attribute("QuerySubmitted") ?? "", page);
+                if (page.StartsWith("MoviePilot", StringComparison.Ordinal))
+                {
+                    Assert.True(document.Descendants(Xaml + "ResourceDictionary").Any(d =>
+                        (string?)d.Attribute("Source") == "ms-appx:///Theme/DialogControls.xaml"), page);
+                    Assert.Null(search.Element(Xaml + "AutoSuggestBox.Resources"), page);
+                }
+                else Assert.Equal("ms-appx:///Theme/TextInputs.xaml", (string?)search.Element(Xaml + "AutoSuggestBox.Resources")?
+                    .Element(Xaml + "ResourceDictionary")?.Attribute("Source"), page);
+                foreach (var (property, value) in new[] { ("QueryIcon", ""), ("Style", ""), ("MinHeight", "40"),
+                    ("Background", "{ThemeResource EgInputGlassBrush}"), ("TextBoxStyle", "{StaticResource EgSearchLeadingTextBoxStyle}") })
+                {
+                    var fork = new XElement(search);
+                    fork.SetAttributeValue(property, value);
+                    Assert.Throws<AssertionException>(() => AssertSearchSuggestBox(page, fork));
+                }
             }
+        });
+        Test("表单检索：番剧和历史使用搜索面，混合媒体编号保留自动识别、建议与编辑", () =>
+        {
+            foreach (var (page, name, submitted) in new[] { ("AniBtSearchPanel.xaml", "AnimeSearchInput", "OnSearch"),
+                ("MoviePilotReorganizeDialog.xaml", "HistoryQuery", "OnHistoryQuery"),
+                ("MoviePilotReorganizeDialog.xaml", "MediaIdBox", "OnMediaIdQuery") })
+            {
+                var document = Read("src/Momoka.Shell/Views/" + page);
+                var field = Named(document, name);
+                AssertSearchSuggestBox(page, field);
+                Assert.True(document.Descendants(Xaml + "ResourceDictionary").Any(d =>
+                    (string?)d.Attribute("Source") == "ms-appx:///Theme/DialogControls.xaml"), page);
+                Assert.Equal(submitted, (string?)field.Attribute("QuerySubmitted"));
+                var mixed = name == "MediaIdBox";
+                if (mixed)
+                {
+                    Assert.Equal("OnMediaIdChanged", (string?)field.Attribute("TextChanged"));
+                    Assert.Equal("OnSuggestionChosen", (string?)field.Attribute("SuggestionChosen"));
+                }
+                if (name == "AnimeSearchInput")
+                {
+                    Assert.Equal("Collapsed", (string?)field.Attribute("Visibility"));
+                    Assert.Equal("OnSearchTextChanged", (string?)field.Attribute("TextChanged"));
+                }
+                foreach (var (property, value) in new[] { ("Style", mixed ? "{StaticResource EgSearchBoxStyle}" : ""),
+                    ("TextBoxStyle", "{StaticResource EgSearchTextBoxStyle}"), ("Header", ""), ("QueryIcon", ""), ("Height", "36") })
+                {
+                    var fork = new XElement(field);
+                    fork.SetAttributeValue(property, value);
+                    Assert.Throws<AssertionException>(() => AssertSearchSuggestBox(page, fork));
+                }
+            }
+        });
+        Test("带标签的关键词框：保留表单行高、独立查找和即时筛选", () =>
+        {
+            foreach (var (page, name) in SearchTextInputs.Where(item => item.Name is "KeywordBox" or "FilterText" or "DownloadSearchText"))
+            {
+                var document = Read("src/Momoka.Shell/Views/" + page);
+                var field = Named(document, name);
+                Assert.False(string.IsNullOrWhiteSpace((string?)field.Attribute("Header")), name);
+                foreach (var property in new[] { "Style", "Height", "Background", "BorderBrush", "CornerRadius", "Template" })
+                    Assert.Null(field.Attribute(property), page + "/" + property);
+                Assert.Null(field.Element(Xaml + "TextBox.Resources"));
+                if (name == "KeywordBox")
+                {
+                    Assert.Equal("OnKeywordKeyDown", (string?)field.Attribute("KeyDown"));
+                    Assert.Equal("OnSearchClicked", (string?)Named(document, "SearchButton").Attribute("Click"));
+                }
+                else if (name == "DownloadSearchText")
+                {
+                    Assert.Equal("{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}", (string?)field.Attribute("Text"));
+                    Assert.Equal("{x:Bind ViewModel.SearchCommand}", (string?)Named(document, "SubmitDownloadSearch").Attribute("Command"));
+                }
+                else Assert.Equal("{x:Bind ViewModel.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}", (string?)field.Attribute("Text"));
+            }
+        });
+        Test("订阅墙：名称筛选与快捷键搜索共享高度、图标和输入面，保留即时生效与清空", () =>
+        {
+            var styles = Read(StylesFile).Root!;
+            var style = Resource(styles, "EgSearchFieldStyle");
+            Assert.Equal("TextBox", (string?)style.Attribute("TargetType"));
+            Assert.Equal("{StaticResource EgTextBoxStyle}", (string?)style.Attribute("BasedOn"));
+            Assert.Equal(2, style.Elements().Count());
+            Assert.Equal("{StaticResource EgSearchMinHeight}", (string?)style.Elements(Xaml + "Setter")
+                .Single(e => (string?)e.Attribute("Property") == "MinHeight").Attribute("Value"));
+            Assert.Equal("0", (string?)style.Elements(Xaml + "Setter")
+                .Single(e => (string?)e.Attribute("Property") == "MinWidth").Attribute("Value"));
+            var wall = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionWallView.xaml");
+            var keyword = Named(wall, "WallKeywordBox");
+            Assert.Equal("{StaticResource EgSearchFieldStyle}", (string?)keyword.Attribute("Style"));
+            Assert.Equal("ms-appx:///Theme/TextInputs.xaml", (string?)keyword.Element(Xaml + "TextBox.Resources")?
+                .Element(Xaml + "ResourceDictionary")?.Attribute("Source"));
+            Assert.Equal("32,6,30,6", (string?)keyword.Attribute("Padding"));
+            foreach (var property in new[] { "Height", "MinHeight", "Background", "BorderBrush", "CornerRadius" })
+                Assert.Null(keyword.Attribute(property), property);
+            Assert.Equal("{x:Bind ViewModel.WallKeyword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}", (string?)keyword.Attribute("Text"));
+            var icon = keyword.Parent!.Elements(Xaml + "FontIcon").Single();
+            Assert.Equal("{StaticResource EgSearchGlyphStyle}", (string?)icon.Attribute("Style"));
+            Assert.Equal("False", (string?)icon.Attribute("IsHitTestVisible"));
+            Assert.Equal("Raw", (string?)icon.Attribute("AutomationProperties.AccessibilityView"));
+            Assert.Equal("OnClearKeyword", (string?)Named(wall, "WallKeywordClear").Attribute("Click"));
         });
         Test("搜索输入圆角：六处普通关键词框继续接共享键", () =>
         {
@@ -963,8 +1187,12 @@ internal static class InputControlThemeTests
                 || element.Name.LocalName is "EgPicker"))
         {
             var radius = (string?)control.Attribute("CornerRadius");
-            Assert.True(radius is null || IsSharedRadius(radius),
-                path + "/" + control.Name.LocalName + " 自设旧圆角");
+            // 弹幕输入和发送键在画面上组成一组。仅该控件跟随播放器圆角，其他输入仍跟随表单。
+            if (path == "src/Momoka.Shell/Views/PlayerPage.xaml" && control.Name == Xaml + "TextBox"
+                && (string?)control.Attribute(X + "Name") == "DanmakuInputBox")
+                Assert.Equal("{StaticResource EgPlayerControlCornerRadius}", radius, "弹幕输入应随发送键调整圆角");
+            else
+                Assert.True(radius is null || IsSharedRadius(radius), path + "/" + control.Name.LocalName + " 自设旧圆角");
             var style = (string?)control.Attribute("Style");
             if (style is not null) Assert.True(StyleHasSharedRadius(style, document, shared, []), path + "/" + style);
         }
@@ -1008,7 +1236,48 @@ internal static class InputControlThemeTests
         foreach (var property in new[] { "Style", "Template", "CornerRadius" })
             Assert.True(search.Element(Xaml + "AutoSuggestBox." + property) is null,
                 identity + " 不用属性元素绕过共享圆角或平台模板");
-        Assert.True(search.Attribute("Style") is null && search.Attribute("Template") is null, identity);
+        Assert.Null(search.Attribute("Template"), identity);
+        if ((string?)search.Attribute(X + "Name") is "SettingsSearchBox" or "ShortcutSearchBox")
+        {
+            Assert.Equal("{StaticResource EgSearchBoxStyle}", (string?)search.Attribute("Style"), identity);
+            foreach (var property in new[] { "Background", "BorderBrush", "BorderThickness", "MinHeight", "MinWidth",
+                "Height", "CornerRadius", "TextBoxStyle", "Padding", "QueryIcon" })
+            {
+                Assert.Null(search.Attribute(property), identity + "/" + property);
+                Assert.Null(search.Element(Xaml + "AutoSuggestBox." + property), identity + "/" + property);
+            }
+            Assert.False(search.Descendants().Attributes().Any(a => a.Value.Contains("EgAccentBrush", StringComparison.Ordinal)));
+        }
+        else if ((string?)search.Attribute(X + "Name") is "TitleSearchBox" or "SearchInput" or "MusicSearch" or "SubtitleSearchInput" or "ResourceSearch")
+        {
+            Assert.Equal("{StaticResource EgSearchBoxStyle}", (string?)search.Attribute("Style"), identity);
+            Assert.Equal("{StaticResource EgSearchTextBoxStyle}", (string?)search.Attribute("TextBoxStyle"), identity);
+            Assert.Equal("Find", (string?)search.Attribute("QueryIcon"), identity);
+            // 整理清单与下方批量工具栏维持同高。其余原生提交框使用共享最小高度。
+            if ((string?)search.Attribute(X + "Name") == "ResourceSearch")
+                Assert.Equal("{StaticResource EgPickerRowHeight}", (string?)search.Attribute("MinHeight"), identity);
+            else Assert.Null(search.Attribute("MinHeight"), identity);
+            Assert.Null(search.Element(Xaml + "AutoSuggestBox.MinHeight"), identity);
+            foreach (var property in new[] { "Background", "BorderBrush", "BorderThickness", "Height", "MinWidth", "CornerRadius", "Padding" })
+            {
+                Assert.Null(search.Attribute(property), identity + "/" + property);
+                Assert.Null(search.Element(Xaml + "AutoSuggestBox." + property), identity + "/" + property);
+            }
+        }
+        else if ((string?)search.Attribute(X + "Name") is "AnimeSearchInput" or "HistoryQuery" or "MediaIdBox")
+        {
+            if ((string?)search.Attribute(X + "Name") == "MediaIdBox") Assert.Null(search.Attribute("Style"), identity);
+            else Assert.Equal("{StaticResource EgSearchBoxStyle}", (string?)search.Attribute("Style"), identity);
+            Assert.Equal("{StaticResource EgPanelSuggestTextBoxStyle}", (string?)search.Attribute("TextBoxStyle"), identity);
+            Assert.False(string.IsNullOrWhiteSpace((string?)search.Attribute("Header")), identity);
+            Assert.Equal("Find", (string?)search.Attribute("QueryIcon"), identity);
+            foreach (var property in new[] { "Background", "BorderBrush", "BorderThickness", "Height", "MinHeight", "MinWidth", "CornerRadius", "Padding", "Resources" })
+            {
+                Assert.Null(search.Attribute(property), identity + "/" + property);
+                Assert.Null(search.Element(Xaml + "AutoSuggestBox." + property), identity + "/" + property);
+            }
+        }
+        else Assert.Null(search.Attribute("Style"), identity);
         var radius = (string?)search.Attribute("CornerRadius");
         Assert.True(radius is null || radius == SearchRadius,
             identity + " 必须继承或显式引用全站统一输入圆角");
@@ -1044,17 +1313,19 @@ internal static class InputControlThemeTests
             SettingsInputTypes.Contains(element.Name.LocalName, StringComparer.Ordinal)))
         {
             var identity = name + "/" + ((string?)control.Attribute(X + "Name") ?? control.Name.LocalName);
-            Assert.True(control.Attribute("Style") is null, identity + " 不绕过页面输入样式");
+            if (control.Name.LocalName == "AutoSuggestBox")
+                AssertSearchSuggestBox(name, control);
+            else Assert.Null(control.Attribute("Style"), identity + " 不绕过页面输入样式");
             var radius = (string?)control.Attribute("CornerRadius");
             Assert.True(radius is null || radius == SearchRadius, identity + " 自设旧圆角");
             // NumberBox 模板内 InputBox 显式使用 NumberBoxTextBoxStyle，并把自身圆角传给它。
             // 因而不能只靠局部 TextBox 隐式样式；数字框本身必须直接接入同一键。
-            if (control.Name.LocalName == "NumberBox" || (string?)control.Attribute(X + "Name") == "SettingsSearchBox")
+            if (control.Name.LocalName == "NumberBox")
                 Assert.Equal(SearchRadius, radius, identity);
         }
         var localInputStyles = page.Descendants(Xaml + "Style").Where(element =>
             SettingsInputTypes.Contains((string?)element.Attribute("TargetType") ?? "", StringComparer.Ordinal)).ToArray();
-        Assert.Equal(name == "SettingsPage.xaml" ? 2 : 0, localInputStyles.Length,
+        Assert.Equal(name == "SettingsPage.xaml" ? 1 : 0, localInputStyles.Length,
             name + " 不能用页面内新输入样式盖掉全局字典");
     }
 

@@ -116,6 +116,7 @@
             <SolidColorBrush x:Key="EgMediaWarningBrush" Color="{local:PaletteRole Theme=Dark, Role=EgMediaWarningBrush}" />
             <SolidColorBrush x:Key="EgPosterWatchedBrush" Color="{local:PaletteRole Theme=Dark, Role=EgPosterWatchedBrush}" />
             <SolidColorBrush x:Key="EgPosterFavoriteBrush" Color="{local:PaletteRole Theme=Dark, Role=EgPosterFavoriteBrush}" />
+            <x:Double x:Key="EgPosterSelectedSurfaceOpacity">0</x:Double>
             <SolidColorBrush x:Key="EgTextOnWarningBrush" Color="{local:PaletteRole Theme=Dark, Role=EgTextOnWarningBrush}" />
             <!-- 图上卡片标题使用正文墨；透明文字区不添加底板或模糊遮罩。 -->
             <StaticResource x:Key="EgCardCaptionForegroundBrush" ResourceKey="EgTextBrush" />
@@ -397,6 +398,7 @@
                 TintLuminosityOpacity="0.55"
                 TintOpacity="0.55" />
             <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="{StaticResource EgBorderColor}" />
+            <StaticResource x:Key="EgPickerDropDownBrush" ResourceKey="ComboBoxDropDownBackground" />
 
             <!-- 详情页那三颗文件选项下拉（媒体源／音频／字幕）的玻璃（2026-10-09）。用户两条令：先是
                  「剧页面 季页面 电影页面这三个页面的音频、字幕、版本选择框背景要用透明的亚克力背景」，
@@ -542,6 +544,7 @@
             <SolidColorBrush x:Key="EgMediaWarningBrush" Color="{local:PaletteRole Theme=Light, Role=EgMediaWarningBrush}" />
             <SolidColorBrush x:Key="EgPosterWatchedBrush" Color="{local:PaletteRole Theme=Light, Role=EgPosterWatchedBrush}" />
             <SolidColorBrush x:Key="EgPosterFavoriteBrush" Color="{local:PaletteRole Theme=Light, Role=EgPosterFavoriteBrush}" />
+            <x:Double x:Key="EgPosterSelectedSurfaceOpacity">0</x:Double>
             <SolidColorBrush x:Key="EgTextOnWarningBrush" Color="{local:PaletteRole Theme=Light, Role=EgTextOnWarningBrush}" />
             <StaticResource x:Key="EgCardCaptionForegroundBrush" ResourceKey="EgTextBrush" />
             <StaticResource x:Key="EgCardCaptionSecondaryBrush" ResourceKey="EgTextBrush" />
@@ -733,6 +736,7 @@
                 TintLuminosityOpacity="0.9"
                 TintOpacity="0.62" />
             <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="{StaticResource EgBorderColor}" />
+            <StaticResource x:Key="EgPickerDropDownBrush" ResourceKey="ComboBoxDropDownBackground" />
 
             <!-- 同 Dark 那条：详情页三颗文件选项下拉的玻璃（2026-10-09）。形状一样（两个 tint 参数留小 +
                  `Opacity` 定浓度），只是浅色这边整体收一档（0.50/0.30、Opacity 0.75）—— 浮层底那一段的
@@ -839,6 +843,7 @@
             <SolidColorBrush x:Key="EgMediaWarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgPosterWatchedBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgPosterFavoriteBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <x:Double x:Key="EgPosterSelectedSurfaceOpacity">1</x:Double>
             <SolidColorBrush x:Key="EgTextOnWarningBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgCardCaptionForegroundBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgCardCaptionSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />

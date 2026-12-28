@@ -336,6 +336,68 @@ try {
       });
     }
   }
+  for (const product of ['emby', 'jellyfin']) await test(`${product}: live skin changes retain the active editor, selection and single ready signal`, async () => {
+    const page = await createPage(product, { trackReady: true, width: 320 });
+    const readings = [];
+    try {
+      await page.waitForFunction(() => window.__momokaReadyMessages.length === 1, null, { timeout: 2000 });
+      await page.evaluate(() => {
+        document.getElementById('pageContent').insertAdjacentHTML('beforeend',
+          '<form class="dashboardGeneralForm"><div class="fieldsets"><fieldset id="liveCard"><legend>下载设置</legend>' +
+          '<div class="fieldset-fields"><div class="fieldset-field"><label class="inputLabel" for="livePath">保存目录</label>' +
+          '<input class="emby-input" id="livePath"></div></div></fieldset></div></form>');
+        window.originalEditor = document.getElementById('livePath');
+      });
+      const draft = '未保存的目录';
+      await page.locator('#livePath').fill(draft);
+      await page.keyboard.press('Home');
+      await page.keyboard.press('Shift+ArrowRight');
+      // Fixed expectations from the default and system-light palettes, independent of script output.
+      const dark = ['rgb(12, 17, 22)', 'rgb(242, 246, 250)', '#6EE7C5'];
+      const light = ['rgb(241, 243, 246)', 'rgb(21, 24, 29)', '#2E7D32'];
+      for (const stage of ['initial', 'light', 'opaque', 'restored']) {
+        if (stage !== 'initial') {
+          const applied = await page.evaluate(script => (0, eval)(script), payload.updates[stage]);
+          assert.equal(applied, true, stage);
+          // A delayed copy of the initial skin must not overwrite newer variables or signal ready again.
+          if (stage === 'light') await page.evaluate(script => (0, eval)(script), payload.scripts[product][0]);
+        }
+        await tick(page);
+        const state = await page.evaluate(async () => {
+          const input = document.getElementById('livePath');
+          const card = document.getElementById('liveCard');
+          const nodes = [document.body, card, input];
+          await Promise.all(nodes.flatMap(node => node.getAnimations()).filter(a => a instanceof CSSTransition).map(a => a.finished));
+          return {
+            canvas: getComputedStyle(document.body).backgroundColor, text: getComputedStyle(document.body).color,
+            accent: getComputedStyle(document.documentElement).getPropertyValue('--momoka-accent').trim(),
+            card: getComputedStyle(card).backgroundColor, field: getComputedStyle(input).backgroundColor,
+            editor: input === window.originalEditor && document.activeElement === input,
+            value: input.value, selection: [input.selectionStart, input.selectionEnd],
+            styles: document.querySelectorAll('style#momoka-native,style#momoka-jellyfin').length,
+            ready: window.__momokaReadyMessages
+          };
+        });
+        readings.push({ stage, state });
+        const isLight = stage === 'light' || stage === 'opaque';
+        const expected = isLight ? light : dark;
+        assert.deepEqual([state.canvas, state.text, state.accent], expected, stage);
+        assert.equal(state.editor, true, stage + ' must preserve the original focused input');
+        assert.equal(state.field, expected[0], stage);
+        if (stage === 'opaque') assert.equal(state.card, 'rgb(232, 235, 239)', stage);
+        else assertColor(state.card, '255,255,255', isLight ? 0.702 : 0.051, stage);
+        assert.equal(state.value, draft, stage);
+        assert.deepEqual(state.selection, [0, 1], stage);
+        assert.equal(state.styles, 1, stage);
+        assert.deepEqual(state.ready, ['momoka:content-ready'], stage);
+        if (stage === 'restored') assert.deepEqual(state, readings[0].state);
+        await page.screenshot({ path: path.join(output, `${product}-live-${stage}.png`) });
+      }
+    } finally {
+      await page.close();
+      await fs.writeFile(path.join(output, `${product}-live.json`), JSON.stringify(readings, null, 2) + '\n');
+    }
+  });
   await test('both: skin applies native card, input and switch metrics', async () => {
     for (const product of ['emby', 'jellyfin']) {
       const page = await createPage(product);

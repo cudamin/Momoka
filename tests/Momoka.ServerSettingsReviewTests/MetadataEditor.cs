@@ -18,6 +18,32 @@ internal static class MetadataEditor
     public static async Task RunAsync()
     {
         var errors = new List<string>();
+        var language = UiText.Language;
+        try
+        {
+            foreach (var locale in new[] { UiLanguages.Chinese, UiLanguages.English })
+            {
+                UiText.Language = locale;
+                var english = locale == UiLanguages.English;
+                const string original = "标题 {0} · Original";
+                foreach (var kind in new[] { EmbyItemType.Season, EmbyItemType.Episode })
+                {
+                    var draft = new ItemMetadataEdit { Name = original, IndexNumber = "4" };
+                    var editor = new MetadataDialog(new EmbyItem { Name = original, Type = kind }, draft);
+                    var season = kind == EmbyItemType.Season;
+                    var header = season ? (english ? "Season number" : "季号") : (english ? "Episode number" : "集号");
+                    if (!Equals(editor.Title, (english ? "Edit metadata" : "编辑元数据") + " — " + original)
+                        || !Equals(editor.IndexBox.Header, header) || editor.IndexBox.Column != (season ? 0 : 1)
+                        || editor.IndexBox.ColumnSpan != (season ? 2 : 1) || editor.Edit.Name != original || editor.Edit.IndexNumber != "4")
+                        errors.Add($"{locale}/{kind} changed the title, index or column");
+                    editor.NameBox.Text = "";
+                    await editor.SaveAsync();
+                    if (!editor.Problem.IsOpen || editor.Problem.Message != (english ? "Enter a name." : "名称不能为空"))
+                        errors.Add($"{locale}/{kind} empty name was accepted or not localized");
+                }
+            }
+        }
+        finally { UiText.Language = language; }
         foreach (var mode in new[] { "unchanged", "title", "list", "failure", "cancel", "permission" })
         {
             using var fixture = new Fixture();
@@ -25,6 +51,11 @@ internal static class MetadataEditor
             MetadataPlan.OnShow = async dialog =>
             {
                 shown = (MetadataDialog)dialog;
+                foreach (var (width, expected) in new[] { (1100, 672), (752, 672), (751, 671), (540, 460), (760, 672) })
+                {
+                    shown.Resize(width);
+                    if (shown.DialogBody.Width != expected) errors.Add($"{mode}: width {width} produced {shown.DialogBody.Width}");
+                }
                 if (mode == "cancel") return ContentDialogResult.None;
                 if (mode is "title" or "failure") shown.NameBox.Text = "User draft";
                 if (mode == "permission")

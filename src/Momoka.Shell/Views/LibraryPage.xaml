@@ -340,7 +340,7 @@
                                 x:Uid="LibrarySearchBox"
                                 AutomationProperties.Name="搜索媒体库"
                                 HorizontalAlignment="Stretch"
-                                MinHeight="40" CornerRadius="{StaticResource EgSearchCornerRadius}"
+                                Style="{StaticResource EgSearchBoxStyle}"
                                 VerticalAlignment="Center"
                                 VerticalContentAlignment="Center"
                                 TextBoxStyle="{StaticResource EgSearchTextBoxStyle}"
@@ -349,24 +349,8 @@
                                 TextChanged="OnSearchTextChanged"
                                 Text="{x:Bind ViewModel.SearchText, Mode=OneWay}"
                                 Visibility="{x:Bind ViewModel.SearchVisibility, Mode=OneWay}">
-                                <!-- 搜索框聚焦仍用 EgBorderBrush 和 1 DIP 细边，保留输入光标与框架模板。
-                                     其他输入框继续沿用全局中性焦点边线，不随这个局部覆盖改变。 -->
                                 <AutoSuggestBox.Resources>
-                                    <ResourceDictionary>
-                                        <ResourceDictionary.ThemeDictionaries>
-                                            <ResourceDictionary x:Key="Dark">
-                                                <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="EgBorderBrush" />
-                                                <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
-                                            </ResourceDictionary>
-                                            <ResourceDictionary x:Key="Light">
-                                                <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="EgBorderBrush" />
-                                                <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
-                                            </ResourceDictionary>
-                                            <ResourceDictionary x:Key="HighContrast">
-                                                <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
-                                            </ResourceDictionary>
-                                        </ResourceDictionary.ThemeDictionaries>
-                                    </ResourceDictionary>
+                                    <ResourceDictionary Source="ms-appx:///Theme/TextInputs.xaml" />
                                 </AutoSuggestBox.Resources>
                             </AutoSuggestBox>
                             <local:MoviePilotSitePicker x:Name="SearchSitePicker"

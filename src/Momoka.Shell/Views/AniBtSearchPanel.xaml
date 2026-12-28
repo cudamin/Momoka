@@ -12,7 +12,7 @@
     </UserControl.Resources>
     <Grid x:Name="AnimeSearchRoot" RowSpacing="0">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-        <AutoSuggestBox TextBoxStyle="{StaticResource EgPanelSuggestTextBoxStyle}" x:Uid="AniBtSearchPanel_AnimeSearchInput" x:Name="AnimeSearchInput" Header="搜索 AniBT 番剧" PlaceholderText="输入番剧名称或原名"
+        <AutoSuggestBox Style="{StaticResource EgSearchBoxStyle}" TextBoxStyle="{StaticResource EgPanelSuggestTextBoxStyle}" x:Uid="AniBtSearchPanel_AnimeSearchInput" x:Name="AnimeSearchInput" Header="搜索 AniBT 番剧" PlaceholderText="输入番剧名称或原名"
             QueryIcon="Find" QuerySubmitted="OnSearch" TextChanged="OnSearchTextChanged" Margin="0,0,0,8" Visibility="Collapsed" />
         <ProgressBar Style="{StaticResource EgActivityBarStyle}" Grid.Row="1" Margin="0,0,0,6" Height="2" IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
         <InfoBar Grid.Row="2" Margin="0,0,0,8" IsClosable="True" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}"
@@ -28,6 +28,45 @@
                     <TextBlock Text="{x:Bind ViewModel.ResultCountText, Mode=OneWay}" Style="{StaticResource EgDataStyle}"
                         Foreground="{ThemeResource EgTextDimBrush}" VerticalAlignment="Center" Margin="0,0,12,0" />
                     <local:WrapRow Spacing="8" RowSpacing="8" Visibility="{x:Bind ViewModel.SearchFiltersVisibility, Mode=OneWay}">
+                        <!-- 这三颗 EgPicker 在库页和搜索对话框内都打开树内浮层，沿用原有玻璃。
+                             仅在筛选行恢复应用级画刷，展开层仍由 ThemeHost 原地换肤。 -->
+                        <local:WrapRow.Resources>
+                            <ResourceDictionary>
+                                <ResourceDictionary.ThemeDictionaries>
+                                    <ResourceDictionary x:Key="Dark">
+                                        <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="EgPickerDropDownBrush" />
+                                        <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="EgBorderBrush" />
+                                        <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="AccentFillColorDefaultBrush" />
+                                        <StaticResource x:Key="TextControlBorderBrush" ResourceKey="EgBorderBrush" />
+                                        <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="EgBorderBrush" />
+                                        <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="EgBorderStrongBrush" />
+                                        <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="EgBorderStrongBrush" />
+                                        <StaticResource x:Key="ComboBoxBackground" ResourceKey="EgInputGlassBrush" />
+                                        <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="EgInputGlassBrush" />
+                                        <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="EgInputGlassBrush" />
+                                        <StaticResource x:Key="ComboBoxBackgroundFocused" ResourceKey="EgInputGlassBrush" />
+                                        <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="EgInputGlassBrush" />
+                                        <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="EgInputGlassBrush" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="Light">
+                                        <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="EgPickerDropDownBrush" />
+                                        <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="EgBorderBrush" />
+                                        <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="AccentFillColorDefaultBrush" />
+                                        <StaticResource x:Key="TextControlBorderBrush" ResourceKey="EgBorderBrush" />
+                                        <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="EgBorderBrush" />
+                                        <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="EgBorderStrongBrush" />
+                                        <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="EgBorderStrongBrush" />
+                                        <StaticResource x:Key="ComboBoxBackground" ResourceKey="EgInputGlassBrush" />
+                                        <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="EgInputGlassBrush" />
+                                        <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="EgInputGlassBrush" />
+                                        <StaticResource x:Key="ComboBoxBackgroundFocused" ResourceKey="EgInputGlassBrush" />
+                                        <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="EgInputGlassBrush" />
+                                        <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="EgInputGlassBrush" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="HighContrast" />
+                                </ResourceDictionary.ThemeDictionaries>
+                            </ResourceDictionary>
+                        </local:WrapRow.Resources>
                         <local:EgPicker x:Uid="AniBtSearchPanel_AnimeFormatFilter" x:Name="AnimeFormatFilter" Style="{StaticResource EgResourceFilterStyle}" MinWidth="112" AutomationProperties.Name="番剧格式"
                             ItemsSource="{x:Bind ViewModel.Formats, Mode=OneWay}" SelectedItem="{x:Bind ViewModel.SelectedFormat, Mode=TwoWay}"
                             Visibility="{x:Bind ViewModel.FormatFilterVisibility, Mode=OneWay}" />

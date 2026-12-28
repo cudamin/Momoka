@@ -95,6 +95,7 @@ public sealed partial class MissingEpisodesDialog : ContentDialog
         Closed += (_, _) =>
         {
             _ready = false;
+            HomeMotion.Stop(Summary);
             _pending.Clear();
             _lifetime.Cancel();
             _lifetime.Dispose();
@@ -106,7 +107,12 @@ public sealed partial class MissingEpisodesDialog : ContentDialog
     private void OnToggled(object sender, RoutedEventArgs e)
     {
         if (!_ready) return;
+        var previous = _rows.Count;
         Apply();
+        // 列表和剧照仍立即更新。只提示数量变化，连拨时从现有透明度与位移接续。
+        if (_rows.Count != previous && Summary.IsLoaded && HomeMotion.AnimationsEnabled
+            && !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+            HomeMotion.RevealSection(Summary, 135, 4);
     }
 
     /// <summary>

@@ -282,10 +282,9 @@
         <AutoSuggestBox
             x:Name="TitleSearchBox"
             x:Uid="ShellPage_TitleSearchBox"
-            Height="34"
-            Margin="0,7,0,0"
+            Style="{StaticResource EgSearchBoxStyle}"
             HorizontalAlignment="Center"
-            VerticalAlignment="Top"
+            VerticalAlignment="Center"
             VerticalContentAlignment="Center"
             TextBoxStyle="{StaticResource EgSearchTextBoxStyle}"
             PlaceholderText="搜索媒体库、订阅等"
@@ -293,21 +292,7 @@
             GotFocus="OnTitleSearchGotFocus"
             Visibility="Collapsed">
             <AutoSuggestBox.Resources>
-                <ResourceDictionary>
-                    <ResourceDictionary.ThemeDictionaries>
-                        <ResourceDictionary x:Key="Dark">
-                            <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="EgBorderBrush" />
-                            <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
-                        </ResourceDictionary>
-                        <ResourceDictionary x:Key="Light">
-                            <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="EgBorderBrush" />
-                            <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
-                        </ResourceDictionary>
-                        <ResourceDictionary x:Key="HighContrast">
-                            <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
-                        </ResourceDictionary>
-                    </ResourceDictionary.ThemeDictionaries>
-                </ResourceDictionary>
+                <ResourceDictionary Source="ms-appx:///Theme/TextInputs.xaml" />
             </AutoSuggestBox.Resources>
         </AutoSuggestBox>
 

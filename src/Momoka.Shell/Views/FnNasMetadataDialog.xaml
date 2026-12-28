@@ -11,6 +11,7 @@
     PrimaryButtonText="保存"
     CloseButtonText="取消"
     DefaultButton="Primary"
+    SizeChanged="OnDialogSizeChanged"
     PrimaryButtonClick="OnSave">
 
     <ContentDialog.Resources>
@@ -22,9 +23,9 @@
         </ResourceDictionary>
     </ContentDialog.Resources>
 
-    <StackPanel Spacing="{StaticResource EgSpaceM}">
+    <StackPanel x:Name="FormBody" Spacing="{StaticResource EgSpaceM}">
         <InfoBar
-            x:Name="Problem"
+            x:Name="Problem" Visibility="{x:Bind Problem.IsOpen, Mode=OneWay}"
             IsClosable="False"
             IsOpen="False"
             Severity="Error" />

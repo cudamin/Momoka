@@ -36,6 +36,16 @@ public sealed partial class FnNasMetadataDialog : ContentDialog
     /// <summary>表上最后通过校验的那一份；保存前读到的一定是用户眼下看到的。</summary>
     public FnNasMetadataEdit Edit { get; private set; }
 
+    // 错误提示展开时也让输入列保持原宽。只随可用窗口收放，保留原生清除键与点外取消。
+    private void OnDialogSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        var spacing = (double)Application.Current.Resources["EgSpaceL"];
+        var padding = (Thickness)Application.Current.Resources["EgPanelPadding"];
+        var stroke = (Thickness)Application.Current.Resources["EgCardBorderThickness"];
+        var surface = Math.Min((double)Resources["ContentDialogMaxWidth"], args.NewSize.Width - 2 * spacing);
+        FormBody.Width = Math.Max(0, surface - padding.Left - padding.Right - stroke.Left - stroke.Right);
+    }
+
     private async void OnSave(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
         args.Cancel = true;

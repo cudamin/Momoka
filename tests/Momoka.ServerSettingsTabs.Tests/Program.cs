@@ -53,6 +53,12 @@ internal static class Program
             coreAssembly = core,
             coreHash = Hash(core),
             sources,
+            updates = new
+            {
+                light = EmbyWebConsole.UpdateSkinVariablesScript(new WebConsoleSkinOptions(UiThemes.System(false))),
+                opaque = EmbyWebConsole.UpdateSkinVariablesScript(new WebConsoleSkinOptions(UiThemes.System(false), TransparencyEnabled: false)),
+                restored = EmbyWebConsole.UpdateSkinVariablesScript(new WebConsoleSkinOptions(UiThemes.Default))
+            },
             themes = UiThemes.All.Select(theme => new
             {
                 theme.Id,

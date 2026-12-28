@@ -31,7 +31,7 @@
                         <Grid x:Name="SubtitleEntry" RowSpacing="8">
                             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                             <AutoSuggestBox x:Uid="MoviePilotSearchDialog_SubtitleInput" x:Name="SubtitleSearchInput"
-                                MinHeight="40" CornerRadius="{StaticResource EgSearchCornerRadius}"
+                                Style="{StaticResource EgSearchBoxStyle}"
                                 VerticalContentAlignment="Center" TextBoxStyle="{StaticResource EgSearchTextBoxStyle}"
                                 PlaceholderText="输入片名" AutomationProperties.Name="搜索 MoviePilot 字幕"
                                 QueryIcon="Find" QuerySubmitted="OnSubtitleSearch" TextChanged="OnSubtitleTextChanged"

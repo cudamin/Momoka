@@ -1,11 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- 选中和焦点由所在弹窗或 Flyout 的 OptionSelection 统一提供。长站名可增高换行。 -->
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:theme="using:Momoka.Shell">
+    <!-- 白底浮层与浅灰分组共用原生控件的第四档填充。静止边线仅在高对比度显示，交互沿用 OptionSelection。 -->
     <Style x:Key="ResourceFilterOptionStyle" TargetType="ToggleButton" BasedOn="{StaticResource EgFilterChoiceStyle}">
         <Setter Property="Height" Value="Auto" />
-        <Setter Property="Padding" Value="2,6" />
+        <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
+        <Setter Property="MinWidth" Value="92" />
+        <Setter Property="Padding" Value="5,5" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSmallSurfaceCornerRadius}" />
+        <Setter Property="Background" Value="{ThemeResource ControlFillColorQuarternaryBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgCardStrokeBrush}" />
         <Setter Property="MaxWidth" Value="240" />
+    </Style>
+    <!-- 两侧各给 11 DIP 的勾与 4 DIP 间隔留位。勾收起时文字和相邻选项原地不动。 -->
+    <Style x:Key="ResourceFilterCheckStyle" TargetType="FontIcon">
+        <Setter Property="FontSize" Value="{StaticResource EgEyebrowFontSize}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="IsTextScaleFactorEnabled" Value="False" />
+    </Style>
+    <Style x:Key="ResourceFilterLabelStyle" TargetType="TextBlock">
+        <Setter Property="theme:InterfaceTypography.Enabled" Value="True" />
+        <Setter Property="FontFamily" Value="{StaticResource EgUiFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource EgBodyFontSize}" />
+        <Setter Property="Margin" Value="15,0" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 </ResourceDictionary>

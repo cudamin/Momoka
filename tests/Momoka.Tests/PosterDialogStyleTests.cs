@@ -690,8 +690,8 @@ internal static class PosterDialogStyleTests
                 var style = Resource(styles, key);
                 Assert.Equal(type, (string?)style.Attribute("TargetType"));
                 Assert.Equal(parent.Length == 0 ? null : "{StaticResource " + parent + "}", (string?)style.Attribute("BasedOn"));
-                Assert.Equal("{ThemeResource EgInputGlassBrush}", Setter(style, "Background"));
-                Assert.Equal("{ThemeResource EgBorderBrush}", Setter(style, "BorderBrush"));
+                Assert.Equal(type == "TextBox" ? "{ThemeResource TextControlBackground}" : "{ThemeResource ComboBoxBackground}", Setter(style, "Background"));
+                Assert.Equal("{ThemeResource TextControlBorderBrush}", Setter(style, "BorderBrush"));
                 Assert.Equal("{StaticResource EgCardBorderThickness}", Setter(style, "BorderThickness"));
                 Assert.Equal("{StaticResource EgPickerRowHeight}", Setter(style, "MinHeight"));
                 Assert.False(style.Descendants().Any(e => e.Name.LocalName == "ControlTemplate"));
@@ -707,8 +707,20 @@ internal static class PosterDialogStyleTests
             foreach (var theme in new[] { "Light", "Dark" })
             {
                 var dict = Resource(controls, theme);
-                foreach (var key in new[] { "TextControlBackground", "TextControlBackgroundPointerOver", "CalendarDatePickerBackgroundPointerOver", "TimePickerButtonBackgroundPointerOver" })
-                    Assert.Equal("EgInputGlassBrush", (string?)Resource(dict, key).Attribute("ResourceKey"));
+                foreach (var kind in new[] { "CalendarDatePicker", "TimePickerButton" })
+                {
+                    Assert.Equal("EgControlFillSecondaryBrush", (string?)Resource(dict, kind + "BackgroundPointerOver").Attribute("ResourceKey"));
+                    Assert.Equal("EgControlFillTertiaryBrush", (string?)Resource(dict, kind + "BackgroundPressed").Attribute("ResourceKey"));
+                }
+                var choices = Resource(Theme("FormInputs"), theme);
+                foreach (var state in new[] { "PointerOver", "Pressed" })
+                {
+                    var key = "ComboBoxBorderBrush" + state;
+                    Assert.False(dict.Elements().Any(e => (string?)e.Attribute(X + "Key") == key), $"{theme}/{key} 遮蔽了共享单选边线");
+                    Assert.Equal("EgControlStrokeSecondaryBrush", (string?)Resource(choices, key).Attribute("ResourceKey"));
+                    foreach (var kind in new[] { "CalendarDatePicker", "TimePickerButton" })
+                        Assert.Equal("EgControlStrokeSecondaryBrush", (string?)Resource(dict, kind + "BorderBrush" + state).Attribute("ResourceKey"));
+                }
                 foreach (var key in new[] { "ExpanderHeaderBorderPointerOverBrush", "ExpanderHeaderBorderPressedBrush" })
                     Assert.Equal("EgBorderStrongBrush", (string?)Resource(dict, key).Attribute("ResourceKey"), theme + "/" + key);
                 Assert.False(dict.Elements().Any(e => (string?)e.Attribute(X + "Key") == "TextControlBackgroundFocused"));
@@ -1911,6 +1923,242 @@ internal static class PosterDialogStyleTests
             Assert.Throws<AssertionException>(() => CheckRow(broken, "SourceList", "SiteName", "SourceStatusText, Mode=OneWay", "SizeText", "Seeders"));
         });
 
+        Test("订阅三主题分区实测四个海报模板的遮罩、文字及操作按钮最终图标", () =>
+        {
+            var source = Probe("PosterMoviePilot");
+            var section = source.Split("private Task PosterSubscriptionsAsync()")[1].Split("private async Task CheckCardMenuCornersAsync")[0];
+            Assert.Contains("InPosterThemesAsync", section);
+            Assert.Contains("await CheckPosterScrimsAsync(tag, fixture)", section);
+            var probe = section.Split("private async Task CheckPosterScrimsAsync(")[1];
+            Check(probe);
+            foreach (var missing in new[] { "FocusPosterActionsAsync(actions)", "icon.Foreground", "EgTextBrush", "actual == expected",
+                "WallUpgradeProgressText", "PopularCardTemplate", "PanelVisible(part)", "poster-scrims.txt", "EgMediaScrimBrush", "modal.A" })
+                Assert.Throws<AssertionException>(() => Check(probe.Replace(missing, "", StringComparison.Ordinal)));
+            Assert.Throws<AssertionException>(() => Check(probe + "part.Foreground = expected;"));
+            Assert.Throws<AssertionException>(() => Check(probe + "_ = PanelToken<Brush>(\"EgMediaCaptionSecondaryBrush\");"));
+            Assert.Throws<AssertionException>(() => Check(probe + "_ = PanelToken<Brush>(\"EgMediaCaptionForegroundBrush\");"));
+
+            static void Check(string body)
+            {
+                foreach (var marker in new[] { "new PosterCard", "DurationText", "ResolutionText", "FocusPosterActionsAsync(actions)",
+                    "WatchedButton", "FavoriteButton", "MoreButton", "new MoviePilotSubscriptionPoster", "SetHovered(true)",
+                    "SubscriptionMetadata", "SubscriptionMore", "SubscriptionProgressText", "SubscriptionUpdatedText",
+                    "new MoviePilotSubscriptionWallCard", "CardYear", "CardTitle", "CardProgress", "CardUpdated", "CardMore",
+                    "WallDownloadProgressText", "WallUpgradeProgressText", "new MoviePilotSubscriptionPopularView", "PopularCardTemplate",
+                    "RatingText", "EgTextBrush", "EgWindowBrush", "EgOnScrimBrush", "EgOnScrimDimBrush", "EgScrimBrush",
+                    "EgMediaScrimBrush", "modal.A", "scrim.A", "!ReferenceEquals(",
+                    "PanelVisible(part)", "actual == expected", "actual != background", "icon.Foreground", "presenter.Foreground",
+                    "poster-scrims.txt", "poster-{tag}-scrims.png", "finally", "_root.Children.Remove(", "AbandonPoster()", "popular.Release()" })
+                    Assert.Contains(marker, body);
+                foreach (var mutation in new[] { ".Foreground =", ".Background =", "GoToState(" })
+                    Assert.DoesNotContain(mutation, body);
+                // 四模板量色用独立的主次前景作对照，墙卡执行态另按语义角色读色。
+                var templates = body.Split("private async Task MeasurePosterScrimsAsync(")[1];
+                foreach (var role in new[] { "EgMediaCaptionForegroundBrush", "EgMediaCaptionSecondaryBrush" })
+                    Assert.DoesNotContain(role, templates);
+            }
+        });
+
+        Test("海报读图探针保留宽窄、黑白和缺图对照，分别实测静止与操作层", () =>
+        {
+            var source = Probe("PosterMoviePilot");
+            var flow = source.Split("private async Task CheckPosterScrimsAsync(")[1].Split("private async Task CheckCardMenuCornersAsync")[0];
+            Check(flow);
+            foreach (var missing in new[] { "1120, 700", "255, 0", "pixels[i] = 255", "sample.Poster is null", "idle.png", "active.png",
+                "poster-extremes.txt", "play={Box(Bounds(play, scene))}", "glyph={Box(Bounds(glyph, scene))}", "BrushColor(glyph.Foreground)" })
+                Assert.Throws<AssertionException>(() => Check(flow.Replace(missing, "", StringComparison.Ordinal)));
+
+            static void Check(string body)
+            {
+                foreach (var marker in new[] { "1120, 700", "255, 0", "pixels[i] = 255", "EncodeFixturePngAsync(", "sample.Poster is null",
+                    "await LayoutAtClientSizeAsync(_root, width, 900)", "finally", "await LayoutAtClientSizeAsync(_root, 1120, 900)",
+                    "actionShade.Opacity == 0", "posterShade.Opacity == 0", "!PanelVisible(more)", "idle.png", "active.png",
+                    "poster-extremes.txt", "poster-extremes-bounds.txt", "Bounds(actionShade, scene)", "Bounds(posterShade, scene)",
+                    "Get<Button>(actions, \"PlayButton\")", "play={Box(Bounds(play, scene))}", "glyph={Box(Bounds(glyph, scene))}",
+                    "BrushColor(glyph.Foreground)", "ink=#{ink.A:X2}{ink.R:X2}{ink.G:X2}{ink.B:X2}" })
+                    Assert.Contains(marker, body);
+                var idle = body.IndexOf("idle.png", StringComparison.Ordinal);
+                var focus = body.IndexOf("await FocusPosterActionsAsync(actions)", StringComparison.Ordinal);
+                var active = body.IndexOf("active.png", StringComparison.Ordinal);
+                Assert.True(idle >= 0 && idle < focus && focus < active);
+            }
+        });
+
+        Test("海报选中色只从两个真实按钮依次确认后的可见字形和实屏读取", () =>
+        {
+            var body = Probe("PosterMoviePilot").Split("private async Task MeasurePosterScrimsAsync(")[1]
+                .Split("private async Task CheckCardMenuCornersAsync(")[0];
+            var required = new[] { "if (variant is not null) await CaptureSelectedActionsAsync(actionShade)",
+                "ItemCommands.Handle(fixture.Session, fixture.Actions, sender, args)", "actions.ActionRequested += Handle",
+                "request.Method == HttpMethod.Post", "EndsWith(paths[index]", "/PlayedItems/", "/FavoriteItems/",
+                "writes == 1 && !card.IsFavorite", "card.Watched && card.IsFavorite", "PendingPlexState(card) == 0",
+                "GlyphPulse.CurrentBoard((Grid)watched.Content) is null", "GlyphPulse.CurrentBoard((Grid)favorite.Content) is null",
+                "writes == 2 && fixture.Actions.Plays == 0", "ReferenceEquals(actions.Card, card)", "icon.Glyph == glyph",
+                "SelectionSurface(watched).Visibility == Visibility.Collapsed", "SelectionSurface(favorite).Visibility == Visibility.Collapsed",
+                "!surface.IsHitTestVisible", "surface.Opacity == (contrast ? 1 : 0)", "BrushColor(surface.Background) == scrim",
+                "button.Focus(FocusState.Keyboard)", "poster-{key}-focus-{button.Name}.png", "plate.Right <= hit.Right - 2",
+                "button).GetName() == label", @"\uEC61", @"\uEB52", "BrushColor(icon.Foreground)", "Bounds(icon, scene)",
+                "poster-selected.txt", "actions.ActionRequested -= Handle", "fixture.Transport.Reply = reply" };
+            Check(body);
+            foreach (var token in required)
+                Assert.Throws<AssertionException>(() => Check(body.Replace(token, "", StringComparison.Ordinal)));
+            Assert.Throws<AssertionException>(() => Check(body.Replace("InvokeButton(watched)", "InvokeButton(favorite)", StringComparison.Ordinal)));
+
+            void Check(string source)
+            {
+                foreach (var token in required) Assert.Contains(token, source);
+                var active = source.IndexOf("poster-{key}-active.png", StringComparison.Ordinal);
+                var watched = source.IndexOf("InvokeButton(watched)", StringComparison.Ordinal);
+                var favorite = source.IndexOf("InvokeButton(favorite)", StringComparison.Ordinal);
+                var selected = source.IndexOf("poster-{key}-selected.png", StringComparison.Ordinal);
+                Assert.True(active >= 0 && active < watched && watched < favorite && favorite < selected);
+                Assert.DoesNotContain(".ApplyUserState(", source);
+                Assert.DoesNotContain(".UserData =", source);
+            }
+        });
+
+        Test("订阅墙六种执行态随卡片复用切换，黑白底图逐项保留文字、提交勾和洗版标识的原始读数", () =>
+        {
+            var source = Probe("PosterMoviePilot");
+            var flow = source.Split("private async Task CheckPosterScrimsAsync(")[1].Split("private async Task MeasurePosterScrimsAsync(")[0];
+            Check(flow);
+            Assert.Throws<AssertionException>(() => Check(flow + "label.Foreground = mark.Foreground;"));
+            Assert.Throws<AssertionException>(() => Check(flow + "badge.Background = icon.Foreground;"));
+            foreach (var missing in new[] { "await CheckWallExecutionAsync(", "RefreshExecution(", "SubmittedMark", "BestVersionBadge", "label.Foreground", "wall-states.txt",
+                "ReferenceEquals(label.Style, PanelToken<Style>(styleKey))", "Matches(label.Foreground,", "Matches(surface.Background,",
+                "Matches(mark.Foreground,", "Matches(badge.Background,", "Matches(icon.Foreground,", "view.ActualTheme == _root.ActualTheme",
+                "label.ActualTheme == _root.ActualTheme", "SolidColorBrush { Opacity: 1 }", "ink.Color == token.Color" })
+                Assert.Throws<AssertionException>(() => Check(flow.Replace(missing, "", StringComparison.Ordinal)));
+
+            static void Check(string body)
+            {
+                foreach (var marker in new[] { "1120, 700", "255, 0", "await CheckWallExecutionAsync(", "new MoviePilotSubscriptionWallCard", "execution_status",
+                    "RefreshExecution(", "CardState", "SubmittedMark", "BestVersionBadge", "label.Foreground", "badge.Background", "icon.Foreground",
+                    "MoviePilotExecutionTone.Info", "MoviePilotExecutionTone.Primary", "MoviePilotExecutionTone.Success", "MoviePilotExecutionTone.Error",
+                    "MoviePilotExecutionTone.Secondary", "MoviePilotExecutionTone.Warning", "label.IsTextTrimmed", "PanelVisible(mark)",
+                    "ReferenceEquals(label.Style, PanelToken<Style>(styleKey))", "view.ActualTheme == _root.ActualTheme",
+                    "label.ActualTheme == _root.ActualTheme", "SolidColorBrush { Opacity: 1 }", "ink.Color == token.Color",
+                    "label.Opacity == 1 && Matches(label.Foreground, contrast ? \"EgTextBrush\" : inkKey)",
+                    "surface.Opacity == 1 && Matches(surface.Background, contrast ? \"EgWindowBrush\" : \"EgMediaScrimBrush\")",
+                    "mark.Opacity == 1 && Matches(mark.Foreground, contrast ? \"EgTextBrush\" : \"EgMediaAccentBrush\")",
+                    "badge.Opacity == 1 && Matches(badge.Background, contrast ? \"EgTextBrush\" : \"EgWarningBrush\")",
+                    "icon.Opacity == 1 && Matches(icon.Foreground, contrast ? \"EgWindowBrush\" : \"EgTextOnWarningBrush\")",
+                    "wall-states.txt", "-wall-states.png", "_root.Children.Remove(" }) Assert.Contains(marker, body);
+                foreach (var mutation in new[] { ".Foreground =", ".Background =", "GoToState(" }) Assert.DoesNotContain(mutation, body);
+            }
+        });
+
+        Test("订阅墙执行态绑定对应的样式和前景，同色或互换仍须识别", () =>
+        {
+            var wall = File.ReadAllText(Shell("Views", "MoviePilotSubscriptionWallCard.xaml.cs"));
+            var flow = Probe("PosterMoviePilot").Split("private async Task CheckWallExecutionAsync(")[1]
+                .Split("private async Task CheckPosterRatingsAsync(")[0];
+            var styles = Theme("Styles");
+            Check(wall, flow);
+            Assert.Throws<AssertionException>(() => Check(Swap(wall), flow));
+            Assert.Throws<AssertionException>(() => Check(wall, Swap(flow)));
+
+            static string Swap(string body) => body.Replace("EgMediaInfoStyle", "__swap__", StringComparison.Ordinal)
+                .Replace("EgMediaWarningStyle", "EgMediaInfoStyle", StringComparison.Ordinal)
+                .Replace("__swap__", "EgMediaWarningStyle", StringComparison.Ordinal);
+
+            void Check(string view, string probe)
+            {
+                foreach (var (tone, role) in new[]
+                {
+                    ("MoviePilotExecutionTone.Info", "Info"),
+                    ("MoviePilotExecutionTone.Primary or MoviePilotExecutionTone.Success", "Accent"),
+                    ("MoviePilotExecutionTone.Secondary", "CaptionSecondary"),
+                    ("MoviePilotExecutionTone.Error", "Danger"),
+                    ("MoviePilotExecutionTone.Warning", "Warning")
+                })
+                {
+                    var style = $"EgMedia{role}Style";
+                    var ink = $"EgMedia{role}Brush";
+                    var arm = role == "CaptionSecondary" ? "_" : tone;
+                    Assert.Contains($"{arm} => \"{style}\"", view);
+                    Assert.Contains($"{tone} => (\"{style}\", \"{ink}\")", probe);
+                    Assert.Equal("{ThemeResource " + ink + "}", Setter(Resource(styles, style), "Foreground"));
+                }
+            }
+        });
+
+        Test("订阅墙同卡深浅和浅色自定义往返，复用后拒绝旧卡通知并接受新卡更新", () =>
+        {
+            var source = Probe("PosterMoviePilot");
+            var shared = source.Split("private async Task CheckPosterScrimsAsync(")[1].Split("private async Task CheckWallExecutionAsync(")[0];
+            var flow = shared + source.Split("private Task PosterContrastCardsAsync()")[1].Split("private Task FnNasEpisodeTabsAsync()")[0];
+            Assert.Equal(2, source.Split("await CheckLiveWallThemesAsync();").Length);
+            Assert.Equal(3, source.Split("await CheckPosterScrimsAsync(tag, fixture);").Length);
+            Check(flow);
+            foreach (var missing in new[] { "await CheckLiveWallThemesAsync()", "Apply(false, \"#0000FF\")", "#FFCBCBFF",
+                "ReferenceEquals(view.Card, card)", "retiredEvents == 2", "staleWrites == 0", "view.Card = current;",
+                "Update(original, \"completed\")", "Update(current, \"completed\")", "await SaveProbeScreenAsync(file)",
+                "wall-live.jsonl", "restore();", "_root.Children.Remove(view)" })
+                Assert.Throws<AssertionException>(() => Check(flow.Replace(missing, "", StringComparison.Ordinal)));
+            Assert.Throws<AssertionException>(() => Check(flow.Replace("light-reset", "dark-reset", StringComparison.Ordinal)));
+            Assert.Throws<AssertionException>(() => Check(flow + "label.Foreground = mark.Foreground;"));
+
+            static void Check(string section)
+            {
+                Assert.Contains("if (tag == \"dark\") await CheckLiveWallThemesAsync()", section);
+                var body = section.Split("private async Task CheckLiveWallThemesAsync()")[1];
+                Assert.Equal(2, body.Split("new MoviePilotSubscriptionWallCard").Length);
+                var position = 0;
+                foreach (var step in new[] { "dark", "light", "blue", "light-reset", "dark-reset", "rebound", "retired-search", "retired-success", "current-success" })
+                {
+                    var next = body.IndexOf($"await ReadAsync(\"{step}\"", position, StringComparison.Ordinal);
+                    Assert.True(next >= position, step);
+                    position = next + 1;
+                }
+                foreach (var marker in new[] { "Apply(false, \"#0000FF\")", "#FFCBCBFF", "#FFBCD6BE", "#FF6EE7C5", "#FFF6C3C0",
+                    "ThemeHost.Apply(", "ThemeHost.Capture()", "restore();", "_root.RequestedTheme = requested", "_root.Children.Remove(view)",
+                    "ReferenceEquals(view.Card, card)", "view.Card = current;", "card.RefreshExecution(", "retiredEvents == 2", "staleWrites == 0",
+                    "Update(original, \"completed\")", "Update(current, \"completed\")", "PropertyChanged -= OnRetired", "UnregisterPropertyChangedCallback(",
+                    "Hex(label.Foreground)", "Hex(mark.Foreground)", "Hex(badge.Background)", "Hex(bolt.Foreground)", "shown == !failed",
+                    "await SaveProbeScreenAsync(file)", "wall-live-{step}-screen.png", "wall-live.jsonl", "display.IsPrimary", "Box(label)" })
+                    Assert.Contains(marker, body);
+                foreach (var mutation in new[] { ".Foreground =", ".Background =", "GoToState(", "AppearancePalette.", "ThemeHost.ColorOf(" })
+                    Assert.DoesNotContain(mutation, body);
+            }
+        });
+
+        Test("飞牛评分探针使用横卡与黑白图，分别记录真实评分和底色", () =>
+        {
+            var source = Probe("PosterMoviePilot").Split("private async Task CheckPosterScrimsAsync(")[1].Split("private async Task MeasurePosterScrimsAsync(")[0];
+            Check(source);
+            foreach (var missing in new[] { "fnNasWide: true", "CommunityRating = 8.6f", "EgMediaRatingForegroundBrush", "text.Foreground", "surface.Background" })
+                Assert.Throws<AssertionException>(() => Check(source.Replace(missing, "", StringComparison.Ordinal)));
+
+            static void Check(string body)
+            {
+                foreach (var marker in new[] { "1120, 700", "255, 0", "CheckPosterRatingsAsync(", "fnNasWide: true", "CommunityRating = 8.6f",
+                    "EgMediaRatingForegroundBrush", "EgMediaScrimBrush", "text.Foreground", "surface.Background", "PosterHeight = 180",
+                    "poster-ratings.txt", "-ratings.png", "AbandonPoster()" }) Assert.Contains(marker, body);
+                Assert.DoesNotContain(".Foreground =", body);
+                Assert.DoesNotContain(".Background =", body);
+            }
+        });
+
+        Test("MoviePilot 搜索在有图与缺图时分别核对三块实际底板、四处前景和待核对电影的动作", () =>
+        {
+            var probe = Probe("PosterMoviePilot").Split("private async Task CheckMediaBadgesAsync(")[1].Split("private static void CheckStatusIcons")[0];
+            Check(probe);
+            foreach (var missing in new[] { "poster_path = i >= 3", "row.Poster is null", "withPoster, missingPoster",
+                "ImageSource", "fallback", "surfaces.Count == 3", "statusGlyph.Foreground", "RequireMoviePilotPosterActions(" })
+                Assert.Throws<AssertionException>(() => Check(probe.Replace(missing, "", StringComparison.Ordinal)));
+
+            static void Check(string body)
+            {
+                foreach (var marker in new[] { "poster_path = i >= 3", "row.Poster is null", "row.Poster?.PixelWidth > 0", "withPoster, missingPoster",
+                    "MoviePilotSubscribeState.Working", "MoviePilotSubscribeState.Uncertain", "ImageSource", "fallback", "ReferenceEquals(b.Tag, result)",
+                    "result.RatingText", "result.SourceLabel", "result.SubscribeLabel", "surfaces.Count == 3", "statusGlyph.Foreground", "result.SubscribeGlyph",
+                    "RequireMoviePilotPosterActions(", "poster-search-badges.txt", "poster-{tag}-search-media.png", "panel.Release()" })
+                    Assert.Contains(marker, body);
+                foreach (var mutation in new[] { ".Foreground =", ".Background =", "GoToState(" }) Assert.DoesNotContain(mutation, body);
+            }
+        });
+
         Test("MoviePilot 海报标签跟随遮罩底色，直接叠在深色渐变上的片名仍用浅色字", () =>
         {
             var search = XElement.Load(Shell("Views", "MoviePilotSearchPanel.xaml"));
@@ -2168,6 +2416,8 @@ internal static class PosterDialogStyleTests
                         or "{StaticResource EgPanelToolbarIconStyle}" or "{StaticResource EgPanelToolbarButtonStyle}"
                         or "{StaticResource EgPanelPickerButtonStyle}" or "{StaticResource EgPanelRemoveFilterStyle}"
                         or "{StaticResource EgArtworkTileStyle}" or "{StaticResource EgResourceButtonStyle}"
+                        || style == "{StaticResource EgEpisodeGroupButtonStyle}" && (view, controlName) is
+                            ("MoviePilotSeasonPicker", "PickEpisodeGroup") or ("MoviePilotMediaSeasonsView", "SwitchEpisodeGroup")
                         || style == "{StaticResource EgPanelPosterActionStyle}" && Path.GetFileNameWithoutExtension(name) == "MoviePilotSearchPanel"
                         || style == "{StaticResource EgIconButtonStyle}" && Path.GetFileNameWithoutExtension(name) == "MoviePilotMediaSeasonsView", id + " " + style);
                     break;
