@@ -368,7 +368,7 @@
                             Visibility="{x:Bind Card.UserStateVisibility, Mode=OneWay}">
                             <Grid x:Name="WatchedGlyphs">
                                 <FontIcon FontSize="20" Glyph="&#xE73E;" Visibility="{x:Bind Card.NotWatchedVisibility, Mode=OneWay}" />
-                                <FontIcon FontSize="20" Foreground="{ThemeResource EgAccentBrush}" Glyph="&#xEC61;" Visibility="{x:Bind Card.WatchedVisibility, Mode=OneWay}" />
+                                <FontIcon FontSize="20" Foreground="{ThemeResource EgPosterWatchedBrush}" Glyph="&#xEC61;" Visibility="{x:Bind Card.WatchedVisibility, Mode=OneWay}" />
                             </Grid>
                         </Button>
                         <Button
@@ -380,7 +380,7 @@
                             Visibility="{x:Bind Card.FavoriteActionVisibility, Mode=OneWay}">
                             <Grid x:Name="FavoriteGlyphs">
                                 <FontIcon FontSize="20" Glyph="&#xEB51;" Visibility="{x:Bind Card.NotFavoriteVisibility, Mode=OneWay}" />
-                                <FontIcon FontSize="20" Foreground="{ThemeResource EgDangerBrush}" Glyph="&#xEB52;" Visibility="{x:Bind Card.FavoriteVisibility, Mode=OneWay}" />
+                                <FontIcon FontSize="20" Foreground="{ThemeResource EgPosterFavoriteBrush}" Glyph="&#xEB52;" Visibility="{x:Bind Card.FavoriteVisibility, Mode=OneWay}" />
                             </Grid>
                         </Button>
                         <Button

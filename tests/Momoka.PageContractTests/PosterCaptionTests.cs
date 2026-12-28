@@ -142,6 +142,25 @@ internal static class PosterCaptionTests
                 Assert.Equal("{ThemeResource EgScrimBrush}", (string?)surface.Attribute("Background"));
             }
         });
+        Test("海报选中态只调整操作层实心图标，不改未选字形、角标和订阅墙", () =>
+        {
+            var root = FindRoot();
+            var card = XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Views/PosterCard.xaml"));
+            var doc = File.ReadAllText(Path.Combine(root, "docs", "前端一致性.md"));
+            foreach (var (name, off, on) in new[] { ("Watched", "\uE73E", "\uEC61"), ("Favorite", "\uEB51", "\uEB52") })
+            {
+                var glyphs = Named(card, name + "Glyphs");
+                var outline = glyphs.Elements().Single(node => (string?)node.Attribute("Glyph") == off);
+                var filled = glyphs.Elements().Single(node => (string?)node.Attribute("Glyph") == on);
+                Assert.True(outline.Attribute("Foreground") is null);
+                var role = "EgPoster" + name + "Brush";
+                Assert.Equal("{ThemeResource " + role + "}", (string?)filled.Attribute("Foreground"));
+                Assert.Equal(1, card.Descendants().Attributes().Count(a => a.Value.Contains(role, StringComparison.Ordinal)));
+                Assert.Contains(role, doc);
+            }
+            var badge = card.Descendants().Single(node => (string?)node.Attribute("Visibility") == "{x:Bind Card.FavoriteBadgeVisibility, Mode=OneWay}");
+            Assert.Equal("{ThemeResource EgDangerBrush}", (string?)badge.Attribute("Foreground"));
+        });
         Test("订阅墙执行状态与勾号在媒体层保持可读，批次横幅使用普通页面色", () =>
         {
             var root = FindRoot();

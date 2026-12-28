@@ -114,6 +114,8 @@
             <SolidColorBrush x:Key="EgMediaAccentBrush" Color="{local:PaletteRole Theme=Dark, Role=EgMediaAccentBrush}" />
             <SolidColorBrush x:Key="EgMediaDangerBrush" Color="{local:PaletteRole Theme=Dark, Role=EgMediaDangerBrush}" />
             <SolidColorBrush x:Key="EgMediaWarningBrush" Color="{local:PaletteRole Theme=Dark, Role=EgMediaWarningBrush}" />
+            <SolidColorBrush x:Key="EgPosterWatchedBrush" Color="{local:PaletteRole Theme=Dark, Role=EgPosterWatchedBrush}" />
+            <SolidColorBrush x:Key="EgPosterFavoriteBrush" Color="{local:PaletteRole Theme=Dark, Role=EgPosterFavoriteBrush}" />
             <SolidColorBrush x:Key="EgTextOnWarningBrush" Color="{local:PaletteRole Theme=Dark, Role=EgTextOnWarningBrush}" />
             <!-- 图上卡片标题使用正文墨；透明文字区不添加底板或模糊遮罩。 -->
             <StaticResource x:Key="EgCardCaptionForegroundBrush" ResourceKey="EgTextBrush" />
@@ -538,6 +540,8 @@
             <SolidColorBrush x:Key="EgMediaAccentBrush" Color="{local:PaletteRole Theme=Light, Role=EgMediaAccentBrush}" />
             <SolidColorBrush x:Key="EgMediaDangerBrush" Color="{local:PaletteRole Theme=Light, Role=EgMediaDangerBrush}" />
             <SolidColorBrush x:Key="EgMediaWarningBrush" Color="{local:PaletteRole Theme=Light, Role=EgMediaWarningBrush}" />
+            <SolidColorBrush x:Key="EgPosterWatchedBrush" Color="{local:PaletteRole Theme=Light, Role=EgPosterWatchedBrush}" />
+            <SolidColorBrush x:Key="EgPosterFavoriteBrush" Color="{local:PaletteRole Theme=Light, Role=EgPosterFavoriteBrush}" />
             <SolidColorBrush x:Key="EgTextOnWarningBrush" Color="{local:PaletteRole Theme=Light, Role=EgTextOnWarningBrush}" />
             <StaticResource x:Key="EgCardCaptionForegroundBrush" ResourceKey="EgTextBrush" />
             <StaticResource x:Key="EgCardCaptionSecondaryBrush" ResourceKey="EgTextBrush" />
@@ -833,6 +837,8 @@
             <SolidColorBrush x:Key="EgMediaAccentBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgMediaDangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgMediaWarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="EgPosterWatchedBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="EgPosterFavoriteBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgTextOnWarningBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgCardCaptionForegroundBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgCardCaptionSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />

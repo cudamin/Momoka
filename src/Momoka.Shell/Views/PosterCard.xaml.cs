@@ -609,7 +609,7 @@ public sealed partial class PosterCard : UserControl
         // 按下保留轻微内缩回弹（0.985），松开回到 1；悬停、键盘焦点、预览与滚动遮罩都不改变卡片或封面尺寸。
         var scale = enabled && pressed ? 0.985 : 1;
         var opacity = actionsVisible ? 1 : 0;
-        var shade = actionsVisible || _previewOpen ? 0.78 : 0;
+        var shade = actionsVisible || _previewOpen ? Theming.AppearancePalette.PosterActionShadeOpacity : 0;
         var play = enabled && !actionsVisible ? 0.92 : 1;
         // 停表会露出本地值。即使某条轨道刚好到位，不再建动画，也不能退回旧目标。
         CardMotion.ScaleX = CardMotion.ScaleY = scale;

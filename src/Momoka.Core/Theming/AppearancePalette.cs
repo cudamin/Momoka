@@ -83,6 +83,16 @@ public static class AppearancePalette
         };
     }
 
+    /// <summary>海报操作层的暗罩强度。显示与选中图标的配色计算共用。</summary>
+    public const double PosterActionShadeOpacity = 0.78;
+
+    public static ThemeColor PosterActionForeground(ThemeColor role, ThemeColor shade)
+    {
+        var brightest = White.Mix(shade, shade.A / 255d * PosterActionShadeOpacity);
+        // 纯黑强调色对白图的对比也可能足够，却会在黑图上消失。向亮侧校准并留出合成取整余量。
+        return Adjust(role, White, color => color.Luminance > brightest.Luminance && ThemeColor.Contrast(color, brightest) >= 3.2);
+    }
+
     /// <summary>图片上的状态字保留原角色的色相。以纯白图片为最亮底色，给合成取整留出余量。</summary>
     public static ThemeColor MediaForeground(ThemeColor role, ThemeColor shade)
     {

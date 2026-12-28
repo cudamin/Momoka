@@ -28,6 +28,8 @@ internal static class Program
                 ["EgMediaAccentBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
                 ["EgMediaDangerBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
                 ["EgMediaWarningBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
+                ["EgPosterWatchedBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
+                ["EgPosterFavoriteBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
                 ["EgTextOnWarningBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
                 // 「透明效果」关掉时这两支要落成实色；首帧浓度与 ThemeHost 的常量成对。
                 ["EgCanvasBrush"] = new SolidColorBrush(Color.FromArgb(0x99, 1, 2, 3)),
@@ -158,6 +160,32 @@ internal static class Program
                     else Assert.True(ink.R >= input.R && ink.G >= input.G && ink.B >= input.B && ink != white);
                 }
             }
+        });
+        Test("已看和收藏选中图标随自定义主题更新，在黑白海报上都可读，保留系统窗口文字色", () =>
+        {
+            Reset(false);
+            var bright = ThemeColor.Parse("#797A7C");
+            var dim = ThemeColor.Parse("#060709");
+            var black = ThemeColor.Parse("#000000");
+            Assert.True(ThemeColor.Contrast(black, bright) >= 3 && ThemeColor.Contrast(black, dim) < 3);
+            foreach (var mode in new[] { UiThemes.ModeLight, UiThemes.ModeDark })
+                foreach (var accent in new[] { "#000000", "#3169B7", "#FFFFFF", "#AA1188" })
+                {
+                    ThemeHost.Apply(new UiSettings { AppearanceMode = mode, Appearance = new() { Shared = new() { Accent = accent } } });
+                    foreach (var key in new[] { "EgPosterWatchedBrush", "EgPosterFavoriteBrush" })
+                    {
+                        var value = ThemeHost.ColorOf("Dark", key) ?? throw new InvalidOperationException(key);
+                        Assert.Equal(value, ThemeHost.ColorOf("Light", key));
+                        Assert.Equal(Color.FromArgb(255, 11, 12, 13), ThemeHost.ColorOf("HighContrast", key));
+                        Assert.Equal((byte)255, value.A);
+                        var ink = ThemeColor.Rgb(value.R, value.G, value.B);
+                        Assert.True(ThemeColor.Contrast(ink, bright) >= 3 && ThemeColor.Contrast(ink, dim) >= 3, key);
+                        if (key == "EgPosterWatchedBrush" && mode == UiThemes.ModeLight && accent == "#000000")
+                            Assert.Equal("#DFDFDF", ink.ToRgbHex());
+                        if (key == "EgPosterWatchedBrush" && mode == UiThemes.ModeDark && accent == "#FFFFFF")
+                            Assert.Equal("#FFFFFF", ink.ToRgbHex());
+                    }
+                }
         });
         Test("主题：原生开关和列表选中指示复用常驻画刷，高对比度跟随系统", () =>
         {

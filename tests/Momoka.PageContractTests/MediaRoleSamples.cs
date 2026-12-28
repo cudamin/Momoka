@@ -17,6 +17,8 @@ internal static class MediaRoleSamples
         ("EgMediaAccentBrush", "#FF6EE7C5", "#FFBCD6BE"),
         ("EgMediaDangerBrush", "#FFF6C3C0", "#FFEDC6C3"),
         ("EgMediaWarningBrush", "#FFECCC7E", "#FFDBCEB0"),
+        ("EgPosterWatchedBrush", "#FF9BEFD7", "#FFD2E3D3"),
+        ("EgPosterFavoriteBrush", "#FFF9D7D5", "#FFF3D9D7"),
         ("EgTextOnWarningBrush", "#FF161616", "#FFFFFFFF")
     ];
 }

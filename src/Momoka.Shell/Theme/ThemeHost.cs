@@ -154,6 +154,8 @@ public static class ThemeHost
         ("EgMediaAccentBrush", theme => AppearancePalette.MediaForeground(theme.Colors.Accent, MediaScrim(theme))),
         ("EgMediaDangerBrush", theme => AppearancePalette.MediaForeground(theme.Colors.Danger, MediaScrim(theme))),
         ("EgMediaWarningBrush", theme => AppearancePalette.MediaForeground(theme.Colors.Warning, MediaScrim(theme))),
+        ("EgPosterWatchedBrush", theme => AppearancePalette.PosterActionForeground(theme.Colors.Accent, MediaScrim(theme))),
+        ("EgPosterFavoriteBrush", theme => AppearancePalette.PosterActionForeground(theme.Colors.Danger, MediaScrim(theme))),
         ("EgTextOnWarningBrush", theme => BackdropReading.Foreground(theme.Colors.Warning)),
         // 飞牛横卡的评分始终落在媒体暗罩上，保留金色，不随浅色主题的警告文字变暗。
         ("EgMediaRatingForegroundBrush", _ => ThemeColor.Rgb(0xFF, 0xCD, 0x60)),
