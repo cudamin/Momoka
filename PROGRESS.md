@@ -7,6 +7,24 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-28 浏览定位、三档动画与播放控件（分支开发记录）
+
+- `9e7f/Momoka` 的 `codex/ui-motion-9e7f`。截至 `0771c4dd`，相对 `f8b22cc5` 已有 82 个提交。待交付批次第 327 条，未合入 `master`。以下路径相对 `artifacts/ui-9e7f/`，开发构建含各自的工作区差异。
+- 设置。隐藏期间被拒绝的选择会在重开时校正。匿名探针另有一次选择失效，`resume0631-red/weak/shell-probe.json` 中下拉框仍打开，选项仍匹配，父自动化对象已失效。保持父对象到选择完成并重新核对目标后，`r63-reset` 的 `resume0631-reset/reset`、`reset-en` 两轮主屏均通过。三档由真实下拉框选取，两个 GPU 旧值由匿名夹具预置，只作负对照。8 次中途切档均完成，44 行离树后剩余订阅为 0。英文新进程读回的是全局恢复前六份匿名快照。仅恢复外观保留精简和旧值，全局取消零保存，确认保存一次并保留两个匿名身份。
+- 本次核对构建文件 237/237，源码和清单见 `runtime0718/wave1` 的 `before.json`、`after.json`。`settings-page-state-fixture` 通过 92/92，设置探针契约 70/70，页面契约 745/745，另选八组 474/474。命令在同目录 `*.command.json` 和 `groups-args.json`。各项按执行范围分别计数。
+- 海报。`resume0631-poster/play-35` 与 `play-55` 同屏对照，浅色 `EgPlayGlassBrush` 的 `TintLuminosityOpacity` 从 0.35 调至 0.55。两个宽度黑图上中央键与环形底色的对比度从 2.61∶1 升至 5.07∶1，最弱实心笔画从 2.49∶1 升至 4.87∶1。核对 `resume0631/play-35.json`、`play-55.json` 和两份 `Theme/Palette.xbf`，后者的 SHA-256 前八位分别为 `9B066DE8`、`B15B3371`。两版程序集相同。12 组含高对比度资源模拟，真实系统另验。
+- 已看和收藏。从 `resume0631-reset/selected` 到 `runtime0718-a1-scenes/selected`，两个选中图标与相邻底色的对比度达 3∶1 的样本从 14/24 增至 24/24。两轮中央播放键均通过 12/12。局部高对比度底色和按钮焦点另验。
+- 浏览。`runtime0718-scenes/library-return/raw/library-route.json` 记录 180 项片库中的索引 79。切换视图，打开详情，缩到 760 DIP 后返回。五列变三列，原条目仍在距视口顶部 20 DIP 处，身份和键盘焦点一致。`runtime0718-scenes/filter-return/raw/filter-return.txt` 中两组浮层的打开、退出、反向、关闭和返回共 10 项均通过。
+- 共享参数。`runtime0718/a1-poster-restore/comparison.json` 中五份清单各 237 项。留白和圆角复原的文件摘要均与原版一致。`runtime0718-a1-scenes/original-r2` 和 `inset-r2` 完成实屏采样。复原轮失去前台或超时，不能据文件一致判定实屏通过。
+- 播放页原图在 `resume0631-player/before/raw`。匿名控制句柄下，1100 × 680 DIP 的跳过键为 106 × 60 DIP，距控制行 21 DIP。`playback` 的 15 项只覆盖改动前的控件路径。`runtime0718-b0-scenes/playback` 的同宿主旧版通过 14/15，弹幕浮层布局超时。另查 `raw/player-button-ink.txt`，10 颗按键切换模板状态共 50 次，32 次前景或底色不符。`runtime0718/b1-red-r2/test-uosc.log` 的独占旧版共 104 项，4 项失败，复现按钮偏高和音量热区相交。隔离本地播放、终版主屏和性能复验另记。
+- 按钮与跳过。`runtime0718-b1-scenes/playback` 中十颗按钮的 50 次模板状态均符合预期，精简档取消失败。`runtime0718-d0-scenes/playback` 中跳过专项通过。760 × 500 窗口里由两行改成单行，按钮为 108 × 40 DIP，右边距 20 DIP，距控制行 12 DIP。整组通过 15/16，弹幕发送仍报 14 处问题。UIA 与按键处理器另记，未创建播放后端。独占离线检查 `runtime0718/b1-main-r1/test-uosc.log` 通过 104/104，增加四个章节预览检查后 `runtime0718/d0-r3/test-uosc.log` 通过 104/108。
+- 更多表单。`runtime0718-b1-scenes/metadata` 通过 14/14，布局图来自直接创建的表单。`runtime0718-d0-scenes` 的 `more-forms`、`more-forms-r2` 和 `runtime0718-d0r2-scenes/more-forms` 三次均在等待前台时超时，无主屏图。保留独立失败记录，实际键鼠取消另验。
+- 搜索与订阅。`runtime0718-d0r3-scenes/shortcuts/raw/search-pair-1100.txt` 和 `search-pair-760.txt` 均显示导航搜索框高 32 DIP，快捷键框高 36 DIP，分区仅通过 1/3。`runtime0718-d0r2-scenes/moviepilot/raw/mp-history-paging.txt` 记录取消删除零写入但焦点丢失，重按历史页签从 31 条回到 30 条。分区通过 41/42。以上为开发期间的对照，需用同一最终构建重验。
+- 资源多选。`runtime0718-scenes/search/raw/search-contrast-light-Normal-screen.png` 是改前浅色画面，季集首项 S01E20 选中。另看 `search-filters-dialog-1040-multi-screen.png` 和 `search-filters.txt`。1040、600、360 DIP 下各有 20 个选项，末项 83 × 36 DIP，多选后移位数均为 0。窄窗末项聚焦时首项在视口外。
+- 选择与设置。`runtime0718-d0r6-scenes/selection-surfaces/raw/selection-foreground.json` 在首帧前失去前台。`selection-hosts` 和 `more-forms` 等待前台超时，三者均无可用截图。`shortcuts` 的两种宽度均已核对深浅画布，导航框高 32 DIP、快捷键框高 36 DIP，仍只通过 1/3。
+- 表单。`runtime0718-d0r4-scenes/more-forms` 已有普通与聚焦画面，还原遇空引用，未通过。`runtime0718-d0r4-scenes/metadata` 通过 13/14。飞牛编辑时清除键距输入框右侧 0 DIP，保存失败时为 158 DIP，图标命中仍通过。Jellyfin 错误条实际可见性另验。
+- 版本菜单与跳过。`runtime0718-ds1r5-scenes/playback` 通过 15/17，失败为 360 DIP 弹幕输入布局与发送状态检查。`player-version-menu.json` 记录换片后旧入口点击一次不发命令，新入口点击一次发一条命令。`player-skip-layout.txt` 记录宽 560 DIP、高度从 375 到 325 DIP 的 51 个位置，跳过按钮右沿单步位移最大 1 DIP。这些位置读数不能用于计算自然帧率。
+
 # 2026-12-26 统一文字页签、媒体库页头与音乐随机播放记忆（已合入本地 master）
 
 - 工作树 `f641/Momoka`，分支 `codex/unify-library-tabs-f641`。按搜索页共享页签样式，订阅库和音乐库按电视节目库布局（`5b7fc60f`）。移除库列表常驻刷新入口，保留读取失败重试（`1be5566f`、`265f590e`）。音乐列表按服务器顺序浏览，底栏和播放页共用本机随机播放偏好，默认关闭。两轮同步保留主分支的弹窗、音乐分区、日历与收藏标题。按用户要求直接合入，未追加验证、推送或发布，保留分支工作树与实拍待归档。

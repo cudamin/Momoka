@@ -70,6 +70,37 @@ class VerificationSkillTests(unittest.TestCase):
         cls.example = FEATURES / "dialogs.md"
         cls.example_text = read(cls.example)
 
+    def test_motion_history_links_reproductions_to_a_unique_batch(self) -> None:
+        branch = "codex/ui-motion-9e7f"
+        archive = ROOT / "docs/archive/progress"
+        notes = (section for path in (ROOT / "PROGRESS.md", *archive.glob("PROGRESS-*.md"))
+                 for section in re.split(r"(?m)^# ", read(path)))
+        note = next((item for item in notes if branch in item and "resume0631-red/weak" in item), "")
+        self.assertRegex(note, r"旧值.*匿名夹具预置.*负对照.*全局恢复前六份匿名快照")
+        self.assertRegex(note, r"play-35\.json.*play-55\.json.*Palette\.xbf.*高对比度资源模拟")
+        self.assertRegex(note, r"resume0631-player/before/raw.*匿名控制句柄.*改动前")
+        self.assertRegex(note, r"resume0631-reset/selected.*runtime0718-a1-scenes/selected.*14/24.*24/24.*12/12")
+        self.assertRegex(note, r"library-route\.json.*索引 79.*五列变三列.*键盘焦点一致.*filter-return\.txt.*10 项")
+        self.assertRegex(note, r"comparison\.json.*复原的文件摘要.*超时.*不能据文件一致判定实屏通过")
+        self.assertRegex(note, r"runtime0718-b0-scenes/playback.*14/15.*超时.*32 次.*test-uosc\.log.*4 项失败")
+        self.assertRegex(note, r"runtime0718-b1-scenes/playback.*精简档取消失败.*runtime0718-d0-scenes/playback.*108 × 40 DIP.*15/16.*14 处.*104/104.*104/108")
+        self.assertRegex(note, r"runtime0718-b1-scenes/metadata.*14/14.*直接创建.*more-forms-r2.*三次.*超时.*无主屏图.*键鼠取消另验")
+        self.assertRegex(note, r"search-pair-1100\.txt.*search-pair-760\.txt.*32 DIP.*36 DIP.*1/3.*mp-history-paging\.txt.*零写入.*31 条.*30 条.*41/42")
+        self.assertRegex(note, r"search-contrast-light-Normal-screen\.png.*改前.*S01E20.*1040、600、360 DIP.*83 × 36 DIP.*移位数.*0")
+        self.assertRegex(note, r"runtime0718-d0r6-scenes/selection-surfaces.*首帧前.*selection-hosts.*more-forms.*均无可用截图.*1/3")
+        self.assertRegex(note, r"runtime0718-d0r4-scenes/more-forms.*空引用.*13/14.*0 DIP.*158 DIP.*命中仍通过")
+        self.assertRegex(note, r"runtime0718-ds1r5-scenes/playback.*15/17.*360 DIP.*player-version-menu\.json.*player-skip-layout\.txt.*51 个位置.*1 DIP.*自然帧率")
+        batch = re.search(r"待交付批次第 (\d+) 条", note)
+        self.assertIsNotNone(batch)
+        entries = re.split(r"(?m)^### ", read(ROOT / "docs/待交付批次.md"))
+        matches = [item for item in entries if item.startswith(batch[1] + ". ")]
+        self.assertEqual(len(matches), 1)
+        for term in (branch, "library-return", "filter-return", "motion-preferences",
+                     "design-tokens", "poster-contrast", "playback", "test-uosc.py", "more-forms",
+                     "metadata", "shortcuts", "InspectMoreFormsReference", "InspectMoreFormsInput",
+                     "selection-surfaces", "selection-hosts", "InspectSelectionSurfaces", "InspectSelectionHosts", "moviepilot-resources"):
+            self.assertIn(term, matches[0])
+
     def test_skill_registers_and_routes_to_map(self) -> None:
         self.assertRegex(self.skill, r'\A---\s+name:\s*["\']?momoka-verification["\']?\s+description:\s*[^\n]+\n---')
         self.assertIn("features/README.md", self.skill)
