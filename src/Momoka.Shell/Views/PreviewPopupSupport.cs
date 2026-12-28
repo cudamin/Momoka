@@ -36,7 +36,7 @@ internal static class PreviewPopup
         return watch;
     }
 
-    internal static (double Width, double Height) Open<T>(Popup popup, CardPreview preview, UIElement content,
+    internal static (double Width, double Height)? Open<T>(Popup popup, CardPreview preview, UIElement content,
         FrameworkElement root, FrameworkElement cover, T card, Action<CardPreview, T> show, bool album = false)
     {
         const double margin = CardPreviewPlacement.PreviewMargin;
@@ -51,14 +51,30 @@ internal static class PreviewPopup
         show(preview, card);
         preview.Measure(new Size(width, double.PositiveInfinity));
         var height = preview.DesiredSize.Height;
-        preview.IsHitTestVisible = true;
-        popup.HorizontalOffset = CardPreviewPlacement.Horizontal(art.Left, art.Width, width, rootWidth, margin) + art.Left;
-        popup.VerticalOffset = CardPreviewPlacement.Vertical(art.Top, art.Height, height, rootHeight, margin) + art.Top;
+        try
+        {
+            preview.IsHitTestVisible = true;
+            popup.HorizontalOffset = CardPreviewPlacement.Horizontal(art.Left, art.Width, width, rootWidth, margin) + art.Left;
+            popup.VerticalOffset = CardPreviewPlacement.Vertical(art.Top, art.Height, height, rootHeight, margin) + art.Top;
 
-        // Popup 接入活动视觉树之后才能量图片 Canvas。动画源矩形用面板内坐标。
-        popup.IsOpen = true;
-        preview.Prepare(new Rect(art.Left - popup.HorizontalOffset, art.Top - popup.VerticalOffset, art.Width, art.Height), height);
-        return (width, height);
+            // Popup 接入活动视觉树之后才能量图片 Canvas。动画源矩形用面板内坐标。
+            popup.IsOpen = true;
+            preview.Prepare(new Rect(art.Left - popup.HorizontalOffset, art.Top - popup.VerticalOffset, art.Width, art.Height), height);
+            return (width, height);
+        }
+        catch (Exception error) when (error is System.Runtime.InteropServices.COMException or InvalidOperationException
+            or NotSupportedException or ArgumentException)
+        {
+            // 宿主此时还未登记预览，常规关闭路径不会撤回已挂入的 Popup。
+            Momoka.Diagnostics.Log.Warn("动效", $"预览准备失败，撤回弹层 (PreviewPrepare, 0x{error.HResult:X8})");
+            try
+            {
+                preview.IsHitTestVisible = false;
+                preview.ResetFailedPreparation();
+            }
+            finally { popup.IsOpen = false; }
+            return null;
+        }
     }
 
     internal static void Close(Popup popup, CardPreview preview, bool immediately, CoverHoverSession hover,

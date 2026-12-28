@@ -255,8 +255,13 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
             _previewHost = PreviewPopup.Create(XamlRoot, _preview, () => ClosePreview(immediately: true));
         }
 
-        PreviewPopup.Open(_previewHost, _preview!, XamlRoot.Content, Root, Art, card,
-            static (preview, subscription) => preview.ShowSubscription(subscription));
+        if (PreviewPopup.Open(_previewHost, _preview!, XamlRoot.Content, Root, Art, card,
+            static (preview, subscription) => preview.ShowSubscription(subscription)) is null)
+        {
+            _previewWatch?.Leave();
+            _hover.SuppressAndClosePreview();
+            return;
+        }
         _previewOpen = true;
         _hover.OnPreviewOpened();
 

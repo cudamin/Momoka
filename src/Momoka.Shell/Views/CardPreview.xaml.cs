@@ -698,6 +698,22 @@ public sealed partial class CardPreview : UserControl
         closed?.Invoke();
     }
 
+    internal void ResetFailedPreparation()
+    {
+        // 反向重开可能仍有旧弹簧。先断开未完成的状态，下次 Prepare 按新几何重新创建表达式与裁切。
+        var previous = _state;
+        _state = null;
+        _clip = null;
+        _hitClip = _contentClip = null;
+        try { previous?.StopAnimation("Progress"); }
+        catch (Exception error) when (error is System.Runtime.InteropServices.COMException or InvalidOperationException
+            or NotSupportedException or ArgumentException)
+        {
+            Momoka.Diagnostics.Log.Warn("动效", $"旧预览合成状态已失效，继续收尾 (PreviewRelease, 0x{error.HResult:X8})");
+        }
+        Reset();
+    }
+
     internal void Reset()
     {
         _preferences.Stop();

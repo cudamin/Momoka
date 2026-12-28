@@ -147,8 +147,12 @@
                 var episode = File.ReadAllText(Path.Combine(Views, "EpisodeRow.xaml.cs")).Replace("\r\n", "\n");
                 var tile = File.ReadAllText(Path.Combine(Views, "MoviePilotSubscriptionPoster.xaml.cs")).Replace("\r\n", "\n");
                 var preview = File.ReadAllText(Path.Combine(Views, "CardPreview.xaml.cs")).Replace("\r\n", "\n");
+                var popup = File.ReadAllText(Path.Combine(Views, "PreviewPopupSupport.cs")).Replace("\r\n", "\n");
                 var text = "// Extracted at build time. Do not edit.\n#nullable enable\n" +
                     "using Microsoft.UI.Xaml.Media;\nusing Microsoft.UI.Xaml.Media.Animation;\nnamespace Momoka.Shell.Views;\n" +
+                    "using Microsoft.UI.Xaml.Controls.Primitives;\nusing Momoka.Infrastructure;\nusing Windows.Foundation;\n" +
+                    "internal static class PreviewPopup\n{\n" +
+                    block(popup, "    internal static (double Width, double Height)", "    internal static void Close(") + "}\n" +
                     "internal sealed partial class CardPreview\n{\n" +
                     block(preview, "    private const int EnterMs", "    private const double PanelPadding") +
                     block(preview, "    private ViewDebounce? _completion;", "    private RectangleClip? _clip;") +

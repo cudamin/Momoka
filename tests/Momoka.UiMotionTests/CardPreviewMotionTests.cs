@@ -322,6 +322,84 @@ internal static class CardPreviewMotionTests
             Assert.Equal("play,details,details,edit", string.Join(",", calls));
         });
 
+        foreach (var reversing in new[] { false, true })
+            foreach (var phase in new[] { "Open", "Prepare", "Invalidated" })
+                Preview($"初次挂入或反向重开时合成准备失败，撤回命中、释放订阅并允许重新打开，反向={reversing}，阶段={phase}", UiAnimationLevel.Full, p =>
+                {
+                    var page = new Grid { ActualWidth = 1024, Height = 768 };
+                    var card = new Grid { ActualWidth = 150, Height = 260 };
+                    var art = new Grid { ActualWidth = 150, Height = 225, LayoutX = 360, LayoutY = 240 };
+                    var popup = new Microsoft.UI.Xaml.Controls.Primitives.Popup { Child = p };
+                    (double Width, double Height)? Open() => PreviewPopup.Open(popup, p, page, card, art,
+                        new Bitmap(), static (preview, image) => preview.PreviewImage.Source = image);
+                    var closed = 0;
+                    Action? stale = null;
+                    try
+                    {
+                        if (reversing)
+                        {
+                            Assert.NotNull(Open());
+                            p.PlayEnter();
+                            p.PlayExit(() => closed++);
+                            p.IsHitTestVisible = false;
+                            stale = p.DispatcherQueue.LastTimer!.Stale();
+                        }
+                        var previous = p.State;
+                        if (phase == "Open") popup.OpenFailure = new InvalidOperationException("fixture-detail");
+                        if (phase == "Invalidated") previous.StopFailure = new ObjectDisposedException("fixture-detail");
+                        var attempts = 0;
+                        p.Preparing = () =>
+                        {
+                            attempts++;
+                            Assert.True(popup.IsOpen && p.IsHitTestVisible);
+                            p.RaiseLoaded();
+                            throw new COMException("fixture-detail");
+                        };
+                        var sink = new Momoka.Diagnostics.RingBufferLogSink();
+                        Momoka.Diagnostics.Log.UseSink(sink);
+                        try
+                        {
+                            Assert.Null(Open());
+                            Assert.Equal(phase == "Open" ? 0 : 1, attempts);
+                            Assert.False(popup.IsOpen || p.IsHitTestVisible || p.HasBindings);
+                            Assert.Equal(Visibility.Collapsed, p.Panel.Visibility);
+                            Assert.Null(p.PreviewImage.Source);
+                            Assert.Equal(0, p.DispatcherQueue.LastTimer?.Handlers ?? 0);
+                            Assert.Equal(0, UISettings.Created.Sum(s => s.SubscriptionCount));
+                            if (phase != "Invalidated") Assert.Null(previous.Current);
+                            var warnings = sink.Snapshot();
+                            Assert.Equal(phase == "Invalidated" ? 2 : 1, warnings.Count);
+                            Assert.True(warnings.All(entry => entry.Level == Momoka.Diagnostics.LogLevel.Warn
+                                && entry.Detail is null && !entry.Message.Contains("fixture-detail")));
+                            Assert.Contains("PreviewPrepare", warnings[0].Message);
+                        }
+                        finally
+                        {
+                            popup.OpenFailure = null;
+                            previous.StopFailure = null;
+                            Momoka.Diagnostics.Log.UseSink(Momoka.Diagnostics.NullLogSink.Instance);
+                        }
+                        p.Preparing = null;
+                        Assert.NotNull(Open());
+                        Assert.False(ReferenceEquals(previous, p.State));
+                        p.PlayEnter();
+                        p.IsLoaded = false;
+                        p.RaiseUnload();
+                        p.RaiseLoaded();
+                        stale?.Invoke();
+                        Assert.True(popup.IsOpen && p.IsHitTestVisible && p.State.Current?.FinalValue == 1);
+                        Assert.Equal(Visibility.Visible, p.Panel.Visibility);
+                        Assert.Equal(0, closed);
+                        Assert.Equal(1, UISettings.Created.Sum(s => s.SubscriptionCount));
+                    }
+                    finally
+                    {
+                        popup.IsOpen = false;
+                        popup.Child = null;
+                        Microsoft.UI.Xaml.Controls.Primitives.Popup.Created.Remove(popup);
+                    }
+                });
+
         Test("预览补读时按下再释放，离开前不可重开，操作区和其他浮层也会拦截", () =>
         {
             var host = new MemoryCoverHoverHost { Cursor = (25, 25) };

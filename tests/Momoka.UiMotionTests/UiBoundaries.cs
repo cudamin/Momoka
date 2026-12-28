@@ -538,7 +538,16 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
                 if (value is not null) AddVisualChild(value);
             }
         }
-        public bool IsOpen { get; set; }
+        public Exception? OpenFailure { get; set; }
+        public bool IsOpen
+        {
+            get;
+            set
+            {
+                field = value;
+                if (value && OpenFailure is { } failure) throw failure;
+            }
+        }
         public double HorizontalOffset { get; set; }
         public double VerticalOffset { get; set; }
     }

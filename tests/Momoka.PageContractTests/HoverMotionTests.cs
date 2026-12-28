@@ -612,6 +612,17 @@ internal static class HoverMotionTests
             Assert.True(capture >= 0 && capture < sample && sample < invoke, "订阅面板在点击前须验证截图与图片实际可见");
         });
 
+        Test("预览未准备完成时，媒体与订阅都停止停留并退出，不启动动画或加载宽图", () =>
+        {
+            foreach (var name in new[] { "PosterCard", "MoviePilotSubscriptionPoster" })
+            {
+                var open = Block(Read($"src/Momoka.Shell/Views/{name}.xaml.cs"), "private void OpenPreview()");
+                RequireOrder(open, "if (PreviewPopup.Open(", "_previewWatch?.Leave();",
+                    name == "PosterCard" ? "SuppressHoverDwell();" : "_hover.SuppressAndClosePreview();",
+                    "return;", "_previewOpen = true;", "_hover.OnPreviewOpened();", "_preview!.PlayEnter();");
+                if (name == "PosterCard") RequireOrder(open, "if (PreviewPopup.Open(", "CaptionSurface.Opacity = 1;", "return;");
+            }
+        });
         Test("悬停预览：两种卡片都先填内容再测量，重开后忽略迟到关闭", () =>
         {
             var shared = Read("src/Momoka.Shell/Views/PreviewPopupSupport.cs");

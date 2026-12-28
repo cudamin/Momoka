@@ -938,8 +938,15 @@ public sealed partial class PosterCard : UserControl
 
         var content = (UIElement)XamlRoot!.Content;
         var origin = Root.TransformToVisual(content).TransformPoint(new Windows.Foundation.Point(0, 0));
-        var (width, height) = PreviewPopup.Open(_previewHost, _preview!, content, Root, Art, Card!,
-            static (preview, card) => preview.Show(card), Card?.Item.Type == EmbyItemType.MusicAlbum);
+        if (PreviewPopup.Open(_previewHost, _preview!, content, Root, Art, Card!,
+            static (preview, card) => preview.Show(card), Card?.Item.Type == EmbyItemType.MusicAlbum) is not { } size)
+        {
+            _previewWatch?.Leave();
+            CaptionSurface.Opacity = 1;
+            SuppressHoverDwell();
+            return;
+        }
+        var (width, height) = size;
         // 卡片居中和贴边夹取都以封面为准。面板下缘穿过原卡文字时，片名已由预览完整承接，
         // 仅暂隐下方的重复文字，不移布局或改变命中。快速重开按新几何重算。
         var caption = CaptionSurface.TransformToVisual(content).TransformBounds(

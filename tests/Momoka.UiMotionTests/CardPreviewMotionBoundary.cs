@@ -66,9 +66,11 @@ internal sealed partial class CardPreview : UserControl
         internal void StopAnimation(string key)
         {
             if (key != "Progress") throw new InvalidOperationException(key);
+            if (StopFailure is { } failure) throw failure;
             Stops++;
             Current = null;
         }
+        internal Exception? StopFailure { get; set; }
         internal void InsertScalar(string key, float value)
         {
             if (key != "Progress" || Current is not null) throw new InvalidOperationException(key);
@@ -76,8 +78,23 @@ internal sealed partial class CardPreview : UserControl
         }
     }
 
-    private readonly ProgressSet _state = new();
-    internal ProgressSet State => _state;
+    private ProgressSet? _state = new();
+    private object? _clip, _hitClip, _contentClip;
+    internal ProgressSet State => _state ?? throw new InvalidOperationException("未准备合成状态");
+    internal bool HasBindings => _state is not null || _clip is not null || _hitClip is not null || _contentClip is not null;
+    internal Action? Preparing { get; set; }
+    internal double MinHeight { get; set; }
+    internal Windows.Foundation.Size DesiredSize { get; private set; }
+    internal void SetSize(double width) => Width = width;
+    internal void Measure(Windows.Foundation.Size size) => DesiredSize = new(size.Width, Math.Max(MinHeight, 310));
+    internal void Prepare(Windows.Foundation.Rect source, double height)
+    {
+        _state ??= new();
+        _clip ??= new();
+        _hitClip ??= new();
+        _contentClip ??= new();
+        Preparing?.Invoke();
+    }
     internal Grid Panel { get; } = new() { Visibility = Visibility.Collapsed };
     private Grid TransitionCover { get; } = new();
     internal Picture PreviewImage { get; } = new();
