@@ -192,12 +192,23 @@ internal sealed partial class ShellNavigationProbe
             await SettleUnexpectedPopupsAsync([]);
             // 先证明同一匿名输入确实走单曲循环，避免只检查标签而没有执行自然结束路径。
             await FinishTrackAsync(tracks[0].Id, "单曲循环自然结束仍重复本曲");
+            var note = Get<TextBlock>(page, "LyricsNote");
+            await UntilAsync(() => vm.HasLyrics && vm.LyricsSynced);
+            Require(note.Visibility == Visibility.Collapsed, "时间轴歌词误显示纯文本说明");
+            // 下一首仅有纯文本标签，让换曲经过真实的歌词读取和页面绑定。
+            backend.Lyrics = "匿名歌词第一行\n匿名歌词第二行";
             Invoke(pageShuffle);
             await UntilAsync(() => vm.Shuffle && vm.Repeat == MusicRepeat.None);
             Check(MusicRepeat.None, true, "播放页开启随机自动退出单曲循环");
             await FinishTrackAsync(tracks[1].Id, "开启随机后自然结束切换另一首");
             Require(Get<TextBlock>(page, "TrackTitle").Text == tracks[1].Name, "自动下一曲未更新播放页歌名");
+            await UntilAsync(() => vm.HasLyrics && !vm.LyricsSynced && vm.Lyrics.Count == 2);
+            await LayoutAsync(page);
             await SaveMusicLayoutAsync("music-random-next");
+            Require(Get<Grid>(page, "LyricsHost").Visibility == Visibility.Visible
+                && note.Visibility == Visibility.Visible && note.ActualHeight > 0 && !string.IsNullOrWhiteSpace(note.Text),
+                $"纯文本歌词说明不可见：{note.Visibility}，高度 {note.ActualHeight}");
+            trace.Add(new { step = "切换到纯文本歌词", lines = vm.Lyrics.Count, note = note.Text, height = note.ActualHeight });
 
             Invoke(pageShuffle);
             await UntilAsync(() => !vm.Shuffle);

@@ -97,7 +97,7 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     public ObservableCollection<MusicLyricLine> Lyrics { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LyricsListVisibility), nameof(LyricsEmptyVisibility))]
+    [NotifyPropertyChangedFor(nameof(LyricsListVisibility), nameof(LyricsEmptyVisibility), nameof(LyricsNoteVisibility))]
     public partial bool HasLyrics { get; set; }
 
     [ObservableProperty]
@@ -519,8 +519,9 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
         }
 
         foreach (var line in _lyrics.Lines) Lyrics.Add(line);
-        HasLyrics = true;
+        // 先确定时间轴状态，避免有歌词的通知让同步歌词短暂显示纯文本提示。
         LyricsSynced = _lyrics.Synced;
+        HasLyrics = true;
         UpdateActiveLyric(Position);
     }
 

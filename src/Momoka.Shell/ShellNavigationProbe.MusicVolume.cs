@@ -483,7 +483,7 @@ internal sealed partial class ShellNavigationProbe
 
     private sealed class MusicVolumeBackend : IPlaybackBackend
     {
-        public string? Lyrics { get; init; }
+        public string? Lyrics { get; set; }
         public MusicVolumeHandle? Handle { get; private set; }
         public string DisplayName => "匿名音乐音量后端";
         public string? Validate() => null;

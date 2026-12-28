@@ -64,6 +64,7 @@ internal static class Program
             ("正在播放的那一行跟着播放栏标记，重新载入仍保留", PlayingMarkAsync),
             ("正在播放的身份键跟着曲目走，停止后清空", CurrentKeyAsync),
             ("内嵌歌词：装好后读标签、进度高亮、停止清空", LyricsAsync),
+            ("纯文本歌词提示：首次加载、时间轴与无歌词换曲及停止时刷新绑定", LyricsNoteAsync),
             ("服务器歌词：飞牛音乐先读 lyric/list，播放进度照常高亮", ServerLyricsAsync)
         }.Concat(MusicShuffleTests.Cases()).Concat(MusicPagingTests.Cases())
             .Concat(MusicVolumeCaptureTests.Cases()).ToArray();
@@ -700,6 +701,66 @@ internal static class Program
         await fixture.Music.StopAsync();
         await play;
         Require(!fixture.Music.HasLyrics && fixture.Music.Lyrics.Count == 0, "停止后仍留着上一首的歌词");
+    }
+
+    private static async Task LyricsNoteAsync()
+    {
+        await using var fixture = new Fixture();
+        var music = fixture.Music;
+        // 和播放页的单向绑定一样，只在收到提示的属性通知时重新读取可见性。
+        var note = music.LyricsNoteVisibility;
+        var shown = false;
+        music.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(music.LyricsNoteVisibility)) return;
+            note = music.LyricsNoteVisibility;
+            shown |= note == Visibility.Visible;
+        };
+        var tracks = new[] { fixture.Track("plain"), fixture.Track("synced"), fixture.Track("plain-again"),
+            fixture.Track("empty"), fixture.Track("plain-last") };
+        var play = music.PlayAsync(tracks[0], tracks);
+        try
+        {
+            await LoadAsync(0, "首句\n第二句", false);
+            await LoadAsync(1, "[00:00]同步首句\n[00:05]同步第二句", true);
+            await LoadAsync(2, "换曲首句\n换曲第二句", false);
+            await LoadAsync(3, null, false);
+            await LoadAsync(4, "末曲首句\n末曲第二句", false);
+        }
+        finally
+        {
+            await music.StopAsync();
+            await play;
+        }
+        fixture.Ui.Drain();
+        Require(note == Visibility.Collapsed && !music.HasLyrics && music.Lyrics.Count == 0,
+            "停止后纯文本提示或歌词未清空");
+        Require(fixture.Notices.IsEmpty && fixture.Transport.Requests.All(request => request.Method == HttpMethod.Get),
+            "歌词换曲流程出现错误通知或服务端写入");
+
+        async Task LoadAsync(int index, string? lyrics, bool synced)
+        {
+            shown = false;
+            if (index > 0) fixture.Backend.Handles[index - 1].End();
+            await UntilAsync(() => fixture.Backend.Handles.Length == index + 1);
+            var handle = fixture.Backend.Handles[index];
+            await handle.Listening.Task;
+            var id = tracks[index].Id;
+            Require(music.CurrentItem?.Id == id && music.LyricsLoading && music.Lyrics.Count == 0
+                && note == Visibility.Collapsed, $"{id} 准备时未清空前曲歌词或提示");
+            if (lyrics is not null)
+            {
+                handle.DisplayTags.Add("Lyrics");
+                handle.Metadata["Lyrics"] = lyrics;
+            }
+            handle.Publish(0);
+            await UntilUiAsync(fixture, () => !music.LyricsLoading);
+            Require(music.Lyrics.Count == (lyrics is null ? 0 : 2) && music.LyricsSynced == synced
+                && music.HasLyrics == (lyrics is not null), $"{id} 歌词加载结果不符");
+            var expected = lyrics is not null && !synced ? Visibility.Visible : Visibility.Collapsed;
+            Require(music.LyricsNoteVisibility == expected && note == expected && shown == (expected == Visibility.Visible),
+                $"{id} 纯文本歌词提示通知不符，期望 {expected}，绑定读到 {note}，期间显示过 {shown}");
+        }
     }
 
     private static async Task ServerLyricsAsync()
