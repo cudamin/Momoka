@@ -30,7 +30,7 @@ namespace Momoka.Shell.Views;
 /// </para>
 /// <para>
 /// 置顶图钉 2026-12-18 起单独一档（用户令「图标改成中空的，顺便改下阴影」）：它从实心改中空后只剩一圈约
-/// 1.2 宽的笔画，模糊半径与不透明度从通用的 5／0.9 收到 <see cref="PinInkBlur"/>／<see cref="PinInkOpacity"/>，
+/// 1.2 宽的笔画，模糊半径与不透明度分别为 <see cref="PinInkBlur"/>／<see cref="PinInkOpacity"/>，
 /// 否则影子会把中空窗口糊回一团灰；它的姿势（斜 35° ↔ 立正）由 <c>SetPinned</c> 拨完角度后调
 /// <see cref="RefreshGlyphInk"/>，让 <see cref="TextInk"/> 把精灵的旋转按 <c>TransformToVisual</c> 重摆一次。
 /// </para>
@@ -38,17 +38,12 @@ namespace Momoka.Shell.Views;
 public sealed partial class PlayerPage
 {
     /// <summary>
-    /// 图标影子的模糊半径。16.5～22 号字形的笔画约 1.5 像素，<see cref="TextInk.SmallBlur"/>（6）是给
-    /// 13 号正文调的，压在这么细的笔画上会散成一团灰；5 正好是「认得出是影子、又不糊边」那一档。
+    /// 倍速读数有自己的玻璃底，保留原来的文字软影。无底图标只收紧现有投影，留出透明画面。
     /// </summary>
     private const double GlyphInkBlur = 5;
+    private const double ButtonInkBlur = 2;
 
-    /// <summary>
-    /// 置顶图钉自己的两档影子参数（2026-12-18 用户令「把播放页面的置顶按钮的图标改成中空的，顺便改下阴影」）。
-    /// 那颗从实心改成中空之后，轮廓只剩一圈约 1.2 宽的笔画：照其余图标那档 5 的模糊半径会把中空窗口整个
-    /// 糊成一团灰（等于又填回去了），所以这一颗单独收紧到 2.2、不透明度从 0.9 降到 0.65 —— 孔里留白、
-    /// 笔画外仍有一圈暗托住白线。其余十七颗仍走 <see cref="GlyphInkBlur"/> 与 <see cref="TextInk"/> 的 0.9。
-    /// </summary>
+    /// <summary>中空图钉保留专属的模糊半径和不透明度，避免影子填满轮廓。</summary>
     internal const double PinInkBlur = 2.2;
 
     /// <inheritdoc cref="PinInkBlur"/>
@@ -142,8 +137,8 @@ public sealed partial class PlayerPage
         }
     }
 
-    /// <summary>这颗按钮用哪一档模糊半径：置顶图钉单独收紧（见 <see cref="PinInkBlur"/>），其余照旧。</summary>
-    private double InkBlurOf(Button button) => ReferenceEquals(button, PinButton) ? PinInkBlur : GlyphInkBlur;
+    /// <summary>中空图钉使用独立的模糊半径。</summary>
+    private double InkBlurOf(Button button) => ReferenceEquals(button, PinButton) ? PinInkBlur : ButtonInkBlur;
 
     /// <inheritdoc cref="InkBlurOf"/>
     private float InkOpacityOf(Button button) => ReferenceEquals(button, PinButton) ? PinInkOpacity : 0.9f;

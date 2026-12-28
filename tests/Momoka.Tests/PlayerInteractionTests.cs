@@ -247,6 +247,12 @@ internal static class PlayerInteractionTests
             Assert.DoesNotContain("SetTransportGlyphInk", input);
             var pinProbe = File.ReadAllText(Path.Combine(views, "..", "ShellNavigationProbe.PlayerPin.cs"));
             Assert.Contains("await PlayerButtonInkAsync(page);", pinProbe);
+            var shadows = File.ReadAllText(Path.Combine(views, "PlayerPage.Ink.cs"));
+            Assert.Contains("? PinInkBlur : ButtonInkBlur;", shadows);
+            Assert.Contains("private const double GlyphInkBlur = 5;", shadows);
+            Assert.Contains("TextInk.Attach(SpeedInk, SpeedReadout, GlyphInkBlur);",
+                File.ReadAllText(Path.Combine(views, "PlayerPage.InlineSpeed.cs")));
+            Assert.Contains("Math.Abs(shadow.BlurRadius - 2)", pinProbe);
             Assert.Contains("Require(failures.Count == 0", pinProbe);
         });
 

@@ -183,6 +183,22 @@ internal sealed partial class ShellNavigationProbe
             trace.Add($"PlayButton focus={focused}/{focus.FocusState} visuals={focus.UseSystemFocusVisuals}");
             if (!focused || focus.FocusState != FocusState.Keyboard || !focus.UseSystemFocusVisuals) failures.Add("PlayButton focus");
             await SaveProbeScreenAsync("player-button-focus-screen.png");
+            var hosts = Get<Dictionary<Button, FrameworkElement>>(page, "_inkHosts");
+            foreach (var key in new[] { "PlayButton", "AudioButton", "SubtitleButton", "FullscreenButton",
+                "MinimizeButton", "MaximizeButton", "CloseButton" })
+            {
+                var button = Get<Button>(page, key);
+                if (!hosts.TryGetValue(button, out var host)
+                    || ElementCompositionPreview.GetElementChildVisual(host) is not Microsoft.UI.Composition.SpriteVisual
+                        { Shadow: Microsoft.UI.Composition.DropShadow shadow } || shadow.Mask is null)
+                {
+                    failures.Add($"{key}/mask");
+                    continue;
+                }
+                trace.Add($"{key} blur={shadow.BlurRadius} opacity={shadow.Opacity} offsetY={shadow.Offset.Y}");
+                if (Math.Abs(shadow.BlurRadius - 2) > 0.01 || Math.Abs(shadow.Opacity - 0.9) > 0.01
+                    || Math.Abs(shadow.Offset.Y - 1) > 0.01) failures.Add($"{key}/shadow");
+            }
 
             foreach (var button in buttons)
             {
