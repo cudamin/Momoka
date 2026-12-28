@@ -274,9 +274,14 @@ internal sealed partial class ShellNavigationProbe
         var scope = fixture.Session.Capture();
         CardItem Card(string name) => new(scope.Bind(new EmbyItem
         {
-            Id = $"late-{Guid.NewGuid():N}", Name = name, Type = EmbyItemType.Movie,
-            ImageTags = new() { [EmbyImageStore.Thumb] = "wide" }, Overview = "匿名宽图交接",
-            Genres = ["Drama"], CommunityRating = 8.6f, LocalTrailerCount = 0
+            Id = $"late-{Guid.NewGuid():N}",
+            Name = name,
+            Type = EmbyItemType.Movie,
+            ImageTags = new() { [EmbyImageStore.Thumb] = "wide" },
+            Overview = "匿名宽图交接",
+            Genres = ["Drama"],
+            CommunityRating = 8.6f,
+            LocalTrailerCount = 0
         }), fixture.Images, 170, fetchPoster: _ => Task.FromResult(fallback));
         var first = Card("Late A");
         var second = Card("Current B");
@@ -391,8 +396,10 @@ internal sealed partial class ShellNavigationProbe
         var readings = new List<string> { $"run={Guid.NewGuid():N} process={Environment.ProcessId}" };
         var prompt = new TextBlock
         {
-            Margin = new Thickness(24, 56, 24, 0), VerticalAlignment = VerticalAlignment.Top,
-            HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.Wrap
+            Margin = new Thickness(24, 56, 24, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextWrapping = TextWrapping.Wrap
         };
         AutomationProperties.SetAutomationId(prompt, "PreviewKeyboardInstruction");
         AutomationProperties.SetLiveSetting(prompt, AutomationLiveSetting.Polite);
@@ -507,16 +514,24 @@ internal sealed partial class ShellNavigationProbe
         var image = await PreviewFixtureImageAsync(235);
         CardItem Card(string name) => new(fixture.Session.Capture().Bind(new EmbyItem
         {
-            Id = $"focus-{Guid.NewGuid():N}", Name = name, Type = EmbyItemType.Movie,
-            Overview = "匿名焦点检查", Genres = ["Drama"], CommunityRating = 8.6f, LocalTrailerCount = 0
+            Id = $"focus-{Guid.NewGuid():N}",
+            Name = name,
+            Type = EmbyItemType.Movie,
+            Overview = "匿名焦点检查",
+            Genres = ["Drama"],
+            CommunityRating = 8.6f,
+            LocalTrailerCount = 0
         }), fixture.Images, 170, fetchPoster: _ => Task.FromResult(image));
         var first = Card("Focus A");
         var second = Card("Focus B");
         var poster = new PosterCard { Card = first, CardWidth = 170, PosterHeight = 255 };
         var host = new Button
         {
-            Content = poster, Padding = new Thickness(0), BorderThickness = new Thickness(0),
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            Content = poster,
+            Padding = new Thickness(0),
+            BorderThickness = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
         };
         var hostClicks = 0;
         host.Click += (_, _) => hostClicks++;

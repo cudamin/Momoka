@@ -23,9 +23,9 @@ public sealed partial class MoviePilotEpisodeGroupRow(
     // 详情卡片每排三列，计数用紧凑格式。名称和分组编号始终来自原始选项。
     public string Summary => (Group.SeasonCount, Group.EpisodeCount) switch
     {
-        (<= 0, <= 0) => "",
-        (<= 0, 1) => UiText.Translate("1 集"),
-        (<= 0, var episodes) => UiText.Format("{0} 集", episodes),
+        ( <= 0, <= 0) => "",
+        ( <= 0, 1) => UiText.Translate("1 集"),
+        ( <= 0, var episodes) => UiText.Format("{0} 集", episodes),
         (1, <= 0) => UiText.Translate("1 季"),
         (var seasons, <= 0) => UiText.Format("{0} 季", seasons),
         (1, 1) => UiText.Translate("1 季 · 1 集"),

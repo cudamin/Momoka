@@ -757,7 +757,7 @@ internal sealed partial class ShellNavigationProbe
                 await PickFilterAsync(format, "全部格式");
                 await UntilAsync(() => panel.ViewModel.VisibleResults.Count == 2 && VisibilityReveal.CurrentBoard(empty) is null);
                 await CheckFilterLandingAsync(format, 2);
-                    Require(Equals(year.SelectedItem, "2026"), "番剧年份筛选未选中目标项");
+                Require(Equals(year.SelectedItem, "2026"), "番剧年份筛选未选中目标项");
                 await LayoutAsync(panel);
                 await SaveProbeScreenAsync("anibt-filter-restored-screen.png");
             }
@@ -803,7 +803,8 @@ internal sealed partial class ShellNavigationProbe
                     var light = mode == "light";
                     ThemeHost.Apply(new Momoka.Configuration.UiSettings
                     {
-                        AppearanceMode = light ? "light" : "dark", TransparencyEffects = mode != "fallback"
+                        AppearanceMode = light ? "light" : "dark",
+                        TransparencyEffects = mode != "fallback"
                     });
                     _root.RequestedTheme = light ? ElementTheme.Light : ElementTheme.Dark;
                     await LayoutAsync(_root);

@@ -103,7 +103,12 @@ internal sealed partial class ShellNavigationProbe
             {
                 await WritePerformanceEvidenceAsync("more-forms-foreground.json", new
                 {
-                    process = Environment.ProcessId, inspect = _inspectMoreFormsReference, stage, confirmed, lost, trace
+                    process = Environment.ProcessId,
+                    inspect = _inspectMoreFormsReference,
+                    stage,
+                    confirmed,
+                    lost,
+                    trace
                 });
             }
         }
@@ -189,8 +194,20 @@ internal sealed partial class ShellNavigationProbe
             var fromTitle = !mask && From(args.OriginalSource, title);
             if (outside) witness.Backdrop(mouse && left, outside, args.Handled, Current());
             else witness.TitlePress(args.Pointer.PointerId, mouse && left && fromTitle && Ready());
-            samples.Add(new { ms = Elapsed(), action = "press", mask, outside, mouse, left, fromTitle, args.Handled,
-                foreground = Front(), source = args.OriginalSource?.GetType().Name, witness.Invalid });
+            samples.Add(new
+            {
+                ms = Elapsed(),
+                action = "press",
+                mask,
+                outside,
+                mouse,
+                left,
+                fromTitle,
+                args.Handled,
+                foreground = Front(),
+                source = args.OriginalSource?.GetType().Name,
+                witness.Invalid
+            });
         };
         PointerEventHandler release = (_, args) =>
         {
@@ -207,7 +224,11 @@ internal sealed partial class ShellNavigationProbe
                 or VirtualKey.Control or VirtualKey.LeftControl or VirtualKey.RightControl) return;
             var key = args.Key switch
             {
-                VirtualKey.Tab => "tab", VirtualKey.A => "a", VirtualKey.Back => "back", VirtualKey.Z => "z", _ => "other"
+                VirtualKey.Tab => "tab",
+                VirtualKey.A => "a",
+                VirtualKey.Back => "back",
+                VirtualKey.Z => "z",
+                _ => "other"
             };
             var shift = Native.ShiftHeld;
             var control = Native.CtrlHeld;
@@ -216,8 +237,21 @@ internal sealed partial class ShellNavigationProbe
             Control origin = witness.Expected == "reverse" ? fieldLock : title;
             var target = On(origin) && From(args.OriginalSource, origin);
             witness.Key(key, shift, control, alt, repeated, target && Ready());
-            samples.Add(new { ms = Elapsed(), action = "key", key, shift, control, alt, repeated, target, focus = Focus(),
-                foreground = Front(), source = args.OriginalSource?.GetType().Name, witness.Invalid });
+            samples.Add(new
+            {
+                ms = Elapsed(),
+                action = "key",
+                key,
+                shift,
+                control,
+                alt,
+                repeated,
+                target,
+                focus = Focus(),
+                foreground = Front(),
+                source = args.OriginalSource?.GetType().Name,
+                witness.Invalid
+            });
         };
         bool Result(string action)
         {
@@ -250,8 +284,14 @@ internal sealed partial class ShellNavigationProbe
                 var action = witness.Expected;
                 var instruction = action switch
                 {
-                    "title" => "左键单击标题文字区", "tab" => "Tab", "reverse" => "Shift+Tab", "select" => "Ctrl+A",
-                    "erase" => "Backspace", "undo" => "Ctrl+Z", "outside" => "左键单击右侧空白遮罩", _ => ""
+                    "title" => "左键单击标题文字区",
+                    "tab" => "Tab",
+                    "reverse" => "Shift+Tab",
+                    "select" => "Ctrl+A",
+                    "erase" => "Backspace",
+                    "undo" => "Ctrl+Z",
+                    "outside" => "左键单击右侧空白遮罩",
+                    _ => ""
                 };
                 prompt.Text = $"{originalTitle} · {step}/9  {instruction}";
                 await UntilAsync(() => witness.Seen || witness.Invalid || !Ready(), attempts: 3200);
@@ -260,9 +300,22 @@ internal sealed partial class ShellNavigationProbe
                 await WaitForDiagnosticsFrameAsync();
                 var valid = Result(action);
                 witness.Confirm(valid);
-                samples.Add(new { ms = Elapsed(), action = "settled", step, expected = action, valid, focus = Focus(),
-                    foreground = Front(), empty = title.Text.Length == 0, restored = title.Text == original, problem.IsOpen,
-                    saveEnabled = primary.IsEnabled, title.SelectionLength, witness.Invalid });
+                samples.Add(new
+                {
+                    ms = Elapsed(),
+                    action = "settled",
+                    step,
+                    expected = action,
+                    valid,
+                    focus = Focus(),
+                    foreground = Front(),
+                    empty = title.Text.Length == 0,
+                    restored = title.Text == original,
+                    problem.IsOpen,
+                    saveEnabled = primary.IsEnabled,
+                    title.SelectionLength,
+                    witness.Invalid
+                });
                 Require(!witness.Invalid, $"第 {step} 步真实操作结果未保持");
             }
             await WaitForDiagnosticsFrameAsync();
@@ -280,8 +333,16 @@ internal sealed partial class ShellNavigationProbe
             dialog.Title = originalTitle;
             await WritePerformanceEvidenceAsync("more-forms-input.json", new
             {
-                run, process = Environment.ProcessId, entry = "UIA", witness.Steps, witness.Expected, witness.Invalid,
-                passed, underlying, result = closed.IsCompletedSuccessfully ? closed.Result.ToString() : "pending", samples
+                run,
+                process = Environment.ProcessId,
+                entry = "UIA",
+                witness.Steps,
+                witness.Expected,
+                witness.Invalid,
+                passed,
+                underlying,
+                result = closed.IsCompletedSuccessfully ? closed.Result.ToString() : "pending",
+                samples
             });
         }
     }
@@ -316,17 +377,27 @@ internal sealed partial class ShellNavigationProbe
                 {
                     Items = new[] { new { Id = id, Name = title, Type = "Episode", MediaType = "Video", CanEditItems = true,
                         ParentIndexNumber = 2, IndexNumber = 6, SeriesId = "forms-series", SeriesName = "湖畔来信",
-                        ImageTags = new Dictionary<string, string> { ["Primary"] = "fixture" } } }, TotalRecordCount = 1
+                        ImageTags = new Dictionary<string, string> { ["Primary"] = "fixture" } } },
+                    TotalRecordCount = 1
                 }));
             if (path.EndsWith("/Users/user/Items/" + id, StringComparison.Ordinal))
             {
                 Interlocked.Increment(ref reads);
                 return Task.FromResult(Json(new
                 {
-                    Id = id, Type = "Episode", Name = title, ForcedSortName = "湖畔来信 第六集", Overview = summary,
+                    Id = id,
+                    Type = "Episode",
+                    Name = title,
+                    ForcedSortName = "湖畔来信 第六集",
+                    Overview = summary,
                     Path = "/offline/匿名剧集/湖畔来信/Season 02/The letter beside the lake after the winter storm/S02E06.mkv",
-                    DateCreated = "2026-10-22T08:15:27Z", PremiereDate = "2026-06-03T00:00:00Z", ProductionYear = 2026,
-                    ParentIndexNumber = 2, IndexNumber = 6, CommunityRating = 8.3, ProviderIds = new { Imdb = "offline-id" }
+                    DateCreated = "2026-10-22T08:15:27Z",
+                    PremiereDate = "2026-06-03T00:00:00Z",
+                    ProductionYear = 2026,
+                    ParentIndexNumber = 2,
+                    IndexNumber = 6,
+                    CommunityRating = 8.3,
+                    ProviderIds = new { Imdb = "offline-id" }
                 }));
             }
             if (path.EndsWith("/Items/" + id + "/MetadataEditor", StringComparison.Ordinal))
@@ -361,9 +432,19 @@ internal sealed partial class ShellNavigationProbe
             else ClearAndRemoveProbeFrame(frame, page);
             await WritePerformanceEvidenceAsync(prefix + (large ? "large-route" : "route") + ".json", new
             {
-                run, theme, width, size, reads, choices, writes, fixture.Actions.Plays, reports,
+                run,
+                theme,
+                width,
+                size,
+                reads,
+                choices,
+                writes,
+                fixture.Actions.Plays,
+                reports,
                 textEdit = reports.Count == 0 ? "unconfirmed" : manual ? "physical" : width == 1100 || large ? "SelectAll+SelectedText" : "none",
-                input = manual ? "UIA-entry" : "UIA", physicalKeys = observed, physicalPointer = observed
+                input = manual ? "UIA-entry" : "UIA",
+                physicalKeys = observed,
+                physicalPointer = observed
             });
         }
 
@@ -525,9 +606,24 @@ internal sealed partial class ShellNavigationProbe
                         key + " 底部操作重叠或越界");
                     await WritePerformanceEvidenceAsync(key + ".json", new
                     {
-                        run, theme, width, size, phase, field = sample, bounds, focus = focus.Name, scroll.VerticalOffset,
-                        locked = lockButton.IsChecked, invalid = problem.IsOpen, saveEnabled = primary.IsEnabled,
-                        reads, choices, writes, fixture.Actions.Plays, physicalKeys = false, physicalPointer = false
+                        run,
+                        theme,
+                        width,
+                        size,
+                        phase,
+                        field = sample,
+                        bounds,
+                        focus = focus.Name,
+                        scroll.VerticalOffset,
+                        locked = lockButton.IsChecked,
+                        invalid = problem.IsOpen,
+                        saveEnabled = primary.IsEnabled,
+                        reads,
+                        choices,
+                        writes,
+                        fixture.Actions.Plays,
+                        physicalKeys = false,
+                        physicalPointer = false
                     });
                 }
             }

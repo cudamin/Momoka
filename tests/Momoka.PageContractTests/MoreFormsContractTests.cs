@@ -24,8 +24,7 @@ internal static class MoreFormsContractTests
             var code = Read("ShellNavigationProbe.MoreForms.cs");
             var inspect = Read("ShellNavigationProbe.Inspect.cs");
             Assert.Contains("InspectMoreFormsInputAsync()", inspect);
-            var observe = code[code.IndexOf("private async Task ObserveMoreFormsInputAsync", StringComparison.Ordinal)..
-                code.IndexOf("private async Task MoreFormRouteAsync", StringComparison.Ordinal)];
+            var observe = code[code.IndexOf("private async Task ObserveMoreFormsInputAsync", StringComparison.Ordinal)..code.IndexOf("private async Task MoreFormRouteAsync", StringComparison.Ordinal)];
             foreach (var action in new[] { "MoreFormsInputInstruction", "PreviewKeyDownEvent", "args.OriginalSource", "args.KeyStatus.WasKeyDown",
                 "PointerReleasedEvent", "DialogDismiss.Overlay(dialog)", "overlay.RemoveHandler", "page.RemoveHandler",
                 "title.SelectionLength == original.Length", "closed.Result == ContentDialogResult.None", "more-forms-input.json" })

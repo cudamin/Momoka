@@ -134,8 +134,11 @@ internal sealed partial class ShellNavigationProbe
         var prompt = new TextBlock
         {
             Style = (Style)Application.Current.Resources["EgBodyStyle"],
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(12, 0, 12, 24), TextWrapping = TextWrapping.Wrap, IsHitTestVisible = false
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(12, 0, 12, 24),
+            TextWrapping = TextWrapping.Wrap,
+            IsHitTestVisible = false
         };
         AutomationProperties.SetAutomationId(prompt, "LibraryDetailKeyboardInstruction");
         AutomationProperties.SetLiveSetting(prompt, AutomationLiveSetting.Polite);
@@ -169,33 +172,77 @@ internal sealed partial class ShellNavigationProbe
             var alt = Native.AltHeld;
             var repeated = args.KeyStatus.WasKeyDown;
             record.Press(tab, shift, control, alt, repeated, Current() && fromBody && On(body));
-            readings.Add(new { stage = "press", tab, shift, control, alt, repeated, fromBody, source = Describe(source),
-                focus = Describe(FocusManager.GetFocusedElement(root)), state = body.FocusState.ToString(),
-                foreground = Foreground(), record.ValidKey });
+            readings.Add(new
+            {
+                stage = "press",
+                tab,
+                shift,
+                control,
+                alt,
+                repeated,
+                fromBody,
+                source = Describe(source),
+                focus = Describe(FocusManager.GetFocusedElement(root)),
+                state = body.FocusState.ToString(),
+                foreground = Foreground(),
+                record.ValidKey
+            });
         }
         void Getting(object sender, GettingFocusEventArgs args)
         {
             record.Move(Current() && args.InputDevice == FocusInputDeviceKind.Keyboard && args.FocusState == FocusState.Keyboard,
                 args.Direction == direction, ReferenceEquals(args.OldFocusedElement, body), ReferenceEquals(args.NewFocusedElement, expected));
-            readings.Add(new { stage = "move", device = args.InputDevice.ToString(), direction = args.Direction.ToString(),
-                state = args.FocusState.ToString(), old = Describe(args.OldFocusedElement), proposed = Describe(args.NewFocusedElement),
-                foreground = Foreground(), record.ValidMove });
+            readings.Add(new
+            {
+                stage = "move",
+                device = args.InputDevice.ToString(),
+                direction = args.Direction.ToString(),
+                state = args.FocusState.ToString(),
+                old = Describe(args.OldFocusedElement),
+                proposed = Describe(args.NewFocusedElement),
+                foreground = Foreground(),
+                record.ValidMove
+            });
         }
         void Capture(string stage)
         {
             var actual = FocusManager.GetFocusedElement(root) as Control;
             var bounds = actual is { IsLoaded: true } ? Bounds(actual, _root) : default;
-            readings.Add(new { stage, detail = ReadLibraryDetail(page), actual = Describe(actual), state = actual?.FocusState.ToString(),
-                foreground = Foreground(), body.IsTabStop, body.VerticalOffset,
-                bounds.X, bounds.Y, bounds.Width, bounds.Height, scale = root.RasterizationScale });
+            readings.Add(new
+            {
+                stage,
+                detail = ReadLibraryDetail(page),
+                actual = Describe(actual),
+                state = actual?.FocusState.ToString(),
+                foreground = Foreground(),
+                body.IsTabStop,
+                body.VerticalOffset,
+                bounds.X,
+                bounds.Y,
+                bounds.Width,
+                bounds.Height,
+                scale = root.RasterizationScale
+            });
         }
         var passed = false;
         var path = $"{prefix}-{width}-focus.json";
         Task SaveAsync() => WritePerformanceEvidenceAsync(path, new
         {
-            run, process = Environment.ProcessId, hwnd = window.Handle.ToInt64(), step, width, identity,
-            direction = direction.ToString(), expected = expected.Name, record.Keys, record.Moves, record.ValidKey, record.ValidMove,
-            record.Current, physicalTab = passed, readings
+            run,
+            process = Environment.ProcessId,
+            hwnd = window.Handle.ToInt64(),
+            step,
+            width,
+            identity,
+            direction = direction.ToString(),
+            expected = expected.Name,
+            record.Keys,
+            record.Moves,
+            record.ValidKey,
+            record.ValidMove,
+            record.Current,
+            physicalTab = passed,
+            readings
         });
         KeyEventHandler key = Key;
         _root.Children.Add(prompt);
@@ -351,8 +398,21 @@ internal sealed partial class ShellNavigationProbe
                         var cell = targetIdentity is null ? null : repeater.TryGetElement(target) as ItemContainer;
                         var targetVisible = cell is not null && InViewport(cell, scroll);
                         var visibleTarget = targetVisible ? BoundIdentity(cell!, mode) : null;
-                        controls.Add(new { stage = phase, lead, leadIndex, leadIdentity, visibleLead, sameRow,
-                            target, targetIdentity, targetVisible, visibleTarget, mode = view.View.ToString(), scroll.VerticalOffset });
+                        controls.Add(new
+                        {
+                            stage = phase,
+                            lead,
+                            leadIndex,
+                            leadIdentity,
+                            visibleLead,
+                            sameRow,
+                            target,
+                            targetIdentity,
+                            targetVisible,
+                            visibleTarget,
+                            mode = view.View.ToString(),
+                            scroll.VerticalOffset
+                        });
                         Require(sameRow && targetIdentity == identity && (!targetVisible || visibleTarget == identity)
                             && (mode == LibraryView.Poster ? wall.Layout is UniformGridLayout : wall.Layout is StackLayout),
                             $"{mode} 布局、行首或目标影片不符");
@@ -577,8 +637,16 @@ internal sealed partial class ShellNavigationProbe
             preference.Restore();
             await WritePerformanceEvidenceAsync($"{prefix}.json", new
             {
-                phase, total, reads, observations, controls, failures, actions.Plays,
-                run, process = Environment.ProcessId, direction = direction?.ToString()
+                phase,
+                total,
+                reads,
+                observations,
+                controls,
+                failures,
+                actions.Plays,
+                run,
+                process = Environment.ProcessId,
+                direction = direction?.ToString()
             });
         }
 

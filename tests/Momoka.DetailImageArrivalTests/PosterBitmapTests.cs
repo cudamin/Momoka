@@ -160,7 +160,9 @@ internal static partial class AnimatedPosterTests
                 var clock = new BackdropClock();
                 var poster = new PosterCard
                 {
-                    Card = new CardItem { Poster = source }, Hover = new Grid(), BackdropClock = clock,
+                    Card = new CardItem { Poster = source },
+                    Hover = new Grid(),
+                    BackdropClock = clock,
                     PlayButton = new Button { Background = new AcrylicBrush() }
                 };
                 var shade = poster.HoverShade;

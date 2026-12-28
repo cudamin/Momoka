@@ -1319,25 +1319,25 @@ internal static class SettingsPageStateTests
         var recovery = Snapshot(paths.SettingsBackupFile);
         selected = invalid;
         foreach (var bom in new[] { false, true })
-        foreach (var fields in new[]
-        {
+            foreach (var fields in new[]
+            {
             "\"AnimationLevel\":9", "\"GpuAnimationsEnabled\":\"bad\"", "\"AnimationLevel\":",
             "\"AnimationLevel\":1,\"AnimationsEnabled\":null", "\"AnimationLevel\":3,\"animationLevel\":1"
         })
-        {
-            var scenario = $"BOM={bom}, {fields}";
-            var json = "{\"SchemaVersion\":" + AppSettings.CurrentSchemaVersion + ",\"Ui\":{" + fields + "}}";
-            File.WriteAllText(invalid, json, new System.Text.UTF8Encoding(bom));
-            var original = Snapshot(invalid);
-            fixture.Set(vm, "NoticeOpen", false);
-            Run("恢复配置");
-            Assert.True(fixture.Get<bool>(vm, "NoticeOpen"), scenario);
-            Assert.Equal("Warning", fixture.Get<object>(vm, "NoticeSeverity").ToString(), scenario);
-            Assert.Equal("这个文件不是有效的配置备份", fixture.Get<string>(vm, "NoticeTitle"), scenario);
-            Assert.Equal(0, prompts.Count, scenario);
-            AssertFile(invalid, original, scenario);
-            Unchanged(scenario);
-        }
+            {
+                var scenario = $"BOM={bom}, {fields}";
+                var json = "{\"SchemaVersion\":" + AppSettings.CurrentSchemaVersion + ",\"Ui\":{" + fields + "}}";
+                File.WriteAllText(invalid, json, new System.Text.UTF8Encoding(bom));
+                var original = Snapshot(invalid);
+                fixture.Set(vm, "NoticeOpen", false);
+                Run("恢复配置");
+                Assert.True(fixture.Get<bool>(vm, "NoticeOpen"), scenario);
+                Assert.Equal("Warning", fixture.Get<object>(vm, "NoticeSeverity").ToString(), scenario);
+                Assert.Equal("这个文件不是有效的配置备份", fixture.Get<string>(vm, "NoticeTitle"), scenario);
+                Assert.Equal(0, prompts.Count, scenario);
+                AssertFile(invalid, original, scenario);
+                Unchanged(scenario);
+            }
         selected = export;
         Run("恢复配置");
         Run("恢复默认设置");

@@ -199,8 +199,11 @@ internal sealed partial class ShellNavigationProbe
             detail.AttachWindow(_window);
             var settingsItem = Get<NavigationViewItem>(shell, "SidebarSettings");
             await LayoutAsync(shell);
-            Require(settingsItem is { IsLoaded: true, Visibility: Visibility.Visible, IsEnabled: true,
-                SelectsOnInvoked: false, ActualWidth: > 0, ActualHeight: > 0 }
+            Require(settingsItem is
+            {
+                IsLoaded: true, Visibility: Visibility.Visible, IsEnabled: true,
+                SelectsOnInvoked: false, ActualWidth: > 0, ActualHeight: > 0
+            }
                 && Get<Grid>(shell, "SidebarHost").Visibility == Visibility.Visible
                 && Get<Button>(shell, "SettingsButton").Visibility == Visibility.Collapsed,
                 "详情页没有可聚焦的侧栏设置入口");
@@ -231,12 +234,21 @@ internal sealed partial class ShellNavigationProbe
                 Path.Combine(_options.Paths.LogDirectory, "keyboard-journey-settings-open-screen.png"));
             await WritePerformanceEvidenceAsync("keyboard-journey-settings-open.json", new
             {
-                run, process = Environment.ProcessId, main = _window.Handle.ToInt64(), settings = settingsWindow.Handle.ToInt64(),
-                mainWidth = shell.ActualWidth, settingsWidth = windowRoot.ActualWidth, settingsHeight = windowRoot.ActualHeight,
-                captionBottom = Top(caption, windowRoot) + caption.ActualHeight, pageTop = Top(settings, windowRoot),
-                searchTop = Top(searchBox, windowRoot), contentTop = Top(content, windowRoot),
-                priorPage = shell.Pages.Content.GetType().Name, trigger = settingsItem.Name,
-                manualPromptInserted = false, plays = actions.Plays
+                run,
+                process = Environment.ProcessId,
+                main = _window.Handle.ToInt64(),
+                settings = settingsWindow.Handle.ToInt64(),
+                mainWidth = shell.ActualWidth,
+                settingsWidth = windowRoot.ActualWidth,
+                settingsHeight = windowRoot.ActualHeight,
+                captionBottom = Top(caption, windowRoot) + caption.ActualHeight,
+                pageTop = Top(settings, windowRoot),
+                searchTop = Top(searchBox, windowRoot),
+                contentTop = Top(content, windowRoot),
+                priorPage = shell.Pages.Content.GetType().Name,
+                trigger = settingsItem.Name,
+                manualPromptInserted = false,
+                plays = actions.Plays
             });
             if (manual)
             {

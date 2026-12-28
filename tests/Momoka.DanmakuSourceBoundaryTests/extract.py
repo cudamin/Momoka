@@ -39,7 +39,7 @@ probe = 'src/Momoka.Shell/ShellNavigationProbe.DanmakuSend.cs'
 auto_match = extract(probe, '            await vm.AutoMatchDanmakuAsync(item);', '            Require(vm.DanmakuStatus.Contains("搜索结果过多"')
 reset = extract(probe, '            vm.ResetDanmakuInput(false);', '            vm.DanmakuDraft = "新影片草稿";')
 cleanup = extract(probe, '            Require(!vm.DanmakuCanSend && button.Visibility == Visibility.Collapsed,',
-                  '\n\n        Rect Bounds(FrameworkElement element)\n        {\n            var point = element.TransformToVisual(page).TransformPoint(new Point());\n            return new(point.X, point.Y, element.ActualWidth, element.ActualHeight);\n        }\n    }\n\n    private async Task PlayerDanmakuControlsAsync')
+                  '\n\n        // 只送入合成坐标。')
 cleanup = cleanup[cleanup.index('        finally\n'):]
 transport = extract(probe, '    private sealed class DanmakuSendTransport', '    private sealed class DanmakuProbeHandle')
 reflection = extract('src/Momoka.Shell/ShellNavigationProbe.cs', '    private static object? Call(', '    private static void Field(')

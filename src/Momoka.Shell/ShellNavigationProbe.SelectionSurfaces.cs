@@ -110,7 +110,12 @@ internal sealed partial class ShellNavigationProbe
             {
                 await WritePerformanceEvidenceAsync("selection-foreground.json", new
                 {
-                    process = Environment.ProcessId, inspect = _inspectSelectionSurfaces, stage, confirmed, lost, trace
+                    process = Environment.ProcessId,
+                    inspect = _inspectSelectionSurfaces,
+                    stage,
+                    confirmed,
+                    lost,
+                    trace
                 });
             }
         }
@@ -353,13 +358,25 @@ internal sealed partial class ShellNavigationProbe
         Require(!open || items.Length > 0, key + " 展开后没有实际可见行");
         return new
         {
-            key, file, open, index, count = combo.Items.Count, foregroundBefore, foregroundAfter,
-            profileSize = ThemeHost.CurrentProfile.FontSize, rowLabelSize = rowLabel?.FontSize,
+            key,
+            file,
+            open,
+            index,
+            count = combo.Items.Count,
+            foregroundBefore,
+            foregroundAfter,
+            profileSize = ThemeHost.CurrentProfile.FontSize,
+            rowLabelSize = rowLabel?.FontSize,
             rowLabelRect = rowLabel is null ? null : Box(Bounds(rowLabel, surfaceRoot)),
-            theme = ThemeHost.Current.IsDark ? "dark" : "light", themeId = ThemeHost.Current.Id,
-            scale = surfaceRoot.XamlRoot.RasterizationScale, client = Box(new Rect(0, 0, surfaceRoot.ActualWidth, surfaceRoot.ActualHeight)),
-            combo = Closed(combo), neighbor = neighbor is null ? null : Closed(neighbor),
-            card = card is null ? null : Frame(card), popup = surface is null ? null : Frame(surface), items
+            theme = ThemeHost.Current.IsDark ? "dark" : "light",
+            themeId = ThemeHost.Current.Id,
+            scale = surfaceRoot.XamlRoot.RasterizationScale,
+            client = Box(new Rect(0, 0, surfaceRoot.ActualWidth, surfaceRoot.ActualHeight)),
+            combo = Closed(combo),
+            neighbor = neighbor is null ? null : Closed(neighbor),
+            card = card is null ? null : Frame(card),
+            popup = surface is null ? null : Frame(surface),
+            items
         };
 
         object Closed(ComboBox control)
@@ -367,9 +384,16 @@ internal sealed partial class ShellNavigationProbe
             var frame = Descendants(control).OfType<Border>().Single(element => element.Name == "Background");
             return new
             {
-                rect = Box(Bounds(control, surfaceRoot)), frame = Frame(frame), index = control.SelectedIndex, open = control.IsDropDownOpen,
-                enabled = control.IsEnabled, focused = ReferenceEquals(focus, control), focusState = control.FocusState.ToString(),
-                fontSize = control.FontSize, foreground = Paint(control.Foreground), theme = control.ActualTheme.ToString()
+                rect = Box(Bounds(control, surfaceRoot)),
+                frame = Frame(frame),
+                index = control.SelectedIndex,
+                open = control.IsDropDownOpen,
+                enabled = control.IsEnabled,
+                focused = ReferenceEquals(focus, control),
+                focusState = control.FocusState.ToString(),
+                fontSize = control.FontSize,
+                foreground = Paint(control.Foreground),
+                theme = control.ActualTheme.ToString()
             };
         }
 
@@ -381,8 +405,11 @@ internal sealed partial class ShellNavigationProbe
             var markers = Descendants(root).OfType<FrameworkElement>().Where(element => element.Name is "CheckGlyph" or "Pill")
                 .Select(element => new
                 {
-                    name = element.Name, rect = Box(Bounds(element, surfaceRoot)), opacity = element.Opacity,
-                    visible = element.Visibility == Visibility.Visible, paint = Paint(element switch
+                    name = element.Name,
+                    rect = Box(Bounds(element, surfaceRoot)),
+                    opacity = element.Opacity,
+                    visible = element.Visibility == Visibility.Visible,
+                    paint = Paint(element switch
                     {
                         TextBlock text => text.Foreground,
                         Microsoft.UI.Xaml.Shapes.Shape shape => shape.Fill,
@@ -393,23 +420,35 @@ internal sealed partial class ShellNavigationProbe
             var peer = FrameworkElementAutomationPeer.CreatePeerForElement(item);
             return new
             {
-                index = combo.IndexFromContainer(item), selected = item.IsSelected, enabled = item.IsEnabled,
-                focused = ReferenceEquals(focus, item), focusState = item.FocusState.ToString(), states,
-                rect = Box(Bounds(item, surfaceRoot)), uia = peer is null ? null : Box(peer.GetBoundingRectangle()),
-                layout = Box(Bounds(root, surfaceRoot)), background = Paint(root.Background), foreground = Paint(item.Foreground), markers,
+                index = combo.IndexFromContainer(item),
+                selected = item.IsSelected,
+                enabled = item.IsEnabled,
+                focused = ReferenceEquals(focus, item),
+                focusState = item.FocusState.ToString(),
+                states,
+                rect = Box(Bounds(item, surfaceRoot)),
+                uia = peer is null ? null : Box(peer.GetBoundingRectangle()),
+                layout = Box(Bounds(root, surfaceRoot)),
+                background = Paint(root.Background),
+                foreground = Paint(item.Foreground),
+                markers,
                 text = label is null ? null : new { rect = Box(Bounds(label, surfaceRoot)), size = label.FontSize, color = Paint(label.Foreground) }
             };
         }
 
         object Frame(Border frame) => new
         {
-            rect = Box(Bounds(frame, surfaceRoot)), opacity = frame.Opacity, background = Paint(frame.Background), border = Paint(frame.BorderBrush),
+            rect = Box(Bounds(frame, surfaceRoot)),
+            opacity = frame.Opacity,
+            background = Paint(frame.Background),
+            border = Paint(frame.BorderBrush),
             radius = new[] { frame.CornerRadius.TopLeft, frame.CornerRadius.TopRight, frame.CornerRadius.BottomRight, frame.CornerRadius.BottomLeft }
         };
         static object Box(Rect rect) => new { x = rect.X, y = rect.Y, width = rect.Width, height = rect.Height };
         static object? Paint(Brush? brush) => brush is null ? null : new
         {
-            kind = brush.GetType().Name, opacity = brush.Opacity,
+            kind = brush.GetType().Name,
+            opacity = brush.Opacity,
             argb = brush is SolidColorBrush { Color: var c } ? $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}" : null
         };
     }

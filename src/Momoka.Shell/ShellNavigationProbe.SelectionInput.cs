@@ -134,8 +134,12 @@ internal sealed partial class ShellNavigationProbe
             prior = args;
             var key = args.Key switch
             {
-                VirtualKey.Tab => "tab", VirtualKey.Escape => "escape", VirtualKey.Space => "space",
-                VirtualKey.Down => "down", VirtualKey.Enter => "enter", _ => "other"
+                VirtualKey.Tab => "tab",
+                VirtualKey.Escape => "escape",
+                VirtualKey.Space => "space",
+                VirtualKey.Down => "down",
+                VirtualKey.Enter => "enter",
+                _ => "other"
             };
             var shift = Native.ShiftHeld;
             var modifier = Native.CtrlHeld || Native.AltHeld;
@@ -169,10 +173,17 @@ internal sealed partial class ShellNavigationProbe
                 stage = witness.Expected;
                 var instruction = stage switch
                 {
-                    "entry-tab" => "Tab 从版式框进入媒体框", "entry-space" => "空格展开媒体框",
-                    "click" => "左键单击轮播图用什么媒体的“全部媒体”框", "hover" => "移动鼠标至“只看电影”上并停留，不点击",
-                    "escape" => "Esc 取消", "reverse" => "Shift+Tab 返回“轮播图版式”", "tab" => "Tab 回到媒体框",
-                    "space" => "空格重新展开", "down" => "按一次向下键，移到“只看电影”", "enter" => "Enter 确认", _ => ""
+                    "entry-tab" => "Tab 从版式框进入媒体框",
+                    "entry-space" => "空格展开媒体框",
+                    "click" => "左键单击轮播图用什么媒体的“全部媒体”框",
+                    "hover" => "移动鼠标至“只看电影”上并停留，不点击",
+                    "escape" => "Esc 取消",
+                    "reverse" => "Shift+Tab 返回“轮播图版式”",
+                    "tab" => "Tab 回到媒体框",
+                    "space" => "空格重新展开",
+                    "down" => "按一次向下键，移到“只看电影”",
+                    "enter" => "Enter 确认",
+                    _ => ""
                 };
                 check(stage);
                 prompt.ShowInstruction($"设置下拉 {witness.Steps + 1}/{witness.Total} · {instruction}");
@@ -187,8 +198,19 @@ internal sealed partial class ShellNavigationProbe
                 check(stage);
                 var valid = Result(stage);
                 witness.Confirm(valid);
-                samples.Add(new { ms = Elapsed(), action = "settled", stage, valid, focus = Focused(), index = media.SelectedIndex,
-                    open = media.IsDropDownOpen, saved = saved(), value = ui.CarouselMedia.ToString(), witness.Invalid });
+                samples.Add(new
+                {
+                    ms = Elapsed(),
+                    action = "settled",
+                    stage,
+                    valid,
+                    focus = Focused(),
+                    index = media.SelectedIndex,
+                    open = media.IsDropDownOpen,
+                    saved = saved(),
+                    value = ui.CarouselMedia.ToString(),
+                    witness.Invalid
+                });
                 await WritePerformanceEvidenceAsync(key + ".json", surface);
                 Require(!witness.Invalid, "下拉取证期间结果变化或收到重复操作 " + stage);
             }
@@ -208,9 +230,19 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Remove(prompt.Surface);
             await WritePerformanceEvidenceAsync(keyboardOnly ? "selection-keyboard.json" : "selection-input.json", new
             {
-                process = Environment.ProcessId, keyboardOnly, start = keyboardOnly ? "layout-fixture" : "mouse",
-                witness.Steps, witness.Total, witness.Expected, witness.Invalid,
-                stage, passed, focus = Focused(), index = media.SelectedIndex, saved = saved(), samples
+                process = Environment.ProcessId,
+                keyboardOnly,
+                start = keyboardOnly ? "layout-fixture" : "mouse",
+                witness.Steps,
+                witness.Total,
+                witness.Expected,
+                witness.Invalid,
+                stage,
+                passed,
+                focus = Focused(),
+                index = media.SelectedIndex,
+                saved = saved(),
+                samples
             });
         }
     }

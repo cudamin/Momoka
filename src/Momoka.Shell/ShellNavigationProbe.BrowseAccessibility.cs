@@ -273,8 +273,11 @@ internal sealed partial class ShellNavigationProbe
                 {
                     server.Items[4]["execution_status"] = new System.Text.Json.Nodes.JsonObject
                     {
-                        ["state"] = code, ["source"] = "manual", ["submitted_count"] = code == "completed" ? 1 : 0,
-                        ["updated_at"] = instant.ToString("O"), ["next_run_at"] = instant.AddMinutes(5).ToString("O")
+                        ["state"] = code,
+                        ["source"] = "manual",
+                        ["submitted_count"] = code == "completed" ? 1 : 0,
+                        ["updated_at"] = instant.ToString("O"),
+                        ["next_run_at"] = instant.AddMinutes(5).ToString("O")
                     };
                     card.Update((await service.SubscriptionsAsync(default)).Single(item => item.Id == 4));
                     card.RefreshExecution(instant);

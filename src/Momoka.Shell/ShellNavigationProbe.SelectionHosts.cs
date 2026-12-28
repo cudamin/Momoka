@@ -50,7 +50,10 @@ internal sealed partial class ShellNavigationProbe
             _root.RequestedTheme = requested;
             await WritePerformanceEvidenceAsync("selection-hosts.json", new
             {
-                stage, process = Environment.ProcessId, inspect = _inspectSelectionHosts, variants = SelectionHostVariants
+                stage,
+                process = Environment.ProcessId,
+                inspect = _inspectSelectionHosts,
+                variants = SelectionHostVariants
             });
         }
     }
@@ -185,14 +188,23 @@ internal sealed partial class ShellNavigationProbe
                     .Single(group => group.Name == "CommonStates" && group.States.Any(s => s.Name == "Focused"));
                 await WritePerformanceEvidenceAsync(key + ".json", new
                 {
-                    kind, variant, theme = frameTheme, surface, canvas = canvas?.Color.ToString(), canvasAlpha = canvas?.Color.A,
-                    micaAssigned = settings?.BackdropState.Mica, islandConnected = shell is null ? (bool?)null : island.BackdropConnected,
+                    kind,
+                    variant,
+                    theme = frameTheme,
+                    surface,
+                    canvas = canvas?.Color.ToString(),
+                    canvasAlpha = canvas?.Color.A,
+                    micaAssigned = settings?.BackdropState.Mica,
+                    islandConnected = shell is null ? (bool?)null : island.BackdropConnected,
                     transparency = ThemeHost.TransparencyEnabled,
                     field = new
                     {
-                        focused, state = state.CurrentState?.Name, enabled = input.IsEnabled,
+                        focused,
+                        state = state.CurrentState?.Name,
+                        enabled = input.IsEnabled,
                         rect = new { x = rect.X, y = rect.Y, width = rect.Width, height = rect.Height },
-                        fill = (frame.Background as SolidColorBrush)?.Color.ToString(), border = (frame.BorderBrush as SolidColorBrush)?.Color.ToString()
+                        fill = (frame.Background as SolidColorBrush)?.Color.ToString(),
+                        border = (frame.BorderBrush as SolidColorBrush)?.Color.ToString()
                     }
                 });
             }

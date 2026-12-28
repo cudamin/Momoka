@@ -267,7 +267,16 @@ internal sealed partial class ShellNavigationProbe
                 && !service.HasUnsavedChanges && saves == 2 && changes == 2 && shellChanges == 0, "回收后没能切回完整档");
             await WritePerformanceEvidenceAsync("motion-preferences-selection.json", new
             {
-                dismissed, cancelled, propagated, rejected, before, after, gpu, saves, changes, shellChanges
+                dismissed,
+                cancelled,
+                propagated,
+                rejected,
+                before,
+                after,
+                gpu,
+                saves,
+                changes,
+                shellChanges
             });
         }
         finally

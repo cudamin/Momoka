@@ -105,7 +105,11 @@ internal sealed partial class ShellNavigationProbe
         }
         await WritePerformanceEvidenceAsync(prefix + "-field.json", new
         {
-            family, stage, samples, scale = _root.XamlRoot.RasterizationScale, physicalPointer = false
+            family,
+            stage,
+            samples,
+            scale = _root.XamlRoot.RasterizationScale,
+            physicalPointer = false
         });
         return initial && settled && fit;
 
@@ -147,10 +151,25 @@ internal sealed partial class ShellNavigationProbe
                 && button.Contains(center) && fits;
             samples.Add(new
             {
-                file, ms = watch.Elapsed.TotalMilliseconds, focused, field.IsReadOnly, field.IsEnabled,
-                empty = field.Text.Length == 0, visible, glyphHit, gap, aligned,
-                frame = Box(box), clear = Box(button), glyph = Box(mark), fits, surface = Box(surface),
-                save = Box(save), cancel = Box(cancel), clientWidth = _root.ActualWidth, clientHeight = _root.ActualHeight
+                file,
+                ms = watch.Elapsed.TotalMilliseconds,
+                focused,
+                field.IsReadOnly,
+                field.IsEnabled,
+                empty = field.Text.Length == 0,
+                visible,
+                glyphHit,
+                gap,
+                aligned,
+                frame = Box(box),
+                clear = Box(button),
+                glyph = Box(mark),
+                fits,
+                surface = Box(surface),
+                save = Box(save),
+                cancel = Box(cancel),
+                clientWidth = _root.ActualWidth,
+                clientHeight = _root.ActualHeight
             });
             return aligned;
         }

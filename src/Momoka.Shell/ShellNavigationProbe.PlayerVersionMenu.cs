@@ -52,7 +52,10 @@ internal sealed partial class ShellNavigationProbe
         var alternative = new MediaSource { Id = "second", Name = "加长版", Container = "mkv" };
         EmbyItem Film(string id) => scope.Bind(new EmbyItem
         {
-            Id = id, Name = "匿名影片 " + id, Type = EmbyItemType.Movie, MediaSources = [main, alternative],
+            Id = id,
+            Name = "匿名影片 " + id,
+            Type = EmbyItemType.Movie,
+            MediaSources = [main, alternative],
             RunTimeTicks = TimeSpan.FromSeconds(1500).Ticks
         });
         try
@@ -132,9 +135,17 @@ internal sealed partial class ShellNavigationProbe
                 window.TopMost = originalTop;
                 await WritePerformanceEvidenceAsync("player-version-menu.json", new
                 {
-                    completed, step, trace, defects, backend.Validations, backend.Starts, fixture.Actions.Plays, writes = Writes(),
+                    completed,
+                    step,
+                    trace,
+                    defects,
+                    backend.Validations,
+                    backend.Starts,
+                    fixture.Actions.Plays,
+                    writes = Writes(),
                     input = "UIA Button and MenuFlyoutItem, IWin32KeySink, ChromeReveal.Pointer (no native injection)",
-                    secondary = DualScreenProbe.IsSecondary, restoredTop = window.TopMost == originalTop
+                    secondary = DualScreenProbe.IsSecondary,
+                    restoredTop = window.TopMost == originalTop
                 });
             }
         }
@@ -150,8 +161,16 @@ internal sealed partial class ShellNavigationProbe
 
         void History(string state) => trace.Add(new
         {
-            step, state, vm.PlayingItemId, vm.SkipOffered, versionOpen = menu.IsOpen, subtitleOpen = subtitleMenu.IsOpen,
-            reveal.HoldChrome, reveal.State.Bar, transport.IsHitTestVisible, transport.Opacity,
+            step,
+            state,
+            vm.PlayingItemId,
+            vm.SkipOffered,
+            versionOpen = menu.IsOpen,
+            subtitleOpen = subtitleMenu.IsOpen,
+            reveal.HoldChrome,
+            reveal.State.Bar,
+            transport.IsHitTestVisible,
+            transport.Opacity,
             focus = (FocusManager.GetFocusedElement(_root.XamlRoot) as FrameworkElement)?.GetType().Name
         });
 

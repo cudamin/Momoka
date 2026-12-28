@@ -36,56 +36,56 @@ internal sealed partial class ShellNavigationProbe
             && pill.Parent is Canvas { IsHitTestVisible: false }, $"{scene} 页签初始选择或滑层命中异常");
         await WaitForPageTabAsync(page);
         foreach (var level in new[] { UiAnimationLevel.Full, UiAnimationLevel.Reduced, UiAnimationLevel.Off })
-        foreach (var gpu in new[] { false, true })
-        {
-            HomeMotion.ApplyPreference(level, gpu);
-            var plays = HomeMotion.AnimationsEnabled && !contrast;
-            var label = $"{scene}/{level}/gpu-{gpu}";
-            var pairChanges = changes?.Invoke();
-            var forward = await InputAsync(second, atSecond, plays, label);
-            try
+            foreach (var gpu in new[] { false, true })
             {
-                Rect? middle = null;
-                if (forward is not null)
-                {
-                    if (level == UiAnimationLevel.Reduced)
-                        Require(forward.Children.All(x => x is DoubleAnimation && x.Duration.TimeSpan == TimeSpan.FromMilliseconds(100)),
-                            $"{label} 精简仍有回弹或长轨道");
-                    else Require(forward.Children.All(x => x is DoubleAnimationUsingKeyFrames), $"{label} 完整档丢失分类回弹");
-                    var start = await SeekAsync(forward, 0);
-                    var source = Bounds(first, row);
-                    Require(Close(start, source), $"{label} 首帧没有从原页签出发 {start} / {source}");
-                    middle = await SeekAsync(forward, 38);
-                    Require(Math.Abs(middle.Value.Left - start.Left) > 1 && !Close(middle.Value, Bounds(second, row)),
-                        $"{label} 没有读到滑动中帧 {start} / {middle}");
-                }
-                if (ready is not null) await UntilAsync(ready);
-                if (!gpu)
-                {
-                    var name = $"page-tab-{scene}-{level}.png";
-                    if (page is ContentDialog dialog) await SaveProbeScreenAsync(name, PopupContaining(dialog));
-                    else await SaveProbeScreenAsync(name);
-                }
-                var reverse = await InputAsync(first, atFirst, plays, label);
+                HomeMotion.ApplyPreference(level, gpu);
+                var plays = HomeMotion.AnimationsEnabled && !contrast;
+                var label = $"{scene}/{level}/gpu-{gpu}";
+                var pairChanges = changes?.Invoke();
+                var forward = await InputAsync(second, atSecond, plays, label);
                 try
                 {
-                    if (reverse is not null)
+                    Rect? middle = null;
+                    if (forward is not null)
                     {
-                        var reversed = await SeekAsync(reverse, 0);
-                        Require(reverse != forward && middle is { } pose && Close(pose, reversed),
-                            $"{label} 快速反向跳回端点 {middle} / {reversed}");
+                        if (level == UiAnimationLevel.Reduced)
+                            Require(forward.Children.All(x => x is DoubleAnimation && x.Duration.TimeSpan == TimeSpan.FromMilliseconds(100)),
+                                $"{label} 精简仍有回弹或长轨道");
+                        else Require(forward.Children.All(x => x is DoubleAnimationUsingKeyFrames), $"{label} 完整档丢失分类回弹");
+                        var start = await SeekAsync(forward, 0);
+                        var source = Bounds(first, row);
+                        Require(Close(start, source), $"{label} 首帧没有从原页签出发 {start} / {source}");
+                        middle = await SeekAsync(forward, 38);
+                        Require(Math.Abs(middle.Value.Left - start.Left) > 1 && !Close(middle.Value, Bounds(second, row)),
+                            $"{label} 没有读到滑动中帧 {start} / {middle}");
                     }
+                    if (ready is not null) await UntilAsync(ready);
+                    if (!gpu)
+                    {
+                        var name = $"page-tab-{scene}-{level}.png";
+                        if (page is ContentDialog dialog) await SaveProbeScreenAsync(name, PopupContaining(dialog));
+                        else await SaveProbeScreenAsync(name);
+                    }
+                    var reverse = await InputAsync(first, atFirst, plays, label);
+                    try
+                    {
+                        if (reverse is not null)
+                        {
+                            var reversed = await SeekAsync(reverse, 0);
+                            Require(reverse != forward && middle is { } pose && Close(pose, reversed),
+                                $"{label} 快速反向跳回端点 {middle} / {reversed}");
+                        }
+                    }
+                    finally { Resume(reverse); }
+                    await WaitForPageTabAsync(page);
+                    if (ready is not null) await UntilAsync(ready);
+                    Require(atFirst() && (changes is null || changes() == pairChanges + 2) && first.IsChecked == true && second.IsChecked == false && Fill(second).Opacity == 1
+                        && ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), first), $"{label} 反向后业务、焦点或底色未归还");
+                    RequirePageTab(first);
+                    File.AppendAllText(report, $"{label} effective={HomeMotion.EffectiveLevel} contrast={contrast} played={plays} mid={middle} returned=True\n");
                 }
-                finally { Resume(reverse); }
-                await WaitForPageTabAsync(page);
-                if (ready is not null) await UntilAsync(ready);
-                Require(atFirst() && (changes is null || changes() == pairChanges + 2) && first.IsChecked == true && second.IsChecked == false && Fill(second).Opacity == 1
-                    && ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), first), $"{label} 反向后业务、焦点或底色未归还");
-                RequirePageTab(first);
-                File.AppendAllText(report, $"{label} effective={HomeMotion.EffectiveLevel} contrast={contrast} played={plays} mid={middle} returned=True\n");
+                finally { Resume(forward); }
             }
-            finally { Resume(forward); }
-        }
 
         async Task<Storyboard?> InputAsync(ToggleButton button, Func<bool> committed, bool plays, string label)
         {

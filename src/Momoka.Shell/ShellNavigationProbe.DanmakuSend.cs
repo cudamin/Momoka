@@ -244,9 +244,16 @@ internal sealed partial class ShellNavigationProbe
                             var oldKeys = Bounds(windows);
                             await SaveProbeScreenAsync("danmaku-legacy-title-360-screen.png");
                             File.WriteAllText(Path.Combine(_options.Paths.LogDirectory, "danmaku-legacy-title.json"),
-                                JsonSerializer.Serialize(new { before = restored.Right, after = legacy.Right, keyLeft = oldKeys.Left,
-                                    strip = titleStrip.ActualHeight, titleHit = ControlAt(a), editorHit = ControlAt(b),
-                                    sameFocus = ReferenceEquals(focus, FocusManager.GetFocusedElement(page.XamlRoot)) }));
+                                JsonSerializer.Serialize(new
+                                {
+                                    before = restored.Right,
+                                    after = legacy.Right,
+                                    keyLeft = oldKeys.Left,
+                                    strip = titleStrip.ActualHeight,
+                                    titleHit = ControlAt(a),
+                                    editorHit = ControlAt(b),
+                                    sameFocus = ReferenceEquals(focus, FocusManager.GetFocusedElement(page.XamlRoot))
+                                }));
                         }
                         finally { columns.Clear(); }
                         await LayoutAsync(page);
@@ -339,8 +346,19 @@ internal sealed partial class ShellNavigationProbe
                         && edit.Equals(separate ? savedEdit : glass);
                     File.AppendAllText(log, JsonSerializer.Serialize(new
                     {
-                        name, phase, filename, source = "NotePointer", y, part = part.ToString(),
-                        fill = glass.ToString(), editFill = edit.ToString(), separate, contrast, focused, stable, ok
+                        name,
+                        phase,
+                        filename,
+                        source = "NotePointer",
+                        y,
+                        part = part.ToString(),
+                        fill = glass.ToString(),
+                        editFill = edit.ToString(),
+                        separate,
+                        contrast,
+                        focused,
+                        stable,
+                        ok
                     }) + "\n");
                     if (!ok) failures.Add($"{name}/{phase} 顶部玻璃浓度、布局、编辑区底色或焦点不符");
                 }
@@ -533,10 +551,21 @@ internal sealed partial class ShellNavigationProbe
                     && Math.Abs(dock.ActualHeight - full) < 1 && !viewer.IsTabStop && !viewer.IsHitTestVisible;
                 void Record(string phase) => File.AppendAllText(log, JsonSerializer.Serialize(new
                 {
-                    ms = Environment.TickCount64 - started, stage, phase, focus = Focused(), dock = Box(Bounds(dock)),
-                    edit = Box(Bounds(input)), send = Box(Bounds(button)), receipt = Box(Bounds(viewer)),
-                    viewer.ScrollableHeight, viewer.VerticalOffset, viewer.IsTabStop, transport.Posts,
-                    draftPreserved = input.Text == draft, statusPreserved = status.Text == rejected, playingUnchanged = vm.Status == original
+                    ms = Environment.TickCount64 - started,
+                    stage,
+                    phase,
+                    focus = Focused(),
+                    dock = Box(Bounds(dock)),
+                    edit = Box(Bounds(input)),
+                    send = Box(Bounds(button)),
+                    receipt = Box(Bounds(viewer)),
+                    viewer.ScrollableHeight,
+                    viewer.VerticalOffset,
+                    viewer.IsTabStop,
+                    transport.Posts,
+                    draftPreserved = input.Text == draft,
+                    statusPreserved = status.Text == rejected,
+                    playingUnchanged = vm.Status == original
                 }) + "\n");
                 File.WriteAllText(log, "");
                 ResizeProbeClient(360, 160);
@@ -685,12 +714,29 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(page);
                 File.WriteAllText(Path.Combine(_options.Paths.LogDirectory, "danmaku-extra-360-160.json"), JsonSerializer.Serialize(new
                 {
-                    root = Box(Bounds(root)), title = Box(Bounds(originalTitle)), edit = Box(tinyEdit), send = Box(tinySend),
-                    receipt = Box(tinyReceipt), text = Box(tinyText), commands = Box(tinyCommands), bottom = Box(tinyDock),
-                    volume = Box(Bounds(rail)), volumeActive = rail.IsHitTestVisible, fileVisible = file.Visibility == Visibility.Visible,
-                    tinyHeld, tinyHit, offeredFocus, acceptedFocus, focusArrived, viewer.ScrollableHeight, viewer.IsHitTestVisible,
+                    root = Box(Bounds(root)),
+                    title = Box(Bounds(originalTitle)),
+                    edit = Box(tinyEdit),
+                    send = Box(tinySend),
+                    receipt = Box(tinyReceipt),
+                    text = Box(tinyText),
+                    commands = Box(tinyCommands),
+                    bottom = Box(tinyDock),
+                    volume = Box(Bounds(rail)),
+                    volumeActive = rail.IsHitTestVisible,
+                    fileVisible = file.Visibility == Visibility.Visible,
+                    tinyHeld,
+                    tinyHit,
+                    offeredFocus,
+                    acceptedFocus,
+                    focusArrived,
+                    viewer.ScrollableHeight,
+                    viewer.IsHitTestVisible,
                     restoredFocus = ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), input),
-                    draftPreserved = input.Text == draft, messagePreserved = status.Text == originalMessage, transport.Posts, issues = tinyIssues
+                    draftPreserved = input.Text == draft,
+                    messagePreserved = status.Text == originalMessage,
+                    transport.Posts,
+                    issues = tinyIssues
                 }));
                 foreach (var issue in tinyIssues) failures.Add($"{name}/360x160 {issue}");
                 await CheckOfferAsync(160);
@@ -753,10 +799,23 @@ internal sealed partial class ShellNavigationProbe
                     await SaveProbeScreenAsync($"danmaku-reflow-{width}-{height}-screen.png");
                     File.AppendAllText(log, JsonSerializer.Serialize(new
                     {
-                        width, height, actual = Box(Bounds(root)), edit = Box(edit), send = Box(action), receipt = Box(feedback),
-                        commands = Box(commands), volume = Box(volume), volumeActive = rail.IsHitTestVisible,
-                        bottom = Box(dock), meta = Box(Bounds(subline)), fileVisible = file.Visibility == Visibility.Visible,
-                        viewer.ScrollableHeight, viewer.VerticalOffset, viewer.IsTabStop, inputFocus = input.FocusState.ToString(), issues
+                        width,
+                        height,
+                        actual = Box(Bounds(root)),
+                        edit = Box(edit),
+                        send = Box(action),
+                        receipt = Box(feedback),
+                        commands = Box(commands),
+                        volume = Box(volume),
+                        volumeActive = rail.IsHitTestVisible,
+                        bottom = Box(dock),
+                        meta = Box(Bounds(subline)),
+                        fileVisible = file.Visibility == Visibility.Visible,
+                        viewer.ScrollableHeight,
+                        viewer.VerticalOffset,
+                        viewer.IsTabStop,
+                        inputFocus = input.FocusState.ToString(),
+                        issues
                     }) + "\n");
                     foreach (var issue in issues) failures.Add($"{name}/{width}x{height} {issue}");
                     if (compact) await CheckOfferAsync(height);
@@ -805,9 +864,24 @@ internal sealed partial class ShellNavigationProbe
                         && input.Text == draft && vm.DanmakuDraft == draft && vm.DanmakuSendStatus == originalMessage && transport.Posts == 1;
                     await SaveProbeScreenAsync($"danmaku-extra-360-160-{phase}-screen.png");
                     File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "danmaku-extra-restore.jsonl"),
-                        JsonSerializer.Serialize(new { phase, accepted, ok, dock = Box(Bounds(bottom)), focus = focus?.GetType().Name,
-                            transport.Posts, viewer.IsTabStop, viewer.IsHitTestVisible, editEdge, sendEdge, rowHit, progressHit,
-                            clipTop = bottom.Clip?.Rect.Top ?? 0, row = Box(Bounds(row)), seek = Box(Bounds(timeline)) }) + "\n");
+                        JsonSerializer.Serialize(new
+                        {
+                            phase,
+                            accepted,
+                            ok,
+                            dock = Box(Bounds(bottom)),
+                            focus = focus?.GetType().Name,
+                            transport.Posts,
+                            viewer.IsTabStop,
+                            viewer.IsHitTestVisible,
+                            editEdge,
+                            sendEdge,
+                            rowHit,
+                            progressHit,
+                            clipTop = bottom.Clip?.Rect.Top ?? 0,
+                            row = Box(Bounds(row)),
+                            seek = Box(Bounds(timeline))
+                        }) + "\n");
                     if (!ok) failures.Add($"{name}/160/{phase} 离开编辑后控件下沿、播放行、键盘、进度条或草稿未恢复");
                     if (phase == "hidden")
                     {
@@ -861,8 +935,18 @@ internal sealed partial class ShellNavigationProbe
                             await LayoutAsync(page);
                         }
                         File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "danmaku-extra-offer.jsonl"),
-                            JsonSerializer.Serialize(new { height, ok, offer = Box(offer), edit = Box(edit), send = Box(send),
-                                receipt = Box(receipt), dock = Box(dock), commands = Box(Bounds(windows)), transport.Posts }) + "\n");
+                            JsonSerializer.Serialize(new
+                            {
+                                height,
+                                ok,
+                                offer = Box(offer),
+                                edit = Box(edit),
+                                send = Box(send),
+                                receipt = Box(receipt),
+                                dock = Box(dock),
+                                commands = Box(Bounds(windows)),
+                                transport.Posts
+                            }) + "\n");
                         if (!ok) failures.Add($"{name}/{height} 跳过按钮与编辑区同屏时发生遮挡或回执不可读");
                     }
                     finally { vm.ShowSkipPrompt(SkipPrompt.None); }
@@ -906,8 +990,13 @@ internal sealed partial class ShellNavigationProbe
                         && Math.Abs(button.FontSize - expected) < 0.01 && focused && retained && Hit(input) && Hit(button);
                     File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "danmaku-input-fonts.jsonl"), JsonSerializer.Serialize(new
                     {
-                        expected, profile = ThemeHost.CurrentProfile.FontSize, edit = input.FontSize, send = button.FontSize,
-                        focused, retained, correct
+                        expected,
+                        profile = ThemeHost.CurrentProfile.FontSize,
+                        edit = input.FontSize,
+                        send = button.FontSize,
+                        focused,
+                        retained,
+                        correct
                     }) + "\n");
                     if (!correct) failures.Add($"{name}/{expected} 切字号后编辑或发送未更新，或丢失草稿、焦点和命中");
                 }
@@ -998,20 +1087,51 @@ internal sealed partial class ShellNavigationProbe
                 await SaveProbeScreenAsync(filename);
                 var sample = new
                 {
-                    name, phase, filename, shade, size, width = root.ActualWidth, height = root.ActualHeight,
-                    scale = page.XamlRoot.RasterizationScale, textScale = new Windows.UI.ViewManagement.UISettings().TextScaleFactor,
-                    contrast, receiptFill = plate is null ? null : BrushColor(plate.Background).ToString(),
-                    language = Localization.UiText.Language, theme = page.ActualTheme.ToString(),
-                    title = Box(title), meta = Box(meta), edit = Box(edit), send = Box(sendBox), status = Box(result), commands = Box(commands),
-                    back = Box(back), strip = Box(strip), plate = Box(feedback), showPlate, stacked,
-                    volume = Box(volume), volumeActive = rail.IsHitTestVisible, bottom = Box(bottom),
-                    inputName = AutomationProperties.GetName(input), sendName = AutomationProperties.GetName(button),
-                    inputFocus = input.FocusState.ToString(), buttonFocus = button.FocusState.ToString(),
-                    placeholder = input.PlaceholderText, label = button.Content?.ToString(), message = status.Text,
-                    profileSize, inputSize = input.FontSize, buttonSize = button.FontSize, statusSize = status.FontSize,
-                    glass = BrushColor(originalTitle.Background).ToString(), editFill = BrushColor(edge.Background).ToString(),
-                    editInk = BrushColor(input.Foreground).ToString(), buttonFill = BrushColor(face.Background).ToString(),
-                    buttonInk = BrushColor(face.Foreground).ToString(), statusInk = BrushColor(status.Foreground).ToString(), issues
+                    name,
+                    phase,
+                    filename,
+                    shade,
+                    size,
+                    width = root.ActualWidth,
+                    height = root.ActualHeight,
+                    scale = page.XamlRoot.RasterizationScale,
+                    textScale = new Windows.UI.ViewManagement.UISettings().TextScaleFactor,
+                    contrast,
+                    receiptFill = plate is null ? null : BrushColor(plate.Background).ToString(),
+                    language = Localization.UiText.Language,
+                    theme = page.ActualTheme.ToString(),
+                    title = Box(title),
+                    meta = Box(meta),
+                    edit = Box(edit),
+                    send = Box(sendBox),
+                    status = Box(result),
+                    commands = Box(commands),
+                    back = Box(back),
+                    strip = Box(strip),
+                    plate = Box(feedback),
+                    showPlate,
+                    stacked,
+                    volume = Box(volume),
+                    volumeActive = rail.IsHitTestVisible,
+                    bottom = Box(bottom),
+                    inputName = AutomationProperties.GetName(input),
+                    sendName = AutomationProperties.GetName(button),
+                    inputFocus = input.FocusState.ToString(),
+                    buttonFocus = button.FocusState.ToString(),
+                    placeholder = input.PlaceholderText,
+                    label = button.Content?.ToString(),
+                    message = status.Text,
+                    profileSize,
+                    inputSize = input.FontSize,
+                    buttonSize = button.FontSize,
+                    statusSize = status.FontSize,
+                    glass = BrushColor(originalTitle.Background).ToString(),
+                    editFill = BrushColor(edge.Background).ToString(),
+                    editInk = BrushColor(input.Foreground).ToString(),
+                    buttonFill = BrushColor(face.Background).ToString(),
+                    buttonInk = BrushColor(face.Foreground).ToString(),
+                    statusInk = BrushColor(status.Foreground).ToString(),
+                    issues
                 };
                 File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "danmaku-input-scenes.jsonl"), JsonSerializer.Serialize(sample) + "\n");
                 foreach (var issue in issues) failures.Add($"{name}/{phase} {issue}");

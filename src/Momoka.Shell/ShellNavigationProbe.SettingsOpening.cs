@@ -491,8 +491,15 @@ internal sealed partial class ShellNavigationProbe
             restoreTheme();
             await WritePerformanceEvidenceAsync("motion-preferences-reset.json", new
             {
-                stage, gpuSource = "anonymous-fixture", searchSource = "AutoSuggestBox.Text",
-                levelSource = "UIA.SelectionItem", buttonSource = "UIA.Invoke", saves, preferences, shell, steps
+                stage,
+                gpuSource = "anonymous-fixture",
+                searchSource = "AutoSuggestBox.Text",
+                levelSource = "UIA.SelectionItem",
+                buttonSource = "UIA.Invoke",
+                saves,
+                preferences,
+                shell,
+                steps
             });
         }
 
@@ -509,8 +516,18 @@ internal sealed partial class ShellNavigationProbe
                 && Accounts(fixture.Settings).SequenceEqual(accounts) && Accounts(saved).SequenceEqual(accounts)
                 && !service.HasUnsavedChanges && !page.ViewModel.HasUnsavedChanges && fixture.Actions.Plays == 0,
                 stage + " 后内存、存档、实际效果、身份或保存状态异常");
-            steps.Add(new { stage, saves, preferences, shell, level = level.ToString(), gpu = saved.Ui.GpuAnimationsEnabled,
-                effective = effective.ToString(), saved.Ui.Appearance.Shared.FontSize, accountsKept = accounts.Length });
+            steps.Add(new
+            {
+                stage,
+                saves,
+                preferences,
+                shell,
+                level = level.ToString(),
+                gpu = saved.Ui.GpuAnimationsEnabled,
+                effective = effective.ToString(),
+                saved.Ui.Appearance.Shared.FontSize,
+                accountsKept = accounts.Length
+            });
         }
 
         async Task<T> SearchAsync<T>(string query, string category, string name) where T : Control

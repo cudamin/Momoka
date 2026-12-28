@@ -162,8 +162,11 @@ public static class PageTabMotion
             }
         }
 
-        private static bool Ready(ToggleButton button) => button is { IsLoaded: true, IsEnabled: true,
-            XamlRoot: not null, Visibility: Visibility.Visible, ActualWidth: > 0, ActualHeight: > 0 };
+        private static bool Ready(ToggleButton button) => button is
+        {
+            IsLoaded: true, IsEnabled: true,
+            XamlRoot: not null, Visibility: Visibility.Visible, ActualWidth: > 0, ActualHeight: > 0
+        };
 
         private Rect Bounds(ToggleButton button) => button.TransformToVisual(_row)
             .TransformBounds(new(0, 0, button.ActualWidth, button.ActualHeight));

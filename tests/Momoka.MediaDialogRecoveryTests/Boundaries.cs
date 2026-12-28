@@ -25,7 +25,9 @@ namespace Microsoft.UI.Xaml
         public static Application Current { get; } = new();
         public Dictionary<string, object> Resources { get; } = new()
         {
-            ["EgSpaceXS"] = 4d, ["EgSpaceL"] = 16d, ["EgPanelPadding"] = new Thickness(24, 24),
+            ["EgSpaceXS"] = 4d,
+            ["EgSpaceL"] = 16d,
+            ["EgPanelPadding"] = new Thickness(24, 24),
             ["EgCardBorderThickness"] = new Thickness(1, 1)
         };
     }

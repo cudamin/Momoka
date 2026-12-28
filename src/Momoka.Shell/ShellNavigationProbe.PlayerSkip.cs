@@ -384,9 +384,15 @@ internal sealed partial class ShellNavigationProbe
                     await SaveProbeScreenAsync($"player-skip-white-{phase}-screen.png");
                     File.AppendAllText(log, JsonSerializer.Serialize(new
                     {
-                        phase, caption, scale = page.XamlRoot.RasterizationScale, width = page.ActualWidth, height = page.ActualHeight,
-                        box = new[] { target.Left, target.Top, target.Right, target.Bottom }, opacity = button.Opacity,
-                        offset = (row.RenderTransform as TranslateTransform)?.X ?? 0, commands = handle.Commands.Count
+                        phase,
+                        caption,
+                        scale = page.XamlRoot.RasterizationScale,
+                        width = page.ActualWidth,
+                        height = page.ActualHeight,
+                        box = new[] { target.Left, target.Top, target.Right, target.Bottom },
+                        opacity = button.Opacity,
+                        offset = (row.RenderTransform as TranslateTransform)?.X ?? 0,
+                        commands = handle.Commands.Count
                     }) + "\n");
                 }
             }

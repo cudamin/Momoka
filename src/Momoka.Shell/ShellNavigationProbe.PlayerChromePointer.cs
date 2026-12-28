@@ -159,8 +159,17 @@ internal sealed partial class ShellNavigationProbe
                 {
                     await WritePerformanceEvidenceAsync("player-chrome-pointer.json", new
                     {
-                        completed, phase, moves, frames, defects, received, pointer.Restored, pointer.Interruption,
-                        fixture.Actions.Plays, preferencesRestored = motion.IsCurrent, frequency = Stopwatch.Frequency
+                        completed,
+                        phase,
+                        moves,
+                        frames,
+                        defects,
+                        received,
+                        pointer.Restored,
+                        pointer.Interruption,
+                        fixture.Actions.Plays,
+                        preferencesRestored = motion.IsCurrent,
+                        frequency = Stopwatch.Frequency
                     });
                 }
             }
@@ -211,12 +220,29 @@ internal sealed partial class ShellNavigationProbe
             var file = $"player-chrome-{step}-screen.png";
             frames.Add(new
             {
-                step, file, shot.Width, shot.Height, shot.At, scale = _root.XamlRoot.RasterizationScale,
-                area.Left, area.Top, area.Right, area.Bottom, elapsed = start == 0 ? 0 : Stopwatch.GetElapsedTime(start, shot.At).TotalMilliseconds,
-                level = HomeMotion.PreferenceLevel.ToString(), effective = HomeMotion.EffectiveLevel.ToString(), HomeMotion.SystemAnimationsEnabled,
-                duration = strip.OpacityTransition.Duration.TotalMilliseconds, visible = host.Visibility == Visibility.Visible,
-                strip.IsHitTestVisible, strip.Opacity, railOpacity = rail.Opacity, seekOpacity = seek.Opacity,
-                title = reveal.State.Title, bar = reveal.State.Bar, tab = (FocusManager.GetFocusedElement(_root.XamlRoot) as FrameworkElement)?.Name
+                step,
+                file,
+                shot.Width,
+                shot.Height,
+                shot.At,
+                scale = _root.XamlRoot.RasterizationScale,
+                area.Left,
+                area.Top,
+                area.Right,
+                area.Bottom,
+                elapsed = start == 0 ? 0 : Stopwatch.GetElapsedTime(start, shot.At).TotalMilliseconds,
+                level = HomeMotion.PreferenceLevel.ToString(),
+                effective = HomeMotion.EffectiveLevel.ToString(),
+                HomeMotion.SystemAnimationsEnabled,
+                duration = strip.OpacityTransition.Duration.TotalMilliseconds,
+                visible = host.Visibility == Visibility.Visible,
+                strip.IsHitTestVisible,
+                strip.Opacity,
+                railOpacity = rail.Opacity,
+                seekOpacity = seek.Opacity,
+                title = reveal.State.Title,
+                bar = reveal.State.Bar,
+                tab = (FocusManager.GetFocusedElement(_root.XamlRoot) as FrameworkElement)?.Name
             });
             await shot.SaveAsync(Path.Combine(_options.Paths.LogDirectory, file));
         }

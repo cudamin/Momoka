@@ -90,9 +90,13 @@ internal sealed partial class ShellNavigationProbe
 
         object ClearState() => new
         {
-            empty = input.Text.Length == 0, outerEmpty = number.Text.Length == 0, valueEmpty = double.IsNaN(number.Value),
-            storedUnchanged = ui.CarouselCount == 9, placeholderMatches = placeholder.Text == original,
-            placeholderVisible = ClearVisible(), focused = ReferenceEquals(FocusManager.GetFocusedElement(input.XamlRoot), input),
+            empty = input.Text.Length == 0,
+            outerEmpty = number.Text.Length == 0,
+            valueEmpty = double.IsNaN(number.Value),
+            storedUnchanged = ui.CarouselCount == 9,
+            placeholderMatches = placeholder.Text == original,
+            placeholderVisible = ClearVisible(),
+            focused = ReferenceEquals(FocusManager.GetFocusedElement(input.XamlRoot), input),
             clearCollapsed = clear.Visibility == Visibility.Collapsed
         };
 
@@ -151,7 +155,13 @@ internal sealed partial class ShellNavigationProbe
         await CaptureAsync("returned", true);
         await WritePerformanceEvidenceAsync(prefix + "-variants.json", new
         {
-            prefix, theme, other, disabledInjected, samples, originalControl = true, restored = true
+            prefix,
+            theme,
+            other,
+            disabledInjected,
+            samples,
+            originalControl = true,
+            restored = true
         });
 
         async Task CaptureAsync(string state, bool expectedEnabled)
@@ -203,20 +213,38 @@ internal sealed partial class ShellNavigationProbe
         var palette = ThemeHost.Current.Colors;
         return new
         {
-            key, file, theme = ThemeHost.Current.IsDark ? "dark" : "light", themeId = ThemeHost.Current.Id,
-            client = Box(new Rect(0, 0, _root.ActualWidth, _root.ActualHeight)), scale, foregroundBefore, foregroundAfter,
-            state = state.CurrentState?.Name, focused = ReferenceEquals(focus, field), focusState = field.FocusState.ToString(),
-            enabled = field.IsEnabled, readOnly = field.IsReadOnly, empty = field.Text.Length == 0,
-            multiline = field.AcceptsReturn, rect = Box(Bounds(field, _root)),
+            key,
+            file,
+            theme = ThemeHost.Current.IsDark ? "dark" : "light",
+            themeId = ThemeHost.Current.Id,
+            client = Box(new Rect(0, 0, _root.ActualWidth, _root.ActualHeight)),
+            scale,
+            foregroundBefore,
+            foregroundAfter,
+            state = state.CurrentState?.Name,
+            focused = ReferenceEquals(focus, field),
+            focusState = field.FocusState.ToString(),
+            enabled = field.IsEnabled,
+            readOnly = field.IsReadOnly,
+            empty = field.Text.Length == 0,
+            multiline = field.AcceptsReturn,
+            rect = Box(Bounds(field, _root)),
             frame = new
             {
-                rect = Box(before), background = Paint(frame.Background), border = Paint(frame.BorderBrush),
-                thickness = Sides(frame.BorderThickness), radius = Corners(frame.CornerRadius), opacity = frame.Opacity
+                rect = Box(before),
+                background = Paint(frame.Background),
+                border = Paint(frame.BorderBrush),
+                thickness = Sides(frame.BorderThickness),
+                radius = Corners(frame.CornerRadius),
+                opacity = frame.Opacity
             },
             text = new
             {
-                padding = Sides(field.Padding), font = field.FontFamily.Source, size = field.FontSize,
-                weight = field.FontWeight.Weight, foreground = Paint(field.Foreground),
+                padding = Sides(field.Padding),
+                font = field.FontFamily.Source,
+                size = field.FontSize,
+                weight = field.FontWeight.Weight,
+                foreground = Paint(field.Foreground),
                 content = content is null ? null : Box(Bounds(content, _root))
             },
             clear = new { present = clear is not null, visible, enabled = clear?.IsEnabled, hit, rect = Box(button) },
@@ -224,7 +252,8 @@ internal sealed partial class ShellNavigationProbe
             {
                 fill = ThemeHost.ColorOf(colors, "EgControlFillBrush")?.ToString(),
                 stroke = ThemeHost.ColorOf(colors, "EgControlStrokeBrush")?.ToString(),
-                window = ThemeHost.ToColor(palette.Window).ToString(), strong = ThemeHost.ToColor(palette.BorderStrong).ToString()
+                window = ThemeHost.ToColor(palette.Window).ToString(),
+                strong = ThemeHost.ToColor(palette.BorderStrong).ToString()
             }
         };
 
@@ -233,7 +262,9 @@ internal sealed partial class ShellNavigationProbe
         static double[] Corners(CornerRadius value) => [value.TopLeft, value.TopRight, value.BottomRight, value.BottomLeft];
         static object? Paint(Brush? brush) => brush is null ? null : new
         {
-            kind = brush.GetType().Name, argb = (brush as SolidColorBrush)?.Color.ToString(), opacity = brush.Opacity
+            kind = brush.GetType().Name,
+            argb = (brush as SolidColorBrush)?.Color.ToString(),
+            opacity = brush.Opacity
         };
     }
 }

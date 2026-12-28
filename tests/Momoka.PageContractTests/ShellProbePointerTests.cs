@@ -34,33 +34,33 @@ namespace Momoka.Tests
             Test("独立与普通探针归还指针都须精确回到起点，偏移、系统拒绝或用户接管后不再移动", () =>
             {
                 foreach (var strict in new[] { false, true })
-                foreach (var phase in new[] { "exact", "x", "y", "refused", "takeover" })
-                {
-                    Native.Reset();
-                    var start = Native.Point;
-                    var pointer = strict ? new ShellProbePointer(1, () => true) : new ShellProbePointer(1);
-                    Assert.True(pointer.PinAfterFocus());
-                    Assert.True(pointer.TryMove(target));
-                    Native.Point.X++;
-                    Assert.True(pointer.Pin(target, out _));
-                    if (phase == "x") Native.RestoreOffset.X = 1;
-                    if (phase == "y") Native.RestoreOffset.Y = -1;
-                    if (phase == "refused") Native.RestoreAccepted = false;
-                    if (phase == "takeover") Native.Point.X--;
-                    if (phase is "x" or "y" or "refused")
-                        Assert.Throws<InvalidOperationException>(pointer.Dispose);
-                    else pointer.Dispose();
-                    pointer.Dispose();
-                    Assert.Equal(phase == "exact", pointer.Restored);
-                    Assert.Equal(phase == "takeover" ? 0 : 1, Native.Restores);
-                    Assert.Equal(1, Native.Moves);
-                    if (phase == "exact")
+                    foreach (var phase in new[] { "exact", "x", "y", "refused", "takeover" })
                     {
-                        Assert.Equal(start.X, Native.Point.X);
-                        Assert.Equal(start.Y, Native.Point.Y);
+                        Native.Reset();
+                        var start = Native.Point;
+                        var pointer = strict ? new ShellProbePointer(1, () => true) : new ShellProbePointer(1);
+                        Assert.True(pointer.PinAfterFocus());
+                        Assert.True(pointer.TryMove(target));
+                        Native.Point.X++;
+                        Assert.True(pointer.Pin(target, out _));
+                        if (phase == "x") Native.RestoreOffset.X = 1;
+                        if (phase == "y") Native.RestoreOffset.Y = -1;
+                        if (phase == "refused") Native.RestoreAccepted = false;
+                        if (phase == "takeover") Native.Point.X--;
+                        if (phase is "x" or "y" or "refused")
+                            Assert.Throws<InvalidOperationException>(pointer.Dispose);
+                        else pointer.Dispose();
+                        pointer.Dispose();
+                        Assert.Equal(phase == "exact", pointer.Restored);
+                        Assert.Equal(phase == "takeover" ? 0 : 1, Native.Restores);
+                        Assert.Equal(1, Native.Moves);
+                        if (phase == "exact")
+                        {
+                            Assert.Equal(start.X, Native.Point.X);
+                            Assert.Equal(start.Y, Native.Point.Y);
+                        }
+                        else Assert.Equal(phase == "refused" ? "restore-refused" : "moved", pointer.Interruption);
                     }
-                    else Assert.Equal(phase == "refused" ? "restore-refused" : "moved", pointer.Interruption);
-                }
             });
             Test("海报移到总数文字时拒绝弹窗和外窗，真实移出后旧海报不能再收滚轮或抢回指针", () =>
             {

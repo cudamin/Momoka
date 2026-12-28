@@ -803,8 +803,13 @@ internal sealed partial class ShellNavigationProbe
             allowPlayback: false, audioBackendFactory: () => throw guard.Reject("音频后端"));
         using var vm = new MusicPlaybackViewModel(playback, fixture.Session, fixture.Images, fixture.Dispatcher, guard)
         {
-            BeforeStart = () => throw guard.Reject("播放意图"), Title = "离线展示", Subtitle = "无媒体源",
-            Visible = true, Paused = true, Volume = 37, FavoriteVisibility = Visibility.Collapsed
+            BeforeStart = () => throw guard.Reject("播放意图"),
+            Title = "离线展示",
+            Subtitle = "无媒体源",
+            Visible = true,
+            Paused = true,
+            Volume = 37,
+            FavoriteVisibility = Visibility.Collapsed
         };
         var bar = new MusicPlayerBar { VerticalAlignment = VerticalAlignment.Bottom };
         var page = new MusicPlayerPage { Visibility = Visibility.Collapsed };

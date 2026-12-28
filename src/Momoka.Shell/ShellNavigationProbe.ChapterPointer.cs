@@ -130,7 +130,9 @@ internal sealed partial class ShellNavigationProbe
             Call(vm, "ApplyStatus", handle.Status with { Duration = 600, Position = 60, Chapters = marks });
             Field(vm, "_nowPlaying", new EmbyItem
             {
-                Id = "chapter-fixture", Name = "离线章节预览", Type = EmbyItemType.Movie,
+                Id = "chapter-fixture",
+                Name = "离线章节预览",
+                Type = EmbyItemType.Movie,
                 Chapters = [new() { ImageTag = "still-a" }, new() { StartPositionTicks = TimeSpan.FromSeconds(200).Ticks, ImageTag = "still-b" },
                     new() { StartPositionTicks = TimeSpan.FromSeconds(570).Ticks }]
             });
@@ -285,9 +287,24 @@ internal sealed partial class ShellNavigationProbe
                 {
                     await WritePerformanceEvidenceAsync("chapter-pointer.json", new
                     {
-                        completed, phase, moves, frames, heightFrames, defects, counts, unexpected, arrivals, received, overTrack, exits,
-                        pointer.Restored, pointer.Interruption, commands = handle.Commands.Count, writes = handle.Numbers.Count,
-                        fixture.Actions.Plays, preferencesRestored = motion.IsCurrent
+                        completed,
+                        phase,
+                        moves,
+                        frames,
+                        heightFrames,
+                        defects,
+                        counts,
+                        unexpected,
+                        arrivals,
+                        received,
+                        overTrack,
+                        exits,
+                        pointer.Restored,
+                        pointer.Interruption,
+                        commands = handle.Commands.Count,
+                        writes = handle.Numbers.Count,
+                        fixture.Actions.Plays,
+                        preferencesRestored = motion.IsCurrent
                     });
                 }
             }
@@ -387,17 +404,53 @@ internal sealed partial class ShellNavigationProbe
             var trackHit = VisualTreeHelper.FindElementsInHostCoordinates(at, _root).Contains(track);
             (resized ?? frames).Add(new
             {
-                step, file, shot.Width, shot.Height, shot.At, scale = _root.XamlRoot.RasterizationScale, isPrimary = IsBrowsePointerHost(),
-                level = HomeMotion.PreferenceLevel.ToString(), effective = HomeMotion.EffectiveLevel.ToString(),
-                HomeMotion.SystemAnimationsEnabled, HomeMotion.GpuPreferenceEnabled, trackX, lineX = line.Margin.Left,
-                lineOpacity = line.Opacity, clockOpacity = clock.Opacity, clock = clock.Text, caption = caption.Text,
-                visible = peek.Visibility == Visibility.Visible, box.X, box.Y, widthDip = box.Width, heightDip = box.Height,
-                offered, overlaps, hit, skipLeft = button.Left, skipTop = button.Top, skipRight = button.Right, skipBottom = button.Bottom,
-                trackEvents = overTrack, exits, trackHit, cursorX = at.X, cursorY = at.Y,
-                barLeft = bar.Left, barWidth = bar.Width, barHeight = bar.Height,
-                skipMarginRight = skip.Margin.Right, skipMarginBottom = skip.Margin.Bottom,
-                barTop = bar.Top, gap, clockBottom = text.Bottom, picture = image.Source is not null, imageOpacity = image.Opacity,
-                drift = Drift(), tracks = board?.Children.Count ?? 0, pausedAtMs = held is null ? (int?)null : 30
+                step,
+                file,
+                shot.Width,
+                shot.Height,
+                shot.At,
+                scale = _root.XamlRoot.RasterizationScale,
+                isPrimary = IsBrowsePointerHost(),
+                level = HomeMotion.PreferenceLevel.ToString(),
+                effective = HomeMotion.EffectiveLevel.ToString(),
+                HomeMotion.SystemAnimationsEnabled,
+                HomeMotion.GpuPreferenceEnabled,
+                trackX,
+                lineX = line.Margin.Left,
+                lineOpacity = line.Opacity,
+                clockOpacity = clock.Opacity,
+                clock = clock.Text,
+                caption = caption.Text,
+                visible = peek.Visibility == Visibility.Visible,
+                box.X,
+                box.Y,
+                widthDip = box.Width,
+                heightDip = box.Height,
+                offered,
+                overlaps,
+                hit,
+                skipLeft = button.Left,
+                skipTop = button.Top,
+                skipRight = button.Right,
+                skipBottom = button.Bottom,
+                trackEvents = overTrack,
+                exits,
+                trackHit,
+                cursorX = at.X,
+                cursorY = at.Y,
+                barLeft = bar.Left,
+                barWidth = bar.Width,
+                barHeight = bar.Height,
+                skipMarginRight = skip.Margin.Right,
+                skipMarginBottom = skip.Margin.Bottom,
+                barTop = bar.Top,
+                gap,
+                clockBottom = text.Bottom,
+                picture = image.Source is not null,
+                imageOpacity = image.Opacity,
+                drift = Drift(),
+                tracks = board?.Children.Count ?? 0,
+                pausedAtMs = held is null ? (int?)null : 30
             });
             // 先保留旧实现越界的真帧和几何，再做断言。动画时序不从暂停帧推断。
             await shot.SaveAsync(Path.Combine(_options.Paths.LogDirectory, file));

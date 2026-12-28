@@ -1040,8 +1040,12 @@ public sealed partial class PlayerPage
             .SelectMany(group => group.Children.OfType<Button>()).ToArray();
         var glyphSets = new Dictionary<Button, IconElement[]>
         {
-            [PinButton] = [PinGlyph], [MinimizeButton] = [MinimizeGlyph], [MaximizeButton] = [MaximizeGlyph],
-            [CloseButton] = [CloseGlyph], [MuteButton] = [MuteGlyph, SilentGlyph], [PlayButton] = [PlayGlyph, ResumeGlyph]
+            [PinButton] = [PinGlyph],
+            [MinimizeButton] = [MinimizeGlyph],
+            [MaximizeButton] = [MaximizeGlyph],
+            [CloseButton] = [CloseGlyph],
+            [MuteButton] = [MuteGlyph, SilentGlyph],
+            [PlayButton] = [PlayGlyph, ResumeGlyph]
         };
         foreach (var button in transport.Append(BackButton))
             if (!glyphSets.ContainsKey(button) && GlyphOf(button) is { } glyph) glyphSets[button] = [glyph];

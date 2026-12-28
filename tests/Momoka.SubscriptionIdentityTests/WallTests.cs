@@ -670,8 +670,20 @@ internal static class WallTests
         try
         {
             const string name = "播放 {0}\n搜索\n第 0 季";
-            var series = Parse(new { id = 42, name, year = 2026, type = "tv", season = 0, state = "P",
-                total_episode = 12, lack_episode = 4, media_source = "搜索", media_id = "电影", username = "已暂停" });
+            var series = Parse(new
+            {
+                id = 42,
+                name,
+                year = 2026,
+                type = "tv",
+                season = 0,
+                state = "P",
+                total_episode = 12,
+                lack_episode = 4,
+                media_source = "搜索",
+                media_id = "电影",
+                username = "已暂停"
+            });
             var card = new MoviePilotSubscriptionCard(series);
             foreach (var locale in new[] { UiLanguages.Chinese, UiLanguages.English })
             {
@@ -739,7 +751,11 @@ internal static class WallTests
                 {
                     var card = new MoviePilotSubscriptionCard(Parse(Sub(5, "播放", "电影", "S", execution: new
                     {
-                        state, source = "manual", submitted_count = count, updated_at = now.ToString("O"), next_run_at = now.AddSeconds(wait).ToString("O")
+                        state,
+                        source = "manual",
+                        submitted_count = count,
+                        updated_at = now.ToString("O"),
+                        next_run_at = now.AddSeconds(wait).ToString("O")
                     })));
                     card.RefreshExecution(now);
                     if (MoviePilotExecutionText.LabelText(card.Subscription.Execution!, now) != chinese

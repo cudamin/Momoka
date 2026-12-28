@@ -550,10 +550,24 @@ internal sealed partial class ShellNavigationProbe
                         Math.Abs(p.First - p.Second) >= 9 || Math.Abs(p.First - p.Third) >= 9);
                     pixelsRead.Add(new
                     {
-                        label, index = i, moving, changed,
-                        before = before[i].Sums, after = after[i].Sums, third = moving ? third[i].Sums : null,
-                        firstFile, nextFile, thirdFile, width = client.Width, height = client.Height,
-                        scale, popupX, popupY, region = regions[i], columns = before[i].Columns, y = before[i].Y
+                        label,
+                        index = i,
+                        moving,
+                        changed,
+                        before = before[i].Sums,
+                        after = after[i].Sums,
+                        third = moving ? third[i].Sums : null,
+                        firstFile,
+                        nextFile,
+                        thirdFile,
+                        width = client.Width,
+                        height = client.Height,
+                        scale,
+                        popupX,
+                        popupY,
+                        region = regions[i],
+                        columns = before[i].Columns,
+                        y = before[i].Y
                     });
                     Require(moving ? changed >= 3 : changed == 0,
                         $"候选 {i} {label} 流光实屏取样变化 {changed}/9 处，期望扫动={moving}");

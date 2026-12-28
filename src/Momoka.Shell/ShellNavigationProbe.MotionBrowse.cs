@@ -377,8 +377,17 @@ internal sealed partial class ShellNavigationProbe
             leavingCard = preview;
             var exitHits = VisualTreeHelper.FindElementsInHostCoordinates(awayLocal, _root).ToArray();
             dismiss = exitHits.FirstOrDefault() as Canvas;
-            trace.Add(new { stage = "exit-start", target = away.Name, popup.VerticalOffset, session.Hovered, hover.IsHitTestVisible,
-                popup.IsLightDismissEnabled, popup.ShouldConstrainToRootBounds, hits = exitHits.Select(e => e.GetType().Name).ToArray() });
+            trace.Add(new
+            {
+                stage = "exit-start",
+                target = away.Name,
+                popup.VerticalOffset,
+                session.Hovered,
+                hover.IsHitTestVisible,
+                popup.IsLightDismissEnabled,
+                popup.ShouldConstrainToRootBounds,
+                hits = exitHits.Select(e => e.GetType().Name).ToArray()
+            });
             // 轻关闭层会截住页面的 PointerMoved。只监听已证明归属的同一层，不改命中或弹层状态。
             void LeftPreview(object sender, PointerRoutedEventArgs args) => previewExit = args.GetCurrentPoint(_root).Position;
             PointerEventHandler onOverlay = (_, args) =>
@@ -432,8 +441,16 @@ internal sealed partial class ShellNavigationProbe
                 var transform = Get<CompositeTransform>(current, "CardMotion");
                 trace.Add(new
                 {
-                    photo = stage, exitMs = exit.Elapsed.TotalMilliseconds, scale, currentArt.Left, currentArt.Top,
-                    currentArt.Width, currentArt.Height, transform.ScaleX, transform.ScaleY, scroll.VerticalOffset
+                    photo = stage,
+                    exitMs = exit.Elapsed.TotalMilliseconds,
+                    scale,
+                    currentArt.Left,
+                    currentArt.Top,
+                    currentArt.Width,
+                    currentArt.Height,
+                    transform.ScaleX,
+                    transform.ScaleY,
+                    scroll.VerticalOffset
                 });
                 Require(currentArt == next && transform.ScaleX == 1 && transform.ScaleY == 1
                     && _root.XamlRoot.RasterizationScale == scale, "移出后原卡尺寸、位置或缩放已变化");
@@ -523,11 +540,25 @@ internal sealed partial class ShellNavigationProbe
             var owned = ReferenceEquals(layer.XamlRoot, _root.XamlRoot) && layer.IsHitTestVisible
                 && ProbeCaptureGuard.OwnsWallOverlay(popup, open, layer.Parent, parent, previewParent, inPage, inPreview,
                     layer, leavingCard!, children);
-            trace.Add(new { stage = "overlay", owned, open = open.Length, inPage, inPreview, children = children.Length,
-                layerIsParent = ReferenceEquals(layer, previewParent), childIsPreview = children.Length == 1 && ReferenceEquals(children[0], leavingCard),
-                logical = layer.Parent?.GetType().Name, visual = parent?.GetType().Name, previewParent = previewParent?.GetType().Name,
-                logicalOwner = ReferenceEquals(layer.Parent, popup), visualOwner = ReferenceEquals(parent, popup), layer.IsHitTestVisible,
-                sameParent = parent is not null && ReferenceEquals(parent, previewParent), sameRoot = ReferenceEquals(layer.XamlRoot, _root.XamlRoot) });
+            trace.Add(new
+            {
+                stage = "overlay",
+                owned,
+                open = open.Length,
+                inPage,
+                inPreview,
+                children = children.Length,
+                layerIsParent = ReferenceEquals(layer, previewParent),
+                childIsPreview = children.Length == 1 && ReferenceEquals(children[0], leavingCard),
+                logical = layer.Parent?.GetType().Name,
+                visual = parent?.GetType().Name,
+                previewParent = previewParent?.GetType().Name,
+                logicalOwner = ReferenceEquals(layer.Parent, popup),
+                visualOwner = ReferenceEquals(parent, popup),
+                layer.IsHitTestVisible,
+                sameParent = parent is not null && ReferenceEquals(parent, previewParent),
+                sameRoot = ReferenceEquals(layer.XamlRoot, _root.XamlRoot)
+            });
             return owned;
         }
         async Task<NativePoint> MoveAsync(NativePoint target, FrameworkElement expected, Popup? leaving = null)

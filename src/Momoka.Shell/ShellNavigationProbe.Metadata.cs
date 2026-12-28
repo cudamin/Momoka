@@ -200,14 +200,32 @@ internal sealed partial class ShellNavigationProbe
                 && header.Left >= -tolerance && header.Top >= -tolerance
                 && header.Right <= field.ActualWidth + tolerance && header.Bottom <= field.ActualHeight + tolerance
                 && frame.Left >= -tolerance && frame.Right <= scroll.ActualWidth + tolerance;
-            measurements.Add(new { key, expected, label.IsTextTrimmed, label.FontSize, fits, accessory, aligned,
-                gap = accessory.Length == 0 ? (double?)null : gap, offset = accessory.Length == 0 ? (double?)null : offset,
-                frame.X, frame.Y, frame.Width, frame.Height });
+            measurements.Add(new
+            {
+                key,
+                expected,
+                label.IsTextTrimmed,
+                label.FontSize,
+                fits,
+                accessory,
+                aligned,
+                gap = accessory.Length == 0 ? (double?)null : gap,
+                offset = accessory.Length == 0 ? (double?)null : offset,
+                frame.X,
+                frame.Y,
+                frame.Width,
+                frame.Height
+            });
             Require(aligned && fits, $"{prefix} {key} 字段名被裁切或行末按钮错位，标签 {header}，输入框 {frame}，按钮 {right}");
         }
         await WritePerformanceEvidenceAsync(prefix + "-labels.json", new
         {
-            language = Localization.UiText.Language, large, scale, scroll.VerticalOffset, scroll.ActualWidth, measurements
+            language = Localization.UiText.Language,
+            large,
+            scale,
+            scroll.VerticalOffset,
+            scroll.ActualWidth,
+            measurements
         });
     }
 

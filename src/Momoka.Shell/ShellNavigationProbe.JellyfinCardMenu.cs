@@ -347,9 +347,15 @@ internal sealed partial class ShellNavigationProbe
                         PlayAllFromHere = new { Item = playItem.Id, Queue = playQueue },
                         MediaInfo = new
                         {
-                            Title = title, infoRequest, server.Segments,
-                            CopyNotice = copyNotice, FailureNotice = failureNotice, RetryNotice = retryNotice,
-                            LimitedNotice = limitedNotice, clipboard.Attempts, clipboard.Writes
+                            Title = title,
+                            infoRequest,
+                            server.Segments,
+                            CopyNotice = copyNotice,
+                            FailureNotice = failureNotice,
+                            RetryNotice = retryNotice,
+                            LimitedNotice = limitedNotice,
+                            clipboard.Attempts,
+                            clipboard.Writes
                         },
                         Downloads = new
                         {

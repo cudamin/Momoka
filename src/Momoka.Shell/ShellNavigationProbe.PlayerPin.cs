@@ -232,7 +232,7 @@ internal sealed partial class ShellNavigationProbe
                 var layer = Get<Border>(page, role);
                 if (layer.IsHitTestVisible || (layer.Visibility == Visibility.Visible) == contrast
                     || ElementCompositionPreview.GetElementChildVisual(layer) is not Microsoft.UI.Composition.SpriteVisual
-                        { Shadow: Microsoft.UI.Composition.DropShadow { Mask: not null } })
+                    { Shadow: Microsoft.UI.Composition.DropShadow { Mask: not null } })
                     failures.Add($"{role}/mask");
                 trace.Add($"{role} visible={layer.Visibility} hit={layer.IsHitTestVisible}");
             }
@@ -243,7 +243,7 @@ internal sealed partial class ShellNavigationProbe
                 var button = Get<Button>(page, key);
                 if (!hosts.TryGetValue(button, out var host)
                     || ElementCompositionPreview.GetElementChildVisual(host) is not Microsoft.UI.Composition.SpriteVisual
-                        { Shadow: Microsoft.UI.Composition.DropShadow shadow } || shadow.Mask is null)
+                    { Shadow: Microsoft.UI.Composition.DropShadow shadow } || shadow.Mask is null)
                 {
                     failures.Add($"{key}/mask");
                     continue;

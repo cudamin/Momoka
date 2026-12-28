@@ -167,8 +167,13 @@ internal sealed partial class ShellNavigationProbe
                         trail.Add(node.GetType().Name + (node.Name.Length == 0 ? "" : "#" + node.Name));
                         if (node.Name.Length != 0) break;
                     }
-                    return new { trail, sameRoot = value is FrameworkElement element && element.XamlRoot == page.XamlRoot,
-                        state = (value as Control)?.FocusState.ToString(), tabStop = (value as Control)?.IsTabStop };
+                    return new
+                    {
+                        trail,
+                        sameRoot = value is FrameworkElement element && element.XamlRoot == page.XamlRoot,
+                        state = (value as Control)?.FocusState.ToString(),
+                        tabStop = (value as Control)?.IsTabStop
+                    };
                 }
                 void Activated(object sender, WindowActivatedEventArgs args)
                 {
@@ -177,8 +182,11 @@ internal sealed partial class ShellNavigationProbe
                 }
                 void Getting(object sender, GettingFocusEventArgs args) => Record("getting", new
                 {
-                    device = args.InputDevice.ToString(), direction = args.Direction.ToString(), state = args.FocusState.ToString(),
-                    from = Location(args.OldFocusedElement), proposed = Location(args.NewFocusedElement)
+                    device = args.InputDevice.ToString(),
+                    direction = args.Direction.ToString(),
+                    state = args.FocusState.ToString(),
+                    from = Location(args.OldFocusedElement),
+                    proposed = Location(args.NewFocusedElement)
                 });
                 PointerEventHandler pressed = (_, args) => { presses++; Record("press", Location(args.OriginalSource)); };
                 settingsWindow.Activated += Activated;
@@ -484,7 +492,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             Require(search.Text == "弹幕" && Shown().Count() == 4, "切换分类后搜索状态没有保留");
 
-// 前一段故意验证「弹幕」分区跨页保留。换到音量和窗口动作前，用真实按钮同时清空分区和文字。
+            // 前一段故意验证「弹幕」分区跨页保留。换到音量和窗口动作前，用真实按钮同时清空分区和文字。
             ((IInvokeProvider)new ButtonAutomationPeer(clear).GetPattern(PatternInterface.Invoke)).Invoke();
             await UntilAsync(() => search.Text.Length == 0 && Chips().First().IsChecked == true
                 && Shown().Count() == originalRows.Count && clear.Visibility == Visibility.Collapsed);

@@ -197,10 +197,23 @@ internal sealed partial class ShellNavigationProbe
                             : ReferenceEquals(page.FormerArtwork.Source, oldCover) && page.FormerArtwork.Opacity is > 0 and < 1;
                         var reading = new
                         {
-                            step = "music-art-level", label, level = level.ToString(), next = switchTo.ToString(), index, gpu,
-                            frames, coverMs, ambientMs, imageValid, hiddenCrossfades = hidden - before,
-                            former = page.FormerArtwork.Opacity, formerAmbient = former.Opacity,
-                            vm.HasLyrics, title.Text, page.IsArtworkConnected, next.IsEnabled
+                            step = "music-art-level",
+                            label,
+                            level = level.ToString(),
+                            next = switchTo.ToString(),
+                            index,
+                            gpu,
+                            frames,
+                            coverMs,
+                            ambientMs,
+                            imageValid,
+                            hiddenCrossfades = hidden - before,
+                            former = page.FormerArtwork.Opacity,
+                            formerAmbient = former.Opacity,
+                            vm.HasLyrics,
+                            title.Text,
+                            page.IsArtworkConnected,
+                            next.IsEnabled
                         };
                         trace.Add(reading);
                         await SaveProbeScreenAsync($"music-art-{label}-middle-screen.png");
