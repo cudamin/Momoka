@@ -702,12 +702,12 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             SetHeading(detail.Media, detail.Genres);
             Rating = detail.Vote is > 0 and <= 10 ? $"★ {detail.Vote:0.0} / 10" : "";
             Facts.Clear();
-            foreach (var fact in detail.Facts)
+            foreach (var fact in detail.DisplayFacts(UiText.Translate))
             {
                 // 主编号已与来源放在资料标题旁。保留不同来源的辅助编号。
                 if (fact.Value == detail.Media.MediaId && (detail.Media.MediaSource, fact.Label) is
                     ("themoviedb", "ID") or ("douban", "豆瓣 ID")) continue;
-                Facts.Add(fact);
+                Facts.Add(fact with { Label = UiText.Translate(fact.Label) });
             }
             Links.Clear(); foreach (var link in detail.Links) Links.Add(link);
             if (_subscriptions is null || !detail.SupportsSeasons) UpdateSubscribeButton();

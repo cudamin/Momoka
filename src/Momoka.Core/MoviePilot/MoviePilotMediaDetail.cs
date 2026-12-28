@@ -66,102 +66,107 @@ public sealed record MoviePilotMediaDetail(MoviePilotMedia Media, JsonElement Da
     /// <summary>原始语言（TMDB 的 ISO 639-1 代码，例如 <c>ja</c>）；来源不提供时是空串。</summary>
     public string OriginalLanguage => Text("original_language");
 
-    public IReadOnlyList<MoviePilotMediaFact> Facts
+    public IReadOnlyList<MoviePilotMediaFact> Facts => DisplayFacts(null);
+
+    /// <summary>只翻译应用生成的计数和时长模板，来源文本原样保留。标签在视图筛掉主编号后翻译。</summary>
+    internal IReadOnlyList<MoviePilotMediaFact> DisplayFacts(Func<string, string>? translate)
     {
-        get
+        var facts = new List<MoviePilotMediaFact>();
+        // 网页以辅助 TMDB ID 优先选资料卡；这里只投影展示，不改变订阅的主来源身份。
+        var tmdb = Text("tmdb_id");
+        if (tmdb.Length == 0 && Media.MediaSource == "themoviedb") tmdb = Media.MediaId ?? "";
+        if (tmdb.Length > 0)
         {
-            var facts = new List<MoviePilotMediaFact>();
-            // 网页以辅助 TMDB ID 优先选资料卡；这里只投影展示，不改变订阅的主来源身份。
-            var tmdb = Text("tmdb_id");
-            if (tmdb.Length == 0 && Media.MediaSource == "themoviedb") tmdb = Media.MediaId ?? "";
-            if (tmdb.Length > 0)
+            Add("ID", tmdb);
+            Add("原始标题", Text("original_title", "original_name"));
+            Add("状态", Text("status"));
+            Add("上映日期", Text("release_date", "first_air_date"), cloud: true);
+            if (Media.Type == "电影") { Release("数字发行", 4); Release("实体发行", 5); }
+            else Add("最近播出", Text("last_air_date"));
+            Add("片长", Runtime());
+            Add("类型", Genres);
+            if (Media.Type == "电视剧")
             {
-                Add("ID", tmdb);
-                Add("原始标题", Text("original_title", "original_name"));
-                Add("状态", Text("status"));
-                Add("上映日期", Text("release_date", "first_air_date"), cloud: true);
-                if (Media.Type == "电影") { Release("数字发行", 4); Release("实体发行", 5); }
-                else Add("最近播出", Text("last_air_date"));
-                Add("片长", Runtime());
-                Add("类型", Genres);
-                if (Media.Type == "电视剧") { Count("季数", "number_of_seasons", "季"); Count("集数", "number_of_episodes", "集"); }
-                Votes();
-                Add("热度", Popularity());
-                Add("原始语言", OriginalLanguage);
-                Add("出品国家", Names(MoviePilotSubscription.Member(Data, "production_countries"), "\n"));
-                Add("制作公司", Names(MoviePilotSubscription.Member(Data, "production_companies"), "\n"));
-                if (Media.Type == "电视剧") Add("播出平台", Names(MoviePilotSubscription.Member(Data, "networks"), "\n"));
+                Count("季数", "number_of_seasons", "1 季", "{0} 季");
+                Count("集数", "number_of_episodes", "1 集", "{0} 集");
             }
-            else if (Text("douban_id").Length > 0 || Media.MediaSource == "douban")
+            Votes();
+            Add("热度", Popularity());
+            Add("原始语言", OriginalLanguage);
+            Add("出品国家", Names(MoviePilotSubscription.Member(Data, "production_countries"), "\n"));
+            Add("制作公司", Names(MoviePilotSubscription.Member(Data, "production_companies"), "\n"));
+            if (Media.Type == "电视剧") Add("播出平台", Names(MoviePilotSubscription.Member(Data, "networks"), "\n"));
+        }
+        else if (Text("douban_id").Length > 0 || Media.MediaSource == "douban")
+        {
+            Add("豆瓣 ID", Text("douban_id") is { Length: > 0 } id ? id : Media.MediaId ?? "");
+            Add("原始标题", Text("original_title"));
+            Add("上映日期", Text("release_date"));
+            Add("出品国家", Names(MoviePilotSubscription.Member(Data, "production_countries"), "\n"));
+            // 豆瓣来源也可能带类型、时长与评分人数；有就显示，没有不造行。
+            Add("类型", Genres);
+            Add("片长", Runtime());
+            Votes();
+            Add("热度", Popularity());
+        }
+        else if (Text("bangumi_id", "anilist_id").Length > 0 || Media.MediaSource is "bangumi" or "anilist")
+        {
+            Add("ID", Text("bangumi_id"));
+            Add("ID", Text("anilist_id"));
+            if (facts.Count == 0) Add("ID", Media.MediaId ?? "");
+            Add("原始标题", Text("original_title"));
+            Add("上映日期", Text("release_date"));
+            Add("类型", Genres);
+            Add("片长", Runtime());
+            Votes();
+        }
+        if (facts.Count > 0) facts[^1] = facts[^1] with { Last = true };
+        return facts;
+        void Add(string label, string value, bool cloud = false, string country = "")
+        {
+            if (value.Length > 0) facts.Add(new(label, value, cloud, country));
+        }
+        string Format(string key, object value) => string.Format(CultureInfo.InvariantCulture, translate?.Invoke(key) ?? key, value);
+        void Count(string label, string key, string one, string many)
+        {
+            if (MoviePilotSubscription.Number(Data, key) is > 0 and var value)
+                Add(label, Format(value == 1 ? one : many, value));
+        }
+        void Votes()
+        {
+            if (MoviePilotSubscription.Number(Data, "vote_count") is > 0 and var value)
+                Add("评分人数", Format(value == 1 ? "1 人" : "{0} 人", value.ToString("N0", CultureInfo.InvariantCulture)));
+        }
+        // 片长：电影取 runtime，电视剧取 episode_run_time 的第一个有效值（TMDB 的类型里它被写成
+        // 字符串数组，回话也可能是数字），两处都缺就不出现这一行。电视剧后面带「/集」，与网页端头部那行一致。
+        string Runtime()
+        {
+            var minutes = MoviePilotSubscription.Number(Data, "runtime");
+            if (minutes is not > 0) minutes = EpisodeRunTime();
+            return minutes is > 0 and var value ? Format(Media.Type == "电视剧" ? "{0} 分钟/集" : "{0} 分钟", value) : "";
+        }
+        int? EpisodeRunTime()
+        {
+            if (MoviePilotSubscription.Member(Data, "episode_run_time") is not { ValueKind: JsonValueKind.Array } times) return null;
+            foreach (var item in times.EnumerateArray())
             {
-                Add("豆瓣 ID", Text("douban_id") is { Length: > 0 } id ? id : Media.MediaId ?? "");
-                Add("原始标题", Text("original_title"));
-                Add("上映日期", Text("release_date"));
-                Add("出品国家", Names(MoviePilotSubscription.Member(Data, "production_countries"), "\n"));
-                // 豆瓣来源也可能带类型、时长与评分人数；有就显示，没有不造行。
-                Add("类型", Genres);
-                Add("片长", Runtime());
-                Votes();
-                Add("热度", Popularity());
+                if (item.ValueKind == JsonValueKind.Number && item.TryGetInt32(out var number) && number > 0) return number;
+                if (item.ValueKind == JsonValueKind.String
+                    && int.TryParse(item.GetString(), CultureInfo.InvariantCulture, out var parsed) && parsed > 0) return parsed;
             }
-            else if (Text("bangumi_id", "anilist_id").Length > 0 || Media.MediaSource is "bangumi" or "anilist")
-            {
-                Add("ID", Text("bangumi_id"));
-                Add("ID", Text("anilist_id"));
-                if (facts.Count == 0) Add("ID", Media.MediaId ?? "");
-                Add("原始标题", Text("original_title"));
-                Add("上映日期", Text("release_date"));
-                Add("类型", Genres);
-                Add("片长", Runtime());
-                Votes();
-            }
-            if (facts.Count > 0) facts[^1] = facts[^1] with { Last = true };
-            return facts;
-            void Add(string label, string value, bool cloud = false, string country = "")
-            {
-                if (value.Length > 0) facts.Add(new(label, value, cloud, country));
-            }
-            void Count(string label, string key, string unit)
-            {
-                if (MoviePilotSubscription.Number(Data, key) is > 0 and var value)
-                    Add(label, value.ToString(CultureInfo.InvariantCulture) + " " + unit);
-            }
-            void Votes()
-            {
-                if (MoviePilotSubscription.Number(Data, "vote_count") is > 0 and var value)
-                    Add("评分人数", value.ToString("N0", CultureInfo.InvariantCulture) + " 人");
-            }
-            // 片长：电影取 runtime，电视剧取 episode_run_time 的第一个有效值（TMDB 的类型里它被写成
-            // 字符串数组，回话也可能是数字），两处都缺就不出现这一行。电视剧后面带「/集」，与网页端头部那行一致。
-            string Runtime()
-            {
-                var minutes = MoviePilotSubscription.Number(Data, "runtime");
-                if (minutes is not > 0) minutes = EpisodeRunTime();
-                return minutes is > 0 and var value ? $"{value} 分钟" + (Media.Type == "电视剧" ? "/集" : "") : "";
-            }
-            int? EpisodeRunTime()
-            {
-                if (MoviePilotSubscription.Member(Data, "episode_run_time") is not { ValueKind: JsonValueKind.Array } times) return null;
-                foreach (var item in times.EnumerateArray())
-                {
-                    if (item.ValueKind == JsonValueKind.Number && item.TryGetInt32(out var number) && number > 0) return number;
-                    if (item.ValueKind == JsonValueKind.String
-                        && int.TryParse(item.GetString(), CultureInfo.InvariantCulture, out var parsed) && parsed > 0) return parsed;
-                }
-                return null;
-            }
-            string Popularity() => MoviePilotSubscription.Real(Data, "popularity") is > 0 and var value
-                ? value.ToString("0.0", CultureInfo.InvariantCulture) : "";
-            void Release(string label, int type)
-            {
-                var releases = MoviePilotSubscription.Member(Data, "release_dates");
-                if (releases.ValueKind != JsonValueKind.Array) return;
-                var earliest = releases.EnumerateArray().Where(item => MoviePilotSubscription.Number(item, "type") == type)
-                    .Select(item => (Date: MoviePilotSubscription.Text(item, "date"), Country: MoviePilotSubscription.Text(item, "iso_code")))
-                    .Where(item => DateTimeOffset.TryParse(item.Date, CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-                    .OrderBy(item => DateTimeOffset.Parse(item.Date, CultureInfo.InvariantCulture)).FirstOrDefault();
-                if (earliest.Date is { Length: >= 10 }) Add(label, earliest.Date[..10], country: earliest.Country);
-            }
+            return null;
+        }
+        string Popularity() => MoviePilotSubscription.Real(Data, "popularity") is > 0 and var value
+            ? value.ToString("0.0", CultureInfo.InvariantCulture) : "";
+        void Release(string label, int type)
+        {
+            var releases = MoviePilotSubscription.Member(Data, "release_dates");
+            if (releases.ValueKind != JsonValueKind.Array) return;
+            var earliest = releases.EnumerateArray().Where(item => MoviePilotSubscription.Number(item, "type") == type)
+                .Select(item => (Date: MoviePilotSubscription.Text(item, "date"), Country: MoviePilotSubscription.Text(item, "iso_code")))
+                .Where(item => DateTimeOffset.TryParse(item.Date, CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+                .OrderBy(item => DateTimeOffset.Parse(item.Date, CultureInfo.InvariantCulture)).FirstOrDefault();
+            if (earliest.Date is { Length: >= 10 }) Add(label, earliest.Date[..10], country: earliest.Country);
         }
     }
     public IReadOnlyList<MoviePilotMediaLink> Links

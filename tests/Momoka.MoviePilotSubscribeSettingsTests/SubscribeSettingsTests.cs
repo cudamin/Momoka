@@ -209,6 +209,46 @@ internal static class SubscribeSettingsTests
             }
             finally { UiText.Language = previous; }
         });
+        Test("订阅详情作品资料只翻标签和数字单位，保留来源值、云标和辅助编号", async () =>
+        {
+            var previous = UiText.Language;
+            try
+            {
+                foreach (var language in new[] { UiLanguages.English, UiLanguages.Chinese })
+                {
+                    UiText.Language = language;
+                    var english = language == UiLanguages.English;
+                    using var f = new SubscriptionFixture();
+                    await f.ConnectAsync();
+                    using var vm = new MoviePilotMediaViewModel();
+                    f.Http.Before = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path == "media/42"
+                        ? FakeMoviePilot.Reply(Json("""
+                            {"title":"搜索","type":"电视剧","media_source":"themoviedb","media_id":"42","tmdb_id":42,
+                             "original_title":"播放 {0}\n搜索\n电影","status":"已暂停","first_air_date":"2026-01-01","last_air_date":"2027-01-08",
+                             "episode_run_time":[0,"bad","24"],"genres":[{"name":"剧情"}],"number_of_seasons":2,"number_of_episodes":8,
+                             "vote_count":1234,"popularity":88.5,"original_language":"ja","production_countries":[{"name":"日本"}],
+                             "production_companies":["电影","搜索"],"networks":["富士电视台","TOKYO MX"]}
+                            """)) : null);
+                    vm.Attach(f.Service, f.Media());
+                    await vm.ReloadAsync();
+                    Check.Equal(english
+                        ? "Original title|Status|Release date|Last aired|Runtime|Type|Seasons|Episodes|Ratings|Popularity|Original language|Country|Production companies|Networks"
+                        : "原始标题|状态|上映日期|最近播出|片长|类型|季数|集数|评分人数|热度|原始语言|出品国家|制作公司|播出平台",
+                        string.Join('|', vm.Facts.Select(fact => fact.Label)));
+                    Check.True(vm.Facts.Select(fact => fact.Value).SequenceEqual(new[]
+                    {
+                        "播放 {0}\n搜索\n电影", "已暂停", "2026-01-01", "2027-01-08", english ? "24 min/ep" : "24 分钟/集", "剧情",
+                        english ? "2 seasons" : "2 季", english ? "8 episodes" : "8 集", english ? "1,234 votes" : "1,234 人",
+                        "88.5", "ja", "日本", "电影\n搜索", "富士电视台\nTOKYO MX"
+                    }));
+                    Check.True(vm.Facts[2].Cloud && vm.Facts[^1].Last && vm.Facts.Count(fact => fact.Last) == 1);
+                    Check.Equal("搜索", vm.Detail!.Media.Title);
+                    Check.Equal("24 分钟/集", vm.Detail!.Facts.Single(fact => fact.Label == "片长").Value);
+                    Check.Equal(0, f.Http.Writes);
+                }
+            }
+            finally { UiText.Language = previous; }
+        });
         Test("R08-006 订阅详情AniBT开关双向生效，释放后不接旧通知", async () =>
         {
             using var f = new SubscriptionFixture();
