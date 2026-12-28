@@ -119,13 +119,13 @@ public sealed partial class MoviePilotSubscriptionCard : ObservableObject
     public async Task LoadPosterAsync(MoviePilotService service)
     {
         if (Poster is not null || _imageLoad is not null || !service.IsCurrentSubscription(Subscription)
-            || !Uri.TryCreate(Subscription.Media.PosterUrl, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https")) return;
+            || MoviePilotSubscriptionPresentation.PosterUrl(Subscription) is not { } poster) return;
         if (_fetchImage is null) return;
         using var pending = new CancellationTokenSource();
         _imageLoad = pending;
         try
         {
-            var bytes = await _fetchImage(url.AbsoluteUri, pending.Token);
+            var bytes = await _fetchImage(poster, pending.Token);
             var image = await PosterLoader.DecodeAsync(bytes, Math.Max(1, (int)Math.Round(CardWidth)));
             if (!pending.IsCancellationRequested && ReferenceEquals(_imageLoad, pending) && service.IsCurrentSubscription(Subscription)) Poster = image;
         }

@@ -20,6 +20,7 @@ internal static class WallTests
         Func<List<string>, Task>[] cases =
         [
             errors => RunSynchronously(CardUpdatedLanguage, errors),
+            PosterRequests,
             FilterAndSort,
             SortPreference,
             OrderSaveRestore,
@@ -45,6 +46,44 @@ internal static class WallTests
             run(errors);
             return Task.CompletedTask;
         }
+    }
+
+    private static async Task PosterRequests(List<string> failures)
+    {
+        using var wall = new WallHarness(HomeLayout.MoviePilotSeries);
+        wall.Handler.Subscriptions = [Sub(1, "海报", "电视剧", "R")];
+        await wall.Vm.ReloadAsync();
+        var item = wall.Vm.Wall.Single().Subscription;
+        MoviePilotSubscription WithPoster(string url) => item with { Media = item.Media with { PosterUrl = url } };
+        var card = new MoviePilotSubscriptionCard(item);
+        var requests = new List<(string Url, CancellationToken Token)>();
+        var first = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        card.BindImages((url, token) =>
+        {
+            requests.Add((url, token));
+            return url == "https://wall.invalid/a%20b.png" ? first.Task : Task.FromResult(Array.Empty<byte>());
+        });
+        foreach (var invalid in new[] { "", "relative.png", "file:///poster.png", "ftp://wall.invalid/poster" })
+        {
+            card.Update(WithPoster(invalid));
+            if (MoviePilotSubscriptionPresentation.PosterUrl(card.Subscription) is not null)
+                failures.Add("poster: preview accepted an invalid source");
+            await card.LoadPosterAsync(wall.Service);
+        }
+        if (requests.Count != 0) failures.Add("poster: wall requested an invalid source");
+        card.Update(WithPoster("HTTPS://WALL.invalid:443/a b.png"));
+        var loading = card.LoadPosterAsync(wall.Service);
+        var repeated = card.LoadPosterAsync(wall.Service);
+        card.Update(WithPoster("http://wall.invalid/replacement.png"));
+        var replacement = card.LoadPosterAsync(wall.Service);
+        first.SetResult([]);
+        await Task.WhenAll(loading, repeated, replacement);
+        if (requests.Count != 2 || requests[0].Url != "https://wall.invalid/a%20b.png" || !requests[0].Token.IsCancellationRequested
+            || requests[1].Url != "http://wall.invalid/replacement.png" || requests[1].Token.IsCancellationRequested)
+            failures.Add("poster: expected one normalized request per address and cancellation of the old one");
+        wall.Settings.MoviePilot.Username = "other";
+        await card.LoadPosterAsync(wall.Service);
+        if (requests.Count != 2) failures.Add("poster: stale subscription requested an image");
     }
 
     private static void CardUpdatedLanguage(List<string> failures)
