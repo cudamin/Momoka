@@ -342,6 +342,7 @@ internal sealed partial class ShellNavigationProbe
                     : ["订阅状态", "订阅中", "订阅进度", "2 / 4 集", "上次更新"])
                     if (!words.Contains(expected)) failures.Add($"{language} 订阅详情缺少 {expected}");
                 await CaptureAsync(page, "subscription-details");
+                await CheckDetailAsync(page, english);
             }
             finally { RemoveProbePage(page); }
 
@@ -386,6 +387,99 @@ internal sealed partial class ShellNavigationProbe
             finally { await CloseMoviePilotDialogAsync(dialog, showing); }
             logs.Add($"{language} subscription-writes={server.Writes.Count} removes={removes}");
             Require(removes == 0 && server.Writes.Count == 0, "订阅读屏验证意外写入");
+        }
+
+        async Task CheckDetailAsync(MoviePilotSubscriptionPage page, bool english)
+        {
+            var seasons = Get<MoviePilotMediaSeasonsView>(page, "MediaSeasons");
+            var groups = Get<ItemsRepeater>(seasons, "EpisodeGroups");
+            var list = Get<ItemsRepeater>(seasons, "MediaSeasonList");
+            var media = Get<ItemsRepeater>(page, "MediaFacts");
+            var summary = Get<ItemsRepeater>(page, "SubscriptionFacts");
+            string[] groupTitles = [english ? "Default" : "默认", "Seasons", "Cours"];
+            string[] counts = english ? ["2 seasons · 8 eps", "4 seasons · 110 eps", "4 seasons · 48 eps"] : ["2 季 · 8 集", "4 季 · 110 集", "4 季 · 48 集"];
+            string[] labels = english
+                ? ["Original title", "Status", "Release date", "Last aired", "Runtime", "Type", "Seasons", "Episodes", "Ratings", "Popularity",
+                    "Original language", "Country", "Production companies", "Networks"]
+                : ["原始标题", "状态", "上映日期", "最近播出", "片长", "类型", "季数", "集数", "评分人数", "热度", "原始语言", "出品国家", "制作公司", "播出平台"];
+            string[] values = ["The Long Journey", "Returning Series", "2026-01-01", "2027-01-08", english ? "24 min/ep" : "24 分钟/集", "剧情",
+                english ? "2 seasons" : "2 季", english ? "8 episodes" : "8 集", english ? "1,234 votes" : "1,234 人", "88.5", "ja", "日本",
+                string.Join(english ? ", " : "、", new[] { "Passione", "KADOKAWA", "Docomo Anime Store", "AT-X", "D-techno", "Crunchyroll", "armabianca", "BS11", "Kansai Television" }),
+                english ? "富士电视台, TOKYO MX" : "富士电视台、TOKYO MX"];
+            foreach (var width in new[] { 1200, 480 })
+            {
+                await LayoutAtClientSizeAsync(page, width, 900);
+                await UntilAsync(() => FactsArranged(media, page.MediaViewModel.Facts) && FactsArranged(summary, page.ViewModel.DetailSummaryFacts));
+                await ShowAsync(seasons, $"season-list-{width}");
+                await UntilAsync(() => groups.TryGetElement(2) is Button && list.TryGetElement(1) is Expander);
+                Require(groups.ItemsSourceView.Count == 3 && list.ItemsSourceView.Count == 2, "剧集组或季数不符");
+                for (var i = 0; i < groupTitles.Length; i++)
+                {
+                    var button = (Button)groups.TryGetElement(i);
+                    var key = $"{width}-group-{i}";
+                    var prefix = english ? (i == 0 ? "Current episode group · " : "Switch to episode group · ")
+                        : (i == 0 ? "当前剧集组 · " : "切换到剧集组 · ");
+                    CheckButton(key, button, prefix + groupTitles[i]);
+                    Match(key + "-help", ToolTipService.GetToolTip(button)?.ToString(), english
+                        ? (i == 0 ? "Viewing this episode group" : "View the seasons and episodes in this group. Subscriptions use the selected group.")
+                        : (i == 0 ? "正在浏览这一组" : "查看这一剧集组的季和集；提交订阅时使用所选剧集组"));
+                    var words = VisibleWords(button);
+                    Check(key + "-label", words.Single(text => text.Name != "GroupCounts"), groupTitles[i], button);
+                    Check(key + "-count", words.Single(text => text.Name == "GroupCounts"), counts[i], button);
+                }
+                for (var i = 0; i < 2; i++)
+                {
+                    var row = (Expander)list.TryGetElement(i);
+                    var header = (Grid)row.Header;
+                    var key = $"{width}-season-{i + 1}";
+                    var title = english ? $"Season {i + 1}" : $"第 {i + 1} 季";
+                    Match(key, AutomationProperties.GetName(row), title);
+                    var words = VisibleWords(header.Children.OfType<StackPanel>().Single());
+                    Require(words.Length == (i == 0 ? 4 : 3), $"{key} 季标题的名称、集数或状态不完整");
+                    Check(key + "-title", words[0], title, header);
+                    Check(key + "-count", words[1], english ? "4 episodes" : "4 集", header);
+                    Check(key + "-state", words.Single(text => text.Name == "SeasonHeaderStatus"),
+                        english ? (i == 0 ? "In library 1 / 4" : "Missing") : (i == 0 ? "已入库 1 / 4" : "缺失"), header);
+                    if (i == 0) Check(key + "-remaining", words.Single(text => text.Name == "SeasonHeaderRemainder"),
+                        english ? "Not in library 3" : "未入库 3", header);
+                    CheckButton(key + "-subscribe", Descendants(header).OfType<Button>().Single(b => b.Name == "SubscribeMediaSeason"),
+                        english ? (i == 0 ? "Subscribed · Standard" : "Not subscribed") : (i == 0 ? "已订阅 · 普通订阅" : "未订阅"), true);
+                }
+                await ShowAsync(media, $"media-facts-{width}");
+                Require(media.ItemsSourceView.Count == labels.Length, "资料字段数量不符");
+                for (var i = 0; i < labels.Length; i++)
+                {
+                    var row = (FrameworkElement)media.TryGetElement(i);
+                    var words = VisibleWords(row);
+                    Require(words.Length == 2, $"资料第 {i + 1} 行应同时显示标签和值");
+                    Check($"{width}-label-{i}", words[0], labels[i], row);
+                    Check($"{width}-value-{i}", words[1], values[i], row);
+                    if (Bounds(words[0], row).Right > Bounds(words[1], row).Left + 0.5)
+                        failures.Add($"{language} {width} 资料 {labels[i]} 的两列重叠");
+                }
+                await ShowAsync(summary, $"summary-{width}");
+            }
+
+            static TextBlock[] VisibleWords(FrameworkElement root) => Descendants(root).OfType<TextBlock>().Where(PanelVisible).ToArray();
+
+            async Task ShowAsync(FrameworkElement element, string scene)
+            {
+                element.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0.5 });
+                await CaptureAsync(page, scene);
+                var box = Bounds(element, page);
+                logs.Add($"{language} {scene} bounds={box} viewport={page.ActualWidth}x{page.ActualHeight}");
+                if (!PanelVisible(element) || box.Top < -0.5 || box.Bottom > page.ActualHeight + 0.5)
+                    failures.Add($"{language} {scene} 未完整进入视口 {box}");
+            }
+
+            void Check(string key, TextBlock text, string expected, FrameworkElement cell)
+            {
+                Match(key, text.Text, expected);
+                var box = Bounds(text, cell);
+                logs.Add($"{language} {key} bounds={box} cell={cell.ActualWidth}x{cell.ActualHeight} trimmed={text.IsTextTrimmed}");
+                if (text.IsTextTrimmed || box.Left < -0.5 || box.Top < -0.5 || box.Right > cell.ActualWidth + 0.5 || box.Bottom > cell.ActualHeight + 0.5)
+                    failures.Add($"{language} {key} 可见文字不完整 {box} trimmed={text.IsTextTrimmed}");
+            }
         }
 
         async Task SidebarAsync(bool english)
