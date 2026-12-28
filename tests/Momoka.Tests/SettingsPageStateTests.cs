@@ -1212,38 +1212,65 @@ internal static class SettingsPageStateTests
         var exported = service.ReadBackup(export).Ui;
         Assert.Equal(UiAnimationLevel.Reduced, exported.AnimationLevel);
         Assert.True(exported.GpuAnimationsEnabled);
+        // 同步保存成功和失败均会通知。先验证观察器确实接到了已知的保存。
+        var saveAttempts = 0;
+        service.SaveStateChanged += (_, _) => saveAttempts++;
         ui.AnimationLevel = UiAnimationLevel.Off;
         Assert.True(service.TrySave());
-        var main = File.ReadAllBytes(paths.SettingsFile);
-        var recovery = File.ReadAllBytes(paths.SettingsBackupFile);
+        Assert.Equal(1, saveAttempts);
+        saveAttempts = 0;
+        var main = Snapshot(paths.SettingsFile);
+        var recovery = Snapshot(paths.SettingsBackupFile);
         selected = invalid;
-        foreach (var fields in new[] { "\"AnimationLevel\":9", "\"GpuAnimationsEnabled\":\"bad\"", "\"AnimationLevel\":" })
+        foreach (var bom in new[] { false, true })
+        foreach (var fields in new[]
         {
+            "\"AnimationLevel\":9", "\"GpuAnimationsEnabled\":\"bad\"", "\"AnimationLevel\":",
+            "\"AnimationLevel\":1,\"AnimationsEnabled\":null", "\"AnimationLevel\":3,\"animationLevel\":1"
+        })
+        {
+            var scenario = $"BOM={bom}, {fields}";
             var json = "{\"SchemaVersion\":" + AppSettings.CurrentSchemaVersion + ",\"Ui\":{" + fields + "}}";
-            File.WriteAllText(invalid, json);
+            File.WriteAllText(invalid, json, new System.Text.UTF8Encoding(bom));
+            var original = Snapshot(invalid);
             fixture.Set(vm, "NoticeOpen", false);
             Run("恢复配置");
-            Assert.True(fixture.Get<bool>(vm, "NoticeOpen"));
-            Assert.Equal("Warning", fixture.Get<object>(vm, "NoticeSeverity").ToString());
-            Assert.Equal("这个文件不是有效的配置备份", fixture.Get<string>(vm, "NoticeTitle"));
-            Assert.Equal(json, File.ReadAllText(invalid));
-            Assert.Equal(0, prompts.Count);
-            Unchanged();
+            Assert.True(fixture.Get<bool>(vm, "NoticeOpen"), scenario);
+            Assert.Equal("Warning", fixture.Get<object>(vm, "NoticeSeverity").ToString(), scenario);
+            Assert.Equal("这个文件不是有效的配置备份", fixture.Get<string>(vm, "NoticeTitle"), scenario);
+            Assert.Equal(0, prompts.Count, scenario);
+            AssertFile(invalid, original, scenario);
+            Unchanged(scenario);
         }
         selected = export;
         Run("恢复配置");
         Run("恢复默认设置");
         Assert.True(prompts.SequenceEqual(["恢复配置", "恢复默认设置"]));
-        Unchanged();
+        Unchanged("取消恢复和重置");
 
         void Run(string label) => fixture.Command(rows.Single(row => fixture.Get<string>(row, "Label") == label), "RunCommand").Execute(null);
-        void Unchanged()
+        void Unchanged(string scenario)
         {
-            Assert.Equal(UiAnimationLevel.Off, ui.AnimationLevel);
-            Assert.True(ui.GpuAnimationsEnabled);
-            Assert.False(service.HasUnsavedChanges);
-            Assert.True(main.SequenceEqual(File.ReadAllBytes(paths.SettingsFile)));
-            Assert.True(recovery.SequenceEqual(File.ReadAllBytes(paths.SettingsBackupFile)));
+            Assert.Equal(0, saveAttempts, scenario);
+            Assert.Equal(0L, store.PendingVersion, scenario);
+            Assert.True(ReferenceEquals(ui, service.Settings.Ui), scenario);
+            Assert.Equal(UiAnimationLevel.Off, ui.AnimationLevel, scenario);
+            Assert.True(ui.GpuAnimationsEnabled, scenario);
+            Assert.False(service.HasUnsavedChanges, scenario);
+            AssertFile(paths.SettingsFile, main, scenario);
+            AssertFile(paths.SettingsBackupFile, recovery, scenario);
+        }
+        static (byte[] Bytes, DateTime Written) Snapshot(string path)
+        {
+            // 固定到过去，原样写回也能被发现，不依赖文件系统能否区分两次连续写入的时间。
+            File.SetLastWriteTimeUtc(path, new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            return (File.ReadAllBytes(path), File.GetLastWriteTimeUtc(path));
+        }
+        static void AssertFile(string path, (byte[] Bytes, DateTime Written) before, string scenario)
+        {
+            var message = $"{scenario} {Path.GetFileName(path)}";
+            Assert.True(before.Bytes.SequenceEqual(File.ReadAllBytes(path)), message);
+            Assert.Equal(before.Written, File.GetLastWriteTimeUtc(path), message);
         }
     }
 
