@@ -660,6 +660,23 @@
         <Setter Property="Foreground" Value="{ThemeResource EgTextDimBrush}" />
     </Style>
 
+    <!-- 执行状态压在媒体背景上。批次横幅仍使用普通页面的文字角色。 -->
+    <Style x:Key="EgMediaInfoStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource EgMediaInfoBrush}" />
+    </Style>
+    <Style x:Key="EgMediaAccentStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource EgMediaAccentBrush}" />
+    </Style>
+    <Style x:Key="EgMediaDangerStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource EgMediaDangerBrush}" />
+    </Style>
+    <Style x:Key="EgMediaWarningStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource EgMediaWarningBrush}" />
+    </Style>
+    <Style x:Key="EgMediaCaptionSecondaryStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource EgMediaCaptionSecondaryBrush}" />
+    </Style>
+
     <!--
       压在剧照上的那几行：详情页头部和主页轮播。两处的暗罩都是写死的黑（浅色主题也一样，压的是照片不是
       主题色），所以字也不跟主题走 —— 颜色取 Palette 里那两支 EgOnScrim 画刷。

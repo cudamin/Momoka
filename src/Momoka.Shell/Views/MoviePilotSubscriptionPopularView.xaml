@@ -72,10 +72,10 @@
                         <FontIcon Glyph="&#xE714;" Style="{StaticResource EgArtworkEmptyGlyphStyle}" IsHitTestVisible="False"
                             Visibility="{x:Bind GlyphVisibility, Mode=OneWay}" />
                         <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" Padding="6,3"
-                            CornerRadius="{StaticResource EgMediaOverlayBadgeCornerRadius}" Background="{ThemeResource EgScrimBrush}"
+                            CornerRadius="{StaticResource EgMediaOverlayBadgeCornerRadius}" Background="{ThemeResource EgMediaScrimBrush}"
                             Visibility="{x:Bind RatingVisibility}">
                             <TextBlock Text="{x:Bind RatingText}" Style="{StaticResource EgCaptionStyle}"
-                                FontWeight="SemiBold" Foreground="{ThemeResource EgOnScrimBrush}" />
+                                FontWeight="SemiBold" Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" />
                         </Border>
                     </Grid>
                     <TextBlock Text="{x:Bind Title}" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap"

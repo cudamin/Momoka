@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Shell.Views;
+using Momoka.Theming;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -68,7 +69,12 @@ internal static class PosterCaptionTests
                 Assert.Equal("{ThemeResource SystemColorWindowTextColor}", (string?)Keyed(contrast, key).Attribute("Color"));
                 Assert.False(palette.Root!.Elements().Any(element => (string?)element.Attribute(Xaml + "Key") == key), "顶层别名会遮住高对比度资源");
             }
-            Assert.Equal("#FFC9D0D9", (string?)Keyed(palette, "EgOnScrimDimBrush").Attribute("Color"));
+            foreach (var (key, role, _) in MediaRoleSamples.Captions)
+            {
+                var color = (string?)Keyed(palette, key).Attribute("Color");
+                Assert.Equal("{local:PaletteRole Theme=Dark, Role=" + role + "}", color);
+                Assert.False(color == "#FFF3F5F8");
+            }
             var data = Keyed(styles, "EgOnScrimDataStyle");
             Assert.Equal("{StaticResource EgOnScrimDimBrush}", (string?)data.Elements().Single(element => (string?)element.Attribute("Property") == "Foreground").Attribute("Value"));
             var original = XDocument.Parse(card.ToString());
@@ -76,6 +82,193 @@ internal static class PosterCaptionTests
                 .SetAttributeValue("Value", "{ThemeResource EgCardCaptionSecondaryBrush}");
             Assert.False(MediaRoleUsed(Named(original, "CaptionOnScrim")), "反例未检出首页角色覆盖详情副行");
             Assert.True(MediaRoleUsed(state));
+        });
+        Test("媒体画刷按当前字典和角色解析初始色，拒绝串色、错用另一档和覆盖高对比度", () =>
+        {
+            var palette = XDocument.Load(Path.Combine(FindRoot(), "src/Momoka.Shell/Theme/Palette.xaml"));
+            Assert.Equal("using:Momoka.Shell", palette.Root!.GetNamespaceOfPrefix("local")?.NamespaceName);
+            foreach (var (key, _, _) in MediaRoleSamples.Colors)
+            {
+                var dark = Keyed(Keyed(palette, "Dark"), key);
+                var light = Keyed(Keyed(palette, "Light"), key);
+                Assert.True(MatchesRole(dark, "Dark", key));
+                Assert.True(MatchesRole(light, "Light", key));
+                Assert.False(MatchesRole(dark, "Light", key));
+                Assert.False(MatchesRole(light, "Light", "EgScrimBrush"));
+                var wrong = new XElement(light);
+                wrong.SetAttributeValue("Color", "#FFFFFFFF");
+                Assert.False(MatchesRole(wrong, "Light", key));
+                var system = key is "EgMediaScrimBrush" or "EgTextOnWarningBrush" ? "SystemColorWindowColor" : "SystemColorWindowTextColor";
+                Assert.Equal("{ThemeResource " + system + "}", (string?)Keyed(Keyed(palette, "HighContrast"), key).Attribute("Color"));
+            }
+        });
+        Test("媒体遮罩：深浅主题首帧均覆盖亮图，拒绝误用浅色页面遮罩，高对比度用系统窗口色", () =>
+        {
+            var shell = Path.Combine(FindRoot(), "src", "Momoka.Shell");
+            var palette = XDocument.Load(Path.Combine(shell, "Theme", "Palette.xaml"));
+            var primary = ThemeColor.Parse(MediaRoleSamples.Captions.Single(entry => entry.Key == "EgOnScrimBrush").Color);
+            var secondary = ThemeColor.Parse(MediaRoleSamples.Captions.Single(entry => entry.Key == "EgOnScrimDimBrush").Color);
+            var white = ThemeColor.Parse("#FFFFFF");
+            foreach (var name in new[] { "Dark", "Light" })
+            {
+                var dictionary = Keyed(palette, name);
+                var brush = Keyed(dictionary, "EgMediaScrimBrush");
+                Assert.Equal("SolidColorBrush", brush.Name.LocalName);
+                var shade = InitialMediaColor(dictionary, "EgMediaScrimBrush");
+                var modal = ThemeColor.Parse(Keyed(dictionary, "EgScrimColor").Value);
+                Assert.Equal(UiThemes.System(name == "Dark").Colors.Scrim, modal);
+                Assert.Equal("{StaticResource EgScrimColor}", (string?)Keyed(dictionary, "EgScrimBrush").Attribute("Color"));
+                Assert.Equal(UiThemes.System(true).Colors.Scrim, shade);
+                foreach (var image in new[] { white, ThemeColor.Parse("#000000") })
+                {
+                    var background = image.Mix(shade, shade.A / 255d);
+                    Assert.True(ThemeColor.Contrast(primary, background) >= 4.5);
+                    Assert.True(ThemeColor.Contrast(secondary, background) >= 4.5);
+                    Assert.True(ThemeColor.Contrast(primary, image.Mix(shade, 0.78 * shade.A / 255d)) >= 3);
+                }
+                if (name == "Light")
+                {
+                    Assert.True(ThemeColor.Contrast(secondary, white.Mix(modal, modal.A / 255d)) < 4.5);
+                    Assert.True(ThemeColor.Contrast(white, white.Mix(modal, 0.78 * modal.A / 255d)) < 3);
+                }
+            }
+            Assert.False(palette.Root!.Elements().Any(node => (string?)node.Attribute(Xaml + "Key") == "EgMediaScrimBrush"));
+            var contrast = Keyed(palette, "HighContrast");
+            Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)Keyed(contrast, "EgMediaScrimBrush").Attribute("Color"));
+            foreach (var (view, control) in new[] { ("LibraryPage", "SettingsScrim"), ("LibraryPage", "FilterScrim"),
+                ("MoviePilotSearchDialog", "DialogRoot"), ("MoviePilotSubscriptionPage", "DetailBackdropScrim") })
+            {
+                var surface = Named(XDocument.Load(Path.Combine(shell, "Views", view + ".xaml")), control);
+                Assert.Equal("{ThemeResource EgScrimBrush}", (string?)surface.Attribute("Background"));
+            }
+        });
+        Test("订阅墙执行状态与勾号在媒体层保持可读，批次横幅使用普通页面色", () =>
+        {
+            var root = FindRoot();
+            var shell = Path.Combine(root, "src", "Momoka.Shell");
+            var palette = XDocument.Load(Path.Combine(shell, "Theme", "Palette.xaml"));
+            var styles = XDocument.Load(Path.Combine(shell, "Theme", "Styles.xaml"));
+            var wall = XDocument.Load(Path.Combine(shell, "Views", "MoviePilotSubscriptionWallCard.xaml"));
+            var code = File.ReadAllText(Path.Combine(shell, "Views", "MoviePilotSubscriptionWallCard.xaml.cs"));
+            Assert.Equal("{x:Bind StateStyle(Card.WallStateTone), Mode=OneWay}", (string?)Named(wall, "CardState").Attribute("Style"));
+            Assert.True(Named(wall, "CardState").Attribute("Foreground") is null);
+            Assert.Equal("{ThemeResource EgMediaAccentBrush}", (string?)Named(wall, "SubmittedMark").Attribute("Foreground"));
+            var badge = Named(wall, "BestVersionBadge");
+            Assert.Equal("{ThemeResource EgWarningBrush}", (string?)badge.Attribute("Background"));
+            Assert.Equal("{ThemeResource EgTextOnWarningBrush}", (string?)badge.Elements().Single().Attribute("Foreground"));
+            Assert.Contains("ToneBrush(ViewModel.WallBatchTone)", File.ReadAllText(Path.Combine(shell, "Views", "MoviePilotSubscriptionWallView.xaml")));
+            var doc = File.ReadAllText(Path.Combine(root, "docs", "前端一致性.md"));
+            var white = ThemeColor.Parse("#FFFFFF");
+            var worst = white.Mix(ThemeColor.Parse("#0C0E11"), 180d / 255);
+            var hc = Keyed(palette, "HighContrast");
+            Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)Keyed(hc, "EgTextOnWarningBrush").Attribute("Color"));
+            foreach (var role in new[] { "Info", "Accent", "Danger", "Warning", "CaptionSecondary" })
+            {
+                var styleName = "EgMedia" + role + "Style";
+                var key = "EgMedia" + role + "Brush";
+                Assert.Contains(styleName, code);
+                var style = Keyed(styles, styleName);
+                Assert.Equal("{StaticResource EgCaptionStyle}", (string?)style.Attribute("BasedOn"));
+                Assert.Equal("{ThemeResource " + key + "}", (string?)style.Elements().Single().Attribute("Value"));
+                Assert.Equal("{ThemeResource SystemColorWindowTextColor}", (string?)Keyed(hc, key).Attribute("Color"));
+                if (role == "CaptionSecondary") continue;
+                Assert.Contains(key, doc);
+                foreach (var theme in new[] { "Dark", "Light" })
+                {
+                    var dictionary = Keyed(palette, theme);
+                    var initial = InitialMediaColor(dictionary, key);
+                    var warning = ThemeColor.Parse(Keyed(dictionary, "EgWarningColor").Value);
+                    var bolt = InitialMediaColor(dictionary, "EgTextOnWarningBrush");
+                    Assert.True(ThemeColor.Contrast(initial, worst) >= 4.8);
+                    Assert.True(ThemeColor.Contrast(bolt, warning) >= 4.5);
+                    if (theme == "Light") Assert.True(ThemeColor.Contrast(ThemeColor.Parse(Keyed(dictionary, "Eg" + role + "Color").Value), worst) < 4.5);
+                    else Assert.True(ThemeColor.Contrast(white, warning) < 3);
+                }
+            }
+        });
+        Test("飞牛横卡：有评分时使用媒体遮罩，普通卡和无评分横卡不显示", () => CardImageContext.Run(async () =>
+        {
+            await using var fixture = new CardImageFixture(kind: MediaServerKind.FnNas);
+            foreach (var (wide, score, expected) in new[] { (true, 8.6f, "8.6"), (true, 0f, ""), (false, 8.6f, "") })
+            {
+                var movie = fixture.Scope.Bind(new EmbyItem { Id = $"film-{wide}-{score}", Type = EmbyItemType.Movie, CommunityRating = score });
+                var item = new CardItem(movie, fixture.Images, 320, wide: wide, fnNasWide: wide);
+                Assert.Equal(expected, item.RatingText);
+                Assert.Equal(expected.Length > 0 ? Visibility.Visible : Visibility.Collapsed, item.RatingVisibility);
+            }
+            var shell = Path.Combine(FindRoot(), "src", "Momoka.Shell");
+            var card = XDocument.Load(Path.Combine(shell, "Views", "PosterCard.xaml"));
+            var rating = card.Descendants().Single(node => (string?)node.Attribute("Text") == "{x:Bind Card.RatingText, Mode=OneWay}");
+            Assert.Equal("{ThemeResource EgMediaScrimBrush}", (string?)rating.Parent!.Attribute("Background"));
+            Assert.Equal("{x:Bind Card.RatingVisibility, Mode=OneWay}", (string?)rating.Parent!.Attribute("Visibility"));
+        }));
+        Test("飞牛横卡：金色评分在最亮的媒体底板上可读，高对比度跟随系统前景", () =>
+        {
+            var shell = Path.Combine(FindRoot(), "src", "Momoka.Shell");
+            var card = XDocument.Load(Path.Combine(shell, "Views", "PosterCard.xaml"));
+            var rating = card.Descendants().Single(node => (string?)node.Attribute("Text") == "{x:Bind Card.RatingText, Mode=OneWay}");
+            Assert.Equal("{ThemeResource EgMediaRatingForegroundBrush}", (string?)rating.Attribute("Foreground"));
+            var palette = XDocument.Load(Path.Combine(shell, "Theme", "Palette.xaml"));
+            foreach (var theme in new[] { "Dark", "Light" })
+            {
+                var dictionary = Keyed(palette, theme);
+                var shade = InitialMediaColor(dictionary, "EgMediaScrimBrush");
+                var ink = InitialMediaColor(dictionary, "EgMediaRatingForegroundBrush");
+                var lightest = ThemeColor.Parse("#FFFFFF").Mix(shade, shade.A / 255d);
+                Assert.True(ink.R > ink.G && ink.G > ink.B && ink.A == 255);
+                Assert.True(ThemeColor.Contrast(ink, lightest) >= 4.5);
+                Assert.True(ThemeColor.Contrast(UiThemes.System(theme == "Dark").Colors.Warning, lightest) < 4.5);
+            }
+            Assert.Equal("{ThemeResource SystemColorWindowTextColor}",
+                (string?)Keyed(Keyed(palette, "HighContrast"), "EgMediaRatingForegroundBrush").Attribute("Color"));
+        });
+        Test("海报遮罩：时长、清晰度、订阅进度和操作随系统底色切换，固定渐变与强调标记独立", () =>
+        {
+            var shell = Path.Combine(FindRoot(), "src", "Momoka.Shell");
+            XDocument View(string name) => XDocument.Load(Path.Combine(shell, "Views", name + ".xaml"));
+            var palette = XDocument.Load(Path.Combine(shell, "Theme", "Palette.xaml"));
+            var contrast = Keyed(palette, "HighContrast");
+            Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)Keyed(contrast, "EgScrimBrush").Attribute("Color"));
+            foreach (var role in new[] { "EgMediaCaptionForegroundBrush", "EgMediaCaptionSecondaryBrush" })
+                Assert.Equal("{ThemeResource SystemColorWindowTextColor}", (string?)Keyed(contrast, role).Attribute("Color"));
+            var poster = View("PosterCard");
+            var subscription = View("MoviePilotSubscriptionPoster");
+            var wall = View("MoviePilotSubscriptionWallCard");
+            var popular = View("MoviePilotSubscriptionPopularView");
+            var primary = new List<XElement>();
+            foreach (var field in new[] { "DurationText", "ResolutionText" })
+                primary.Add(poster.Descendants().Single(node => (string?)node.Attribute("Text") == "{x:Bind Card." + field + ", Mode=OneWay}"));
+            primary.Add(popular.Descendants().Single(node => (string?)node.Attribute("Text") == "{x:Bind RatingText}"));
+            var metadata = Named(subscription, "SubscriptionMetadata");
+            var surfaces = primary.Select(label => label.Parent!).Concat([metadata, Named(subscription, "HoverShade"),
+                Named(poster, "HoverShade"), Named(wall, "Root").Elements().ElementAt(1)]);
+            foreach (var surface in surfaces)
+                Assert.Equal("{ThemeResource EgMediaScrimBrush}", (string?)surface.Attribute("Background"));
+            var details = metadata.Descendants().Where(node => node.Name.LocalName is "TextBlock" or "FontIcon").ToArray();
+            Assert.Equal(3, details.Length);
+            primary.AddRange(details);
+            primary.Add(Named(subscription, "SubscriptionMore"));
+            foreach (var name in new[] { "CardYear", "CardTitle", "CardProgress", "WallDownloadProgressText", "WallUpgradeProgressText", "CardMore" })
+                primary.Add(Named(wall, name));
+            primary.Add(Named(wall, "CardProgress").Parent!.Elements().Single(node => node.Name.LocalName == "FontIcon"));
+            var secondary = Named(wall, "CardUpdated").Parent!.Elements().ToArray();
+            Assert.Equal(2, secondary.Length);
+            var action = Keyed(poster, "EgCardActionButtonStyle").Elements().Single(node => (string?)node.Attribute("Property") == "Foreground");
+            foreach (var element in primary.Append(action).Concat(secondary))
+            {
+                var attribute = element == action ? "Value" : "Foreground";
+                var role = secondary.Contains(element) ? "EgMediaCaptionSecondaryBrush" : "EgMediaCaptionForegroundBrush";
+                bool Follows(XElement node) => (string?)node.Attribute(attribute) == "{ThemeResource " + role + "}";
+                Assert.True(Follows(element), element.ToString(SaveOptions.DisableFormatting));
+                var fixedInk = new XElement(element);
+                fixedInk.SetAttributeValue(attribute, "{ThemeResource EgOnScrimBrush}");
+                Assert.False(Follows(fixedInk));
+                fixedInk.SetAttributeValue(attribute, "{StaticResource " + role + "}");
+                Assert.False(Follows(fixedInk));
+            }
+            Assert.Equal("{ThemeResource EgTextOnAccentBrush}", (string?)Named(wall, "SelectionCheck").Elements().Single().Attribute("Foreground"));
+            var banner = Keyed(View("HomeBanner"), "EgBannerStoreTitleStyle");
+            Assert.Equal("{StaticResource EgOnScrimBrush}", (string?)banner.Elements().Single(node => (string?)node.Attribute("Property") == "Foreground").Attribute("Value"));
         });
         Test("人物卡双模板：整组卡片都接收货架文字模式", () =>
         {
@@ -149,6 +342,18 @@ internal static class PosterCaptionTests
 
     private static bool MediaRoleUsed(XElement state) => state.Descendants().Single(element => (string?)element.Attribute("Target") == "SubLine.Foreground")
         .Attribute("Value")?.Value == "{ThemeResource EgMediaCaptionSecondaryBrush}";
+    private static bool MatchesRole(XElement brush, string theme, string key) =>
+        brush.Name.LocalName == "SolidColorBrush" && (string?)brush.Attribute(Xaml + "Key") == key
+        && (string?)brush.Attribute("Color") == "{local:PaletteRole Theme=" + theme + ", Role=" + key + "}";
+
+    private static ThemeColor InitialMediaColor(XElement dictionary, string key)
+    {
+        var theme = (string)dictionary.Attribute(Xaml + "Key")!;
+        Assert.True(theme is "Dark" or "Light" && MatchesRole(Keyed(dictionary, key), theme, key), key);
+        var sample = MediaRoleSamples.Colors.Single(color => color.Key == key);
+        return ThemeColor.Parse(theme == "Dark" ? sample.Dark : sample.Light);
+    }
+
     private static void SetStyles()
     {
         foreach (var key in new[] { "EgBodyStyle", "EgOnScrimBodyStyle", "EgDataStyle", "EgOnScrimDataStyle", "EgCaptionStyle" })

@@ -23,7 +23,7 @@
             <Setter Property="Padding" Value="0" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{ThemeResource EgOnScrimBrush}" />
+            <Setter Property="Foreground" Value="{ThemeResource EgMediaCaptionForegroundBrush}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
@@ -191,28 +191,28 @@
                         Content="{x:Bind LibraryCover(Card.HomeLibraryCoverPreset, Card.HomeLibraryCoverImages, Card.Poster, Card.LibraryTile0, Card.Title, Card.Item.IdentityKey), Mode=OneWay}" />
                 </Border>
                 <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" CornerRadius="{ThemeResource ControlCornerRadius}"
-                    Margin="4" Padding="4,1" Background="{ThemeResource EgScrimBrush}"
+                    Margin="4" Padding="4,1" Background="{ThemeResource EgMediaScrimBrush}"
                     Visibility="{x:Bind Card.DurationVisibility, Mode=OneWay}">
                     <TextBlock Text="{x:Bind Card.DurationText, Mode=OneWay}" Style="{StaticResource EgDataStyle}"
-                        Foreground="{ThemeResource EgOnScrimBrush}" />
+                        Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" />
                 </Border>
                 <Border HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="{StaticResource EgArtworkBadgeCornerRadius}"
-                    Margin="8" Padding="7,1" Background="{ThemeResource EgScrimBrush}"
+                    Margin="8" Padding="7,1" Background="{ThemeResource EgMediaScrimBrush}"
                     Visibility="{x:Bind Card.RatingVisibility, Mode=OneWay}">
                     <TextBlock Text="{x:Bind Card.RatingText, Mode=OneWay}" FontWeight="SemiBold"
                         Style="{StaticResource EgDataStrongStyle}"
-                        Foreground="{ThemeResource EgWarningBrush}" />
+                        Foreground="{ThemeResource EgMediaRatingForegroundBrush}" />
                 </Border>
                 <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" CornerRadius="{StaticResource EgArtworkBadgeCornerRadius}"
-                    Margin="8" Padding="7,1" Background="{ThemeResource EgScrimBrush}"
+                    Margin="8" Padding="7,1" Background="{ThemeResource EgMediaScrimBrush}"
                     Visibility="{x:Bind Card.ResolutionVisibility, Mode=OneWay}">
                     <TextBlock Text="{x:Bind Card.ResolutionText, Mode=OneWay}" FontWeight="SemiBold"
                         Style="{StaticResource EgDataStrongStyle}"
-                        Foreground="{ThemeResource EgOnScrimBrush}" />
+                        Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" />
                 </Border>
                 <Border
                     x:Name="HoverShade"
-                    Background="{ThemeResource EgScrimBrush}"
+                    Background="{ThemeResource EgMediaScrimBrush}"
                     IsHitTestVisible="False"
                     Opacity="0" />
 

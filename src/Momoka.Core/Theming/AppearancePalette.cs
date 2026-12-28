@@ -83,6 +83,13 @@ public static class AppearancePalette
         };
     }
 
+    /// <summary>图片上的状态字保留原角色的色相。以纯白图片为最亮底色，给合成取整留出余量。</summary>
+    public static ThemeColor MediaForeground(ThemeColor role, ThemeColor shade)
+    {
+        var brightest = White.Mix(shade, shade.A / 255d);
+        return Adjust(role, White, color => ThemeColor.Contrast(color, brightest) >= 4.8);
+    }
+
     private static ThemeColor Read(string hex, ThemeColor fallback) => hex.Length > 0 ? ThemeColor.Parse(hex) : fallback;
     private static double Contrast(ThemeColor front, params ReadOnlySpan<ThemeColor> surfaces)
     {

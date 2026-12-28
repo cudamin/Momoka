@@ -73,7 +73,7 @@
                                             FontWeight="SemiBold" Foreground="{ThemeResource EgTextOnAccentBrush}" />
                                     </Border>
                                     <Border Grid.Column="1" Padding="7,3" CornerRadius="{StaticResource EgMediaOverlayBadgeCornerRadius}"
-                                        Background="{ThemeResource EgScrimBrush}" Visibility="{x:Bind RatingVisibility}">
+                                        Background="{ThemeResource EgMediaScrimBrush}" Visibility="{x:Bind RatingVisibility}">
                                         <TextBlock Text="{x:Bind RatingText}" Style="{StaticResource EgCaptionStyle}"
                                             FontWeight="SemiBold" Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" />
                                     </Border>
@@ -82,7 +82,7 @@
                                     <TextBlock IsHitTestVisible="False" Text="{x:Bind PosterTitle}" Style="{StaticResource EgBodyStyle}"
                                         Foreground="{ThemeResource EgOnScrimBrush}" FontWeight="SemiBold"
                                         MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
-                                    <Border IsHitTestVisible="False" Padding="6,3" CornerRadius="{StaticResource EgArtworkBadgeCornerRadius}" Background="{ThemeResource EgScrimBrush}"
+                                    <Border IsHitTestVisible="False" Padding="6,3" CornerRadius="{StaticResource EgArtworkBadgeCornerRadius}" Background="{ThemeResource EgMediaScrimBrush}"
                                         Visibility="{x:Bind SubscribeStatusVisibility, Mode=OneWay}">
                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                             <FontIcon Glyph="{x:Bind SubscribeGlyph, Mode=OneWay}" FontSize="{StaticResource EgCaptionFontSize}"
@@ -112,7 +112,7 @@
                                             <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource EgBodyFontSize}" />
                                         </Button>
                                         <Border IsHitTestVisible="False" Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                            Padding="5,2" CornerRadius="{ThemeResource ControlCornerRadius}" Background="{ThemeResource EgScrimBrush}"
+                                            Padding="5,2" CornerRadius="{ThemeResource ControlCornerRadius}" Background="{ThemeResource EgMediaScrimBrush}"
                                             Visibility="{x:Bind SourceVisibility}">
                                             <TextBlock Text="{x:Bind SourceLabel}" Style="{StaticResource EgCaptionStyle}"
                                                 TextTrimming="CharacterEllipsis" Foreground="{ThemeResource EgMediaCaptionSecondaryBrush}" />

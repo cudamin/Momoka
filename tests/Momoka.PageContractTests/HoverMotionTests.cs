@@ -530,7 +530,24 @@ internal static class HoverMotionTests
             Assert.Contains("view.ViewChanged += OnViewScrolled;", scrollWatch);
         });
 
-        Test("音乐封面遮罩：曲目缩略图与封面墙都挂滚动同步暗罩，与媒体卡共用遮罩色", () =>
+        Test("封面暗罩：音乐与集页保持无文字底色，海报操作层和飞牛评分各用媒体角色", () =>
+        {
+            var music = Read("docs/音乐媒体库.md");
+            Assert.Contains("无文字暗罩（`EgScrimBrush`、0.78）", music);
+            Assert.DoesNotContain("共用媒体库封面暗罩", music);
+            var detail = Read("src/Momoka.Shell/Views/DetailPage.xaml");
+            var index = detail.IndexOf("x:Name=\"CoverShade\"", StringComparison.Ordinal);
+            Assert.Contains("Background=\"{ThemeResource EgScrimBrush}\"", detail[index..detail.IndexOf("/>", index, StringComparison.Ordinal)]);
+            Assert.Contains("CoverShadeOpacity = 0.78;", Read("src/Momoka.Shell/Views/DetailPage.CoverPlay.cs"));
+            var roles = Read("docs/前端一致性.md");
+            foreach (var key in new[] { "EgMediaScrimBrush", "EgMediaRatingForegroundBrush" })
+            {
+                Assert.Contains("`" + key + "`", roles);
+                Assert.Contains("{ThemeResource " + key + "}", Read("src/Momoka.Shell/Views/PosterCard.xaml"));
+            }
+        });
+
+        Test("音乐封面遮罩：曲目缩略图与封面墙都挂滚动同步暗罩", () =>
         {
             var xaml = Read("src/Momoka.Shell/Views/MusicLibraryPage.xaml");
             foreach (var name in new[] { "TrackHoverShade", "TileHoverShade" })

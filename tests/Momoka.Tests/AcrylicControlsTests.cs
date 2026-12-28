@@ -164,7 +164,8 @@ internal static class AcrylicControlsTests
         Test("详情卡片带：正文四条卡片带保持纸面主题墨色", () =>
         {
             var palette = Read("Theme/Palette.xaml").Root!;
-            Assert.Equal("#FFC9D0D9", (string?)Resource(palette, "EgOnScrimDimBrush").Attribute("Color"));
+            Assert.Equal("{local:PaletteRole Theme=Dark, Role=EgMediaCaptionSecondaryBrush}",
+                (string?)Resource(palette, "EgOnScrimDimBrush").Attribute("Color"));
             Assert.Equal("#FF9FA4A8", Resource(Theme("Dark"), "EgTextDimColor").Value);
             var styles = Read("Theme/Styles.xaml").Root!;
             Assert.Equal("{StaticResource EgOnScrimDimBrush}", Setter(Resource(styles, "EgOnScrimDataStyle"), "Foreground"));

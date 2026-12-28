@@ -10,17 +10,15 @@
 
   Merged after XamlControlsResources in App.xaml, so these keys shadow the framework's own.
 
-  这里写下的色值用于初始资源；运行时 Momoka.Core 的 UiThemes 存活主题由
-  Theme/ThemeHost.cs 在窗口出现之前把它们写进下面这些 SolidColorBrush 对象里 —— 改的是画刷自己的
-  Color，不是换字典条目，所以已经绑上去的那几百处会当场跟着变。字面值和默认那套（emby-dark）保持一致，
-  只为了「万一 ThemeHost 没跑起来」时界面还是这个样子，而不是一片透明。Light 那一份现在没有哪套主题会
-  选到（唯一的浅色 daylight 2026-09-05 删了），但 ThemeHost 照旧往它里面写，理由见 App.xaml 顶上那段。
+  媒体画刷由 PaletteRole 按所在字典读取默认深浅色。ThemeHost 在窗口出现前应用实际偏好，
+  切换主题时沿用同一张角色表，原地更新两份字典里的画刷，保留控件已持有的引用。
 
   三份字典的键是 Dark / Light / HighContrast；这是本项目的资源组织，Default 也是 WinUI 支持的键。
 -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Momoka.Shell">
 
     <!-- Fixed backdrop ink is declared before its themed aliases; high contrast overrides the media roles below. -->
     <!-- 0.2.0 默认按钮的薄白三态；详情闭合选择框共用，滑块调整有效浓度，默认15/255。 -->
@@ -29,8 +27,8 @@
     <SolidColorBrush x:Key="EgDetailActionPressedBrush" Color="#08FFFFFF" />
     <SolidColorBrush x:Key="EgDetailActionTextBrush" Color="#FFFFFFFF" />
     <!-- 头图压着深色遮罩，与当前主题无关；媒体卡片通过主题别名支持系统高对比度覆盖。 -->
-    <SolidColorBrush x:Key="EgOnScrimBrush" Color="#FFF3F5F8" />
-    <SolidColorBrush x:Key="EgOnScrimDimBrush" Color="#FFC9D0D9" />
+    <SolidColorBrush x:Key="EgOnScrimBrush" Color="{local:PaletteRole Theme=Dark, Role=EgMediaCaptionForegroundBrush}" />
+    <SolidColorBrush x:Key="EgOnScrimDimBrush" Color="{local:PaletteRole Theme=Dark, Role=EgMediaCaptionSecondaryBrush}" />
     <!-- 只在主页剧照尚未解码或整条带收起前出现，跟压图浅墨配对。 -->
     <SolidColorBrush x:Key="EgBannerBaseBrush" Color="#FF0C0E11" />
 
@@ -109,6 +107,14 @@
             <SolidColorBrush x:Key="EgInfoSoftBrush" Color="{StaticResource EgInfoSoftColor}" />
             <SolidColorBrush x:Key="EgWarningSoftBrush" Color="{StaticResource EgWarningSoftColor}" />
             <SolidColorBrush x:Key="EgScrimBrush" Color="{StaticResource EgScrimColor}" />
+            <!-- 图上文字与操作独立于整页遮罩，浅色主题也要压住白色海报。 -->
+            <SolidColorBrush x:Key="EgMediaScrimBrush" Color="{local:PaletteRole Theme=Dark, Role=EgMediaScrimBrush}" />
+            <SolidColorBrush x:Key="EgMediaRatingForegroundBrush" Color="{local:PaletteRole Theme=Dark, Role=EgMediaRatingForegroundBrush}" />
+            <SolidColorBrush x:Key="EgMediaInfoBrush" Color="{local:PaletteRole Theme=Dark, Role=EgMediaInfoBrush}" />
+            <SolidColorBrush x:Key="EgMediaAccentBrush" Color="{local:PaletteRole Theme=Dark, Role=EgMediaAccentBrush}" />
+            <SolidColorBrush x:Key="EgMediaDangerBrush" Color="{local:PaletteRole Theme=Dark, Role=EgMediaDangerBrush}" />
+            <SolidColorBrush x:Key="EgMediaWarningBrush" Color="{local:PaletteRole Theme=Dark, Role=EgMediaWarningBrush}" />
+            <SolidColorBrush x:Key="EgTextOnWarningBrush" Color="{local:PaletteRole Theme=Dark, Role=EgTextOnWarningBrush}" />
             <!-- 图上卡片标题使用正文墨；透明文字区不添加底板或模糊遮罩。 -->
             <StaticResource x:Key="EgCardCaptionForegroundBrush" ResourceKey="EgTextBrush" />
             <StaticResource x:Key="EgCardCaptionSecondaryBrush" ResourceKey="EgTextBrush" />
@@ -526,6 +532,13 @@
             <SolidColorBrush x:Key="EgInfoSoftBrush" Color="{StaticResource EgInfoSoftColor}" />
             <SolidColorBrush x:Key="EgWarningSoftBrush" Color="{StaticResource EgWarningSoftColor}" />
             <SolidColorBrush x:Key="EgScrimBrush" Color="{StaticResource EgScrimColor}" />
+            <SolidColorBrush x:Key="EgMediaScrimBrush" Color="{local:PaletteRole Theme=Light, Role=EgMediaScrimBrush}" />
+            <SolidColorBrush x:Key="EgMediaRatingForegroundBrush" Color="{local:PaletteRole Theme=Light, Role=EgMediaRatingForegroundBrush}" />
+            <SolidColorBrush x:Key="EgMediaInfoBrush" Color="{local:PaletteRole Theme=Light, Role=EgMediaInfoBrush}" />
+            <SolidColorBrush x:Key="EgMediaAccentBrush" Color="{local:PaletteRole Theme=Light, Role=EgMediaAccentBrush}" />
+            <SolidColorBrush x:Key="EgMediaDangerBrush" Color="{local:PaletteRole Theme=Light, Role=EgMediaDangerBrush}" />
+            <SolidColorBrush x:Key="EgMediaWarningBrush" Color="{local:PaletteRole Theme=Light, Role=EgMediaWarningBrush}" />
+            <SolidColorBrush x:Key="EgTextOnWarningBrush" Color="{local:PaletteRole Theme=Light, Role=EgTextOnWarningBrush}" />
             <StaticResource x:Key="EgCardCaptionForegroundBrush" ResourceKey="EgTextBrush" />
             <StaticResource x:Key="EgCardCaptionSecondaryBrush" ResourceKey="EgTextBrush" />
             <StaticResource x:Key="EgMediaCaptionForegroundBrush" ResourceKey="EgOnScrimBrush" />
@@ -814,6 +827,13 @@
             <SolidColorBrush x:Key="EgInfoSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgWarningSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgScrimBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="EgMediaScrimBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="EgMediaRatingForegroundBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="EgMediaInfoBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="EgMediaAccentBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="EgMediaDangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="EgMediaWarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="EgTextOnWarningBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgCardCaptionForegroundBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgCardCaptionSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgMediaCaptionForegroundBrush" Color="{ThemeResource SystemColorWindowTextColor}" />

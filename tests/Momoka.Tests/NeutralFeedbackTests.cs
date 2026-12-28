@@ -57,7 +57,7 @@ internal static class NeutralFeedbackTests
             Assert.Equal("OnOpen", cover.Attribute("Click")?.Value);
             var shade = view.Descendants().SingleOrDefault(element => Name(element) == "HoverShade");
             Assert.NotNull(shade);
-            Assert.Equal("{ThemeResource EgScrimBrush}", shade!.Attribute("Background")?.Value);
+            Assert.Equal("{ThemeResource EgMediaScrimBrush}", shade!.Attribute("Background")?.Value);
             Assert.Equal("False", shade.Attribute("IsHitTestVisible")?.Value);
             var subscriber = view.Descendants().Single(element => Name(element) == "SubscriptionSubscriber");
             Assert.Equal("Control", subscriber.Attribute("AutomationProperties.AccessibilityView")?.Value);

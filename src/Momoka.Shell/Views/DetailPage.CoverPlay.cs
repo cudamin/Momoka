@@ -18,8 +18,8 @@ namespace Momoka.Shell.Views;
 public sealed partial class DetailPage
 {
     /// <summary>
-    /// 悬停遮罩的不透明度 —— 同 <c>PosterCard</c> 的 <c>HoverShade</c>（那一页是 0.78 与 <c>EgScrimBrush</c>
-    /// 一起写在一个 Storyboard 里）。两层说的是同一件事：「指针压在这一格上」，所以数也该是同一个。
+    /// 集页封面用 <c>EgScrimBrush</c> 提示悬停。海报操作层另用 <c>EgMediaScrimBrush</c> 衬托图标，
+    /// 两处的目标不透明度同为 0.78。
     /// </summary>
     private const double CoverShadeOpacity = 0.78;
 

@@ -16,7 +16,7 @@
                     </Grid>
                     <FontIcon Glyph="{x:Bind Card.Glyph, Mode=OneWay}" Style="{StaticResource EgArtworkEmptyGlyphStyle}"
                         Visibility="{x:Bind Card.EmptyPosterVisibility, Mode=OneWay}" />
-                    <Border x:Name="HoverShade" Background="{ThemeResource EgScrimBrush}" IsHitTestVisible="False" Opacity="0" />
+                    <Border x:Name="HoverShade" Background="{ThemeResource EgMediaScrimBrush}" IsHitTestVisible="False" Opacity="0" />
                 </Grid>
             </Border>
         </Button>
@@ -28,20 +28,20 @@
             AutomationProperties.Name="{x:Bind Card.SubscriberTooltip, Mode=OneWay}"
             ToolTipService.ToolTip="{x:Bind Card.SubscriberTooltip, Mode=OneWay}" />
         <Border x:Name="SubscriptionMetadata" VerticalAlignment="Bottom" Margin="6,8,43,8"
-            Background="{ThemeResource EgScrimBrush}" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}" Padding="2,4" IsHitTestVisible="False"
+            Background="{ThemeResource EgMediaScrimBrush}" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}" Padding="2,4" IsHitTestVisible="False"
             Visibility="{x:Bind Card.MetadataVisibility, Mode=OneWay}">
             <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
               <Grid ColumnSpacing="4">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <Border x:Name="SubscriptionProgress" Visibility="{x:Bind Card.ProgressVisibility, Mode=OneWay}">
                     <TextBlock x:Name="SubscriptionProgressText" Text="{x:Bind Card.ProgressCount, Mode=OneWay}"
-                        Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgOnScrimBrush}" />
+                        Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" />
                 </Border>
                 <Grid x:Name="SubscriptionUpdated" Grid.Column="1" ColumnSpacing="3" Visibility="{x:Bind Card.UpdatedVisibility, Mode=OneWay}">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <FontIcon Glyph="&#xE896;" FontSize="{StaticResource EgCaptionFontSize}" Foreground="{ThemeResource EgOnScrimBrush}" />
+                    <FontIcon Glyph="&#xE896;" FontSize="{StaticResource EgCaptionFontSize}" Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" />
                     <TextBlock x:Name="SubscriptionUpdatedText" Grid.Column="1" Text="{x:Bind Card.UpdatedText, Mode=OneWay}"
-                        Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgOnScrimBrush}" />
+                        Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" />
                 </Grid>
               </Grid>
             </Viewbox>
@@ -49,7 +49,7 @@
         <!-- 与 PosterCard 的 32px 更多按钮对齐；这里位于画框外层，边距包含画框的 1px 边线。 -->
         <Button x:Uid="MoviePilotSubscriptionPoster_SubscriptionMore" x:Name="SubscriptionMore" Style="{StaticResource EgIconButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
             Width="32" Height="32" MinWidth="0" Margin="0,0,7,5" Visibility="Collapsed"
-            Background="Transparent" Foreground="{ThemeResource EgOnScrimBrush}"
+            Background="Transparent" Foreground="{ThemeResource EgMediaCaptionForegroundBrush}"
             Click="OnMore" Tag="{x:Bind Card, Mode=OneWay}" AutomationProperties.Name="订阅管理" ToolTipService.ToolTip="订阅管理">
             <Button.Resources>
                 <ResourceDictionary>

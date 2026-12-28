@@ -24,8 +24,8 @@
                 </Grid.Background>
             </Grid>
         </Border>
-        <!-- 暗罩压住背景图，让白字在浅色剧照上也读得清（同详情页头部那层）。 -->
-        <Border CornerRadius="{StaticResource EgCardCornerRadius}" Background="{ThemeResource EgScrimBrush}" IsHitTestVisible="False" />
+        <!-- 订阅标题和更新时间共用媒体遮罩，压住亮色剧照。 -->
+        <Border CornerRadius="{StaticResource EgCardCornerRadius}" Background="{ThemeResource EgMediaScrimBrush}" IsHitTestVisible="False" />
         <!-- 选中描边：只在批量模式且已选时立起来。 -->
         <Border x:Name="SelectionRing" CornerRadius="{StaticResource EgCardCornerRadius}"
             BorderBrush="{ThemeResource EgAccentBrush}" BorderThickness="2" IsHitTestVisible="False"
@@ -55,10 +55,10 @@
                 </Grid.RowDefinitions>
                 <StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,26,0">
                     <TextBlock x:Name="CardYear" Text="{x:Bind Card.WallYear, Mode=OneWay}"
-                        Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgOnScrimBrush}"
+                        Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgMediaCaptionForegroundBrush}"
                         Visibility="{x:Bind Card.WallYearVisibility, Mode=OneWay}" />
                     <TextBlock x:Name="CardTitle" Text="{x:Bind Card.WallTitle, Mode=OneWay}"
-                        Style="{StaticResource EgSubheadStyle}" Foreground="{ThemeResource EgOnScrimBrush}"
+                        Style="{StaticResource EgSubheadStyle}" Foreground="{ThemeResource EgMediaCaptionForegroundBrush}"
                         TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
                         ToolTipService.ToolTip="{x:Bind Card.WallTitle, Mode=OneWay}" />
                 </StackPanel>
@@ -71,35 +71,34 @@
                     <!-- 左：集数进度。 -->
                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource EgSpaceXS}" VerticalAlignment="Center"
                         Visibility="{x:Bind Card.WallRegularProgressVisibility, Mode=OneWay}">
-                        <FontIcon Glyph="&#xE896;" FontSize="{StaticResource EgCaptionFontSize}" Foreground="{ThemeResource EgOnScrimBrush}" />
+                        <FontIcon Glyph="&#xE896;" FontSize="{StaticResource EgCaptionFontSize}" Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" />
                         <TextBlock x:Name="CardProgress" Text="{x:Bind Card.ProgressCount, Mode=OneWay}"
-                            Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgOnScrimBrush}" />
+                            Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" />
                     </StackPanel>
                     <StackPanel x:Name="WallUpgradeProgress" Spacing="2" Grid.ColumnSpan="2" VerticalAlignment="Center"
                         Visibility="{x:Bind Card.WallUpgradeProgressVisibility, Mode=OneWay}">
                         <TextBlock x:Name="WallDownloadProgressText" Text="{x:Bind Card.WallDownloadProgress, Mode=OneWay}"
-                            Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgOnScrimBrush}" TextWrapping="Wrap" />
+                            Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" TextWrapping="Wrap" />
                         <TextBlock x:Name="WallUpgradeProgressText" Text="{x:Bind Card.WallUpgradeProgress, Mode=OneWay}"
-                            Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgOnScrimBrush}" TextWrapping="Wrap" />
+                            Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                     <!-- 右：执行态优先，其次暂停／待定；都没有时退到更新时间（网页端 rightBottomStateDisplay）。 -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource EgSpaceXS}"
                         VerticalAlignment="Center" Visibility="{x:Bind Card.WallStateVisibility, Mode=OneWay}">
                         <FontIcon x:Name="SubmittedMark" Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
                             IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"
-                            Foreground="{ThemeResource EgAccentBrush}" Visibility="{x:Bind SubmittedVisible(Card.ExecutionTone), Mode=OneWay}">
+                            Foreground="{ThemeResource EgMediaAccentBrush}" Visibility="{x:Bind SubmittedVisible(Card.ExecutionTone), Mode=OneWay}">
                             <FontIcon.RenderTransform><TranslateTransform /></FontIcon.RenderTransform>
                         </FontIcon>
                         <TextBlock x:Name="CardState" Text="{x:Bind Card.WallStateText, Mode=OneWay}"
-                            Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center"
-                            Foreground="{x:Bind ToneBrush(Card.WallStateTone), Mode=OneWay}"
+                            Style="{x:Bind StateStyle(Card.WallStateTone), Mode=OneWay}" VerticalAlignment="Center"
                             ToolTipService.ToolTip="{x:Bind Card.WallStateText, Mode=OneWay}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource EgSpaceXS}" VerticalAlignment="Center"
                         Visibility="{x:Bind UpdatedVisible(Card.WallStateVisibility, Card.UpdatedVisibility), Mode=OneWay}">
-                        <FontIcon Glyph="&#xE896;" FontSize="{StaticResource EgCaptionFontSize}" Foreground="{ThemeResource EgOnScrimDimBrush}" />
+                        <FontIcon Glyph="&#xE896;" FontSize="{StaticResource EgCaptionFontSize}" Foreground="{ThemeResource EgMediaCaptionSecondaryBrush}" />
                         <TextBlock x:Name="CardUpdated" Text="{x:Bind Card.UpdatedText, Mode=OneWay}"
-                            Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgOnScrimDimBrush}" />
+                            Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgMediaCaptionSecondaryBrush}" />
                     </StackPanel>
                 </Grid>
             </Grid>
@@ -110,7 +109,7 @@
             Background="{ThemeResource EgWarningBrush}" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}"
             Padding="4,2" IsHitTestVisible="False"
             Visibility="{x:Bind BestVersionVisible(Card.Subscription.BestVersion), Mode=OneWay}">
-            <FontIcon Glyph="&#xE945;" FontSize="{StaticResource EgEyebrowFontSize}" Foreground="{ThemeResource EgOnScrimBrush}" />
+            <FontIcon Glyph="&#xE945;" FontSize="{StaticResource EgEyebrowFontSize}" Foreground="{ThemeResource EgTextOnWarningBrush}" />
         </Border>
         <!-- 批量模式右上角的选择勾选（非交互，整卡点击切换）。 -->
         <Border x:Name="SelectionCheck" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
@@ -122,7 +121,7 @@
         </Border>
         <!-- 普通模式右上角的更多键。 -->
         <Button x:Uid="MoviePilotSubscriptionWallCard_CardMore" x:Name="CardMore" Style="{StaticResource EgIconButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Top"
-            Width="32" Height="32" MinWidth="0" Margin="4" Background="Transparent" Foreground="{ThemeResource EgOnScrimBrush}"
+            Width="32" Height="32" MinWidth="0" Margin="4" Background="Transparent" Foreground="{ThemeResource EgMediaCaptionForegroundBrush}"
             Click="OnMore" Visibility="{x:Bind MoreVisible(Card.BatchMode), Mode=OneWay}"
             AutomationProperties.Name="订阅管理" ToolTipService.ToolTip="订阅管理">
             <Button.Resources>

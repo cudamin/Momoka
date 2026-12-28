@@ -1809,12 +1809,13 @@ internal static class PosterDialogStyleTests
         Test("MoviePilot 海报标签跟随遮罩底色，直接叠在深色渐变上的片名仍用浅色字", () =>
         {
             var search = XElement.Load(Shell("Views", "MoviePilotSearchPanel.xaml"));
-            var badges = search.Descendants().Where(e => (string?)e.Attribute("Background") == "{ThemeResource EgScrimBrush}")
-                .SelectMany(e => e.Descendants()).Where(e => e.Name.LocalName is "TextBlock" or "FontIcon").ToArray();
+            var surfaces = search.Descendants().Where(e => (string?)e.Attribute("Background") == "{ThemeResource EgMediaScrimBrush}").ToArray();
+            Assert.Equal(3, surfaces.Length);
+            var badges = surfaces.SelectMany(e => e.Descendants()).Where(e => e.Name.LocalName is "TextBlock" or "FontIcon").ToArray();
             Assert.Equal(4, badges.Length);
             var palette = Theme("Palette");
             var contrast = Resource(palette, "HighContrast");
-            Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)Resource(contrast, "EgScrimBrush").Attribute("Color"));
+            Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)Resource(contrast, "EgMediaScrimBrush").Attribute("Color"));
             foreach (var badge in badges)
             {
                 var source = (string?)badge.Attribute("Text") == "{x:Bind SourceLabel}";

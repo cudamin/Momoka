@@ -21,12 +21,144 @@ internal static class Program
             palette.ThemeDictionaries[name] = new ResourceDictionary
             {
                 ["EgWindowBrush"] = new SolidColorBrush(Color.FromArgb(255, 1, 2, 3)),
+                ["EgScrimBrush"] = new SolidColorBrush(Color.FromArgb(255, 4, 5, 6)),
+                ["EgMediaScrimBrush"] = new SolidColorBrush(Color.FromArgb(255, 7, 8, 9)),
+                ["EgMediaRatingForegroundBrush"] = new SolidColorBrush(Color.FromArgb(255, 9, 8, 7)),
+                ["EgMediaInfoBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
+                ["EgMediaAccentBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
+                ["EgMediaDangerBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
+                ["EgMediaWarningBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
+                ["EgTextOnWarningBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
                 // 「透明效果」关掉时这两支要落成实色；首帧浓度与 ThemeHost 的常量成对。
                 ["EgCanvasBrush"] = new SolidColorBrush(Color.FromArgb(0x99, 1, 2, 3)),
                 ["EgSidebarBrush"] = new SolidColorBrush(Color.FromArgb(0xD9, 1, 2, 3)),
                 ["EgFrostBrush"] = new AcrylicBrush()
             };
+        foreach (var (key, role, _) in MediaRoleSamples.Captions)
+        {
+            var shared = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13));
+            palette[key] = shared;
+            foreach (var name in new[] { "Light", "Dark" })
+                ((ResourceDictionary)palette.ThemeDictionaries[name])[role] = shared;
+        }
         Application.Current.Resources.MergedDictionaries.Add(palette);
+        Test("媒体色首帧按目标字典解析，拒绝错误键，运行时回切不丢弃画刷", () =>
+        {
+            Reset(false);
+            foreach (var theme in new[] { "Light", "Dark", "Light" })
+            {
+                var dark = theme == "Dark";
+                ThemeHost.Apply(new UiSettings { AppearanceMode = dark ? UiThemes.ModeLight : UiThemes.ModeDark });
+                var entries = (ResourceDictionary)palette.ThemeDictionaries[theme];
+                foreach (var (key, role, expected) in MediaRoleSamples.Captions)
+                {
+                    var color = (Color)new PaletteRoleExtension { Theme = theme, Role = role }.Evaluate();
+                    Assert.Equal(expected, Hex(color), key);
+                    Assert.True(ReferenceEquals(palette[key], entries[role]));
+                    Assert.Equal(expected, Hex(((SolidColorBrush)entries[role]).Color));
+                }
+                var old = MediaRoleSamples.Colors.ToDictionary(item => item.Key, item => entries[item.Key]);
+                foreach (var (key, night, day) in MediaRoleSamples.Colors)
+                {
+                    var color = (Color)new PaletteRoleExtension { Theme = theme, Role = key }.Evaluate();
+                    Assert.Equal(dark ? night : day, Hex(color), key);
+                }
+                ThemeHost.Apply(new UiSettings { AppearanceMode = dark ? UiThemes.ModeDark : UiThemes.ModeLight });
+                foreach (var (key, night, day) in MediaRoleSamples.Colors)
+                {
+                    Assert.True(ReferenceEquals(old[key], entries[key]), key);
+                    Assert.Equal(dark ? night : day, Hex(((SolidColorBrush)entries[key]).Color), key);
+                }
+            }
+            foreach (var theme in new[] { "", "HighContrast", "light" })
+                Assert.Throws<ArgumentException>(() => new PaletteRoleExtension { Theme = theme, Role = "EgMediaScrimBrush" }.Evaluate());
+            foreach (var key in new[] { "", "EgMediaUnknownBrush", "EgMediaScrimColor" })
+                Assert.Throws<ArgumentException>(() => new PaletteRoleExtension { Theme = "Dark", Role = key }.Evaluate());
+
+            static string Hex(Color color) => $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}";
+        });
+        Test("媒体遮罩：切换与恢复配色保持海报对比，页面遮罩仍切档，高对比度不覆盖", () =>
+        {
+            Reset(false);
+            var settings = new UiSettings { AppearanceMode = UiThemes.ModeSystem, TransparencyEffects = false };
+            ThemeHost.Apply(settings);
+            Check(false);
+            var restore = ThemeHost.Capture();
+            ThemeHost.Apply("midnight");
+            Check(true);
+            restore();
+            Check(false);
+            SetDark(true);
+            ThemeHost.RefreshSystemTheme();
+            Check(true);
+            ThemeHost.Apply(new UiSettings
+            {
+                AppearanceMode = UiThemes.ModeLight,
+                Appearance = new() { Shared = new() { Background = "#FDFBF4" } },
+                TransparencyEffects = true
+            });
+            Check(false);
+
+            void Check(bool dark)
+            {
+                Assert.Equal(dark, ThemeHost.Current.IsDark);
+                foreach (var name in new[] { "Dark", "Light" })
+                {
+                    var roles = (ResourceDictionary)palette.ThemeDictionaries[name];
+                    Assert.False(ReferenceEquals(roles["EgScrimBrush"], roles["EgMediaScrimBrush"]));
+                    Assert.Equal(ThemeHost.ToColor(UiThemes.System(dark).Colors.Scrim), ThemeHost.ColorOf(name, "EgScrimBrush"));
+                    Assert.Equal(ThemeHost.ToColor(UiThemes.System(true).Colors.Scrim), ThemeHost.ColorOf(name, "EgMediaScrimBrush"));
+                    Assert.Equal(Color.FromArgb(255, 0xFF, 0xCD, 0x60), ThemeHost.ColorOf(name, "EgMediaRatingForegroundBrush"));
+                }
+                Assert.Equal(Color.FromArgb(255, 4, 5, 6), ThemeHost.ColorOf("HighContrast", "EgScrimBrush"));
+                Assert.Equal(Color.FromArgb(255, 7, 8, 9), ThemeHost.ColorOf("HighContrast", "EgMediaScrimBrush"));
+                Assert.Equal(Color.FromArgb(255, 9, 8, 7), ThemeHost.ColorOf("HighContrast", "EgMediaRatingForegroundBrush"));
+            }
+        });
+        Test("媒体执行色随主题与强调色实时更新，保持实心洗版图标与系统角色", () =>
+        {
+            Reset(false);
+            var names = new[] { "EgMediaInfoBrush", "EgMediaAccentBrush", "EgMediaDangerBrush", "EgMediaWarningBrush", "EgTextOnWarningBrush" };
+            var retained = ((ResourceDictionary)palette.ThemeDictionaries["Dark"])["EgMediaAccentBrush"];
+            var white = ThemeColor.Parse("#FFFFFF");
+            var dark = ThemeColor.Parse("#000000");
+            var reference = white.Mix(ThemeColor.Parse("#0C0E11"), 180d / 255);
+            ThemeHost.Apply(new UiSettings { AppearanceMode = UiThemes.ModeDark });
+            Check();
+            var restore = ThemeHost.Capture();
+            foreach (var mode in new[] { UiThemes.ModeLight, UiThemes.ModeDark })
+                foreach (var accent in new[] { "", "#111111", "#33FF66", "#FFFFFF", "#3169B7", "#AA1188" })
+                {
+                    ThemeHost.Apply(new UiSettings { AppearanceMode = mode, Appearance = new() { Shared = new() { Accent = accent } } });
+                    Check();
+                }
+            restore();
+            Check();
+
+            void Check()
+            {
+                Assert.True(ReferenceEquals(retained, ((ResourceDictionary)palette.ThemeDictionaries["Dark"])["EgMediaAccentBrush"]));
+                var colors = ThemeHost.Current.Colors;
+                var inputs = new[] { colors.Info, colors.Accent, colors.Danger, colors.Warning };
+                foreach (var key in names)
+                {
+                    Assert.Equal(Color.FromArgb(255, 11, 12, 13), ThemeHost.ColorOf("HighContrast", key));
+                    var value = ThemeHost.ColorOf("Dark", key) ?? throw new InvalidOperationException(key);
+                    Assert.Equal(value, ThemeHost.ColorOf("Light", key));
+                    Assert.Equal((byte)255, value.A);
+                    var ink = ThemeColor.Rgb(value.R, value.G, value.B);
+                    if (key == "EgTextOnWarningBrush")
+                    {
+                        Assert.True(ThemeColor.Contrast(ink, colors.Warning) >= 4.5);
+                        continue;
+                    }
+                    Assert.True(ThemeColor.Contrast(ink, reference) >= 4.8 && ThemeColor.Contrast(ink, dark) >= 4.8);
+                    var input = inputs[Array.IndexOf(names, key)];
+                    if (ThemeColor.Contrast(input, reference) >= 4.8) Assert.Equal(input, ink);
+                    else Assert.True(ink.R >= input.R && ink.G >= input.G && ink.B >= input.B && ink != white);
+                }
+            }
+        });
         Test("主题：原生开关和列表选中指示复用常驻画刷，高对比度跟随系统", () =>
         {
             var file = Path.Combine(Root(), "src", "Momoka.Shell", "Theme", "Palette.xaml");
