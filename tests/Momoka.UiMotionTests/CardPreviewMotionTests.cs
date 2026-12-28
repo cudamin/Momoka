@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Configuration;
+using Momoka.Diagnostics;
 using Momoka.Shell.Views;
 using Windows.UI.ViewManagement;
 using static Momoka.Tests.TestHarness;
@@ -46,6 +47,73 @@ internal static class CardPreviewMotionTests
             Assert.Equal(1f, p.State.Progress);
             Assert.True(ReferenceEquals(art, p.PreviewImage.Source));
             Assert.Equal(0, Storyboard.Count);
+        });
+
+        foreach (var closing in new[] { false, true })
+            foreach (var phase in new[] { "Create", "Configure", "Start", "Timer", "Dispose" })
+                Preview($"完整预览弹簧故障后沿当前方向落定一次，旧时钟不影响复用，收起={closing}，阶段={phase}", UiAnimationLevel.Full, p =>
+                {
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Full, true);
+                    var closed = 0;
+                    p.PlayEnter();
+                    if (!closing) p.PlayExit(() => closed++);
+                    var previous = p.DispatcherQueue.LastTimer!;
+                    var stale = previous.Stale();
+                    var starts = p.State.Starts;
+                    if (phase == "Create") p.State.CreateFailure = new NotSupportedException("fixture-detail");
+                    if (phase == "Configure") p.State.ConfigurationFailure = new ObjectDisposedException("fixture-detail");
+                    if (phase == "Start") p.State.StartFailure = new COMException("fixture-detail");
+                    if (phase == "Dispose") p.State.DisposeFailure = new COMException("fixture-detail");
+                    p.DispatcherQueue.RejectTimer = phase == "Timer";
+                    var sink = new RingBufferLogSink();
+                    Log.UseSink(sink);
+                    try
+                    {
+                        if (closing) p.PlayExit(() => { closed++; p.Reset(); });
+                        else p.PlayEnter();
+                        Assert.Equal(closing ? 1 : 0, closed);
+                        Assert.Equal(closing ? Visibility.Collapsed : Visibility.Visible, p.Panel.Visibility);
+                        Assert.Equal(closing ? 0f : 1f, p.State.Progress);
+                        Assert.Equal(starts + (phase is "Start" or "Timer" or "Dispose" ? 1 : 0), p.State.Starts);
+                        Assert.Null(p.State.Current);
+                        Assert.Equal(0, previous.Handlers);
+                        Assert.Equal(0, p.DispatcherQueue.LastTimer!.Handlers);
+                        Assert.False(p.DispatcherQueue.LastTimer!.IsRunning);
+                        Assert.Equal(0, Storyboard.Count);
+                        Assert.Equal(UiAnimationLevel.Full, HomeMotion.PreferenceLevel);
+                        Assert.True(HomeMotion.GpuPreferenceEnabled);
+                        var warning = sink.Snapshot().Single();
+                        Assert.Equal(LogLevel.Warn, warning.Level);
+                        Assert.Contains(nameof(CardPreview), warning.Message);
+                        Assert.Contains("Spring" + phase, warning.Message);
+                        Assert.True(warning.Detail is null && !warning.Message.Contains("fixture-detail"));
+                    }
+                    finally { Log.UseSink(NullLogSink.Instance); }
+                    p.State.CreateFailure = p.State.ConfigurationFailure = p.State.StartFailure = p.State.DisposeFailure = null;
+                    p.DispatcherQueue.RejectTimer = false;
+                    p.PlayEnter();
+                    var next = p.DispatcherQueue.LastTimer!;
+                    stale();
+                    Assert.True(next.IsRunning && p.State.Current?.FinalValue == 1);
+                    Assert.Equal(Visibility.Visible, p.Panel.Visibility);
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Off, true);
+                    Assert.Equal(0, next.Handlers);
+                    Assert.Null(p.State.Current);
+                    Assert.Equal(1f, p.State.Progress);
+                    Assert.Equal(closing ? 1 : 0, closed);
+                });
+
+        Preview("弹簧无法创建时，收尾回调的业务异常仍交还调用者且只执行一次", UiAnimationLevel.Full, p =>
+        {
+            p.PlayEnter();
+            var stale = p.DispatcherQueue.LastTimer!.Stale();
+            p.State.CreateFailure = new COMException();
+            var closed = 0;
+            Assert.Throws<InvalidOperationException>(() => p.PlayExit(() => { closed++; throw new InvalidOperationException("业务回调"); }));
+            stale();
+            Assert.Equal(1, closed);
+            Assert.Null(p.State.Current);
+            Assert.Equal(Visibility.Collapsed, p.Panel.Visibility);
         });
 
         Preview("精简只淡变，延迟首帧、折返、迟到回调和切完整都不闪回", UiAnimationLevel.Reduced, p =>

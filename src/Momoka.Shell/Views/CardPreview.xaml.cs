@@ -642,27 +642,34 @@ public sealed partial class CardPreview : UserControl
             }
             return;
         }
-        var compositor = _state!.Compositor;
-        // 弹簧驱动同一个 Progress，边框、裁剪区、命中区和封面的表达式一个都不用改。
-        // 参考 WinUI Gallery 的自然运动（Samples/XamlCompInterop，固定提交 6de91fe）：那一份把
-        // CreateSpringVector3Animation 挂在元素的 Scale 上；这块面板的 Scale 是一组读 Progress 的
-        // 表达式，所以弹簧落在 Progress 这一层。收回用更短的周期和临界阻尼，先贴合封面再关闭。
-        using var spring = compositor.CreateSpringScalarAnimation();
-        spring.Target = "Progress";
-        spring.FinalValue = target;
-        spring.DampingRatio = target >= 1 ? 0.82f : 1f;
-        spring.Period = TimeSpan.FromMilliseconds(Math.Max(1, milliseconds / (target >= 1 ? 6.0 : 7.5)));
-        spring.StopBehavior = AnimationStopBehavior.LeaveCurrentValue;
-        // 弹簧没有跨线程的完成回调；落定仍按原来那段 keyframe 的时长走，反转与关闭动画都在这里接住。
-        _completion = new(DispatcherQueue, TimeSpan.FromMilliseconds(milliseconds), () => Finish(target, closed));
+        var stage = "SpringCreate";
         try
         {
+            var compositor = _state!.Compositor;
+            // 弹簧驱动同一个 Progress，边框、裁剪区、命中区和封面的表达式一个都不用改。
+            // 参考 WinUI Gallery 的自然运动（Samples/XamlCompInterop，固定提交 6de91fe）：那一份把
+            // CreateSpringVector3Animation 挂在元素的 Scale 上；这块面板的 Scale 是一组读 Progress 的
+            // 表达式，所以弹簧落在 Progress 这一层。收回用更短的周期和临界阻尼，先贴合封面再关闭。
+            using var spring = compositor.CreateSpringScalarAnimation();
+            stage = "SpringConfigure";
+            spring.Target = "Progress";
+            spring.FinalValue = target;
+            spring.DampingRatio = target >= 1 ? 0.82f : 1f;
+            spring.Period = TimeSpan.FromMilliseconds(Math.Max(1, milliseconds / (target >= 1 ? 6.0 : 7.5)));
+            spring.StopBehavior = AnimationStopBehavior.LeaveCurrentValue;
+            // 弹簧没有跨线程的完成回调；落定仍按原来那段 keyframe 的时长走，反转与关闭动画都在这里接住。
+            stage = "SpringTimer";
+            _completion = new(DispatcherQueue, TimeSpan.FromMilliseconds(milliseconds), () => Finish(target, closed));
+            stage = "SpringStart";
             _state.StartAnimation("Progress", spring);
+            stage = "SpringTimer";
             _completion.Restart();
+            stage = "SpringDispose";
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            // 窗口收起期间启动失败也必须完成交接，避免留下不可命中的弹出层。
+            // 创建、配置和启动都可能在窗口收起时失败。沿当前方向收尾，释放上一程或部分启动的轨道。
+            Momoka.Diagnostics.Log.Warn("动效", $"{nameof(CardPreview)} 预览弹簧失败，直接落定 ({stage}, 0x{error.HResult:X8})");
             Finish(target, closed);
         }
     }

@@ -21,20 +21,36 @@ internal sealed partial class CardPreview : UserControl
     }
 
     internal enum AnimationStopBehavior { LeaveCurrentValue }
-    internal sealed class Spring : IDisposable
+    internal sealed class Spring(Exception? configurationFailure, Exception? disposeFailure) : IDisposable
     {
-        public string Target { get; set; } = "";
+        public string Target
+        {
+            get;
+            set
+            {
+                if (configurationFailure is not null) throw configurationFailure;
+                field = value;
+            }
+        } = "";
         public float FinalValue { get; set; }
         public float DampingRatio { get; set; }
         public TimeSpan Period { get; set; }
         public AnimationStopBehavior StopBehavior { get; set; }
-        public void Dispose() { }
+        public void Dispose()
+        {
+            if (disposeFailure is not null) throw disposeFailure;
+        }
     }
 
     internal sealed class ProgressSet
     {
+        internal Exception? CreateFailure { get; set; }
+        internal Exception? ConfigurationFailure { get; set; }
+        internal Exception? StartFailure { get; set; }
+        internal Exception? DisposeFailure { get; set; }
         internal ProgressSet Compositor => this;
-        internal Spring CreateSpringScalarAnimation() => new();
+        internal Spring CreateSpringScalarAnimation() => CreateFailure is { } failure
+            ? throw failure : new(ConfigurationFailure, DisposeFailure);
         internal Spring? Current { get; private set; }
         internal int Starts { get; private set; }
         internal int Stops { get; private set; }
@@ -44,6 +60,8 @@ internal sealed partial class CardPreview : UserControl
             if (key != "Progress" || key != spring.Target) throw new InvalidOperationException(key);
             Starts++;
             Current = spring;
+            // 允许系统先接管属性，再以失败返回，调用方必须停掉已挂上的轨道。
+            if (StartFailure is { } failure) throw failure;
         }
         internal void StopAnimation(string key)
         {
