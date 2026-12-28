@@ -83,6 +83,48 @@ internal static class SubscribeSettingsTests
             Check.Equal(1, f.Http.Count("GET", "media/search"));
             Check.Equal(0, f.Http.Writes);
         });
+        Test("详情剧集组的默认项和统计随语言变化，切换仍传原始分组编号", async () =>
+        {
+            var previous = UiText.Language;
+            try
+            {
+                foreach (var language in new[] { UiLanguages.English, UiLanguages.Chinese })
+                {
+                    UiText.Language = language;
+                    var english = language == UiLanguages.English;
+                    using var f = new SubscriptionFixture();
+                    await f.ConnectAsync();
+                    f.Http.Groups = Json("""
+                        [{"id":"group-a","name":"默认","group_count":4,"episode_count":110},
+                         {"id":"group-b","name":"搜索 {0}","group_count":1,"episode_count":1},
+                         {"id":"group-c","name":""}]
+                        """);
+                    using var vm = new MoviePilotMediaViewModel();
+                    vm.Attach(f.Service, f.Media());
+                    await vm.ReloadAsync();
+                    var first = vm.Groups[0];
+                    Check.Equal(english ? "Default" : "默认", first.Label);
+                    Check.Equal(english ? "3 seasons · 22 eps" : "3 季 · 22 集", first.Summary);
+                    Check.Equal(english ? "Current episode group · Default" : "当前剧集组 · 默认", first.SwitchName);
+                    Check.False(first.SwitchCommand.CanExecute(null));
+                    var option = vm.Groups[1];
+                    Check.Equal("默认", option.Label);
+                    Check.Equal(english ? "4 seasons · 110 eps" : "4 季 · 110 集", option.Summary);
+                    Check.Equal(english ? "Switch to episode group · 默认" : "切换到剧集组 · 默认", option.SwitchName);
+                    Check.Equal("搜索 {0}", vm.Groups[2].Label);
+                    Check.Equal(english ? "1 season · 1 ep" : "1 季 · 1 集", vm.Groups[2].Summary);
+                    Check.Equal("group-c", vm.Groups[3].Label);
+                    Check.Equal(Visibility.Collapsed, vm.Groups[3].SummaryVisibility);
+                    await option.SwitchCommand.ExecuteAsync(null);
+                    Check.Equal("group-a", vm.GroupId);
+                    Check.Equal(1, f.Http.Count("GET", "media/group/seasons/group-a"));
+                    Check.True(vm.Groups[1].IsCurrent && vm.Groups[1].Group.Name == "默认");
+                    Check.Equal(7, vm.Seasons.Single().Season.Number);
+                    Check.Equal(0, f.Http.Writes);
+                }
+            }
+            finally { UiText.Language = previous; }
+        });
         Test("详情订阅键只统计当前剧集组，特别篇也须订阅才算全部", async () =>
         {
             using var f = new SubscriptionFixture(); await f.ConnectAsync();

@@ -855,7 +855,8 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     {
         var options = groups.ToArray();
         Groups.Clear();
-        foreach (var group in options) Groups.Add(new(group, group.Id == GroupId, () => Live && !Submitting && !Submitted, SelectGroupAsync));
+        foreach (var group in options)
+            Groups.Add(new(group, group.Id == GroupId, () => Live && !Submitting && !Submitted, SelectGroupAsync) { ForPicker = _picker });
         GroupSummary = MoviePilotEpisodeGroups.Current(options, GroupId);
         OnPropertyChanged(nameof(GroupsVisibility));
     }
