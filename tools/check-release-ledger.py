@@ -139,6 +139,15 @@ def self_test(version: str) -> int:
         + good.replace("**本轮纳入批次**：100。", "**本轮纳入批次** 100、287。")
         + previous.replace("101。", "285。")
     )
+    # 同版复验可在同一条目保留多次结论。只认最上方的状态，旧结论不能补足本轮缺失。
+    latest = f"- **{version} 销账状态** 本条仍开放。候选已核对，尚未切换正式目录。"
+    repeated = (
+        "### 285. 已结项\n\n### 287. 已退役\n\n"
+        f"### 302. 匿名复核\n\n{latest}\n\n{retired}\n\n"
+        f"### 307. 重扫范围\n\n{latest}\n\n{latest}\n\n"
+        f"### {version} 交付记录（本地复验）\n\n- **本轮纳入批次** 302、307。\n"
+        + previous.replace("101。", "285、287、302、307。")
+    )
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         cases = [
@@ -151,6 +160,9 @@ def self_test(version: str) -> int:
             ("同版退役关闭并保留上轮范围", incremental, 0),
             ("退役说明不能代替关闭结论", incremental.replace(retired, retired.replace("本条关闭。", "")), 1),
             ("误纳入无本轮状态的旧条目", incremental.replace("100、287。", "100、285、287。"), 1),
+            ("同版复验只检查新范围的首条结论", repeated, 0),
+            ("旧结论不能填补本轮缺项", repeated.replace("本条仍开放。", "", 1), 1),
+            ("前次记录不能抵消本轮矛盾结论", repeated.replace(latest, latest + "本条关闭。", 1), 1),
         ]
         for name, content, expected in cases:
             ledger = root / "ledger.md"
