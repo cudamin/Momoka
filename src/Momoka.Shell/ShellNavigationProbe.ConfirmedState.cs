@@ -174,7 +174,7 @@ internal sealed partial class ShellNavigationProbe
                     await UntilAsync(() => glyphs.IsLoaded && glyphs.ActualWidth > 0 && glyphs.ActualHeight > 0);
                     var button = poster is not null ? Get<Button>(poster, stem + "Button") : DetailButton(field);
                     await UntilAsync(() => button.IsEnabled);
-                    bool Value() => glyphs.Children[1].Visibility == Visibility.Visible;
+                    bool Value() => glyphs.Children[^1].Visibility == Visibility.Visible;
                     bool Idle() => poster is not null ? PendingPlexState(poster.Card!) == 0
                         : !detail!.ViewModel.ToggleWatchedCommand.IsRunning && !detail.ViewModel.ToggleFavoriteCommand.IsRunning;
                     Require(!Value() && GlyphPulse.CurrentBoard(glyphs) is null, stem + " 初次绑定错误");
@@ -236,7 +236,7 @@ internal sealed partial class ShellNavigationProbe
                         await UntilAsync(() => GlyphPulse.CurrentBoard(glyphs) is null);
                         var name = AutomationProperties.GetName(button);
                         Require(!string.IsNullOrEmpty(name) && (name != originalName) == changed
-                            && glyphs.Children[0].Visibility != glyphs.Children[1].Visibility
+                            && glyphs.Children.OfType<FontIcon>().First().Visibility != glyphs.Children[^1].Visibility
                             && (glyphs.RenderTransform is not ScaleTransform settled || settled.ScaleX == 1 && settled.ScaleY == 1),
                             stem + " 可访问名称、图标或缩放未落定");
                         Require(pulses.Count == (animated ? 1 : 0) && !pulses.OtherPulsed, stem + " 回弹次数或目标错误");
@@ -261,7 +261,7 @@ internal sealed partial class ShellNavigationProbe
                     await UntilAsync(() => writes.Count > count);
                     gate.SetResult(Json(new EmbyUserData { IsFavorite = true }));
                     await UntilAsync(() => PendingPlexState(origin) == 0 && origin.IsFavorite);
-                    Require(writes.Count == count + 1 && pulses.Count == 0 && icon.Children[1].Visibility == Visibility.Visible,
+                    Require(writes.Count == count + 1 && pulses.Count == 0 && icon.Children[^1].Visibility == Visibility.Visible,
                         "菜单收藏未同步，或错误触发海报回弹");
                     evidence.Add(new { surface, outcome = "menu", pulses = pulses.Count, origin.IsFavorite });
                 }

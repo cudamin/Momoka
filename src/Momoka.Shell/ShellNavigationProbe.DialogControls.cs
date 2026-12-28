@@ -75,8 +75,11 @@ internal sealed partial class ShellNavigationProbe
             _ => throw new InvalidOperationException("未登记的飞牛表单")
         };
         var field = Get<TextBox>(dialog, family == "match" ? "KeywordBox" : "NameBox");
+        await WaitForDiagnosticsFrameAsync();
+        field.ApplyTemplate();
         var frame = PanelPart<Border>(field, "BorderElement");
         var clear = PanelPart<Button>(field, "DeleteButton");
+        clear.ApplyTemplate();
         var glyph = PanelPart<TextBlock>(clear, "GlyphElement");
         var prefix = $"fnnas-{family}-{stage}";
         var samples = new List<object>();
@@ -709,8 +712,28 @@ internal sealed partial class ShellNavigationProbe
                         var twoTitles = control is ComboBox { Name: "AnimeChoice", SelectedItem: not null }
                             && Descendants(control).OfType<StackPanel>().Any(panel => panel.Orientation == Orientation.Vertical
                                 && panel.Children.OfType<TextBlock>().Count(PanelVisible) == 2);
-                        RequirePanelInput(control, frame, frame.Background, frame.BorderBrush, frame.BorderThickness,
-                            frame.CornerRadius, highContrast, twoTitles);
+                        // 三颗番剧筛选按产品约定保留输入玻璃且不吃表单单选面，单独核对玻璃、描边与共享几何。
+                        var filterGlass = !highContrast && control is ComboBox { Style: { } filterStyle }
+                            && ReferenceEquals(filterStyle, PanelToken<Style>("EgResourceFilterStyle"));
+                        if (filterGlass)
+                        {
+                            var tolerance = 1 / control.XamlRoot.RasterizationScale;
+                            var glass = PanelToken<Brush>("EgInputGlassBrush");
+                            var line = BrushColor(PanelToken<Brush>("EgBorderBrush"));
+                            var strong = BrushColor(PanelToken<Brush>("EgBorderStrongBrush"));
+                            Require(frame.ActualWidth > 0 && frame.ActualHeight >= PanelRowHeight - tolerance
+                                && control.CornerRadius == inputRadius && frame.CornerRadius == inputRadius
+                                && frame.BorderThickness == PanelToken<Thickness>("EgCardBorderThickness")
+                                && frame.Background is AcrylicBrush glassFace && glassFace.TintColor == BrushColor(glass)
+                                && frame.BorderBrush is SolidColorBrush edge
+                                && (BrushColor(edge) == line || BrushColor(edge) == strong),
+                                $"{control.GetType().Name}/{control.Name} 番剧筛选未保留输入玻璃、中性描边或共享尺寸");
+                        }
+                        else
+                        {
+                            RequirePanelInput(control, frame, frame.Background, frame.BorderBrush, frame.BorderThickness,
+                                frame.CornerRadius, highContrast, twoTitles);
+                        }
                         if (control is ComboBox combo)
                             Require(ReferenceEquals(combo.ItemContainerStyle, PanelToken<Style>("EgSelectionItemStyle")),
                                 $"{control.Name} 下拉项未走 EgSelectionItemStyle");

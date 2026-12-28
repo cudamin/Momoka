@@ -381,6 +381,23 @@ internal static class PosterDialogStyleTests
             Assert.Contains("group.CurrentState?.Name is \"Normal\" or \"PointerOver\" or \"Pressed\"", chrome);
         });
 
+        Test("实屏探针按状态图标层读取确认状态，承认番剧筛选玻璃并等清除键模板落定", () =>
+        {
+            var state = Probe("ConfirmedState");
+            Assert.DoesNotContain("Children[1]", state);
+            Assert.Contains("glyphs.Children[^1].Visibility == Visibility.Visible", state);
+            Assert.Contains("glyphs.Children.OfType<FontIcon>().First().Visibility != glyphs.Children[^1].Visibility", state);
+            Assert.Contains("icon.Children[^1].Visibility == Visibility.Visible", state);
+            var controls = File.ReadAllText(Shell("ShellNavigationProbe.DialogControls.cs"));
+            Assert.Contains("ReferenceEquals(filterStyle, PanelToken<Style>(\"EgResourceFilterStyle\"))", controls);
+            Assert.Contains("glassFace.TintColor == BrushColor(glass)", controls);
+            Assert.Contains("frame.Background is AcrylicBrush glassFace", controls);
+            var clear = controls.IndexOf("clear.ApplyTemplate();", StringComparison.Ordinal);
+            var glyph = controls.IndexOf("PanelPart<TextBlock>(clear, \"GlyphElement\")", StringComparison.Ordinal);
+            Assert.True(clear >= 0 && glyph > clear, "飞牛字段探针未等待清除键模板落定");
+            Assert.Contains("await WaitForDiagnosticsFrameAsync();", controls[..clear]);
+        });
+
         Test("危险按钮读取模板四态前景，媒体管理范围与透明链接按各自底色取色", () =>
         {
             var probe = File.ReadAllText(Shell("ShellNavigationProbe.DialogControls.cs"));
