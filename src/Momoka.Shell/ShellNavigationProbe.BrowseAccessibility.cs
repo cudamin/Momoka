@@ -259,6 +259,41 @@ internal sealed partial class ShellNavigationProbe
                     CheckButton("wall-more", Get<Button>(wall, "CardMore"), english ? "Subscription management" : "订阅管理", true);
                     await CaptureAsync(host, $"subscriptions-{width}");
                 }
+                var state = Get<TextBlock>(wall, "CardState");
+                var mark = Get<FontIcon>(wall, "SubmittedMark");
+                var updated = Get<TextBlock>(wall, "CardUpdated");
+                var instant = DateTimeOffset.UtcNow;
+                var localTime = instant.AddMinutes(5).ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+                foreach (var (code, expected) in new[]
+                {
+                    ("searching", english ? "Searching" : "搜索中"),
+                    ("waiting_site_budget", english ? "Retry " + localTime : localTime + " 再搜"),
+                    ("completed", english ? "Added" : "已添加下载")
+                })
+                {
+                    server.Items[4]["execution_status"] = new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["state"] = code, ["source"] = "manual", ["submitted_count"] = code == "completed" ? 1 : 0,
+                        ["updated_at"] = instant.ToString("O"), ["next_run_at"] = instant.AddMinutes(5).ToString("O")
+                    };
+                    card.Update((await service.SubscriptionsAsync(default)).Single(item => item.Id == 4));
+                    card.RefreshExecution(instant);
+                    await LayoutAsync(host);
+                    Match("wall-" + code, state.Text, expected);
+                    Match("wall-" + code + "-tip", ToolTipService.GetToolTip(state)?.ToString(), expected);
+                    var progress = Get<TextBlock>(wall, "CardProgress");
+                    var statusLeft = Bounds(code == "completed" ? (FrameworkElement)mark : state, wall).X;
+                    Require(PanelVisible(state) && !state.IsTextTrimmed && !PanelVisible(updated)
+                        && PanelVisible(mark) == (code == "completed") && PanelVisible(progress) && !progress.IsTextTrimmed
+                        && Bounds(progress, wall).Right <= statusLeft && Bounds(state, wall).Right <= wall.ActualWidth,
+                        $"订阅墙窄卡 {code} 反馈被挤压、叠在进度上或时间未隐藏");
+                    await CaptureAsync(host, "wall-" + code);
+                }
+                card.RefreshExecution(instant.AddSeconds(5));
+                await LayoutAsync(host);
+                Require(!PanelVisible(state) && !PanelVisible(mark) && PanelVisible(updated), "订阅完成 5 秒后未恢复时间");
+                server.Items[4].Remove("execution_status");
+                await CaptureAsync(host, "wall-restored");
                 var delete = Descendants(rows).OfType<Button>().Single(button =>
                     AutomationProperties.GetAutomationId(button) == "SubscriptionHistoryDelete_777");
                 CheckButton("history-delete", delete, english ? "Delete" : "删除");

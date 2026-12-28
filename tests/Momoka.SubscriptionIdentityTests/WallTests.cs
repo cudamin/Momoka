@@ -513,6 +513,27 @@ internal static class WallTests
         await background.Vm.ReloadAsync();
         await background.Vm.PollWallExecutionAsync();
         if (background.Vm.WallVisibleBatch is not null) failures.Add("banner: background source showed a banner");
+
+        var language = UiText.Language;
+        try
+        {
+            UiText.Language = UiLanguages.English;
+            using var active = new WallHarness(HomeLayout.MoviePilotSeries);
+            active.Handler.Subscriptions = [Sub(1, "电影", "电视剧", "R")];
+            active.Handler.Batches = [Batch("en", "manual", "running", total: 4, processed: 1, canCancel: true)];
+            active.Vm.SetWallActive(true);
+            await active.Vm.ReloadAsync();
+            await active.Vm.PollWallExecutionAsync();
+            if (active.Vm.WallBatchLabel != "Searching" || active.Vm.WallBatchProgressText != "1/4") failures.Add("banner: English progress");
+            active.Handler.FailCancel = true;
+            await active.Vm.CancelWallBatchAsync();
+            if (active.Vm.NoticeTitle != "Subscription search" || active.Vm.NoticeMessage != "Could not stop the search. Try again later.")
+                failures.Add("banner: English stop failure");
+            active.Handler.FailCancel = false;
+            await active.Vm.CancelWallBatchAsync();
+            if (active.Vm.NoticeMessage != "Stopping this search") failures.Add("banner: English stop confirmation");
+        }
+        finally { UiText.Language = language; }
     }
 
     private static async Task Polling(List<string> failures)
@@ -657,6 +678,43 @@ internal static class WallTests
         background.RefreshExecution(now);
         if (background.HasExecution) failures.Add("card: background source showed execution");
         if (background.WallStateText != "已暂停") failures.Add("card: paused wall state wrong without execution");
+
+        var original = UiText.Language;
+        try
+        {
+            foreach (var english in new[] { true, false })
+            {
+                UiText.Language = english ? UiLanguages.English : UiLanguages.Chinese;
+                var pending = new MoviePilotSubscriptionCard(Parse(Sub(4, "搜索", "电影", "P")));
+                if (pending.WallStateText != (english ? "Pending" : "待定中")
+                    || background.WallStateText != (english ? "Paused" : "已暂停")) failures.Add("card: incorrect idle state");
+                var time = now.AddSeconds(121).ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+                foreach (var (state, count, wait, chinese, translated) in new[]
+                {
+                    ("queued", 0, 0, "排队中", "Queued"), ("searching", 0, 0, "搜索中", "Searching"),
+                    ("waiting_site_budget", 0, 120, "搜索中", "Searching"), ("waiting_site_budget", 0, 121, time + " 再搜", "Retry " + time),
+                    ("submitting", 0, 0, "添加下载", "Adding"), ("completed", 1, 0, "已添加下载", "Added"),
+                    ("completed", 0, 0, "暂无资源", "No results"), ("failed", 0, 0, "搜索失败", "Failed"),
+                    ("cancelling", 0, 0, "停止中", "Stopping"), ("cancelled", 0, 0, "已停止", "Stopped")
+                })
+                {
+                    var card = new MoviePilotSubscriptionCard(Parse(Sub(5, "播放", "电影", "S", execution: new
+                    {
+                        state, source = "manual", submitted_count = count, updated_at = now.ToString("O"), next_run_at = now.AddSeconds(wait).ToString("O")
+                    })));
+                    card.RefreshExecution(now);
+                    if (MoviePilotExecutionText.LabelText(card.Subscription.Execution!, now) != chinese
+                        || card.WallStateText != (english ? translated : chinese) || !card.HasExecution)
+                        failures.Add($"card: expected {(english ? translated : chinese)}, got {card.WallStateText}");
+                    if (state is "completed" or "failed" or "cancelled")
+                    {
+                        card.RefreshExecution(now.AddSeconds(60));
+                        if (card.HasExecution || card.WallStateText != (english ? "Paused" : "已暂停")) failures.Add("card: terminal feedback did not expire");
+                    }
+                }
+            }
+        }
+        finally { UiText.Language = original; }
     }
 
     /// <summary>

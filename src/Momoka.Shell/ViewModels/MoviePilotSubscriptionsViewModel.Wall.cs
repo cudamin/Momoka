@@ -32,7 +32,7 @@ public sealed partial class MoviePilotSubscriptionCard
 
     /// <summary>卡片右下角那一刻的状态词：执行态优先，其次暂停／待定；订阅中且无执行态时留空（网页端同判据）。</summary>
     public string WallStateText => HasExecution ? ExecutionText
-        : Subscription.Paused ? "已暂停" : Subscription.State == "P" ? "待定中" : "";
+        : Subscription.Paused ? UiText.Translate("已暂停") : Subscription.State == "P" ? UiText.Translate("待定中") : "";
     public Visibility WallStateVisibility => WallStateText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public MoviePilotExecutionTone WallStateTone => HasExecution ? ExecutionTone
         : Subscription.Paused ? MoviePilotExecutionTone.Secondary : MoviePilotExecutionTone.Info;
@@ -61,7 +61,7 @@ public sealed partial class MoviePilotSubscriptionCard
     internal void RefreshExecution(DateTimeOffset now)
     {
         var visible = MoviePilotExecutionText.VisibleCardExecution(Subscription.Execution, now);
-        var text = visible is null ? "" : MoviePilotExecutionText.LabelText(visible, now);
+        var text = visible is null ? "" : MoviePilotExecutionText.LabelText(visible, now, UiText.Translate);
         var tone = visible is null ? MoviePilotExecutionTone.Secondary
             : MoviePilotExecutionText.Tone(MoviePilotExecutionText.Label(visible, now)!.Value);
         if (text == ExecutionText && tone == ExecutionTone) return;
@@ -179,7 +179,7 @@ public sealed partial class MoviePilotSubscriptionsViewModel
     public MoviePilotSubscriptionBatch? WallVisibleBatch => _wallVisibleBatch;
     public Visibility WallBatchVisibility => Show(_wallVisibleBatch is not null);
     public string WallBatchLabel => _wallVisibleBatch is { } batch
-        ? MoviePilotExecutionText.LabelText(batch, DateTimeOffset.Now) is { Length: > 0 } text ? text : "排队中" : "";
+        ? MoviePilotExecutionText.LabelText(batch, DateTimeOffset.Now, UiText.Translate) is { Length: > 0 } text ? text : UiText.Translate("排队中") : "";
     public MoviePilotExecutionTone WallBatchTone => _wallVisibleBatch is { } batch
         ? MoviePilotExecutionText.BatchTone(batch) : MoviePilotExecutionTone.Info;
     public string WallBatchProgressText => _wallVisibleBatch is { } batch ? $"{batch.ProcessedCount}/{batch.TotalCount}" : "";
@@ -371,12 +371,12 @@ public sealed partial class MoviePilotSubscriptionsViewModel
         {
             await _service.CancelSubscriptionExecutionBatchAsync(batch, token);
             if (token.IsCancellationRequested || !Live) return;
-            Notify("订阅搜索", "正在停止这次搜索", InfoBarSeverity.Success);
+            Notify(UiText.Translate("订阅搜索"), UiText.Translate("正在停止这次搜索"), InfoBarSeverity.Success);
             await RefreshWallListAsync(true);
             await ReadWallBatchesAsync();
         }
         catch (OperationCanceledException) { }
-        catch (Exception) { if (!token.IsCancellationRequested && Live) Notify("订阅搜索", "暂时无法停止，请稍后重试", InfoBarSeverity.Error); }
+        catch (Exception) { if (!token.IsCancellationRequested && Live) Notify(UiText.Translate("订阅搜索"), UiText.Translate("暂时无法停止，请稍后重试"), InfoBarSeverity.Error); }
     }
 
     /// <summary>收起已经结束的搜索横幅，不影响后台记录或后续搜索（网页端 dismissExecutionBatch）。</summary>

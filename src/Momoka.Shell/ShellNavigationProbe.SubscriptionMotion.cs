@@ -16,6 +16,7 @@ internal sealed partial class ShellNavigationProbe
         using var connection = service;
         var owner = new MoviePilotHomeSubscriptions();
         var wall = new MoviePilotSubscriptionWallView();
+        var english = Localization.UiText.Language == Configuration.UiLanguages.English;
         using var preference = new ProbeMotionScope();
         void SetStatus(string state, int count) => server.Items[4]["execution_status"] = new JsonObject
         {
@@ -39,7 +40,7 @@ internal sealed partial class ShellNavigationProbe
                 .SingleOrDefault(candidate => candidate.Card?.Subscription.Id == 4)) is not null);
             var mark = Get<FontIcon>(card!, "SubmittedMark");
             var label = Get<TextBlock>(card!, "CardState");
-            await UntilAsync(() => card!.IsLoaded && card.ActualWidth > 0 && label.Text == "搜索中");
+            await UntilAsync(() => card!.IsLoaded && card.ActualWidth > 0 && label.Text == (english ? "Searching" : "搜索中"));
             Require(mark.Visibility == Visibility.Collapsed, "搜索中提前显示了提交标记");
 
             async Task RefreshAsync(string state, int submitted, string expected)
@@ -56,14 +57,14 @@ internal sealed partial class ShellNavigationProbe
                     $"订阅状态 {expected} 与提交标记不符");
             }
 
-            await RefreshAsync("completed", 1, "已添加下载");
+            await RefreshAsync("completed", 1, english ? "Added" : "已添加下载");
             await UntilAsync(() => HomeMotion.CurrentBoard(mark) is null && mark.Opacity == 1);
             await SaveRenderAsync(wall, "micro-subscription-render.png");
-            await RefreshAsync("failed", 1, "搜索失败");
-            await RefreshAsync("completed", 0, "暂无资源");
-            await RefreshAsync("searching", 0, "搜索中");
+            await RefreshAsync("failed", 1, english ? "Failed" : "搜索失败");
+            await RefreshAsync("completed", 0, english ? "No results" : "暂无资源");
+            await RefreshAsync("searching", 0, english ? "Searching" : "搜索中");
             HomeMotion.ApplyPreference(false);
-            await RefreshAsync("completed", 2, "已添加下载");
+            await RefreshAsync("completed", 2, english ? "Added" : "已添加下载");
             Require(HomeMotion.CurrentBoard(mark) is null && mark.Opacity == 1 && server.Writes.Count == 0,
                 "关闭动画后标记未落定或订阅刷新意外写入");
         }
