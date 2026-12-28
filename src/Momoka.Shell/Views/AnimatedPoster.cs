@@ -323,14 +323,16 @@ internal sealed class AnimatedPoster
     /// across frames instead of restarting from the last paint, which keeps 24/25fps averaging out.
     /// The subscription exists only while at least one frame is waiting.
     /// </summary>
-    private static class FrameClock
+    private sealed class FrameClock
     {
         private static readonly object Gate = new();
         private static readonly List<Waiter> Waiting = [];
         // A deadline a few milliseconds before a callback still belongs to that callback; without a
         // tolerance a 50ms deadline lands microseconds before the third 60Hz tick and becomes 67ms.
         private static readonly long EarlyTolerance = Stopwatch.Frequency / 200;
-        private static bool _hooked;
+        // 每次挂载有独立身份。即使退订失败，旧回调也不持有卡片，不能派发新一轮的帧。
+        private static FrameClock? _subscription;
+        private bool _active;
 
         internal static async Task WaitAsync(long deadline, CancellationToken token)
         {
@@ -342,12 +344,8 @@ internal sealed class AnimatedPoster
             var waiter = new Waiter(deadline, completion);
             lock (Gate)
             {
+                EnsureSubscribed();
                 Waiting.Add(waiter);
-                if (!_hooked)
-                {
-                    _hooked = true;
-                    CompositionTarget.Rendering += OnRendering;
-                }
             }
             using var registration = token.Register(() => completion.TrySetCanceled(token));
             try { await completion.Task.ConfigureAwait(true); }
@@ -358,22 +356,54 @@ internal sealed class AnimatedPoster
             }
         }
 
+        private static void EnsureSubscribed()
+        {
+            if (_subscription is { _active: true }) return;
+            _subscription?.Detach();
+            if (_subscription is not null) throw new InvalidOperationException("上一轮海报帧回调未能退订");
+            var clock = _subscription = new FrameClock();
+            try
+            {
+                CompositionTarget.Rendering += clock.OnRendering;
+                clock._active = true;
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                Momoka.Diagnostics.Log.Warn("海报", $"帧回调注册失败（0x{error.HResult:X8}）");
+                clock.Detach(); // 注册可能已经部分生效。调用者按原有失败路径归还静态图。
+                throw;
+            }
+        }
+
+        private void Detach()
+        {
+            _active = false;
+            try
+            {
+                CompositionTarget.Rendering -= OnRendering;
+                _subscription = null;
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                // 保留失效实例供下次等待时重试退订，不阻断已到期的帧或取消清理。
+                Momoka.Diagnostics.Log.Warn("海报", $"帧回调退订失败（0x{error.HResult:X8}）");
+            }
+        }
+
         private static void Remove(Waiter waiter)
         {
             lock (Gate)
             {
-                if (!Waiting.Remove(waiter) || Waiting.Count > 0 || !_hooked) return;
-                _hooked = false;
-                CompositionTarget.Rendering -= OnRendering;
+                if (Waiting.Remove(waiter) && Waiting.Count == 0) _subscription?.Detach();
             }
         }
 
-        private static void OnRendering(object? sender, object args)
+        private void OnRendering(object? sender, object args)
         {
             List<Waiter>? due = null;
             lock (Gate)
             {
-                if (!_hooked) return;
+                if (!_active) return;
                 var now = Stopwatch.GetTimestamp();
                 for (var index = Waiting.Count - 1; index >= 0; index--)
                 {
@@ -382,11 +412,7 @@ internal sealed class AnimatedPoster
                     Waiting.RemoveAt(index);
                     (due ??= []).Add(waiter);
                 }
-                if (Waiting.Count == 0)
-                {
-                    _hooked = false;
-                    CompositionTarget.Rendering -= OnRendering;
-                }
+                if (Waiting.Count == 0) Detach();
             }
             if (due is null) return;
             foreach (var waiter in due) waiter.Completion.TrySetResult();

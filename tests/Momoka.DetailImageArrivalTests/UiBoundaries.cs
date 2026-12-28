@@ -114,12 +114,28 @@ namespace Microsoft.UI.Xaml.Media
 {
     public static class CompositionTarget
     {
-        public static event EventHandler<object>? Rendering;
-        internal static int Subscriptions => Rendering?.GetInvocationList().Length ?? 0;
-        internal static void Tick() => Rendering?.Invoke(null, EventArgs.Empty);
+        private static event EventHandler<object>? Handlers;
+        internal static Action<string>? Registration { get; set; }
+        public static event EventHandler<object>? Rendering
+        {
+            add
+            {
+                Registration?.Invoke("add-before");
+                Handlers += value;
+                Registration?.Invoke("add-after");
+            }
+            remove
+            {
+                Registration?.Invoke("remove-before");
+                Handlers -= value;
+                Registration?.Invoke("remove-after");
+            }
+        }
+        internal static int Subscriptions => Handlers?.GetInvocationList().Length ?? 0;
+        internal static void Tick() => Handlers?.Invoke(null, EventArgs.Empty);
         internal static Action CaptureTick()
         {
-            var handlers = Rendering;
+            var handlers = Handlers;
             return () => handlers?.Invoke(null, EventArgs.Empty);
         }
     }

@@ -280,15 +280,120 @@ internal static partial class AnimatedPosterTests
                 Assert.False(ReferenceEquals(last, fixture.Surface()));
             });
 
-        static void Released(Fixture fixture)
-        {
-            const BindingFlags shared = BindingFlags.NonPublic | BindingFlags.Static;
-            static int Slots(string name) => ((SemaphoreSlim)typeof(AnimatedPoster).GetField(name, shared)!.GetValue(null)!).CurrentCount;
-            var budget = typeof(AnimatedPoster).GetField("CardSurfaces", shared)!.GetValue(null)!;
-            var used = typeof(AnimationSurfaceBudget).GetField("_used", BindingFlags.NonPublic | BindingFlags.Instance)!;
-            fixture.Ui.Until(() => Slots("ActiveSlots") == 24 && Slots("DecodeSlots") == 2 && (long)used.GetValue(budget)! == 0
-                && CompositionTarget.Subscriptions == 0, "离屏未归还表面、时钟或槽位");
-            Assert.Equal(0, HomeMotion.Subscriptions);
-        }
+    }
+
+    private static void RegisterClockFailures()
+    {
+        foreach (var stage in new[] { "remove-after", "cancel", "remove-before", "blocked", "add-after", "add-before" })
+            Test($"APNG 帧时钟故障 {stage} 不遗留等待、不截断同帧其他卡片、不叠加回调且可恢复", () =>
+            {
+                using var fixture = new Fixture(withArrival: false);
+                AnimatedPngFrames.Decode = (_, _) => Task.FromResult<AnimatedPngFrames?>(Fixture.Frames with { Plays = 1 });
+                const string canary = "frame-clock-canary";
+                var adding = stage.StartsWith("add-", StringComparison.Ordinal);
+                var fault = stage is "cancel" or "blocked" ? "remove-before" : stage;
+                var remaining = stage == "blocked" ? 2 : 1;
+                var attempts = 0;
+                var clock = typeof(AnimatedPoster).GetNestedType("FrameClock", BindingFlags.NonPublic)!;
+                var waiting = (System.Collections.ICollection)clock.GetField("Waiting", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+                Exception error = stage == "cancel" ? new ObjectDisposedException(canary)
+                    : new System.Runtime.InteropServices.COMException(canary, unchecked((int)0x887A0005));
+                var original = fixture.Original();
+                var peer = new Image();
+                peer.Load();
+                var other = new AnimatedPoster(peer);
+                var log = new RingBufferLogSink();
+                Log.UseSink(log);
+                CompositionTarget.Registration = step =>
+                {
+                    if (step == "add-before") attempts++;
+                    if (step != fault || remaining == 0) return;
+                    remaining--;
+                    throw error;
+                };
+                try
+                {
+                    fixture.Image.Source = original;
+                    fixture.InView();
+                    var stale = CompositionTarget.CaptureTick();
+                    if (adding)
+                    {
+                        Assert.True(ReferenceEquals(original, fixture.Image.Source));
+                        Assert.Equal("FrameFailed", fixture.Animation.FallbackReason);
+                        Assert.Equal(0L, fixture.Animation.ReservedBytes);
+                        Assert.Equal(0, CompositionTarget.Subscriptions);
+                        fixture.InView();
+                    }
+                    else if (stage == "cancel")
+                    {
+                        fixture.OutOfView();
+                        fixture.Ui.Pump();
+                        Assert.True(ReferenceEquals(original, fixture.Image.Source));
+                        Assert.Null(fixture.Animation.FallbackReason);
+                    }
+                    else
+                    {
+                        peer.Source = fixture.Original(3);
+                        peer.SetViewport(new(0, 0, 100, 100));
+                        Assert.Equal(1, CompositionTarget.Subscriptions);
+                        Thread.Sleep(60); // 两张图的 40ms 截止均已过，手动触发同一次回调。
+                        CompositionTarget.Tick();
+                        fixture.Ui.Pump();
+                        Assert.Equal(2, fixture.Animation.PaintedFrames);
+                        Assert.Equal(2, other.PaintedFrames);
+                    }
+                    Assert.Equal(0, waiting.Count);
+                    Assert.Equal(1, attempts);
+                    if (stage == "blocked")
+                    {
+                        peer.Source = fixture.Original(4);
+                        Assert.Equal("FrameFailed", other.FallbackReason);
+                        Assert.Equal(1, attempts);
+                        Assert.Equal(1, CompositionTarget.Subscriptions);
+                    }
+                    Assert.Equal(0, remaining);
+                    peer.Source = fixture.Original(5);
+                    peer.SetViewport(new(0, 0, 100, 100));
+                    Assert.Equal(2, attempts);
+                    Assert.Equal(1, CompositionTarget.Subscriptions);
+                    Thread.Sleep(60);
+                    stale();
+                    fixture.Ui.Pump();
+                    Assert.Equal(1, other.PaintedFrames);
+                    CompositionTarget.Tick();
+                    fixture.Ui.Pump();
+                    Assert.Equal(2, other.PaintedFrames);
+                    Assert.Null(other.FallbackReason);
+                    Assert.Equal(0, waiting.Count);
+                    Assert.Equal(0, CompositionTarget.Subscriptions);
+                    Assert.Equal(stage == "blocked" ? 2 : 1, log.Snapshot().Count);
+                    foreach (var entry in log.Snapshot())
+                    {
+                        Assert.Null(entry.Detail);
+                        Assert.DoesNotContain(canary, entry.Message);
+                        Assert.Contains(adding ? "注册" : "退订", entry.Message);
+                        Assert.Contains($"0x{error.HResult:X8}", entry.Message);
+                    }
+                }
+                finally
+                {
+                    CompositionTarget.Registration = null;
+                    Log.UseSink(NullLogSink.Instance);
+                    peer.Unload();
+                    fixture.OutOfView();
+                }
+                Released(fixture);
+            });
+    }
+
+    private static void Released(Fixture fixture)
+    {
+        const BindingFlags shared = BindingFlags.NonPublic | BindingFlags.Static;
+        static int Slots(string name) => ((SemaphoreSlim)typeof(AnimatedPoster).GetField(name, shared)!.GetValue(null)!).CurrentCount;
+        var budget = typeof(AnimatedPoster).GetField("CardSurfaces", shared)!.GetValue(null)!;
+        var used = typeof(AnimationSurfaceBudget).GetField("_used", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        fixture.Ui.Until(() => Slots("ActiveSlots") == 24 && Slots("DecodeSlots") == 2 && (long)used.GetValue(budget)! == 0
+            && CompositionTarget.Subscriptions == 0, "离屏未归还表面、时钟或槽位");
+        Assert.Equal(0, HomeMotion.Subscriptions);
     }
 }

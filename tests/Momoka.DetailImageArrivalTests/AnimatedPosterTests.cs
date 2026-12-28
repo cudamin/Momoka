@@ -468,6 +468,7 @@ internal static partial class AnimatedPosterTests
             fixture.InView();
             _ = fixture.Surface();
         });
+        RegisterClockFailures();
     }
 
     private sealed class Fixture : IDisposable
