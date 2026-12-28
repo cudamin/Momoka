@@ -151,6 +151,105 @@ internal static partial class AnimatedPosterTests
                 Released(fixture);
             });
 
+        foreach (var stage in new[] { "add-before", "add-after", "remove-after", "remove-before", "blocked" })
+            Test($"海报换档刷新播放键时 {stage} 仍归还遮罩，旧回调无效且下一轮不叠加", () =>
+            {
+                using var fixture = new Fixture(withArrival: false);
+                AnimatedPngFrames.Decode = (_, _) => Task.FromResult<AnimatedPngFrames?>(Fixture.Frames with { Plays = 1 });
+                var source = fixture.Original();
+                var clock = new BackdropClock();
+                var poster = new PosterCard
+                {
+                    Card = new CardItem { Poster = source }, Hover = new Grid(), BackdropClock = clock,
+                    PlayButton = new Button { Background = new AcrylicBrush() }
+                };
+                var shade = poster.HoverShade;
+                shade.Opacity = .78;
+                var image = poster.Poster;
+                image.Load();
+                var log = new RingBufferLogSink();
+                var adding = stage.StartsWith("add-", StringComparison.Ordinal);
+                var remaining = stage == "blocked" ? 2 : 1;
+                var attempts = 0;
+                var notified = 0;
+                void Next() => notified++;
+                const string canary = "backdrop-registration-canary";
+                Exception error = adding ? new InvalidOperationException(canary)
+                    : new System.Runtime.InteropServices.COMException(canary, unchecked((int)0x887A0005));
+                try
+                {
+                    image.Source = source;
+                    image.SetViewport(new(0, 0, 100, 100));
+                    fixture.Ui.Until(() => poster.PosterAnimation.PaintedFrames == 2, "有限动图未结束");
+                    Assert.Equal(0, CompositionTarget.Subscriptions);
+                    HomeMotion.LevelChanged += Next;
+                    Log.UseSink(log);
+                    CompositionTarget.Registration = step =>
+                    {
+                        if (step == "add-before") attempts++;
+                        if (step != (stage == "blocked" ? "remove-before" : stage) || remaining == 0) return;
+                        remaining--;
+                        throw error;
+                    };
+                    HomeMotion.Change(false);
+                    Assert.Equal(1, notified);
+                    Assert.True(ReferenceEquals(source, image.Source));
+                    Assert.Equal(0L, poster.PosterAnimation.ReservedBytes);
+                    var stale = CompositionTarget.CaptureTick();
+                    if (!adding)
+                    {
+                        CompositionTarget.Tick();
+                        clock.Now += 48;
+                        CompositionTarget.Tick();
+                        Assert.True(shade.Opacity < .78);
+                        clock.Now += 18;
+                        if (stage == "blocked") poster.CancelPlayBackdrop();
+                        else CompositionTarget.Tick();
+                    }
+                    Assert.Equal(.78, shade.Opacity);
+                    if (stage == "blocked")
+                    {
+                        poster.RefreshPlayBackdrop();
+                        Assert.Equal(1, CompositionTarget.Subscriptions);
+                    }
+                    Assert.Equal(1, attempts);
+                    Assert.Equal(0, remaining);
+                    Assert.Equal(stage == "blocked" ? 2 : 1, log.Snapshot().Count);
+                    foreach (var entry in log.Snapshot())
+                    {
+                        Assert.Null(entry.Detail);
+                        Assert.DoesNotContain(canary, entry.Message);
+                        Assert.Contains(adding ? "注册" : "退订", entry.Message);
+                        Assert.Contains($"0x{error.HResult:X8}", entry.Message);
+                    }
+                    poster.RefreshPlayBackdrop();
+                    Assert.Equal(2, attempts);
+                    Assert.Equal(1, CompositionTarget.Subscriptions);
+                    clock.Now += 48;
+                    stale();
+                    CompositionTarget.Tick();
+                    Assert.Equal(.78, shade.Opacity);
+                    CompositionTarget.Tick();
+                    Assert.True(shade.Opacity < .78);
+                    poster.CancelPlayBackdrop();
+                    Assert.Equal(.78, shade.Opacity);
+                    Assert.Equal(0, CompositionTarget.Subscriptions);
+                }
+                catch
+                {
+                    CompositionTarget.ResetAfterFailure();
+                    throw;
+                }
+                finally
+                {
+                    CompositionTarget.Registration = null;
+                    HomeMotion.LevelChanged -= Next;
+                    Log.UseSink(NullLogSink.Instance);
+                    image.Unload();
+                }
+                Released(fixture);
+            });
+
         foreach (var gpu in new[] { false, true })
             Test($"APNG 连续播放与取消详情交接保留同一位图、帧序和时钟，GPU={gpu}", () =>
             {

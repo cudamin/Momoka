@@ -207,6 +207,7 @@ public sealed partial class PosterCard : UserControl
     internal void RefreshPlayBackdrop()
     {
         CancelPlayBackdrop("Replaced");
+        if (_cancelBackdrop is not null) return; // 旧回调仍未确认退订，不叠加新订阅。
         if (!VisibleGlass() || Card is not { } card)
         {
             BackdropTrace?.Invoke("Ineligible", 0);
@@ -222,19 +223,38 @@ public sealed partial class PosterCard : UserControl
         var pendingImage = true;
         var updated = false;
         var ended = false;
+        var frame = CreateFrame();
         _cancelBackdrop = End;
         BackdropTrace?.Invoke("Queued", original);
-        try { CompositionTarget.Rendering += OnRendering; }
-        catch
+        try { frame.Attach(OnRendering); }
+        catch (Exception error) when (error is not OutOfMemoryException)
         {
-            End();
-            throw;
+            Log.Warn("海报", $"播放键底色回调注册失败（0x{error.HResult:X8}）");
+            End(); // 注册可能部分成功。底色刷新失败不影响其他卡片接收换档通知。
+        }
+
+        // 静态事件只持有这个独立闭包。先断开对卡片的引用，再请求原生退订。
+        static (Action<Action> Attach, Action Detach) CreateFrame()
+        {
+            Action? apply = null;
+            void Tick(object? sender, object args) => apply?.Invoke();
+            void Attach(Action render)
+            {
+                apply = render;
+                CompositionTarget.Rendering += Tick;
+            }
+            void Detach()
+            {
+                apply = null;
+                CompositionTarget.Rendering -= Tick;
+            }
+            return (Attach, Detach);
         }
 
         bool VisibleGlass() => Hover is { Visibility: Visibility.Visible, Opacity: 1 } && HoverShade.Opacity > 0
             && PlayButton is { Visibility: Visibility.Visible, Background: AcrylicBrush { AlwaysUseFallback: false } };
 
-        void OnRendering(object? sender, object args)
+        void OnRendering()
         {
             if (ended) return;
             if (pendingImage)
@@ -272,12 +292,25 @@ public sealed partial class PosterCard : UserControl
             End();
         }
 
+        void DetachFrame()
+        {
+            try
+            {
+                frame.Detach();
+                _cancelBackdrop = null;
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                _cancelBackdrop = DetachFrame;
+                Log.Warn("海报", $"播放键底色回调退订失败（0x{error.HResult:X8}）");
+            }
+        }
+
         void End()
         {
             if (ended) return;
             ended = true;
-            _cancelBackdrop = null;
-            CompositionTarget.Rendering -= OnRendering;
+            DetachFrame();
             try
             {
                 if (updated && shade.Opacity == temporary)

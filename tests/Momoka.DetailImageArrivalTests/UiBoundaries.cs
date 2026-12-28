@@ -138,6 +138,8 @@ namespace Microsoft.UI.Xaml.Media
             var handlers = Handlers;
             return () => handlers?.Invoke(null, EventArgs.Empty);
         }
+        // 故障用例抛出后只清理系统替身，防止泄漏的回调干扰后续普通播放用例。
+        internal static void ResetAfterFailure() => Handlers = null;
     }
     public static class VisualTreeHelper
     {
