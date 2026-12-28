@@ -24,6 +24,25 @@ internal sealed partial class ShellNavigationProbe
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
 
+    // LoadStrict 会把缺省字段映射成有效值。额外核实原始字段，防止把显式“完整、关”误判成恢复缺省。
+    internal static void CheckAnimationResetArchive(string json, bool confirmed, bool appearanceSave,
+        int saves, int preferences, int shell)
+    {
+        var changes = confirmed ? 1 : 0;
+        if (confirmed && appearanceSave || saves != (appearanceSave ? 1 : changes) || preferences != changes || shell != changes)
+            throw new InvalidDataException($"恢复通知次数异常，保存 {saves}、动效 {preferences}、全局 {shell}");
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("Ui", out var ui)
+            || ui.ValueKind != JsonValueKind.Object || !ui.TryGetProperty(nameof(UiSettings.AnimationsEnabled), out var legacy)
+            || legacy.ValueKind != JsonValueKind.True)
+            throw new InvalidDataException("缺少正确的旧动画开关");
+        var hasLevel = ui.TryGetProperty(nameof(UiSettings.AnimationLevel), out var level);
+        var hasGpu = ui.TryGetProperty(nameof(UiSettings.GpuAnimationsEnabled), out var gpu);
+        if (confirmed ? hasLevel || hasGpu : !hasLevel || level.ValueKind != JsonValueKind.Number
+            || !level.TryGetInt32(out var value) || value != (int)UiAnimationLevel.Reduced || !hasGpu || gpu.ValueKind != JsonValueKind.True)
+            throw new InvalidDataException("档位或 GPU 兼容字段未维持期望的显式值或缺省状态");
+    }
+
     internal static AnimationRestart ReadAnimationRestart(string probeRoot, string prior)
     {
         var current = new DirectoryInfo(probeRoot);

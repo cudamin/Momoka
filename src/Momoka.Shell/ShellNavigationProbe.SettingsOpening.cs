@@ -75,6 +75,7 @@ internal sealed partial class ShellNavigationProbe
                 wasTopMost = presenter.IsAlwaysOnTop;
                 presenter.IsAlwaysOnTop = true;
                 await CheckWindowAnimationAsync(page, window, fixture, services);
+                await CheckWindowAnimationResetAsync(page, window, fixture);
                 return;
             }
 
@@ -304,6 +305,199 @@ internal sealed partial class ShellNavigationProbe
         return hit != IntPtr.Zero && Native.GetAncestor(hit, Native.GaRoot) == window.Handle;
     }
 
+    // 只驱动独立设置窗。旧 GPU 值由匿名夹具提供，不经真实程序设置，也不作为 GPU 加速证据。
+    private async Task CheckWindowAnimationResetAsync(SettingsPage page, SettingsWindow window, Fixture fixture)
+    {
+        var service = fixture.SettingsService;
+        var paths = fixture.Services.GetRequiredService<AppPaths>();
+        Require(_options.ProbeShell && _options.AnonymousProbe && !DualScreenProbe.IsSecondary
+            && ReferenceEquals(Get<ISettingsService>(page.ViewModel, "_settings"), service)
+            && ReferenceEquals(service.Settings, fixture.Settings)
+            && Path.GetDirectoryName(paths.Root) == Path.Combine(_options.Paths.Root, "fixtures"),
+            "恢复默认仅允许本次匿名设置窗和独立夹具");
+        var scroll = Get<ScrollViewer>(page, "SettingsScroll");
+        var search = Get<AutoSuggestBox>(page, "SettingsSearchBox");
+        var ui = fixture.Settings.Ui;
+        var accounts = Accounts(fixture.Settings);
+        Require(accounts.Length == 2 && accounts.Distinct().Count() == 2, "恢复前缺少两组匿名身份");
+        var restoreTheme = ThemeHost.Capture();
+        var trailers = ShellPrefs.Trailers;
+        var alignment = CardCaption.LeftAligned ? CardCaption.Left : CardCaption.Center;
+        var stage = "预置精简和兼容值";
+        var steps = new List<object>();
+        var saves = 0;
+        var preferences = 0;
+        var shell = 0;
+        void Saved(object? sender, EventArgs args) => saves++;
+        void Changed() => preferences++;
+        void Applied(UiSettings _) => shell++;
+        try
+        {
+            SeedAnimationCompatibility(fixture, true);
+            var original = await ShowAnimationControlsAsync(page);
+            await SelectAnimationLevelAsync(original.Combo, UiAnimationLevel.Reduced);
+            await LayoutSettingsAsync(page);
+            await VerifyAnimationControlsAsync(page, original, UiAnimationLevel.Reduced, true);
+            await CaptureAsync(original, "before");
+
+            // 先让真实字号发生一次持久化变化，校准保存观察器，避免外观恢复在默认值上空跑。
+            stage = "调整基础字号";
+            service.SaveStateChanged += Saved;
+            HomeMotion.PreferenceChanged += Changed;
+            ShellPrefs.Changed += Applied;
+            var size = await SearchAsync<NumberBox>("界面基础字号", "界面", "界面基础字号");
+            var range = FrameworkElementAutomationPeer.CreatePeerForElement(size)?.GetPattern(PatternInterface.RangeValue)
+                as IRangeValueProvider ?? throw new InvalidOperationException("基础字号没有 UIA RangeValue");
+            Require(size.Value == 14 && !ui.Appearance.SeparateModes, "字号校准缺少默认起点");
+            range.SetValue(18);
+            await UntilAsync(() => size.Value == 18 && ui.Appearance.Shared.FontSize == 18);
+            await LayoutSettingsAsync(page);
+            CheckSaved(confirmed: false, appearanceSave: true);
+            stage = "只恢复当前外观";
+            saves = 0;
+            var appearance = await SearchAsync<Button>("恢复当前外观", "界面", "恢复当前外观，恢复默认");
+            Invoke(appearance);
+            await UntilAsync(() => size.Value == 14 && ui.Appearance.Shared.FontSize == 14);
+            await LayoutSettingsAsync(page);
+            CheckSaved(confirmed: false, appearanceSave: true);
+
+            stage = "定位全局恢复";
+            saves = 0;
+            var main = Snapshot(paths.SettingsFile);
+            var backup = Snapshot(paths.SettingsBackupFile);
+            var reset = await SearchAsync<Button>("恢复默认设置", "关于", "恢复默认设置，恢复默认");
+            stage = "取消全局恢复";
+            await ConfirmAsync(reset, accept: false);
+            Require(Unchanged(paths.SettingsFile, main) && Unchanged(paths.SettingsBackupFile, backup),
+                "取消恢复后主文件或备份的字节或写入时间改变");
+            CheckSaved(confirmed: false);
+            stage = "确认全局恢复";
+            await ConfirmAsync(reset, accept: true);
+            await UntilAsync(() => page.ViewModel.NoticeOpen && page.ViewModel.NoticeSeverity == InfoBarSeverity.Success
+                && Descendants(page).OfType<InfoBar>().Any(bar => bar.IsOpen && bar.IsLoaded && bar.ActualHeight > 0
+                    && bar.Visibility == Visibility.Visible && bar.Severity == InfoBarSeverity.Success
+                    && bar.Message == page.ViewModel.NoticeMessage && bar.Message?.Contains("改回装机时的样子", StringComparison.Ordinal) == true));
+            Require(File.ReadAllBytes(paths.SettingsBackupFile).SequenceEqual(main.Bytes), "全局恢复未保留前一份匿名设置");
+            CheckSaved(confirmed: true);
+            stage = "复查重建后的下拉框";
+            var selected = await SearchAsync<ComboBox>("UI 动画", "界面", "UI 动画");
+            var rebuilt = ReadAnimationControls(page);
+            Require(ReferenceEquals(rebuilt.Combo, selected) && !ReferenceEquals(original.Section, rebuilt.Section),
+                "恢复后搜索未进入重建的界面偏好");
+            await VerifyAnimationControlsAsync(page, rebuilt, UiAnimationLevel.Full, false);
+            await CaptureAsync(rebuilt, "after");
+            CheckSaved(confirmed: true);
+            stage = "完成";
+        }
+        finally
+        {
+            service.SaveStateChanged -= Saved;
+            HomeMotion.PreferenceChanged -= Changed;
+            ShellPrefs.Changed -= Applied;
+            CardCaption.Apply(alignment);
+            if (!ReferenceEquals(trailers, ShellPrefs.Trailers)) ShellPrefs.ApplyTrailers(trailers);
+            restoreTheme();
+            await WritePerformanceEvidenceAsync("motion-preferences-reset.json", new
+            {
+                stage, gpuSource = "anonymous-fixture", searchSource = "AutoSuggestBox.Text",
+                levelSource = "UIA.SelectionItem", buttonSource = "UIA.Invoke", saves, preferences, shell, steps
+            });
+        }
+
+        void CheckSaved(bool confirmed, bool appearanceSave = false)
+        {
+            var saved = new SettingsStore(paths, PassthroughSecretProtector.Instance).LoadStrict();
+            var level = confirmed ? UiAnimationLevel.Full : UiAnimationLevel.Reduced;
+            var effective = HomeMotion.SystemAnimationsEnabled ? level : UiAnimationLevel.Off;
+            CheckAnimationResetArchive(File.ReadAllText(paths.SettingsFile), confirmed, appearanceSave, saves, preferences, shell);
+            Require(ReferenceEquals(ui, fixture.Settings.Ui) && ui.AnimationLevel == level && ui.GpuAnimationsEnabled == !confirmed
+                && saved.Ui.AnimationLevel == level && saved.Ui.GpuAnimationsEnabled == !confirmed
+                && saved.Ui.Appearance.Shared.FontSize == ui.Appearance.Shared.FontSize
+                && HomeMotion.PreferenceLevel == level && HomeMotion.GpuPreferenceEnabled == !confirmed && HomeMotion.EffectiveLevel == effective
+                && Accounts(fixture.Settings).SequenceEqual(accounts) && Accounts(saved).SequenceEqual(accounts)
+                && !service.HasUnsavedChanges && !page.ViewModel.HasUnsavedChanges && fixture.Actions.Plays == 0,
+                stage + " 后内存、存档、实际效果、身份或保存状态异常");
+            steps.Add(new { stage, saves, preferences, shell, level = level.ToString(), gpu = saved.Ui.GpuAnimationsEnabled,
+                effective = effective.ToString(), saved.Ui.Appearance.Shared.FontSize, accountsKept = accounts.Length });
+        }
+
+        async Task<T> SearchAsync<T>(string query, string category, string name) where T : Control
+        {
+            Require(search.Focus(FocusState.Keyboard), "搜索框不能聚焦");
+            search.Text = query;
+            await UntilAsync(() => page.ViewModel.SettingsSearchResults.FirstOrDefault()?.Label == query);
+            Invoke(Get<Button>(page, "SettingsSearchButton"));
+            await UntilAsync(() => page.SelectedCategory == category && !search.IsSuggestionListOpen);
+            await LayoutSettingsAsync(page);
+            var control = SettingsControl<T>(page, name);
+            await UntilAsync(() => Visible(control) && Descendants(control).Any(item =>
+                ReferenceEquals(item, FocusManager.GetFocusedElement(page.XamlRoot))));
+            search.Text = "";
+            return control;
+        }
+
+        async Task ConfirmAsync(Button reset, bool accept)
+        {
+            ContentDialog? Open() => VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot)
+                .SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>()
+                .SingleOrDefault(dialog => dialog.Title is "恢复默认设置");
+            Require(Open() is null && Visible(reset) && reset.Focus(FocusState.Keyboard), "恢复默认按钮不可用");
+            Invoke(reset);
+            await UntilAsync(() => Open() is { IsLoaded: true });
+            var dialog = Open()!;
+            ContentDialogResult? result = null;
+            void Closed(ContentDialog sender, ContentDialogClosedEventArgs args) => result = args.Result;
+            dialog.Closed += Closed;
+            try
+            {
+                await LayoutAsync(dialog);
+                Require(dialog.XamlRoot == page.XamlRoot && dialog.DefaultButton == ContentDialogButton.Close
+                    && dialog.Content is string message && message.Contains("不会退出登录", StringComparison.Ordinal)
+                    && dialog.CloseButtonText == "取消" && dialog.PrimaryButtonText == "恢复默认"
+                    && Get<bool>(page.ViewModel, "_restoring") && saves == 0 && preferences == 0 && shell == 0,
+                    "确认框的默认选择、提示或确认前的通知错误");
+                var button = DialogDismiss.TemplatePart(dialog, accept ? "PrimaryButton" : "CloseButton") as Button
+                    ?? throw new InvalidOperationException("确认框缺少操作按钮");
+                Require(button.IsLoaded && button.ActualHeight > 0 && button.Focus(FocusState.Keyboard), "确认框按钮不可达");
+                Invoke(button);
+                await UntilAsync(() => result.HasValue && Open() is null && !Get<bool>(page.ViewModel, "_restoring"), 240);
+                Require(result == (accept ? ContentDialogResult.Primary : ContentDialogResult.None), "确认框返回了错误的结果");
+                steps.Add(new { stage, dialogResult = result.ToString() });
+                await LayoutSettingsAsync(page);
+            }
+            finally
+            {
+                dialog.Closed -= Closed;
+                if (!result.HasValue && ReferenceEquals(dialog, Open())) dialog.Hide();
+            }
+        }
+
+        async Task CaptureAsync(AnimationControls current, string moment)
+        {
+            // 关于页含路径，只拍界面页的动画档位。弹窗由两个实际 Closed 结果留证。
+            var file = $"motion-preferences-reset-{moment}-screen.png";
+            await WaitForDiagnosticsFrameAsync();
+            Require(page.SelectedCategory == "界面" && SettingsWindowIsInFront(window) && Visible(current.Combo), "重置截图目标不可见");
+            await CompositionPlaybackProbe.SaveSettingsScreenAsync(window.Handle, (FrameworkElement)Get<Window>(window, "_window").Content,
+                Path.Combine(_options.Paths.LogDirectory, file));
+            steps.Add(new { stage, file });
+        }
+
+        bool Visible(FrameworkElement item)
+        {
+            if (!item.IsLoaded || item.XamlRoot != page.XamlRoot || item.Visibility != Visibility.Visible) return false;
+            var bounds = item.TransformToVisual(scroll).TransformBounds(new Windows.Foundation.Rect(0, 0, item.ActualWidth, item.ActualHeight));
+            return bounds.Width > 0 && bounds.Height > 0 && bounds.Top >= -1 && bounds.Left >= -1
+                && bounds.Bottom <= scroll.ActualHeight + 1 && bounds.Right <= scroll.ActualWidth + 1;
+        }
+
+        static (string Server, string Account)[] Accounts(AppSettings settings) => settings.Servers
+            .SelectMany(server => server.Accounts.Select(account => (server.Id, account.Id))).ToArray();
+        static (DateTime Stamp, byte[] Bytes) Snapshot(string path) => (File.GetLastWriteTimeUtc(path), File.ReadAllBytes(path));
+        static bool Unchanged(string path, (DateTime Stamp, byte[] Bytes) snapshot) =>
+            File.GetLastWriteTimeUtc(path) == snapshot.Stamp && File.ReadAllBytes(path).SequenceEqual(snapshot.Bytes);
+    }
+
     private async Task CheckWindowAnimationAsync(SettingsPage page, SettingsWindow window, Fixture fixture, IServiceProvider services)
     {
         var host = Get<Window>(window, "_window");
@@ -378,9 +572,22 @@ internal sealed partial class ShellNavigationProbe
                     "独立窗隐藏后设置行仍在监听动效偏好");
                 Require(priorities.All(m => WatchCount(m) == 0 && !WatchingSystem(m) && !WatchingLayout(m) && !m.IsAnimating),
                     "独立窗隐藏后排序列表仍在监听偏好、测量布局或播放回弹");
+                // 单独注入隐藏期间迟到的控件通知，正常切档仍由 UIA 完成。
+                var cached = hidden.Combo;
+                var previous = cached.SelectedItem;
+                Require(cached.IsLoaded && previous is not null && cached.SelectedIndex == (int)level,
+                    "隐藏前没有保留原动画下拉");
+                var late = gpu ? -1 : (int)UiAnimationLevel.Off;
+                cached.SelectedIndex = late;
+                Require(cached.SelectedIndex == late && !ReferenceEquals(previous, cached.SelectedItem)
+                    && values.AnimationLevel == level && values.GpuAnimationsEnabled == gpu
+                    && HomeMotion.PreferenceLevel == level && !fixture.SettingsService.HasUnsavedChanges,
+                    "隐藏期间的下拉通知未送达或改变了偏好");
                 window.Show(new SettingsRequest(services, "界面"));
                 await LayoutSettingsAsync(page);
                 var restored = await ShowAnimationControlsAsync(page);
+                Require(ReferenceEquals(cached, restored.Combo) && cached.SelectedIndex == (int)level
+                    && ReferenceEquals(cached.SelectedItem, previous), "重开没有纠正缓存下拉框的迟到选择");
                 await VerifyAnimationControlsAsync(page, restored, level, gpu);
                 var attached = Get<Dictionary<ItemsControl, SettingsRowsMotion>>(page, "_rowMotions").Values.ToArray();
                 var active = Get<Dictionary<ListView, SettingsPriorityMotion>>(page, "_priorityMotions").Values.ToArray();
