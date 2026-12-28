@@ -249,6 +249,8 @@ internal sealed partial class ShellNavigationProbe
                     }
                 }
             }
+            if (DualScreenProbe.IsSecondary) readings.Add("focus skipped=secondary-no-activation");
+            else await CheckPreviewFocusAsync(fixture, readings, failures);
             Require(failures.Count == 0, $"预览有 {failures.Count} 处异常，详见 preview-accessibility.txt。{failures.FirstOrDefault()}");
         }
         finally
@@ -259,6 +261,171 @@ internal sealed partial class ShellNavigationProbe
             if (!DualScreenProbe.IsSecondary) _window.TopMost = topMost;
             ResizeInspect(1420, 980);
             File.WriteAllLines(log, readings.Concat(failures));
+        }
+    }
+
+    // 单独挂首页同型的可聚焦宿主。前面的截图容器禁用命中，不用它推断实际 Tab 路径。
+    private async Task CheckPreviewFocusAsync(Fixture fixture, List<string> readings, List<string> failures)
+    {
+        var image = await PreviewFixtureImageAsync(235);
+        CardItem Card(string name) => new(fixture.Session.Capture().Bind(new EmbyItem
+        {
+            Id = $"focus-{Guid.NewGuid():N}", Name = name, Type = EmbyItemType.Movie,
+            Overview = "匿名焦点检查", Genres = ["Drama"], CommunityRating = 8.6f, LocalTrailerCount = 0
+        }), fixture.Images, 170, fetchPoster: _ => Task.FromResult(image));
+        var first = Card("Focus A");
+        var second = Card("Focus B");
+        var poster = new PosterCard { Card = first, CardWidth = 170, PosterHeight = 255 };
+        var host = new Button
+        {
+            Content = poster, Padding = new Thickness(0), BorderThickness = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+        };
+        var hostClicks = 0;
+        host.Click += (_, _) => hostClicks++;
+        var actions = new List<(CardAction Action, CardItem? Card)>();
+        poster.ActionRequested += (_, args) => actions.Add((args.Action, poster.Card));
+        string Describe(object? value) => value switch
+        {
+            null => "none",
+            UIElement target => $"{(ReferenceEquals(target, host) ? "host" : (target as FrameworkElement)?.Name)}/{target.GetType().Name}/{target.FocusState}",
+            _ => $"other/{value.GetType().Name}"
+        };
+        void Losing(object sender, LosingFocusEventArgs args) => readings.Add(
+            $"focus losing old={Describe(args.OldFocusedElement)} proposed={Describe(args.NewFocusedElement)} direction={args.Direction}");
+        host.LosingFocus += Losing;
+        _root.Children.Add(host);
+        try
+        {
+            await Task.WhenAll(first.EnsurePosterAsync(), second.EnsurePosterAsync());
+            await UntilAsync(() => first.Poster is not null && second.Poster is not null);
+            await LayoutAsync(poster);
+            Require(ReferenceEquals(Get<FocusWatch>(poster, "_focus").HostControl, host), "预览未接入卡片焦点宿主");
+            var root = poster.XamlRoot;
+            var navigation = new FindNextElementOptions { SearchRoot = root.Content };
+            // Popup 可把焦点交给非 Control 对象。保留真实返回值，仅在判断按钮时收窄类型。
+            object? Focused() => FocusManager.GetFocusedElement(root);
+            string Location() => Describe(Focused());
+            async Task DrainAsync()
+            {
+                var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                Require(host.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ready.TrySetResult()),
+                    "预览焦点检查无法排入界面队列");
+                await ready.Task.WaitAsync(TimeSpan.FromSeconds(2));
+                await WaitForDiagnosticsFrameAsync();
+            }
+
+            foreach (var direction in new[] { FocusNavigationDirection.Next, FocusNavigationDirection.Previous })
+            {
+                Require(host.Focus(FocusState.Keyboard) && ReferenceEquals(Focused(), host) && host.FocusState == FocusState.Keyboard,
+                    "预览宿主未获得键盘焦点");
+                await DrainAsync();
+                readings.Add($"focus {direction} preopen={Location()} hostState={host.FocusState}");
+                Require(ReferenceEquals(Focused(), host) && host.FocusState == FocusState.Keyboard, "打开预览前宿主焦点已变化");
+                Require(poster.ShowPreviewForShot() == first.Title, "持焦检查未打开第一张卡");
+                readings.Add($"focus {direction} immediate={Location()} hostState={host.FocusState}");
+                var popup = Get<Popup>(poster, "_previewHost");
+                var preview = Get<CardPreview>(poster, "_preview");
+                var open = Get<Button>(preview, "DetailsButton");
+                await LayoutAsync(preview);
+                await UntilAsync(() => !Get<bool>(preview, "_running"));
+                var old = Descendants(preview).ToHashSet();
+                bool Inside() => Focused() is Button { FocusState: FocusState.Keyboard } button && old.Contains(button);
+                var start = Focused();
+                var fromHost = ReferenceEquals(start, host) && host.FocusState == FocusState.Keyboard;
+                var origin = fromHost ? "host" : start is null ? "root-empty" : "root-other";
+                var route = Inside() ? "automatic" : "unobserved";
+                readings.Add($"focus {direction} start={Describe(start)} hostState={host.FocusState} origin={origin} detailsTabStop={open.IsTabStop}");
+                // 即使弹窗打开后根上暂时没有焦点，也从真实起点尝试一次。重复目标（含 null）即停。
+                var visited = new HashSet<object?>(ReferenceEqualityComparer.Instance);
+                while (!Inside() && popup.IsOpen && visited.Add(Focused()))
+                {
+                    var moved = FocusManager.TryMoveFocus(direction, navigation);
+                    await WaitForDiagnosticsFrameAsync();
+                    readings.Add($"focus {direction} moved={moved} to={Location()} open={popup.IsOpen}");
+                    if (Inside()) route = !moved ? "automatic" : fromHost ? "tab" : origin;
+                    if (!moved || Focused() is null) break;
+                }
+                // 直接聚焦只验证真实持焦后的退场，不能据此宣称从宿主 Tab 可达。
+                if (!Inside())
+                {
+                    route = "direct-keyboard";
+                    Require(popup.IsOpen && open.Focus(FocusState.Keyboard), "详情按钮不能获得真实键盘焦点");
+                    await WaitForDiagnosticsFrameAsync();
+                }
+                readings.Add($"focus {direction} route={route} visited={visited.Count} before={Location()}");
+                Require(Inside() && popup.IsOpen && Get<bool>(preview, "_shown") && ReferenceEquals(Get<CardItem>(preview, "_card"), first),
+                    "退出前实际焦点不在第一张预览的按钮内");
+                if (direction == FocusNavigationDirection.Next) Call(poster, "ClosePreview", false);
+                else poster.Card = second;
+                await UntilAsync(() => !popup.IsOpen);
+                await DrainAsync();
+                var restored = ReferenceEquals(Focused(), host) && host.FocusState == FocusState.Keyboard;
+                var closed = !popup.IsOpen && !preview.IsHitTestVisible && !Get<bool>(preview, "_shown") && !Get<bool>(preview, "_running")
+                    && !VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Contains(popup) && Get<CardItem?>(preview, "_card") is null;
+                readings.Add($"focus {direction} after={Location()} restored={restored} closed={closed} actions={actions.Count} hostClicks={hostClicks}");
+                if (!restored || !closed || actions.Count != 0 || hostClicks != 0 || fixture.Actions.Plays != 0)
+                    failures.Add($"focus {direction} 预览收起或复用后未恢复宿主键盘焦点，或意外执行了操作");
+            }
+
+            poster.Card = first;
+            await LayoutAsync(poster);
+            Require(poster.ShowPreviewForShot() == first.Title, "旧请求检查未重新打开第一张卡");
+            await CheckOldInvokeAsync(Get<Popup>(poster, "_previewHost"), Get<CardPreview>(poster, "_preview"));
+
+            async Task CheckOldInvokeAsync(Popup popup, CardPreview preview)
+            {
+                await LayoutAsync(preview);
+                await UntilAsync(() => !Get<bool>(preview, "_running"));
+                var open = Get<Button>(preview, "DetailsButton");
+                var stale = (IInvokeProvider)new ButtonAutomationPeer(open).GetPattern(PatternInterface.Invoke);
+                var clicks = 0;
+                var reopened = false;
+                var crossed = false;
+                void Clicked(object sender, RoutedEventArgs args)
+                {
+                    clicks++;
+                    if (clicks == 1) crossed = reopened && ReferenceEquals(poster.Card, second);
+                    readings.Add($"focus click={clicks} owner={poster.Card?.Title} shown={Get<bool>(preview, "_shown")} actions={actions.Count}");
+                }
+                open.Click += Clicked;
+                try
+                {
+                    Call(poster, "ClosePreview", false);
+                    Require(!Get<bool>(preview, "_shown") && !preview.IsHitTestVisible, "旧预览退出时仍可交互");
+                    readings.Add($"focus stale attached={popup.IsOpen} running={Get<bool>(preview, "_running")}");
+                    // 在 A 退出时提交真实 UIA；不能等 B 打开后才调用旧 provider，那会成为一次有效的新请求。
+                    stale.Invoke();
+                    var synchronous = clicks;
+                    poster.Card = second;
+                    reopened = poster.ShowPreviewForShot() == second.Title;
+                    await DrainAsync();
+                    await UntilAsync(() => !Get<bool>(preview, "_running"));
+                    readings.Add($"focus stale synchronous={synchronous} crossRound={(crossed ? "observed" : "unobserved")} " +
+                        $"clicks={clicks} actions={actions.Count} hostClicks={hostClicks} reopened={reopened} open={popup.IsOpen}");
+                    Require(clicks == 1 && actions.Count == 0 && hostClicks == 0 && reopened && popup.IsOpen && preview.IsHitTestVisible
+                        && Get<bool>(preview, "_shown") && ReferenceEquals(Get<Popup>(poster, "_previewHost"), popup)
+                        && ReferenceEquals(Get<CardItem>(preview, "_card"), second) && Get<TextBlock>(preview, "TitleText").Text == second.Title
+                        && ReferenceEquals(Get<Button>(Get<CardPreview>(poster, "_preview"), "DetailsButton"), open),
+                        "未收到旧详情 Click、请求穿透到新卡或新预览被关闭");
+                    InvokeSubscriptionButton(open);
+                    await UntilAsync(() => !popup.IsOpen && actions.Count > 0);
+                    await DrainAsync();
+                    readings.Add($"focus fresh clicks={clicks} actions={actions.Count} hostClicks={hostClicks} plays={fixture.Actions.Plays}");
+                    Require(clicks == 2 && actions.Count == 1 && actions[0].Action == CardAction.Details && ReferenceEquals(actions[0].Card, second)
+                        && !popup.IsOpen && !preview.IsHitTestVisible && !Get<bool>(preview, "_shown")
+                        && hostClicks == 0 && fixture.Actions.Plays == 0, "新详情未准确执行一次或意外起播");
+                }
+                finally { open.Click -= Clicked; }
+            }
+        }
+        finally
+        {
+            Call(poster, "ClosePreview", true);
+            host.LosingFocus -= Losing;
+            _root.Children.Remove(host);
+            first.AbandonPoster();
+            second.AbandonPoster();
         }
     }
 

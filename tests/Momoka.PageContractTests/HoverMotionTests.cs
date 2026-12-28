@@ -24,6 +24,44 @@ internal static class HoverMotionTests
                 Assert.Contains("ShellNavigationProbe." + name + ".cs", Read("src/Momoka.Shell/Probes.Exclude.props"));
             }
         });
+        Test("预览焦点从真实宿主走窗口 Tab 顺序，区分直接聚焦，退出后禁止手动回填", () =>
+        {
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.PreviewAccessibility.cs");
+            RequireOrder(Block(probe, "Task PreviewAccessibilityAsync("), "if (DualScreenProbe.IsSecondary) readings.Add(",
+                "else await CheckPreviewFocusAsync(fixture, readings, failures);", "Require(failures.Count == 0");
+            var check = Block(probe, "Task CheckPreviewFocusAsync(");
+            RequireOrder(check, "Content = poster", "Get<FocusWatch>(poster, \"_focus\").HostControl", "SearchRoot = root.Content",
+                "FocusManager.GetFocusedElement(root)", "FocusNavigationDirection.Next", "FocusNavigationDirection.Previous",
+                "host.Focus(FocusState.Keyboard)", "await DrainAsync()", "preopen=", "Require(ReferenceEquals(Focused(), host)",
+                "poster.ShowPreviewForShot()", "immediate=", "await LayoutAsync(preview)", "Descendants(preview).ToHashSet()",
+                "var start = Focused();", "var fromHost = ReferenceEquals(start, host) && host.FocusState == FocusState.Keyboard",
+                "while (!Inside() && popup.IsOpen && visited.Add(Focused()))", "FocusManager.TryMoveFocus(direction, navigation)",
+                "await WaitForDiagnosticsFrameAsync()", "if (Inside()) route = !moved ? \"automatic\" : fromHost ? \"tab\" : origin;",
+                "if (!moved || Focused() is null) break;",
+                "direct-keyboard", "open.Focus(FocusState.Keyboard)", "Require(Inside()", "Call(poster, \"ClosePreview\", false)",
+                "ReferenceEquals(Focused(), host)", "host.FocusState == FocusState.Keyboard", "!popup.IsOpen");
+            foreach (var forbidden in new[] { "SearchRoot = preview", "IsTabStop =", "TabIndex =", "popup.IsOpen =",
+                "preview.Reset()", "ShellProbePointer", "SendInput", "Get<Button>(preview, \"PlayButton\")" })
+                Assert.DoesNotContain(forbidden, check);
+            RequireOrder(check, "host.LosingFocus += Losing;", "object? Focused() => FocusManager.GetFocusedElement(root);",
+                "start is null ? \"root-empty\" : \"root-other\"", "new HashSet<object?>", "host.LosingFocus -= Losing;");
+            Assert.DoesNotContain("FocusManager.GetFocusedElement(root) as Control", check);
+            Assert.Equal(1, check.Split("host.Focus(", StringSplitOptions.None).Length - 1);
+        });
+        Test("预览退出后先发旧 UIA 请求再换卡，核对实际 Click 与新卡单次详情", () =>
+        {
+            var check = Block(Read("src/Momoka.Shell/ShellNavigationProbe.PreviewAccessibility.cs"), "Task CheckPreviewFocusAsync(");
+            RequireOrder(check, "poster.ActionRequested +=", "open.Click +=", "Call(poster, \"ClosePreview\", false)",
+                "!Get<bool>(preview, \"_shown\")", "stale.Invoke();", "var synchronous = clicks;", "poster.Card = second;",
+                "poster.ShowPreviewForShot()", "await DrainAsync()", "clicks == 1", "actions.Count == 0", "hostClicks == 0",
+                "ReferenceEquals(Get<CardItem>(preview, \"_card\"), second)", "InvokeSubscriptionButton(open)", "await DrainAsync()",
+                "clicks == 2", "actions.Count == 1", "CardAction.Details", "ReferenceEquals(actions[0].Card, second)",
+                "fixture.Actions.Plays == 0", "open.Click -=");
+            RequireOrder(check, "if (clicks == 1) crossed = reopened && ReferenceEquals(poster.Card, second);", "crossRound=");
+            var interval = check[check.IndexOf("stale.Invoke();", StringComparison.Ordinal)..check.IndexOf("reopened = poster.ShowPreviewForShot()", StringComparison.Ordinal)];
+            Assert.DoesNotContain("await ", interval);
+            Assert.Contains("DispatcherQueuePriority.Low", check);
+        });
         Test("预览分区独立覆盖真实弹窗反向、短淡变与切档，组合请求由媒体库只执行一次", () =>
         {
             var entry = Block(Read("src/Momoka.Shell/ShellNavigationProbe.cs"), "if (selected.Contains(ShellProbeSections.PreviewLayout))");
