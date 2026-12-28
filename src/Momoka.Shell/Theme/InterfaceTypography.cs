@@ -63,6 +63,14 @@ public static class InterfaceTypography
         return text;
     }
 
+    // Popup 在首次 Loaded 前即按内容定高。提前登记这些即将上树的真实文字，
+    // Loaded 会复用同一份基准，Unloaded 仍负责还原，数据和图标角色继续跳过。
+    internal static void PrepareForMeasurement(params ReadOnlySpan<TextBlock> labels)
+    {
+        foreach (var text in labels)
+            if (GetEnabled(text)) Attach(text);
+    }
+
     private static void Attach(TextBlock text)
     {
         if (LoadedText.TryGetValue(text, out _) || ReadBaseline(text) is not { } original) return;

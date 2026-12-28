@@ -724,7 +724,7 @@ internal static class HoverMotionTests
             Assert.Contains("PlayButton.Visibility = Visibility.Collapsed;", preview);
             Assert.Contains("card.ProgressCount", preview);
             Assert.Contains("card.SubscriberName", preview);
-            Assert.Contains("查看{card.Title}订阅详情", preview);
+            Assert.Contains("UiText.Format(\"查看{0}订阅详情\", card.Title)", preview);
             // 同日后续用户令「去掉 订阅状态 订阅中 那一行」：状态行连标签带值整行删除，不再按值显隐。
             Assert.DoesNotContain("SubscriptionStateRow", Read("src/Momoka.Shell/Views/CardPreview.xaml"));
             Assert.DoesNotContain("SubscriptionStateText", preview);
@@ -757,8 +757,11 @@ internal static class HoverMotionTests
             }
             Assert.Contains("internal event EventHandler? EditRequested;", preview);
             Assert.Contains("EditSubscriptionSlot.Visibility = Visibility.Visible;", preview);
-            Assert.Contains("EditSubscriptionButton.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));", preview);
-            Assert.Contains("EditSubscriptionButton.DesiredSize.Width + HeadingActionGap", preview);
+            Assert.Contains("ReserveActionWidth(EditSubscriptionButton);", preview);
+            Assert.Contains("ReserveActionWidth(PlayButton);", preview);
+            Assert.Contains("action.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));", preview);
+            Assert.Contains("action.DesiredSize.Width - action.Margin.Left - action.Margin.Right", preview);
+            Assert.Contains("width + HeadingActionGap", preview);
             Assert.Contains("EditSubscriptionSlot.Visibility = Visibility.Collapsed;", preview);
             Assert.Contains("EditRequested?.Invoke", preview);
 

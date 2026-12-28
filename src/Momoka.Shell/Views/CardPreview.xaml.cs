@@ -67,6 +67,7 @@ public sealed partial class CardPreview : UserControl
     public CardPreview()
     {
         InitializeComponent();
+        ThemeHost.Register(this);
         _preferences = new(this, OnMotionPreferenceChanged);
         _previewAnimation = new AnimatedPoster(PreviewImage, preview: true);
         _ = new AnimatedPoster(LogoImage, preview: true);
@@ -107,6 +108,9 @@ public sealed partial class CardPreview : UserControl
     {
         Width = width;
         Height = double.NaN;
+        // Popup 打开前就需固定媒体视口及合成层坐标，首测不能用默认字号。
+        InterfaceTypography.PrepareForMeasurement(TitleText, ArtistText, RatingText, MetaText, GenresText,
+            OverviewText, ResumeLabel, SubscriptionProgressLabel, SubscriptionUserLabel, SubscriptionUpdatedLabel);
         ApplyMediaHeight();
     }
 
@@ -149,15 +153,15 @@ public sealed partial class CardPreview : UserControl
         ResumeText.Text = CardPreviewText.Resume(card.Item);
         ResumeBlock.Visibility = Shown(ResumeText.Text.Length > 0);
         ResumeProgress.Value = CardPreviewText.Progress(card.Item);
-        AutomationProperties.SetName(ResumeProgress, $"观看进度 {ResumeText.Text}");
+        AutomationProperties.SetName(ResumeProgress, UiText.Format("观看进度 {0}", ResumeText.Text));
         PlayButton.Visibility = card.IsSubscriptionLibrary ? Visibility.Collapsed : card.PlayVisibility;
         EditSubscriptionSlot.Visibility = Visibility.Collapsed;
-        PlayText.Text = CardPreviewText.PlayLabel(card.Item);
+        PlayText.Text = UiText.Translate(CardPreviewText.PlayLabel(card.Item));
         AutomationProperties.SetName(PlayButton, card.Item.HasResumePosition ? card.PlayActionTip : PlayText.Text);
         ToolTipService.SetToolTip(PlayButton, PlayText.Text);
         AutomationProperties.SetName(DetailsButton, card.IsSubscriptionLibrary
-            ? UiText.Format("打开{0}", card.Title) : $"查看{card.Title}详情");
-        Heading.Margin = new Thickness(0, 0, PlayButton.Visibility == Visibility.Visible ? 116 : 0, 0);
+            ? UiText.Format("打开{0}", card.Title) : UiText.Format("查看{0}详情", card.Title));
+        ReserveActionWidth(PlayButton);
     }
 
     /// <summary>
@@ -196,32 +200,37 @@ public sealed partial class CardPreview : UserControl
         SubscriptionUserRow.Visibility = Shown(card.SubscriberVisibility == Visibility.Visible && SubscriptionUserText.Text.Length > 0);
         SubscriptionUpdatedRow.Visibility = Shown(SubscriptionUpdatedText.Text.Length > 0);
         PlayButton.Visibility = Visibility.Collapsed;
-        ShowEditSubscription();
-        AutomationProperties.SetName(DetailsButton, $"查看{card.Title}订阅详情");
+        EditSubscriptionSlot.Visibility = Visibility.Visible;
+        ReserveActionWidth(EditSubscriptionButton);
+        AutomationProperties.SetName(DetailsButton, UiText.Format("查看{0}订阅详情", card.Title));
     }
 
-    /// <summary>
-    /// 订阅面板右上角的「编辑订阅」：按钮与播放键同格同档几何，标题要按它的实际宽度让位 ——
-    /// 中英文案长短不同，量一次比写死一个数稳。按钮在外层留白里没有自己的 Margin，量到的就是按钮本身；
-    /// 面板在 <see cref="Prepare"/> 定高之前调用这里，让标题的换行与面板高度一次算准。
-    /// </summary>
-    private void ShowEditSubscription()
+    // 翻译、续播状态和系统字号都会改变按钮宽度。扣除播放键与正文共用的外边距，
+    // 编辑键由外层负责留白。两种模式都在预览定高前给标题留好实际空间。
+    private void ReserveActionWidth(Button action)
     {
-        EditSubscriptionSlot.Visibility = Visibility.Visible;
-        EditSubscriptionButton.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        Heading.Margin = new Thickness(0, 0, EditSubscriptionButton.DesiredSize.Width + HeadingActionGap, 0);
+        if (action.Visibility != Visibility.Visible)
+        {
+            Heading.Margin = default;
+            return;
+        }
+        action.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var width = action.DesiredSize.Width - action.Margin.Left - action.Margin.Right;
+        Heading.Margin = new Thickness(0, 0, width + HeadingActionGap, 0);
     }
 
     /// <summary>订阅的资料行：评分、来源／编号／类型／季，概要单独一行；没有的项不占位。</summary>
     private void ApplySubscriptionFacts(MoviePilotSubscriptionCard card)
     {
+        // 订阅没有题材列，让编号在剩余宽度内自行省略；Auto 列会以完整长编号为宽。
+        Grid.SetColumn(MetaText, 2);
         MetaText.Text = card.Meta;
         MetaText.Visibility = Shown(MetaText.Text.Length > 0);
         GenresText.Text = "";
         GenresText.Visibility = Visibility.Collapsed;
         RatingText.Text = card.HasRating ? card.RatingText : "";
         RatingBlock.Visibility = Shown(card.HasRating);
-        AutomationProperties.SetName(RatingText, $"评分 {RatingText.Text}");
+        AutomationProperties.SetName(RatingText, UiText.Format("评分 {0}", RatingText.Text));
         FactsBlock.Visibility = Shown(card.HasRating || MetaText.Text.Length > 0);
         OverviewText.Text = card.Overview;
         OverviewText.Visibility = Shown(OverviewText.Text.Length > 0);
@@ -233,13 +242,14 @@ public sealed partial class CardPreview : UserControl
     /// </summary>
     private void ApplyFacts(EmbyItem item)
     {
+        Grid.SetColumn(MetaText, 1);
         MetaText.Text = CardPreviewText.Date(item);
         MetaText.Visibility = Shown(MetaText.Text.Length > 0);
         GenresText.Text = CardPreviewText.Genres(item);
         GenresText.Visibility = Shown(GenresText.Text.Length > 0);
         RatingText.Text = CardPreviewText.Rating(item);
         RatingBlock.Visibility = Shown(RatingText.Text.Length > 0);
-        AutomationProperties.SetName(RatingText, $"评分 {RatingText.Text}");
+        AutomationProperties.SetName(RatingText, UiText.Format("评分 {0}", RatingText.Text));
         FactsBlock.Visibility = Shown(MetaText.Text.Length + GenresText.Text.Length + RatingText.Text.Length > 0);
         OverviewText.Text = CardPreviewText.Overview(item);
         OverviewText.Visibility = Shown(OverviewText.Text.Length > 0);

@@ -532,6 +532,38 @@ internal static class Program
             Assert.Equal(12d * 20 / 14, measured.FontSize, "离屏副本不应进入已加载文字集合");
             live.Unload();
         });
+        Test("预览首测：上树前按当前字号测量，重复打开不叠加缩放，退场后恢复基准", () =>
+        {
+            Reset(true);
+            var label = new TextBlock { Style = new Style(12, UiAppearanceProfile.DefaultFamily, 16) };
+            var data = new TextBlock { Style = new Style(12, "Cascadia Mono, Consolas, Microsoft YaHei UI") };
+            var plain = new TextBlock();
+            InterfaceTypography.SetEnabled(label, true);
+            InterfaceTypography.SetEnabled(data, true);
+            var profile = new UiAppearanceProfile { FontSize = 20, FontFamily = "Segoe UI", FontWeight = UiAppearanceProfile.SemiBold };
+            ThemeHost.Apply(new UiSettings { Appearance = new() { Shared = profile } });
+            try
+            {
+                for (var i = 0; i < 2; i++)
+                {
+                    InterfaceTypography.PrepareForMeasurement(label, data, plain);
+                    Assert.Equal(profile.Scale(12), label.FontSize);
+                    Assert.Equal(profile.Scale(16), label.LineHeight);
+                    Assert.Equal(600, label.FontWeight.Weight);
+                    Assert.Equal(12d, data.FontSize);
+                    Assert.Equal(14d, plain.FontSize);
+                    label.Load();
+                    InterfaceTypography.PrepareForMeasurement(label);
+                    Assert.Equal(profile.Scale(12), label.FontSize);
+                    label.Unload();
+                    Assert.Equal(12d, label.FontSize);
+                    Assert.Equal(16d, label.LineHeight);
+                }
+                ThemeHost.Apply(new UiSettings { Appearance = new() { Shared = profile with { FontSize = 18 } } });
+                Assert.Equal(12d, label.FontSize);
+            }
+            finally { Reset(true); }
+        });
         Test("界面字号：图标、等宽数据、局部字体和未登记的字幕文字不跟随", () =>
         {
             Reset(true);
