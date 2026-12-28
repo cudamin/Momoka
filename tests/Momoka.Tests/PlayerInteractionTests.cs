@@ -210,12 +210,44 @@ internal static class PlayerInteractionTests
             Assert.Equal("{x:Bind ViewModel.SpeedLabel, Mode=OneWay}", (string?)Named("SpeedButton").Attribute("Content"));
             foreach (var button in buttons.Concat([Named("PinButton"), Named("MinimizeButton"), Named("MaximizeButton")]))
                 Assert.Null(button.Element(ui + "Button.Resources"), button.Attribute(x + "Name")!.Value);
-            var close = Named("CloseButton").Element(ui + "Button.Resources")!.Elements(ui + "StaticResource")
+            var close = Named("CloseButton").Element(ui + "Button.Resources")?.Element(ui + "ResourceDictionary")
+                ?? throw new InvalidOperationException("关闭键缺少按主题区分普通和高对比度前景的资源字典");
+            var backgrounds = close.Elements(ui + "StaticResource")
                 .ToDictionary(b => b.Attribute(x + "Key")!.Value, b => b.Attribute("ResourceKey")!.Value);
-            Assert.Equal(2, close.Count);
-            Assert.Equal("PlayerCloseHoverBrush", close["ButtonBackgroundPointerOver"]);
-            Assert.Equal("PlayerClosePressedBrush", close["ButtonBackgroundPressed"]);
-            Assert.Equal("{StaticResource PlayerInkBrush}", (string?)Named("CloseGlyph").Attribute("Foreground"));
+            Assert.Equal(2, backgrounds.Count);
+            Assert.Equal("PlayerCloseHoverBrush", backgrounds["ButtonBackgroundPointerOver"]);
+            Assert.Equal("PlayerClosePressedBrush", backgrounds["ButtonBackgroundPressed"]);
+            Assert.Equal("{StaticResource PlayerInkBrush}", (string?)Named("CloseButton").Attribute("Foreground"));
+            foreach (var theme in new[] { "Dark", "Light", "HighContrast" })
+            {
+                var foregrounds = close.Descendants(ui + "ResourceDictionary").Single(element => (string?)element.Attribute(x + "Key") == theme)
+                    .Elements(ui + "StaticResource").ToDictionary(key => key.Attribute(x + "Key")!.Value, key => key.Attribute("ResourceKey")!.Value);
+                Assert.Equal(2, foregrounds.Count, theme);
+                foreach (var state in new[] { "PointerOver", "Pressed" })
+                    Assert.Equal(theme == "HighContrast" ? "PlayerStripHoverInkBrush" : "PlayerInkBrush", foregrounds["ButtonForeground" + state], theme);
+            }
+            foreach (var name in new[] { "PinButton", "MinimizeButton", "MaximizeButton", "CloseButton" })
+                Assert.Equal("True", (string?)Named(name).Attribute("UseSystemFocusVisuals"), name);
+            foreach (var name in new[] { "WindowButtons", "TransportRow" })
+            {
+                Assert.Null(Named(name).Attribute("PointerMoved"), name);
+                Assert.Null(Named(name).Attribute("PointerExited"), name);
+            }
+            foreach (var name in new[] { "PlayMotion", "MuteMotion" })
+                Assert.Equal(2, Named(name).Elements(ui + "FontIcon").Count(), name);
+            Assert.Null(Named("CloseGlyph").Attribute("Foreground"));
+            var input = File.ReadAllText(Path.Combine(views, "PlayerPage.Input.cs"));
+            Assert.Contains("transport.Append(BackButton).Append(MuteButton)", input);
+            Assert.Contains("button.Resources[\"ButtonForegroundDisabled\"] = disabled;", input);
+            foreach (var icon in buttons.Concat([Named("PinButton"), Named("MinimizeButton"), Named("MaximizeButton"),
+                Named("BackButton"), Named("MuteButton"), Named("CloseButton")]).SelectMany(button => button.Descendants())
+                .Where(element => element.Name.LocalName is "FontIcon" or "PathIcon"))
+                Assert.Null(icon.Attribute("Foreground"));
+            Assert.DoesNotContain("SetStripGlyphInk", input);
+            Assert.DoesNotContain("SetTransportGlyphInk", input);
+            var pinProbe = File.ReadAllText(Path.Combine(views, "..", "ShellNavigationProbe.PlayerPin.cs"));
+            Assert.Contains("await PlayerButtonInkAsync(page);", pinProbe);
+            Assert.Contains("Require(failures.Count == 0", pinProbe);
         });
 
         TestHarness.Test("播放控件取景接管并恢复框架三键，匿名图保留正常输入，命令行仍可采样悬停态", () =>

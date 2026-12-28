@@ -1002,9 +1002,9 @@ public sealed partial class PlayerPage
                     CheckBrush("Background", presenter.Background, prefix + suffix, UIElementType.Highlight);
                     if (close)
                     {
-                        if (ReferenceEquals(presenter.Foreground, Resources["PlayerStripHoverInkBrush"])
-                            || !ReferenceEquals(CloseGlyph.Foreground, Resources["PlayerInkBrush"]))
-                            errors.Add($"{label} 关闭键误用深墨");
+                        var expected = Resources[contrast ? "PlayerStripHoverInkBrush" : "PlayerInkBrush"];
+                        if (!ReferenceEquals(presenter.Foreground, expected) || !ReferenceEquals(CloseGlyph.Foreground, expected))
+                            errors.Add($"{label} 关闭键前景与底色不匹配");
                     }
                     else if (!skipping || contrast)
                         CheckBrush("Foreground", presenter.Foreground, "PlayerStripHoverInkBrush", UIElementType.HighlightText);
@@ -1028,72 +1028,78 @@ public sealed partial class PlayerPage
             : $"悬停不对：{string.Join('、', dull)}");
         Want("右上几颗的悬停/按下都按回了调色板", dull.Count == 0);
 
-        // 图标自己也要换（同一条令里问实的那一半）：白底上的白图标会糊成一片。
-        // **这一条不走模板**：模板换的是 `ContentPresenter.Foreground`，而 `FontIcon`／`PathIcon` 的 Foreground
-        // **不从那里继承下来** —— 2026-09-27 傍晚第五批实测：模板那一层已经换成深色了（上面那一问全绿），
-        // 图标读回来还是白的。这个坑只有单独问一次图标自己才现形，所以它由页面那条线管：`SetStripGlyphInk`，
-        // 由这一栏的 PointerMoved／PointerExited 推。**指针事件那一小段接线探针喂不了**（这台机器注不进鼠标
-        // 事件），这里量的是它推到的那一端；接线本身只有读码与实机验收。
-        // **一格一格地问**：第一版这里是「四颗一起转深色」，用户当场问「怎么是四个按钮一起变色」——
-        // 所以现在每一颗都要单独推一次，而且要检查**其余几颗回到了白**（这一条才是那个 bug 的判据）。
-        // 2026-09-27 晚「统计」摘掉后，这一份名单只剩置顶、最小化、最大化三颗；置顶那颗 2026-09-29 起与其余
-        // 两颗同一句 —— 常亮那一档撤了（用户令「置顶不要长亮」），墨色不再按置顶状态钉在深色上，期望值
-        // 只看指针。
-        var glyphSets = new (string Name, Button Button, IconElement[] Glyphs)[]
+        // 图标不一定继承模板前景。逐颗走真实 CommonStates，检查墨色、邻键、第二帧和释放后的恢复。
+        var transport = new[] { TransportLeft, TransportMiddle, TransportRight }
+            .SelectMany(group => group.Children.OfType<Button>()).ToArray();
+        var glyphSets = new Dictionary<Button, IconElement[]>
         {
-            ("置顶", PinButton, [PinGlyph]),
-            ("最小化", MinimizeButton, [MinimizeGlyph]),
-            ("最大化", MaximizeButton, [MaximizeGlyph])
+            [PinButton] = [PinGlyph], [MinimizeButton] = [MinimizeGlyph], [MaximizeButton] = [MaximizeGlyph],
+            [CloseButton] = [CloseGlyph], [MuteButton] = [MuteGlyph, SilentGlyph], [PlayButton] = [PlayGlyph, ResumeGlyph]
         };
+        foreach (var button in transport.Append(BackButton))
+            if (!glyphSets.ContainsKey(button) && GlyphOf(button) is { } glyph) glyphSets[button] = [glyph];
+        Want("底部有十四颗图标键和一颗文字倍速键", transport.Length == 15
+            && transport.Contains(SpeedButton) && !glyphSets.ContainsKey(SpeedButton)
+            && transport.Count(glyphSets.ContainsKey) == 14);
+        Want("返回、静音和右上四键都有图标", glyphSets.Count == 20);
 
-        var mixed = new List<string>();
-
-        foreach (var (name, button, _) in glyphSets)
+        void CheckGlyphs(Button button, List<string> errors)
         {
-            SetStripGlyphInk(button);
-
-            foreach (var (otherName, otherButton, theirs) in glyphSets)
+            if (!glyphSets.TryGetValue(button, out var glyphs)) return;
+            if (PartNamed(button, "ContentPresenter") is not ContentPresenter face
+                || VisualStateManager.GetVisualStateGroups(face).FirstOrDefault(g => g.Name == "CommonStates") is not { } states)
             {
-                var want = ReferenceEquals(button, otherButton)
-                    ? "PlayerStripHoverInkBrush"
-                    : "PlayerInkBrush";
-
-                if (theirs.Any(glyph => !ReferenceEquals(glyph.Foreground, Resources[want])))
-                    mixed.Add($"{name}压着的时候{otherName}那颗不是{want}");
+                errors.Add($"{button.Name} 缺少图标状态模板");
+                return;
             }
-
-            // 关闭那颗**不该**跟着转（它悬停时是红的，红底上的白叉本来就是对的）。
-            if (GlyphOf(CloseButton) is { } closeGlyph
-                && ReferenceEquals(closeGlyph.Foreground, Resources["PlayerStripHoverInkBrush"]))
-                mixed.Add($"{name}压着的时候关闭那颗也转深色了");
+            var previous = states.CurrentState?.Name ?? (button.IsEnabled ? "Normal" : "Disabled");
+            var others = glyphSets.Where(pair => pair.Key != button).SelectMany(pair => pair.Value)
+                .Select(icon => (Icon: icon, Ink: icon.Foreground)).ToArray();
+            try
+            {
+                foreach (var state in new[] { "Normal", "PointerOver", "Pressed", "Disabled", "Normal" })
+                {
+                    var hot = state is "PointerOver" or "Pressed";
+                    var lit = ReferenceEquals(button, DanmakuToggleButton) && ViewModel.DanmakuShown;
+                    var key = state == "Disabled" ? "PlayerInkDimBrush"
+                        : lit || hot && (contrast || !ReferenceEquals(button, CloseButton)) ? "PlayerStripHoverInkBrush" : "PlayerInkBrush";
+                    if (!VisualStateManager.GoToState(button, state, false) || states.CurrentState?.Name != state
+                        || !ReferenceEquals(face.Foreground, Resources[key])
+                        || glyphs.Any(icon => !ReferenceEquals(icon.Foreground, Resources[key])))
+                        errors.Add($"{button.Name} {state} 模板和图标应同为 {key}");
+                    if (others.Any(pair => !ReferenceEquals(pair.Icon.Foreground, pair.Ink)))
+                        errors.Add($"{button.Name} {state} 改动了邻键图标");
+                }
+            }
+            finally
+            {
+                if (!VisualStateManager.GoToState(button, previous, false) || states.CurrentState?.Name != previous
+                    || glyphs.Any(icon => !ReferenceEquals(icon.Foreground, face.Foreground)))
+                    errors.Add($"{button.Name} 图标未恢复 {previous}");
+            }
         }
 
-        SetStripGlyphInk(null);
+        var mixed = new List<string>();
+        foreach (var button in new[] { PinButton, MinimizeButton, MaximizeButton, CloseButton, BackButton, MuteButton })
+        {
+            if (ReferenceEquals(button, BackButton) || ReferenceEquals(button, MuteButton)) CheckButton(button, mixed);
+            CheckGlyphs(button, mixed);
+        }
+        report.Add(mixed.Count == 0 ? "标题栏和静音键逐颗跟随悬停、按下、禁用与恢复" : $"图标不对：{string.Join('、', mixed)}");
+        Want("标题栏和静音键按态单独换色", mixed.Count == 0);
 
-        // 指针不在这一栏时三颗都该回白 —— 置顶那颗不再例外（常亮档撤了，见 ProbePin）。
-        var leftDark = glyphSets
-            .SelectMany(set => set.Glyphs)
-            .Count(glyph => !ReferenceEquals(glyph.Foreground, Resources["PlayerInkBrush"]));
-
-        report.Add(mixed.Count == 0 && leftDark == 0
-            ? "三颗的图标一个一个换（压着的那颗转深色、其余几颗白）"
-            : $"图标不对：{string.Join('、', mixed)}"
-              + (leftDark == 0 ? string.Empty : $"；指针不在这一栏时有 {leftDark} 个还是深色"));
-
-        Want("压着的那一颗图标转深色、其余几颗回白", mixed.Count == 0 && leftDark == 0);
-
-        // 自检时没有集和章节。暂显全部按钮，含只有文字的倍速键。图标墨色仍单独逐颗读回。
+        // 没有集和章节时也暂显全部控制键，量完恢复各自显隐。
         var transportDull = new List<string>();
-        var transport = TransportGlyphs().ToList();
-        var transportWas = transport.Select(pair => pair.Button).Append(SpeedButton)
-            .Select(button => (Button: button, button.Visibility)).ToArray();
-        Want("底部有十四颗图标键和一颗文字倍速键",
-            transport.Count == 14 && transportWas.Select(p => p.Button).Distinct().Count() == 15);
+        var transportWas = transport.Select(button => (Button: button, button.Visibility)).ToArray();
         try
         {
             foreach (var (button, _) in transportWas) button.Visibility = Visibility.Visible;
             UpdateLayout();
-            foreach (var (button, _) in transportWas) CheckButton(button, transportDull);
+            foreach (var (button, _) in transportWas)
+            {
+                CheckButton(button, transportDull);
+                CheckGlyphs(button, transportDull);
+            }
         }
         finally
         {
@@ -1101,46 +1107,10 @@ public sealed partial class PlayerPage
             UpdateLayout();
         }
         Want("底部按钮显隐已恢复", transportWas.All(p => p.Button.Visibility == p.Visibility));
-
         report.Add(transportDull.Count == 0
-            ? $"底部一排 {transportWas.Length} 颗的悬停/按下都按回了调色板（含文字倍速键）"
-            : $"底部悬停不对：{string.Join('、', transportDull)}");
-        Want("底部一排的悬停/按下都按回了调色板", transportDull.Count == 0);
-
-        var transportMixed = new List<string>();
-
-        foreach (var (button, _) in transport)
-        {
-            SetTransportGlyphInk(button);
-            if (!ReferenceEquals(ResumeGlyph.Foreground, PlayGlyph.Foreground))
-                transportMixed.Add($"{button.Name} 压着时播放与暂停图标不同色");
-
-            foreach (var (other, otherGlyph) in transport)
-            {
-                var want = ReferenceEquals(button, other) || ReferenceEquals(other, DanmakuToggleButton) && ViewModel.DanmakuShown
-                    ? "PlayerStripHoverInkBrush"
-                    : "PlayerInkBrush";
-
-                if (!ReferenceEquals(otherGlyph.Foreground, Resources[want]))
-                    transportMixed.Add($"{button.Name}压着的时候{other.Name}那颗不是{want}");
-            }
-        }
-
-        SetTransportGlyphInk(null);
-
-        var transportLeftWhite = transport
-            .Count(pair => !ReferenceEquals(pair.Glyph.Foreground,
-                Resources[ReferenceEquals(pair.Button, DanmakuToggleButton) && ViewModel.DanmakuShown
-                    ? "PlayerStripHoverInkBrush" : "PlayerInkBrush"]));
-
-        report.Add(transportMixed.Count == 0 && transportLeftWhite == 0
-            ? $"底部一排 {transport.Count} 颗的图标与悬停/弹幕开启底色匹配"
-            : $"底部图标不对：{string.Join('、', transportMixed)}"
-              + (transportLeftWhite == 0
-                  ? string.Empty
-                  : $"；指针不在这一排时有 {transportLeftWhite} 个还是深色"));
-
-        Want("底部一排压着的那颗图标转深色、其余几颗回白", transportMixed.Count == 0 && transportLeftWhite == 0);
+            ? $"底部一排 {transportWas.Length} 颗的模板与图标匹配（含倍速文字、播放双帧和弹幕常亮态）"
+            : $"底部按钮状态不对：{string.Join('、', transportDull)}");
+        Want("底部一排逐颗跟随悬停、按下、禁用与恢复", transportDull.Count == 0);
 
         Want("跳过按钮不压进度条", !Overlaps(skip, bar));
         Want("跳过按钮在画面里", Encloses(picture, skip));

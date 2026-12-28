@@ -243,6 +243,7 @@ internal sealed partial class ShellNavigationProbe
                 && Math.Abs(toggle.ActualHeight - panelButton.ActualHeight) < 1, "弹幕两颗按钮缩放不同步");
             Require(AutomationProperties.GetName(toggle) == "关闭弹幕", "开启状态读屏操作不明确");
             Require(ReferenceEquals(toggle.Background, page.Resources["PlayerStripHoverBrush"]), "开启状态没有高亮");
+            CheckToggleInk(width, "初始", shown: true);
             ((IInvokeProvider)new ButtonAutomationPeer(toggle).GetPattern(PatternInterface.Invoke)).Invoke();
             await LayoutAsync(page);
             Require(!settings.Danmaku.Show && toggle.Visibility == Visibility.Visible && input.Visibility == Visibility.Collapsed,
@@ -250,10 +251,12 @@ internal sealed partial class ShellNavigationProbe
             Require(AutomationProperties.GetName(toggle) == "开启弹幕"
                 && !ReferenceEquals(toggle.Background, page.Resources["PlayerStripHoverBrush"]), "关闭状态提示或高亮未同步");
             Require(Get<Flyout?>(page, "_danmakuFlyout") is null, "一键开关打开了搜索面板");
+            CheckToggleInk(width, "关闭", shown: false);
             await SaveProbeScreenAsync($"player-danmaku-toggle-off-{width}-screen.png");
             ((IInvokeProvider)new ButtonAutomationPeer(toggle).GetPattern(PatternInterface.Invoke)).Invoke();
             await LayoutAsync(page);
             Require(settings.Danmaku.Show && input.Visibility == Visibility.Visible, "一键恢复未更新弹幕或输入栏");
+            CheckToggleInk(width, "恢复", shown: true);
             await SaveProbeScreenAsync($"player-danmaku-toggle-on-{width}-screen.png");
             if (width is 1100 or 360)
                 await VerifyDanmakuFlyoutLayoutAsync(page, panelButton, width);
@@ -322,6 +325,25 @@ internal sealed partial class ShellNavigationProbe
         {
             vm.SettingsRequested -= Requested;
             pictureMenu.Hide();
+        }
+
+        // 真实切换后的按钮本色和模板前景分别检查。指针若恰在按钮上，模板仍应使用悬停色。
+        void CheckToggleInk(int width, string phase, bool shown)
+        {
+            var face = PanelPart<ContentPresenter>(toggle, "ContentPresenter");
+            var state = VisualStateManager.GetVisualStateGroups(face).Single(group => group.Name == "CommonStates").CurrentState?.Name;
+            var glyph = Descendants(toggle).OfType<FontIcon>().Single();
+            var normal = shown ? "PlayerStripHoverInkBrush" : "PlayerInkBrush";
+            var ink = state is "PointerOver" or "Pressed" ? "PlayerStripHoverInkBrush" : normal;
+            var fill = state == "Pressed" ? "PlayerStripPressedBrush" : shown || state == "PointerOver" ? "PlayerStripHoverBrush" : null;
+            var detail = $"{width} 弹幕{phase} {state} 按钮={BrushColor(toggle.Foreground)} 模板={BrushColor(face.Foreground)}"
+                + $" 图标={BrushColor(glyph.Foreground)} 背景={BrushColor(face.Background)}";
+            layout.Add(detail);
+            Require(state is "Normal" or "PointerOver" or "Pressed"
+                && ReferenceEquals(toggle.Foreground, page.Resources[normal])
+                && ReferenceEquals(face.Foreground, page.Resources[ink]) && ReferenceEquals(glyph.Foreground, page.Resources[ink])
+                && (fill == null ? face.Background is SolidColorBrush { Color.A: 0 } : ReferenceEquals(face.Background, page.Resources[fill])),
+                $"{detail}，应为 {normal}/{ink}/{fill ?? "透明"}");
         }
 
         List<MenuFlyoutItem> MenuDanmakuRows() => pictureMenu.Items.OfType<MenuFlyoutItem>()

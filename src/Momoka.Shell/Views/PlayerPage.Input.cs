@@ -70,13 +70,6 @@ public sealed partial class PlayerPage : IWin32KeySink
     /// </summary>
     internal const double PinTiltDegrees = 35;
 
-    /// <summary>
-    /// 指针此刻压在这一栏的哪一颗上（<see cref="SetStripGlyphInk"/> 的上一拍结论）。
-    /// <see cref="SetPinned"/> 改完状态要把图标色重算一遍，重算时得知道指针压着谁 —— 否则拨一下置顶就会把
-    /// 指针正压着的那颗的深色抹回白。
-    /// </summary>
-    private Button? _stripHot;
-
     // ---- the pointer ------------------------------------------------------------
 
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
@@ -890,8 +883,6 @@ public sealed partial class PlayerPage : IWin32KeySink
         // 影子的蒙版不跟 RenderTransform 走：角度改完让那层精灵按新姿势重新落位（见 RefreshGlyphInk）。
         RefreshGlyphInk(PinButton);
 
-        SetStripGlyphInk(_stripHot);
-
         UpdatePinShortcutHint(pinned);
     }
 
@@ -902,76 +893,7 @@ public sealed partial class PlayerPage : IWin32KeySink
     // it. Owning them here is also what lets them hide with the reveal rule instead of standing over the
     // picture for the whole film.
 
-    /// <summary>
-    /// 指针在这一栏里动一下：把**压着的那一颗**（统计／置顶／最小化／最大化）的图标换成深色，其余几颗回白。
-    /// <para>
-    /// 用户令 2026-09-27 傍晚第五批：「这四个按钮鼠标移到上面的时候要用白色亚克力背景」，问实了＝白底上的
-    /// 图标要转深色。**底色那半归框架的 Button 模板**（那四颗各自把 `ButtonBackgroundPointerOver` 按到了
-    /// 调色板上，模板进那一态就换，自检读得到）；**图标这半只能走这里** —— 模板换的是
-    /// `ContentPresenter.Foreground`，而 `FontIcon`／`PathIcon` 的 `Foreground` 不从那里继承下来
-    /// （2026-09-27 实测：模板那一层换了、图标还是白的）。
-    /// </para>
-    /// <para>
-    /// **一格一格地判**（2026-09-27 傍晚第五批的第二趟）：第一版写成「指针在这一栏里＝四颗一起转深色」，
-    /// 用户当场问「怎么是四个按钮一起变色」—— 反馈本来就该只落在被压着的那一颗上，其余几颗是白的才对。
-    /// </para>
-    /// <para>
-    /// 判据取自事件源往上的祖先链，而不是每颗自己的 <c>PointerEntered</c>／<c>PointerExited</c>：指针从一颗
-    /// 挪到隔壁时那两个事件的先后没有保证，按先后判会留下「压着 B、图标却是白的」那一帧；问「源在哪颗底下」
-    /// 与先后无关。出口另有一条：<see cref="OnWindowButtonsPointerExited"/> —— 指针离开这一栏时不再有移动事件。
-    /// </para>
-    /// </summary>
-    private void OnWindowButtonsPointerMoved(object sender, PointerRoutedEventArgs e)
-    {
-        Button? under = null;
-
-        for (var node = e.OriginalSource as DependencyObject;
-             node is not null && !ReferenceEquals(node, WindowButtons);
-             node = VisualTreeHelper.GetParent(node))
-        {
-            if (node is not Button button || !StripInks(button)) continue;
-
-            under = button;
-            break;
-        }
-
-        SetStripGlyphInk(under);
-    }
-
-    /// <summary>指针离开这一栏（或落在栏里的空处）—— 余下的几颗一起抬回白。</summary>
-    private void OnWindowButtonsPointerExited(object sender, PointerRoutedEventArgs e) => SetStripGlyphInk(null);
-
-    /// <summary>这一颗的图标归 <see cref="SetStripGlyphInk"/> 管吗（关闭那颗不管：它悬停时是红的）。</summary>
-    private bool StripInks(Button button) =>
-        ReferenceEquals(button, PinButton)
-        || ReferenceEquals(button, MinimizeButton) || ReferenceEquals(button, MaximizeButton);
-
-    /// <summary>
-    /// 这几颗的图标此刻各是什么色：<paramref name="hot"/> 那一颗（指针压着的）用深色，其余几颗回白；
-    /// 传 null 就是全白（指针不在这几颗上）。
-    /// <para>
-    /// 关闭那颗**不在名单里**：它悬停时是红的，红底上的白叉本来就是对的（用户令只说「这四个按钮」）。
-    /// </para>
-    /// <para>
-    /// 置顶那颗 2026-09-29 起与其余两颗同一句：状态改画在图钉的姿势上（<see cref="SetPinned"/>），不再有
-    /// 「已置顶时常亮、墨色跟着钉死在深色」那一档 —— 独占 <c>TopBar.lua</c> 里
-    /// <c>lit = is_hover or (button.is_pin and state.ontop)</c> 那半句同日一起撤。
-    /// </para>
-    /// </summary>
-    internal void SetStripGlyphInk(Button? hot)
-    {
-        _stripHot = hot;
-
-        if (Resources["PlayerStripHoverInkBrush"] is not Brush ink) return;
-        if (Resources["PlayerInkBrush"] is not Brush rest) return;
-
-        PinGlyph.Foreground = ReferenceEquals(hot, PinButton) ? ink : rest;
-        MinimizeGlyph.Foreground = ReferenceEquals(hot, MinimizeButton) ? ink : rest;
-        MaximizeGlyph.Foreground = ReferenceEquals(hot, MaximizeButton) ? ink : rest;
-    }
-
-    // 在切换 RequestedTheme 和首次布局前，只挂一次。PaintPalette（包括高对比度）原地改色。
-    // 倍速是文字，也需要模板前景。关闭和跳过保留各自的 XAML 资源。
+    // 在首次布局前给每颗按钮挂同一套状态资源。文字倍速直接跟随原生模板，关闭键单独保留红底白叉。
     private void WireButtonBrushes()
     {
         var transport = new[] { TransportLeft, TransportMiddle, TransportRight }
@@ -979,69 +901,19 @@ public sealed partial class PlayerPage : IWin32KeySink
         var hover = Resources["PlayerStripHoverBrush"];
         var pressed = Resources["PlayerStripPressedBrush"];
         var ink = Resources["PlayerStripHoverInkBrush"];
-        foreach (var button in transport.Append(PinButton).Append(MinimizeButton).Append(MaximizeButton))
+        var disabled = Resources["PlayerInkDimBrush"];
+        foreach (var button in transport.Append(BackButton).Append(MuteButton).Append(PinButton)
+            .Append(MinimizeButton).Append(MaximizeButton).Append(CloseButton))
         {
-            button.Resources["ButtonBackgroundPointerOver"] = hover;
-            button.Resources["ButtonBackgroundPressed"] = pressed;
-            button.Resources["ButtonForegroundPointerOver"] = ink;
-            button.Resources["ButtonForegroundPressed"] = ink;
+            button.Resources["ButtonForegroundDisabled"] = disabled;
+            if (!ReferenceEquals(button, CloseButton))
+            {
+                button.Resources["ButtonBackgroundPointerOver"] = hover;
+                button.Resources["ButtonBackgroundPressed"] = pressed;
+                button.Resources["ButtonForegroundPointerOver"] = ink;
+                button.Resources["ButtonForegroundPressed"] = ink;
+            }
         }
-    }
-
-    /// <summary>
-    /// 指针在这一排里动一下：把**压着的那一颗**的图标换成深色，其余几颗回白。
-    /// <para>
-    /// 判据与右上那一条同一句：取自事件源往上的祖先链（到 TransportRow 为止），不按 PointerEntered／
-    /// PointerExited 的先后判 —— 那两个事件的先后没有保证。一排里**每一颗都入名单**（没有右上那颗
-    /// 「关闭」那样的例外：这一排悬停一律是白底）。
-    /// </para>
-    /// </summary>
-    private void OnTransportPointerMoved(object sender, PointerRoutedEventArgs e)
-    {
-        Button? under = null;
-
-        for (var node = e.OriginalSource as DependencyObject;
-             node is not null && !ReferenceEquals(node, TransportRow);
-             node = VisualTreeHelper.GetParent(node))
-        {
-            if (node is Button button) { under = button; break; }
-        }
-
-        SetTransportGlyphInk(under);
-    }
-
-    /// <summary>指针离开这一排（或落在排里的空处）—— 余下的几颗一起抬回白。</summary>
-    private void OnTransportPointerExited(object sender, PointerRoutedEventArgs e) => SetTransportGlyphInk(null);
-
-    /// <summary>
-    /// 这一排的按钮与各自内容里那颗 FontIcon，按行序排（倍速键的内容是文字，进不了这份名单）。
-    /// 取图标走 <see cref="GlyphOf"/>：2026-11-03 起按钮内容外面包了一格影子宿主（见 PlayerPage.Ink.cs），
-    /// 直接 <c>Content is FontIcon</c> 会一颗都找不到 —— 那时整排的悬停变色会静默失灵。
-    /// </summary>
-    private IEnumerable<(Button Button, FontIcon Glyph)> TransportGlyphs()
-    {
-        foreach (var group in new[] { TransportLeft, TransportMiddle, TransportRight })
-            foreach (var child in group.Children)
-                if (child is Button button && GlyphOf(button) is { } glyph)
-                    yield return (button, glyph);
-    }
-
-    /// <summary>
-    /// 底部一排的图标此刻各是什么色：<paramref name="hot"/> 那一颗（指针压着的）用深色，其余几颗回白。
-    /// 弹幕显示开关开启时也有常驻浅底，图标保持深色；刷新开关时保留当前指针所在的那颗。
-    /// </summary>
-    private Button? _transportHotButton;
-
-    internal void SetTransportGlyphInk(Button? hot)
-    {
-        _transportHotButton = hot;
-        if (Resources["PlayerStripHoverInkBrush"] is not Brush ink) return;
-        if (Resources["PlayerInkBrush"] is not Brush rest) return;
-
-        foreach (var (button, glyph) in TransportGlyphs())
-            glyph.Foreground = ReferenceEquals(hot, button)
-                || ReferenceEquals(button, DanmakuToggleButton) && Attached && ViewModel.DanmakuShown ? ink : rest;
-        ResumeGlyph.Foreground = PlayGlyph.Foreground;
     }
 
     private void OnMinimizeWindow(object sender, RoutedEventArgs e) => _window?.Minimize();

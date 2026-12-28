@@ -240,8 +240,7 @@ public sealed partial class PlayerPage
 
     /// <summary>
     /// 按钮内容里那颗图标 —— 直接是它（还没挂影子的），或者包在影子那一格里（<see cref="InkContent"/> 之后）。
-    /// 置顶那颗是 <c>Viewbox</c>／<c>PathIcon</c>，所以这里只答 <c>FontIcon</c>；它那一颗的颜色由
-    /// <see cref="SetStripGlyphInk"/> 直接写字段，不走这份名单。
+    /// 此处只取可调字号的 <c>FontIcon</c>。置顶图钉用 <c>Viewbox</c> 缩放，前景与其他图标同归 <see cref="WireButtonBrushes"/>。
     /// </summary>
     private static FontIcon? GlyphOf(Button button) => button.Content switch
     {

@@ -1357,18 +1357,8 @@ public sealed partial class PlayerPage
         // --show-osd 保留指定的悬停样本。匿名取景只保持控制栏可见，不伪造指针状态或断开输入事件。
         if (!sampleMinimize) return;
 
-        // 右上那几颗也是「指针压上去才有底」，而这台机器注不进鼠标事件 —— 悬停态本来拍不到照。把「最小化」
-        // 那颗按进 PointerOver（走的正是自检里那条 GoToState，不是另开一条路），照片里就量得到那一档白底的
-        // 实际浓度与转深后的图标（用户令 2026-09-28 晚「集成模式右上角的这个背景太透明了」那一轮提浓度，
-        // 判据要的就是这张照片）。两件事缺一不可，都是实测撞出来的：
-        // ① 推在 `UpdateLayout()` **之后** —— 放在前面那一版拍回来是一块光板，那时布局还没落定；
-        // ② 这一栏那两个指针处理器先**断掉** —— 窗口出现、被置顶激活时这一栏仍会收到一次 PointerExited，
-        //    把状态抹回 Normal，连 `SetStripGlyphInk` 写的墨也一并回白。
-        // 只在这一条取样路上做，正常进页面一个字都不动。
-        WindowButtons.PointerMoved -= OnWindowButtonsPointerMoved;
-        WindowButtons.PointerExited -= OnWindowButtonsPointerExited;
+        // 命令行样本在布局后采集最小化悬停态。图标随本键模板换色，无须断开指针事件。
         VisualStateManager.GoToState(MinimizeButton, "PointerOver", false);
-        SetStripGlyphInk(MinimizeButton);
     }
 
     /// <summary>

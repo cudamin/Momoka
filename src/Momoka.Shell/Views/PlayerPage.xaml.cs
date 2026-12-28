@@ -321,18 +321,7 @@ public sealed partial class PlayerPage : UserControl
         // 退场底那一支也在这一句里（PaintExit），理由与其余几支相同：它是画上去的，不是求出来的。
         PaintPalette();
 
-        // 右上那四颗的图标常态那支白，这里**明写一次**（2026-09-27 傍晚第五批的第二趟）：那几个 FontIcon／
-        // PathIcon 的 Foreground 是被 SetStripGlyphInk 一笔笔写的（它们不从模板的 ContentPresenter 继承下来，
-        // 见那一支的注释），而指针事件第一次到达之前没人写过 —— 不写这一句，常态的颜色就是**图标的默认值**，
-        // 与这一页别的墨是不是同一个调子只能靠运气。放这里是因为它要的画刷刚刚由 PaintPalette 填好。
-        SetStripGlyphInk(null);
-
-        // 底部那一排同上（2026-09-29 起它的墨也归 SetTransportGlyphInk 一笔笔管，见 PlayerPage.Input.cs）：
-        // 指针第一次到达之前先把常态的白写下去，别让常态的颜色靠图标的默认值碰运气。
-        SetTransportGlyphInk(null);
-
-        // 图标底下那层影子（2026-11-03 用户令「在原按钮的基础上加阴影就可以」，见 PlayerPage.Ink.cs）。
-        // 排在两处墨色之后：它只换包装、不碰字形，先有线色再包，读起来也顺。
+        // 图标保留模板前景。包影子只改变视觉树的层次，不单独写入图标颜色。
         WireGlyphInk();
 
         // 换主题时那两支画上去的颜色（退场底、以及 Palette 里那些）要跟着翻。本页没有登记进

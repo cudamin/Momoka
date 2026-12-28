@@ -113,6 +113,7 @@ internal sealed partial class ShellNavigationProbe
             CheckPinInk("假图已置顶", 0);
             await SaveProbeScreenAsync("player-pin-hollow-scene-pinned-screen.png");
 
+            await PlayerButtonInkAsync(page);
             Require(fixture.Actions.Plays == 0, "置顶图钉检查不应触发播放");
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "player-pin.txt"), trace);
 
@@ -159,6 +160,99 @@ internal sealed partial class ShellNavigationProbe
             await vm.ShutdownAsync();
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "player-pin.txt"), trace.Concat(handle.Commands));
         }
+    }
+
+    // 逐颗驱动 WinUI 的 CommonStates。只读取图标本身，不能替页面先调着墨函数。
+    // Focus(Keyboard) 和模板按下态分别取景，日志明确区分它们与真实键盘输入。
+    private async Task PlayerButtonInkAsync(PlayerPage page)
+    {
+        // 播放/暂停只在窄窗显示，原来的 1100 DIP 档会把它收起。
+        await LayoutAtClientSizeAsync(page, 620, 540);
+        var contrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+        var keys = new[] { "BackButton", "PinButton", "MinimizeButton", "MaximizeButton", "CloseButton",
+            "MuteButton", "PlayButton", "AudioButton", "SubtitleButton", "FullscreenButton" };
+        var trace = new List<string> { $"input=CommonStates+Focus(Keyboard) contrast={contrast}" };
+        var failures = new List<string>();
+        var buttons = keys.Select(name => Get<Button>(page, name)).ToArray();
+        var glyphs = buttons.ToDictionary(button => button, button => Descendants(button).OfType<IconElement>().ToArray());
+        var focus = Get<Button>(page, "PlayButton");
+        try
+        {
+            var focused = focus.Focus(FocusState.Keyboard);
+            await LayoutAsync(page);
+            trace.Add($"PlayButton focus={focused}/{focus.FocusState} visuals={focus.UseSystemFocusVisuals}");
+            if (!focused || focus.FocusState != FocusState.Keyboard || !focus.UseSystemFocusVisuals) failures.Add("PlayButton focus");
+            await SaveProbeScreenAsync("player-button-focus-screen.png");
+
+            foreach (var button in buttons)
+            {
+                var presenter = PanelPart<ContentPresenter>(button, "ContentPresenter");
+                var states = VisualStateManager.GetVisualStateGroups(presenter).Single(group => group.Name == "CommonStates");
+                var previous = states.CurrentState?.Name ?? (button.IsEnabled ? "Normal" : "Disabled");
+                var expectedCount = button.Name is "MuteButton" or "PlayButton" ? 2 : 1;
+                var others = buttons.Where(other => other != button).SelectMany(other => glyphs[other])
+                    .Select(glyph => (Glyph: glyph, Ink: glyph.Foreground)).ToArray();
+                try
+                {
+                    foreach (var state in new[] { "Normal", "PointerOver", "Pressed", "Disabled", "Normal" })
+                    {
+                        var moved = VisualStateManager.GoToState(button, state, false);
+                        var hot = state is "PointerOver" or "Pressed";
+                        var close = button.Name == "CloseButton";
+                        var key = state == "Disabled" ? "PlayerInkDimBrush"
+                            : hot && (!close || contrast) ? "PlayerStripHoverInkBrush" : "PlayerInkBrush";
+                        var fillKey = (close ? "PlayerClose" : "PlayerStrip") + (state == "Pressed" ? "PressedBrush" : "HoverBrush");
+                        var expected = page.Resources[key];
+                        var actual = glyphs[button];
+                        var isolated = others.All(pair => ReferenceEquals(pair.Ink, pair.Glyph.Foreground));
+                        var ok = moved && states.CurrentState?.Name == state && isolated && actual.Length == expectedCount
+                            && actual.All(glyph => ReferenceEquals(glyph.Foreground, expected))
+                            && ReferenceEquals(presenter.Foreground, expected)
+                            && (!hot || ReferenceEquals(presenter.Background, page.Resources[fillKey]));
+                        trace.Add($"{button.Name} {state} actual={states.CurrentState?.Name} expected={key}/{Tone(expected as Brush)}"
+                            + $" face={Tone(presenter.Foreground)} glyphs={string.Join(',', actual.Select(glyph => Tone(glyph.Foreground)))}"
+                            + $" fill={Tone(presenter.Background)} isolated={isolated} ok={ok}");
+                        if (!ok) failures.Add($"{button.Name}/{state}");
+                        if (state == "Pressed" && button.Name is "PlayButton" or "MuteButton" or "BackButton" or "CloseButton")
+                        {
+                            await SaveProbeScreenAsync($"player-button-{button.Name}-pressed-screen.png");
+                            if (button.Name is "PlayButton" or "MuteButton") CheckPressedGlyph(button, expected);
+                        }
+                    }
+                }
+                finally
+                {
+                    if (!VisualStateManager.GoToState(button, previous, false) || states.CurrentState?.Name != previous)
+                        failures.Add($"{button.Name}/restore");
+                }
+            }
+        }
+        finally
+        {
+            trace.Add($"failures={failures.Count} {string.Join(',', failures)}");
+            File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "player-button-ink.txt"), trace);
+        }
+
+        Require(failures.Count == 0, $"播放按钮模板与图标前景不一致：{string.Join('、', failures)}");
+
+        // 静态暂停符是两道中空笔画。取景结束时必须只剩一帧，且内部文字笔画也要跟随前景。
+        void CheckPressedGlyph(Button button, object expected)
+        {
+            var motion = Descendants(button).OfType<MorphingStateGlyph>().Single();
+            var current = Get<FontIcon>(page, button.Name == "PlayButton" ? "PlayGlyph" : "MuteGlyph");
+            var text = Descendants(current).OfType<TextBlock>().ToArray();
+            var settled = !motion.IsAnimating && ReferenceEquals(motion.CurrentGlyph, current)
+                && motion.Glyphs.Count == 2 && current.Opacity == 1 && motion.Glyphs[1].Opacity == 0
+                && motion.MorphPath?.Visibility != Visibility.Visible;
+            var painted = text.Length == 1 && text[0].Text == current.Glyph && text[0].Opacity == 1
+                && expected is SolidColorBrush ink && text[0].Foreground is SolidColorBrush actual && actual.Color == ink.Color;
+            trace.Add($"{button.Name} captured={current.Name} opacity={string.Join(',', motion.Glyphs.Select(icon => icon.Opacity))}"
+                + $" animating={motion.IsAnimating} morph={motion.MorphPath?.Visibility.ToString() ?? "none"}"
+                + $" text={string.Join(',', text.Select(part => Tone(part.Foreground)))} settled={settled} painted={painted}");
+            if (!settled || !painted) failures.Add($"{button.Name}/captured");
+        }
+
+        static string Tone(Brush? value) => value is SolidColorBrush solid ? solid.Color.ToString() : value?.GetType().Name ?? "null";
     }
 
     private static double Tilt(FrameworkElement element) =>
