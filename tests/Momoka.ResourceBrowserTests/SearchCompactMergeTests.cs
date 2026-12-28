@@ -41,6 +41,15 @@ internal static class SearchCompactMergeTests
             Assert.Contains("Call(shell, \"GoBack\");", check);
             Assert.Contains("ReferenceEquals(frame.Content, cached)", check);
             Assert.Contains("SearchInputFocused", check);
+            Assert.Contains("UiAnimationLevel.Full, UiAnimationLevel.Reduced, UiAnimationLevel.Off", check);
+            Assert.Contains("HomeMotion.ApplyPreference(original, gpu);", check);
+            Assert.Contains("CheckAsync(shell, level, reuse: true)", check);
+            Assert.Contains("CheckAsync(shell, level, reuse: false)", check);
+            Assert.DoesNotContain("HomeMotion.PreferenceEnabled", source);
+            var run = source[end..source.IndexOf("private async Task TitleSearchActivationAsync()", end, StringComparison.Ordinal)];
+            Assert.Contains("HomeMotion.ConnectedAnimationsEnabled", run);
+            Assert.Contains("HomeMotion.PreferenceLevel == level", run);
+            Assert.Contains("outcome == \"idle\" && animation is null", run);
         });
         Test("聚合搜索验收在两来源都出现后检查实际卡片与说明文字", () =>
         {
@@ -121,6 +130,9 @@ internal static class SearchCompactMergeTests
             Assert.Contains("query.MinWidth = 64", slot);
             Assert.Contains("query.IsTabStop = true", slot);
             Assert.Contains("AutomationProperties.SetAccessibilityView(query, AccessibilityView.Content)", slot);
+            Assert.Contains("UiText.Translate(\"搜索\")", slot);
+            Assert.Contains("AutomationProperties.SetName(query, label)", slot);
+            Assert.Contains("ToolTipService.SetToolTip(query, label)", slot);
             var vm = TestHarness.ViewModelSource(sourceRoot, "LibraryViewModel.cs");
             Assert.Contains("public Visibility MoviePilotTabsVisibility =>\n        Show(_request?.IsSearch == true)", vm);
         });

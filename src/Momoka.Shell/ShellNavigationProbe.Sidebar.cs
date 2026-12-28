@@ -56,14 +56,16 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task TitleSearchNavigationAsync()
     {
-        var original = HomeMotion.PreferenceEnabled;
+        var original = HomeMotion.PreferenceLevel;
+        var gpu = HomeMotion.GpuPreferenceEnabled;
         var checks = new List<object>();
         try
         {
-            foreach (var enabled in new[] { true, false })
+            foreach (var level in new[] { UiAnimationLevel.Full, UiAnimationLevel.Reduced, UiAnimationLevel.Off })
             {
                 using var fixture = CreateFixture();
-                fixture.Settings.Ui.AnimationsEnabled = enabled;
+                fixture.Settings.Ui.AnimationLevel = level;
+                fixture.Settings.Ui.GpuAnimationsEnabled = gpu;
                 fixture.Settings.AggregateMode = false;
                 fixture.Settings.Ui.ShowHomeBanner = false;
                 var image = await FixtureImageAsync(400, 600);
@@ -71,7 +73,7 @@ internal sealed partial class ShellNavigationProbe
                 var shell = AddSidebarShell(fixture);
                 try
                 {
-                    HomeMotion.ApplyPreference(enabled);
+                    HomeMotion.ApplyPreference(level, gpu);
                     await LayoutAtClientSizeAsync(shell, 1280, 800);
                     await fixture.SelectAsync();
                     await EnterSidebarAsync(shell);
@@ -86,10 +88,10 @@ internal sealed partial class ShellNavigationProbe
                     await UntilAsync(() => frame.Content is HomePage { IsReady: true } && !cached.IsLoaded);
                     await ReturnAsync(shell);
                     await UntilAsync(() => ReferenceEquals(frame.Content, cached) && cached.IsLoaded && cached.ViewModel.NavigationReuseEligible);
-                    await CheckAsync(shell, enabled, reuse: true);
+                    await CheckAsync(shell, level, reuse: true);
                     SelectSidebarItem(home);
                     await UntilAsync(() => frame.Content is HomePage { IsReady: true });
-                    await CheckAsync(shell, enabled, reuse: false);
+                    await CheckAsync(shell, level, reuse: false);
 
                     // 带着结果返回，不应把用户的焦点从常驻标题栏拉到搜索框里。
                     SelectSidebarItem(home);
@@ -114,7 +116,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            HomeMotion.ApplyPreference(original);
+            HomeMotion.ApplyPreference(original, gpu);
             ResizeInspect(1420, 980);
             await WritePerformanceEvidenceAsync("title-search.json", checks);
         }
@@ -130,7 +132,7 @@ internal sealed partial class ShellNavigationProbe
             Call(shell, "GoBack");
         }
 
-        async Task CheckAsync(ShellPage shell, bool enabled, bool reuse)
+        async Task CheckAsync(ShellPage shell, UiAnimationLevel level, bool reuse)
         {
             var frame = shell.Pages;
             var title = Get<AutoSuggestBox>(shell, "TitleSearchBox");
@@ -164,12 +166,16 @@ internal sealed partial class ShellNavigationProbe
                 var focused = ReferenceEquals(FocusManager.GetFocusedElement(search.XamlRoot), editor);
                 var outcome = TitleSearchTransition.LastOutcome;
                 var reused = ReferenceEquals(prior, search);
-                var motion = HomeMotion.AnimationsEnabled;
-                checks.Add(new { enabled, motion, reuse, reused, outcome, completed, focused });
+                var motion = HomeMotion.ConnectedAnimationsEnabled;
+                var enabled = level != UiAnimationLevel.Off;
+                checks.Add(new { enabled, level = level.ToString(), gpu, motion, reuse, reused, outcome, completed, focused });
+                Require(HomeMotion.PreferenceLevel == level && HomeMotion.GpuPreferenceEnabled == gpu
+                    && motion == (level == UiAnimationLevel.Full && HomeMotion.SystemAnimationsEnabled), "标题搜索途中改变了动画设置或关联路径");
                 Require(reuse == reused, "没有覆盖预期的搜索页复用路径");
                 Require(focused && (motion ? outcome == "started" && completed : outcome == "idle" && animation is null),
                     $"复用={reuse}，动画={motion}，回执={outcome}，完成={completed}，编辑框焦点={focused}");
-                if (reuse && enabled) await SaveProbeScreenAsync("title-search-reused-screen.png");
+                if (reuse) await SaveProbeScreenAsync(level == UiAnimationLevel.Full ? "title-search-reused-screen.png"
+                    : $"title-search-reused-{level}-screen.png");
                 editor.Text = "星旅";
                 await UntilAsync(() => search.ViewModel.SearchText == "星旅" && search.ViewModel.Cards.Count == 2);
             }
