@@ -67,6 +67,25 @@ def archive(root, pid):
     return path
 
 
+def with_policy(run, level="Full", gpu=False, allowed=True):
+    data = run["data"]
+    data.update(motionImplementation="three-level", refreshHz=170)
+    effective = level if allowed else "Off"
+    path = "ConnectedAnimation" if effective == "Full" else "None"
+    data["motionPolicy"] = dict(levelSource="probe", gpuSource="probe", animationLevel=level,
+                                gpuPreference=gpu, systemAnimationsEnabled=allowed, effectiveLevel=effective,
+                                expectedConnectedPath=path)
+    for step in data["steps"]:
+        if step["name"] == "search-open" or "motion" in step:
+            step["actualConnectedPath"] = path
+            if effective != "Full":
+                if step["name"] == "search-open":
+                    step.update(searchMotion="idle", searchCompleted=False)
+                else:
+                    step["motion"] = []
+    return run
+
+
 class JourneyTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -111,6 +130,122 @@ class JourneyTests(unittest.TestCase):
             data.update(change)
             with self.subTest(change=change), self.assertRaises(journey.InvalidReceipt):
                 journey.measure(data)
+
+    def test_motion_policy_separates_six_modes_and_legacy_receipts(self):
+        a, b = map(journey.read_archive, (self.a, self.b))
+        for level in ("Full", "Reduced", "Off"):
+            for gpu in (True, False):
+                for allowed in (True, False):
+                    x, y = [with_policy(deepcopy(run), level, gpu, allowed) for run in (a, b)]
+                    result = journey.compare([x], [y])
+                    self.assertEqual(result["fullSpeedup"]["journey"], 1)
+                    self.assertEqual(result["before"]["motionPolicy"], x["data"]["motionPolicy"])
+                    self.assertEqual(result["after"]["rows"]["1/search-open"]["animated"], int(level == "Full" and allowed))
+                    self.assertEqual(result["before"]["rows"]["1/large-return"]["pathMatched"], 1)
+                    with self.assertRaises(journey.InvalidReceipt):
+                        journey.compare([a], [y])
+        self.assertIsNone(journey.compare([a], [b])["before"]["motionPolicy"])
+
+    def test_motion_comparison_rejects_mixed_sources_and_forced_paths(self):
+        a, b = map(journey.read_archive, (self.a, self.b))
+        a["data"]["elapsedMs"] = 500
+        with_policy(a)
+        for change in (dict(level="Reduced"), dict(gpu=True), dict(allowed=False), dict(level="Off")):
+            other = with_policy(deepcopy(b), **change)
+            with self.subTest(change=change), self.assertRaises(journey.InvalidReceipt):
+                journey.compare([a], [other])
+            with self.assertRaises(journey.InvalidReceipt):
+                journey.summarize([a, other])
+        for change in (dict(levelSource="fixture"), dict(gpuSource="fixture"), dict(levelSource="other"),
+                       dict(animationLevel="Unknown"), dict(gpuPreference=0), dict(systemAnimationsEnabled=1),
+                       dict(effectiveLevel="Off"), dict(expectedConnectedPath="None")):
+            other = with_policy(deepcopy(b))
+            other["data"]["motionPolicy"].update(change)
+            with self.subTest(change=change), self.assertRaises(journey.InvalidReceipt):
+                journey.compare([a], [other])
+        for key in tuple(a["data"]["motionPolicy"]):
+            bad = deepcopy(a)
+            del bad["data"]["motionPolicy"][key]
+            with self.subTest(key=key), self.assertRaises(journey.InvalidReceipt):
+                journey.measure(bad["data"])
+
+    def test_actual_path_uses_native_completion_not_preference(self):
+        a, b = map(journey.read_archive, (self.a, self.b))
+        for level in ("Full", "Reduced", "Off"):
+            x, y = [with_policy(deepcopy(run), level) for run in (a, b)]
+            step = y["data"]["steps"][7]
+            step["searchMotion"] = "skipped"
+            step["searchCompleted"] = False
+            with self.assertRaises(journey.InvalidReceipt):
+                journey.measure(y["data"])
+            step["actualConnectedPath"] = "Incomplete"
+            speed = journey.compare([x], [y])["fullSpeedup"]
+            self.assertIsNone(speed["journey"])
+            self.assertIsNone(speed["1/search-open"])
+            self.assertEqual(speed["2/search-open"], 1)
+            target = y["data"]["steps"][2]
+            target["motion"] = [] if level == "Full" else deepcopy(a["data"]["steps"][2]["motion"])
+            with self.assertRaises(journey.InvalidReceipt):
+                journey.measure(y["data"])
+            target["actualConnectedPath"] = "None" if level == "Full" else "ConnectedAnimation"
+            self.assertIsNone(journey.compare([x], [y])["fullSpeedup"]["1/small-detail"])
+
+    def test_motion_policy_documentation(self):
+        guide = (Path(__file__).resolve().parents[1] / "docs" / "开发与验证.md").read_text(encoding="utf-8")
+        for term in ("MOMOKA_PROBE_MOTION", "MOMOKA_PROBE_GPU", "motionPolicy", "actualConnectedPath",
+                     "expectedConnectedPath", "startQpc", "endQpc", "appearanceWatchRestored"):
+            self.assertIn(term, guide)
+
+    def test_diagnostic_archive_cannot_enter_timing_comparison(self):
+        for directory, marker in ((self.a, "diagnostic-only"), (self.a.parent, "xaml.etl"),
+                                  (self.a.parent, "gpu-trace.json")):
+            flag = directory / marker
+            flag.touch()
+            try:
+                with self.subTest(marker=marker), self.assertRaises(journey.InvalidReceipt):
+                    journey.read_archive(self.a)
+            finally:
+                flag.unlink()
+        self.assertEqual(journey.read_archive(self.a)["data"]["processId"], 100)
+
+    def test_repeated_start_or_nonterminal_success_does_not_count(self):
+        run = with_policy(journey.read_archive(self.a))
+        data = run["data"]
+        motion = data["steps"][2]["motion"]
+        started = motion[0] | {"Completed": False, "Terminal": False}
+        motion.insert(0, started)
+        self.assertEqual(journey.measure(data)["1/small-detail"]["pathMatched"], 1)
+        for entries in ([started, started], [started | {"Completed": True}], [started | {"Started": False}]):
+            motion[:-1] = entries
+            with self.subTest(length=len(entries)), self.assertRaises(journey.InvalidReceipt):
+                journey.measure(data)
+
+    def test_same_sampler_legacy_binary_allows_full_and_off_without_opt_in_path(self):
+        a, b = map(journey.read_archive, (self.a, self.b))
+        for level in ("Full", "Off"):
+            x, y = [with_policy(deepcopy(run), level) for run in (a, b)]
+            x["data"]["motionImplementation"] = "legacy-boolean"
+            result = journey.compare([x], [y])
+            self.assertEqual(result["before"]["motionImplementation"], "legacy-boolean")
+            self.assertEqual(result["after"]["motionImplementation"], "three-level")
+            self.assertEqual(result["fullSpeedup"]["journey"], 1)
+            with self.assertRaises(journey.InvalidReceipt):
+                journey.summarize([x, y])
+        for level, gpu in (("Reduced", False), ("Full", True)):
+            x = with_policy(deepcopy(a), level, gpu)
+            x["data"]["motionImplementation"] = "legacy-boolean"
+            with self.assertRaises(journey.InvalidReceipt):
+                journey.measure(x["data"])
+        for bad_value in (-1, 0, 1, True, None, "170", float("inf")):
+            x = with_policy(deepcopy(a))
+            x["data"]["refreshHz"] = bad_value
+            with self.assertRaises(journey.InvalidReceipt):
+                journey.measure(x["data"])
+        with_policy(a)
+        with_policy(b)
+        b["data"]["refreshHz"] = 144
+        with self.assertRaises(journey.InvalidReceipt):
+            journey.compare([a], [b])
 
     def test_invalid_step(self):
         for change in (dict(visit=2), dict(name="large"), dict(first=0), dict(full=3), dict(ready=False),
