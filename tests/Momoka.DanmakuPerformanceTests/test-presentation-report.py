@@ -150,7 +150,8 @@ class ReportTests(unittest.TestCase):
                          'screen-capture.py', '哔哩哔哩', '同一显示器'):
             self.assertIn(required, guide)
         for section in (clock_and_cadence, guide):
-            for required in ('仍高于视频帧率', '连续稳定 5 秒', '只尝试恢复一次', '持续过载', '估算值', '最多 12 秒'):
+            for required in ('仍高于视频帧率', '连续稳定 5 秒', '只尝试恢复一次', '持续过载', '估算值', '最多 12 秒',
+                             '分频后调高倍速', '连续一秒没有重复帧余量'):
                 self.assertIn(required, section)
 
     def finalize(self, value, inject=False):

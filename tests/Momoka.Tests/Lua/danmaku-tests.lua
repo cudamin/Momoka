@@ -1295,6 +1295,117 @@ check('a busy window keeps display repeats when dividing would fall below the vi
     require_true(fixture_properties['video-sync'] == 'display-vdrop' and fixture_properties['d3d11-sync-interval'] == 1,
         '60 fps video lost working 110 Hz repeats because a third of 170 Hz was too slow')
 end)
+local function start_reduced_video(refresh)
+    loaded_composition(refresh, 80)
+    fixture_properties['container-fps'] = 30
+    render()
+    local rate = fixture_properties['display-fps-override']
+    require_true(rate < refresh and rate > 30, 'fixture failed to divide')
+    change_property('display-fps', rate)
+    play_at_estimate(rate, 2)
+    return rate
+end
+local function advance_video(rate, seconds)
+    local start = fixture_properties['time-pos']
+    for i = 1, seconds * 10 do
+        fixture_clock = fixture_clock + 0.1
+        fixture_properties['time-pos'] = start + i * rate / 10
+        render()
+    end
+end
+for _, refresh in ipairs({120, 170}) do
+check(refresh .. ' Hz: a divided target cannot cap a 30 fps video after switching to 2x', function()
+    start_reduced_video(refresh)
+    change_property('speed', 2)
+    advance_video(2, 2)
+    require_true(fixture_properties['d3d11-sync-interval'] == 1 and fixture_properties['display-fps-override'] == refresh,
+        '2x now needs 60 Hz, but presentation is still limited to ' .. fixture_properties['display-fps-override'])
+    require_true(timer.enabled and overlay.data ~= '', 'no scrolling after the speed change')
+    require_true(fixture_properties['video-sync'] == 'audio' and not fixture_properties['user-data/momoka-danmaku-cadence-active'],
+        'the temporary clock stayed active without source headroom')
+    change_property('speed', 1)
+    sync_timer()
+    require_true(fixture_properties['video-sync'] == 'audio', 'restored speed restarted a rejected clock')
+    call('momoka-danmaku-clear', tostring(serial), '2')
+    require_true(fixture_properties['video-sync'] == 'audio' and fixture_properties['d3d11-sync-interval'] == 1,
+        'clear left a temporary setting behind')
+end)
+end
+check('a speed change that still leaves headroom keeps divided presentation', function()
+    local reduced = start_reduced_video(170)
+    change_property('speed', 1.5)
+    advance_video(1.5, 2)
+    require_true(fixture_properties['d3d11-sync-interval'] == 3 and fixture_properties['display-fps-override'] == reduced
+        and fixture_properties['video-sync'] == 'display-vdrop', '1.5x lost usable 56 Hz display repeats')
+end)
+check('a pending timing choice during a speed increase keeps the newer user settings', function()
+    local reduced = start_reduced_video(170)
+    change_property('user-data/momoka-danmaku-cadence-pending', 'yes')
+    change_property('speed', 2)
+    advance_video(2, 1)
+    require_true(fixture_properties['d3d11-sync-interval'] == 3 and fixture_properties['display-fps-override'] == reduced,
+        'speed update crossed the pending handoff')
+    fixture_properties['display-fps-override'] = 144
+    fixture_properties['d3d11-sync-interval'] = 2
+    change_property('video-sync', 'display-resample')
+    change_property('user-data/momoka-danmaku-cadence-blocked', 'yes')
+    change_property('user-data/momoka-danmaku-cadence-pending', 'no')
+    advance_video(2, 1)
+    require_true(fixture_properties['d3d11-sync-interval'] == 2 and fixture_properties['display-fps-override'] == 144
+        and fixture_properties['video-sync'] == 'display-resample', 'speed guard overwrote the user timing choice')
+end)
+check('a declined handoff cannot hide a speed increase from the divided clock', function()
+    start_reduced_video(170)
+    change_property('user-data/momoka-danmaku-cadence-pending', 'yes')
+    change_property('speed', 2)
+    advance_video(2, 1)
+    change_property('user-data/momoka-danmaku-cadence-pending', 'no')
+    advance_video(2, 2)
+    require_true(fixture_properties['d3d11-sync-interval'] == 1 and fixture_properties['display-fps-override'] == 170,
+        'rejected timing choice left a stale cap')
+end)
+check('an interrupted fast-forward must not suppress the divided clock', function()
+    start_reduced_video(170)
+    for _, event in ipairs({'pause', 'paused-for-cache', 'seek'}) do
+        change_property('speed', 2)
+        advance_video(2, 0.7)
+        if event == 'seek' then fire('seek') else
+            change_property(event, true)
+            fixture_clock = fixture_clock + 10
+            change_property(event, false)
+        end
+        advance_video(2, 0.6)
+        change_property('speed', 1)
+        advance_video(1, 1.2)
+        require_true(fixture_properties['d3d11-sync-interval'] == 3 and fixture_properties['video-sync'] == 'display-vdrop',
+            event .. ' charged interrupted fast-forward time')
+    end
+end)
+check('a stale high estimate cannot conceal insufficient divided headroom at 2x', function()
+    start_reduced_video(170)
+    change_property('speed', 2)
+    change_property('estimated-display-fps', 110)
+    advance_video(2, 2)
+    require_true(fixture_properties['d3d11-sync-interval'] == 1 and fixture_properties['video-sync'] == 'audio',
+        'stale estimate outlived the actual divided target')
+end)
+check('a proven full-rate run still releases an insufficient divided target during 2x playback', function()
+    local reduced = busy_window_after_smooth_playback()
+    play_at_estimate(reduced, 2)
+    fixture_properties['container-fps'] = 30
+    change_property('speed', 2)
+    advance_video(2, 2)
+    require_true(fixture_properties['d3d11-sync-interval'] == 1 and fixture_properties['video-sync'] == 'audio',
+        'waiting for a healthy recovery stalled the speed guard')
+end)
+check('missing estimate during a sustained speed increase still releases the known divided cap', function()
+    start_reduced_video(170)
+    change_property('speed', 2)
+    change_property('estimated-display-fps', nil)
+    advance_video(2, 2)
+    require_true(fixture_properties['d3d11-sync-interval'] == 1 and fixture_properties['video-sync'] == 'audio',
+        'absent estimate masked the known cap')
+end)
 check('a previously smooth window recovers full refresh after desktop load without cycling under sustained load', function()
     local reduced = busy_window_after_smooth_playback()
     play_at_estimate(reduced, 2)

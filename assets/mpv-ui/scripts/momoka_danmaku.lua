@@ -253,11 +253,17 @@ local function check_display_cadence()
         -- estimated-display-fps does not reliably send change notifications on every VO.
         display_fps = mp.get_property_number('display-fps')
         measured_fps = mp.get_property_number('estimated-display-fps')
+        -- A speed change can exhaust the divided target even when the
+        -- estimator agrees with it. Use the existing one-second guard.
+        if owned.divisor then
+            local source = mp.get_property_number('container-fps')
+            owned.no_headroom = finite(source) and source * current_speed() >= owned.rate
+        end
         cadence_next_check = now + 0.5
     end
     local error_ratio = finite(display_fps) and finite(measured_fps) and display_fps >= 24
         and measured_fps > 0 and math.abs(measured_fps - display_fps) / display_fps
-    local mismatch = error_ratio and error_ratio > 0.25
+    local mismatch = (owned.divisor and owned.no_headroom) or (error_ratio and error_ratio > 0.25)
     local recovering = owned.recovering and same_rate(display_fps, owned.recovering)
     if recovering and error_ratio and not mismatch then owned.recovering = nil end
     if not mismatch and not (error_ratio and error_ratio <= 0.1 and needs_stable_sample(owned)) then
@@ -278,8 +284,9 @@ local function check_display_cadence()
     local speed = current_speed()
     local source = mp.get_property_number('container-fps')
     local expected = (now - previous.at) * speed
-    local healthy = measured_fps >= 24
+    local healthy = finite(measured_fps) and measured_fps >= 24
         and finite(source) and source > 0 and measured_fps > source * speed
+        and (not owned.divisor or owned.rate > source * speed)
         and mp.get_property_native('display-sync-active', false)
         and finite(position) and finite(previous.position)
         and math.abs(position - previous.position - expected) <= expected * 0.2
@@ -805,7 +812,7 @@ for _, property in ipairs({'video-sync', 'interpolation', 'vf', 'user-data/momok
     mp.observe_property(property, 'native', sync_display_cadence)
 end
 mp.observe_property('speed', 'number', function()
-    cadence_sample = nil
+    cadence_sample, cadence_next_check = nil, nil
     local value = current_speed()
     local position = media_position()
     if not loaded or options.speedSyncPlayback or value == playback_speed then playback_speed = value; return end
