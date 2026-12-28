@@ -6,6 +6,7 @@ using Momoka.MoviePilot;
 using Momoka.Shell.Media;
 using Momoka.Shell.Views;
 using Momoka.Theming;
+using Windows.Graphics.Imaging;
 
 namespace Momoka.Shell;
 
@@ -459,7 +460,7 @@ internal sealed partial class ShellNavigationProbe
         };
         var cover = Cover(item, () => Task.FromResult<EmbyItem?>(item), remote: async (_, token) =>
         {
-            await Task.Delay(TimeSpan.FromSeconds(30), token);
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
             return (byte[]?)null;
         });
         var picker = new CoverPickerDialog(item, ItemArtwork.SingleKinds.First(), found, cover)
@@ -468,24 +469,129 @@ internal sealed partial class ShellNavigationProbe
             RequestedTheme = ElementTheme.Dark
         };
 
+        var preference = HomeMotion.PreferenceLevel;
+        var gpu = HomeMotion.GpuPreferenceEnabled;
+        var system = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+        var samples = new List<object>();
+        var pixelsRead = new List<object>();
         var shown = picker.ShowAsync().AsTask();
         try
         {
             await LayoutAsync(picker);
-            var shimmers = Descendants(picker).OfType<Shimmer>()
-                .Where(shimmer => shimmer.Visibility == Visibility.Visible).ToArray();
-            Require(shimmers.Length > 0, "封面候选没有等待占位");
-            foreach (var shimmer in shimmers)
+            await WaitForDiagnosticsFrameAsync();
+            var grid = Get<GridView>(picker, "Grid");
+            var slots = Enumerable.Range(0, grid.Items.Count).Select(i => grid.ContainerFromIndex(i) as GridViewItem
+                ?? throw new InvalidOperationException($"候选 {i} 尚未生成容器")).ToArray();
+            var shimmers = slots.Select(slot => Descendants(slot).OfType<Shimmer>().Single()).ToArray();
+            Require(shimmers.Length == found.Images.Count
+                && Descendants(picker).OfType<Shimmer>().Count(s => VisibleArea(s, picker) > 0) == shimmers.Length,
+                "封面候选等待占位未完整显示");
+            var root = _root.XamlRoot;
+            var panel = PopupContaining(picker)[0];
+            var child = panel.Child;
+            var scale = root.RasterizationScale;
+            var popupX = panel.HorizontalOffset;
+            var popupY = panel.VerticalOffset;
+            var regions = Regions();
+            Require(Interop.Native.GetClientRect(_window!.Handle, out var client), "无法读取封面探针客户区");
+            foreach (var accelerated in new[] { false, true })
             {
-                var visual = ElementCompositionPreview.GetElementChildVisual(shimmer) as SpriteVisual;
-                Require(visual is { Size.X: > 0, Size.Y: > 0 }, "封面候选的等待占位没有起流光");
-                // 截图要能对上一条稳定的光带：动画停在中点，扫到哪儿就交给运行期，探针只证明这一层在。
-                visual!.StopAnimation("Offset.X");
-                visual.Offset = new System.Numerics.Vector3(0, 0, 0);
+                foreach (var level in new[] { UiAnimationLevel.Full, UiAnimationLevel.Reduced, UiAnimationLevel.Off, UiAnimationLevel.Full })
+                {
+                    HomeMotion.ApplyPreference(level, accelerated);
+                    await WaitForDiagnosticsFrameAsync();
+                    var visuals = shimmers.Select(shimmer => ElementCompositionPreview.GetElementChildVisual(shimmer)).ToArray();
+                    var expected = system && level == UiAnimationLevel.Full;
+                    var visible = shimmers.Count(shimmer => shimmer.IsActive && VisibleArea(shimmer, picker) > 0);
+                    var running = visuals.Count(visual => visual is SpriteVisual { Size.X: > 0, Size.Y: > 0 });
+                    samples.Add(new { level = level.ToString(), accelerated, system, expected, visible, running });
+                    Require(visible == shimmers.Length && (expected ? running == visible : visuals.All(visual => visual is null)),
+                        $"封面候选等待占位或流光状态错误，{level} GPU={accelerated} 几何可见 {visible} 动态层 {running}");
+                    if (level != UiAnimationLevel.Full)
+                        await CaptureSweepAsync(level, accelerated, false);
+                }
+                await CaptureSweepAsync(UiAnimationLevel.Full, accelerated, system);
             }
+            // 记录完成再冻结真实视觉，避免把静止的截图状态带进上面恢复动画的检查。
+            if (system)
+                foreach (var shimmer in shimmers)
+                {
+                    var visual = (SpriteVisual)ElementCompositionPreview.GetElementChildVisual(shimmer);
+                    visual.StopAnimation("Offset.X");
+                    visual.Offset = new System.Numerics.Vector3(0, 0, 0);
+                }
             await SaveProbeScreenAsync("library-dialog-cover-loading-screen.png", PopupContaining(picker));
+
+            // 子视觉存在并不能证明光带在扫动。沿每张卡上四分之一处取横截面，避开中间的加载文字和圆角。
+            async Task CaptureSweepAsync(UiAnimationLevel level, bool accelerated, bool moving)
+            {
+                var label = level.ToString().ToLowerInvariant() + (accelerated ? "-gpu" : "");
+                var name = $"library-dialog-cover-{label}";
+                var firstFile = name + "-screen.png";
+                var nextFile = name + "-next-screen.png";
+                var thirdFile = moving ? name + "-third-screen.png" : null;
+                var before = await ScanAsync(firstFile);
+                var after = await ScanAsync(nextFile);
+                // 主屏较忙时两次截图可能恰好相隔一个周期，完整档再错开时间取一帧。
+                if (moving) await Task.Delay(470);
+                var third = thirdFile is null ? after : await ScanAsync(thirdFile);
+                for (var i = 0; i < before.Length; i++)
+                {
+                    // 三通道总和相差至少 9，避免把边缘抖动或微小的颜色舍入误作扫动。
+                    var changed = before[i].Sums.Zip(after[i].Sums, third[i].Sums).Count(p =>
+                        Math.Abs(p.First - p.Second) >= 9 || Math.Abs(p.First - p.Third) >= 9);
+                    pixelsRead.Add(new
+                    {
+                        label, index = i, moving, changed,
+                        before = before[i].Sums, after = after[i].Sums, third = moving ? third[i].Sums : null,
+                        firstFile, nextFile, thirdFile, width = client.Width, height = client.Height,
+                        scale, popupX, popupY, region = regions[i], columns = before[i].Columns, y = before[i].Y
+                    });
+                    Require(moving ? changed >= 3 : changed == 0,
+                        $"候选 {i} {label} 流光实屏取样变化 {changed}/9 处，期望扫动={moving}");
+                }
+            }
+
+            ProbeCaptureGuard.ShimmerRegion[] Regions()
+            {
+                Require(grid.Items.Count == slots.Length && panel.IsOpen && ReferenceEquals(panel.Child, child)
+                    && ReferenceEquals(panel.XamlRoot, root) && ReferenceEquals(_root.XamlRoot, root)
+                    && ReferenceEquals(PopupContaining(picker)[0], panel) && root.RasterizationScale == scale
+                    && panel.HorizontalOffset == popupX && panel.VerticalOffset == popupY, "封面取样期间弹窗、位置或缩放变化");
+                return shimmers.Select((shimmer, i) =>
+                {
+                    Require(ReferenceEquals(grid.ContainerFromIndex(i), slots[i]) && slots[i].Content is CoverChoice choice
+                        && ReferenceEquals(choice.Info, found.Images[i]) && choice.IsLoading && choice.Picture is null
+                        && ReferenceEquals(Descendants(slots[i]).OfType<Shimmer>().Single(), shimmer)
+                        && shimmer.IsLoaded && shimmer.IsActive && ReferenceEquals(shimmer.XamlRoot, root),
+                        $"候选 {i} 的容器已复用或流光已离树");
+                    var rect = Bounds(shimmer, child);
+                    Require(VisibleArea(shimmer, picker) >= rect.Width * rect.Height - 0.5, $"候选 {i} 的流光区域被裁切");
+                    return new ProbeCaptureGuard.ShimmerRegion(rect.Left, rect.Top, rect.Width, rect.Height);
+                }).ToArray();
+            }
+
+            async Task<ProbeCaptureGuard.ShimmerLine[]> ScanAsync(string name)
+            {
+                Require(Regions().SequenceEqual(regions), "封面取样前候选位置变化");
+                await SaveProbeScreenAsync(name, PopupContaining(picker));
+                Require(Regions().SequenceEqual(regions), "封面取样期间候选位置变化");
+                using var stream = File.OpenRead(Path.Combine(_options.Paths.LogDirectory, name)).AsRandomAccessStream();
+                var decoder = await BitmapDecoder.CreateAsync(BitmapDecoder.PngDecoderId, stream);
+                Require(decoder.PixelWidth == client.Width && decoder.PixelHeight == client.Height, "封面实屏与原客户区尺寸不符");
+                var pixels = (await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore,
+                    new BitmapTransform(), ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage)).DetachPixelData();
+                return ProbeCaptureGuard.ReadShimmerLines(pixels, client.Width, client.Height, scale, popupX, popupY, regions);
+            }
         }
-        finally { picker.Hide(); await shown; }
+        finally
+        {
+            HomeMotion.ApplyPreference(preference, gpu);
+            picker.Hide();
+            await shown;
+            await WritePerformanceEvidenceAsync("cover-loading-shimmer.json", samples);
+            await WritePerformanceEvidenceAsync("cover-loading-frames.json", pixelsRead);
+        }
     }
 
     private static Windows.UI.Color BrushColor(Brush? brush) => brush switch

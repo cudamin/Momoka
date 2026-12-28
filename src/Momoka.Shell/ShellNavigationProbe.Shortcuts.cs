@@ -141,6 +141,7 @@ internal sealed partial class ShellNavigationProbe
                     $"{label} 没有紧跟在同向的「跨度（秒）」下面");
             }
             await SaveShortcutScreenAsync($"settings-shortcut-search-all-{width}-screen.png");
+            await CheckSettingsSearchPairAsync(page, windowRoot, width, SaveShortcutScreenAsync);
 
             var filters = Get<ItemsControl>(page, "ShortcutFilters");
             var editor = Descendants(search).OfType<TextBox>().Single();
@@ -150,21 +151,74 @@ internal sealed partial class ShellNavigationProbe
                 var selected = Chips().Single(option => option.IsChecked == true);
                 Control[] stops = filtered ? [editor, selected, clear, first] : [editor, selected, first];
                 var navigation = new FindNextElementOptions { SearchRoot = windowRoot };
-                Require(first.Focus(FocusState.Keyboard), "首个快捷键按键框无法接收焦点");
-                foreach (var direction in new[] { FocusNavigationDirection.Previous, FocusNavigationDirection.Next })
+                var started = Environment.TickCount64;
+                var trace = new List<object>();
+                var step = 0;
+                var deactivated = false;
+                var presses = 0;
+                bool Front() => Native.GetForegroundWindow() == handle;
+                void Record(string kind, object data) => trace.Add(new { step, kind, ms = Environment.TickCount64 - started, foreground = Front(), data });
+                object Location(object? value)
                 {
-                    var path = direction == FocusNavigationDirection.Previous ? stops.Reverse() : stops;
-                    foreach (var expected in path.Skip(1))
+                    var trail = new List<string>();
+                    for (var node = value as FrameworkElement; node is not null && trail.Count < 8;
+                        node = VisualTreeHelper.GetParent(node) as FrameworkElement)
                     {
-                        var moved = FocusManager.TryMoveFocus(direction, navigation);
-                        await LayoutAsync(page);
-                        var actual = FocusManager.GetFocusedElement(page.XamlRoot) as FrameworkElement;
-                        static string Describe(FrameworkElement? control) => control is null ? "无焦点"
-                            : $"{control.GetType().Name}({control.Name}, {AutomationProperties.GetName(control)})";
-                        var reading = $"筛选={filtered} {direction} 移动={moved} 期望={Describe(expected)} 实际={Describe(actual)}";
-                        File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, $"settings-shortcut-tab-{width}-evidence.txt"), reading + "\n");
-                        Require(moved && ReferenceEquals(actual, expected), reading);
+                        trail.Add(node.GetType().Name + (node.Name.Length == 0 ? "" : "#" + node.Name));
+                        if (node.Name.Length != 0) break;
                     }
+                    return new { trail, sameRoot = value is FrameworkElement element && element.XamlRoot == page.XamlRoot,
+                        state = (value as Control)?.FocusState.ToString(), tabStop = (value as Control)?.IsTabStop };
+                }
+                void Activated(object sender, WindowActivatedEventArgs args)
+                {
+                    deactivated |= args.WindowActivationState == WindowActivationState.Deactivated;
+                    Record("activation", args.WindowActivationState.ToString());
+                }
+                void Getting(object sender, GettingFocusEventArgs args) => Record("getting", new
+                {
+                    device = args.InputDevice.ToString(), direction = args.Direction.ToString(), state = args.FocusState.ToString(),
+                    from = Location(args.OldFocusedElement), proposed = Location(args.NewFocusedElement)
+                });
+                PointerEventHandler pressed = (_, args) => { presses++; Record("press", Location(args.OriginalSource)); };
+                settingsWindow.Activated += Activated;
+                windowRoot.GettingFocus += Getting;
+                windowRoot.AddHandler(UIElement.PointerPressedEvent, pressed, true);
+                try
+                {
+                    Require(first.Focus(FocusState.Keyboard), "首个快捷键按键框无法接收焦点");
+                    Control origin = first;
+                    foreach (var direction in new[] { FocusNavigationDirection.Previous, FocusNavigationDirection.Next })
+                    {
+                        var path = direction == FocusNavigationDirection.Previous ? stops.Reverse() : stops;
+                        foreach (var expected in path.Skip(1))
+                        {
+                            step++;
+                            var before = FocusManager.GetFocusedElement(page.XamlRoot);
+                            Record("before", new { direction = direction.ToString(), focus = Location(before), expected = Location(expected) });
+                            var moved = FocusManager.TryMoveFocus(direction, navigation);
+                            var immediate = FocusManager.GetFocusedElement(page.XamlRoot);
+                            Record("immediate", Location(immediate));
+                            await LayoutAsync(page);
+                            var actual = FocusManager.GetFocusedElement(page.XamlRoot) as FrameworkElement;
+                            var result = ShortcutTabObservation.Observe(origin, expected, before, moved, immediate, actual);
+                            Record("settled", new { focus = Location(actual), result, deactivated, presses });
+                            static string Describe(FrameworkElement? control) => control is null ? "无焦点"
+                                : $"{control.GetType().Name}({control.Name}, {AutomationProperties.GetName(control)})";
+                            var reading = $"筛选={filtered} {direction} 移动={moved} 期望={Describe(expected)} 实际={Describe(actual)}";
+                            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, $"settings-shortcut-tab-{width}-evidence.txt"), reading + "\n");
+                            Require(moved && ReferenceEquals(actual, expected), reading + $"，轨迹={result.Outcome} 失活={deactivated} 按下={presses}");
+                            origin = expected;
+                        }
+                    }
+                }
+                finally
+                {
+                    settingsWindow.Activated -= Activated;
+                    windowRoot.GettingFocus -= Getting;
+                    windowRoot.RemoveHandler(UIElement.PointerPressedEvent, pressed);
+                    await WritePerformanceEvidenceAsync($"settings-shortcut-tab-{width}-{(filtered ? "filtered" : "all")}.json",
+                        new { process = Environment.ProcessId, width, filtered, deactivated, presses, trace });
                 }
             }
             async Task FilterAsync(string title)
@@ -430,6 +484,13 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             Require(search.Text == "弹幕" && Shown().Count() == 4, "切换分类后搜索状态没有保留");
 
+            // 前一段故意验证「弹幕」分区跨页保留。换到音量和窗口动作前，用真实按钮同时清空分区和文字。
+            ((IInvokeProvider)new ButtonAutomationPeer(clear).GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => search.Text.Length == 0 && Chips().First().IsChecked == true
+                && Shown().Count() == originalRows.Count && clear.Visibility == Visibility.Collapsed);
+            Require(Shown().Any(row => row.Id == "toggle-mute") && Shown().Any(row => row.Id == "toggle-pin"),
+                "清空弹幕分区后音量或窗口动作没有恢复");
+
             // 名称搜索使解绑后的行留在原位。走模板内真实的清除按钮，确认提示不改变焦点和命中。
             using var preference = new ProbeMotionScope();
             try
@@ -439,6 +500,7 @@ internal sealed partial class ShellNavigationProbe
                     HomeMotion.ApplyPreference(enabled);
                     var row = originalRows[id];
                     await QueryAsync(row.Label);
+                    Require(Shown().Any(candidate => candidate.Id == id), $"清除按键前搜索结果不含 {id}");
                     var box = Descendants(page).OfType<ShortcutCaptureBox>().Single(b => AutomationProperties.GetName(b) == row.Label);
                     var label = Get<TextBlock>(box, "ComboLabel");
                     var erase = Get<Button>(box, "ClearButton");
@@ -538,9 +600,17 @@ internal sealed partial class ShellNavigationProbe
                     0, 0, 0, 0, Momoka.Shell.Interop.Native.SwpNoMove | Momoka.Shell.Interop.Native.SwpNoSize | Momoka.Shell.Interop.Native.SwpNoActivate))
                     throw new System.ComponentModel.Win32Exception();
                 await Task.Delay(80);
-                Momoka.Shell.Interop.Native.GetClientRect(handle, out var client);
+                // 设置窗确实在四周绘制窗口色。与 SettingsSearch 同样核对框架窗口、岛尺寸、实屏中央内容和遮挡。
+                Require(Native.GetWindowThreadProcessId(handle, out var capturePid) != 0 && capturePid == Environment.ProcessId
+                    && Native.IsWindowVisible(handle) && ReferenceEquals(settingsWindow.Content, windowRoot), "快捷键截图窗口已改变");
+                Require(Native.GetClientRect(handle, out var client), "快捷键截图无法读取客户区");
+                var captureScale = windowRoot.XamlRoot.RasterizationScale;
+                var islandWidth = (int)Math.Round(windowRoot.ActualWidth * captureScale);
+                var islandHeight = (int)Math.Round(windowRoot.ActualHeight * captureScale);
+                Require(SettingsWindowIslandMatches(client.Width, client.Height, islandWidth, islandHeight),
+                    $"快捷键窗口岛尺寸偏差过大：客户区={client.Width}x{client.Height}，岛={islandWidth}x{islandHeight}");
                 var origin = new Momoka.Shell.Interop.NativePoint();
-                Momoka.Shell.Interop.Native.ClientToScreen(handle, ref origin);
+                Require(Native.ClientToScreen(handle, ref origin), "快捷键截图无法定位客户区");
                 var readings = new List<string>();
                 foreach (var (x, y) in new[] { (0.05, 0.2), (0.95, 0.2), (0.05, 0.8), (0.95, 0.8) })
                 {
@@ -552,8 +622,9 @@ internal sealed partial class ShellNavigationProbe
                     readings.Add($"{at.X},{at.Y}=0x{actual:X} pid={owner} class={new string(classBuffer, 0, Math.Max(0, classLength))}");
                 }
                 File.WriteAllText(Path.Combine(_options.Paths.LogDirectory, name.Replace(".png", "-window.txt", StringComparison.Ordinal)),
-                    $"HWND=0x{handle:X}; client={client.Width}x{client.Height}; root={content.ActualWidth}x{content.ActualHeight}; page={page.ActualWidth}x{page.ActualHeight}; " + string.Join("; ", readings));
-                await CompositionPlaybackProbe.SaveScreenAsync(handle, Path.Combine(_options.Paths.LogDirectory, name));
+                    $"HWND=0x{handle:X}; client={client.Width}x{client.Height}; root={content.ActualWidth}x{content.ActualHeight}; page={page.ActualWidth}x{page.ActualHeight}; island={islandWidth}x{islandHeight}; " + string.Join("; ", readings));
+                await CompositionPlaybackProbe.SaveSettingsScreenAsync(handle, windowRoot, Path.Combine(_options.Paths.LogDirectory, name),
+                    allowOwnedPopups: name == $"search-pair-{width}-settings-typed-screen.png" && globalSearch.IsSuggestionListOpen);
             }
             IEnumerable<SettingShortcutRow> Shown() => AllRows().OfType<SettingShortcutRow>();
             List<SettingRow> AllRows() => shortcutCards.SelectMany(section => section.Rows).ToList();
@@ -576,6 +647,254 @@ internal sealed partial class ShellNavigationProbe
             settingsWindow.AppWindow.Hide();
             settingsWindow.Content = null;
         }
+    }
+
+    // 在真实独立设置窗中核对两条搜索栏。直接走编辑器、原生清除和键盘焦点，不改快捷键。
+    // 只有悬停比较使用模板状态。此分区不申请系统鼠标，实屏文件名显式标记 template。
+    private async Task CheckSettingsSearchPairAsync(SettingsPage page, Grid windowRoot, int width, Func<string, Task> capture)
+    {
+        var left = Get<AutoSuggestBox>(page, "SettingsSearchBox");
+        var right = Get<AutoSuggestBox>(page, "ShortcutSearchBox");
+        var submit = Get<Button>(page, "SettingsSearchButton");
+        var filters = Get<ItemsControl>(page, "ShortcutFilters");
+        var issues = new List<string>();
+        var log = Path.Combine(_options.Paths.LogDirectory, $"search-pair-{width}.txt");
+        var restore = ThemeHost.Capture();
+        // CreateCaptionedWindow 只提供不透明的初始底。正式设置窗另有重绘订阅，探针须与 SettingsSearch 一样同步自己的画布。
+        var canvas = windowRoot.Background as SolidColorBrush ?? throw new InvalidOperationException("设置探针缺少窗口画布");
+        var originalColor = canvas.Color;
+        void ApplyTheme(UiSettings settings)
+        {
+            ThemeHost.Apply(settings);
+            canvas.Color = ThemeHost.ToColor(ThemeHost.Current.Colors.Window);
+        }
+        var contrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+        var scale = new Windows.UI.ViewManagement.UISettings().TextScaleFactor;
+        File.WriteAllText(log, $"dpi={page.XamlRoot.RasterizationScale * 96:0.##} textScale={scale} highContrast={contrast}\n");
+        static TextBox Editor(AutoSuggestBox box) => Descendants(box).OfType<TextBox>().Single();
+        static Border Frame(AutoSuggestBox box) => Descendants(Editor(box)).OfType<Border>().Single(b => b.Name == "BorderElement");
+        static string Color(Brush? brush) => brush is SolidColorBrush solid ? solid.Color.ToString() : brush?.GetType().Name ?? "none";
+        static bool Same(double a, double b) => Math.Abs(a - b) < 1;
+        static bool Focused(TextBox box) => ReferenceEquals(FocusManager.GetFocusedElement(box.XamlRoot), box);
+        void Check(bool ok, string reason)
+        {
+            if (ok) return;
+            issues.Add(reason);
+            File.AppendAllText(log, "FAIL " + reason + "\n");
+        }
+        var leftEvents = 0;
+        var rightEvents = 0;
+        Microsoft.UI.Xaml.Input.PointerEventHandler leftPointer = (_, _) => leftEvents++;
+        Microsoft.UI.Xaml.Input.PointerEventHandler rightPointer = (_, _) => rightEvents++;
+        static void Observe(AutoSuggestBox box, Microsoft.UI.Xaml.Input.PointerEventHandler handler, bool enabled)
+        {
+            foreach (var routed in new[] { UIElement.PointerEnteredEvent, UIElement.PointerMovedEvent, UIElement.PointerExitedEvent })
+            {
+                if (enabled) box.AddHandler(routed, handler, true);
+                else box.RemoveHandler(routed, handler);
+            }
+        }
+        static string InputState(TextBox control) => Descendants(control).OfType<FrameworkElement>()
+            .SelectMany(VisualStateManager.GetVisualStateGroups)
+            .FirstOrDefault(group => group.Name == "CommonStates" && group.States.Any(item => item.Name == "Focused"))
+            ?.CurrentState?.Name ?? "missing";
+        void Trace(string state, AutoSuggestBox box)
+        {
+            var input = Editor(box);
+            var frame = Frame(box);
+            static string States(Control control) => VisualTreeHelper.GetChildrenCount(control) > 0
+                && VisualTreeHelper.GetChild(control, 0) is FrameworkElement root
+                ? string.Join(",", VisualStateManager.GetVisualStateGroups(root).Select(group => $"{group.Name}={group.CurrentState?.Name}"))
+                : "missing";
+            File.AppendAllText(log, $"surface {state} {box.Name} outer={Color(box.Background)}/{Color(box.BorderBrush)} "
+                + $"editor={Color(input.Background)}/{Color(input.BorderBrush)} frame={Color(frame.Background)}/{Color(frame.BorderBrush)} "
+                + $"focus={input.FocusState} common={InputState(input)} outerStates=[{States(box)}] editorStates=[{States(input)}] "
+                + $"pointerEvents={leftEvents}/{rightEvents}\n");
+        }
+        void Measure(string state, AutoSuggestBox box, FontIcon icon)
+        {
+            var frame = Frame(box);
+            var input = Editor(box);
+            Trace(state, box);
+            var glyph = Bounds(icon, box);
+            var x = glyph.X + glyph.Width / 2;
+            var y = glyph.Y + glyph.Height / 2;
+            File.AppendAllText(log, $"{state} {box.Name} outer={Bounds(box, page)} frame={Bounds(frame, box)} "
+                + $"fill={Color(frame.Background)} stroke={Color(frame.BorderBrush)} thickness={frame.BorderThickness} "
+                + $"padding={input.Padding} radius={frame.CornerRadius} glyphCenter={x:0.##},{y:0.##} font={input.FontSize} "
+                + $"focus={input.FocusState} length={input.Text.Length} suggestions={box.IsSuggestionListOpen}\n");
+            Check(box.MinHeight == 36 && box.MinWidth == 0 && box.ActualHeight >= 35.5 && frame.ActualHeight > 0
+                && input.Padding == new Thickness(32, 6, 8, 6) && frame.CornerRadius == new CornerRadius(10),
+                state + box.Name + " 没有采用快捷键搜索的尺寸、文字留白和圆角");
+            Check(icon.Glyph == "\uE721" && PanelVisible(icon) && Same(x, 16) && Same(y, box.ActualHeight / 2),
+                state + box.Name + " 放大镜没有对齐左侧 32 DIP 图标槽");
+        }
+        async Task RestAsync()
+        {
+            var selected = Descendants(filters).OfType<RadioButton>().Single(chip => chip.IsChecked == true);
+            Require(selected.Focus(FocusState.Keyboard), "不能将焦点从搜索框交还快捷键分区");
+            await LayoutAsync(page);
+            Require(!Focused(Editor(left)) && !Focused(Editor(right)), "退焦时搜索框仍持有焦点");
+        }
+        async Task CompareAsync(string state, bool hover)
+        {
+            // 主题切换或退焦的早期画刷可能仍属上一状态。留早期读数，待同一轮渲染和实屏取样后重取最终模板。
+            Trace("before-" + state, left);
+            Trace("before-" + state, right);
+            await capture($"search-pair-{width}-{state}-screen.png");
+            var editLeft = Editor(left);
+            var editRight = Editor(right);
+            var expected = hover ? "PointerOver" : "Normal";
+            Check(!Focused(editLeft) && !Focused(editRight) && InputState(editLeft) == expected && InputState(editRight) == expected,
+                state + " 实屏取样后两个编辑器没有保持目标模板状态");
+            var iconLeft = Descendants(submit).OfType<FontIcon>().Single(icon => icon.Glyph == "\uE721");
+            var iconRight = ((Grid)VisualTreeHelper.GetParent(right)).Children.OfType<FontIcon>().Single();
+            var a = Frame(left);
+            var b = Frame(right);
+            File.AppendAllText(log, $"{state} canvas={canvas.Color} expected={ThemeHost.ToColor(ThemeHost.Current.Colors.Window)}\n");
+            Require(windowRoot.Background is SolidColorBrush backing && backing.Color == ThemeHost.ToColor(ThemeHost.Current.Colors.Window),
+                state + " 探针窗口底色未随主题同步");
+            Measure(state, left, iconLeft);
+            Measure(state, right, iconRight);
+            Check(submit.IsEnabled && submit.IsHitTestVisible && !submit.IsTabStop && !iconRight.IsHitTestVisible
+                && AutomationProperties.GetAccessibilityView(iconRight) == AccessibilityView.Raw
+                && Same(iconLeft.FontSize, iconRight.FontSize) && Color(iconLeft.Foreground) == Color(iconRight.Foreground),
+                state + " 两个图标样式或命中职责改变");
+            Check(Same(left.ActualHeight, right.ActualHeight) && Same(a.ActualHeight, b.ActualHeight)
+                && Same(editLeft.FontSize, editRight.FontSize) && editLeft.FontFamily.Source == editRight.FontFamily.Source
+                && a.BorderThickness == b.BorderThickness && Color(a.Background) == Color(b.Background)
+                && Color(a.BorderBrush) == Color(b.BorderBrush), state + " 搜索框高度、字体、底色或描边分叉");
+            if (!contrast)
+            {
+                var fill = ThemeHost.ColorOf("Dark", hover ? "EgControlFillSecondaryBrush" : "EgControlFillBrush");
+                var line = ThemeHost.ColorOf("Dark", hover ? "EgControlStrokeSecondaryBrush" : "EgControlStrokeBrush");
+                Check(b.Background is SolidColorBrush bg && bg.Color == fill && b.BorderBrush is SolidColorBrush edge
+                    && edge.Color == line, state + " 快捷键框偏离原控件面和描边");
+            }
+        }
+        async Task EditAsync(AutoSuggestBox box, string name, string text)
+        {
+            var input = Editor(box);
+            Require(input.Focus(FocusState.Keyboard), name + " 编辑器不能键盘聚焦");
+            await LayoutAsync(page);
+            Require(Focused(input), name + " 编辑器焦点被截走");
+            Trace("before-" + name + "-focus", box);
+            await capture($"search-pair-{width}-{name}-focus-screen.png");
+            input = Editor(box);
+            var frame = Frame(box);
+            Trace(name + "-focus", box);
+            Require(Focused(input) && InputState(input) == "Focused", name + " 实屏取样后编辑器未保留键盘焦点");
+            if (!contrast)
+                Check(frame.Background is SolidColorBrush fill && fill.Color == ThemeHost.ToColor(ThemeHost.Current.Colors.Window)
+                    && frame.BorderBrush is SolidColorBrush edge && edge.Color == ThemeHost.ToColor(ThemeHost.Current.Colors.BorderStrong)
+                    && frame.BorderThickness == new Thickness(1), name + " 聚焦没有使用四边 1 DIP 中性描边");
+            input.Text = text;
+            await UntilAsync(() => box.Text == text && (ReferenceEquals(box, left)
+                ? page.ViewModel.SettingsSearchQuery == text && page.ViewModel.SettingsSearchResults.Any(result => result.Label == text)
+                : page.ViewModel.ShortcutSearchQuery == text && page.ViewModel.Sections.Where(group => group.Category == "快捷键")
+                    .SelectMany(group => group.Rows).OfType<SettingShortcutRow>().Any(row => row.Id == "toggle-pause")));
+            await LayoutAsync(page);
+            Require(Focused(input) && page.SelectedCategory == "快捷键" && (ReferenceEquals(box, left)
+                ? right.Text.Length == 0 : left.Text.Length == 0 && !right.IsSuggestionListOpen), name + " 输入影响了另一搜索栏或分类");
+            var clear = Descendants(input).OfType<Button>().Single(b => b.Name == "DeleteButton");
+            var bounds = Bounds(clear, input);
+            Require(PanelVisible(clear) && clear.IsEnabled && bounds.Width > 0 && bounds.Left >= 32
+                && bounds.Right <= input.ActualWidth + 1, name + " 原生清除按钮被裁切或挡住放大镜");
+            File.AppendAllText(log, $"{name} typed={text} matches={page.ViewModel.SettingsSearchResults.Count} "
+                + $"suggestions={box.IsSuggestionListOpen} clear={bounds} focus={input.FocusState}\n");
+            if (ReferenceEquals(box, left))
+            {
+                Require(box.ItemsSource is IEnumerable<SettingsSearchResult> results && results.First().Label == text,
+                    "设置搜索未把匹配分类排在建议首位");
+                // 程序化填词在不同 WinUI 版本不会总是拉起建议。分别记录自然开闭和显式查看结果，核实实际弹层中的文字。
+                if (!box.IsSuggestionListOpen) box.IsSuggestionListOpen = true;
+                await UntilAsync(() => box.IsSuggestionListOpen && VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot)
+                    .Any(popup => popup.Child is { } root && Descendants(root).OfType<TextBlock>()
+                        .Any(label => label.Text == text && PanelVisible(label))));
+            }
+            await capture($"search-pair-{width}-{name}-typed-screen.png");
+            ((IInvokeProvider)new ButtonAutomationPeer(clear).GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => box.Text.Length == 0 && !box.IsSuggestionListOpen
+                && page.ViewModel.SettingsSearchResults.Count == 0 && page.ViewModel.ShortcutSearchQuery.Length == 0);
+            await LayoutAsync(page);
+            Require(Focused(Editor(box)) && !PanelVisible(clear), name + " 清空后没有保留编辑焦点或清除键未收起");
+            await capture($"search-pair-{width}-{name}-cleared-screen.png");
+        }
+        try
+        {
+            Observe(left, leftPointer, true);
+            Observe(right, rightPointer, true);
+            foreach (var mode in new[] { Momoka.Theming.UiThemes.ModeDark, Momoka.Theming.UiThemes.ModeLight })
+            {
+                ApplyTheme(new UiSettings { AppearanceMode = mode, TransparencyEffects = ThemeHost.TransparencyEnabled });
+                await RestAsync();
+                var tone = ThemeHost.Current.IsDark ? "dark" : "light";
+                Require(ThemeHost.Current.IsDark == (mode == Momoka.Theming.UiThemes.ModeDark), "搜索框主题没有切换");
+                await CompareAsync(tone + "-rest", false);
+                try
+                {
+                    foreach (var box in new[] { left, right })
+                    {
+                        var field = ReferenceEquals(box, left) ? "settings" : "shortcuts";
+                        // 单边模板实验同时指定两框起点，保留此前状态和局部指针事件计数。采样期间不再改写任一状态。
+                        var peer = ReferenceEquals(box, left) ? right : left;
+                        var state = tone + "-" + field + "-hover-template";
+                        Trace("entry-" + state, box);
+                        Trace("entry-" + state, peer);
+                        Require(VisualStateManager.GoToState(Editor(peer), "Normal", false), "对侧搜索框无法回到静止状态");
+                        Require(VisualStateManager.GoToState(Editor(box), "PointerOver", false), "搜索框缺少悬停状态");
+                        await LayoutAsync(page);
+                        Trace("before-" + state, box);
+                        Trace("before-" + state, peer);
+                        await capture($"search-pair-{width}-{state}-screen.png");
+                        Trace(state, box);
+                        Trace(state, peer);
+                        Check(InputState(Editor(box)) == "PointerOver" && InputState(Editor(peer)) == "Normal",
+                            tone + field + " 单框悬停没有与另一个框的静止状态隔离");
+                        if (!contrast)
+                            Check(Frame(box).Background is SolidColorBrush bg && bg.Color == ThemeHost.ColorOf("Dark", "EgControlFillSecondaryBrush")
+                                && Frame(box).BorderBrush is SolidColorBrush edge && edge.Color == ThemeHost.ColorOf("Dark", "EgControlStrokeSecondaryBrush"),
+                                tone + field + " 单框悬停没有使用快捷键框次级填充、描边");
+                        Require(VisualStateManager.GoToState(Editor(box), "Normal", false), "搜索框悬停不能恢复");
+                    }
+                    foreach (var box in new[] { left, right })
+                        Require(VisualStateManager.GoToState(Editor(box), "PointerOver", false), "搜索框缺少并排悬停状态");
+                    await LayoutAsync(page);
+                    await CompareAsync(tone + "-hover-template", true);
+                }
+                finally
+                {
+                    foreach (var box in new[] { left, right }) VisualStateManager.GoToState(Editor(box), "Normal", false);
+                }
+                if (mode == Momoka.Theming.UiThemes.ModeDark)
+                {
+                    await EditAsync(left, "settings", "播放行为");
+                    await EditAsync(right, "shortcuts", "Ctrl+F9");
+                    await RestAsync();
+                    await CompareAsync(tone + "-blur", false);
+                }
+            }
+            var beforeSize = Editor(left).FontSize;
+            ApplyTheme(new UiSettings
+            {
+                AppearanceMode = Momoka.Theming.UiThemes.ModeLight,
+                Appearance = new UiAppearance { Shared = new UiAppearanceProfile { FontSize = UiAppearanceProfile.MaximumSize } },
+                TransparencyEffects = ThemeHost.TransparencyEnabled
+            });
+            await RestAsync();
+            await CompareAsync("light-large", false);
+            File.AppendAllText(log, $"appFontSize={ThemeHost.CurrentProfile.FontSize} before={beforeSize} after={Editor(left).FontSize}\n");
+            Require(ThemeHost.CurrentProfile.FontSize == UiAppearanceProfile.MaximumSize, "没有实际切换到大字号档");
+        }
+        finally
+        {
+            Observe(left, leftPointer, false);
+            Observe(right, rightPointer, false);
+            restore();
+            canvas.Color = originalColor;
+        }
+        await LayoutAsync(page);
+        Require(issues.Count == 0, string.Join("，", issues));
     }
 
     private async Task ResizeSettingsProbeWindowAsync(Window window, int width, int height)

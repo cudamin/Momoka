@@ -1,12 +1,14 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Momoka.Configuration;
+using Momoka.Danmaku;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Interop;
+using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Updates;
 using Windows.System;
@@ -36,9 +38,16 @@ internal sealed partial class ShellNavigationProbe
         var fonts = new FontLibrary();
         Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
         using var updates = new UpdateClient(new RejectNetwork());
+        // ShowSettings 检查空闲播放状态。只配匿名依赖，媒体启动和 HTTP 一律拒绝。
+        fixture.Settings.Ui.EmbyRealtimeNotifications = false;
+        fixture.Settings.Danmaku.Enabled = false;
+        using var offline = new DandanPlayClient(fixture.Settings, fixture.Services.GetRequiredService<AppPaths>().Root, new RejectNetwork());
+        var shaders = new ShaderGroupResolver(fixture.Settings.Shaders);
         var playback = new PlaybackService(fixture.Session, fixture.Settings,
             () => throw new InvalidOperationException("键盘夹具禁止起播"),
-            new PlaybackPlanner(fixture.Settings, new ShaderGroupResolver(fixture.Settings.Shaders)), allowPlayback: false);
+            new PlaybackPlanner(fixture.Settings, shaders), allowPlayback: false);
+        var idle = new PlayerViewModel(playback, fixture.SettingsService, fixture.Session, fixture.Images,
+            shaders, fixture.Dispatcher, offline, fonts);
         using var supplemental = new ServiceCollection().AddSingleton(new ShaderStaging(fixture.Settings)).AddSingleton(fonts)
             .AddSingleton(new AudioDeviceCatalogue(() => null)).AddSingleton(playback).AddSingleton(updates)
             .AddSingleton(new MoviePilotCredentials(PassthroughSecretProtector.Instance)).BuildServiceProvider();
@@ -48,17 +57,17 @@ internal sealed partial class ShellNavigationProbe
         var snapshot = new List<object>();
         var keys = 0;
         var lastKey = "";
+        var keyTarget = "";
+        nint keyWindow = 0;
+        KeyboardJourneyPresses? stageKeys = null;
         string? cancelSource = null;
         KeyboardSettingsTabSequence? settingsTabs = null;
         var settingsTabObservations = new List<object>();
         var run = Guid.NewGuid().ToString("N");
         SettingsWindow? settingsWindow = null;
         var topMost = _window!.TopMost;
-        var witness = new KeyEventHandler((_, args) => { keys++; lastKey = args.Key.ToString(); });
-        shell.AddHandler(UIElement.PreviewKeyDownEvent, witness, handledEventsToo: true);
-        // Flyout内容被平台移动到独立Popup，菜单按键不沿Shell的可视父链冒泡。
+        // 账号菜单在独立 Popup，来源选择阶段只观察这个分支。
         var accountMenuBody = Get<FrameworkElement>(shell, "AccountMenuBody");
-        accountMenuBody.AddHandler(UIElement.PreviewKeyDownEvent, witness, handledEventsToo: true);
         KeyboardManualPrompt? prompt = null;
         KeyboardManualPrompt? settingsPrompt = null;
         if (manual) prompt = new KeyboardManualPrompt(CancelManual);
@@ -79,12 +88,12 @@ internal sealed partial class ShellNavigationProbe
         else _root.Children.Add(shell);
         Grid? settingsPromptHost = null;
         List<(FrameworkElement Element, int Row)>? settingsOriginalRows = null;
-        FrameworkElement? settingsWitnessHost = null;
         FrameworkElement? settingsTabWitnessHost = null;
         KeyEventHandler? settingsTabWitness = null;
         var settingsTabGeneration = 0;
         try
         {
+            shell.PlayerRoot.Attach(idle, shell, _window);
             HomeMotion.ApplyPreference(true);
             _window.TopMost = true;
             ResizeProbeClient(1280, 800);
@@ -109,17 +118,17 @@ internal sealed partial class ShellNavigationProbe
                 var address = Get<TextBox>(signIn, "ServerBox");
                 if (failFocusName) AutomationProperties.SetName(address, "错误名称夹具");
                 await FocusAsync(address, "KeyboardJourneyAddress");
-                await Stage("address-ready", "type https://keyboard-a.invalid then Enter", _window.Handle,
+                await Stage("address-ready", "type https://keyboard-a.invalid then Enter", _window.Handle, address,
                     () => signIn.ViewModel.Step == ViewModels.SignInStep.Credential && !signIn.ViewModel.Busy);
                 Require(!signIn.ViewModel.NoticeOpen, "匿名连接没有成功到账号页");
                 var user = Get<TextBox>(signIn, "UserBox");
                 await FocusAsync(user, "KeyboardJourneyUsername");
                 var password = Get<PasswordBox>(signIn, "PasswordInput");
-                await Stage("username-ready", "Ctrl+A, type keyboard-user, then Enter", _window.Handle,
+                await Stage("username-ready", "Ctrl+A, type keyboard-user, then Enter", _window.Handle, user,
                     () => signIn.ViewModel.Username == KeyboardJourneyProbeServer.Username && IsWithin(password));
                 RequireFocus(password);
                 AutomationProperties.SetAutomationId(password, "KeyboardJourneyPassword");
-                await Stage("password-ready", "type fixture-password then Enter", _window.Handle,
+                await Stage("password-ready", "type the anonymous password then Enter", _window.Handle, password,
                     () => fixture.Session.IsSignedIn && !shell.SignInVisible && shell.Pages.Content is HomePage { IsReady: true });
                 Require(server.AuthenticationPosts == 1, "真实表单未且仅提交一次匿名登录");
                 await fixture.SelectAsync("keyboard-b.invalid", KeyboardJourneyProbeServer.Username);
@@ -131,18 +140,23 @@ internal sealed partial class ShellNavigationProbe
                 var account = Get<Button>(shell, "AccountButton");
                 await FocusAsync(account, "KeyboardJourneyAccount");
                 var accountMenu = Get<Flyout>(shell, "AccountMenu");
-                await Stage("account-ready", "press Enter to open the account menu", _window.Handle,
+                await Stage("account-ready", "press Enter to open the account menu", _window.Handle, account,
                     () => accountMenu.IsOpen && AccountPopupPresent());
                 var select = Descendants(Get<FrameworkElement>(shell, "AccountMenuBody")).OfType<Button>()
                     .Single(button => AutomationProperties.GetAutomationId(button) == "AccountSelect:" + second.Key);
                 await FocusAsync(select, "KeyboardJourneySecondSource");
-                await Stage("source-ready", "press Enter to select keyboard-b.invalid", _window.Handle,
+                await Stage("source-ready", "press Enter to select keyboard-b.invalid", _window.Handle, select,
                     () => KeyboardJourneyProbeRules.SourceReady(fixture.Session.Capture().Connection.ApiBase.Host == "keyboard-b.invalid",
                         shell.Pages.Content is HomePage { IsReady: true }, accountMenu.IsOpen, AccountPopupPresent()));
                 Require(!accountMenu.IsOpen && !AccountPopupPresent(), "选来源后账号菜单仍未结束关闭");
+                // 700 DIP 起居中搜索框会收起放大镜。保留 Enter 触发按钮的键盘步骤。
+                await LayoutAtClientSizeAsync(shell, 660, 760);
                 var openSearch = Get<Button>(shell, "SearchButton");
+                KeyboardJourneyProbeRules.RequireSearchEntry(shell.ActualWidth,
+                    openSearch is { IsLoaded: true, Visibility: Visibility.Visible, IsEnabled: true, ActualWidth: > 0, ActualHeight: > 0 },
+                    Get<AutoSuggestBox>(shell, "TitleSearchBox").Visibility == Visibility.Visible);
                 await FocusAsync(openSearch, "KeyboardJourneyOpenSearch");
-                await Stage("search-entry-ready", "press Enter to open search", _window.Handle,
+                await Stage("search-entry-ready", "press Enter to open search", _window.Handle, openSearch,
                     () => shell.Pages.Content is LibraryPage search && search.SearchState.IsSearch);
             }
             var searchPage = (LibraryPage)shell.Pages.Content;
@@ -156,39 +170,74 @@ internal sealed partial class ShellNavigationProbe
             else
             {
                 await FocusAsync(searchInput, "KeyboardJourneySearch");
-                await Stage("search-ready", "type keyboard-query then Enter", _window.Handle,
+                await Stage("search-ready", "type keyboard-query then Enter", _window.Handle, searchInput,
                     () => !searchPage.ViewModel.Busy && searchPage.ViewModel.Cards.Count == 1
                         && searchPage.ViewModel.SearchText == KeyboardJourneyProbeServer.Keyword);
             }
-            Require(searchPage.ViewModel.Cards[0].Scope?.Connection.ApiBase.Host == "keyboard-b.invalid", "搜索结果没有保留目标来源");
+            Require(ExpectedResult(searchPage), "搜索没有保留唯一影片和目标来源");
             ResizeProbeClient(760, 760);
             HomeMotion.ApplyPreference(false);
             await LayoutAsync(searchPage);
             var result = Descendants(searchPage).OfType<Button>().FirstOrDefault(button => button.Content is PosterCard { Card.Item.Id: KeyboardJourneyProbeServer.MovieId });
+            Control resultTarget;
             if (result is null)
             {
                 // ItemsView's item container is the actual navigation target; its Enter invokes the card, never the playback overlay.
                 var wall = Get<ItemsView>(searchPage, "CardWall");
-                result = null;
                 var container = KeyboardJourneyProbeRules.FindResult(Descendants(wall).OfType<ItemContainer>(),
                     item => Descendants(item).OfType<PosterCard>().FirstOrDefault()?.Card?.Item.Id,
                     KeyboardJourneyProbeServer.MovieId);
                 Require(container is not null, "实际搜索结果没有可聚焦导航容器");
-                await FocusAsync(container!, "KeyboardJourneyResult");
+                resultTarget = container!;
             }
-            else await FocusAsync(result, "KeyboardJourneyResult");
-            await Stage("result-ready", "press Enter to open the selected movie details", _window.Handle,
+            else resultTarget = result;
+            await FocusAsync(resultTarget, "KeyboardJourneyResult");
+            await Stage("result-ready", "press Enter to open the selected movie details", _window.Handle, resultTarget,
                 () => shell.Pages.Content is DetailPage { IsReady: true });
             var detail = (DetailPage)shell.Pages.Content;
             Require(detail.ViewModel.CurrentItem?.Id == KeyboardJourneyProbeServer.MovieId && actions.Plays == 0, "结果Enter未进详情或触发播放");
             detail.AttachWindow(_window);
-            var settingsButton = Get<Button>(shell, "SettingsButton");
-            await FocusAsync(settingsButton, "KeyboardJourneyOpenSettings");
-            await Stage("settings-entry-ready", "press Enter to open settings", _window.Handle,
+            var settingsItem = Get<NavigationViewItem>(shell, "SidebarSettings");
+            await LayoutAsync(shell);
+            Require(settingsItem is { IsLoaded: true, Visibility: Visibility.Visible, IsEnabled: true,
+                SelectsOnInvoked: false, ActualWidth: > 0, ActualHeight: > 0 }
+                && Get<Grid>(shell, "SidebarHost").Visibility == Visibility.Visible
+                && Get<Button>(shell, "SettingsButton").Visibility == Visibility.Collapsed,
+                "详情页没有可聚焦的侧栏设置入口");
+            await FocusAsync(settingsItem, "KeyboardJourneyOpenSettings");
+            await Stage("settings-entry-ready", "press Enter to open settings", _window.Handle, settingsItem,
                 () => shell.SettingsRoot is { IsReady: true });
-            settingsWindow = Get<SettingsWindow>(shell, "_settingsWindow");
+            settingsWindow = Get<SettingsWindow?>(shell, "_settingsWindow")
+                ?? throw new InvalidOperationException("触发了设置页内回退，独立窗路径未验证");
             _openingProbeWindows.Add(settingsWindow);
             var settings = shell.SettingsRoot!;
+            Require(settingsWindow.IsOpen && ReferenceEquals(settingsWindow.Page, settings)
+                && ReferenceEquals(shell.Pages.Content, detail), "设置没有进入独立窗口或替换了详情页");
+            await LayoutSettingsAsync(settings);
+            var windowRoot = (Grid)Get<Window>(settingsWindow, "_window").Content;
+            var caption = windowRoot.Children.OfType<Border>().Single(item => item.Name == "SettingsWindowTitleBar");
+            Require(caption.Child is null && Get<Window>(settingsWindow, "_window").Title.Length == 0,
+                "正式设置窗口标题栏出现额外标题或内容");
+            var searchBox = Get<AutoSuggestBox>(settings, "SettingsSearchBox");
+            var content = Get<Grid>(settings, "SettingsContent");
+            KeyboardJourneyProbeRules.RequireSettingsLayout(Top(caption, windowRoot) + caption.ActualHeight,
+                Top(settings, windowRoot), Top(searchBox, windowRoot), Top(content, windowRoot),
+                windowRoot.ActualHeight, searchBox.ActualHeight, content.ActualHeight);
+            Require(Left(content, windowRoot) >= Left(searchBox, windowRoot) + searchBox.ActualWidth - 1
+                || Top(content, windowRoot) >= Top(searchBox, windowRoot) + searchBox.ActualHeight - 1,
+                "设置搜索框与正文重叠");
+            await WaitForDiagnosticsFrameAsync();
+            await CompositionPlaybackProbe.SaveSettingsScreenAsync(settingsWindow.Handle, windowRoot,
+                Path.Combine(_options.Paths.LogDirectory, "keyboard-journey-settings-open-screen.png"));
+            await WritePerformanceEvidenceAsync("keyboard-journey-settings-open.json", new
+            {
+                run, process = Environment.ProcessId, main = _window.Handle.ToInt64(), settings = settingsWindow.Handle.ToInt64(),
+                mainWidth = shell.ActualWidth, settingsWidth = windowRoot.ActualWidth, settingsHeight = windowRoot.ActualHeight,
+                captionBottom = Top(caption, windowRoot) + caption.ActualHeight, pageTop = Top(settings, windowRoot),
+                searchTop = Top(searchBox, windowRoot), contentTop = Top(content, windowRoot),
+                priorPage = shell.Pages.Content.GetType().Name, trigger = settingsItem.Name,
+                manualPromptInserted = false, plays = actions.Plays
+            });
             if (manual)
             {
                 var settingsFrameworkWindow = Get<Window>(settingsWindow, "_window");
@@ -206,8 +255,6 @@ internal sealed partial class ShellNavigationProbe
                 settingsPromptHost.Children.Add(settingsPrompt.Surface);
             }
             await LayoutAsync(settings);
-            settingsWitnessHost = (FrameworkElement?)settingsPromptHost ?? settings;
-            settingsWitnessHost.AddHandler(UIElement.PreviewKeyDownEvent, witness, handledEventsToo: true);
             var settingsSearch = Get<AutoSuggestBox>(settings, "SettingsSearchBox");
             await FocusAsync(settingsSearch, "KeyboardJourneySettingsSearch");
             var tabSequence = new KeyboardSettingsTabSequence();
@@ -216,7 +263,7 @@ internal sealed partial class ShellNavigationProbe
             settingsTabWitness = (_, args) =>
             {
                 var tab = args.Key == VirtualKey.Tab;
-                if (!tab) return;
+                if (!tab || stageKeys is null || Native.GetForegroundWindow() != settingsWindow.Handle || !IsWithin(settings)) return;
                 var shift = Native.ShiftHeld;
                 var control = Native.CtrlHeld;
                 var alt = Native.AltHeld;
@@ -225,19 +272,20 @@ internal sealed partial class ShellNavigationProbe
                 // PreviewKeyDown先于原生Tab导航；下一UI回调只读取焦点，不模拟按键或程序搬焦点。
                 settings.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
                 {
-                    if (cancelled.IsCancellationRequested || tabGeneration != settingsTabGeneration) return;
+                    if (cancelled.IsCancellationRequested || tabGeneration != settingsTabGeneration
+                        || stageKeys is null || Native.GetForegroundWindow() != settingsWindow.Handle || !IsWithin(settings)) return;
                     var nowInSearch = IsWithin(settingsSearch);
                     tabSequence.Observe(tab, shift, control, alt, repeated, wasInSearch, nowInSearch);
                     settingsTabObservations.Add(new { shift, control, alt, repeated, wasInSearch, nowInSearch, steps = tabSequence.Steps });
                     Read("settings-tab-observed", settingsWindow.Handle);
                 });
             };
-            settingsTabWitnessHost = (FrameworkElement?)settingsPromptHost ?? settings;
+            settingsTabWitnessHost = settings;
             settingsTabWitnessHost.AddHandler(UIElement.PreviewKeyDownEvent, settingsTabWitness, handledEventsToo: true);
             try
             {
-                await Stage("settings-ready", "press Tab then Shift+Tab to return to the settings search field", settingsWindow.Handle,
-                    () => tabSequence.Complete && IsWithin(settingsSearch), minimumKeys: 2);
+                await Stage("settings-ready", "press Tab then Shift+Tab to return to the settings search field", settingsWindow.Handle, settingsSearch,
+                    () => tabSequence.Complete && IsWithin(settingsSearch));
             }
             finally
             {
@@ -247,20 +295,19 @@ internal sealed partial class ShellNavigationProbe
                 settingsTabWitness = null;
             }
             RequireFocus(settingsSearch);
-            await CompositionPlaybackProbe.SaveScreenAsync(settingsWindow.Handle, Path.Combine(_options.Paths.LogDirectory, "keyboard-journey-settings-760-screen.png"));
-            await Stage("settings-close-ready", "press Alt+F4 to hide the settings window", settingsWindow.Handle,
-                () => !settingsWindow.IsOpen, minimumKeys: 0);
-            settingsWitnessHost.RemoveHandler(UIElement.PreviewKeyDownEvent, witness);
-            settingsWitnessHost = null;
+            await CompositionPlaybackProbe.SaveSettingsScreenAsync(settingsWindow.Handle, windowRoot,
+                Path.Combine(_options.Paths.LogDirectory, "keyboard-journey-settings-760-screen.png"));
+            await Stage("settings-close-ready", "press Alt+F4 to hide the settings window", settingsWindow.Handle, settingsSearch,
+                () => !settingsWindow.IsOpen);
             Require(ReferenceEquals(shell.Pages.Content, detail), "关闭设置改变了详情主体");
             _window.Activate();
             var back = Get<Button>(shell, "BackButton");
             await FocusAsync(back, "KeyboardJourneyBack");
-            await Stage("back-ready", "press Alt+Left to return to search", _window.Handle,
+            await Stage("back-ready", "press Alt+Left to return to search", _window.Handle, back,
                 () => shell.Pages.Content is LibraryPage restored && restored.SearchState.IsSearch && restored.ViewModel.IsReady);
             var restoredSearch = (LibraryPage)shell.Pages.Content;
             KeyboardJourneyProbeRules.RequireFinal(Get<AutoSuggestBox>(restoredSearch, "SearchInput").Text,
-                restoredSearch.ViewModel.Cards.All(card => card.Scope?.Connection.ApiBase.Host == "keyboard-b.invalid"),
+                ExpectedResult(restoredSearch),
                 actions.Plays, server.AuthenticationPosts, server.RejectedWrites);
             await SaveProbeScreenAsync("keyboard-journey-return-760-screen.png");
             WriteStage("complete", "completed", _window.Handle);
@@ -273,7 +320,6 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             settingsWindow?.Hide();
-            settingsWitnessHost?.RemoveHandler(UIElement.PreviewKeyDownEvent, witness);
             ++settingsTabGeneration;
             if (settingsTabWitness is not null) settingsTabWitnessHost?.RemoveHandler(UIElement.PreviewKeyDownEvent, settingsTabWitness);
             if (settingsPromptHost is not null && settingsPrompt is not null && settingsOriginalRows is not null)
@@ -286,8 +332,6 @@ internal sealed partial class ShellNavigationProbe
             Get<BrowsePresentation>(shell, "_browsePresentation").Stop();
             (shell.Pages.Content as IShellContent)?.Release();
             shell.SignInRoot.Detach();
-            shell.RemoveHandler(UIElement.PreviewKeyDownEvent, witness);
-            accountMenuBody.RemoveHandler(UIElement.PreviewKeyDownEvent, witness);
             Field(shell, "_window", null);
             if (manualHost is not null)
             {
@@ -296,13 +340,21 @@ internal sealed partial class ShellNavigationProbe
                 _root.Children.Remove(manualHost);
             }
             else _root.Children.Remove(shell);
-            await playback.ShutdownAsync();
+            shell.PlayerRoot.Detach();
+            shell.PlayerRoot.Shutdown();
+            await idle.ShutdownAsync();
             _window.TopMost = topMost;
             _window.PlaybackTitleBar = false;
             _window.SetTitleBarHoles();
             originalMotion.Restore();
         }
 
+        static bool ExpectedResult(LibraryPage page)
+        {
+            var cards = page.ViewModel.Cards;
+            var card = cards.Count == 1 ? cards[0] : null;
+            return KeyboardJourneyProbeRules.ExpectedResult(cards.Count, card?.Item.Id, card?.Scope?.Connection.ApiBase.Host);
+        }
         bool IsWithin(DependencyObject target)
         {
             for (var focus = FocusManager.GetFocusedElement(target is FrameworkElement frame ? frame.XamlRoot : shell.XamlRoot) as DependencyObject;
@@ -352,7 +404,7 @@ internal sealed partial class ShellNavigationProbe
             if (id == "KeyboardJourneyAddress")
                 KeyboardJourneyProbeRules.RequireName(FrameworkElementAutomationPeer.CreatePeerForElement(target)!.GetName(), "服务器地址");
         }
-        async Task Stage(string stage, string input, IntPtr hwnd, Func<bool> ready, int minimumKeys = 1)
+        async Task Stage(string stage, string input, IntPtr hwnd, FrameworkElement target, Func<bool> ready)
         {
             var before = keys;
             var activePrompt = settingsWindow?.IsOpen == true ? settingsPrompt : prompt;
@@ -362,20 +414,68 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(activePrompt.Surface);
                 KeyboardJourneyProbeRules.RequireVisiblePrompt(activePrompt.ReadGeometry());
             }
-            WriteStage(stage, input, hwnd);
-            var waits = (manual ? KeyboardJourneyProbeRules.ManualStageMilliseconds : KeyboardJourneyProbeRules.AutomaticStageMilliseconds) / 50;
-            for (var attempt = 0; attempt < waits; attempt++)
+            var settingsStage = stage is "settings-ready" or "settings-close-ready";
+            FrameworkElement host = settingsStage ? shell.SettingsRoot ?? throw new InvalidOperationException("设置窗已关闭")
+                : stage == "source-ready" ? accountMenuBody : shell;
+            var root = host.XamlRoot;
+            Require(root is not null && ReferenceEquals(target.XamlRoot, root) && IsWithin(target), "键盘阶段起始焦点已变化");
+            var observed = new KeyboardJourneyPresses(stage, hwnd);
+            // 系统组合键可能直接由窗口或加速键处理。只在目标窗口当前内容岛观察，不接管消息。
+            Microsoft.UI.Input.InputKeyboardSource? system = null;
+            if (stage is "settings-close-ready" or "back-ready")
+                system = Microsoft.UI.Input.InputKeyboardSource.GetForIsland(root!.ContentIsland)
+                    ?? throw new InvalidOperationException("目标窗口没有系统组合键输入源");
+            void Observe(VirtualKey key, bool repeated)
             {
-                cancelled.Token.ThrowIfCancellationRequested();
-                if (keys >= before + minimumKeys && ready())
-                {
-                    if (minimumKeys > 0) KeyboardJourneyProbeRules.RequireKeyProgress(before, keys);
-                    Read(stage + "-passed", hwnd);
-                    return;
-                }
-                await Task.Delay(50, cancelled.Token);
+                if (!ReferenceEquals(stageKeys, observed) || cancelled.IsCancellationRequested
+                    || key is not (VirtualKey.Enter or VirtualKey.Tab or VirtualKey.F4 or VirtualKey.Left)) return;
+                var source = settingsStage ? settingsWindow?.Handle ?? 0 : _window.Handle;
+                var origin = stage == "settings-ready" && observed.Count == 1 ? host : target;
+                var focused = origin.IsLoaded && ReferenceEquals(origin.XamlRoot, root) && ReferenceEquals(host.XamlRoot, root) && IsWithin(origin);
+                if (!observed.Observe(key.ToString(), source, Native.GetForegroundWindow(), focused,
+                    Native.ShiftHeld, Native.CtrlHeld, Native.AltHeld, repeated)) return;
+                keyWindow = source;
+                lastKey = key.ToString();
+                keys++;
             }
-            throw new TimeoutException("未完成真实键盘阶段：" + stage);
+            KeyEventHandler witness = (_, args) => Observe(args.Key, args.KeyStatus.WasKeyDown);
+            void SystemKey(Microsoft.UI.Input.InputKeyboardSource sender, Microsoft.UI.Input.KeyEventArgs args) =>
+                Observe(args.VirtualKey, args.KeyStatus.WasKeyDown);
+            keyWindow = 0;
+            keyTarget = AutomationProperties.GetAutomationId(target);
+            lastKey = "";
+            if (system is not null) system.SystemKeyDown += SystemKey;
+            else host.AddHandler(UIElement.PreviewKeyDownEvent, witness, handledEventsToo: true);
+            try
+            {
+                stageKeys = observed;
+                WriteStage(stage, input, hwnd);
+                var waits = (manual ? KeyboardJourneyProbeRules.ManualStageMilliseconds : KeyboardJourneyProbeRules.AutomaticStageMilliseconds) / 50;
+                for (var attempt = 0; attempt < waits; attempt++)
+                {
+                    cancelled.Token.ThrowIfCancellationRequested();
+                    if (observed.Invalid || !observed.Complete && (stage is "settings-close-ready" or "back-ready") && ready())
+                    {
+                        Read(stage + "-invalid", hwnd);
+                        throw new InvalidOperationException("未收到目标窗口和焦点上的正确首按：" + stage);
+                    }
+                    if (observed.Complete && ready())
+                    {
+                        KeyboardJourneyProbeRules.RequireKeyProgress(before, keys);
+                        Read(stage + "-passed", hwnd);
+                        return;
+                    }
+                    await Task.Delay(50, cancelled.Token);
+                }
+                Read(stage + "-timeout", hwnd);
+                throw new TimeoutException("未完成真实键盘阶段：" + stage);
+            }
+            finally
+            {
+                stageKeys = null;
+                if (system is not null) system.SystemKeyDown -= SystemKey;
+                else host.RemoveHandler(UIElement.PreviewKeyDownEvent, witness);
+            }
         }
         void WriteStage(string stage, string input, IntPtr hwnd)
         {
@@ -385,7 +485,8 @@ internal sealed partial class ShellNavigationProbe
             File.WriteAllText(Path.Combine(_options.Paths.LogDirectory, "keyboard-journey-stage.json"), JsonSerializer.Serialize(new
             {
                 stage,
-                input = manual ? KeyboardJourneyProbeRules.ManualInstruction(stage, resumeFromSearch, resumeFromResult) : input,
+                input = stage == "password-ready" ? "使用屏内匿名口令并按 Enter"
+                    : manual ? KeyboardJourneyProbeRules.ManualInstruction(stage, resumeFromSearch, resumeFromResult) : input,
                 process = Environment.ProcessId,
                 hwnd = hwnd.ToInt64(),
                 run,
@@ -410,6 +511,10 @@ internal sealed partial class ShellNavigationProbe
                 run,
                 keys,
                 lastKey,
+                keyTarget,
+                keyWindow = keyWindow.ToInt64(),
+                stageKeys = stageKeys?.Count,
+                stageKeyValid = stageKeys?.Complete,
                 page = shell.Pages.Content?.GetType().Name,
                 source = fixture.Session.IsSignedIn ? fixture.Session.Capture().Connection.ApiBase.Host : null,
                 focus = focus?.Name,

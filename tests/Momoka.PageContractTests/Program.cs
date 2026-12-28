@@ -90,6 +90,9 @@ internal static class Program
         });
         DiagnosticsTests.Register();
         CardImageResizeTests.Register();
+        MoreFormsContractTests.Register();
+        SelectionSurfacesContractTests.Register();
+        SelectionHostsContractTests.Register();
         BrowseImageGateTests.Register();
         CardPresentationTests.Register();
         PosterCaptionTests.Register();

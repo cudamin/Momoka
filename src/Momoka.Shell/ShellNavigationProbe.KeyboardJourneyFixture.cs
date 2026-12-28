@@ -94,6 +94,17 @@ internal sealed class KeyboardJourneyProbeServer
 internal sealed record KeyboardManualPromptReading(bool Connected, bool Visible, double Left, double Top, double Width, double Height,
     double RootWidth, double RootHeight, double InstructionWidth, double InstructionHeight, int ZIndex);
 
+/// <summary>诊断只比较控件身份。前台和事件轨迹另记，不能代替既有的移动成功及最终焦点验证。</summary>
+internal readonly record struct ShortcutTabObservation(bool StartExpected, bool Moved, bool ImmediateExpected, bool SettledExpected)
+{
+    internal static ShortcutTabObservation Observe(object start, object expected, object? before, bool moved, object? immediate, object? settled) =>
+        new(ReferenceEquals(before, start), moved, ReferenceEquals(immediate, expected), ReferenceEquals(settled, expected));
+
+    public string Outcome => !StartExpected ? "wrong-origin" : !Moved ? "refused"
+        : SettledExpected ? ImmediateExpected ? "direct" : "delayed"
+        : ImmediateExpected ? "displaced" : "missed";
+}
+
 internal sealed class KeyboardSettingsTabSequence
 {
     internal int Steps { get; private set; }
@@ -113,8 +124,44 @@ internal sealed class KeyboardSettingsTabSequence
     }
 }
 
+/// <summary>只保留当前步骤的确认键。普通文本、修饰键本身和口令均不计入回执。</summary>
+internal sealed class KeyboardJourneyPresses(string stage, nint window)
+{
+    internal int Count { get; private set; }
+    internal bool Invalid { get; private set; }
+    internal bool Complete => !Invalid && Count == (stage == "settings-ready" ? 2 : 1);
+
+    internal bool Observe(string key, nint source, nint foreground, bool onTarget, bool shift, bool control, bool alt, bool repeated)
+    {
+        if (key is not ("Enter" or "Tab" or "F4" or "Left")) return false;
+        var expected = stage switch
+        {
+            "address-ready" or "username-ready" or "password-ready" or "account-ready" or "source-ready"
+                or "search-entry-ready" or "search-ready" or "result-ready" or "settings-entry-ready" => key == "Enter" && !shift && !alt,
+            "settings-ready" => key == "Tab" && shift == (Count == 1) && !alt,
+            "settings-close-ready" => key == "F4" && !shift && alt,
+            "back-ready" => key == "Left" && !shift && alt,
+            _ => false
+        };
+        Invalid |= Complete || !expected || control || repeated || !onTarget || window == 0 || source != window || foreground != window;
+        if (Invalid) return false;
+        Count++;
+        return true;
+    }
+}
+
 internal static class KeyboardJourneyProbeRules
 {
+    internal static void RequireInlineLayout(double titleBottom, double pageTop, double fieldTop, double contentTop,
+        double contentHeight, double rootHeight, double fieldHeight)
+    {
+        if (!(titleBottom >= 47 && titleBottom <= 49 && Math.Abs(pageTop - titleBottom) <= 1
+            && fieldTop >= pageTop - 1 && contentTop >= pageTop - 1 && fieldHeight > 0 && contentHeight > 0
+            && double.IsFinite(rootHeight) && fieldTop + fieldHeight <= rootHeight + 1
+            && contentTop + contentHeight <= rootHeight + 1))
+            throw new InvalidOperationException("主窗口标题栏与页内设置重叠、重复留白或越界");
+    }
+
     internal const int ManualStageMilliseconds = 300_000;
     internal const int AutomaticStageMilliseconds = 60_000;
 
@@ -132,6 +179,12 @@ internal static class KeyboardJourneyProbeRules
             || reading.Left < -1 || reading.Top < -1 || reading.Left + reading.Width > reading.RootWidth + 1
             || reading.Top + reading.Height > reading.RootHeight + 1)
             throw new InvalidOperationException("手动键盘提示未连接、文字未布局、越出窗口或被兄弟背景层覆盖");
+    }
+
+    internal static void RequireSearchEntry(double width, bool buttonReady, bool titleSearchVisible)
+    {
+        if (!(width > 0 && width < 700) || !buttonReady || titleSearchVisible)
+            throw new InvalidOperationException("键盘流程需要可聚焦的窄窗放大镜入口");
     }
 
     internal static void RequireResumeMode(bool manual, bool resumeFromSearch)
@@ -154,7 +207,7 @@ internal static class KeyboardJourneyProbeRules
         "search-entry-ready" => "第6步：焦点已放到标题栏搜索入口。按 Enter 进入搜索页。",
         "search-ready" => "第7步：焦点已放到搜索框。输入 keyboard-query 后按 Enter 搜索。",
         "result-ready" => "第8步：焦点已放到匿名影片的导航容器。按 Enter 打开详情。",
-        "settings-entry-ready" => "第9步：焦点已放到设置按钮。按 Enter 打开设置窗口。",
+        "settings-entry-ready" => "第9步：焦点已放到侧栏设置项。按 Enter 打开设置窗口。",
         "settings-ready" => "第10步：焦点已放到设置搜索框。按 Tab，再按 Shift+Tab 返回该框。",
         "settings-close-ready" => "第11步：按 Alt+F4 关闭设置窗口。这里只隐藏测试设置窗口，继续回到详情页。",
         "back-ready" => "第12步：焦点已放到返回按钮。按 Alt+← 返回搜索页。",
@@ -176,15 +229,59 @@ internal static class KeyboardJourneyProbeRules
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(role) || !inTarget)
             throw new InvalidOperationException("键盘流程焦点或自动化名称/角色不正确");
     }
+    internal static void RequireSettingsLayout(double captionBottom, double pageTop, double searchTop,
+        double contentTop, double rootHeight, double searchHeight, double contentHeight)
+    {
+        if (!(captionBottom >= 31 && captionBottom <= 33 && pageTop >= captionBottom - 1
+            && searchTop >= pageTop - 1 && contentTop >= pageTop - 1 && searchHeight > 0 && contentHeight > 0
+            && double.IsFinite(rootHeight) && searchTop + searchHeight <= rootHeight + 1
+            && contentTop + contentHeight <= rootHeight + 1))
+            throw new InvalidOperationException("设置标题栏、搜索框或正文未布局、重叠或越出独立窗口");
+    }
     internal static void RequireKeyProgress(int before, int after)
     {
         if (after <= before) throw new InvalidOperationException("阶段完成但没有收到真实XAML键盘事件");
     }
+    internal static bool ExpectedResult(int count, string? id, string? host) =>
+        count == 1 && id == KeyboardJourneyProbeServer.MovieId && host == "keyboard-b.invalid";
+
     internal static void RequireFinal(string search, bool expectedSource, int plays, int authentications, int rejectedWrites)
     {
         if (search != KeyboardJourneyProbeServer.Keyword || !expectedSource || plays != 0 || authentications != 1 || rejectedWrites != 0)
             throw new InvalidOperationException("键盘流程返回、身份、登录或零播放/写入回执不一致");
     }
+}
+
+/// <summary>标题可能重复，详情请求与异步载入结果都须对应打开卡片的完整来源身份。</summary>
+internal readonly record struct LibraryDetailIdentity(string? Requested, string? Loaded)
+{
+    internal bool Matches(string target) => !string.IsNullOrWhiteSpace(target) && Requested == target && Loaded == target;
+
+    internal bool FromKeyboard(string target, string? anchor, (string Identity, bool Keyboard)? opened) =>
+        Matches(target) && anchor == target && opened is { } card && card.Keyboard && card.Identity == target;
+}
+
+/// <summary>详情首键必须依次出现一次按键和一次键盘移焦，不能靠结束时的焦点反推输入。</summary>
+internal sealed class LibraryDetailFirstTab(bool reverse)
+{
+    internal int Keys { get; private set; }
+    internal int Moves { get; private set; }
+    internal bool Current { get; private set; } = true;
+    internal bool ValidKey { get; private set; }
+    internal bool ValidMove { get; private set; }
+
+    internal void Invalidate() => Current = false;
+    internal void Press(bool tab, bool shift, bool control, bool alt, bool repeated, bool fromBody)
+    {
+        Keys++;
+        ValidKey = Current && Keys == 1 && Moves == 0 && tab && shift == reverse && !control && !alt && !repeated && fromBody;
+    }
+    internal void Move(bool keyboard, bool direction, bool fromBody, bool toExpected)
+    {
+        Moves++;
+        ValidMove = Current && Moves == 1 && ValidKey && keyboard && direction && fromBody && toExpected;
+    }
+    internal bool Complete(bool focused) => Current && Keys == 1 && Moves == 1 && ValidKey && ValidMove && focused;
 }
 
 /// <summary>每步只接受目标控件收到的一对鼠标按放，或焦点在该控件时收到的一次首按。</summary>
@@ -217,4 +314,91 @@ internal sealed class FilterInputWitness
     internal bool Complete(bool keyboard) => !_invalid && (keyboard
         ? Keys == 1 && Presses == 0 && Releases == 0
         : Keys == 0 && Presses == 1 && Releases == 1);
+}
+
+/// <summary>检查台不注入输入。标题须有同一指针的按放，遮罩在按下时退出，不虚构松开。</summary>
+internal sealed class MoreFormsInputWitness
+{
+    private static readonly string[] Sequence = ["title", "tab", "reverse", "select", "erase", "undo", "select", "erase", "outside"];
+    private uint? _pressed;
+    internal int Steps { get; private set; }
+    internal string Expected => Steps < Sequence.Length ? Sequence[Steps] : "done";
+    internal bool Invalid { get; private set; }
+    internal bool Seen { get; private set; }
+    internal bool Complete => !Invalid && Expected == "done";
+    internal void Reject() => Invalid = true;
+    internal void TitlePress(uint pointer, bool valid)
+    {
+        if (Expected != "title" || _pressed.HasValue || Seen || !valid) Reject();
+        _pressed = pointer;
+    }
+    internal void TitleRelease(uint pointer, bool valid) => Observe("title", valid && _pressed == pointer);
+    internal void Backdrop(bool leftMouse, bool outside, bool handled, bool current) =>
+        Observe("outside", leftMouse && outside && handled && current);
+    internal void Key(string key, bool shift, bool control, bool alt, bool repeated, bool current)
+    {
+        var action = (key, shift, control) switch
+        {
+            ("tab", false, false) => "tab",
+            ("tab", true, false) => "reverse",
+            ("a", false, true) => "select",
+            ("back", false, false) => "erase",
+            ("z", false, true) => "undo",
+            _ => "other"
+        };
+        Observe(action, !alt && !repeated && current);
+    }
+    private void Observe(string action, bool valid)
+    {
+        if (Seen || action != Expected || !valid) Reject();
+        Seen = true;
+    }
+    internal void Confirm(bool result)
+    {
+        if (Invalid || !Seen || !result) { Reject(); return; }
+        Seen = false;
+        Steps++;
+    }
+}
+
+/// <summary>只接收当前一步首按、实际悬停和同一只鼠标的按放，实屏与读回相符才前进。</summary>
+internal sealed class SelectionInputWitness(bool keyboardOnly = false)
+{
+    private static readonly string[] Sequence = ["click", "hover", "escape", "reverse", "tab", "space", "down", "enter"];
+    private static readonly string[] Keyboard = ["entry-tab", "entry-space", "escape", "reverse", "tab", "space", "down", "enter"];
+    private readonly string[] _steps = keyboardOnly ? Keyboard : Sequence;
+    private uint? _pointer;
+    internal int Steps { get; private set; }
+    internal int Total => _steps.Length;
+    internal string Expected => Steps == Total ? "done" : _steps[Steps];
+    internal bool Seen { get; private set; }
+    internal bool Invalid { get; private set; }
+    internal bool Complete => !Invalid && Steps == Total;
+    internal void Reject() => Invalid = true;
+    internal void Press(uint pointer, bool valid)
+    {
+        if (Expected != "click" || _pointer.HasValue || !valid) Reject();
+        _pointer = pointer;
+    }
+    internal void Release(uint pointer, bool valid) => Observe("click", valid && _pointer == pointer);
+    internal void Hover(bool valid) => Observe("hover", valid);
+    internal void Key(string key, bool shift, bool otherModifier, bool repeated, bool valid)
+    {
+        var reverse = key == "tab" && shift;
+        var input = reverse ? "reverse" : key;
+        if (Expected is "entry-tab" or "entry-space") input = "entry-" + input;
+        Observe(input, !otherModifier && !repeated && (!shift || reverse)
+            && (key is "escape" or "tab" or "space" or "down" or "enter") && valid);
+    }
+    private void Observe(string input, bool valid)
+    {
+        if (Seen || input != Expected || !valid) Reject();
+        Seen = true;
+    }
+    internal void Confirm(bool valid)
+    {
+        if (Invalid || !Seen || !valid) { Reject(); return; }
+        Steps++;
+        Seen = false;
+    }
 }

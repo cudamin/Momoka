@@ -13,6 +13,9 @@ public static class ShellProbeSections
     public const string Shaders = "shaders";
     public const string Svp = "svp";
     public const string Library = "library";
+    public const string PosterPress = "poster-press";
+    public const string SidebarPointer = "sidebar-pointer";
+    public const string WallPointer = "wall-pointer";
     public const string LibraryControls = "library-controls";
     public const string PageTabs = "page-tabs";
     public const string LibraryPaging = "library-paging";
@@ -26,6 +29,8 @@ public static class ShellProbeSections
     public const string MoviePilotSubscriptionDetail = "moviepilot-subscription-detail";
     public const string MoviePilotResources = "moviepilot-resources";
     public const string MoviePilotClientFeatures = "moviepilot-client-features";
+    public const string PosterContrast = "poster-contrast";
+    public const string FnNasEpisodeTabs = "fnnas-episode-tabs";
     public const string MoviePilotDetailDelete = "moviepilot-detail-delete";
     public const string Calendar = "calendar";
     public const string AniBt = "anibt";
@@ -33,12 +38,26 @@ public static class ShellProbeSections
     public const string Covers = "covers";
     public const string Favorites = "favorites";
     public const string Playback = "playback";
+    public const string ChapterPointer = "chapter-pointer";
     public const string Metadata = "metadata";
     public const string Performance = "performance";
     public const string Journey = "performance-journey";
     public const string Scroll = "performance-scroll";
     public const string Lifetime = "performance-lifetime";
+    public const string PerformanceRows = "performance-rows";
+    public const string MotionRows = "motion-rows";
+    public const string PerformanceVolume = "performance-volume";
+    public const string MotionVolume = "motion-volume";
+    public const string PerformancePosters = "performance-posters";
+    public const string MotionPosters = "motion-posters";
+    public const string MotionPreferences = "motion-preferences";
+    public const string LibraryReturn = "library-return";
+    public const string FilterReturn = "filter-return";
     public const string PreviewLayout = "preview-layout";
+    public const string DesignTokens = "design-tokens";
+    public const string MoreForms = "more-forms";
+    public const string SelectionSurfaces = "selection-surfaces";
+    public const string SelectionHosts = "selection-hosts";
     public const string Materials = "materials";
     public const string PlexState = "plex-state";
     public const string PlexMenu = "plex-menu";
@@ -65,12 +84,16 @@ public static class ShellProbeSections
 
     public static readonly IReadOnlyList<string> All =
     [
-        Shell, Settings, SettingsScroll, Shortcuts, Shaders, Svp, Library, LibraryControls, PageTabs, LibraryPaging, DetailCards, DetailLayout, Person, PersonLayout, Search, SearchState, MoviePilot, MoviePilotSubscriptionDetail, MoviePilotResources, MoviePilotClientFeatures, MoviePilotDetailDelete, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Journey, Scroll, Lifetime, PreviewLayout, Materials, PlexState, PlexMenu, JellyfinLatest, JellyfinUpload, Music, MusicControls, MusicLayout, Motion, MicroMotion, FnNasSubtitles, FnNasToolbar, FnNasMenu, JellyfinFilter, EmbyCardMenu, JellyfinCardMenu,
+        PosterContrast, FnNasEpisodeTabs,
+        Shell, Settings, SettingsScroll, Shortcuts, Shaders, Svp, Library, PosterPress, SidebarPointer, WallPointer, LibraryControls, PageTabs, LibraryPaging, DetailCards, DetailLayout, Person, PersonLayout, Search, SearchState, MoviePilot, MoviePilotSubscriptionDetail, MoviePilotResources, MoviePilotClientFeatures, MoviePilotDetailDelete, Calendar, AniBt, Accounts, Covers, Favorites, Playback, ChapterPointer, Metadata, Performance, Journey, Scroll, Lifetime, PerformanceRows, MotionRows, PerformanceVolume, MotionVolume, PerformancePosters, MotionPosters, MotionPreferences, LibraryReturn, FilterReturn, PreviewLayout, DesignTokens, MoreForms, SelectionSurfaces, SelectionHosts, Materials, PlexState, PlexMenu, JellyfinLatest, JellyfinUpload, Music, MusicControls, MusicLayout, Motion, MicroMotion, FnNasSubtitles, FnNasToolbar, FnNasMenu, JellyfinFilter, EmbyCardMenu, JellyfinCardMenu,
     ];
 
     /// <summary>复用原分区的控件用例。需要系统鼠标的用例保留原归属，未选时由报告列出。</summary>
     public static string? CaseSection(IReadOnlySet<string>? selected, string? section, bool requiresPointer)
     {
+        // 独立指针分区复用媒体库的用例。可单独在主屏复验，父子同选仍归媒体库。
+        if (section is PosterPress or SidebarPointer or WallPointer)
+            return selected?.Contains(section) == true && !selected.Contains(Library) ? section : Library;
         // 只有显式标记的用例可进入副屏子分区。全量和原分区沿用原归属，父子同选只执行一次。
         if (section is PersonLayout or SearchState)
         {
@@ -89,7 +112,10 @@ public static class ShellProbeSections
     }
 
     public static bool AllowsPointer(IReadOnlySet<string>? selected) => selected is null
-        || selected.Contains(Library) || selected.Contains(Music) || selected.Contains(DetailCards);
+        || (selected.Contains(ChapterPointer) ? selected.Count == 1 : AllowsBrowsePointer(selected));
+
+    private static bool AllowsBrowsePointer(IReadOnlySet<string> selected) => selected.Contains(Library) || selected.Contains(PosterPress) || selected.Contains(SidebarPointer)
+        || selected.Contains(WallPointer) || selected.Contains(Music) || selected.Contains(DetailCards);
 
     public static bool IsKnown(string name) =>
         All.Contains(name, StringComparer.OrdinalIgnoreCase)

@@ -800,7 +800,9 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             _window.TopMost = true;
+            TraceLibraryForeground("menu-before-activate");
             _window.Activate();
+            TraceLibraryForeground("menu-after-activate");
             fixture.Actions.MoviePilotEnabled = true;
             var anchor = Get<Button>(page, "ColumnMoreButton");
             anchor.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
@@ -869,6 +871,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot).ToArray()) popup.IsOpen = false;
             fixture.Actions.MoviePilotEnabled = enabled;
             _window.TopMost = originalTopMost;
+            TraceLibraryForeground("menu-restored");
             await UntilAsync(() => OpenMenuPopups().Length == 0);
         }
 

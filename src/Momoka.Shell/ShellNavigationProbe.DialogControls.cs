@@ -1,4 +1,6 @@
+using System.Text.Json.Nodes;
 using Rectangle = Microsoft.UI.Xaml.Shapes.Rectangle;
+using Momoka.FnNas;
 using Momoka.Shell.Views;
 using Momoka.Theming;
 
@@ -6,6 +8,156 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    // 同一套实屏与命中判据也要能发现相邻表单的问题。只替换服务边界，不创建会话或发送请求。
+    private async Task FnNasSiblingFieldsAsync(bool person)
+    {
+        const string draft = "保留草稿";
+        var calls = 0;
+        var submitted = false;
+        var detail = new JsonObject { ["name"] = "匿名演员", ["biography"] = "锁定简介", ["biography_locked"] = true };
+        var original = detail.ToJsonString();
+        ContentDialog dialog = person ? new FnNasPersonEditDialog(detail, body =>
+        {
+            calls++;
+            submitted = body["name"]?.GetValue<string>() == draft && body["biography"]?.GetValue<string>() == "锁定简介";
+            return Task.FromException(new IOException("匿名保存拒绝"));
+        }) : new FnNasMatchDialog("匿名", (source, term, token) =>
+        {
+            calls++;
+            submitted = term == draft && source == FnNasItemActions.SearchByTitle && !token.IsCancellationRequested;
+            return Task.FromResult<IReadOnlyList<FnNasScrapResult>>([]);
+        });
+        dialog.XamlRoot = _root.XamlRoot;
+        var shown = dialog.ShowAsync().AsTask();
+        try
+        {
+            await LayoutAsync(dialog);
+            var field = Get<TextBox>(dialog, person ? "NameBox" : "KeywordBox");
+            var problem = Get<InfoBar>(dialog, "Problem");
+            Require(field.Focus(FocusState.Keyboard) && !problem.IsOpen && calls == 0, "飞牛初始焦点、反馈或请求数错误");
+            field.SelectAll();
+            field.SelectedText = draft;
+            await UntilAsync(() => field.Text == draft && ReferenceEquals(FocusManager.GetFocusedElement(field.XamlRoot), field));
+            var editing = await CaptureFnNasFieldAsync(dialog, "editing");
+            var before = field.ActualWidth;
+            var submit = person ? MetadataButton(dialog, "PrimaryButton") : Get<Button>(dialog, "SearchButton");
+            MetadataInvoke(submit);
+            await UntilAsync(() => calls == 1 && problem.IsOpen && submit.IsEnabled);
+            var feedback = await CaptureFnNasFieldAsync(dialog, person ? "failed" : "empty");
+            var after = field.ActualWidth;
+            Require(submitted && !shown.IsCompleted && problem.IsOpen && problem.Message.Length > 0 && field.Text == draft
+                && dialog.IsPrimaryButtonEnabled == person && detail.ToJsonString() == original,
+                "飞牛出错后丢失输入、反馈或改变了提交状态");
+            Require(DialogDismiss.TryDismissFromBackdrop(dialog), "飞牛弹窗未接受遮罩取消");
+            Require(await shown == ContentDialogResult.None && calls == 1 && detail.ToJsonString() == original
+                && dialog is not FnNasPersonEditDialog { Changed: true } && dialog is not FnNasMatchDialog { Selected: not null },
+                "飞牛取消错误发布了草稿、选中了候选或重复调用服务");
+            Require(editing && feedback && before > 0 && Math.Abs(after - before) <= 1,
+                $"飞牛输入框清除键错位、裁切、失焦或随提示变宽，编辑 {editing}/{before}、反馈 {feedback}/{after}");
+        }
+        finally
+        {
+            if (!shown.IsCompleted) dialog.Hide();
+            await shown;
+        }
+    }
+
+    // 保存失败会展开提示，重试又收起。保留两个渲染时点、两次受守卫保护的实屏和各自的命中，
+    // 既能找出布局暂态，也能区分模板部件位置和最终像素。只记录匿名字段状态，不记录输入内容。
+    private async Task<bool> CaptureFnNasFieldAsync(ContentDialog dialog, string stage)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var family = dialog switch
+        {
+            FnNasMetadataDialog => "metadata",
+            FnNasPersonEditDialog => "person",
+            FnNasMatchDialog => "match",
+            _ => throw new InvalidOperationException("未登记的飞牛表单")
+        };
+        var field = Get<TextBox>(dialog, family == "match" ? "KeywordBox" : "NameBox");
+        var frame = PanelPart<Border>(field, "BorderElement");
+        var clear = PanelPart<Button>(field, "DeleteButton");
+        var glyph = PanelPart<TextBlock>(clear, "GlyphElement");
+        var prefix = $"fnnas-{family}-{stage}";
+        var samples = new List<object>();
+        await WaitForDiagnosticsFrameAsync();
+        Sample(null);
+        await WaitForDiagnosticsFrameAsync();
+        Sample(null);
+        var initial = await TakeAsync(prefix + "-screen.png");
+        var settled = await TakeAsync(prefix + "-settled-screen.png");
+        var fit = true;
+        if (stage is "failed" or "empty")
+        {
+            var width = (int)Math.Round(_root.ActualWidth);
+            var height = (int)Math.Round(_root.ActualHeight);
+            try
+            {
+                foreach (var narrow in new[] { 540, 380 })
+                {
+                    await LayoutAtClientSizeAsync(_root, narrow, 680);
+                    fit &= await TakeAsync($"{prefix}-{narrow}-screen.png");
+                    fit &= Math.Abs(_root.ActualWidth - narrow) <= 1 && Get<InfoBar>(dialog, "Problem").IsOpen;
+                }
+            }
+            finally { await LayoutAtClientSizeAsync(_root, width, height); }
+            fit &= await TakeAsync(prefix + "-returned-screen.png");
+        }
+        await WritePerformanceEvidenceAsync(prefix + "-field.json", new
+        {
+            family, stage, samples, scale = _root.XamlRoot.RasterizationScale, physicalPointer = false
+        });
+        return initial && settled && fit;
+
+        async Task<bool> TakeAsync(string file)
+        {
+            await SaveProbeScreenAsync(file, PopupContaining(dialog));
+            return Sample(file);
+        }
+
+        bool Sample(string? file)
+        {
+            var box = Bounds(frame, _root);
+            var button = Bounds(clear, _root);
+            var mark = Bounds(glyph, _root);
+            var gap = box.Right - button.Right;
+            var surface = Bounds(DialogDismiss.Surface(dialog) ?? throw new InvalidOperationException("飞牛表面未加载"), _root);
+            var save = Bounds(MetadataButton(dialog, "PrimaryButton"), _root);
+            var cancel = Bounds(MetadataButton(dialog, "CloseButton"), _root);
+            var fits = surface.Left >= -1 && surface.Right <= _root.ActualWidth + 1 && surface.Top >= -1
+                && surface.Bottom <= _root.ActualHeight + 1 && box.Left >= surface.Left && box.Right <= surface.Right
+                && box.Width >= (family == "match" ? 72 : 260) && save.Width > 0 && save.Right <= cancel.Left + 1 && cancel.Width > 0
+                && save.Bottom <= surface.Bottom + 1 && cancel.Bottom <= surface.Bottom + 1;
+            if (dialog is FnNasMatchDialog)
+            {
+                var source = Bounds(Get<ComboBox>(dialog, "SourceBox"), _root);
+                var search = Bounds(Get<Button>(dialog, "SearchButton"), _root);
+                fits &= source.Left >= surface.Left && source.Width > 0 && source.Right <= box.Left + 1
+                    && box.Right <= search.Left + 1 && search.Width > 0 && search.Right <= surface.Right;
+            }
+            var center = new Windows.Foundation.Point(mark.X + mark.Width / 2, mark.Y + mark.Height / 2);
+            var hit = VisualTreeHelper.FindElementsInHostCoordinates(center, dialog).FirstOrDefault();
+            var glyphHit = hit is not null && Inside(hit, clear);
+            var focused = ReferenceEquals(FocusManager.GetFocusedElement(field.XamlRoot), field);
+            var visible = PanelVisible(clear) && PanelVisible(glyph)
+                && VisibleArea(glyph, dialog) >= mark.Width * mark.Height - 0.5;
+            var aligned = field.IsLoaded && field.IsEnabled && !field.IsReadOnly && field.Text.Length > 0
+                && focused && visible && clear.IsEnabled && glyphHit && gap is >= -1 and <= 12
+                && button.Left >= box.Left && button.Top >= box.Top - 1 && button.Bottom <= box.Bottom + 1
+                && button.Contains(center) && fits;
+            samples.Add(new
+            {
+                file, ms = watch.Elapsed.TotalMilliseconds, focused, field.IsReadOnly, field.IsEnabled,
+                empty = field.Text.Length == 0, visible, glyphHit, gap, aligned,
+                frame = Box(box), clear = Box(button), glyph = Box(mark), fits, surface = Box(surface),
+                save = Box(save), cancel = Box(cancel), clientWidth = _root.ActualWidth, clientHeight = _root.ActualHeight
+            });
+            return aligned;
+        }
+
+        static object Box(Windows.Foundation.Rect box) => new { x = box.X, y = box.Y, width = box.Width, height = box.Height };
+    }
+
     private static T PanelToken<T>(string key) => (T)Application.Current.Resources[key];
     private static bool NativePanelContrast => new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
     private static string PanelThemeTag => NativePanelContrast ? "hc-system" : ThemeHost.Current.IsDark ? "dark" : "light";
@@ -111,19 +263,33 @@ internal sealed partial class ShellNavigationProbe
                 && BrushColor(background) != BrushColor(border), $"{label} 高对比度输入需要实色底与可见边线");
             return;
         }
-        var fill = ThemeHost.ToColor(focused ? theme.Colors.Window : InputControlTheme.Glass(theme));
+        var state = PanelInputState(frame);
+        var fillKey = state switch
+        {
+            "PointerOver" => "EgControlFillSecondaryBrush",
+            "Pressed" => "EgControlFillTertiaryBrush",
+            _ => "EgControlFillBrush"
+        };
+        var lineKey = state is "PointerOver" or "Pressed" ? "EgControlStrokeSecondaryBrush" : "EgControlStrokeBrush";
+        var fill = focused ? ThemeHost.ToColor(theme.Colors.Window) : BrushColor(PanelToken<Brush>(fillKey));
         var strong = ThemeHost.ToColor(theme.Colors.BorderStrong);
-        Require(BrushColor(background) == fill && (focused ? background is SolidColorBrush : background is AcrylicBrush),
-            $"{label} 模板底色 {background?.GetType().Name}/{BrushColor(background)}，应为 {fill}（{input.FocusState}）");
-        Require(BrushColor(border) == strong || !focused && BrushColor(border) == ThemeHost.ToColor(theme.Colors.Border),
-            $"{label} 模板边线 {BrushColor(border)} 未随当前主题或焦点变化");
+        var outline = focused ? strong : BrushColor(PanelToken<Brush>(lineKey));
+        Require(background is SolidColorBrush face && face.Color == fill,
+            $"{label}/{state} 模板底色 {background?.GetType().Name}/{BrushColor(background)}，应为 {fill}");
+        Require(border is SolidColorBrush edge && (edge.Color == outline || input is ComboBox && edge.Color == strong),
+            $"{label}/{state} 模板边线 {BrushColor(border)}，应为 {outline}");
     }
 
     // 对话框打开时 FocusState 可能已变为 Pointer，模板仍在 Normal。独立的键盘路径另等实际焦点与视觉状态一致。
-    private static bool PanelTextFocused(FrameworkElement frame)
+    private static string? PanelInputState(FrameworkElement frame)
     {
         var root = (FrameworkElement)VisualTreeHelper.GetParent(frame);
-        var state = VisualStateManager.GetVisualStateGroups(root).Single(group => group.Name == "CommonStates").CurrentState?.Name;
+        return VisualStateManager.GetVisualStateGroups(root).SingleOrDefault(group => group.Name == "CommonStates")?.CurrentState?.Name;
+    }
+
+    private static bool PanelTextFocused(FrameworkElement frame)
+    {
+        var state = PanelInputState(frame);
         Require(state is "Normal" or "PointerOver" or "Focused" or "Disabled", $"文字框缺少原生视觉状态 {state}");
         return state == "Focused";
     }
@@ -135,7 +301,7 @@ internal sealed partial class ShellNavigationProbe
             frame.CornerRadius, highContrast, multiline || text.AcceptsReturn || text.TextWrapping != TextWrapping.NoWrap);
     }
 
-    // 可编辑下拉的输入框按需创建。外框仍是玻璃，内层才消费文字框焦点和选区资源。
+    // 可编辑下拉的输入框按需创建。外框沿用表单控件面，内层才消费文字框焦点和选区资源。
     private async Task RequireEditablePathAsync(ComboBox combo, string tag)
     {
         Require(combo.Focus(FocusState.Keyboard), "字幕保存路径无法聚焦");

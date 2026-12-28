@@ -61,6 +61,19 @@ internal sealed partial class ShellNavigationProbe
             await CheckAsync("music-library-narrow");
             await LayoutAtClientSizeAsync(shell, 1280, 900);
             var current = (MusicLibraryPage)shell.Pages.Content;
+            var changes = 0;
+            void OnSection(object? sender, PropertyChangedEventArgs args)
+            {
+                if (args.PropertyName == nameof(MusicLibraryViewModel.Section)) changes++;
+            }
+            current.ViewModel.PropertyChanged += OnSection;
+            try
+            {
+                await ProbePageTabPairAsync("music", current, Get<ToggleButton>(current, "TracksTab"), Get<ToggleButton>(current, "AlbumsTab"),
+                    () => current.ViewModel.Section == MusicSection.Tracks, () => current.ViewModel.Section == MusicSection.Albums,
+                    ready: () => current.ViewModel.IsReady && !current.ViewModel.Busy, changes: () => changes);
+            }
+            finally { current.ViewModel.PropertyChanged -= OnSection; }
             Toggle(Get<ToggleButton>(current, "AlbumsTab"));
             await UntilAsync(() => current.ViewModel.IsReady && current.ViewModel.Section == MusicSection.Albums);
             await LayoutAsync(current);
@@ -70,16 +83,36 @@ internal sealed partial class ShellNavigationProbe
 
             var search = Get<AutoSuggestBox>(current, "MusicSearch");
             var query = Descendants(search).OfType<Button>().Single(button => button.Name == "QueryButton");
-            search.Text = tracks[0].Name;
+            Require(Get<ToggleButton>(current, "TracksTab").Focus(FocusState.Keyboard), "测量音乐搜索前无法移开焦点");
+            await LayoutAsync(current);
+            var searchRest = CheckTrailingSearch(search, "music-rest", false);
+            await SaveMusicLayoutAsync("search-music-rest");
+            var editor = Descendants(search).OfType<TextBox>().Single();
+            Require(editor.Focus(FocusState.Keyboard), "音乐搜索无法键盘聚焦");
+            editor.Text = tracks[0].Name;
+            await UntilAsync(() => current.ViewModel.Search == tracks[0].Name && search.Text == tracks[0].Name);
             await LayoutAsync(search);
+            var searchFocus = CheckTrailingSearch(search, "music-focus", true);
+            var clear = Descendants(editor).OfType<Button>().Single(button => button.Name == "DeleteButton");
+            var clearBounds = Bounds(clear, search);
+            Require(PanelVisible(clear) && clearBounds.Width > 0 && clearBounds.Right <= Bounds(query, search).Left + 1,
+                "音乐搜索原生清除与右侧查询重叠");
+            await SaveMusicLayoutAsync("search-music-typed");
             Invoke(query);
             await UntilAsync(() => current.ViewModel.IsReady && current.ViewModel.Rows.Count == 1);
             await LayoutAsync(current);
-            search.Text = "";
+            Require(editor.Focus(FocusState.Keyboard), "歌曲搜索后无法重新聚焦");
+            await UntilAsync(() => PanelVisible(clear));
+            Invoke(clear);
+            await UntilAsync(() => current.ViewModel.Search.Length == 0 && search.Text.Length == 0);
             await LayoutAsync(search);
+            Require(!PanelVisible(clear) && ReferenceEquals(FocusManager.GetFocusedElement(search.XamlRoot), editor),
+                "清空音乐搜索后清除键未收起或编辑器丢失焦点");
+            await SaveMusicLayoutAsync("search-music-cleared");
             Invoke(query);
             await UntilAsync(() => current.ViewModel.IsReady && current.ViewModel.Rows.Count == tracks.Length);
             await CheckAsync(null);
+            Require(searchRest && searchFocus, "音乐搜索的框面或右侧放大镜位置不一致");
 
             // 只有读取失败才出现重试。用原生查询按钮触发失败，再从错误栏恢复。
             var reply = fixture.Transport.Reply;
@@ -103,6 +136,7 @@ internal sealed partial class ShellNavigationProbe
             Toggle(Get<ToggleButton>(current, "AlbumsTab"));
             await UntilAsync(() => current.ViewModel.IsReady && current.ViewModel.Section == MusicSection.Albums);
             await LayoutAsync(current);
+            await WaitForPageTabAsync(current);
             CheckMusicLibraryHeader(current, "AlbumsTab");
             await SaveMusicLayoutAsync("music-library-albums");
             var wall = Get<ItemsView>(current, "MusicWall");
@@ -161,6 +195,7 @@ internal sealed partial class ShellNavigationProbe
                 var title = Get<TextBlock>(shell, "AppTitleLabel");
                 Require(title.Text == page.ViewModel.Title && title.Visibility == Visibility.Visible && title.ActualWidth > 0
                     && (shell.ActualWidth < 600 || !title.IsTextTrimmed), $"音乐库标题缺失或被截断，窗口宽 {shell.ActualWidth}");
+                await WaitForPageTabAsync(page);
                 CheckMusicLibraryHeader(page, "TracksTab");
                 var toolbar = Get<WrapRow>(page, "Toolbar");
                 Require(toolbar.Children.OfType<FrameworkElement>().Select(item => item.Name).SequenceEqual(["MusicCount", "MusicSearch"]),

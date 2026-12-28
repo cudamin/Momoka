@@ -92,7 +92,7 @@ internal static partial class ShellSelfCheck
         // Read before anything below touches the title bar: this is the browsing drag region as the window
         // came up. The check itself is about to run the playback transition twice, and 「the strip still
         // drags the window afterwards」 is only a claim worth making if it dragged it to begin with.
-        // 切换前后量同一个真实拖动点：标题栏下沿避开40高按钮与34高搜索框。
+        // 切换前后量同一个真实拖动点：标题栏下沿避开按钮与居中的搜索框。
         // x=8在当前左侧按钮洞里，不能再当作留白；DIP由当前窗口DPI与原生标题栏度量换算。
         var metricsAtStartup = window.TitleBarMetrics;
         var captionPoint = CaptionDragPoint(window);

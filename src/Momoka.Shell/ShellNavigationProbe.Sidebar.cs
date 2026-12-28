@@ -187,6 +187,112 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    // 标题栏是入口，音乐库是编辑器。两者使用原生右侧搜索键，保留各自的输入和导航职责。
+    private bool CheckTrailingSearch(AutoSuggestBox box, string id, bool editing)
+    {
+        var editor = Descendants(box).OfType<TextBox>().Single();
+        var frame = Descendants(editor).OfType<Border>().Single(b => b.Name == "BorderElement");
+        var action = Descendants(box).OfType<Button>().Single(button => button.Name == "QueryButton");
+        var glyph = Bounds(action, box);
+        var focused = ReferenceEquals(FocusManager.GetFocusedElement(box.XamlRoot), editor);
+        var fill = editing ? ThemeHost.ToColor(ThemeHost.Current.Colors.Window) : ThemeHost.ColorOf("Dark", "EgControlFillBrush");
+        var line = editing ? ThemeHost.ToColor(ThemeHost.Current.Colors.BorderStrong) : ThemeHost.ColorOf("Dark", "EgControlStrokeBrush");
+        var contrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+        var actualFill = (frame.Background as SolidColorBrush)?.Color;
+        var actualLine = (frame.BorderBrush as SolidColorBrush)?.Color;
+        var valid = box.MinHeight == 36 && box.ActualHeight >= 35.5 && frame.CornerRadius == new CornerRadius(10)
+            && PanelVisible(action) && action.IsEnabled && glyph.Left >= box.ActualWidth / 2 && glyph.Right <= box.ActualWidth + 1
+            && Math.Abs(glyph.Y + glyph.Height / 2 - box.ActualHeight / 2) < 1.5 && editing == focused
+            && (contrast || actualFill == fill && actualLine == line && (!editing || frame.BorderThickness == new Thickness(1)));
+        File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "search-trailing.txt"), $"{id} ok={valid} size={box.ActualWidth}x{box.ActualHeight} "
+            + $"min={box.MinHeight} radius={frame.CornerRadius} queryButton={glyph} fill={actualFill}/{fill} line={actualLine}/{line} "
+            + $"thickness={frame.BorderThickness} focused={focused} highContrast={contrast}\n");
+        return valid;
+    }
+
+    private async Task CheckWallSearchAsync(MoviePilotSubscriptionWallView wall, Button option)
+    {
+        var model = wall.ViewModel;
+        var original = model.Wall.Select(item => item.Subscription.Id).ToArray();
+        var first = model.Wall.First().Subscription;
+        var box = Get<TextBox>(wall, "WallKeywordBox");
+        var custom = Get<Button>(wall, "WallKeywordClear");
+        var frame = Descendants(box).OfType<Border>().Single(b => b.Name == "BorderElement");
+        var lens = ((Grid)VisualTreeHelper.GetParent(box)).Children.OfType<FontIcon>().Single(icon => icon.Glyph == "\uE721");
+        var anchor = Get<Button>(wall, "WallFilterButton");
+        var log = Path.Combine(_options.Paths.LogDirectory, "search-wall.txt");
+        var issues = new List<string>();
+        var contrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+        File.WriteAllText(log, $"rows={original.Length} highContrast={contrast}\n");
+        void Check(bool ok, string reason)
+        {
+            if (!ok) issues.Add(reason);
+        }
+        static bool On(Button? button) => button is { IsLoaded: true, IsEnabled: true, IsHitTestVisible: true, Opacity: > 0 } && PanelVisible(button);
+        Button? NativeClear() => Descendants(box).OfType<Button>().SingleOrDefault(button => button.Name == "DeleteButton");
+        async Task<Button?> ReadAsync(string state, bool editing)
+        {
+            await LayoutAsync(box);
+            var native = NativeClear();
+            var nativeOn = On(native);
+            var customOn = On(custom);
+            var n = nativeOn ? Bounds(native!, box) : default;
+            var c = customOn ? Bounds(custom, box) : default;
+            var l = Bounds(lens, box);
+            var overlap = nativeOn && customOn && n.Left < c.Right && n.Right > c.Left && n.Top < c.Bottom && n.Bottom > c.Top;
+            var focused = ReferenceEquals(FocusManager.GetFocusedElement(box.XamlRoot), box);
+            File.AppendAllText(log, $"{state} editing={focused} length={box.Text.Length} rows={model.Wall.Count} "
+                + $"size={box.ActualWidth}x{box.ActualHeight} pad={box.Padding} glyph={l} native={nativeOn}/{n} custom={customOn}/{c} overlap={overlap} "
+                + $"fill={(frame.Background as SolidColorBrush)?.Color} stroke={(frame.BorderBrush as SolidColorBrush)?.Color} radius={frame.CornerRadius}\n");
+            await SaveProbeScreenAsync($"search-wall-{state}-screen.png", OpenMenuPopup());
+            Require(anchor.Flyout.IsOpen && focused == editing, state + " 输入焦点或筛选层状态变化");
+            Check(!overlap && !(nativeOn && customOn), state + " 订阅名称搜索出现两颗清除键");
+            Check(box.Text.Length == 0 ? !nativeOn && !customOn : nativeOn || customOn, state + " 清空入口未随输入变化");
+            if (!contrast)
+            {
+                var fill = editing ? ThemeHost.ToColor(ThemeHost.Current.Colors.Window) : ThemeHost.ColorOf("Dark", "EgControlFillBrush");
+                var stroke = editing ? ThemeHost.ToColor(ThemeHost.Current.Colors.BorderStrong) : ThemeHost.ColorOf("Dark", "EgControlStrokeBrush");
+                Check(frame.Background is SolidColorBrush surface && surface.Color == fill
+                    && frame.BorderBrush is SolidColorBrush edge && edge.Color == stroke, state + " 订阅名称搜索底色或描边未对齐");
+            }
+            Check(box.ActualHeight >= 35.5 && frame.CornerRadius == new CornerRadius(10) && box.Padding.Left >= 32
+                && !lens.IsHitTestVisible && Math.Abs(l.X + l.Width / 2 - 16) < 1.5 && Math.Abs(l.Y + l.Height / 2 - box.ActualHeight / 2) < 1.5,
+                state + " 订阅名称搜索的高度、圆角或左图标未对齐");
+            return customOn ? custom : nativeOn ? native : null;
+        }
+
+        Require(original.Length > 1 && box.Focus(FocusState.Keyboard), "订阅筛选缺少电影或无法聚焦");
+        await ReadAsync("focus", true);
+        var missing = "未命中搜索名称的匿名长输入条件 20261228 0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        box.Text = missing;
+        await UntilAsync(() => model.WallKeyword == missing && model.WallCount == 0 && model.WallEmptyVisibility == Visibility.Visible);
+        var erase = await ReadAsync("long", true) ?? throw new InvalidOperationException("长词输入后无清除按钮");
+        InvokeSubscriptionButton(erase);
+        await UntilAsync(() => box.Text.Length == 0 && model.WallKeyword.Length == 0 && model.WallCount == original.Length);
+        Check(ReferenceEquals(FocusManager.GetFocusedElement(box.XamlRoot), box), "聚焦清除后焦点离开编辑器");
+        Require(box.Focus(FocusState.Keyboard), "清空后无法继续筛选");
+        box.Text = first.Media.Title;
+        await UntilAsync(() => model.WallKeyword == first.Media.Title && model.WallCount > 0
+            && model.Wall.Any(item => item.Subscription.Id == first.Id));
+        Require(model.Wall.All(item => item.Subscription.Media.Title.Contains(first.Media.Title, StringComparison.OrdinalIgnoreCase)),
+            "订阅筛选保留了非匹配作品");
+        Require(option.Focus(FocusState.Keyboard), "输入后无法键盘移到筛选项");
+        var clear = await ReadAsync("blur", false);
+        Require(ReferenceEquals(clear, custom) && On(custom), "退焦后独立清除键不可操作");
+        Require(custom.Focus(FocusState.Keyboard), "退焦后的清除操作不能键盘到达");
+        InvokeSubscriptionButton(custom);
+        await UntilAsync(() => box.Text.Length == 0 && model.WallKeyword.Length == 0 && model.WallCount == original.Length);
+        await LayoutAsync(box);
+        var restored = ReferenceEquals(FocusManager.GetFocusedElement(box.XamlRoot), box);
+        File.AppendAllText(log, $"cleared restored={restored} rows={model.WallCount} custom={On(custom)} native={On(NativeClear())}\n");
+        await SaveProbeScreenAsync("search-wall-cleared-screen.png", OpenMenuPopup());
+        Check(restored && !On(custom) && !On(NativeClear()), "退焦清除后未还焦或残留清除键");
+        Require(anchor.Flyout.IsOpen && model.Wall.Select(item => item.Subscription.Id).SequenceEqual(original)
+            && model.WallFilter == MoviePilotSubscriptionWallFilter.All, "清空名称改变了状态、卡序或关闭了筛选层");
+        File.AppendAllLines(log, issues.Select(issue => "FAIL " + issue));
+        Require(issues.Count == 0, string.Join("，", issues));
+    }
+
     /// <summary>
     /// 2026-11-28 用户报「主页标题栏切换媒体库/账号会自动进搜索页」：换账号时内容页和账号菜单先被拆掉，
     /// 框架把焦点退给标题搜索框；旧实现把「焦点到了」当成一次点击。这条只钉住那一类焦点不算激活，
@@ -194,7 +300,8 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task TitleSearchActivationAsync()
     {
-        var originalAnimations = HomeMotion.PreferenceEnabled;
+        var originalAnimations = HomeMotion.PreferenceLevel;
+        var originalGpu = HomeMotion.GpuPreferenceEnabled;
         using var fixture = CreateFixture();
         fixture.Settings.Ui.AnimationsEnabled = false;
         var shell = AddSidebarShell(fixture);
@@ -209,6 +316,12 @@ internal sealed partial class ShellNavigationProbe
             var frame = shell.Pages;
             var titleSearch = Get<AutoSuggestBox>(shell, "TitleSearchBox");
             Require(titleSearch.Visibility == Visibility.Visible, "侧栏模式宽窗下标题搜索框没有露出来");
+            Require(Get<Button>(shell, "NavToggleButton").Focus(FocusState.Keyboard), "测量标题搜索前无法移开焦点");
+            await LayoutAsync(shell);
+            var titleBounds = Bounds(titleSearch, shell);
+            var centered = Math.Abs(titleBounds.Y + titleBounds.Height / 2 - 24) < 1.5;
+            var titleRest = CheckTrailingSearch(titleSearch, "title-rest", false);
+            await SaveProbeScreenAsync("search-title-rest-screen.png");
 
             TitleSearchTransition.ResetOutcome();
             Require(titleSearch.Focus(FocusState.Programmatic), "标题搜索框不能获得焦点");
@@ -216,16 +329,21 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(shell);
             Require(shell.CurrentTag != LibraryRequest.SearchTag && frame.Content is HomePage,
                 $"程序化焦点被当成了点击（{shell.CurrentTag}）");
+            var titleFocus = CheckTrailingSearch(titleSearch, "title-focus", true);
+            await SaveProbeScreenAsync("search-title-focus-screen.png");
 
             TitleSearchTransition.ResetOutcome();
             Call(shell, "ActivateTitleSearch");
             await UntilAsync(() => shell.CurrentTag == LibraryRequest.SearchTag
                 && frame.Content is LibraryPage searchPage && searchPage.ViewModel.SearchVisibility == Visibility.Visible);
+            await LayoutAsync(shell);
+            Require(titleSearch.Visibility == Visibility.Collapsed, "打开搜索页后标题入口仍在");
+            Require(titleRest && titleFocus && centered, $"标题搜索框默认、聚焦或 48 DIP 高标题栏中心不一致：{titleBounds}");
         }
         finally
         {
             RemoveNavigatingSidebar(shell);
-            HomeMotion.ApplyPreference(originalAnimations);
+            HomeMotion.ApplyPreference(originalAnimations, originalGpu);
             ResizeInspect(1420, 980);
         }
     }
@@ -567,7 +685,8 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task MoviePilotSidebarAsync()
     {
-        var originalAnimations = HomeMotion.PreferenceEnabled;
+        var originalAnimations = HomeMotion.PreferenceLevel;
+        var originalGpu = HomeMotion.GpuPreferenceEnabled;
         using var server = new SubscriptionProbeServer { Poster = await FixtureImageAsync() };
         using var fixture = await CreateFixture(server).SelectDefaultAsync();
         fixture.Settings.Ui.AnimationsEnabled = false;
@@ -739,6 +858,16 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("sidebar-moviepilot-detail-screen.png");
             var subscriptionsTab = Get<ToggleButton>(page, "SubscriptionsTabButton");
             var wall = Get<MoviePilotSubscriptionWallView>(page, "Wall");
+            var tabChanges = 0;
+            var visibilityToken = wall.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => tabChanges++);
+            try
+            {
+                await ProbePageTabPairAsync("subscriptions", page, detailTab, subscriptionsTab,
+                    () => wall.Visibility == Visibility.Collapsed && Get<StackPanel>(page, "DetailPanel").Visibility == Visibility.Visible,
+                    () => wall.Visibility == Visibility.Visible && Get<StackPanel>(page, "DetailPanel").Visibility == Visibility.Collapsed,
+                    changes: () => tabChanges);
+            }
+            finally { wall.UnregisterPropertyChangedCallback(UIElement.VisibilityProperty, visibilityToken); }
             await SelectSubscriptionTabAsync(page, subscriptionsTab);
             Require(Get<StackPanel>(page, "DetailPanel").Visibility == Visibility.Collapsed
                 && wall.Visibility == Visibility.Visible && detailTab.IsChecked == false,
@@ -849,6 +978,12 @@ internal sealed partial class ShellNavigationProbe
                 "筛选面板的行不是「图标＋标签＋勾」那种行");
             await LayoutAsync(wall);
             await SaveProbeScreenAsync("mp-wall-filter-panel-screen.png", OpenMenuPopup());
+            try { await CheckWallSearchAsync(wall, (Button)filterOptions.Children[0]); }
+            catch
+            {
+                wallFilter.Flyout.Hide();
+                throw;
+            }
             // 选状态：墙跟着筛、面板收起（网页端 selectFilter）。
             InvokeSubscriptionButton((Button)filterOptions.Children[3]);
             await UntilAsync(() => wall.ViewModel.WallFilter == MoviePilotSubscriptionWallFilter.Paused);
@@ -916,7 +1051,7 @@ internal sealed partial class ShellNavigationProbe
             RemoveNavigatingSidebar(shell);
             _window!.PlaybackTitleBar = false;
             _window.SetTitleBarHoles();
-            HomeMotion.ApplyPreference(originalAnimations);
+            HomeMotion.ApplyPreference(originalAnimations, originalGpu);
             ResizeInspect(1420, 980);
         }
 
@@ -927,6 +1062,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => button.IsChecked == true);
             await LayoutAsync(target);
             var tabs = Get<Border>(target, "TabSurface");
+            await WaitForPageTabAsync(target);
             RequirePageTab(button);
             Require(Descendants(tabs).OfType<ToggleButton>().Count(tab => tab.IsChecked == true) == 1,
                 "切换订阅分区后应当仅有一项选中");
@@ -938,7 +1074,8 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task RunSidebarPreviewAsync(bool hover)
     {
-        var motion = HomeMotion.PreferenceEnabled;
+        var motion = HomeMotion.PreferenceLevel;
+        var originalGpu = HomeMotion.GpuPreferenceEnabled;
         using var fixture = CreateFixture(new SubscriptionProbeServer { Poster = await FixtureImageAsync(400, 600) });
         fixture.Settings.Ui.AnimationsEnabled = false;
         fixture.Settings.Ui.SidebarExpanded = false;
@@ -1024,17 +1161,17 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Remove(shell);
             _window!.PlaybackTitleBar = false;
             _window.SetTitleBarHoles();
-            HomeMotion.ApplyPreference(motion);
+            HomeMotion.ApplyPreference(motion, originalGpu);
             ResizeInspect(1420, 980);
         }
     }
 
-    // 由真实停驻计时器展开。用没有跳转入口的媒体库标题取得前台，封面和播放键全程只悬停。
+    // 由真实停驻计时器展开。封面和播放键全程只悬停，首页标题只用作移出落点。
     private async Task CheckSidebarPreviewPointerAsync(ShellPage shell, NavigationViewItem anchor, TaskCompletionSource<bool> release)
     {
         var window = _window!;
         var top = window.TopMost;
-        var pointer = new ShellProbePointer(window.Handle);
+        var pointer = new ShellProbePointer(window.Handle, IsBrowsePointerHost);
         var panel = Get<Border>(shell, "LibraryPreviewPanel");
         var title = Get<TextBlock>(shell, "LibraryPreviewTitle");
         var cells = Get<Grid>(shell, "LibraryPreviewCovers");
@@ -1042,15 +1179,23 @@ internal sealed partial class ShellNavigationProbe
         var scale = _root.XamlRoot.RasterizationScale;
         var moves = 0;
         Point delivered = default;
-        PointerEventHandler moved = (_, args) => { delivered = args.GetCurrentPoint(_root).Position; moves++; };
+        var tracking = false;
+        PointerEventHandler moved = (_, args) =>
+        {
+            delivered = args.GetCurrentPoint(_root).Position;
+            moves++;
+            if (tracking) pointer.CheckPosition();
+        };
         _root.AddHandler(UIElement.PointerMovedEvent, moved, true);
         try
         {
             var away = Descendants(shell).OfType<ShelfHead>().Where(head => !head.Offer)
                 .Select(head => Get<TextBlock>(head, "TitleText"))
                 .First(label => label.IsLoaded && label.ActualWidth > 0 && Hit(label, Center(label)));
+            Require(IsBrowsePointerHost(), "图标栏行程需要主屏匿名探针窗口");
             window.TopMost = true;
-            await FocusPointerWindowAsync(pointer, away);
+            await ActivateBrowsePointerAsync(pointer);
+            tracking = true;
             await MoveAsync(away, "首页媒体库标题");
             await UntilAsync(() => panel.Visibility == Visibility.Collapsed);
             HomeMotion.ApplyPreference(true);
@@ -1078,13 +1223,16 @@ internal sealed partial class ShellNavigationProbe
             var bounds = Bounds(cover, _root);
             var inside = new Point(bounds.Left + 12, bounds.Top + 16);
             var atTitle = delivered;
+            _heldCapturePointer = pointer;
             void HoldPreviewInput()
             {
                 Require(pointer.CheckPosition() && pointer.Owns(ProbeScreenPoint(atTitle)),
                     $"预览取帧期间光标或前台已易主，收到 {moves} 次移动");
                 Require(panel.Visibility == Visibility.Visible && panel.IsHitTestVisible && surface.IsShown
                     && Hit(title, atTitle) && image.IsLoaded && ReferenceEquals(open.Tag, play.Tag),
-                    "指针仍停在标题时预览提前退出、改位或被回收");
+                    $"标题处预览状态异常：moves={moves} title={atTitle} last={delivered} panel={panel.Visibility} " +
+                    $"interactive={panel.IsHitTestVisible} shown={surface.IsShown} hit={Hit(title, atTitle)} " +
+                    $"loaded={image.IsLoaded} sameCard={ReferenceEquals(open.Tag, play.Tag)}");
             }
             await CheckDelayedArtworkAsync(image, () => release.TrySetResult(true), panel, "sidebar-preview", HoldPreviewInput);
             Require(!mask.Hovered && !play.IsHitTestVisible && play.Opacity == 0 && shade.Opacity == 0,
@@ -1156,14 +1304,44 @@ internal sealed partial class ShellNavigationProbe
             await MoveAsync(open, "关动画进入", inside);
             Require(Held(), "关动画后播放键或暗罩没有随真实进入立即显示");
             await CaptureAsync("disabled");
+            var hidden = Descendants(panel).ToHashSet();
+            var former = delivered;
+            var exit = System.Diagnostics.Stopwatch.StartNew();
             await MoveAsync(away, "离开预览");
             Require(Clear(), "关动画后移出未即时撤销播放键");
-            await UntilAsync(() => panel.Visibility == Visibility.Collapsed);
-            Require(cells.Children.Count == 0 && !HoverMask.TryGet(shade, out _) && image.Source is null
-                && !ArtworkArrival.GetIsEnabled(image) && ArtworkArrival.CurrentBoard(image) is null && Clear(),
-                "预览离开后残留图片、命中或悬停时钟");
-            await WritePerformanceEvidenceAsync("sidebar-preview-pointer.json", new { animated, dwell, moves, samples, cleared = true });
+            var actionsOffMs = exit.Elapsed.TotalMilliseconds;
+            await UntilAsync(() =>
+            {
+                Require(pointer.CheckPosition(), "等待图标栏预览关闭时指针或前台已易主");
+                return panel.Visibility == Visibility.Collapsed;
+            });
+            samples.Add(new { actionsOffMs, closedMs = exit.Elapsed.TotalMilliseconds });
+            VerifyClosed("closed");
+            await SaveProbeScreenAsync("sidebar-preview-hover-closed-screen.png");
+            VerifyClosed("closed-after-capture");
+            Require(pointer.CheckPosition(), "图标栏行程结束前光标或前台已易主");
+            tracking = false;
+            pointer.Dispose();
+            Require(pointer.Restored, "图标栏行程未归还指针");
+            await WritePerformanceEvidenceAsync("sidebar-preview-pointer.json", new
+            {
+                animated,
+                dwell,
+                moves,
+                samples,
+                cleared = true,
+                pointer.Restored,
+                handle = window.Handle.ToInt64()
+            });
 
+            void VerifyClosed(string stage)
+            {
+                VerifyBrowseExit(pointer, away, former, hidden, samples, stage);
+                Require(panel.Visibility == Visibility.Collapsed && !surface.IsShown && !surface.IsAnimating
+                    && cells.Children.Count == 0 && !HoverMask.TryGet(shade, out _) && image.Source is null
+                    && !ArtworkArrival.GetIsEnabled(image) && ArtworkArrival.CurrentBoard(image) is null && Clear(),
+                    "预览离开后残留图片、命中或悬停时钟");
+            }
             Storyboard? ShadeBoard() => Get<FeedbackMotion?>(mask, "_motion")?.Current;
             Storyboard? PlayBoard() => Get<FeedbackMotion?>(mask, "_playMotion")?.Current;
             bool Clear() => !mask.Hovered && !play.IsHitTestVisible && play.Opacity == 0 && shade.Opacity == 0
@@ -1181,11 +1359,18 @@ internal sealed partial class ShellNavigationProbe
         }
         catch (Exception error)
         {
-            await WritePerformanceEvidenceAsync("sidebar-preview-pointer-failure.json", new { moves, samples, error = error.ToString() });
+            await WritePerformanceEvidenceAsync("sidebar-preview-pointer-failure.json", new
+            {
+                moves,
+                samples,
+                pointer.Interruption,
+                error = error.ToString()
+            });
             throw;
         }
         finally
         {
+            _heldCapturePointer = null;
             _root.RemoveHandler(UIElement.PointerMovedEvent, moved);
             HomeMotion.ApplyPreference(false);
             try { pointer.Dispose(); }
@@ -1202,9 +1387,34 @@ internal sealed partial class ShellNavigationProbe
             var target = ProbeScreenPoint(local);
             var count = moves;
             Require(Hit(element, local) && pointer.TryMove(target), $"{step}未命中、被遮挡或光标已被接管");
-            await UntilAsync(() => moves > count && Math.Abs(delivered.X - local.X) * scale <= 1 && Math.Abs(delivered.Y - local.Y) * scale <= 1);
-            Require(pointer.Pin(target, out var actual) && Hit(element, delivered), $"{step}真实落点与指针回执不一致");
-            samples.Add(new { step, moves, actual.X, actual.Y, xamlX = delivered.X, xamlY = delivered.Y });
+            NativePoint actual = default;
+            var pinned = false;
+            await UntilAsync(() =>
+            {
+                Require(pointer.CheckPosition() && pointer.Owns(target), $"{step}等待移动时失去主屏前台或指针");
+                Require(Native.GetCursorPos(out var observed), $"{step}读取实际指针失败");
+                if (!pinned && Math.Abs(observed.X - target.X) <= 1 && Math.Abs(observed.Y - target.Y) <= 1)
+                {
+                    pinned = pointer.Pin(target, out actual, observed);
+                    Require(pinned, $"{step}实际落点不在主窗");
+                }
+                return pinned && moves > count && Math.Abs(delivered.X - local.X) * scale <= 1
+                    && Math.Abs(delivered.Y - local.Y) * scale <= 1;
+            });
+            var landed = BrowsePointerPoint(actual);
+            Require(Hit(element, delivered) && Hit(element, landed) && pointer.CheckPosition(),
+                $"{step}真实落点与指针回执不一致");
+            samples.Add(new
+            {
+                step,
+                moves,
+                actual.X,
+                actual.Y,
+                xamlX = delivered.X,
+                xamlY = delivered.Y,
+                foreground = Native.GetForegroundWindow() == window.Handle,
+                owns = pointer.Owns(actual)
+            });
         }
     }
 

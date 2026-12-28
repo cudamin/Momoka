@@ -3,6 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Momoka.AniBt;
 using Momoka.Emby;
 using Momoka.MoviePilot;
+using Momoka.Shell.Media;
+using Momoka.Shell.Presentation;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 
@@ -10,6 +12,275 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private Task PosterContrastSearchAsync() => InPosterThemesAsync(async tag =>
+    {
+        await LayoutAtClientSizeAsync(_root, 1120, 860);
+        await CheckMediaBadgesAsync(tag);
+    });
+
+    private Task PosterContrastCardsAsync()
+    {
+        // 原应用字典已被 Apply 改写。在独立字典读取 XAML 初始化值，并与应用原地换色后的值逐项比对。
+        var fresh = new ResourceDictionary { Source = new Uri("ms-appx:///Theme/Palette.xaml") };
+        var log = Path.Combine(_options.Paths.LogDirectory, "palette-initial.txt");
+        var readings = new List<(string Theme, string Key, Windows.UI.Color Color)>();
+        var aliases = new[] { ("EgOnScrimBrush", "EgMediaCaptionForegroundBrush"),
+            ("EgOnScrimDimBrush", "EgMediaCaptionSecondaryBrush") };
+        var aliasLog = Path.Combine(_options.Paths.LogDirectory, "palette-alias.txt");
+        var appPalette = Application.Current.Resources.MergedDictionaries.Single(d =>
+            d.Source?.ToString().EndsWith("Palette.xaml", StringComparison.OrdinalIgnoreCase) is true);
+        foreach (var name in new[] { "Dark", "Light" })
+        {
+            InspectAliases(fresh, name, "initial");
+            var entries = (ResourceDictionary)fresh.ThemeDictionaries[name];
+            foreach (var key in new[] { "EgMediaScrimBrush", "EgMediaRatingForegroundBrush", "EgMediaInfoBrush",
+                "EgMediaAccentBrush", "EgMediaDangerBrush", "EgMediaWarningBrush", "EgTextOnWarningBrush",
+                "EgPosterWatchedBrush", "EgPosterFavoriteBrush" })
+            {
+                readings.Add((name, key, ((SolidColorBrush)entries[key]).Color));
+            }
+        }
+        File.WriteAllLines(log, readings.Select(r => $"{r.Theme} {r.Key} #{r.Color.A:X2}{r.Color.R:X2}{r.Color.G:X2}{r.Color.B:X2}"));
+        return InPosterThemesAsync(async tag =>
+        {
+            if (tag is "dark" or "light")
+            {
+                var name = tag == "dark" ? "Dark" : "Light";
+                InspectAliases(appPalette, name, "applied");
+                foreach (var (theme, key, color) in readings)
+                    if (theme == name) Require(ThemeHost.ColorOf(name, key) == color, $"媒体画刷首帧与换色后不符 {name} {key}");
+            }
+            await LayoutAtClientSizeAsync(_root, 1120, 900);
+            using var server = new MoviePilotJourneyServer();
+            using var fixture = await CreateFixture(server).SelectDefaultAsync();
+            await CheckPosterScrimsAsync(tag, fixture);
+        });
+
+        void InspectAliases(ResourceDictionary palette, string theme, string step)
+        {
+            var entries = (ResourceDictionary)palette.ThemeDictionaries[theme];
+            foreach (var (key, role) in aliases)
+            {
+                var primary = (SolidColorBrush)palette[key];
+                var alias = (SolidColorBrush)entries[role];
+                var same = ReferenceEquals(primary, alias);
+                var expected = role == "EgMediaCaptionForegroundBrush" ? "#FFFFFFFF" : "#FFC9D0D9";
+                var top = Hex(primary.Color);
+                var value = Hex(alias.Color);
+                var line = $"{step} {theme} {key} {top} {role} {value} shared={same}";
+                File.AppendAllText(aliasLog, line + Environment.NewLine);
+                Require(same && top == expected && value == expected, line);
+            }
+            static string Hex(Windows.UI.Color color) => $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}";
+        }
+    }
+
+    // 不重建可见容器。从同一个深色成功态出发，先只改主题，再只改浅色强调色。
+    private async Task CheckLiveWallThemesAsync()
+    {
+        var pixels = new byte[120 * 180 * 4];
+        Array.Fill(pixels, byte.MaxValue);
+        var image = await PosterLoader.DecodeAsync(await EncodeFixturePngAsync(pixels, 120, 180), 170)
+            ?? throw new InvalidOperationException("订阅墙换色样图未解码");
+        var english = Localization.UiText.Language == Configuration.UiLanguages.English;
+        var original = Card(31, "冬日列车", "completed");
+        var current = Card(32, "夏日列车", "failed");
+        var view = new MoviePilotSubscriptionWallCard
+        {
+            Card = original,
+            Width = 400,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var panel = Get<Grid>(view, "Root");
+        var label = Get<TextBlock>(view, "CardState");
+        var title = Get<TextBlock>(view, "CardTitle");
+        var mark = Get<FontIcon>(view, "SubmittedMark");
+        var badge = Get<Border>(view, "BestVersionBadge");
+        var bolt = (FontIcon)badge.Child;
+        var restore = ThemeHost.Capture();
+        var requested = _root.RequestedTheme;
+        var retiredEvents = 0;
+        var staleWrites = 0;
+        _root.Children.Add(view);
+        try
+        {
+            await ReadAsync("dark", original, true);
+            Apply(false, "");
+            await ReadAsync("light", original, false);
+            Apply(false, "#0000FF");
+            await ReadAsync("blue", original, false, blue: true);
+            Apply(false, "");
+            await ReadAsync("light-reset", original, false);
+            Apply(true, "");
+            await ReadAsync("dark-reset", original, true);
+
+            view.Card = current;
+            await ReadAsync("rebound", current, true, failed: true);
+            // 旧卡先搜索、再完成。即使错误写入在同一布局周期内又被纠正，也要留下回执。
+            var textWatch = label.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => staleWrites++);
+            var markWatch = mark.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => staleWrites++);
+            original.PropertyChanged += OnRetired;
+            try
+            {
+                Update(original, "searching");
+                Require(original.ExecutionText == (english ? "Searching" : "搜索中") && retiredEvents == 1, "旧卡没有发出搜索中通知");
+                await ReadAsync("retired-search", current, true, failed: true);
+                Update(original, "completed");
+                Require(original.ExecutionText == (english ? "Added" : "已添加下载") && retiredEvents == 2, "旧卡没有发出已添加下载通知");
+                await ReadAsync("retired-success", current, true, failed: true);
+            }
+            finally
+            {
+                original.PropertyChanged -= OnRetired;
+                label.UnregisterPropertyChangedCallback(TextBlock.TextProperty, textWatch);
+                mark.UnregisterPropertyChangedCallback(UIElement.VisibilityProperty, markWatch);
+            }
+            Update(current, "completed");
+            await ReadAsync("current-success", current, true);
+        }
+        finally
+        {
+            _root.Children.Remove(view);
+            restore();
+            _root.RequestedTheme = requested;
+            await LayoutAsync(_root);
+        }
+
+        void OnRetired(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (ReferenceEquals(sender, original) && args.PropertyName == nameof(MoviePilotSubscriptionCard.ExecutionTone)) retiredEvents++;
+        }
+
+        void Apply(bool dark, string accent)
+        {
+            ThemeHost.Apply(new Momoka.Configuration.UiSettings
+            {
+                AppearanceMode = dark ? Momoka.Theming.UiThemes.ModeDark : Momoka.Theming.UiThemes.ModeLight,
+                Appearance = new() { Shared = new() { Accent = accent } },
+                TransparencyEffects = ThemeHost.TransparencyEnabled
+            });
+            _root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+        }
+
+        MoviePilotSubscriptionCard Card(int id, string name, string state)
+        {
+            var card = new MoviePilotSubscriptionCard(new MoviePilotSubscription
+            {
+                Id = id,
+                Media = new MoviePilotMedia { Title = name, Type = "电视剧", Year = 2026 },
+                Data = Data(state)
+            })
+            { Backdrop = image, Poster = image };
+            card.RefreshExecution(DateTimeOffset.UtcNow);
+            return card;
+        }
+
+        static JsonElement Data(string state) => JsonSerializer.SerializeToElement(new
+        {
+            state = "R",
+            total_episode = 12,
+            lack_episode = 5,
+            completed_episode = 3,
+            best_version = 1,
+            execution_status = new
+            {
+                state,
+                phase = state,
+                source = "manual",
+                submitted_count = state == "completed" ? 1 : 0,
+                updated_at = DateTimeOffset.UtcNow.ToString("O")
+            }
+        });
+
+        static void Update(MoviePilotSubscriptionCard card, string state)
+        {
+            card.Update(card.Subscription with { Data = Data(state) });
+            card.RefreshExecution(DateTimeOffset.UtcNow);
+        }
+
+        async Task ReadAsync(string step, MoviePilotSubscriptionCard card, bool dark, bool blue = false, bool failed = false)
+        {
+            await LayoutAsync(view);
+            var handle = _window!.Handle;
+            var before = Interop.Native.GetForegroundWindow() == handle;
+            var file = $"wall-live-{step}-screen.png";
+            await SaveProbeScreenAsync(file);
+            var after = Interop.Native.GetForegroundWindow() == handle;
+            var display = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(handle),
+                Microsoft.UI.Windowing.DisplayAreaFallback.Nearest);
+            // 对照值独立于 ThemeHost 和实际样式。纯蓝在白图暗罩上首次达到 4.8 的灰阶分量为 203。
+            var accent = dark ? "#FF6EE7C5" : blue ? "#FFCBCBFF" : "#FFBCD6BE";
+            var ink = Hex(label.Foreground);
+            var tick = Hex(mark.Foreground);
+            var warning = Hex(badge.Background);
+            var lightning = Hex(bolt.Foreground);
+            var scrim = Hex(((Border)panel.Children[1]).Background);
+            var effective = ThemeHost.Current.Colors.Accent.ToRgbHex();
+            var same = ReferenceEquals(view.Card, card) && ReferenceEquals(label, Get<TextBlock>(view, "CardState"))
+                && ReferenceEquals(mark, Get<FontIcon>(view, "SubmittedMark")) && ReferenceEquals(badge, Get<Border>(view, "BestVersionBadge"));
+            var shown = PanelVisible(mark);
+            var line = JsonSerializer.Serialize(new
+            {
+                step,
+                file,
+                before,
+                after,
+                primary = display.IsPrimary,
+                scale = _root.XamlRoot.RasterizationScale,
+                same,
+                id = view.Card?.Subscription.Id,
+                title = title.Text,
+                text = label.Text,
+                shown,
+                ink,
+                tick,
+                warning,
+                lightning,
+                scrim,
+                theme = view.ActualTheme.ToString(),
+                effective,
+                retiredEvents,
+                staleWrites,
+                panel = Box(panel),
+                label = Box(label),
+                mark = shown ? Box(mark) : null,
+                badge = Box(badge),
+                bolt = Box(bolt)
+            });
+            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "wall-live.jsonl"), line + Environment.NewLine);
+            Require(same && staleWrites == 0 && view.IsLoaded && PanelVisible(title) && PanelVisible(label) && !label.IsTextTrimmed
+                && PanelVisible(badge) && PanelVisible(bolt) && ReferenceEquals(card.Backdrop, image)
+                && title.Text == (ReferenceEquals(card, original) ? "冬日列车" : "夏日列车")
+                && view.ActualTheme == (dark ? ElementTheme.Dark : ElementTheme.Light)
+                && effective == (dark ? "#6EE7C5" : blue ? "#0000FF" : "#2E7D32")
+                && card.ExecutionTone == (failed ? MoviePilotExecutionTone.Error : MoviePilotExecutionTone.Success)
+                && label.Text == (failed ? (english ? "Failed" : "搜索失败") : (english ? "Added" : "已添加下载")) && shown == !failed
+                && ink == (failed ? "#FFF6C3C0" : accent) && (!shown || tick == accent) && scrim == "#B40C0E11"
+                && warning == (dark ? "#FFE3B341" : "#FF8A6100") && lightning == (dark ? "#FF161616" : "#FFFFFFFF"), line);
+        }
+
+        static string Hex(Brush? brush)
+        {
+            var color = BrushColor(brush);
+            return $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}";
+        }
+
+        double[] Box(FrameworkElement element)
+        {
+            var box = Bounds(element, _root);
+            Require(box.X >= 0 && box.Y >= 0 && box.Width > 0 && box.Height > 0 && box.Right <= _root.ActualWidth + 1
+                && box.Bottom <= _root.ActualHeight + 1, $"订阅墙换色时 {element.Name} 超出取证画面");
+            return [box.X, box.Y, box.Width, box.Height];
+        }
+    }
+
+    private Task FnNasEpisodeTabsAsync() => InPosterThemesAsync(async tag =>
+    {
+        await LayoutAtClientSizeAsync(_root, 1312, 854);
+        await CheckEpisodeTabsAsync(tag);
+    });
+
     private Task PosterResourcesAsync() => InPosterThemesAsync(async tag =>
     {
         await LayoutAtClientSizeAsync(_root, 1120, 860);
@@ -736,6 +1007,7 @@ internal sealed partial class ShellNavigationProbe
             await list.ReloadAsync();
             var card = list.Series.First();
             Require(list.Owns(card), "夹具没有取得当前订阅");
+            await CheckPosterScrimsAsync(tag, fixture);
             var anchor = new Button { Content = "订阅 · 更多", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             _root.Children.Add(anchor);
             try
@@ -780,6 +1052,483 @@ internal sealed partial class ShellNavigationProbe
         }
         finally { list.Cancel(); }
     });
+
+    // 同屏对照不同角标和两种进度。普通海报由键盘展开，订阅海报调用既有悬停入口，不移动系统指针。
+    private async Task CheckPosterScrimsAsync(string tag, Fixture fixture)
+    {
+        await MeasurePosterScrimsAsync(tag, fixture, await FixtureImageAsync(300, 450));
+        try
+        {
+            foreach (var width in new[] { 1120, 700 })
+            {
+                await LayoutAtClientSizeAsync(_root, width, 900);
+                var samples = new List<(string Tone, byte[] Picture)>();
+                foreach (var level in new byte[] { 255, 0 })
+                {
+                    var pixels = new byte[120 * 180 * 4];
+                    Array.Fill(pixels, level);
+                    for (var i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+                    var image = await EncodeFixturePngAsync(pixels, 120, 180);
+                    var tone = level == 255 ? "white" : "black";
+                    samples.Add((tone, image));
+                    await MeasurePosterScrimsAsync(tag, fixture, image, $"{width}-{tone}", narrow: width == 700);
+                }
+                await CheckPosterRatingsAsync(tag, fixture, width, samples);
+                await CheckWallExecutionAsync(tag, width, samples);
+            }
+        }
+        finally { await LayoutAtClientSizeAsync(_root, 1120, 900); }
+        if (tag == "dark") await CheckLiveWallThemesAsync();
+    }
+
+    private async Task CheckWallExecutionAsync(string tag, int width, List<(string Tone, byte[] Picture)> samples)
+    {
+        var english = Localization.UiText.Language == Configuration.UiLanguages.English;
+        var cases = new[]
+        {
+            ("queued", 0, MoviePilotExecutionTone.Info, english ? "Queued" : "排队中"),
+            ("searching", 0, MoviePilotExecutionTone.Primary, english ? "Searching" : "搜索中"),
+            ("completed", 1, MoviePilotExecutionTone.Success, english ? "Added" : "已添加下载"),
+            ("completed", 0, MoviePilotExecutionTone.Secondary, english ? "No results" : "暂无资源"),
+            ("failed", 0, MoviePilotExecutionTone.Error, english ? "Failed" : "搜索失败"),
+            ("cancelling", 0, MoviePilotExecutionTone.Warning, english ? "Stopping" : "停止中")
+        };
+        var stage = new StackPanel { Spacing = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var views = cases.Select(_ => new MoviePilotSubscriptionWallCard { Width = width == 700 ? 320 : 400 }).ToArray();
+        foreach (var pair in views.Chunk(2))
+            stage.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Children = { pair[0], pair[1] } });
+        var now = DateTimeOffset.UtcNow;
+        var contrast = tag.StartsWith("hc-", StringComparison.Ordinal);
+        static bool Matches(Brush? actual, string key) => actual is SolidColorBrush { Opacity: 1 } ink
+            && PanelToken<Brush>(key) is SolidColorBrush { Opacity: 1 } token && ink.Color == token.Color;
+        _root.Children.Add(stage);
+        try
+        {
+            foreach (var (tone, bytes) in samples)
+            {
+                var key = $"{tag}-{width}-{tone}";
+                var image = await PosterLoader.DecodeAsync(bytes, 170) ?? throw new InvalidOperationException("订阅墙底图未解码");
+                // 第二轮倒序，确保六个容器都重新绑定另一种色调，已提交的勾只出现一次。
+                var order = tone == "white" ? cases : cases.Reverse().ToArray();
+                for (var i = 0; i < views.Length; i++)
+                {
+                    var (state, submitted, _, _) = order[i];
+                    var card = new MoviePilotSubscriptionCard(new MoviePilotSubscription
+                    {
+                        Id = (tone == "white" ? 1 : 7) + i,
+                        Media = new MoviePilotMedia { Title = "冬日列车", Type = "电视剧", Year = 2026 },
+                        Data = JsonSerializer.SerializeToElement(new
+                        {
+                            state = "R",
+                            total_episode = 12,
+                            lack_episode = 5,
+                            completed_episode = 3,
+                            best_version = 1,
+                            execution_status = new
+                            {
+                                state,
+                                phase = state,
+                                source = "manual",
+                                submitted_count = submitted,
+                                updated_at = now.ToString("O")
+                            }
+                        })
+                    })
+                    { Poster = image, Backdrop = image };
+                    views[i].Card = card;
+                    card.RefreshExecution(now);
+                }
+                await LayoutAsync(stage);
+                await SaveProbeScreenAsync($"poster-{key}-wall-states.png");
+                for (var i = 0; i < views.Length; i++)
+                {
+                    var view = views[i];
+                    var (_, submitted, expected, text) = order[i];
+                    var panel = Get<Grid>(view, "Root");
+                    var surface = (Border)panel.Children[1];
+                    var label = Get<TextBlock>(view, "CardState");
+                    var mark = Get<FontIcon>(view, "SubmittedMark");
+                    var badge = Get<Border>(view, "BestVersionBadge");
+                    var icon = (FontIcon)badge.Child;
+                    string Rect(FrameworkElement element)
+                    {
+                        var box = Bounds(element, _root);
+                        Require(box.X >= 0 && box.Y >= 0 && box.Width > 0 && box.Height > 0 && box.Right <= _root.ActualWidth + 1
+                            && box.Bottom <= _root.ActualHeight + 1, $"{key}/{expected} {element.Name} 超出取证画面");
+                        return FormattableString.Invariant($"{box.X:0.#},{box.Y:0.#},{box.Width:0.#},{box.Height:0.#}");
+                    }
+                    // 高对比度下多个角色同色，样式身份和画刷读数需分别核对。
+                    var (styleKey, inkKey) = expected switch
+                    {
+                        MoviePilotExecutionTone.Info => ("EgMediaInfoStyle", "EgMediaInfoBrush"),
+                        MoviePilotExecutionTone.Primary or MoviePilotExecutionTone.Success => ("EgMediaAccentStyle", "EgMediaAccentBrush"),
+                        MoviePilotExecutionTone.Secondary => ("EgMediaCaptionSecondaryStyle", "EgMediaCaptionSecondaryBrush"),
+                        MoviePilotExecutionTone.Error => ("EgMediaDangerStyle", "EgMediaDangerBrush"),
+                        MoviePilotExecutionTone.Warning => ("EgMediaWarningStyle", "EgMediaWarningBrush"),
+                        _ => throw new InvalidOperationException($"未登记的订阅墙执行态 {expected}")
+                    };
+                    var markBox = PanelVisible(mark) ? Rect(mark) : "none";
+                    var line = FormattableString.Invariant($"{key}/{expected} text={label.Text} ink={BrushColor(label.Foreground)} background={BrushColor(surface.Background)} mark={BrushColor(mark.Foreground)} badge={BrushColor(badge.Background)} bolt={BrushColor(icon.Foreground)} scale={_root.XamlRoot.RasterizationScale} panel={Rect(panel)} rect={Rect(label)} tick={markBox} upgrade={Rect(badge)}");
+                    File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "wall-states.txt"), line + Environment.NewLine);
+                    Require(view.Card!.WallStateTone == expected && label.Text == text && !label.IsTextTrimmed && PanelVisible(label)
+                        && PanelVisible(mark) == (submitted > 0) && PanelVisible(icon) && PanelVisible(badge)
+                        && view.ActualTheme == _root.ActualTheme && label.ActualTheme == _root.ActualTheme
+                        && ReferenceEquals(label.Style, PanelToken<Style>(styleKey))
+                        && label.Opacity == 1 && Matches(label.Foreground, contrast ? "EgTextBrush" : inkKey)
+                        && surface.Opacity == 1 && Matches(surface.Background, contrast ? "EgWindowBrush" : "EgMediaScrimBrush")
+                        && (submitted == 0 || mark.Opacity == 1 && Matches(mark.Foreground, contrast ? "EgTextBrush" : "EgMediaAccentBrush"))
+                        && badge.Opacity == 1 && Matches(badge.Background, contrast ? "EgTextBrush" : "EgWarningBrush")
+                        && icon.Opacity == 1 && Matches(icon.Foreground, contrast ? "EgWindowBrush" : "EgTextOnWarningBrush")
+                        && ReferenceEquals(view.Card.Backdrop, image), $"{line} style={styleKey} theme={view.ActualTheme}/{_root.ActualTheme}");
+                }
+            }
+        }
+        finally { _root.Children.Remove(stage); }
+    }
+
+    private async Task CheckPosterRatingsAsync(string tag, Fixture fixture, int width, List<(string Tone, byte[] Picture)> samples)
+    {
+        var contrast = tag.StartsWith("hc-", StringComparison.Ordinal);
+        var expected = BrushColor(PanelToken<Brush>(contrast ? "EgTextBrush" : "EgMediaRatingForegroundBrush"));
+        var scrim = BrushColor(PanelToken<Brush>(contrast ? "EgWindowBrush" : "EgMediaScrimBrush"));
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 16,
+            IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        foreach (var (tone, picture) in samples)
+        {
+            var movie = new EmbyItem
+            {
+                Id = $"rating-{width}-{tone}",
+                Name = tone == "white" ? "亮色横卡" : "暗色横卡",
+                Type = EmbyItemType.Movie,
+                CommunityRating = 8.6f,
+                Resolutions = ["1080p"]
+            };
+            row.Children.Add(new PosterCard
+            {
+                CardWidth = 320,
+                PosterHeight = 180,
+                Card = new CardItem(fixture.Session.Capture().Bind(movie), fixture.Images, 320, wide: true, fnNasWide: true,
+                    fetchPoster: _ => Task.FromResult(picture))
+            });
+        }
+        var cards = row.Children.Cast<PosterCard>().ToArray();
+        _root.Children.Add(row);
+        try
+        {
+            await LayoutAsync(row);
+            await UntilAsync(() => cards.All(card => card.Card!.Poster is not null));
+            await LayoutAsync(row);
+            await SaveProbeScreenAsync($"poster-{tag}-{width}-ratings.png");
+            foreach (var card in cards)
+            {
+                var text = Descendants(card).OfType<TextBlock>().Single(label => PanelVisible(label) && label.Text == "8.6");
+                var surface = (Border)text.Parent;
+                var rect = Bounds(surface, _root);
+                var line = FormattableString.Invariant($"{tag}/{card.Card!.Item.Id} ink={BrushColor(text.Foreground)} expected={expected} background={BrushColor(surface.Background)} scrim={scrim} scale={_root.XamlRoot.RasterizationScale} rect={rect.X:0.#},{rect.Y:0.#},{rect.Width:0.#},{rect.Height:0.#}");
+                File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "poster-ratings.txt"), line + Environment.NewLine);
+                Require(PanelVisible(surface) && text.Opacity == 1 && !text.IsTextTrimmed && BrushColor(text.Foreground) == expected
+                    && BrushColor(surface.Background) == scrim && Get<Border>(card, "HoverShade").Opacity == 0
+                    && rect.X >= 0 && rect.Y >= 0 && rect.Right <= _root.ActualWidth && rect.Bottom <= _root.ActualHeight
+                    && Descendants(card).OfType<TextBlock>().Any(label => PanelVisible(label) && label.Text == "1080"), line);
+            }
+        }
+        finally
+        {
+            _root.Children.Remove(row);
+            foreach (var card in cards) card.Card?.AbandonPoster();
+        }
+    }
+
+    private async Task MeasurePosterScrimsAsync(string tag, Fixture fixture, byte[] bytes, string? variant = null, bool narrow = false)
+    {
+        var contrast = tag.StartsWith("hc-", StringComparison.Ordinal);
+        var primary = BrushColor(PanelToken<Brush>(contrast ? "EgTextBrush" : "EgOnScrimBrush"));
+        var secondary = BrushColor(PanelToken<Brush>(contrast ? "EgTextBrush" : "EgOnScrimDimBrush"));
+        var mediaBrush = PanelToken<Brush>("EgMediaScrimBrush");
+        var modalBrush = PanelToken<Brush>("EgScrimBrush");
+        var modal = BrushColor(modalBrush);
+        var scrim = contrast ? BrushColor(PanelToken<Brush>("EgWindowBrush")) : BrushColor(mediaBrush);
+        Require(!ReferenceEquals(mediaBrush, modalBrush) && (contrast
+            ? BrushColor(mediaBrush) == scrim && modal == scrim
+            : scrim.A == 0xB4 && modal.A == (tag == "light" ? 0x8C : 0xB4)),
+            $"{tag} 海报与整页遮罩应各自取色，实际为 {scrim} 和 {modal}");
+        var picture = await PosterLoader.DecodeAsync(bytes, 170) ?? throw new InvalidOperationException("匿名海报未解码");
+        var media = new MoviePilotMedia { Title = "冬日列车", Type = "电视剧", Year = 2026, Rating = 8.6 };
+        // 保留三位数的真实时间标签，跨天复拍时也不改变字形或宽度。
+        var updated = DateTimeOffset.UtcNow.AddDays(-348).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        MoviePilotSubscriptionCard Series(int upgrade) => new(new MoviePilotSubscription
+        {
+            Id = upgrade + 1,
+            Media = media,
+            Data = JsonSerializer.SerializeToElement(new
+            {
+                state = "R",
+                total_episode = 12,
+                lack_episode = 5,
+                completed_episode = 3,
+                best_version = upgrade,
+                last_update = updated
+            })
+        })
+        { Poster = picture, Backdrop = picture };
+        PosterCard Poster(EmbyItem item, bool folder = false) => new PosterCard
+        {
+            CardWidth = 170,
+            PosterHeight = 255,
+            Card = new CardItem(fixture.Session.Capture().Bind(item), fixture.Images, 170, folderFrame: folder,
+                fetchPoster: _ => Task.FromResult(bytes))
+        };
+        var duration = Poster(new EmbyItem { Id = "duration" + variant, Name = "片长", Type = EmbyItemType.Movie, RunTimeTicks = TimeSpan.FromMinutes(83).Ticks }, true);
+        var resolution = Poster(new EmbyItem { Id = "resolution" + variant, Name = "清晰度", Type = EmbyItemType.Video, Resolutions = ["1080p"] });
+        var actions = Poster(new EmbyItem { Id = "actions" + variant, Name = "海报操作", Type = EmbyItemType.Movie });
+        var host = new ItemContainer { Child = actions, IsTabStop = true };
+        var regular = Series(0);
+        var upgraded = Series(1);
+        var expectedTime = Localization.UiText.Language == Configuration.UiLanguages.English ? "348 d ago" : "348天前";
+        Require(regular.UpdatedText == expectedTime && upgraded.UpdatedText == expectedTime, "匿名订阅时间标签与采样时刻或当前语言不符");
+        var poster = new MoviePilotSubscriptionPoster { Card = regular, Width = 170, Height = 255, VerticalAlignment = VerticalAlignment.Top };
+        var wall = new MoviePilotSubscriptionWallCard { Card = regular, Width = narrow ? 320 : 400 };
+        var upgradeWall = new MoviePilotSubscriptionWallCard { Card = upgraded, Width = wall.Width };
+        var popular = new MoviePilotSubscriptionPopularView();
+        var sample = new MoviePilotPopularCard(media) { CardWidth = 170 };
+        var rating = new ContentPresenter { Content = sample, ContentTemplate = (DataTemplate)popular.Resources["PopularCardTemplate"] };
+        var mediaRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Spacing = 16,
+            Children = { duration, resolution, host }
+        };
+        var subscriptionRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Spacing = 16,
+            Children = { poster, rating }
+        };
+        var cards = new StackPanel
+        {
+            Orientation = narrow ? Orientation.Vertical : Orientation.Horizontal,
+            Spacing = 16,
+            Children = { mediaRow, subscriptionRow }
+        };
+        var walls = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Spacing = 16, Children = { wall, upgradeWall } };
+        var stage = new StackPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 24,
+            Children = { cards, walls }
+        };
+        // 顶层透明命中面只隔开桌面上的真实指针，键盘焦点仍可进入 ItemContainer。
+        var scene = new Grid
+        {
+            Background = PanelToken<Brush>("EgWindowBrush"),
+            Children = { stage, new Border { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) } }
+        };
+        var readings = new List<string>();
+        var key = variant is null ? tag : $"{tag}-{variant}";
+        _root.Children.Add(scene);
+        try
+        {
+            await LayoutAsync(stage);
+            await UntilAsync(() => duration.Card!.Poster is not null && resolution.Card!.Poster is not null && actions.Card!.Poster is not null);
+            var actionShade = Get<Border>(actions, "HoverShade");
+            var posterShade = Get<Border>(poster, "HoverShade");
+            var more = Get<Button>(poster, "SubscriptionMore");
+            var backdrop = (Border)Get<Grid>(wall, "Root").Children[1];
+            if (variant is not null)
+            {
+                // 用同一张图对照静止和操作态。热门订阅保留缺图字形，确认评分在缺图时仍然可读。
+                Require(Get<Button>(poster, "SubscriptionCover").Focus(FocusState.Programmatic), $"{key} 无法移出操作层焦点");
+                await UntilAsync(() => actionShade.Opacity == 0 && posterShade.Opacity == 0 && !PanelVisible(more));
+                Require(sample.Poster is null && sample.GlyphVisibility == Visibility.Visible && PanelVisible(backdrop)
+                    && stage.ActualWidth <= scene.ActualWidth + 1 && stage.ActualHeight <= scene.ActualHeight + 1,
+                    $"{key} 缺图回退、订阅墙或窗口范围不符");
+                await SaveProbeScreenAsync($"poster-{key}-idle.png");
+                Require(actionShade.Opacity == 0 && posterShade.Opacity == 0 && !PanelVisible(more), $"{key} 无指针时操作层提前显示");
+            }
+            await FocusPosterActionsAsync(actions);
+            poster.SetHovered(true);
+            await UntilAsync(() => Math.Abs(actionShade.Opacity - 0.78) < 0.01 && Math.Abs(posterShade.Opacity - 0.78) < 0.01);
+            await LayoutAsync(stage);
+            if (variant is null) await SaveProbeScreenAsync($"poster-{tag}-scrims.png");
+            else
+            {
+                await SaveProbeScreenAsync($"poster-{key}-active.png");
+                Require(ReferenceEquals(FocusManager.GetFocusedElement(scene.XamlRoot), host) && PanelVisible(more),
+                    $"{key} 操作层失焦或管理按钮不可见");
+                var play = Get<Button>(actions, "PlayButton");
+                var glyph = (FontIcon)play.Content;
+                var ink = BrushColor(glyph.Foreground);
+                Require(PanelVisible(play) && PanelVisible(glyph) && ink.A == 255, $"{key} 播放键或字色不可读");
+                static string Box(Windows.Foundation.Rect r) => FormattableString.Invariant($"{r.X:0.##},{r.Y:0.##},{r.Width:0.##},{r.Height:0.##}");
+                File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "poster-extremes-bounds.txt"),
+                    FormattableString.Invariant($"{key} scale={scene.XamlRoot.RasterizationScale} viewport={scene.ActualWidth:0.##},{scene.ActualHeight:0.##} actions={Box(Bounds(actionShade, scene))} poster={Box(Bounds(posterShade, scene))} wall={Box(Bounds(backdrop, scene))} play={Box(Bounds(play, scene))} glyph={Box(Bounds(glyph, scene))} ink=#{ink.A:X2}{ink.R:X2}{ink.G:X2}{ink.B:X2}\n"));
+            }
+            Badge(duration, "DurationText", duration.Card!.DurationText);
+            Badge(resolution, "ResolutionText", resolution.Card!.ResolutionText);
+            Badge(rating, "RatingText", sample.RatingText);
+            foreach (var name in new[] { "WatchedButton", "FavoriteButton", "MoreButton" })
+                ButtonInk(actions, name, actionShade);
+            var metadata = Get<Border>(poster, "SubscriptionMetadata");
+            Label(poster, "SubscriptionProgressText", regular.ProgressCount, metadata);
+            Label(poster, "SubscriptionUpdatedText", regular.UpdatedText, metadata, icon: true);
+            ButtonInk(poster, "SubscriptionMore", posterShade);
+            Label(wall, "CardYear", regular.WallYear, backdrop);
+            Label(wall, "CardTitle", regular.WallTitle, backdrop);
+            Label(wall, "CardProgress", regular.ProgressCount, backdrop, icon: true);
+            Label(wall, "CardUpdated", regular.UpdatedText, backdrop, icon: true, dim: true);
+            ButtonInk(wall, "CardMore", backdrop);
+            var upgradeBackdrop = (Border)Get<Grid>(upgradeWall, "Root").Children[1];
+            Label(upgradeWall, "WallDownloadProgressText", upgraded.WallDownloadProgress, upgradeBackdrop);
+            Label(upgradeWall, "WallUpgradeProgressText", upgraded.WallUpgradeProgress, upgradeBackdrop);
+            if (variant is not null) await CaptureSelectedActionsAsync(actionShade);
+        }
+        finally
+        {
+            poster.SetHovered(false);
+            _root.Children.Remove(scene);
+            foreach (var item in new[] { duration, resolution, actions }) item.Card?.AbandonPoster();
+            regular.Release();
+            upgraded.Release();
+            sample.Release();
+            popular.Release();
+            File.AppendAllLines(Path.Combine(_options.Paths.LogDirectory, variant is null ? "poster-scrims.txt" : "poster-extremes.txt"), readings);
+        }
+
+        // 只在匿名传输层应答。两次调用和状态刷新都走海报按钮、ItemCommands 与卡片绑定。
+        async Task CaptureSelectedActionsAsync(Border shade)
+        {
+            var card = actions.Card!;
+            var watched = Get<Button>(actions, "WatchedButton");
+            var favorite = Get<Button>(actions, "FavoriteButton");
+            static FontIcon VisibleIcon(Button button) => Descendants(button).OfType<FontIcon>().Single(PanelVisible);
+            static Border SelectionSurface(Button button) => ((Grid)button.Content).Children.OfType<Border>().Single();
+            Require(SelectionSurface(watched).Visibility == Visibility.Collapsed
+                && SelectionSurface(favorite).Visibility == Visibility.Collapsed, $"{key} 未选图标提前出现底色");
+            Require(!card.Watched && !card.IsFavorite && VisibleIcon(watched).Glyph == "\uE73E"
+                && VisibleIcon(favorite).Glyph == "\uEB51", $"{key} 海报操作未从未选中态开始");
+            var reply = fixture.Transport.Reply;
+            var paths = new[] { "/PlayedItems/" + card.Item.Id, "/FavoriteItems/" + card.Item.Id };
+            var writes = 0;
+            fixture.Transport.Reply = (request, token) =>
+            {
+                if (request.Method == HttpMethod.Get) return reply?.Invoke(request, token);
+                var index = Interlocked.Increment(ref writes) - 1;
+                Require(request.Method == HttpMethod.Post && index < paths.Length
+                    && request.RequestUri!.AbsolutePath.EndsWith(paths[index], StringComparison.Ordinal), $"{key} 匿名写入目标或顺序不符");
+                return Task.FromResult(Json(new EmbyUserData { Played = true, IsFavorite = index == 1 }));
+            };
+            void Handle(object? sender, CardActionEventArgs args) => ItemCommands.Handle(fixture.Session, fixture.Actions, sender, args);
+            actions.ActionRequested += Handle;
+            try
+            {
+                InvokeButton(watched);
+                await UntilAsync(() => card.Watched && PendingPlexState(card) == 0);
+                Require(writes == 1 && !card.IsFavorite, $"{key} 已看操作影响了收藏或写入次数不符");
+                InvokeButton(favorite);
+                await UntilAsync(() => card.Watched && card.IsFavorite && PendingPlexState(card) == 0
+                    && GlyphPulse.CurrentBoard((Grid)watched.Content) is null && GlyphPulse.CurrentBoard((Grid)favorite.Content) is null);
+                await LayoutAsync(stage);
+                await SaveProbeScreenAsync($"poster-{key}-selected.png");
+                Require(writes == 2 && fixture.Actions.Plays == 0 && ReferenceEquals(actions.Card, card)
+                    && ReferenceEquals(FocusManager.GetFocusedElement(scene.XamlRoot), host) && Math.Abs(shade.Opacity - .78) < .01,
+                    $"{key} 两次操作后发生额外写入、播放、换卡或失焦");
+                Record(watched, "\uEC61", PosterCard.WatchedLabel(true));
+                Record(favorite, "\uEB52", PosterCard.FavoriteLabel(true));
+                if (contrast)
+                {
+                    foreach (var button in new[] { watched, favorite })
+                    {
+                        Require(button.Focus(FocusState.Keyboard), $"{key}/{button.Name} 无法聚焦已选择的按钮");
+                        await UntilAsync(() => button.FocusState == FocusState.Keyboard
+                            && ReferenceEquals(FocusManager.GetFocusedElement(scene.XamlRoot), button)
+                            && Get<Grid>(actions, "Hover").Opacity == 1 && PanelVisible(button));
+                        await SaveProbeScreenAsync($"poster-{key}-focus-{button.Name}.png");
+                        Require(ReferenceEquals(FocusManager.GetFocusedElement(scene.XamlRoot), button)
+                            && writes == 2 && fixture.Actions.Plays == 0, $"{key}/{button.Name} 聚焦后失焦或触发动作");
+                    }
+                    await FocusPosterActionsAsync(actions);
+                }
+            }
+            finally
+            {
+                actions.ActionRequested -= Handle;
+                fixture.Transport.Reply = reply;
+            }
+
+            void Record(Button button, string glyph, string label)
+            {
+                var icon = VisibleIcon(button);
+                var ink = BrushColor(icon.Foreground);
+                var box = Bounds(icon, scene);
+                var role = button == watched ? "EgPosterWatchedBrush" : "EgPosterFavoriteBrush";
+                var expected = contrast ? primary : BrushColor(PanelToken<Brush>(role));
+                var surface = SelectionSurface(button);
+                var plate = Bounds(surface, scene);
+                var hit = Bounds(button, scene);
+                Require(surface.Visibility == Visibility.Visible && !surface.IsHitTestVisible
+                    && AutomationProperties.GetAccessibilityView(surface) == AccessibilityView.Raw
+                    && surface.Opacity == (contrast ? 1 : 0) && (!contrast || BrushColor(surface.Background) == scrim)
+                    && Math.Abs(box.Left - plate.Left - 2) < 1 && Math.Abs(box.Top - plate.Top - 2) < 1
+                    && Math.Abs(plate.Right - box.Right - 2) < 1 && Math.Abs(plate.Bottom - box.Bottom - 2) < 1
+                    && plate.Left >= hit.Left + 2 && plate.Top >= hit.Top + 2
+                    && plate.Right <= hit.Right - 2 && plate.Bottom <= hit.Bottom - 2,
+                    $"{key}/{button.Name} 选中底色遮盖焦点、接收输入或未遵循主题");
+                Require(button.IsEnabled && icon.Glyph == glyph && icon.Opacity == 1 && ink.A == 255 && ink == expected
+                    && new ButtonAutomationPeer(button).GetName() == label, $"{key}/{button.Name} 选中字形或可访问名称不符");
+                File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "poster-selected.txt"),
+                    FormattableString.Invariant($"{key}/{button.Name} glyph={(int)icon.Glyph[0]:X4} ink=#{ink.A:X2}{ink.R:X2}{ink.G:X2}{ink.B:X2} rect={box.X:0.##},{box.Y:0.##},{box.Width:0.##},{box.Height:0.##} writes={writes} plays={fixture.Actions.Plays} surface={surface.Opacity} area={plate.X:0.##},{plate.Y:0.##},{plate.Width:0.##},{plate.Height:0.##}\n"));
+            }
+        }
+
+        void Badge(FrameworkElement owner, string name, string text)
+        {
+            var label = Descendants(owner).OfType<TextBlock>().Single(t => PanelVisible(t) && t.Text == text && text.Length > 0);
+            Ink(name, label, label.Foreground, (Border)VisualTreeHelper.GetParent(label));
+        }
+
+        void Label(FrameworkElement owner, string name, string text, Border surface, bool icon = false, bool dim = false)
+        {
+            var label = Get<TextBlock>(owner, name);
+            Require(text.Length > 0 && label.Text == text, $"{tag}/{name} 遮罩文字为空或绑定内容不符");
+            Ink(name, label, label.Foreground, surface, dim);
+            if (!icon) return;
+            var symbol = ((Panel)VisualTreeHelper.GetParent(label)).Children.OfType<FontIcon>().Single(PanelVisible);
+            Ink(name + "/icon", symbol, symbol.Foreground, surface, dim);
+        }
+
+        void ButtonInk(FrameworkElement owner, string name, Border surface)
+        {
+            var button = Get<Button>(owner, name);
+            var presenter = PanelPart<ContentPresenter>(button, "ContentPresenter");
+            var icon = Descendants(button).OfType<FontIcon>().Single(PanelVisible);
+            Require(button.IsEnabled && Math.Abs(button.ActualWidth - 32) < 1 && Math.Abs(button.ActualHeight - 32) < 1,
+                $"{tag}/{name} 操作不可用或尺寸已改变");
+            Ink(name + "/presenter", presenter, presenter.Foreground, surface);
+            Ink(name + "/icon", icon, icon.Foreground, surface);
+        }
+
+        void Ink(string name, FrameworkElement part, Brush? brush, Border surface, bool dim = false)
+        {
+            var actual = BrushColor(brush);
+            var expected = dim ? secondary : primary;
+            var background = BrushColor(surface.Background);
+            var box = Bounds(part, scene);
+            var line = FormattableString.Invariant($"{key}/{name} ink={actual} expected={expected} background={background} scrim={scrim} opacity={surface.Opacity:0.##} rect={box.X:0.#},{box.Y:0.#},{box.Width:0.#},{box.Height:0.#}");
+            readings.Add(line);
+            Require(PanelVisible(part) && part.Opacity > 0 && PanelVisible(surface) && surface.Opacity > 0
+                && box.X >= 0 && box.Y >= 0 && box.Right <= scene.ActualWidth + 1 && box.Bottom <= scene.ActualHeight + 1
+                && background.A > 0 && background == scrim && actual.A > 0 && actual == expected && actual != background, line);
+        }
+    }
 
     private async Task CheckCardMenuCornersAsync(string tag, Button anchor, MenuFlyout menu)
     {
@@ -1010,7 +1759,7 @@ internal sealed partial class ShellNavigationProbe
                 type = i == 4 ? "电影" : "电视剧",
                 vote_average = 8.8,
                 year = 2026,
-                poster_path = i == 4 ? null : posters.Url
+                poster_path = i >= 3 ? null : posters.Url
             }).ToArray()
         };
         using var fixture = await CreateFixture(server).SelectDefaultAsync();
@@ -1022,29 +1771,47 @@ internal sealed partial class ShellNavigationProbe
         {
             await panel.SearchAsync("夏日列车");
             await UntilAsync(() => !panel.ViewModel.Busy && panel.ViewModel.Results.Count == 4
-                && panel.ViewModel.Results.Any(row => row.Media.Type == "电视剧" && row.Poster?.PixelWidth > 0));
-            // 已订阅的剧仍可选择季，只有操作进行中才会显示状态标签。
-            var result = panel.ViewModel.Results.First(row => row.Media.Type == "电视剧" && row.Poster?.PixelWidth > 0);
-            result.State = MoviePilotSubscribeState.Working;
+                && panel.ViewModel.Results.Any(row => row.Media.MediaId == "1" && row.Poster?.PixelWidth > 0));
+            // 两张同来源电视剧只差一张图，均显示处理状态。另留缺图电影检查待核对时的三颗操作键。
+            var withPoster = panel.ViewModel.Results.Single(row => row.Media.MediaId == "1");
+            var missingPoster = panel.ViewModel.Results.Single(row => row.Media.Type == "电视剧" && row.Poster is null);
+            withPoster.State = missingPoster.State = MoviePilotSubscribeState.Working;
             panel.ViewModel.Results.Single(row => row.Media.Type == "电影").State = MoviePilotSubscribeState.Uncertain;
-            await UntilAsync(() => result.SubscribeStatusVisibility == Visibility.Visible
+            await UntilAsync(() => withPoster.SubscribeStatusVisibility == Visibility.Visible && missingPoster.SubscribeStatusVisibility == Visibility.Visible
                 && Descendants(panel).OfType<Grid>().Count(g => g.Name == "MediaPoster" && PanelVisible(g)) == 4);
             await LayoutAsync(panel);
-            var scrim = BrushColor(PanelToken<Brush>("EgScrimBrush"));
+            var scrim = BrushColor(PanelToken<Brush>("EgMediaScrimBrush"));
             var primary = BrushColor(PanelToken<Brush>("EgMediaCaptionForegroundBrush"));
             var secondary = BrushColor(PanelToken<Brush>("EgMediaCaptionSecondaryBrush"));
             var cards = Descendants(panel).OfType<Grid>().Where(grid => grid.Name == "MediaPoster" && PanelVisible(grid));
-            var card = cards.Single(c => Descendants(c).OfType<Button>().Any(b => b.Name == "OpenMedia" && ReferenceEquals(b.Tag, result)));
-            var badges = Descendants(card).OfType<Border>().Where(b => PanelVisible(b) && b.Background is SolidColorBrush brush && brush.Color == scrim)
-                .SelectMany(b => Descendants(b).OfType<FrameworkElement>()).Where(PanelVisible).ToArray();
-            var captions = badges.OfType<TextBlock>().ToArray();
-            foreach (var (label, color) in new[] { (result.RatingText, primary), (result.SourceLabel, secondary), (result.SubscribeLabel, primary) })
+            foreach (var result in new[] { withPoster, missingPoster })
             {
-                Require(label.Length > 0 && color != scrim && captions.Any(t => t.Text == label && BrushColor(t.Foreground) == color),
-                    $"海报标记 {label} 应为 {color}，实际 {string.Join(", ", captions.Select(t => $"{t.Text}/{BrushColor(t.Foreground)}"))}");
+                var card = cards.Single(c => Descendants(c).OfType<Button>().Any(b => b.Name == "OpenMedia" && ReferenceEquals(b.Tag, result)));
+                var missing = ReferenceEquals(result, missingPoster);
+                var fallback = card.Children.OfType<FontIcon>().Single();
+                var image = card.Children.OfType<Grid>().Single(grid => grid.Background is ImageBrush);
+                var key = tag + (missing ? "-missing" : "-loaded");
+                Require(PanelVisible(fallback) == missing && PanelVisible(image) == !missing
+                    && ReferenceEquals(((ImageBrush)image.Background).ImageSource, result.Poster), $"{key} 缺图占位或实际海报不符");
+                var surfaces = new HashSet<Border>();
+                foreach (var (label, color) in new[] { (result.RatingText, primary), (result.SourceLabel, secondary), (result.SubscribeLabel, primary) })
+                {
+                    var text = Descendants(card).OfType<TextBlock>().Single(t => PanelVisible(t) && t.Text == label && label.Length > 0);
+                    var surface = (Border)(text.Parent is StackPanel row ? row.Parent : text.Parent);
+                    surfaces.Add(surface);
+                    var rect = Bounds(surface, _root);
+                    var line = FormattableString.Invariant($"{key}/{label} ink={BrushColor(text.Foreground)} expected={color} background={BrushColor(surface.Background)} scrim={scrim} rect={rect.X:0.#},{rect.Y:0.#},{rect.Width:0.#},{rect.Height:0.#}");
+                    File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "poster-search-badges.txt"), line + Environment.NewLine);
+                    Require(PanelVisible(surface) && surface.Opacity == 1 && text.Opacity == 1 && !text.IsTextTrimmed
+                        && BrushColor(surface.Background) == scrim && BrushColor(text.Foreground) == color && color != scrim
+                        && rect.X >= 0 && rect.Y >= 0 && rect.Right <= _root.ActualWidth + 1 && rect.Bottom <= _root.ActualHeight + 1, line);
+                    if (label != result.SubscribeLabel) continue;
+                    var statusGlyph = Descendants(surface).OfType<FontIcon>().Single(PanelVisible);
+                    Require(statusGlyph.Glyph == result.SubscribeGlyph && BrushColor(statusGlyph.Foreground) == primary,
+                        $"{key} 海报订阅图标未显示或没有使用遮罩对应的前景");
+                }
+                Require(surfaces.Count == 3, $"{key} 评分、来源、订阅状态需要三块独立底板");
             }
-            Require(badges.OfType<FontIcon>().Any(icon => icon.Glyph == result.SubscribeGlyph && BrushColor(icon.Foreground) == primary),
-                "海报订阅图标未显示或没有使用遮罩对应的前景");
             RequireMoviePilotPosterActions(panel, tag);
             RequirePosterControls(panel, $"{tag}-search-media", tag.StartsWith("hc-", StringComparison.Ordinal));
             await SaveProbeScreenAsync($"poster-{tag}-search-media.png");

@@ -43,8 +43,10 @@ internal sealed partial class ShellNavigationProbe
         {
             // 亮底：与用户截图里那帧近白画面同一档，白图标只剩影子勾边，中空孔里有没有被糊住一眼可见。
             Get<Grid>(page, "VideoHost").Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xF2, 0xF2, 0xF2));
-            page.ShowChromeForShot(null, sampleMinimize: false);
+            page.Visibility = Visibility.Visible;
             await LayoutAtClientSizeAsync(page, 1100, 640);
+            ProbePlayerChromeSlice(page);
+            await LayoutAsync(page);
 
             var pin = Get<Button>(page, "PinButton");
             var glyph = Get<PathIcon>(page, "PinGlyph");
@@ -162,6 +164,48 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    // 使用上面已经挂入的匿名播放器。侧轨需要自由显隐，故先量它，再固定浮层供原取景流程使用。
+    private void ProbePlayerChromeSlice(PlayerPage page)
+    {
+        var chrome = Get<ChromeReveal>(page, "_chrome");
+        Require(_window is { Fullscreen: false, IsMaximized: false }
+            && !chrome.HoldChrome && !chrome.KeepChrome && !Get<bool>(page, "_cursorHidden"),
+            "播放器控件检查需要普通窗口与未固定的浮层");
+        var trace = new List<string>();
+        var focused = chrome.WindowFocused;
+        try
+        {
+            // 只给本页显隐模型喂坐标。按失焦窗口采样，合成的空闲时间不能触发系统光标隐藏。
+            chrome.WindowFocused = false;
+            var rail = page.ProbeRailFade();
+            trace.Add($"ProbeRailFade ok={rail.Ok} {rail.Detail}");
+            page.ShowChromeForShot(null, sampleMinimize: false);
+            var clearance = page.ProbeClearance();
+            trace.Add($"ProbeClearance ok={clearance.Ok} {clearance.Detail}");
+
+            // 暂从自检名单拿掉图钉模拟漏挂，不拆真实合成树。随后恢复原位置并重复验收。
+            var pin = Get<Button>(page, "PinButton");
+            var inked = Get<List<Button>>(page, "_inked");
+            var list = inked.Contains(pin) ? inked : Get<List<Button>>(page, "_haloed");
+            var index = list.IndexOf(pin);
+            Require(index >= 0, "控件检查前图钉已经缺影");
+            list.RemoveAt(index);
+            (bool Ok, string Detail) missing;
+            try { missing = page.ProbeGlyphInk(); }
+            finally { list.Insert(index, pin); }
+            var restored = page.ProbeGlyphInk();
+            trace.Add($"ProbeGlyphInk missingRejected={!missing.Ok} {missing.Detail} restored={restored.Ok} {restored.Detail}");
+            Require(rail.Ok && clearance.Ok && !missing.Ok && restored.Ok
+                && !chrome.CursorHidden && !Get<bool>(page, "_cursorHidden"),
+                "匿名播放器控件检查未通过：" + string.Join("；", trace));
+        }
+        finally
+        {
+            chrome.WindowFocused = focused;
+            File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "player-chrome-slice.txt"), trace);
+        }
+    }
+
     // 逐颗驱动 WinUI 的 CommonStates。只读取图标本身，不能替页面先调着墨函数。
     // Focus(Keyboard) 和模板按下态分别取景，日志明确区分它们与真实键盘输入。
     private async Task PlayerButtonInkAsync(PlayerPage page)
@@ -183,6 +227,15 @@ internal sealed partial class ShellNavigationProbe
             trace.Add($"PlayButton focus={focused}/{focus.FocusState} visuals={focus.UseSystemFocusVisuals}");
             if (!focused || focus.FocusState != FocusState.Keyboard || !focus.UseSystemFocusVisuals) failures.Add("PlayButton focus");
             await SaveProbeScreenAsync("player-button-focus-screen.png");
+            foreach (var role in new[] { "TitleInk", "SubtitleInk" })
+            {
+                var layer = Get<Border>(page, role);
+                if (layer.IsHitTestVisible || (layer.Visibility == Visibility.Visible) == contrast
+                    || ElementCompositionPreview.GetElementChildVisual(layer) is not Microsoft.UI.Composition.SpriteVisual
+                        { Shadow: Microsoft.UI.Composition.DropShadow { Mask: not null } })
+                    failures.Add($"{role}/mask");
+                trace.Add($"{role} visible={layer.Visibility} hit={layer.IsHitTestVisible}");
+            }
             var hosts = Get<Dictionary<Button, FrameworkElement>>(page, "_inkHosts");
             foreach (var key in new[] { "PlayButton", "AudioButton", "SubtitleButton", "FullscreenButton",
                 "MinimizeButton", "MaximizeButton", "CloseButton" })

@@ -18,7 +18,9 @@ namespace Momoka.Shell;
 internal sealed partial class ShellNavigationProbe
 {
     // 真实 Button → VM → PlaybackService → 匿名句柄。只有收到正确命令才模拟播放器的状态回报。
-    private async Task TransportMotionAsync()
+    private Task TransportMotionAsync() => RunTransportMotionAsync(volumeCapture: null);
+
+    private async Task RunTransportMotionAsync(bool? volumeCapture)
     {
         using var playerTitle = UsePlayerProbeTitleBar();
         using var fixture = CreateFixture();
@@ -45,7 +47,9 @@ internal sealed partial class ShellNavigationProbe
             [handle, request, playback.Generation, tracks, fixture.Session.Capture()], null)!;
         Field(playback, "_current", handle);
         Field(playback, "_active", attempt);
-        var original = HomeMotion.PreferenceEnabled;
+        var original = HomeMotion.PreferenceLevel;
+        var originalGpu = HomeMotion.GpuPreferenceEnabled;
+        using var preference = volumeCapture.HasValue ? UsePerformanceMotion(fixture.Settings.Ui) : null;
         var page = new PlayerPage();
         var readings = new List<object>();
         var completed = false;
@@ -53,7 +57,7 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Add(page);
         try
         {
-            HomeMotion.ApplyPreference(true);
+            if (!volumeCapture.HasValue) HomeMotion.ApplyPreference(true);
             // 该夹具只摆控制层，不进入视频窗口。按进场相同的生命周期监听两处动画开关。
             Get<MotionPreferenceWatch>(page, "_playerPreferences").Start();
             // 宽窗隐藏了重复的播放键。窄窗同时露出原生播放键和音量条。
@@ -66,6 +70,11 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => play.ActualWidth > 0 && mute.ActualWidth > 0 && play.Glyphs.Count == 2 && mute.Glyphs.Count == 2);
             End(play, false, "\uE769");
             End(mute, false, "\uE767");
+            if (volumeCapture is bool capture)
+            {
+                await ProbeVolumeButtonAsync(capture, fixture, page, vm, handle, mute);
+                return;
+            }
             await SaveRenderAsync(page, "transport-playing.png");
             await PressAsync(play, true);
             await PressAsync(mute, true);
@@ -77,6 +86,15 @@ internal sealed partial class ShellNavigationProbe
             Require(new[] { "TitleStrip", "TransportRow", "Rail" }.All(name =>
                 Get<FrameworkElement>(page, name).OpacityTransition?.Duration == expected), "重新开启动画未恢复三条边的偏好");
             Require(fixture.Actions.Plays == 0 && handle.Presses == 4, "播放/静音命令次数不正确");
+            foreach (var accelerated in new[] { false, true })
+            {
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, accelerated);
+                await PressAsync(play, true);
+                await PressAsync(mute, true);
+                await PressAsync(play, false);
+                await PressAsync(mute, false);
+            }
+            Require(fixture.Actions.Plays == 0 && handle.Presses == 12, "精简档图标命令有遗漏或重复");
             completed = true;
 
             async Task PressAsync(MorphingStateGlyph glyph, bool alternate, bool disableDuring = false)
@@ -93,7 +111,28 @@ internal sealed partial class ShellNavigationProbe
                 var enabled = HomeMotion.AnimationsEnabled;
                 Call(vm, "ApplyStatus", handle.Status);
                 Require(glyph.IsAlternate == alternate && glyph.IsAnimating == enabled, "状态未驱动图标：" + button.Name);
-                if (enabled)
+                if (!enabled) Require(glyph.LastPath == "Static" && glyph.LastRenderingCount == 0 && glyph.LastFallbackReason is null,
+                    "关闭动画时仍在驱动图标：" + button.Name);
+                if (enabled && HomeMotion.PreferenceLevel == UiAnimationLevel.Reduced)
+                {
+                    var fade = Get<Storyboard>(glyph, "_fade");
+                    fade.Pause();
+                    try
+                    {
+                        fade.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(45));
+                        await WaitForDiagnosticsFrameAsync();
+                        var opacities = glyph.Glyphs.Select(icon => icon.Opacity).ToArray();
+                        Require(glyph.LastPath == "Storyboard" && glyph.LastRenderingCount == 0 && glyph.LastFallbackReason is null
+                            && fade.Children.Count == 2 && opacities.All(value => value is > 0 and < 1)
+                            && Math.Abs(opacities.Sum() - 1) < .002 && glyph.MorphPath?.Visibility != Visibility.Visible,
+                            "精简档应只交接两端图标，不应显示形变路径：" + button.Name);
+                        readings.Add(new { button.Name, alternate, glyph.Progress, opacities, HomeMotion.GpuPreferenceEnabled, level = "Reduced" });
+                        if (glyph.IsTransport && alternate && !HomeMotion.GpuPreferenceEnabled)
+                            await SaveProbeScreenAsync("transport-reduced-mid-screen.png");
+                    }
+                    finally { fade.Resume(); }
+                }
+                else if (enabled)
                 {
                     await UntilAsync(() => glyph.Progress is > 0.001 and < 0.999 || !glyph.IsAnimating);
                     Require(glyph.Progress is > 0 and < 1, "未采到图标中间帧：" + button.Name);
@@ -106,7 +145,8 @@ internal sealed partial class ShellNavigationProbe
                         } && geometry.Figures[1].StartPoint.X is > 10.5 and < 11.5,
                             "播放图标未产生中间轮廓");
                     }
-                    else Require(glyph.Glyphs.All(icon => icon.Opacity is > 0 and < 1), "有声和静音没有交接");
+                    else Require(glyph.LastPath == "Rendering" && glyph.LastRenderingCount > 0 && glyph.LastFallbackReason is null
+                        && glyph.Glyphs.All(icon => icon.Opacity is > 0 and < 1), "有声和静音未按渲染帧交接");
                     readings.Add(new { button.Name, alternate, glyph.Progress, disableDuring });
                 }
                 if (disableDuring)
@@ -141,7 +181,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            HomeMotion.ApplyPreference(original);
+            if (!volumeCapture.HasValue) HomeMotion.ApplyPreference(original, originalGpu);
             Field(playback, "_active", null);
             Field(playback, "_current", null);
             page.Detach();
@@ -149,14 +189,16 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Remove(page);
             page.ReleaseVideoSurface();
             await vm.ShutdownAsync();
-            File.WriteAllText(Path.Combine(_options.Paths.LogDirectory, "transport-motion.json"),
-                JsonSerializer.Serialize(new { completed, handle.Presses, readings }));
+            if (!volumeCapture.HasValue)
+                File.WriteAllText(Path.Combine(_options.Paths.LogDirectory, "transport-motion.json"),
+                    JsonSerializer.Serialize(new { completed, handle.Presses, readings }));
         }
     }
 
     private sealed class TransportProbeHandle : IPlaybackHandle, IPlayerControl
     {
         public int Presses { get; private set; }
+        public TaskCompletionSource<long>? MuteReceived { get; set; }
         public PlayerStatus Status { get; private set; } = new() { Loaded = true, Duration = 600, Position = 120, Volume = 75, VolumeKnown = true };
         public bool IsPaused => Status.Paused;
         public bool HasControlChannel => true;
@@ -177,6 +219,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 Status = Status with { Muted = mute };
                 Presses++;
+                MuteReceived?.TrySetResult(System.Diagnostics.Stopwatch.GetTimestamp());
             }
             return Task.CompletedTask;
         }

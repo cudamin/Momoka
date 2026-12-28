@@ -55,6 +55,7 @@
     <Compile Remove="ShellNavigationProbe.BrowsePresentation.cs" />
     <Compile Remove="ShellNavigationProbe.Calendar.cs" />
     <Compile Remove="ShellNavigationProbe.CardDates.cs" />
+    <Compile Remove="ShellNavigationProbe.ChapterPointer.cs" />
     <Compile Remove="ShellNavigationProbe.Collections.cs" />
     <Compile Remove="ShellNavigationProbe.CompactSeasons.cs" />
     <Compile Remove="ShellNavigationProbe.ConfirmedState.cs" />
@@ -62,7 +63,15 @@
     <Compile Remove="ShellNavigationProbe.CoverPreviews.cs" />
     <Compile Remove="ShellNavigationProbe.Covers.cs" />
     <Compile Remove="ShellNavigationProbe.CoverSearch.cs" />
+    <Compile Remove="ShellNavigationProbe.DesignTokens.cs" />
+    <Compile Remove="ShellNavigationProbe.FormReference.cs" />
+    <Compile Remove="ShellNavigationProbe.MoreForms.cs" />
+    <Compile Remove="ShellNavigationProbe.SelectionSurfaces.cs" />
+    <Compile Remove="ShellNavigationProbe.SelectionHosts.cs" />
+    <Compile Remove="ShellNavigationProbe.SelectionInput.cs" />
     <Compile Remove="ShellNavigationProbe.FilterReturn.cs" />
+    <Compile Remove="ShellNavigationProbe.LibraryReturn.cs" />
+    <Compile Remove="ShellNavigationProbe.PageTabs.cs" />
     <Compile Remove="ShellNavigationProbe.PreviewAccessibility.cs" />
     <Compile Remove="ShellNavigationProbe.SettingsRowsJourney.cs" />
     <Compile Remove="ShellNavigationProbe.SettingsRowsExecution.cs" />
@@ -211,6 +220,7 @@
     <Compile Remove="ShellNavigationProbe.Person.cs" />
     <Compile Remove="ShellNavigationProbe.PickerForeground.cs" />
     <Compile Remove="ShellNavigationProbe.PlaybackReturn.cs" />
+    <Compile Remove="ShellNavigationProbe.PlayerChromePointer.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerPin.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerQueue.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerSkip.cs" />
@@ -272,6 +282,7 @@
     <Compile Remove="ShellNavigationProbe.Translation.cs" />
     <Compile Remove="ShellNavigationProbe.TransportMotion.cs" />
     <Compile Remove="ShellNavigationProbe.Upcoming.cs" />
+    <Compile Remove="ShellNavigationProbe.VolumeMotion.cs" />
     <Compile Remove="ShellNavigationProbe.WarmTiming.cs" />
     <Compile Remove="ShellNavigationProbe.WindowResearch.cs" />
     <Compile Remove="ShellSelfCheck.cs" />

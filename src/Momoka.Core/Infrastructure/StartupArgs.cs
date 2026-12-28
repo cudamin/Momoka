@@ -51,6 +51,7 @@ public static class StartupArgs
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var inspect = false;
         var sections = false;
+        var chapterPointer = false;
         for (var index = 0; index < args.Length; index++)
         {
             var parts = args[index].TrimStart('-', '/').Split('=', 2);
@@ -76,7 +77,8 @@ public static class StartupArgs
                         : index + 1 < args.Length ? args[++index] : null;
                     if (string.IsNullOrWhiteSpace(sectionText) || sectionText.StartsWith('-') || sectionText.StartsWith('/'))
                         throw new ArgumentException("Shell 探针分区缺少有效的值");
-                    ShellProbeSectionValues(sectionText);
+                    chapterPointer = ShellProbeSectionValues(sectionText)
+                        .Contains(ShellProbeSections.ChapterPointer, StringComparer.OrdinalIgnoreCase);
                     break;
                 case "screen":
                 case "theme":
@@ -99,6 +101,8 @@ public static class StartupArgs
         }
         if (!seen.Contains("probe-shell")) throw new ArgumentException("缺少 Shell 探针开关");
         if (inspect && sections) throw new ArgumentException("inspect 与探针分区不能同时使用");
+        if (chapterPointer && Text(args, "--screen") != "-2")
+            throw new ArgumentException("章节预览指针仅接受显式主屏 --screen=-2");
     }
 
     private static string[] ShellProbeSectionValues(string text)
@@ -109,6 +113,9 @@ public static class StartupArgs
         var unknown = values.Where(value => !ShellProbeSections.IsKnown(value)).ToArray();
         if (unknown.Length > 0)
             throw new ArgumentException($"未知的 Shell 探针分区：{string.Join(", ", unknown)}；可用：{ShellProbeSections.Usage}");
+        if (values.Contains(ShellProbeSections.ChapterPointer, StringComparer.OrdinalIgnoreCase)
+            && values.Any(value => !value.Equals(ShellProbeSections.ChapterPointer, StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("章节预览指针必须单独执行");
         if (values.Any(value => value.Equals(ShellProbeSections.SearchPreview, StringComparison.OrdinalIgnoreCase))
             && values.Any(value => !value.Equals(ShellProbeSections.SearchPreview, StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("搜索离线试用不能与自动探针分区组合");

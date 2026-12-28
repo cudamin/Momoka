@@ -75,7 +75,7 @@ internal sealed partial class ShellNavigationProbe
     {
         if (tag != "hc-resources") return;
         var overlay = new ResourceDictionary();
-        foreach (var source in new[] { "OptionSelection", "DialogControls" })
+        foreach (var source in new[] { "OptionSelection", "TextInputs", "FormInputs", "DialogControls" })
         {
             var dictionary = new ResourceDictionary { Source = new Uri($"ms-appx:///Theme/{source}.xaml") };
             foreach (var pair in (ResourceDictionary)dictionary.ThemeDictionaries["HighContrast"]) overlay[pair.Key] = pair.Value;

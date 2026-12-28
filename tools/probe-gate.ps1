@@ -55,9 +55,10 @@ function Assert-ProbeExecutable([string]$Target) {
 # 这些值与 src/Momoka.Core/Infrastructure/ShellProbeSections.cs 的 CLI 契约一一对应。
 # -Selftest 会解析那份源码，任何一边新增或改名都会在这里报红，避免探针门禁悄悄漏分区。
 $allSections = @(
+    'poster-contrast', 'fnnas-episode-tabs',
     'shell', 'settings', 'settings-scroll', 'shortcuts', 'shaders', 'svp', 'library', 'library-controls', 'page-tabs', 'library-paging', 'detail-cards', 'detail-layout', 'person',
     'search', 'moviepilot', 'moviepilot-subscription-detail', 'moviepilot-resources', 'moviepilot-client-features', 'moviepilot-detail-delete', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
-    'metadata', 'performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'materials', 'plex-state', 'plex-menu', 'jellyfin-latest', 'jellyfin-upload',
+    'metadata', 'performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'performance-rows', 'motion-rows', 'performance-volume', 'motion-volume', 'performance-posters', 'motion-posters', 'motion-preferences', 'library-return', 'filter-return', 'preview-layout', 'design-tokens', 'more-forms', 'selection-surfaces', 'selection-hosts', 'poster-press', 'sidebar-pointer', 'wall-pointer', 'chapter-pointer', 'materials', 'plex-state', 'plex-menu', 'jellyfin-latest', 'jellyfin-upload',
     'music', 'music-controls', 'music-layout', 'motion', 'micro-motion', 'fnnas-subtitles', 'fnnas-toolbar', 'fnnas-menu', 'jellyfin-filter',
     'emby-card-menu', 'jellyfin-card-menu', 'person-layout', 'search-state'
 )
@@ -95,6 +96,9 @@ function Resolve-Selection {
         }
     }
     if (-not $selected.Count) { throw '-Section 没有给出有效分区。' }
+    if ($selected -contains 'chapter-pointer' -and ($selected.Count -ne 1 -or $DualScreen -or $Screen -ne 0)) {
+        throw 'chapter-pointer 只支持独立主屏，不能混选、双屏或指定枚举编号。'
+    }
     return $selected
 }
 
@@ -741,7 +745,7 @@ if ($Mode -eq 'selftest') {
         $summary.originalRun.verdict -eq 'pass' -and $summary.hostExitCode -eq 0 -and
         $summary.screenActual -eq $primaryScreen -and $summary.verdict -eq 'pass') '归档重判未保留原运行身份、退出码、主屏及结论。'
 
-    foreach ($controls in @('library-controls','music-controls','page-tabs','micro-motion','detail-layout','moviepilot-subscription-detail','performance-journey','performance-scroll','performance-lifetime')) {
+    foreach ($controls in @('library-controls','music-controls','page-tabs','micro-motion','detail-layout','moviepilot-subscription-detail','performance-journey','performance-scroll','performance-lifetime','performance-rows','motion-rows','performance-volume','motion-volume','performance-posters','motion-posters','motion-preferences','library-return','filter-return','preview-layout','design-tokens','more-forms','selection-surfaces','selection-hosts','poster-press','sidebar-pointer','wall-pointer','chapter-pointer')) {
         $fixture = Write-Report $controls @('甲') @($true)
         [IO.File]::WriteAllText((Join-Path $fixture 'logs/shell-probe-scope.txt'),
             "执行区域：$controls`n未执行检查：1`n默认不跑：0`n", $utf8)
@@ -755,11 +759,38 @@ if ($Mode -eq 'selftest') {
             'performance-journey' { 'performance' }
             'performance-scroll' { 'performance' }
             'performance-lifetime' { 'performance' }
+            'performance-rows' { 'performance' }
+            'motion-rows' { 'motion' }
+            'performance-volume' { 'performance' }
+            'motion-volume' { 'motion' }
+            'performance-posters' { 'performance' }
+            'motion-posters' { 'motion' }
+            'motion-preferences' { 'motion' }
+            'library-return' { 'motion' }
+            'filter-return' { 'motion' }
+            'preview-layout' { 'motion' }
+            'design-tokens' { 'motion' }
+            'more-forms' { 'metadata' }
+            'selection-surfaces' { 'settings' }
+            'selection-hosts' { 'settings' }
+            'poster-press' { 'library' }
+            'sidebar-pointer' { 'library' }
+            'wall-pointer' { 'library' }
+            'chapter-pointer' { 'playback' }
             default { $controls -replace '-controls$','' }
         }
         $null = Invoke-ProbeCase "$controls-wrong-scope" @('-Mode','analyze','-ReportDirectory',$receipt,'-Section',$otherScope) 2
     }
 
+    $chapterArchive = Join-Path $testRoot 'archive-run-chapter-pointer'
+    foreach ($suffix in @('mixed', 'dual', 'numbered')) {
+        $invalid = switch ($suffix) {
+            'mixed' { @('-Section', 'chapter-pointer,playback') }
+            'dual' { @('-Section', 'chapter-pointer', '-DualScreen') }
+            'numbered' { @('-Section', 'chapter-pointer', '-Screen', '1') }
+        }
+        $null = Invoke-ProbeCase "chapter-pointer-$suffix" (@('-Mode', 'analyze', '-ReportDirectory', $chapterArchive) + $invalid) 2
+    }
     $red = Write-Report 'red' @('甲', '乙') @($false, $true)
     $redRun = Invoke-RunCase 'run-red-host-nonzero' $red 1 1
     $null = Invoke-ProbeCase 'red-strict' @('-Mode', 'analyze', '-ReportDirectory', $redRun, '-Section', 'shell') 1
@@ -1033,6 +1064,7 @@ if ($Mode -eq 'selftest') {
         [IO.File]::WriteAllBytes($fixtureDll, $markers)
         Check (Test-AutoSplit $selection) '兼容分区未自动拆到双屏。'
         Check (Test-AutoSplit $profiles.accounts) '完整账号预设应自动拆分。'
+        Check (-not (Test-ProbeDevelopment @('chapter-pointer'))) '章节指针分区不得参与双屏派单。'
         $split = Split-ProbeSections $selection
         Check ($split.Primary -eq 'fnnas-menu' -and ($split.Secondary -join ',') -ceq 'person-layout,search-state') '新增分区拆分错误。'
         $main = New-ProbePlan @('accounts') $Exe 'build'
@@ -1082,7 +1114,7 @@ if ($Mode -eq 'selftest') {
     Test-DispatchCases
 
     # 自测只在本地算请求摘要，不排队、不访问桌面。调用者的自定义取证环境始终要求独立运行。
-    foreach ($scope in @('performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'motion', 'micro-motion', 'settings-scroll', 'all')) {
+    foreach ($scope in @('performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'performance-rows', 'motion-rows', 'performance-volume', 'motion-volume', 'performance-posters', 'motion-posters', 'motion-preferences', 'library-return', 'filter-return', 'preview-layout', 'design-tokens', 'more-forms', 'selection-surfaces', 'selection-hosts', 'poster-press', 'sidebar-pointer', 'wall-pointer', 'chapter-pointer', 'motion', 'micro-motion', 'settings-scroll', 'all')) {
         $sections = if ($scope -eq 'all') { $allSections } else { @('shell', $scope) }
         $first = Get-ProbeRequestKey $sections $fixtureExe 'build'
         Check ($first -ne (Get-ProbeRequestKey $sections $fixtureExe 'build')) "$scope 不可共用运行结果。"

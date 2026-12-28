@@ -47,7 +47,7 @@ internal sealed partial class ShellNavigationProbe
         };
         var checkMotion = _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true;
         using var originalMotion = checkMotion ? new ProbeMotionScope() : null;
-        ContentDialog? openManager = null;
+        ContentDialog? openDialog = null;
         try
         {
             foreach (var width in new[] { 1280, 760, 360 })
@@ -64,15 +64,41 @@ internal sealed partial class ShellNavigationProbe
                 Require(queue.Items.OfType<MenuFlyoutItem>().Any(item => item.Name == "PlayerQueueNext")
                     && queue.Items.OfType<MenuFlyoutItem>().Any(item => item.Name == "PlayerQueueAppend"), "播放画面菜单缺少队列操作");
                 Require(!queue.Items.OfType<MenuFlyoutItem>().Any(item => item.Name == "PlayerQueueManage"), "空队列显示了待播项管理");
+                var shortWindow = !checkMotion && width == 360;
+                var suspended = Get<bool>(page, "_inputSuspended");
                 var choosing = page.ShowQueueDialogAsync(_root.XamlRoot, next: true);
                 await UntilAsync(() => DialogsFor(_root.XamlRoot).Length == 1);
                 var dialog = DialogsFor(_root.XamlRoot)[0];
+                openDialog = dialog;
                 Require(DialogDismiss.GetClosesOnOutsideClick(dialog), "播放队列选择框未继承点外取消");
                 // Popup 里出现 ContentDialog 不等于模板已展开：等搜索框长进视觉树，超时仍如实报缺控件。
                 TextBox? term = null;
                 await UntilAsync(() => (term = Descendants(dialog).OfType<TextBox>()
                     .FirstOrDefault(element => element.Name == "VideoQueueSearchTerm")) is not null);
-                term!.Text = "下一部";
+                var keyword = term!;
+                await UntilAsync(() => keyword.IsLoaded && keyword.IsEnabled && keyword.ActualWidth > 0);
+                await LayoutAsync(dialog);
+                RequireSearchRadius(keyword);
+                var searchFrame = Descendants(keyword).OfType<Border>().Single(border => border.Name == "BorderElement");
+                Require(keyword.MinHeight == 36 && keyword.MinWidth == 0 && searchFrame.ActualHeight >= 35
+                    && keyword.Header as string == UiText.Translate("查找媒体") && keyword.PlaceholderText == UiText.Translate("输入片名"),
+                    $"{width} 队列检索没有保留标头、提示或 36 DIP 输入区");
+                var beforeSearch = fixture.Transport.Requests.Count(request => request.Contains("SearchTerm=", StringComparison.OrdinalIgnoreCase));
+                Require(keyword.Focus(FocusState.Keyboard), "队列检索无法取得键盘焦点");
+                keyword.Text = "先清空这条很长的临时检索，再查找下一部媒体";
+                await LayoutAsync(dialog);
+                var clear = Descendants(keyword).OfType<Button>().Single(button => button.Name == "DeleteButton");
+                var clearBounds = Bounds(clear, keyword);
+                Require(ReferenceEquals(FocusManager.GetFocusedElement(dialog.XamlRoot), keyword)
+                    && PanelVisible(clear) && clear.IsEnabled && clearBounds.Left >= 0 && clearBounds.Right <= keyword.ActualWidth + 1,
+                    $"{width} 队列检索失去焦点或原生清除键被裁切");
+                if (!checkMotion) await SaveProbeScreenAsync($"video-queue-search-{width}-screen.png", PopupContaining(dialog));
+                new ButtonAutomationPeer(clear).Invoke();
+                await UntilAsync(() => keyword.Text.Length == 0 && !PanelVisible(clear));
+                Require(ReferenceEquals(FocusManager.GetFocusedElement(dialog.XamlRoot), keyword)
+                    && fixture.Transport.Requests.Count(request => request.Contains("SearchTerm=", StringComparison.OrdinalIgnoreCase)) == beforeSearch,
+                    "队列检索清空后失焦或在点击搜索前发起查询");
+                keyword.Text = "下一部";
                 Button? search = null;
                 await UntilAsync(() => (search = Descendants(dialog).OfType<Button>()
                     .FirstOrDefault(element => element.Name == "VideoQueueSearch")) is not null);
@@ -81,11 +107,27 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => (results = Descendants(dialog).OfType<ListView>()
                     .FirstOrDefault(element => element.Name == "VideoQueueSearchResults")) is not null);
                 await UntilAsync(() => results!.Items.Count > 0);
+                Require(fixture.Transport.Requests.Count(request => request.Contains("SearchTerm=", StringComparison.OrdinalIgnoreCase)) == beforeSearch + 1
+                    && results!.Items[0] is EmbyItem { Id: "next" }, "队列检索提交次数或重新输入后的结果错误");
                 results!.SelectedIndex = 0;
                 await LayoutAsync(dialog);
                 await SaveProbeScreenAsync($"video-queue-picker-{width}-screen.png", PopupContaining(dialog));
-                new ButtonAutomationPeer(Descendants(dialog).OfType<Button>().Single(element => element.Name == "PrimaryButton")).Invoke();
+                var confirm = Descendants(dialog).OfType<Button>().Single(element => element.Name == "PrimaryButton");
+                if (shortWindow)
+                {
+                    await CheckQueueShortAsync(dialog, results, confirm, "picker");
+                    Require(keyword.Text == "下一部" && results.SelectedItems.Count == 1
+                        && results.SelectedItem is EmbyItem { Id: "next" }, "缩短窗口后队列关键词或已选影片丢失");
+                }
+                new ButtonAutomationPeer(confirm).Invoke();
                 await choosing;
+                openDialog = null;
+                if (shortWindow)
+                {
+                    await LayoutAtClientSizeAsync(page, width, 900);
+                    Require(Math.Abs(_root.ActualHeight - 900) <= 1 && !Get<bool>(page, "_queueDialogOpen")
+                        && Get<bool>(page, "_inputSuspended") == suspended, "短窗确认未归还队列入口或播放输入");
+                }
                 Require(vm.PendingQueue.Count == 1 && vm.PendingQueue[0].Item.Id == "next", "原生确认未安排本次队列");
                 Call(page, "RebuildPictureMenu");
                 navigation = menu.Items.OfType<MenuFlyoutSubItem>().Single(item => item.Text == UiText.Translate("导航"));
@@ -103,7 +145,7 @@ internal sealed partial class ShellNavigationProbe
                 var managing = page.ShowQueueManagementAsync(_root.XamlRoot);
                 await UntilAsync(() => DialogsFor(_root.XamlRoot).Length == 1);
                 var manager = DialogsFor(_root.XamlRoot)[0];
-                openManager = manager;
+                openDialog = manager;
                 Require(DialogDismiss.GetClosesOnOutsideClick(manager), "待播管理未继承点外关闭");
                 ListView? pending = null;
                 await UntilAsync(() => (pending = Descendants(manager).OfType<ListView>()
@@ -113,8 +155,19 @@ internal sealed partial class ShellNavigationProbe
                     "待播管理未显示待播项或其来源");
                 void Click(string name) => new ButtonAutomationPeer(Descendants(manager).OfType<Button>()
                     .Single(button => button.Name == name)).Invoke();
+                if (shortWindow)
+                    await CheckQueueShortAsync(manager, pending, Descendants(manager).OfType<Button>()
+                        .Single(button => button.Name == "VideoQueueMoveDown"), "manage");
                 Click("VideoQueueMoveDown");
                 await UntilAsync(() => vm.PendingQueue[0].Item.Id == "last" && pending.SelectedIndex == 1);
+                if (shortWindow)
+                {
+                    await LayoutAtClientSizeAsync(manager, width, 900);
+                    await LayoutAsync(manager);
+                    Require(Math.Abs(_root.ActualHeight - 900) <= 1 && pending.SelectedIndex == 1
+                        && pending.SelectedItem is ListViewItem { Tag: SessionPlaybackQueue.Entry moved }
+                        && moved.Slot == vm.PendingQueue[1].Slot && moved.Item.Id == "next", "还原队列管理窗口后选中项与下移结果不一致");
+                }
                 if (sample)
                 {
                     await VerifyQueueRemovalAsync(manager, pending, vm);
@@ -137,12 +190,16 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => !vm.HasPendingQueue && pending.Visibility == Visibility.Collapsed);
                 manager.Hide();
                 await managing;
-                openManager = null;
+                openDialog = null;
                 var cancel = page.ShowQueueDialogAsync(_root.XamlRoot, next: false);
                 await UntilAsync(() => DialogsFor(_root.XamlRoot).Length == 1);
                 DialogsFor(_root.XamlRoot)[0].Hide();
                 await cancel;
                 Require(!vm.HasPendingQueue, "取消选择仍安排媒体");
+                if (shortWindow)
+                    Require(!Get<bool>(page, "_queueDialogOpen") && Get<bool>(page, "_inputSuspended") == suspended
+                        && fixture.Transport.Requests.Count(request => request.Contains("SearchTerm=", StringComparison.OrdinalIgnoreCase)) == beforeSearch + 1,
+                        "短窗排队、管理或重开取消改变输入状态或重复检索");
             }
             var writes = fixture.Transport.Requests.Count(request => !request.StartsWith("GET ", StringComparison.Ordinal));
             if (checkMotion)
@@ -151,7 +208,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            openManager?.Hide();
+            openDialog?.Hide();
             originalMotion?.Restore();
             Field(playback, "_current", null);
             page.Detach();
@@ -159,6 +216,41 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Remove(page);
             page.ReleaseVideoSurface();
             await vm.ShutdownAsync();
+        }
+    }
+
+    // 只在播放分区缩短已打开的对话框。焦点须穿过所有嵌套滚动视口，不能用 UIA 激活屏外按钮代替可达性。
+    private async Task CheckQueueShortAsync(ContentDialog dialog, ListView list, Button action, string scene)
+    {
+        await LayoutAtClientSizeAsync(dialog, 360, 360);
+        await LayoutAsync(dialog);
+        Require(Math.Abs(_root.ActualWidth - 360) <= 1 && Math.Abs(_root.ActualHeight - 360) <= 1 && list.SelectedIndex == 0,
+            $"{scene} 队列未进入 360×360 或丢失首项选择");
+        var selected = list.ContainerFromIndex(0) as ListViewItem ?? throw new InvalidOperationException($"{scene} 缺少已选行");
+        await RevealAsync(selected);
+        await RevealAsync(action);
+        Require(selected.IsSelected && list.SelectedIndex == 0, $"{scene} 聚焦队列命令后选择改变");
+        await SaveProbeScreenAsync($"video-queue-{scene}-short-screen.png", PopupContaining(dialog));
+
+        async Task RevealAsync(Control target)
+        {
+            Require(target.IsEnabled && target.Focus(FocusState.Keyboard), $"{scene} 队列控件 {target.Name} 无法聚焦");
+            await LayoutAsync(dialog);
+            target.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = .5 });
+            await LayoutAsync(dialog);
+            var box = Bounds(target, _root);
+            Require(ReferenceEquals(FocusManager.GetFocusedElement(dialog.XamlRoot), target) && PanelVisible(target)
+                && box.Left >= -1 && box.Top >= -1 && box.Right <= _root.ActualWidth + 1 && box.Bottom <= _root.ActualHeight + 1,
+                $"{scene} 队列控件 {target.Name} 失焦或超出短窗 {box}");
+            for (DependencyObject? node = VisualTreeHelper.GetParent(target); node is not null; node = VisualTreeHelper.GetParent(node))
+                if (node is ScrollViewer scroll)
+                {
+                    var rect = Bounds(target, scroll);
+                    Require(rect.Left >= -1 && rect.Right <= scroll.ActualWidth + 1 && rect.Top >= -1 && rect.Bottom <= scroll.ActualHeight + 1,
+                        $"{scene} 队列控件 {target.Name} 在 {scroll.Name} 中被裁切 {rect}");
+                }
+            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "video-queue-short.txt"),
+                $"{scene} 360x360 {target.GetType().Name} {target.Name} selected={list.SelectedIndex} focus={target.FocusState} {box}{Environment.NewLine}");
         }
     }
 

@@ -251,6 +251,7 @@ internal sealed partial class ShellNavigationProbe
             }
             if (DualScreenProbe.IsSecondary) readings.Add("focus skipped=secondary-no-activation");
             else await CheckPreviewFocusAsync(fixture, readings, failures);
+            if (!DualScreenProbe.IsSecondary) await CheckLatePreviewArtworkAsync(fixture, readings);
             Require(failures.Count == 0, $"预览有 {failures.Count} 处异常，详见 preview-accessibility.txt。{failures.FirstOrDefault()}");
         }
         finally
@@ -264,8 +265,244 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    // A 的宽图另有一个真实读者。换绑后仅取消弹层的需求，服务仍会完成该请求并实际解码。
+    private async Task CheckLatePreviewArtworkAsync(Fixture fixture, List<string> readings)
+    {
+        var fallback = await PreviewFixtureImageAsync(235);
+        var dark = await PreviewFixtureImageAsync(25);
+        var landscape = await FixtureImageAsync(640, 320);
+        var scope = fixture.Session.Capture();
+        CardItem Card(string name) => new(scope.Bind(new EmbyItem
+        {
+            Id = $"late-{Guid.NewGuid():N}", Name = name, Type = EmbyItemType.Movie,
+            ImageTags = new() { [EmbyImageStore.Thumb] = "wide" }, Overview = "匿名宽图交接",
+            Genres = ["Drama"], CommunityRating = 8.6f, LocalTrailerCount = 0
+        }), fixture.Images, 170, fetchPoster: _ => Task.FromResult(fallback));
+        var first = Card("Late A");
+        var second = Card("Current B");
+        var poster = new PosterCard { Card = first, CardWidth = 170, PosterHeight = 255 };
+        var host = new Button { Content = poster, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var actions = 0;
+        host.Click += (_, _) => actions++;
+        poster.ActionRequested += (_, _) => actions++;
+        var downloads = Get<SharedWork<byte[]?>>(fixture.Images, "_downloads");
+        var held = Pending<bool>();
+        var release = Pending<bool>();
+        var oldRequests = 0;
+        var newRequests = 0;
+        var original = fixture.Transport.Reply;
+        fixture.Transport.Reply = async (request, token) =>
+        {
+            Require(request.Method == HttpMethod.Get, "跨卡预览只允许匿名读取");
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith($"/Items/{first.Item.Id}/Images/Thumb", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref oldRequests);
+                held.TrySetResult(true);
+                await release.Task.WaitAsync(token).ConfigureAwait(false);
+                return Picture(dark);
+            }
+            if (!path.EndsWith($"/Items/{second.Item.Id}/Images/Thumb", StringComparison.Ordinal))
+                throw new InvalidOperationException("跨卡预览出现意外请求");
+            Interlocked.Increment(ref newRequests);
+            return Picture(landscape);
+        };
+        Task<BitmapImage?>? shared = null;
+        _root.Children.Add(host);
+        try
+        {
+            await Task.WhenAll(first.EnsurePosterAsync(), second.EnsurePosterAsync());
+            await UntilAsync(() => first.Poster is not null && second.Poster is not null);
+            await LayoutAsync(poster);
+            Require(poster.ShowPreviewForShot() == first.Title, "跨卡预览未打开第一张卡");
+            var popup = Get<Popup>(poster, "_previewHost");
+            var preview = Get<CardPreview>(poster, "_preview");
+            var picture = Get<Image>(preview, "PreviewImage");
+            var transition = Get<Image>(preview, "TransitionImage");
+            await held.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var oldToken = Get<CancellationTokenSource>(poster, "_previewArtwork").Token;
+            var width = (int)Math.Round(preview.Width);
+            shared = first.LoadPreviewArtworkAsync(width, CancellationToken.None);
+            await UntilAsync(() => downloads.Demands == 2 && !Get<bool>(preview, "_running"));
+            Require(oldRequests == 1 && !oldToken.IsCancellationRequested && !shared.IsCompleted
+                && ReferenceEquals(picture.Source, first.Poster), "第一张卡未显示占位海报或未共享同一份待返回宽图");
+            readings.Add($"late A waiting requests={oldRequests} demands={downloads.Demands} width={width}");
+            await SaveProbeScreenAsync("preview-late-a-held-screen.png", popup);
+            poster.Card = second;
+            Require(oldToken.IsCancellationRequested && poster.ShowPreviewForShot() == second.Title,
+                "换卡没有取消第一张卡的弹层请求或没有打开第二张卡");
+            await LayoutAsync(preview);
+            await UntilAsync(() => !Get<bool>(preview, "_running") && Get<CancellationTokenSource?>(poster, "_previewArtwork") is null
+                && Get<Storyboard?>(preview, "_artworkFade") is null && Get<BitmapImage?>(preview, "_pendingArtwork") is null);
+            var key = PosterCache.Key(scope.Connection, second.Item.Id, EmbyImageStore.Thumb, "wide", width);
+            Require(PosterCache.TryGet(key, out var wide) && ReferenceEquals(wide, picture.Source)
+                && !ReferenceEquals(wide, second.Poster) && wide.PixelWidth > wide.PixelHeight, "第二张卡没有显示本次读取的横图");
+            var details = Get<Button>(preview, "DetailsButton");
+            Require(details.Focus(FocusState.Keyboard), "第二张卡的详情未接受程序键盘聚焦");
+            var mutations = 0;
+            var pictureToken = picture.RegisterPropertyChangedCallback(Image.SourceProperty, (_, _) => mutations++);
+            var transitionToken = transition.RegisterPropertyChangedCallback(Image.SourceProperty, (_, _) => mutations++);
+            try
+            {
+                await SaveProbeScreenAsync("preview-late-b-ready-screen.png", popup);
+                Require(!shared.IsCompleted && downloads.Demands == 1 && Current(), "旧请求提前结束或第二张卡未就绪");
+                readings.Add($"late B ready requests={newRequests} oldCancelled={oldToken.IsCancellationRequested} focus=direct-keyboard");
+                release.TrySetResult(true);
+                var old = await shared.WaitAsync(TimeSpan.FromSeconds(5));
+                Require(old is not null && old.PixelHeight > old.PixelWidth && !ReferenceEquals(old, wide), "旧宽图没有在换卡后解码");
+                await WaitForDiagnosticsFrameAsync();
+                await SaveProbeScreenAsync("preview-late-b-after-screen.png", popup);
+                readings.Add($"late A decodedAfterB=true oldRequests={oldRequests} newRequests={newRequests} mutations={mutations} " +
+                    $"demands={downloads.Demands} current={Current()} actions={actions} plays={fixture.Actions.Plays}");
+                Require(oldRequests == 1 && newRequests == 1 && mutations == 0 && downloads.Demands == 0 && Current(),
+                    "旧图迟到改变了新预览的图、标题、焦点或操作状态");
+            }
+            finally
+            {
+                picture.UnregisterPropertyChangedCallback(Image.SourceProperty, pictureToken);
+                transition.UnregisterPropertyChangedCallback(Image.SourceProperty, transitionToken);
+            }
+
+            bool Current() => ReferenceEquals(Get<Popup>(poster, "_previewHost"), popup) && popup.IsOpen
+                && ReferenceEquals(popup.Child, preview) && preview.IsHitTestVisible && Get<bool>(preview, "_shown")
+                && ReferenceEquals(Get<CardItem>(preview, "_card"), second) && Get<TextBlock>(preview, "TitleText").Text == second.Title
+                && ReferenceEquals(picture.Source, wide) && transition.Source is null && Get<BitmapImage?>(preview, "_pendingArtwork") is null
+                && ReferenceEquals(FocusManager.GetFocusedElement(preview.XamlRoot), details) && details.FocusState == FocusState.Keyboard
+                && actions == 0 && fixture.Actions.Plays == 0;
+        }
+        finally
+        {
+            release.TrySetResult(true);
+            Call(poster, "ClosePreview", true);
+            _root.Children.Remove(host);
+            first.AbandonPoster();
+            second.AbandonPoster();
+            fixture.Transport.Reply = original;
+            if (shared is not null) await shared;
+        }
+    }
+
+    // 独立检查台才等待实际按键。复用自动分区的匿名卡片与宿主，但不走程序导航或直接聚焦。
+    private async Task PreviewKeyboardAsync()
+    {
+        Require(_options.InspectShell && !DualScreenProbe.IsPaired, "预览按键只在独立匿名检查台观察");
+        using var fixture = CreateFixture();
+        await fixture.SelectAsync("preview-keys.invalid");
+        var readings = new List<string> { $"run={Guid.NewGuid():N} process={Environment.ProcessId}" };
+        var prompt = new TextBlock
+        {
+            Margin = new Thickness(24, 56, 24, 0), VerticalAlignment = VerticalAlignment.Top,
+            HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.Wrap
+        };
+        AutomationProperties.SetAutomationId(prompt, "PreviewKeyboardInstruction");
+        AutomationProperties.SetLiveSetting(prompt, AutomationLiveSetting.Polite);
+        _root.Children.Add(prompt);
+        try
+        {
+            await CheckPreviewFocusAsync(fixture, readings, [], prompt);
+            readings.Add($"complete steps=2 plays={fixture.Actions.Plays}");
+        }
+        finally
+        {
+            _root.Children.Remove(prompt);
+            File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "preview-keyboard.txt"), readings);
+        }
+    }
+
+    private async Task ObservePreviewTabAsync(Popup popup, CardPreview preview, FocusNavigationDirection direction,
+        TextBlock prompt, List<string> readings, Func<object?, string> describe)
+    {
+        var root = preview.XamlRoot;
+        var window = _window!;
+        var id = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(window.Handle);
+        bool Front() => Native.GetForegroundWindow() == window.Handle && Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(
+            id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).IsPrimary;
+        var reverse = direction == FocusNavigationDirection.Previous;
+        var expected = Get<Button>(preview, reverse ? "PlayButton" : "DetailsButton");
+        var start = FocusManager.GetFocusedElement(root);
+        readings.Add($"{direction} start={describe(start)} expected={expected.Name} foreground={Front()}");
+        Require(Front() && popup.IsOpen && ReferenceEquals(start, popup), "预览开窗后未处于主屏前台或焦点起点已变");
+        var keys = 0;
+        var moves = 0;
+        var validKey = false;
+        var validMove = false;
+        // 失去前台或换过弹层后，即使下一帧重新激活，也不能把迟到的键和移焦拼在一起。
+        var current = true;
+        void Activated(bool active) => current &= active;
+        bool CheckSession()
+        {
+            current = current && Front() && popup.IsOpen && ReferenceEquals(popup.Child, preview)
+                && ReferenceEquals(popup.XamlRoot, root) && ReferenceEquals(preview.XamlRoot, root)
+                && expected.IsLoaded && expected.IsEnabled && expected.Visibility == Visibility.Visible;
+            return current;
+        }
+        KeyRoutedEventArgs? seen = null;
+        KeyEventHandler down = (_, args) =>
+        {
+            if (args.Key != Windows.System.VirtualKey.Tab || ReferenceEquals(seen, args)) return;
+            seen = args;
+            keys++;
+            var shift = Native.ShiftHeld;
+            var control = Native.CtrlHeld;
+            var alt = Native.AltHeld;
+            var repeat = args.KeyStatus.WasKeyDown;
+            var before = FocusManager.GetFocusedElement(root);
+            validKey = shift == reverse && !control && !alt && !repeat && CheckSession() && ReferenceEquals(before, start);
+            readings.Add($"{direction} tab={keys} shift={shift} ctrl={control} alt={alt} repeat={repeat} before={describe(before)} validKey={validKey}");
+        };
+        void Getting(object sender, GettingFocusEventArgs args)
+        {
+            moves++;
+            validMove = keys == 1 && CheckSession() && args.InputDevice == FocusInputDeviceKind.Keyboard && args.Direction == direction
+                && ReferenceEquals(args.OldFocusedElement, start) && ReferenceEquals(args.NewFocusedElement, expected);
+            readings.Add($"{direction} move={moves} device={args.InputDevice} direction={args.Direction} state={args.FocusState} " +
+                $"old={describe(args.OldFocusedElement)} proposed={describe(args.NewFocusedElement)} validMove={validMove}");
+        }
+        // 轻关闭弹层自身可持焦。实际按键可能从 Popup 起步，不一定经过其 Child 的可视父链。
+        var openToken = popup.RegisterPropertyChangedCallback(Popup.IsOpenProperty, (_, _) => current = false);
+        window.FocusChanged += Activated;
+        popup.AddHandler(UIElement.PreviewKeyDownEvent, down, handledEventsToo: true);
+        preview.AddHandler(UIElement.PreviewKeyDownEvent, down, handledEventsToo: true);
+        preview.GettingFocus += Getting;
+        try
+        {
+            var prefix = reverse ? "preview-keyboard-previous" : "preview-keyboard-next";
+            await SaveProbeScreenAsync($"{prefix}-start-screen.png", popup);
+            Require(CheckSession() && keys == 0 && moves == 0 && ReferenceEquals(FocusManager.GetFocusedElement(root), start),
+                $"{direction} 提示前起点或窗口已变化");
+            prompt.Text = reverse ? "第 2 步  按一次 Shift+Tab，移到播放按钮。请勿按确认键。" : "第 1 步  按一次 Tab，移到详情按钮。请勿按确认键。";
+            readings.Add($"{direction} ready");
+            File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "preview-keyboard.txt"), readings);
+            await UntilAsync(() => !CheckSession() || keys != 0 || moves != 0, attempts: 2400);
+            Require(CheckSession(), $"{direction} 预览键盘观察中断，窗口或弹层已改变");
+            await WaitForDiagnosticsFrameAsync();
+            var actual = FocusManager.GetFocusedElement(root);
+            readings.Add($"{direction} after={describe(actual)} keys={keys} moves={moves} open={popup.IsOpen} foreground={Front()}");
+            Require(keys == 1 && validKey && moves == 1 && validMove && CheckSession()
+                && ReferenceEquals(actual, expected) && expected.FocusState == FocusState.Keyboard,
+                $"{direction} 缺少真实 Tab 按键、移焦事件或目标按钮键盘焦点，详见 preview-keyboard.txt");
+            var box = expected.TransformToVisual(preview).TransformBounds(new Rect(0, 0, expected.ActualWidth, expected.ActualHeight));
+            readings.Add($"{direction} target={expected.Name} bounds={box.X + popup.HorizontalOffset},{box.Y + popup.VerticalOffset}," +
+                $"{box.Width},{box.Height} scale={root.RasterizationScale} systemFocus={expected.UseSystemFocusVisuals}");
+            await SaveProbeScreenAsync($"{prefix}-focus-screen.png", popup);
+            Require(CheckSession() && keys == 1 && moves == 1 && box.Width > 0 && box.Height > 0
+                && ReferenceEquals(FocusManager.GetFocusedElement(root), expected) && expected.FocusState == FocusState.Keyboard,
+                $"{direction} 拍屏期间焦点、按键或目标发生变化");
+        }
+        finally
+        {
+            window.FocusChanged -= Activated;
+            popup.UnregisterPropertyChangedCallback(Popup.IsOpenProperty, openToken);
+            readings.Add($"{direction} end={describe(FocusManager.GetFocusedElement(root))} keys={keys} moves={moves} open={popup.IsOpen} current={current}");
+            prompt.Text = "";
+            preview.GettingFocus -= Getting;
+            preview.RemoveHandler(UIElement.PreviewKeyDownEvent, down);
+            popup.RemoveHandler(UIElement.PreviewKeyDownEvent, down);
+        }
+    }
+
     // 单独挂首页同型的可聚焦宿主。前面的截图容器禁用命中，不用它推断实际 Tab 路径。
-    private async Task CheckPreviewFocusAsync(Fixture fixture, List<string> readings, List<string> failures)
+    private async Task CheckPreviewFocusAsync(Fixture fixture, List<string> readings, List<string> failures, TextBlock? prompt = null)
     {
         var image = await PreviewFixtureImageAsync(235);
         CardItem Card(string name) => new(fixture.Session.Capture().Bind(new EmbyItem
@@ -329,6 +566,17 @@ internal sealed partial class ShellNavigationProbe
                 var open = Get<Button>(preview, "DetailsButton");
                 await LayoutAsync(preview);
                 await UntilAsync(() => !Get<bool>(preview, "_running"));
+                if (prompt is not null)
+                {
+                    await ObservePreviewTabAsync(popup, preview, direction, prompt, readings, Describe);
+                    Call(poster, "ClosePreview", true);
+                    await DrainAsync();
+                    var returned = ReferenceEquals(Focused(), host) && host.FocusState == FocusState.Keyboard;
+                    readings.Add($"keys {direction} actions={actions.Count} hostClicks={hostClicks} plays={fixture.Actions.Plays} returned={returned} focus={Location()}");
+                    Require(actions.Count == 0 && hostClicks == 0 && fixture.Actions.Plays == 0 && !popup.IsOpen && returned,
+                        "预览 Tab 触发了操作、未正常收起或没有归还宿主键盘焦点");
+                    continue;
+                }
                 var old = Descendants(preview).ToHashSet();
                 bool Inside() => Focused() is Button { FocusState: FocusState.Keyboard } button && old.Contains(button);
                 var start = Focused();
@@ -368,6 +616,7 @@ internal sealed partial class ShellNavigationProbe
                     failures.Add($"focus {direction} 预览收起或复用后未恢复宿主键盘焦点，或意外执行了操作");
             }
 
+            if (prompt is not null) return;
             poster.Card = first;
             await LayoutAsync(poster);
             Require(poster.ShowPreviewForShot() == first.Title, "旧请求检查未重新打开第一张卡");
@@ -439,5 +688,307 @@ internal sealed partial class ShellNavigationProbe
             pixels[i + 3] = 255;
         }
         return EncodeFixturePngAsync(pixels, width, height);
+    }
+
+    // 每颗按钮先确认真实命中，再等过静止阈值。每张卡最后移到无操作处，防止预览整体失效造成假阳性。
+    private async Task PreviewButtonDwellAsync()
+    {
+        Require(ShellProbeSections.AllowsPointer(_options.ProbeSections) && !DualScreenProbe.IsSecondary,
+            "预览按钮检查只在允许系统鼠标的主屏分区运行");
+        using var fixture = CreateFixture();
+        await fixture.SelectAsync("preview-buttons.invalid");
+        var image = await PreviewFixtureImageAsync(235);
+        var item = new EmbyItem
+        {
+            Id = $"buttons-{Guid.NewGuid():N}",
+            Name = "冬日来信",
+            Type = EmbyItemType.Movie,
+            Overview = "一封冬日的来信。",
+            Genres = ["Drama"],
+            CommunityRating = 8.6f,
+            LocalTrailerCount = 0
+        };
+        var card = new CardItem(fixture.Session.Capture().Bind(item), fixture.Images, 170, fetchPoster: _ => Task.FromResult(image));
+        var poster = new PosterCard { Card = card, CardWidth = 170, PosterHeight = 255 };
+        var subscription = new MoviePilotSubscriptionCard(new MoviePilotSubscription
+        {
+            Id = 1,
+            Media = new MoviePilotMedia { Title = "冬日来信", Type = "电视剧" },
+            Data = System.Text.Json.JsonSerializer.SerializeToElement(new { total_episode = 12, lack_episode = 5 })
+        })
+        { Poster = await PosterLoader.DecodeAsync(await PreviewFixtureImageAsync(25), 400) };
+        var tile = new MoviePilotSubscriptionPoster { Card = subscription, Width = 170, Height = 255 };
+        var actions = 0;
+        var more = 0;
+        var failures = new List<string>();
+        poster.ActionRequested += (_, e) =>
+        {
+            actions++;
+            if (e.Action == CardAction.More && ReferenceEquals(e.Anchor, Get<Button>(poster, "MoreButton"))) more++;
+        };
+        tile.OpenRequested += (_, _) => actions++;
+        tile.MenuRequested += (_, _) => { actions++; more++; };
+        var label = new TextBlock
+        {
+            Text = "封面按钮停留检查",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 52, 0, 0)
+        };
+        var stage = new Grid();
+        stage.Children.Add(label);
+        var window = _window!;
+        var topMost = window.TopMost;
+        var pointer = new ShellProbePointer(window.Handle);
+        var readings = new List<string>();
+        var moved = 0;
+        Point last = default;
+        PointerEventHandler movement = (_, args) =>
+        {
+            last = args.GetCurrentPoint(_root).Position;
+            moved++;
+        };
+        _root.Children.Add(stage);
+        _root.AddHandler(UIElement.PointerMovedEvent, movement, true);
+        try
+        {
+            window.TopMost = true;
+            await LayoutAtClientSizeAsync(stage, 760, 720);
+            readings.Add($"begin primary={!DualScreenProbe.IsSecondary} allowed={ShellProbeSections.AllowsPointer(_options.ProbeSections)} " +
+                $"size={_root.ActualWidth}x{_root.ActualHeight} scale={_root.XamlRoot.RasterizationScale}");
+            await FocusPointerWindowAsync(pointer, label);
+            var located = pointer.PinAfterFocus();
+            var focused = Native.GetForegroundWindow() == window.Handle;
+            var down = Native.MouseButtonDown();
+            readings.Add($"focused={focused} down={down} located={located}");
+            Require(located && focused && !down, "聚焦后无法安全跟踪指针");
+            await CheckAsync(poster, "CardMotion", ["PlayButton", "WatchedButton", "FavoriteButton", "MoreButton"]);
+            await CheckAsync(tile, "PressMotion", ["SubscriptionMore"]);
+            Require(actions == 0 && fixture.Actions.Plays == 0, "单纯停留不应触发播放或卡片操作");
+            readings.Add($"dwellComplete=true actions={actions} plays={fixture.Actions.Plays}");
+            var saved = HomeMotion.PreferenceLevel;
+            var gpu = HomeMotion.GpuPreferenceEnabled;
+            try
+            {
+                await CheckHeldAsync(poster, "CardMotion", "MoreButton");
+                await CheckHeldAsync(tile, "PressMotion", "SubscriptionMore");
+                Require(failures.Count == 0, string.Join("，", failures));
+            }
+            finally { HomeMotion.ApplyPreference(saved, gpu); }
+            Require(actions == 2 && more == 2 && fixture.Actions.Plays == 0 && !Native.MouseButtonDown()
+                && HomeMotion.PreferenceLevel == saved && HomeMotion.GpuPreferenceEnabled == gpu, "长按检查收尾未复位");
+            readings.Add($"holdComplete=true more={more} actions={actions} plays={fixture.Actions.Plays} restored={saved}/{gpu}");
+        }
+        finally
+        {
+            _root.RemoveHandler(UIElement.PointerMovedEvent, movement);
+            _root.Children.Remove(stage);
+            card.AbandonPoster();
+            subscription.Release();
+            try { pointer.Dispose(); }
+            finally
+            {
+                readings.Add($"pointerRestored={pointer.Restored} interruption={pointer.Interruption ?? "none"}");
+                window.TopMost = topMost;
+                ResizeInspect(1420, 980);
+                File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "preview-button-dwell.txt"), readings);
+            }
+        }
+        Require(pointer.Restored, "预览按钮检查未能确认指针已归还");
+
+        async Task CheckAsync(FrameworkElement owner, string motion, string[] buttons)
+        {
+            owner.HorizontalAlignment = HorizontalAlignment.Center;
+            owner.VerticalAlignment = VerticalAlignment.Center;
+            var hover = Get<CoverHoverSession>(owner, "_hover");
+            var transform = Get<CompositeTransform>(owner, motion);
+            stage.Children.Add(owner);
+            try
+            {
+                await LayoutAsync(owner);
+                if (owner == poster)
+                {
+                    await card.EnsurePosterAsync();
+                    await UntilAsync(() => card.Poster is not null);
+                }
+                var art = Bounds(Get<FrameworkElement>(owner, "Art"), _root);
+                await MoveAsync(owner, new Point(art.Left + 22, art.Top + 45));
+                await UntilAsync(() => hover.Hovered && hover.IsDwellPending);
+                foreach (var name in buttons)
+                {
+                    owner.UpdateLayout();
+                    var button = Get<Button>(owner, name);
+                    var bounds = Bounds(button, _root);
+                    Require(button.Visibility == Visibility.Visible && button.IsEnabled && bounds.Width > 0 && bounds.Height > 0,
+                        $"{name} 不可交互，无法证明停留排除");
+                    var point = new Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
+                    var target = await MoveAsync(button, point);
+                    Require(!hover.IsDwellPending && !hover.IsDwellReady, $"{name} 未立即取消计时");
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    await Task.Delay(PosterHoverDwell.DelayMs + 150);
+                    var shade = Get<Border>(owner, "HoverShade").Opacity;
+                    readings.Add($"{name} moved={moved} hit={last} stationaryMs={watch.ElapsedMilliseconds} " +
+                        $"pending={hover.IsDwellPending} ready={hover.IsDwellReady} open={hover.IsPreviewOpen} " +
+                        $"scale={transform.ScaleX}/{transform.ScaleY} shade={shade:0.##}");
+                    var stable = pointer.CheckPosition();
+                    var held = pointer.Holds(target);
+                    var hit = Hit(button, last);
+                    var near = Native.GetCursorPos(out var at) && Math.Abs(at.X - target.X) <= 1 && Math.Abs(at.Y - target.Y) <= 1;
+                    var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Select(p => p.Child?.GetType().Name);
+                    readings.Add($"{name} stable={stable} held={held} near={near} foreground={Native.GetForegroundWindow() == window.Handle} " +
+                        $"owns={pointer.Owns(target)} ownsOrPopup={pointer.Owns(target, ownedPopup: true)} left={Native.LeftButtonDown()} " +
+                        $"right={Native.KeyDown((int)Windows.System.VirtualKey.RightButton)} hitButton={hit} over={button.IsPointerOver} " +
+                        $"popups=[{string.Join(",", popups)}]");
+                    Require(stable && held && hit, $"{name} 实际落点已变化");
+                    Require(hover.Hovered && !hover.IsDwellPending && !hover.IsDwellReady && !hover.IsPreviewOpen
+                        && !Get<bool>(owner, "_previewOpen") && Get<Popup?>(owner, "_previewHost")?.IsOpen != true,
+                        $"{name} 静止时误触预览或丢失悬停");
+                    Require(transform.ScaleX == 1 && transform.ScaleY == 1 && shade > .75, $"{name} 停留时封面放大或未压暗");
+                    await CompositionPlaybackProbe.SaveScreenAsync(window,
+                        Path.Combine(_options.Paths.LogDirectory, $"preview-button-{name}-screen.png"), validateEdges: false);
+                    Require(pointer.CheckPosition() && pointer.Holds(target), $"{name} 取证期间指针已离开");
+                }
+                var elapsed = System.Diagnostics.Stopwatch.StartNew();
+                var anchor = await MoveAsync(owner, new Point(art.Left + 34, art.Top + 63));
+                await UntilAsync(() => hover.IsDwellPending);
+                await UntilAsync(() => hover.IsPreviewOpen && Get<Popup>(owner, "_previewHost").IsOpen);
+                Require(pointer.CheckPosition() && pointer.Holds(anchor, ownedPopup: true)
+                    && elapsed.ElapsedMilliseconds >= PosterHoverDwell.DelayMs, "离开按钮后预览提前弹出或指针发生偏移");
+                readings.Add($"{owner.GetType().Name} open=true observedMs={elapsed.ElapsedMilliseconds} actions={actions}");
+            }
+            finally
+            {
+                Call(owner, "ClosePreview", true);
+                stage.Children.Remove(owner);
+            }
+        }
+
+        // 无命令宿主的匿名卡片。只对命中确认过的右下角“更多”发一次按住和松开，截图编码留到松开后。
+        async Task CheckHeldAsync(FrameworkElement owner, string motion, string name)
+        {
+            var hover = Get<CoverHoverSession>(owner, "_hover");
+            var transform = Get<CompositeTransform>(owner, motion);
+            var before = actions;
+            var captures = new List<(string Step, CompositionPlaybackProbe.MotionScreenFrame Frame)>();
+            stage.Children.Add(owner);
+            try
+            {
+                HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
+                await LayoutAsync(owner);
+                if (owner == poster)
+                {
+                    await card.EnsurePosterAsync();
+                    await UntilAsync(() => card.Poster is not null);
+                }
+                var art = Get<FrameworkElement>(owner, "Art");
+                var rect = Bounds(art, _root);
+                await MoveAsync(owner, new Point(rect.Left + 22, rect.Top + 45));
+                await UntilAsync(() => hover.Hovered && !Moving());
+                var button = Get<Button>(owner, name);
+                var box = Bounds(button, _root);
+                var target = await MoveAsync(button, new Point(box.Left + box.Width / 2, box.Top + box.Height / 2));
+                Require(button.IsEnabled && button.IsLoaded && button.IsPointerOver && button.Visibility == Visibility.Visible
+                    && button.Name is ("MoreButton" or "SubscriptionMore") && !hover.IsPreviewOpen && !hover.IsPressed
+                    && !hover.IsDwellPending && Hit(button, last)
+                    && VisualTreeHelper.FindElementsInHostCoordinates(last, _root).OfType<ButtonBase>().FirstOrDefault() == button
+                    && Native.GetCursorPos(out var current) && pointer.Owns(current) && pointer.CheckPosition() && pointer.Holds(target),
+                    $"{name} 更多按钮按下前命中失效");
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                Require(MusicVolumeInput.LeftButton(true), $"{name} 左键按下未送达");
+                try
+                {
+                    await UntilAsync(() => hover.IsPressed && button.IsPressed, attempts: 12);
+                    await Task.Delay(150);
+                    await UntilAsync(() => !Moving(), attempts: 12);
+                    Capture("full");
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Full, true);
+                    Capture("gpu", screen: false);
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, true);
+                    Capture("reduced", screen: false);
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Off, true);
+                    await Task.Delay(65);
+                    Capture("off");
+                }
+                finally { Require(MusicVolumeInput.LeftButton(false), $"{name} 左键未释放"); }
+                await UntilAsync(() => !hover.IsPressed && !button.IsPressed && !Native.LeftButtonDown());
+                foreach (var (step, frame) in captures)
+                    await frame.SaveAsync(Path.Combine(_options.Paths.LogDirectory, $"poster-hold-{name}-{step}-screen.png"));
+                readings.Add($"{name} released=true more={more} actions={actions} plays={fixture.Actions.Plays} scale={transform.ScaleX}/{transform.ScaleY}");
+                Require(pointer.CheckPosition() && pointer.Holds(target) && !Moving() && !hover.IsPreviewOpen
+                    && transform.ScaleX == 1 && transform.ScaleY == 1 && actions == before + 1 && more == actions
+                    && fixture.Actions.Plays == 0, $"{name} 松开后没有回原尺寸、命令不唯一或误触其它操作");
+
+                bool Moving() => Get<FeedbackMotion?>(owner, "_motion")?.Current is not null;
+
+                void Capture(string step, bool screen = true)
+                {
+                    Require(button.IsPressed && hover.IsPressed && !hover.IsPreviewOpen && !Moving() && actions == before
+                        && Hit(button, last) && pointer.Owns(target) && Native.LeftButtonDown() && Native.GetCursorPos(out var at)
+                        && Math.Abs(at.X - target.X) <= 1 && Math.Abs(at.Y - target.Y) <= 1, $"{name} 长按期间失去命中或触发其它动作");
+                    var expected = step == "off" || !HomeMotion.SystemAnimationsEnabled ? 1 : .985;
+                    var shade = Get<Border>(owner, "HoverShade").Opacity;
+                    var shown = Bounds(art, _root);
+                    readings.Add($"{name} step={step} heldMs={watch.ElapsedMilliseconds} system={HomeMotion.SystemAnimationsEnabled} " +
+                        $"pressed={button.IsPressed}/{hover.IsPressed} expected={expected} scale={transform.ScaleX}/{transform.ScaleY} " +
+                        $"layout={art.ActualWidth}x{art.ActualHeight} shown={shown.Width}x{shown.Height} shade={shade} actions={actions}");
+                    if (Math.Abs(transform.ScaleX - expected) > .0001 || Math.Abs(transform.ScaleY - expected) > .0001
+                        || Math.Abs(shown.Width - expected * art.ActualWidth) > .1 || Math.Abs(shown.Height - expected * art.ActualHeight) > .1
+                        || shade < .75) failures.Add($"{name} {step} 长按缩放或静态遮罩异常");
+                    if (!screen) return;
+                    RequireIslandMatchesClient();
+                    var frame = CompositionPlaybackProbe.CaptureMotionFrame(window.Handle, watch.ElapsedMilliseconds, null);
+                    Require(frame.Pixels.Stable, $"{name} 取证期间客户区发生变化");
+                    captures.Add((step, frame));
+                }
+            }
+            finally { stage.Children.Remove(owner); }
+        }
+
+        bool Hit(FrameworkElement target, Point local) =>
+            VisualTreeHelper.FindElementsInHostCoordinates(local, _root).Contains(target);
+
+        async Task<NativePoint> MoveAsync(FrameworkElement expected, Point local)
+        {
+            var target = ProbeScreenPoint(local);
+            if (ShellProbePointer.At(target))
+            {
+                local.X += 4;
+                target = ProbeScreenPoint(local);
+            }
+            var before = moved;
+            var scale = _root.XamlRoot.RasterizationScale;
+            var destination = string.IsNullOrEmpty(expected.Name) ? expected.GetType().Name : expected.Name;
+            var preHit = Hit(expected, local);
+            var preForeground = Native.GetForegroundWindow() == window.Handle;
+            var preOwns = pointer.Owns(target);
+            var preDown = Native.MouseButtonDown();
+            var preStable = pointer.CheckPosition();
+            var sent = preHit && preForeground && preOwns && !preDown && preStable && pointer.TryMove(target);
+            var pinned = false;
+            try
+            {
+                Require(sent, $"无法安全移动到 {destination}");
+                await UntilAsync(() => moved > before && Math.Abs(last.X - local.X) * scale <= 1.5
+                    && Math.Abs(last.Y - local.Y) * scale <= 1.5 && pointer.Holds(target));
+                pinned = Hit(expected, last) && pointer.Pin(target, out _);
+                Require(pinned, $"指针未命中 {destination}");
+                return target;
+            }
+            catch (TimeoutException error)
+            {
+                throw new TimeoutException($"{destination} 未确认指针送达，详见 preview-button-dwell.txt", error);
+            }
+            finally
+            {
+                var dx = (last.X - local.X) * scale;
+                var dy = (last.Y - local.Y) * scale;
+                readings.Add($"move={destination} layout={expected.ActualWidth}x{expected.ActualHeight} preHit={preHit} " +
+                    $"preForeground={preForeground} preOwns={preOwns} preDown={preDown} preStable={preStable} " +
+                    $"sent={sent} events={moved - before} scale={scale} dxPx={dx:0.##} dyPx={dy:0.##} " +
+                    $"near={ShellProbePointer.At(target)} foreground={Native.GetForegroundWindow() == window.Handle} " +
+                    $"owns={pointer.Owns(target)} ownsOrPopup={pointer.Owns(target, ownedPopup: true)} down={Native.MouseButtonDown()} " +
+                    $"hit={moved > before && Hit(expected, last)} pinned={pinned}");
+            }
+        }
     }
 }

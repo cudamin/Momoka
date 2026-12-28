@@ -17,6 +17,7 @@ internal sealed partial class ShellNavigationProbe
         var topMost = _window!.TopMost;
         var report = new StringBuilder();
         var failures = new List<string>();
+        var geometry = new List<string>();
         var accessibility = new Windows.UI.ViewManagement.AccessibilitySettings();
         string[] states = ["PointerOver", "Pressed", "Normal"];
         string[] controls = ["flyout", "flyout-checked", "quick", "advanced", "choice", "checked", "all", "clear", "reset"];
@@ -55,6 +56,8 @@ internal sealed partial class ShellNavigationProbe
             Require(pending.Count == 0, $"筛选配色缺测 {pending.Count} 项：" + string.Join("，", pending.Take(6)));
             Require(failures.Count == 0, $"筛选文字对比度不足 {failures.Count} 项：" + string.Join("，", failures.Take(6)));
 
+            Require(geometry.Count == 0, $"筛选选项布局异常 {geometry.Count} 项：" + string.Join("，", geometry.Take(6)));
+
             async Task CheckThemeAsync(string id)
             {
                 var theme = ThemeHost.Current;
@@ -71,6 +74,10 @@ internal sealed partial class ShellNavigationProbe
                 ((IExpandCollapseProvider)FrameworkElementAutomationPeer.CreatePeerForElement(drop).GetPattern(PatternInterface.ExpandCollapse)).Expand();
                 await UntilAsync(() => flyout.IsOpen && options.IsLoaded && Choices(options).Length == 20);
                 var choices = Choices(options);
+                await LayoutAsync(options);
+                // 下拉允许纵向滚动，测量全部选项应以滚动内容的边界为准。
+                var content = Descendants(options).OfType<ItemsControl>().Single(item => item.Name == "FacetChoices");
+                var initial = choices.Select(item => (Bounds(item, content), Bounds(ChoiceLabel(item), content))).ToArray();
                 Toggle(choices[0]);
                 await UntilAsync(() => choices[0].IsChecked == true && browser.ViewModel.ActiveChoices.Count == 1);
                 await LayoutAsync(options);
@@ -82,6 +89,10 @@ internal sealed partial class ShellNavigationProbe
                     Measure("flyout-checked", state, choices[0], colors.Surface);
                     await SaveProbeScreenAsync(Screen("flyout", state), OpenMenuPopup());
                 }
+                InspectChoices("flyout", content);
+                var moved = choices.Where((item, i) => !initial[i].Equals((Bounds(item, content), Bounds(ChoiceLabel(item), content)))).Count();
+                report.AppendLine($"{id} flyout moved={moved}");
+                if (moved != 0) geometry.Add($"{id}/flyout 移位 {moved}");
                 flyout.Hide();
                 await UntilAsync(() => !flyout.IsOpen);
                 await LayoutAsync(browser);
@@ -121,6 +132,7 @@ internal sealed partial class ShellNavigationProbe
                     Measure("reset", state, reset, colors.Surface);
                     await SaveProbeScreenAsync($"{prefix}-{state}-screen.png", PopupContaining(dialog));
                 }
+                InspectChoices("dialog", season);
                 Press(clear);
                 await UntilAsync(() => browser.ViewModel.ActiveChoices.Count == 0 && clear.Visibility == Visibility.Collapsed);
                 Press(Descendants(dialog).OfType<Button>().Single(b => b.Name == "CloseButton"));
@@ -128,6 +140,37 @@ internal sealed partial class ShellNavigationProbe
 
                 string Screen(string view, string state) => state == "Normal"
                     ? $"{prefix}-{view}-screen.png" : $"{prefix}-{view}-{state}-screen.png";
+
+                static TextBlock ChoiceLabel(ToggleButton button) => ((Panel)button.Content).Children.OfType<TextBlock>().Single();
+
+                void InspectChoices(string host, FrameworkElement root)
+                {
+                    var first = Bounds(choices[0], root);
+                    var columns = choices.Count(item => Math.Abs(Bounds(item, root).Top - first.Top) < 1);
+                    report.AppendLine($"{id} {host} count={choices.Length} columns={columns} root={root.ActualWidth}x{root.ActualHeight}");
+                    if (choices.Length != 20 || (id == "light" && host == "dialog" && columns != 3))
+                        geometry.Add($"{id}/{host} 数量或列数异常");
+                    for (var i = 0; i < choices.Length; i++)
+                    {
+                        var button = choices[i];
+                        var label = ChoiceLabel(button);
+                        var mark = Descendants(button).OfType<FontIcon>().Single(icon => icon.Glyph == "\uE73E");
+                        var rect = Bounds(button, root);
+                        var text = Bounds(label, button);
+                        var left = text.Left;
+                        var right = button.ActualWidth - text.Right;
+                        var radius = button.CornerRadius.TopLeft;
+                        var selected = i == 0;
+                        var tick = selected ? Bounds(mark, button) : default;
+                        report.AppendLine($"{id} {host} {label.Text} box={rect} label={text} left={left:0.0} right={right:0.0} radius={radius:0.0} checked={button.IsChecked} mark={tick} gap={(selected ? left - tick.Right : 0):0.0}");
+                        if (label.Text != $"S01E{20 - i:00}" || button.IsChecked != selected || (mark.Visibility == Visibility.Visible) != selected
+                            || radius >= button.ActualHeight / 2 || left < 0 || right < 0 || Math.Abs(left - right) > 1
+                            || text.Width <= 0 || text.Height <= 0 || text.Top < -1 || text.Bottom > button.ActualHeight + 1 || label.IsTextTrimmed
+                            || rect.Left < -1 || rect.Right > root.ActualWidth + 1 || rect.Bottom > root.ActualHeight + 1
+                            || (selected && (tick.Width <= 0 || tick.Left < 4 || left - tick.Right < 3)))
+                            geometry.Add($"{id}/{host}/{label.Text}");
+                    }
+                }
 
                 void Measure(string name, string state, ContentControl button, ThemeColor surface)
                 {

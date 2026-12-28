@@ -1,4 +1,4 @@
-# 设置搜索、外观、快捷键与重开
+# 设置搜索、外观、界面动画、快捷键与重开
 
 用户可以搜索设置项并跳到相应分类，关闭后再次打开设置窗口。匿名设置种子使用正式设置窗口和独立数据，允许检查这些用户操作而不改真实配置。
 
@@ -9,19 +9,25 @@
 - `settings-appearance-search` 从其他分类搜索常驻的高级项，提交后滚动到控件并交接焦点。
 - `settings-appearance-color` 选择模式，预览颜色，取消、确认与恢复默认。
 - `settings-appearance-profile` 调整文字，切换深浅并核对共用与独立偏好。
+- `settings-motion-search` 搜索「UI 动画」，核对三档的定位、相邻行和焦点，旧 GPU 选项始终不可达。
+- `settings-motion-preferences` 逐档选择，核对切换、中断与重开。另用匿名旧值验证六种存档组合和启动恢复。
 - `settings-shortcut-filter` 分类与当前按键取交集，空态、动作计数和从属参数同步。
 - `settings-shortcut-availability` 在匿名设置中核对弹幕分类随开关隐藏与恢复。
 - `settings-shortcut-rebind` 键盘录制、冲突取消与替换、清除绑定和恢复全部。
 - `settings-shortcut-dismiss-notice` 在「快捷键」分类搜索 Esc，验证退出与关闭提示共用默认键。
 - `settings-reopen` 关闭设置窗口后通过重开按钮再次显示同一设置内容。
+- `settings-inline-host` 设置页承载于主窗时不重复标题，返回后恢复主页历史。
 - `settings-entry-points` 从主窗口可见的设置入口打开对应窗口。
 
 ## How to get to it (user POV)
 
 - 普通使用从侧栏「设置」进入，见 [ShellPage](../../../../src/Momoka.Shell/Views/ShellPage.xaml)。按实际可见入口记录。
 - 匿名种子：检查台选择「聚合设置开窗」，AutomationId: `InspectSettingsOpening`，见[检查台](../../../../src/Momoka.Shell/ShellNavigationProbe.Inspect.cs)。等待初始化结束后，在返回窗口列表中选择本次进程的设置窗口。
+- 另开匿名检查台选择「主窗内设置布局与返回」，AutomationId: `InspectSettingsInlineHost`。独立窗的侧栏入口另按[键盘登录到设置](library-search.md#键盘登录到设置)操作。
 - 设置输入框 AccessibleName: `搜索设置`，空态文本是「未找到匹配的设置项」，见 [SettingsPage](../../../../src/Momoka.Shell/Views/SettingsPage.xaml)。
 - 「界面 → 高级」与其他分组一样常驻，含 AccessibleName: `界面基础字号`，见[外观设置](../../../../src/Momoka.Shell/ViewModels/AppearanceSettings.cs)。选色浮层中的 AutomationId: `HtmlColorHexBox` 见[颜色选择器](../../../../src/Momoka.Shell/Views/HtmlColorPicker.xaml)。
+- 「设置 → 界面 → 界面偏好」中的下拉框 AccessibleName: `UI 动画` 提供「关闭、精简、完整」，下一行是 AccessibleName: `封面文字对齐`。核对[设置行](../../../../src/Momoka.Shell/ViewModels/SettingsViewModel.Cards.About.cs)和[英文资源](../../../../src/Momoka.Shell/Localization/SettingsEnglish.json)中的 UI animations（Off、Reduced、Full）与 Cover caption alignment。匿名新装初始为完整，旧 GPU 字段缺省时按关读取。三个档位都不提供 GPU 选项。
+- 同一分类的「详情页外观」有下拉框 AccessibleName: `右上角显示`。切换[右上角内容](../../../../src/Momoka.Shell/ViewModels/SettingsViewModel.DetailCustomization.cs)可收放「预告片」卡里的 AccessibleName: `详情页自动播放`。
 - 「快捷键」分类另有 AccessibleName: `搜索快捷键`、AccessibleName: `快捷键分类` 和 AutomationId: `ClearShortcutSearchButton`，见[快捷键行与筛选](../../../../src/Momoka.Shell/ViewModels/SettingsViewModel.Shortcuts.cs)和[按键录制](../../../../src/Momoka.Shell/Views/ShortcutCaptureBox.xaml.cs)。
 - 匿名重开按钮「重新打开聚合设置」，AutomationId: `SettingsOpeningReopen`；退出该种子的按钮「完成开窗检查」，AutomationId: `SettingsOpeningDone`。入口定义见[设置种子](../../../../src/Momoka.Shell/ShellNavigationProbe.SettingsOpening.cs)。
 
@@ -37,6 +43,10 @@ Preconditions:
 - **提交并定位。** 观察匹配建议，再执行 `sky.press_key({window: targetWindow, key: "Return"})` 并刷新；要求播放器分类为当前分类，「播放后端」下拉控件可见可用。只查看其当前值，不改变后端、不起播。
 - **空态。** 在相同输入框输入 `verification-no-setting-2026`；刷新后要求出现「未找到匹配的设置项」。保存查询词、空态和仍可用的分类入口。
 - **常驻分组搜索。** 确认「界面 → 高级」下方的设置直接可见，默认无行间线。切到「主页」。按 Ctrl+F 搜索「界面基础字号」，仅输入时应留在主页。按回车后应切到界面，滚动到「高级」中的数字框且焦点在框内。
+- **动画搜索。** 从「主页」按 Ctrl+F 搜索「UI 动画」，按回车后焦点应到下拉框，档位不变。在三个档位分别搜索旧名称「GPU 动画加速」，均不应出现对应建议。英文环境用 UI animations 和旧名称 GPU acceleration for animations 复验。
+- **三档选择。** 在匿名设置中展开「UI 动画」，用方向键和回车依次选「精简」「关闭」「完整」。每次核对控件名称、说明和选中值。选「关闭」时切到其他分类再返回，仍应选中「关闭」。重开窗口后再次核对档位。全程不起播。
+- **键盘顺序。** 每档按 Tab 都应从「UI 动画」直接到「封面文字对齐」，Shift+Tab 原路返回。两行之间没有 GPU 控件、说明或空隙，控件树中也不能有隐藏的焦点停靠点。
+- **中途更改。** Windows 允许动画时，把「右上角显示」从「背景图/预告」改为「艺术图」，等「详情页自动播放」收起，再选回「背景图/预告」。在该行淡入时换档，另试切分类、关窗与重开。记录起始、中间和结束画面，核对相邻卡片、裁切和焦点。旧动画不得回写状态、留下残影或抢走焦点。未捕获中间帧就记为未验。
 - **配色。** 依次选择「跟随系统」「浅色」「深色」，每次核对唯一选中项、焦点和窗口深浅。打开「强调色」，输入 `#12` 时应有错误提示且不能完成。输入 `#000000`，核对原始 HEX 和「对比度调整后」，点「取消」保留原值。重新打开并提交 `#FFB45E`，关闭再开应保留。点「默认」再取消，确认刚才的颜色仍在。最后点「默认」和「完成」恢复单色。对「应用背景色」「主要文字颜色」分别试 `#23182C` 和 `#FFFFFF`。
 - **字体与分开保存。** 从匿名默认值开始，选「深色」，在「高级」开启「分别设置浅色和深色模式」。将字号改成 20、12，每次回车后核对标题大于正文、正文大于说明，焦点留在数字框。点「恢复字号」应为 14。选择 `Segoe UI` 和「半粗」，切到浅色应为原字体，回深色应恢复刚才的选择。关闭分开设置应回到共用值，再开启仍保留深色偏好。点「恢复当前外观」行的「恢复默认」，核对颜色模式、分开设置和透明效果保持原值。
 - **分类键盘顺序。** 从快捷键搜索框按 Tab 应到已选分类，再按一次到首个按键框。用 Shift+Tab 沿原路返回。设置有效筛选后，分类和首个结果间应多停一次「清空筛选」。用方向键切换分类，Home 跳到「全部」，End 跳到最后一项，回车或空格确认。核对焦点框和分类选中状态，不能停在空白分组上。
@@ -48,10 +58,40 @@ Preconditions:
 - **重开。** 使用该设置窗口的关闭按钮，刷新确认窗口隐藏；重新选择主检查台窗口，点击 `SettingsOpeningReopen` 并刷新窗口列表，重新找到设置窗口。要求设置正文和搜索输入框能恢复，记录实际保留的查询和分类。
 - **结束。** 选择本次主检查台窗口，点击 `SettingsOpeningDone`，等待回到检查台，再执行主技能 Cleanup。
 
+### 主窗内设置
+
+单独从检查台选择 `InspectSettingsInlineHost`。等[匿名检查](../../../../src/Momoka.Shell/ShellNavigationProbe.SettingsOpening.cs)完成，期间不要干预输入。检查台从正式 `ShellPage.Open` 开始将设置页放入主页所在的 Frame。核对 `settings-inline-host-1100-screen.png` 和 `settings-inline-host-760-screen.png`，主窗 48 DIP 标题栏下紧接设置页，不重复独立窗标题，不显示路径条，搜索框与正文不重叠。
+
+检查回执应记录用例成功。探针在拍图后才用程序填入无匹配词，核对空态出现及清空后消失，再通过 UIA 调用返回按钮。应回到主页，历史栈恢复原深度，可前进，未起播。两张图仅展示布局，真实键入和返回按键另验。
+
+### 设置下拉选择实屏
+
+单独打开匿名主屏检查台，确认窗口自然取得前台。用当轮树找到唯一「设置下拉选择实屏」，AutomationId: `InspectSelectionSurfaces`，正常点击一次。按[设置下拉选择实屏](../../../../docs/开发与验证.md#设置下拉选择实屏)检查五组主屏图和回执，特别对照蓝灰自定义背景上的媒体和版式两行。失去前台或遮挡时保留失败。只计这次入口点击，后续 UIA 展开与选取、程序设焦和物理键鼠分别记录。
+
+### 设置双宿主实屏
+
+另开匿名主屏检查台，在当轮树确认唯一「设置双宿主实屏」，AutomationId: `InspectSelectionHosts`。自然取得前台后正常点击一次。按[设置双宿主实屏](../../../../docs/开发与验证.md#设置双宿主实屏)依次检查页内回退和独立设置窗各自的深浅色实屏，逐组核验前台、选择和字段焦点。只计本次入口点击，后续 UIA 和程序设焦单列。
+
+### 设置下拉键鼠选择
+
+另开匿名主屏检查台并核对前台，找到唯一「设置下拉键鼠选择」，AutomationId: `InspectSelectionInput`。按[设置下拉键鼠选择](../../../../docs/开发与验证.md#设置下拉键鼠选择)随当轮提示单击、悬停、Esc 取消，再用 Shift+Tab、Tab、空格、一次向下键和 Enter 完成选择。核验八对实屏和 `selection-input.json`，失焦或顺序错误保留失败，不能用 UIA 代替键鼠。
+
+### 设置下拉纯键盘
+
+在独立匿名主屏检查台核对前台，找到唯一「设置下拉纯键盘」，AutomationId: `InspectSelectionKeyboard`。点击后只用键盘，逐步等待[提示框](../../../../src/Momoka.Shell/ShellNavigationProbe.KeyboardManualPrompt.cs)更新，AutomationId: `KeyboardManualInstruction`。按[设置下拉纯键盘](../../../../docs/开发与验证.md#设置下拉纯键盘)检查首次 Tab 进入、取消、再次进入与提交。保存 `selection-keyboard.json` 与八对状态记录，勿与鼠标悬停流程合并。
+
 ## Gotchas
+
+- [正式分支](../../../../src/Momoka.Shell/Views/ShellPage.xaml.cs)在 `ShowSettings` 中仅当 `SettingsWindow.TryCreate` 返回空且无可用独立窗时才进入上述回退。该检查未触发真实建窗失败，也不验证 `Show` 失败。`--probe-shell inspect` 不与 `--probe-section` 合用，单跑 `settings` 分区不执行此检查。
 
 - 主窗口、设置窗口和弹出建议可能是不同窗口或瞬态表面；每次操作前选择实际拥有控件的窗口。
 - 每次只验证一条路径，切换工作流时重新按 Launch 和 Doctor 取得匿名窗口。匿名字体目录只提供 Microsoft YaHei UI 和 Segoe UI。记录屏幕与 UI 树中的选中、焦点、裁切和计数。系统高对比度、跨 DPI、文字缩放和缺字回退各自取证。
-- 种子不覆盖侧栏入口、真实落盘或播放器响应。旧配置迁移、保存重读和实际按键映射分别查看对应测试。录制时 Esc 本身可绑定。勿在普通用户配置上练习恢复默认。
+- [检查台的匿名设置服务](../../../../src/Momoka.Shell/ShellNavigationProbe.cs)在本轮隔离目录保存设置。`InspectSettingsOpening` 不覆盖侧栏入口或播放器响应。实际按键映射另验，录制时 Esc 本身可绑定。勿在普通用户配置上练习恢复默认。
+- **六种组合。** 另跑[设置偏好探针](../../../../src/Momoka.Shell/ShellNavigationProbe.SettingsAnimation.cs)的 `motion-preferences` 分区。探针预置两组匿名旧值，每组通过 UIA 选择三档。GPU 旧值开时走「精简 → 关闭 → 完整」，GPU 旧值关时走「精简 → 关闭 → 完整」。关闭后先切分类再返回。核对 `gpuSource=anonymous-fixture`、`levelSource=UIA.SelectionItem`，六组均应为 `gpuVisible=false`。预置旧值不计作用户操作。
+- **保存与启动。** 每次选择后严格读回匿名存档，档位应更新，GPU 旧值应保持不变。用同一构建的新进程重放六组匿名快照，走普通设置读取路径模拟启动。核对 `gpuSource=anonymous-snapshot`、进程号变化、英文控件和截图。重开设置窗口不能证明重启恢复。匿名快照不覆盖完整的用户启动。勿复制真实配置。
+- **迁移与撤销。** 见[匿名设置测试](../../../../tests/Momoka.Tests/SettingsTests.AnimationPreferences.cs)和[设置页测试](../../../../tests/Momoka.Tests/SettingsPageStateTests.cs)。缺新档时按旧开关读取，开启对应完整，关掉对应关闭。两者共存时有效新档优先。另验损坏文件恢复、保存失败与重试、严格导入和自检拒绝非法值且零写入。切档、导出和恢复备份后，GPU 字段应分别保留缺省、显式关、显式开，备份不带身份。用户主动全局恢复默认应重置两项，仅「恢复当前外观」应保留两项。
+- **恢复默认。** 仅在首进程的[匿名独立窗](../../../../src/Momoka.Shell/ShellNavigationProbe.SettingsOpening.cs)核对 `motion-preferences-reset.json`。通过 UIA 选择精简并保留预置的 GPU 旧值开。把基础字号从 14 改为 18，点「恢复当前外观」应回到 14，两个动画偏好不变。搜索框由程序填词，按钮由 UIA 调用。在「关于」点「恢复默认设置」，先取消再确认。取消应返回 `None`，保存、动效和全局通知均为零，主备文件字节及写入时间不变。确认应返回 `Primary`，三种通知各一次，两个新字段均缺省，旧开关为真，两组匿名身份保留。核对成功提示和重建后的完整档。`motion-preferences-reset-before-screen.png` 和 `motion-preferences-reset-after-screen.png` 只拍界面页，弹窗以关闭结果为证。
+- **系统限制。** Windows 禁用动画时立即静止，保留两项存档值。系统恢复后按原档位重新计算，不补播旧入场。真实系统切换须有授权并记录原值和还原结果，模拟通知单列。
+- **证据边界。** 分开记录主屏实拍、渲染图、UIA 名称与状态、实际键鼠和读屏。性能轮另跑，固定档位、画面和时序，只改变匿名 GPU 输入，记录实际路径和回退原因。相同档位应画面等效，关闭档两组均应静止。存档值、许可位或 GPU 占用不能证明加速。回退不得改写偏好。模拟故障与真实设备分别记录。
 - 初始自动检查会改变匿名窗口大小和主题；自动动作尚未结束时输入会互相干扰。三分钟种子等待超时后记为受阻，不继续操作已被销毁的页面。
 - 不修改安全、隐私或账号设置。若找不到「播放后端」或搜索空态，记录实际查询、候选和缺失前提，不将代码中的设置行存在当运行成功。

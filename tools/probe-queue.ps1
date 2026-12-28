@@ -14,7 +14,7 @@ function Get-ProbeClockMs {
 function Get-ProbeRequestKey([string[]]$Selected, [string]$Target, [string]$BuildHash) {
     # 全量、基线、计时及自定义取证环境需要各自一次独立运行。
     if ($NoCoalesce -or $Baseline -or $UpdateBaseline -or $Selected.Count -eq $allSections.Count -or
-        ($Selected -match '^(performance(?:-journey|-scroll|-lifetime)?|motion|micro-motion|settings-scroll)$') -or (Get-Item Env:MOMOKA_PROBE_*)) {
+        ($Selected -match '^(performance(?:-journey|-scroll|-lifetime|-rows|-posters|-volume)?|motion-volume|motion-rows|motion-posters|motion-preferences|library-return|filter-return|preview-layout|design-tokens|more-forms|selection-surfaces|selection-hosts|poster-press|sidebar-pointer|wall-pointer|chapter-pointer|motion|micro-motion|settings-scroll)$') -or (Get-Item Env:MOMOKA_PROBE_*)) {
         return [guid]::NewGuid().ToString('N')
     }
     $sections = ($Selected | Sort-Object) -join ','

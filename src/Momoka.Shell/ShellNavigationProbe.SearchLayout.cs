@@ -189,7 +189,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(focusField.Focus(FocusState.Programmatic), "搜索框不能获得焦点");
                 await LayoutAsync(page);
                 var focusEdge = Descendants(focusField).OfType<Border>().Single(border => border.Name == "BorderElement");
-                Require(Colour(focusEdge.BorderBrush) == Role("EgBorderBrush") && focusEdge.BorderThickness == new Thickness(1),
+                Require(Colour(focusEdge.Background) == Role("EgWindowBrush") && Colour(focusEdge.BorderBrush) == Role("EgBorderStrongBrush") && focusEdge.BorderThickness == new Thickness(1),
                     $"{width} 搜索框聚焦仍有主题色外圈或加粗底边");
                 if (width == 1040)
                 {
@@ -214,7 +214,7 @@ internal sealed partial class ShellNavigationProbe
                         frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
                         await LayoutAsync(page);
                         Require(page.ActualTheme == (ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light), "搜索页未跟随当前深浅模式");
-                        Require(Colour(focusEdge.BorderBrush) == Role("EgBorderBrush") && focusEdge.BorderThickness == new Thickness(1),
+                        Require(Colour(focusEdge.Background) == Role("EgWindowBrush") && Colour(focusEdge.BorderBrush) == Role("EgBorderStrongBrush") && focusEdge.BorderThickness == new Thickness(1),
                             $"{file} 搜索框出现强调色边框");
                         RequireSegmentedTabs(tabs, 0);
                         await SaveProbeScreenAsync(file);
@@ -345,6 +345,8 @@ internal sealed partial class ShellNavigationProbe
         {
             var input = Get<AutoSuggestBox>(page, "SearchInput");
             RequireSearchRadius(input);
+            Require(input.MinHeight == 36 && input.MinWidth == 0 && input.ActualHeight >= 35,
+                $"搜索输入未使用快捷键页的最小尺寸 {input.MinWidth} × {input.MinHeight}，实际高度 {input.ActualHeight}");
             var field = Descendants(input).OfType<TextBox>().Single();
             var content = Descendants(field).OfType<ScrollViewer>().Single(node => node.Name == "ContentElement");
             var placeholder = Descendants(field).OfType<ContentControl>()

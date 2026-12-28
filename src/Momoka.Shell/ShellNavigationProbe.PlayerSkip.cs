@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Danmaku;
 using Momoka.Infrastructure;
@@ -126,6 +127,7 @@ internal sealed partial class ShellNavigationProbe
             vm.Title = "跳过按钮 · 离线验证";
             vm.Subtitle = "仅图标和标题 · 没有提示文字或倒计时";
             await CheckSkipMotionAsync();
+            await CheckBrightSkipAsync();
             foreach (var (width, height, section) in new[] { (1100, 680, opening), (760, 500, ending) })
             {
                 ResizeProbeClient(width, height);
@@ -302,6 +304,95 @@ internal sealed partial class ShellNavigationProbe
             await SettlePictureAsync();
         }
 
+        async Task CheckBrightSkipAsync()
+        {
+            // 沿用暗底用例的播放状态和同一颗按钮。用匿名白色背景做另一端对照，屏幕像素独立验算。
+            if (!HomeMotion.AnimationsEnabled)
+            {
+                report.Add("系统未允许动画，白底中帧和快速接续未取证。");
+                return;
+            }
+            var host = Get<Grid>(page, "VideoHost");
+            var saved = host.Background;
+            var log = Path.Combine(_options.Paths.LogDirectory, "player-skip-white.jsonl");
+            File.WriteAllText(log, "");
+            try
+            {
+                host.Background = new SolidColorBrush(Microsoft.UI.Colors.White);
+                await SettlePictureAsync();
+                Require(!vm.SkipOffered && button.Visibility == Visibility.Collapsed, "白底对照仍有跳过按钮");
+                await SaveProbeScreenAsync("player-skip-white-empty-screen.png");
+                Arm(opening);
+                var board = VisibilityReveal.CurrentBoard(button) ?? throw new InvalidOperationException("白底无入场时钟");
+                board.Pause();
+                Rect? fixedTarget = null;
+                var opacity = 0d;
+                var offset = -7d;
+                foreach (var ms in new[] { 0, 54, 115 })
+                {
+                    board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ms));
+                    await SettlePictureAsync();
+                    var shift = ((TranslateTransform)row.RenderTransform).X;
+                    Require(button.Opacity > opacity && button.Opacity < 1 && shift > offset && shift < 0
+                        && (ms != 0 || Math.Abs(shift + 6) < 0.01), $"白底 {ms}ms 淡入或位移不连续");
+                    opacity = button.Opacity;
+                    offset = shift;
+                    await CaptureAsync($"{ms:000}", "跳过片头");
+                }
+
+                // 同一轮撤回和重新给出另一片段。下轮旧清理若误停表，暂停的中间帧会提前落定。
+                Cancel();
+                Arm(ending);
+                await SettlePictureAsync();
+                Require(ReferenceEquals(board, VisibilityReveal.CurrentBoard(button))
+                    && Math.Abs(button.Opacity - opacity) < 0.001 && Math.Abs(((TranslateTransform)row.RenderTransform).X - offset) < 0.01,
+                    "同轮换片段时重复入场或误执行前一次收起");
+                await CaptureAsync("continued", "跳过片尾");
+                Cancel();
+                await SettlePictureAsync();
+                Require(!vm.SkipOffered && button.Visibility == Visibility.Collapsed && VisibilityReveal.CurrentBoard(button) is null
+                    && button.Opacity == 1 && handle.Commands.Count == 0, "第二次撤回后回弹或误发命令");
+                Arm(opening);
+                var fresh = VisibilityReveal.CurrentBoard(button);
+                Require(fresh is not null && !ReferenceEquals(board, fresh), "真正收起后重进未建立新的入场时钟");
+                await UntilAsync(() => VisibilityReveal.CurrentBoard(button) is null);
+                await SettlePictureAsync();
+                Require(button.Opacity == 1 && row.RenderTransform is not TranslateTransform { X: not 0 }, "重进未落定");
+                await CaptureAsync("settled", "跳过片头");
+                Cancel();
+                await SettlePictureAsync();
+                Require(!vm.SkipOffered && button.Visibility == Visibility.Collapsed && handle.Commands.Count == 0,
+                    "重进后取消仍有可见提示或误发命令");
+                report.Add("白底入场、同轮片头换片尾、下一轮收起和重新入场通过，未误发命令。对比度另按实屏验算。");
+
+                void Cancel()
+                {
+                    ((IWin32KeySink)page).Handle((int)VirtualKey.Delete, extended: true);
+                    Require(!vm.SkipOffered && button.Visibility == Visibility.Collapsed && handle.Commands.Count == 0,
+                        "白底入场中取消没有立即收起或触发命令");
+                }
+
+                async Task CaptureAsync(string phase, string caption)
+                {
+                    CheckLayout(false);
+                    var target = Bounds(button);
+                    fixedTarget ??= target;
+                    var point = button.TransformToVisual(_root).TransformPoint(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
+                    Require(vm.SkipOffered && text.Text == caption && button.IsEnabled && target == fixedTarget.Value
+                        && VisualTreeHelper.FindElementsInHostCoordinates(point, _root).Contains(button) && handle.Commands.Count == 0,
+                        $"白底 {phase} 的文案、命中、外框或发令状态不符");
+                    await SaveProbeScreenAsync($"player-skip-white-{phase}-screen.png");
+                    File.AppendAllText(log, JsonSerializer.Serialize(new
+                    {
+                        phase, caption, scale = page.XamlRoot.RasterizationScale, width = page.ActualWidth, height = page.ActualHeight,
+                        box = new[] { target.Left, target.Top, target.Right, target.Bottom }, opacity = button.Opacity,
+                        offset = (row.RenderTransform as TranslateTransform)?.X ?? 0, commands = handle.Commands.Count
+                    }) + "\n");
+                }
+            }
+            finally { host.Background = saved; }
+        }
+
         async Task CheckShortWindowsAsync()
         {
             var rail = Get<FrameworkElement>(page, "Rail");
@@ -316,7 +407,8 @@ internal sealed partial class ShellNavigationProbe
                 await SettlePictureAsync();
                 CheckLayout(false);
                 await SaveSkipShotAsync("player-skip-short");
-                var occupied = (int)Math.Round(title.Height + bar.ActualHeight);
+                Require(Math.Abs(title.ActualHeight - 96) < 1, "未开启弹幕输入时标题拖动带未保持原高");
+                var occupied = (int)Math.Round(title.ActualHeight + bar.ActualHeight);
                 var lastInset = double.NaN;
                 double maxStep = 0;
                 // 窄窗整段逐点收短，覆盖开始横移、横移途中与结束横移。每次都等两次真渲染，
@@ -462,8 +554,9 @@ internal sealed partial class ShellNavigationProbe
                 Require(Math.Abs(bounds.Right - rail.Right) <= 1, $"跳过按钮与音量条右边线不齐 {inset:0.##}");
             Require(bounds.Right <= rail.Left - 7 * scale || bounds.Top >= rail.Bottom + 1,
                 $"跳过按钮压住音量条或没有留白 {bounds} / {rail}");
-            Require(rail.Height > 2 * rail.Width - 1 && rail.Bottom <= bar.Top + 1
-                && rail.Top >= Get<FrameworkElement>(page, "TitleStrip").Height - 1, "音量条越界或未容纳两格");
+            var header = Bounds(Get<FrameworkElement>(page, "TitleStrip"));
+            Require(Math.Abs(header.Bottom - 96) < 1 && rail.Height > 2 * rail.Width - 1 && rail.Bottom <= bar.Top + 1
+                && rail.Top >= header.Bottom - 1, "音量条越界或未容纳两格");
             // 音量数字是叠着的两份：轨道上浅色那份，填充里深色那份按填充高度裁出来（VolumeLabelClip 按轨道坐标算）。
             // 两份错开就是重影（2026-12-01 审查：两档放大把边距加在了深色那份的外框上，它比浅色那份高出一截）。
             var plainLabel = Bounds(Get<TextBlock>(page, "VolumeText"));

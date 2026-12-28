@@ -311,6 +311,24 @@ Test-Pair 'distinct' 'shell' 'library' 1
 Test-Pair 'cross-tree' 'shell' 'shell' 1 $other
 Test-Pair 'performance' 'performance' 'performance' 1
 Test-Pair 'journey' 'performance-journey' 'performance-journey' 1
+Test-Pair 'performance-rows' 'performance-rows' 'performance-rows' 1
+Test-Pair 'motion-rows' 'motion-rows' 'motion-rows' 1
+Test-Pair 'performance-posters' 'performance-posters' 'performance-posters' 1
+Test-Pair 'motion-posters' 'motion-posters' 'motion-posters' 1
+Test-Pair 'motion-preferences' 'motion-preferences' 'motion-preferences' 1
+Test-Pair 'library-return' 'library-return' 'library-return' 1
+Test-Pair 'filter-return' 'filter-return' 'filter-return' 1
+Test-Pair 'preview-layout' 'preview-layout' 'preview-layout' 1
+Test-Pair 'design-tokens' 'design-tokens' 'design-tokens' 1
+Test-Pair 'more-forms' 'more-forms' 'more-forms' 1
+Test-Pair 'selection-surfaces' 'selection-surfaces' 'selection-surfaces' 1
+Test-Pair 'selection-hosts' 'selection-hosts' 'selection-hosts' 1
+Test-Pair 'motion-volume' 'motion-volume' 'motion-volume' 1
+Test-Pair 'performance-volume' 'performance-volume' 'performance-volume' 1
+Test-Pair 'sidebar-pointer' 'sidebar-pointer' 'sidebar-pointer' 1
+Test-Pair 'wall-pointer' 'wall-pointer' 'wall-pointer' 1
+Test-Pair 'chapter-pointer' 'chapter-pointer' 'chapter-pointer' 1
+Test-Pair 'poster-press' 'poster-press' 'poster-press' 1
 Test-Pair 'baseline' 'shell' 'shell' 1
 Test-Pair 'custom' 'shell' 'shell' 1
 

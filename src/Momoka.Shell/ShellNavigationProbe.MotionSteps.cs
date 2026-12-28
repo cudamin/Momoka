@@ -52,57 +52,115 @@ internal sealed partial class ShellNavigationProbe
             Button Find(string id) => Descendants(page).OfType<Button>().Single(button => AutomationProperties.GetAutomationId(button) == id);
             async Task StepAsync(Button button, TextBox focus, FrameworkElement step, SignInStep target, int cycle)
             {
-                var stamp = Stopwatch.GetTimestamp();
-                Invoke(button);
-                await UntilAsync(() => vm.Step == target && !vm.Busy && step.Visibility == Visibility.Visible && focus.ActualWidth > 0);
-                var wait = Stopwatch.GetElapsedTime(stamp).TotalMilliseconds;
-                var board = VisibilityReveal.CurrentBoard(step) ?? HomeMotion.CurrentBoard(step);
                 var id = target == SignInStep.Credential ? "credential" : "return";
-                var heading = Get<FeedbackMotion>(page, "_heading").Current;
                 var brand = Get<FrameworkElement>(page, "WelcomePanel");
                 var caption = Get<FrameworkElement>(page, "HeadingPanel");
-                if (cycle == 0)
+                var titleMotion = Get<FeedbackMotion>(page, "_heading");
+                var stamp = Stopwatch.GetTimestamp();
+                if (cycle == 0) await SampleStepAsync();
+                else
                 {
-                    Require((board is not null) == enabled, id + " 登录步骤没有按双开关启动");
-                    board?.Pause();
-                    heading?.Pause();
-                    foreach (var ms in new[] { 0, 75, 145 })
+                    Invoke(button);
+                    await UntilAsync(Ready);
+                }
+
+                bool Ready() => vm.Step == target && !vm.Busy && step.Visibility == Visibility.Visible && focus.ActualWidth > 0;
+
+                async Task SampleStepAsync()
+                {
+                    // 首次排版可能长于入场。可见性通知与首轮布局都在 UI 线程观察，只暂停生产代码已启动的时钟。
+                    var reads = new List<object>();
+                    Storyboard? board = null;
+                    Storyboard? heading = null;
+                    var token = step.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => Capture("visibility"));
+                    step.SizeChanged += OnSizeChanged;
+                    try
                     {
-                        board?.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ms));
-                        heading?.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ms));
-                        await Task.Delay(50);
-                        var drift = step.RenderTransform as TranslateTransform;
-                        if (enabled)
+                        Invoke(button);
+                        await UntilAsync(Ready);
+                        var wait = Stopwatch.GetElapsedTime(stamp).TotalMilliseconds;
+                        Capture("ready");
+                        Require((board is not null) == enabled, id + " 登录步骤没有按双开关启动");
+                        Require(ReferenceEquals(board, Running()), id + " 登录步骤在采样前意外中断");
+                        heading = titleMotion.Current;
+                        heading?.Pause();
+                        foreach (var ms in new[] { 0, 75, 145 })
                         {
-                            var direction = target == SignInStep.Credential ? 1 : -1;
-                            Require(drift is { Y: 0 } && drift.X * direction is > 0 and <= 12
-                                && step.Opacity is >= 0.6 and < 1, $"{id} {ms}ms 输入框方向或亮度不正确");
-                            var captionBottom = caption.TransformToVisual(step).TransformPoint(new(0, caption.ActualHeight)).Y;
-                            var brandBottom = brand.TransformToVisual(caption).TransformPoint(new(0, brand.ActualHeight)).Y;
-                            Require(captionBottom <= 0 && brandBottom <= 0,
-                                $"{id} {ms}ms 标题与输入或品牌重叠 {captionBottom:F1} / {brandBottom:F1}");
+                            board?.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ms));
+                            heading?.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ms));
+                            await Task.Delay(50);
+                            var drift = step.RenderTransform as TranslateTransform;
+                            if (enabled)
+                            {
+                                var direction = target == SignInStep.Credential ? 1 : -1;
+                                Require(drift is { Y: 0 } && drift.X * direction is > 0 and <= 12
+                                    && step.Opacity is >= 0.6 and < 1, $"{id} {ms}ms 输入框方向或亮度不正确");
+                                var captionBottom = caption.TransformToVisual(step).TransformPoint(new(0, caption.ActualHeight)).Y;
+                                var brandBottom = brand.TransformToVisual(caption).TransformPoint(new(0, brand.ActualHeight)).Y;
+                                Require(captionBottom <= 0 && brandBottom <= 0,
+                                    $"{id} {ms}ms 标题与输入或品牌重叠 {captionBottom:F1} / {brandBottom:F1}");
+                            }
+                            records.Add(new
+                            {
+                                id,
+                                ms,
+                                wait,
+                                step.Opacity,
+                                top = brand.TransformToVisual(page).TransformPoint(default).Y,
+                                captionY = caption.TransformToVisual(page).TransformPoint(default).Y,
+                                titleOpacity = caption.Opacity,
+                                heading = heading is not null,
+                                x = (step.RenderTransform as TranslateTransform)?.X,
+                                y = (step.RenderTransform as TranslateTransform)?.Y,
+                                animated = board is not null
+                            });
+                            await SaveProbeScreenAsync($"motion-{id}-{ms:000}-screen.png");
                         }
-                        records.Add(new
-                        {
-                            id,
-                            ms,
-                            wait,
-                            step.Opacity,
-                            top = brand.TransformToVisual(page).TransformPoint(default).Y,
-                            captionY = caption.TransformToVisual(page).TransformPoint(default).Y,
-                            titleOpacity = caption.Opacity,
-                            heading = heading is not null,
-                            x = (step.RenderTransform as TranslateTransform)?.X,
-                            y = (step.RenderTransform as TranslateTransform)?.Y,
-                            animated = board is not null
-                        });
-                        await SaveProbeScreenAsync($"motion-{id}-{ms:000}-screen.png");
                     }
-                    board?.Resume();
-                    heading?.Resume();
-                    await UntilAsync(() => step.Opacity == 1 && VisibilityReveal.CurrentBoard(step) is null
-                        && Get<FeedbackMotion>(page, "_heading").Current is null);
+                    finally
+                    {
+                        step.UnregisterPropertyChangedCallback(UIElement.VisibilityProperty, token);
+                        step.SizeChanged -= OnSizeChanged;
+                        board?.Resume();
+                        heading?.Resume();
+                        await WritePerformanceEvidenceAsync($"motion-signin-{id}-start.json", new { enabled, reads });
+                    }
+                    await UntilAsync(() => step.Opacity == 1 && Running() is null && titleMotion.Current is null);
                     await SaveProbeScreenAsync($"motion-{id}-settled-screen.png");
+
+                    Storyboard? Running() => VisibilityReveal.CurrentBoard(step) ?? HomeMotion.CurrentBoard(step);
+                    void OnSizeChanged(object sender, SizeChangedEventArgs args) => Capture("size");
+                    void Capture(string phase)
+                    {
+                        if (step.Visibility != Visibility.Visible) return;
+                        var current = Running();
+                        if (board is null && current is not null)
+                        {
+                            board = current;
+                            board.Pause();
+                        }
+                        var ancestors = new List<string>();
+                        for (var parent = VisualTreeHelper.GetParent(step); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+                            if (parent is FrameworkElement owner && (owner.Visibility == Visibility.Collapsed
+                                || VisibilityReveal.CurrentBoard(owner) is not null || HomeMotion.CurrentBoard(owner) is not null))
+                                ancestors.Add(owner.GetType().Name + "/" + owner.Name);
+                        reads.Add(new
+                        {
+                            phase,
+                            elapsedMs = Stopwatch.GetElapsedTime(stamp).TotalMilliseconds,
+                            step.IsLoaded,
+                            hasRoot = step.XamlRoot is not null,
+                            attached = VisibilityReveal.GetIsEnabled(step),
+                            offset = VisibilityReveal.GetStepOffset(step),
+                            HomeMotion.AnimationsEnabled,
+                            HomeMotion.PreferenceEnabled,
+                            vm.Busy,
+                            focusWidth = focus.ActualWidth,
+                            running = current is not null,
+                            heading = titleMotion.Current is not null,
+                            ancestors
+                        });
+                    }
                 }
                 if (cycle == 1 && target == SignInStep.Address) HomeMotion.ApplyPreference(false);
                 if (!HomeMotion.AnimationsEnabled)

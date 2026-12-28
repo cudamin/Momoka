@@ -81,11 +81,16 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => Get<MenuFlyout?>(page, "_moreMenu") is { IsOpen: true });
                 var moreMenu = Get<MenuFlyout>(page, "_moreMenu");
                 await LayoutAsync(more);
-                RequirePosterMenu(inFrame: true);
-                var entry = moreMenu.Items.OfType<MenuFlyoutItem>().SingleOrDefault(row => row.Text == "预告片");
-                Require(entry is not null, $"{width}：更多菜单里没有预告片这一行");
+                await UntilAsync(() => TrailerMenuVisible(moreMenu));
+                RequirePosterMenu(inFrame: true, expectDetail: true);
+                var entry = moreMenu.Items.OfType<MenuFlyoutItem>().SingleOrDefault(row => row.Text == "预告片")
+                    ?? throw new InvalidOperationException($"{width}：更多菜单里没有预告片这一行");
                 Require(AutomationProperties.GetAutomationId(entry) == "DetailTrailerMenuItem",
                     "预告片那一行缺少自动化句柄");
+                await SaveProbeScreenAsync($"detail-trailers-more-{width}-screen.png", OpenMenuPopup());
+                Require(TrailerMenuVisible(moreMenu) && ReferenceEquals(Get<MenuFlyout?>(page, "_moreMenu"), moreMenu)
+                    && PanelVisible(entry), $"{width}：更多菜单取证时预告片入口已失效");
+                RequirePosterMenu(inFrame: true, expectDetail: true);
                 new MenuFlyoutItemAutomationPeer(entry).Invoke();
                 await UntilAsync(() => Get<MenuFlyout?>(page, "_trailerMenu") is { IsOpen: true } opened
                     && opened.Items.OfType<MenuFlyoutItem>().Count() == 2);

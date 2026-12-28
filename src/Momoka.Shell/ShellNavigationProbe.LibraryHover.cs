@@ -10,13 +10,66 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    // 仅在两个独选诊断轮中记录到展开前。窗口消息内只取粗分类，不落盘、不记录窗口标识。
+    private List<string>? _libraryForegroundTrace;
+    private long _libraryTraceStart;
+    private int _libraryTraceCase;
+    private bool _libraryTraceComplete;
+
+    private void BeginLibraryForegroundTrace()
+    {
+        if (!_options.ProbeShell || _options.InspectShell || DualScreenProbe.IsPaired || _options.Screen != ScreenPlacement.Primary
+            || _options.ProbeSections is not { Count: 1 } selected
+            || !(selected.Contains(ShellProbeSections.Covers) || selected.Contains(ShellProbeSections.LibraryControls))) return;
+        _libraryForegroundTrace = [];
+        _libraryTraceStart = Environment.TickCount64;
+        _window!.FocusChanged += ObserveLibraryActivation;
+        TraceLibraryForeground("before-show");
+    }
+
+    private void ObserveLibraryActivation(bool active) => TraceLibraryForeground(active ? "activate" : "deactivate");
+
+    private void TraceLibraryForeground(string step)
+    {
+        if (_libraryTraceComplete || _libraryForegroundTrace is not { } trace || _window is not { } window) return;
+        if (trace.Count >= 256)
+        {
+            if (trace.Count == 256) trace.Add("truncated");
+            return;
+        }
+        var foreground = Interop.Native.GetForegroundWindow();
+        var kind = foreground == 0 ? "none" : foreground == window.Handle ? "main"
+            : Interop.Native.GetWindowThreadProcessId(foreground, out var owner) == 0 ? "unknown"
+            : owner == Environment.ProcessId ? "same-process" : "other-process";
+        if (Interop.Native.GetForegroundWindow() != foreground) kind = "changed";
+        if (step is "timeout" or "confirm" or "end-case") _libraryTraceComplete = true;
+        trace.Add($"seq={trace.Count + 1} ms={Environment.TickCount64 - _libraryTraceStart} case={_libraryTraceCase} step={step} fg={kind}");
+    }
+
+    private void DetachLibraryForegroundTrace()
+    {
+        if (_libraryForegroundTrace is not null) _window!.FocusChanged -= ObserveLibraryActivation;
+    }
+
+    private void FlushLibraryForegroundTrace()
+    {
+        if (_libraryForegroundTrace is not { } trace) return;
+        _libraryForegroundTrace = null;
+        foreach (var line in trace) Momoka.Diagnostics.Log.Info("封面前台观察", line);
+    }
+
     // 只用匿名内存图片与真实 Popup；显式展示不证明鼠标静止计时，也不移动指针或启动播放。
     private async Task HomeLibraryHoverAsync()
     {
+        TraceLibraryForeground("library-start");
         using var fixture = CreateFixture();
         await fixture.SelectAsync("library-hover.invalid");
-        var originalMotion = HomeMotion.PreferenceEnabled;
+        TraceLibraryForeground("fixture-selected");
+        var originalMotion = HomeMotion.PreferenceLevel;
+        var originalGpu = HomeMotion.GpuPreferenceEnabled;
+        var systemAnimations = new UISettings().AnimationsEnabled;
         var originalTrailers = ShellPrefs.Trailers;
+        var originalTopMost = _window!.TopMost;
         var pictures = new List<BitmapImage>();
         foreach (var width in new[] { 120, 140, 160 })
         {
@@ -36,17 +89,37 @@ internal sealed partial class ShellNavigationProbe
         stage.Children.Add(poster);
         var cards = new List<CardItem>();
         var readings = new List<string>();
+        var captures = new List<string>();
+        var focusReadings = new List<string>();
+        var foregroundConfirmed = false;
+        var focusLost = false;
         _root.Children.Add(stage);
         try
         {
             HomeMotion.ApplyPreference(false);
             ShellPrefs.ApplyTrailers(new TrailerSettings { HoverAutoplay = false });
             await LayoutAtClientSizeAsync(stage, 1280, 900);
+            TraceLibraryForeground("stage-ready");
             var card = CreateCard("library-hover", EmbyItemType.CollectionFolder);
             card.ApplyHomeLibraryCoverImages(HomeLibraryCoverPresets.Wall, pictures);
             poster.Card = card;
+            TraceLibraryForeground("poster-before-layout");
             await LayoutAsync(poster);
+            TraceLibraryForeground("poster-ready");
+            if (!new AccessibilitySettings().HighContrast)
+            {
+                await ConfirmLibraryForegroundAsync();
+                if (!DualScreenProbe.IsSecondary) _window.TopMost = true;
+            }
             var preview = await ShowAsync(card);
+            void ObservePreview(string step)
+            {
+                var popup = Get<Popup>(poster, "_previewHost");
+                readings.Add($"{step} foreground={Interop.Native.GetForegroundWindow() == _window!.Handle} " +
+                    $"popup={popup.IsOpen} open={Get<bool>(poster, "_previewOpen")} loaded={poster.IsLoaded}/{preview.IsLoaded} " +
+                    $"original={ReferenceEquals(poster.Card, card)} child={ReferenceEquals(popup.Child, preview)} " +
+                    $"bound={ReferenceEquals(Get<CardItem?>(preview, "_card"), card)}");
+            }
             await SameCoverAsync(card, preview, "九宫格");
             Require(Get<Button>(preview, "PlayButton").Visibility == Visibility.Collapsed
                 && Get<Grid>(preview, "EditSubscriptionSlot").Visibility == Visibility.Collapsed,
@@ -59,15 +132,42 @@ internal sealed partial class ShellNavigationProbe
                 await SameCoverAsync(card, preview, preset);
                 if (preset is not (HomeLibraryCoverPresets.FilmDrift or HomeLibraryCoverPresets.Aurora)
                     || new AccessibilitySettings().HighContrast) continue;
-                var shifts = Descendants(PreviewCover(preview)).OfType<FrameworkElement>()
-                    .Select(element => element.RenderTransform).OfType<TranslateTransform>().ToArray();
-                Require(shifts.Length == 2, "预览缺少动态封面图层");
-                var initial = shifts.Select(shift => shift.X).ToArray();
-                HomeMotion.ApplyPreference(true);
-                if (HomeMotion.AnimationsEnabled)
-                    await UntilAsync(() => shifts[0].X != initial[0] && shifts[1].X != initial[1]);
-                HomeMotion.ApplyPreference(false);
-                await UntilAsync(() => shifts[0].X == initial[0] && shifts[1].X == initial[1]);
+                var layers = Descendants(PreviewCover(preview)).OfType<FrameworkElement>()
+                    .Where(element => element.RenderTransform is TranslateTransform).ToArray();
+                Require(layers.Length == 2, "预览缺少动态封面图层");
+                var aurora = preset == HomeLibraryCoverPresets.Aurora;
+                var initial = ReadLayers();
+                foreach (var accelerated in new[] { false, true })
+                {
+                    var restored = false;
+                    foreach (var level in new[] { UiAnimationLevel.Full, UiAnimationLevel.Reduced, UiAnimationLevel.Full, UiAnimationLevel.Off })
+                    {
+                        HomeMotion.ApplyPreference(level, accelerated);
+                        var moving = systemAnimations && level == UiAnimationLevel.Full;
+                        var scenario = $"{preset} {level} GPU={accelerated} 系统动画={systemAnimations}";
+                        if (moving) await UntilAsync(() => MovedFrom(initial));
+                        else await UntilAsync(() => ReadLayers().SequenceEqual(initial));
+                        var before = ReadLayers();
+                        await WaitForDiagnosticsFrameAsync();
+                        if (moving) await UntilAsync(() => MovedFrom(before));
+                        var after = ReadLayers();
+                        readings.Add($"{scenario} 图层横移与透明度 {string.Join(", ", before)} → {string.Join(", ", after)}");
+                        Require(moving || after.SequenceEqual(initial), scenario + " 静态图层恢复后仍在移动");
+                        RequireCurrentPreview(poster, card, preview, scenario);
+                        if (accelerated && (level == UiAnimationLevel.Reduced || level == UiAnimationLevel.Full && restored))
+                            await CaptureLibraryPreviewAsync($"library-hover-{(aurora ? "aurora" : "film")}-{level}-screen.png", card, preview);
+                        if (level == UiAnimationLevel.Reduced) restored = true;
+                    }
+                }
+
+                // 极光两层还会分别改变透明度。两次独立读数排除整段停在同一非初始位置的假阳性。
+                double[] ReadLayers() => layers.SelectMany(layer =>
+                {
+                    var x = ((TranslateTransform)layer.RenderTransform).X;
+                    return aurora ? new[] { x, layer.Opacity } : new[] { x };
+                }).ToArray();
+
+                bool MovedFrom(double[] values) => ReadLayers().Zip(values).All(pair => pair.First != pair.Second);
             }
             var heldCover = PreviewCover(preview).Content;
             preview.SetArtwork(pictures[0]);
@@ -81,12 +181,15 @@ internal sealed partial class ShellNavigationProbe
                 && Get<Grid>(preview, "LogoSlot").Visibility == Visibility.Collapsed
                 && Get<Image>(preview, "LogoImage").Source is null,
                 "迟到宽图、淡入队列或徽标替换了覆盖封面");
+            ObservePreview("关闭覆盖前");
             card.ApplyHomeLibraryCoverImages(null, []);
             await LayoutAsync(preview);
+            ObservePreview("关闭覆盖后");
             RequireCurrentPreview(poster, card, preview, "关闭覆盖后");
             Require(PreviewCover(preview).Content is null, "关闭覆盖后预览仍保留预设封面");
             typeof(CardItem).GetProperty(nameof(CardItem.Poster))!.SetValue(card, pictures[1]);
             await LayoutAsync(preview);
+            ObservePreview("普通封面到达后");
             RequireCurrentPreview(poster, card, preview, "普通封面到达后");
             Require(ReferenceEquals(Get<Image>(preview, "PreviewImage").Source, pictures[1]),
                 "关闭覆盖后晚到的普通封面没有补回已展开面板");
@@ -162,14 +265,123 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
+            TraceLibraryForeground("end-case");
+            _window.FocusChanged -= WatchLibraryFocus;
+            if (!DualScreenProbe.IsSecondary) _window.TopMost = originalTopMost;
             Call(poster, "ClosePreview", true);
             poster.Card = null;
             foreach (var card in cards) card.AbandonPoster();
             _root.Children.Remove(stage);
-            HomeMotion.ApplyPreference(originalMotion);
+            HomeMotion.ApplyPreference(originalMotion, originalGpu);
             ShellPrefs.ApplyTrailers(originalTrailers);
             ResizeInspect(1420, 980);
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "library-hover.txt"), readings);
+            File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "library-hover-capture.txt"), captures);
+            File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "library-hover-focus.txt"), focusReadings);
+        }
+
+        // 只等待宿主启动时已请求的前台状态。首次确认之后，失焦再恢复也不继续实拍。
+        void WatchLibraryFocus(bool active)
+        {
+            if (active || focusLost) return;
+            focusLost = true;
+            focusReadings.Add($"{DateTimeOffset.Now:HH:mm:ss.fff} lost confirmed={foregroundConfirmed}");
+        }
+
+        async Task ConfirmLibraryForegroundAsync()
+        {
+            Require(!DualScreenProbe.IsSecondary, "覆盖预览仅允许主屏实拍");
+            var polls = 0;
+            bool Active() => _window!.Handle != 0 && Interop.Native.GetForegroundWindow() == _window.Handle;
+            void Record(string phase, bool active) => focusReadings.Add(
+                $"{DateTimeOffset.Now:HH:mm:ss.fff} {phase} polls={polls} foreground={active} lost={focusLost}");
+            Record("waiting", Active());
+            TraceLibraryForeground("waiting");
+            try
+            {
+                await UntilAsync(() => { polls++; return Active(); }, attempts: 120);
+            }
+            catch (TimeoutException error)
+            {
+                Record("timeout", Active());
+                TraceLibraryForeground("timeout");
+                throw new TimeoutException("覆盖预览展开前未等到主窗自然取得前台，详见 library-hover-focus.txt", error);
+            }
+            _window.FocusChanged += WatchLibraryFocus;
+            await WaitForDiagnosticsFrameAsync();
+            var active = Active();
+            Record("confirm", active);
+            TraceLibraryForeground("confirm");
+            Require(!focusLost && active, "覆盖预览展开前主窗已失去前台");
+            foregroundConfirmed = true;
+        }
+
+        // 拍屏包含异步等待。期间发生的关闭或失焦即使已恢复，也不能把原卡画面记成展开的预览。
+        async Task CaptureLibraryPreviewAsync(string name, CardItem card, CardPreview preview)
+        {
+            Require(foregroundConfirmed && !focusLost, $"覆盖预览截图前曾失去前台 {name}，详见 library-hover-focus.txt");
+            var window = _window!;
+            var root = _root.XamlRoot;
+            var popup = Get<Popup>(poster, "_previewHost");
+            var cover = PreviewCover(preview).Content;
+            string? interrupted = null;
+
+            void Record(string state) => captures.Add($"{DateTimeOffset.Now:HH:mm:ss.fff} {name} {state}");
+            void Interrupt(string reason)
+            {
+                interrupted ??= reason;
+                Record(reason);
+            }
+            void Focus(bool active)
+            {
+                if (!active) Interrupt("focus-lost");
+            }
+            void HostChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+            {
+                if (!sender.IsHostVisible) Interrupt("host-hidden");
+            }
+            void Closed(object? sender, object args) => Interrupt("popup-closed");
+            void Unloaded(object sender, RoutedEventArgs args) => Interrupt(ReferenceEquals(sender, poster)
+                ? "poster-unloaded" : "preview-unloaded");
+
+            void Check(string step)
+            {
+                var foreground = Interop.Native.GetForegroundWindow() == window.Handle;
+                var host = root.IsHostVisible && _root.XamlRoot == root && poster.XamlRoot == root
+                    && preview.XamlRoot == root && popup.XamlRoot == root;
+                var original = ReferenceEquals(poster.Card, card) && ReferenceEquals(Get<Popup>(poster, "_previewHost"), popup);
+                var open = Get<bool>(poster, "_previewOpen");
+                var child = ReferenceEquals(popup.Child, preview);
+                var bound = ReferenceEquals(Get<CardItem?>(preview, "_card"), card);
+                var content = cover is not null && ReferenceEquals(PreviewCover(preview).Content, cover);
+                var visible = preview.Visibility == Visibility.Visible && preview.ActualWidth > 0 && preview.ActualHeight > 0;
+                var state = $"{step} foreground={foreground} host={host} original={original} popup={popup.IsOpen} open={open} " +
+                    $"loaded={poster.IsLoaded}/{preview.IsLoaded} visible={visible} child={child} bound={bound} " +
+                    $"cover={content} interrupted={interrupted ?? "none"}";
+                Record(state);
+                Require(foreground && host && original && popup.IsOpen && open && poster.IsLoaded && preview.IsLoaded
+                    && visible && child && bound && content && interrupted is null, $"覆盖预览截图中断 {name} {state}");
+            }
+
+            try
+            {
+                window.FocusChanged += Focus;
+                root.Changed += HostChanged;
+                popup.Closed += Closed;
+                poster.Unloaded += Unloaded;
+                preview.Unloaded += Unloaded;
+                Check("before");
+                await SaveProbeScreenAsync(name, PopupContaining(preview));
+                Check("after");
+            }
+            finally
+            {
+                preview.Unloaded -= Unloaded;
+                poster.Unloaded -= Unloaded;
+                popup.Closed -= Closed;
+                root.Changed -= HostChanged;
+                window.FocusChanged -= Focus;
+            }
         }
 
         CardItem CreateCard(string key, string type, Action? navigate = null)

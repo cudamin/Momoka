@@ -21,7 +21,7 @@ internal sealed partial class ShellNavigationProbe
 
     private Task SettingsOpeningAsync() => SettingsOpeningAsync(inspect: false);
 
-    private async Task SettingsOpeningAsync(bool inspect, bool motionOnly = false)
+    private async Task SettingsOpeningAsync(bool inspect, bool motionOnly = false, string? selectionTheme = null)
     {
         using var fixture = CreateFixture();
         await fixture.SelectAsync("a.invalid", "a");
@@ -29,7 +29,8 @@ internal sealed partial class ShellNavigationProbe
         fixture.Capabilities.InterfaceFlavor = ServerInterfaceFlavor.Generic;
         fixture.Capabilities.Sources = fixture.Session.Sources.Select(scope =>
             new ServerSettingsSource(scope, MediaServerKind.Emby, true)).ToArray();
-        var paths = CreateProbePaths("settings-opening");
+        if (selectionTheme is not null) PrepareSelectionHost(fixture.Settings.Ui, selectionTheme);
+        var paths = CreateProbePaths(selectionTheme is null ? "settings-opening" : "selection-window-" + selectionTheme);
         var fonts = new FontLibrary();
         Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty.Including("Segoe UI").Including(UiAppearanceProfile.DefaultFamily)));
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
@@ -62,13 +63,18 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             ThemeHost.Apply(fixture.Settings.Ui);
-            window.Show(new SettingsRequest(services, "界面"));
+            window.Show(new SettingsRequest(services, selectionTheme is null ? "界面" : "主页"));
             timing.Add($"首次导航和显示 {watch.ElapsedMilliseconds} ms");
             var page = window.Page ?? throw new InvalidOperationException("正式设置页未导航");
             Require(Get<Action?>(page.ViewModel, "_clearHeroCache") is not null, "初次设置页未绑定详情背景清理");
             await LayoutSettingsAsync(page);
             await WaitForDiagnosticsFrameAsync();
             timing.Add($"首次正文稳定 {watch.ElapsedMilliseconds} ms；行={page.Realised}");
+            if (selectionTheme is not null)
+            {
+                await CaptureSelectionHostAsync(page, fixture.Settings.Ui, selectionTheme, null, window);
+                return;
+            }
             if (motionOnly)
             {
                 presenter = (OverlappedPresenter)Get<Window>(window, "_window").AppWindow.Presenter;
@@ -303,6 +309,92 @@ internal sealed partial class ShellNavigationProbe
             Y = (frame.Top + frame.Bottom) / 2
         });
         return hit != IntPtr.Zero && Native.GetAncestor(hit, Native.GaRoot) == window.Handle;
+    }
+
+    // 从生产回退分支的 Open 开始。这里不伪造 WinUI 建窗异常，也不声称覆盖 TryCreate 的失败触发。
+    private Task InlineSettingsHostAsync() => InlineSettingsHostAsync(null);
+
+    private async Task InlineSettingsHostAsync(string? selectionTheme)
+    {
+        using var fixture = await CreateFixture().SelectDefaultAsync();
+        fixture.Settings.Ui.EmbyRealtimeNotifications = false;
+        fixture.Settings.Ui.SidebarExpanded = false;
+        if (selectionTheme is not null) PrepareSelectionHost(fixture.Settings.Ui, selectionTheme);
+        using var preference = new ProbeMotionScope();
+        HomeMotion.ApplyPreference(false);
+        var shell = new ShellPage();
+        var actions = new KeyboardJourneyActions(shell);
+        var fonts = new FontLibrary();
+        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty.Including("Segoe UI").Including(UiAppearanceProfile.DefaultFamily)));
+        using var updates = new UpdateClient(new RejectNetwork());
+        var playback = new PlaybackService(fixture.Session, fixture.Settings,
+            () => throw new InvalidOperationException("页内设置检查禁止播放"),
+            new PlaybackPlanner(fixture.Settings, new ShaderGroupResolver(fixture.Settings.Shaders)), allowPlayback: false);
+        using var additional = new ServiceCollection().AddSingleton(new ShaderStaging(fixture.Settings)).AddSingleton(fonts)
+            .AddSingleton(new AudioDeviceCatalogue(() => null)).AddSingleton(playback).AddSingleton(updates)
+            .AddSingleton(new MoviePilotCredentials(PassthroughSecretProtector.Instance)).BuildServiceProvider();
+        var services = new KeyboardJourneyServices(fixture.Services, additional, actions);
+        var host = _window ?? throw new InvalidOperationException("页内设置检查缺少匿名宿主");
+        var original = host.ClientSize;
+        var scale = _root.XamlRoot.RasterizationScale;
+        try
+        {
+            shell.Attach(services);
+            Field(shell, "_window", host);
+            _root.Children.Add(shell);
+            await LayoutAtClientSizeAsync(shell, 1100, 760);
+            await EnterSidebarAsync(shell);
+            var prior = shell.Pages.BackStack.Count;
+            Require(shell.Pages.Content is HomePage, "页内设置检查没有从主页开始");
+            var request = new SettingsRequest(services) { ReadLibraryDirectory = () => shell.LibraryViews };
+            Call(shell, "Open", typeof(SettingsPage), request, Localization.UiText.Translate("设置"), "settings");
+            await UntilAsync(() => shell.Pages.Content is SettingsPage { IsReady: true, IsLoaded: true });
+            var page = (SettingsPage)shell.Pages.Content;
+            if (selectionTheme is not null)
+            {
+                await CaptureSelectionHostAsync(page, fixture.Settings.Ui, selectionTheme, shell, null);
+                Require(actions.Plays == 0, "页内设置对照意外播放");
+                return;
+            }
+            var search = Get<AutoSuggestBox>(page, "SettingsSearchBox");
+            var content = Get<Grid>(page, "SettingsContent");
+            var header = Get<Border>(shell, "TitleBarBackground");
+            foreach (var width in new[] { 1100, 760 })
+            {
+                await LayoutAtClientSizeAsync(shell, width, 760);
+                await LayoutSettingsAsync(page);
+                Require(Math.Abs(shell.ActualWidth - width) < 2 && !shell.SettingsWindowState.Created
+                    && ReferenceEquals(shell.SettingsRoot, page) && shell.Pages.BackStack.Count == prior + 1
+                    && header.Visibility == Visibility.Visible && Get<TextBlock>(shell, "AppTitleLabel").Text == "Momoka"
+                    && Get<Grid>(shell, "TrailBar").Visibility == Visibility.Collapsed
+                    && !Descendants(page).OfType<Border>().Any(item => item.Name == "SettingsWindowTitleBar"),
+                    "页内设置错误地增加独立标题、面包屑或导航层级");
+                KeyboardJourneyProbeRules.RequireInlineLayout(Top(header, shell) + header.ActualHeight,
+                    Top(page, shell), Top(search, shell), Top(content, shell), content.ActualHeight,
+                    shell.ActualHeight, search.ActualHeight);
+                Require(Left(content, shell) >= Left(search, shell) + search.ActualWidth - 1
+                    || Top(content, shell) >= Top(search, shell) + search.ActualHeight - 1,
+                    "页内设置搜索框与正文重叠");
+                await WaitForDiagnosticsFrameAsync();
+                await SaveProbeScreenAsync($"settings-inline-host-{width}-screen.png");
+            }
+            var empty = Get<TextBlock>(page, "SettingsSearchEmpty");
+            search.Text = "zz-no-momoka-setting-431";
+            await UntilAsync(() => empty.Visibility == Visibility.Visible && page.ViewModel.SettingsSearchQuery == search.Text);
+            search.Text = "";
+            await UntilAsync(() => empty.Visibility == Visibility.Collapsed && page.ViewModel.SettingsSearchQuery.Length == 0);
+            search.IsSuggestionListOpen = false;
+            Invoke(Get<Button>(shell, "BackButton"));
+            await UntilAsync(() => shell.Pages.Content is HomePage { IsReady: true } && shell.Pages.BackStack.Count == prior);
+            Require(shell.SettingsRoot is null && shell.Pages.CanGoForward && actions.Plays == 0, "页内设置返回后仍挂载或意外播放");
+        }
+        finally
+        {
+            RemoveNavigatingSidebar(shell);
+            host.SetTitleBarHoles();
+            ResizeProbeClient((int)Math.Round(original.Width / scale), (int)Math.Round(original.Height / scale));
+            await playback.ShutdownAsync();
+        }
     }
 
     // 只驱动独立设置窗。旧 GPU 值由匿名夹具提供，不经真实程序设置，也不作为 GPU 加速证据。

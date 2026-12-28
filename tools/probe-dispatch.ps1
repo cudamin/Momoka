@@ -13,7 +13,7 @@ function Get-ProbeDisplayCount {
 function Test-ProbeDevelopment([string[]]$Selected) {
     return -not ($SingleScreen -or ($DualScreen -and -not $automaticPair) -or $screenSpecified -or $Strict -or $NoCoalesce -or
         $Baseline -or $UpdateBaseline -or $Selected.Count -eq $allSections.Count -or
-        ($Selected -match '^(performance(?:-journey|-scroll|-lifetime)?|motion|micro-motion|settings-scroll|playback|library-paging)$') -or
+        ($Selected -match '^(performance(?:-journey|-scroll|-lifetime|-rows|-posters|-volume)?|motion-volume|motion-rows|motion-posters|motion-preferences|library-return|filter-return|preview-layout|design-tokens|more-forms|selection-surfaces|selection-hosts|poster-press|sidebar-pointer|wall-pointer|chapter-pointer|motion|micro-motion|settings-scroll|playback|library-paging)$') -or
         (Get-Item Env:MOMOKA_PROBE_*))
 }
 

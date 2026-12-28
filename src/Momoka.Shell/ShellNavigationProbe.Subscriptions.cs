@@ -1383,6 +1383,7 @@ internal sealed partial class ShellNavigationProbe
         internal string DetailFailure { get; set; } = "";
         internal bool FailSubscriptionRead { get; set; }
         internal bool FailHistoryRead { get; set; }
+        internal Func<HttpRequestMessage, HttpResponseMessage>? HistoryRead { get; init; }
         internal string? SeriesHistoryName { get; init; }
         private bool _historyReadFailed;
         internal bool FailStatistics { get; set; }
@@ -1426,6 +1427,7 @@ internal sealed partial class ShellNavigationProbe
             }
             if (request.Method == HttpMethod.Get && path.StartsWith("/api/v1/subscribe/history/", StringComparison.Ordinal))
             {
+                if (HistoryRead is { } read) return read(request);
                 if (FailHistoryRead)
                 {
                     _historyReadFailed = true;

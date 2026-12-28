@@ -58,6 +58,7 @@ internal sealed partial class ShellNavigationProbe
         {
             // 弹窗打开后再切换宿主的置顶状态，可能使截图只拍到下面的原卡。
             _window.TopMost = true;
+            TraceLibraryForeground("hover-top-on");
             foreach (var width in new[] { 1280, 760, 360 })
             {
                 await LayoutAtClientSizeAsync(scroll, width, 900);
@@ -310,19 +311,24 @@ internal sealed partial class ShellNavigationProbe
             // 沿用最后一组已稳定的窄窗，独立订阅卡不受影视货架的滚动影响。
             scroll.Visibility = Visibility.Collapsed;
             await CheckSubscriptionAsync();
+            TraceLibraryForeground("hover-subscription-complete");
             Require(actions == 3 && fixture.Actions.Opened == 3 && fixture.Actions.Plays == 0, "匿名动作次数错误或进入播放服务");
         }
         finally
         {
+            TraceLibraryForeground("hover-top-before-restore");
             _window.TopMost = originalTopMost;
+            TraceLibraryForeground("hover-top-restored");
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "hover-preview.txt"), readings);
             Call(poster, "ClosePreview", true);
             poster.Card?.AbandonPoster();
             shellRoot.Children.Remove(scroll);
             RemoveProbeShell(shell);
+            TraceLibraryForeground("hover-shell-removed");
             ThemeHost.Apply(originalTheme);
             HomeMotion.ApplyPreference(originalMotion, originalGpu);
             ResizeInspect(1420, 980);
+            TraceLibraryForeground("hover-size-restored");
         }
 
         async Task CheckAlbumAsync()

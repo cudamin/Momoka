@@ -233,13 +233,19 @@ internal sealed partial class ShellNavigationProbe
             var allFiles = Get<ToggleButton>(manageDialog, "AllTab");
             var markedFiles = Get<ToggleButton>(manageDialog, "MarkedTab");
             RequirePageTab(allFiles);
+            var files = Get<ListView>(manageDialog, "FileList");
+            await ProbePageTabPairAsync("episodes", manageDialog, allFiles, markedFiles,
+                () => files.Items.Count == 2 && files.Items.All(item => item is Grid),
+                () => files.Items.Count == 1 && files.Items[0] is TextBlock);
             Toggle(markedFiles);
             await LayoutAsync(manageDialog);
+            await WaitForPageTabAsync(manageDialog);
             RequirePageTab(markedFiles);
             Require(allFiles.IsChecked == false && !Descendants(manageDialog).OfType<TextBox>().Any(box => Equals(box.Tag, "集")),
                 "待删除页签应清空初始文件列表并取消全选高亮");
             Toggle(allFiles);
             await LayoutAsync(manageDialog);
+            await WaitForPageTabAsync(manageDialog);
             RequirePageTab(allFiles);
             Require(markedFiles.IsChecked == false, "切回全部文件后待删除仍高亮");
             RequirePosterControls(manageDialog, "fnnas-menu-manage-episodes-screen.png");

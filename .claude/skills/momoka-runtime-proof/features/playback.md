@@ -22,6 +22,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/prove.ps1 -Scenario me
 
 ## Gotchas
 
+- 在带探针验证件上独立执行 `--probe-shell --probe-section chapter-pointer --screen=-2`。确认主屏后复核 `chapter-pointer.json` 的输入回执、时刻与竖线、图片迟到前后边距、指针归还和同目录实屏。该匿名流程只移动指针，不点击、不起播。暂停定位帧不能用于性能计时。
+
 - `menu` 和 `--show-osd` 不会触发弹幕匹配。按[弹幕与快捷键的验证步骤](../../../../docs/弹幕与快捷键.md#验证)运行 `playback` 与 `shortcuts` 分区，核对失败提示的亚克力背景、关闭后的播放状态及搜索 Esc 的结果。普通警告应保留原底色，匿名按键派发不证明真实键盘输入。
 - `--show-osd` 只把浮层摆上来，一个字节的视频都不播；它证明的是浮层排版，不是播放。
 - 独占管线是另一个原生窗口，本工具按进程找窗能拍到它，但**探针才有握手、换片、关闭与重启的断言**；别用一张截图宣布独占没问题。

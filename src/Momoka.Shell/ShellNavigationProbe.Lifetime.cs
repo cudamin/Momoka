@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Shell.Presentation;
+using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell;
@@ -9,6 +10,20 @@ namespace Momoka.Shell;
 internal sealed partial class ShellNavigationProbe
 {
     private async Task HomeBannerLifetimeAsync()
+    {
+        await HomeBannerReloadAsync();
+        // 只给单独的可见性诊断附加截图和计数。正式寿命与性能轮保持原输入。
+        if (Environment.GetEnvironmentVariable("MOMOKA_PROBE_BANNER_VIEWPORT") != "1") return;
+        Require(!DualScreenProbe.IsPaired && _options.ProbeSections is { Count: 1 } sections
+            && sections.Contains(ShellProbeSections.Lifetime)
+            && Environment.GetEnvironmentVariable("MOMOKA_PROBE_LIFETIME") is null
+            && Environment.GetEnvironmentVariable(MotionVariable) is null
+            && Environment.GetEnvironmentVariable(GpuVariable) is null,
+            "轮播可见性诊断只接受单屏独选的普通寿命分区");
+        await HomeBannerViewportAsync();
+    }
+
+    private async Task HomeBannerReloadAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
         var image = await FixtureImageAsync(1280, 720);
@@ -75,6 +90,182 @@ internal sealed partial class ShellNavigationProbe
                 if (_root.Children.Contains(banner)) _root.Children.Remove(banner);
             }
         }
+    }
+
+    private async Task HomeBannerViewportAsync()
+    {
+        using var fixture = await CreateFixture().SelectDefaultAsync();
+        var libraries = HomePosterLibraries(fixture, "viewport-source-", 4);
+        fixture.Settings.AggregateMode = false;
+        var ui = fixture.Settings.Ui;
+        ui.ShowHomeBanner = true;
+        ui.CarouselLayout = CarouselLayout.Full;
+        ui.CarouselCount = 8;
+        ui.CarouselSeconds = 30;
+        ui.HomeLibraryPlacement = HomeLibraryPlacement.BelowCarousel;
+        ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries));
+        var backdrop = await FixtureImageAsync(1280, 720);
+        var poster = await FixtureImageAsync(400, 600);
+        var backdrops = 0;
+        var otherImages = 0;
+        var replies = HomeReplies(path =>
+        {
+            if (path.Contains("Backdrop", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref backdrops);
+                return backdrop;
+            }
+            Interlocked.Increment(ref otherImages);
+            return poster;
+        }, latest: HomeMovies("viewport-movie-", 8), resume: [], views: libraries);
+        fixture.Transport.Reply = (request, token) => request.RequestUri!.AbsolutePath.EndsWith("/Shows/NextUp", StringComparison.Ordinal)
+            ? Task.FromResult(Items(0, 0)) : replies(request, token);
+        var observations = new List<object>();
+        var issues = new List<string>();
+        ResizeProbeClient(960, 620);
+        var frame = AddProbeFrame();
+        try
+        {
+            var home = NavigateProbeHome(frame, fixture, libraries, "无法进入匿名主页");
+            var scroll = Get<ScrollView>(home, "Scroller");
+            var banner = Get<HomeBanner>(home, "Banner");
+            var host = Get<Border>(home, "BannerCard");
+            var timer = Get<Microsoft.UI.Dispatching.DispatcherQueueTimer>(banner, "_timer");
+            var scale = Get<ScaleTransform>(banner, "CountdownScale");
+            var clock = Get<BannerCycleClock>(banner, "_cycleClock");
+            var motions = Get<System.Collections.ICollection>(banner, "_motions");
+            await WaitAsync(() => home.IsReady && home.HomeRows.OfType<CardShelf>().Count() >= 3
+                && banner.IsLoaded && banner.Slides is { Count: >= 4 } && timer.IsRunning && scale.ScaleX > 0
+                && banner.FrontPicture is BitmapSource { PixelWidth: > 0 } && banner.FrontLayer.Opacity >= 0.99, 10000);
+            await LayoutAsync(home);
+            var appearance = Get<Microsoft.UI.Dispatching.DispatcherQueueTimer>(banner, "_colorSystemTimer");
+            var original = banner.Current;
+            var picture = banner.FrontPicture;
+            var deliveries = 0;
+            var changes = 0;
+            long changedAt = 0;
+            Button? focus = null;
+            var started = Environment.TickCount64;
+            double Bottom() => banner.TransformToVisual(scroll).TransformPoint(new(0, banner.ActualHeight)).Y;
+            double? CardY() => focus is { IsLoaded: true } ? focus.TransformToVisual(scroll).TransformPoint(new(0, 0)).Y : null;
+            bool Focused() => focus is not null && ReferenceEquals(focus, FocusManager.GetFocusedElement(_root.XamlRoot));
+            void OnTimer(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args) => deliveries++;
+            void OnSlide(object? sender, BannerSlide? slide) { changes++; changedAt = Environment.TickCount64; }
+            void Check(bool ok, string detail) { if (!ok) issues.Add(detail); }
+            void Record(string phase) => observations.Add(new
+            {
+                phase,
+                ms = Environment.TickCount64 - started,
+                banner.IsLoaded,
+                bannerBottom = Bottom(),
+                scroll.VerticalOffset,
+                focused = Focused(),
+                cardY = CardY(),
+                id = banner.Current?.Item.Id,
+                originalSlide = ReferenceEquals(original, banner.Current),
+                originalImage = ReferenceEquals(picture, banner.FrontPicture),
+                cycle = Get<long>(banner, "_cycleStarted") - started,
+                clock.IsPaused,
+                timer.IsRunning,
+                appearanceRunning = appearance.IsRunning,
+                progress = scale.ScaleX,
+                activeBoards = motions.Count,
+                changes,
+                deliveries,
+                backdrops = Volatile.Read(ref backdrops),
+                otherImages = Volatile.Read(ref otherImages)
+            });
+            banner.SlideChanged += OnSlide;
+            timer.Tick += OnTimer;
+            try
+            {
+                Require(original is not null && Bottom() > 0 && scroll.ScrollableHeight > Bottom(), "轮播或滚动范围不满足离屏前提");
+                await SaveProbeScreenAsync("home-banner-visible-screen.png");
+                banner.ApplyDwell(3);
+                await UntilAsync(() => scale.ScaleX >= 0.30 && deliveries >= 3);
+                Record("visible");
+                await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
+                await LayoutAsync(home);
+                var last = home.HomeRows.OfType<CardShelf>().Last();
+                await UntilAsync(() => (focus = Descendants(home).OfType<Button>().FirstOrDefault(button =>
+                {
+                    if (button is not { Content: PosterCard { Card: { } model }, IsLoaded: true, ActualWidth: > 0 }
+                        || !last.Cards.Contains(model)) return false;
+                    var point = button.TransformToVisual(scroll).TransformPoint(new(0, 0));
+                    return point.X >= 0 && point.X + button.ActualWidth <= scroll.ViewportWidth + 1
+                        && point.Y >= 0 && point.Y + button.ActualHeight <= scroll.ViewportHeight + 1;
+                })) is not null);
+                Require(focus!.Focus(FocusState.Keyboard), "末排海报没有接受键盘焦点");
+                await SettleAsync();
+                Require(banner.IsLoaded && Bottom() <= 0 && Focused() && changes == 0 && CardY() is not null,
+                    "未形成轮播仍在树上、首图尚在、末排海报取得焦点的离屏状态");
+                var offset = scroll.VerticalOffset;
+                var y = CardY()!.Value;
+                var initial = scale.ScaleX;
+                var ticks = deliveries;
+                var reads = Volatile.Read(ref backdrops);
+                Require(initial is >= 0.25 and < 0.8 && reads > 0, "未取得可区分续计与重置的离屏前读数");
+                Record("offscreen");
+                for (var i = 0; i < 7; i++)
+                {
+                    await Task.Delay(500);
+                    Record("offscreen-sample");
+                    Check(!timer.IsRunning && deliveries == ticks && clock.IsPaused && Math.Abs(scale.ScaleX - initial) < 0.0001,
+                        "离屏时仍有计时或进度更新");
+                    Check(banner.IsLoaded && Bottom() <= 0 && motions.Count == 0 && changes == 0
+                        && ReferenceEquals(original, banner.Current) && ReferenceEquals(picture, banner.FrontPicture), "离屏翻页、掉图或仍有动效");
+                    Check(Focused() && Math.Abs(scroll.VerticalOffset - offset) <= 1 && CardY() is { } currentY
+                        && Math.Abs(currentY - y) <= 1, "末排位置或焦点改变");
+                }
+                Check(Volatile.Read(ref backdrops) == reads, "离屏期间新增了宽图读取");
+                await SaveProbeScreenAsync("home-banner-offscreen-screen.png");
+                var resume = Environment.TickCount64;
+                await ScrollProbeAsync(scroll, 0);
+                await SettleAsync();
+                Record("returned");
+                Check(Bottom() > 0 && timer.IsRunning && !clock.IsPaused && changes == 0
+                    && ReferenceEquals(original, banner.Current) && ReferenceEquals(picture, banner.FrontPicture)
+                    && scale.ScaleX >= initial - 0.001, "返回时跳页、丢图、丢进度或未续计");
+                await SaveProbeScreenAsync("home-banner-returned-screen.png");
+                await WaitAsync(() => changedAt >= resume && banner.FrontLayer.Opacity >= 0.99
+                    && motions.Count == 0 && banner.FrontPicture is BitmapSource { PixelWidth: > 0 }, 6000);
+                Record("next");
+                var remaining = (1 - initial) * 3000;
+                Check(changes == 1 && !ReferenceEquals(original, banner.Current)
+                    && changedAt - resume >= remaining - 100 && changedAt - resume <= remaining + 550,
+                    "滚回后未按剩余时间自动翻一页");
+                await SaveProbeScreenAsync("home-banner-next-screen.png");
+                banner.ApplyDwell(30);
+                host.Visibility = Visibility.Collapsed;
+                await SettleAsync();
+                Record("ancestor-hidden");
+                Check(banner.IsLoaded && clock.IsPaused && !timer.IsRunning && motions.Count == 0, "祖先隐藏未停表或离树");
+                host.Visibility = Visibility.Visible;
+                await SettleAsync();
+                Record("ancestor-restored");
+                Check(banner.IsLoaded && !clock.IsPaused && timer.IsRunning, "祖先恢复后未续计");
+                Check(fixture.Actions.Plays == 0 && fixture.Transport.Requests.Count > 0
+                    && fixture.Transport.Requests.All(item => item.StartsWith("GET ", StringComparison.Ordinal)), "匿名轮播发生播放或写入");
+            }
+            finally
+            {
+                timer.Tick -= OnTimer;
+                banner.SlideChanged -= OnSlide;
+                if (host.Visibility == Visibility.Collapsed) host.Visibility = Visibility.Visible;
+            }
+        }
+        finally
+        {
+            ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent, clearBackStack: true);
+            await WritePerformanceEvidenceAsync("home-banner-viewport.json", new
+            {
+                fixture.Actions.Plays,
+                scale = _root.XamlRoot.RasterizationScale,
+                issueTypes = issues.Distinct().ToArray(),
+                observations
+            });
+        }
+        Require(issues.Count == 0, string.Join(" / ", issues.Distinct()));
     }
 
     // 独立诊断。页面离树后仅保留弱引用，等 UI 线程和终结器分别处理释放消息。
