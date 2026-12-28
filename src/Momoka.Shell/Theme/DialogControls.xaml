@@ -6,6 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="ms-appx:///Theme/OptionSelection.xaml" />
+        <ResourceDictionary Source="ms-appx:///Theme/FormInputs.xaml" />
     </ResourceDictionary.MergedDictionaries>
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
@@ -23,11 +24,6 @@
             <StaticResource x:Key="EgPanelAccentSurfaceBrush" ResourceKey="EgAccentMutedBrush" />
             <SolidColorBrush x:Key="EgPanelSelectedCardStrokeBrush" Color="Transparent" />
             <StaticResource x:Key="TextControlSelectionHighlightColor" ResourceKey="EgPanelSelectionBrush" />
-            <StaticResource x:Key="TextControlBackground" ResourceKey="EgInputGlassBrush" />
-            <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="EgInputGlassBrush" />
-            <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="EgBorderBrush" />
-            <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="EgBorderStrongBrush" />
-            <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="EgBorderStrongBrush" />
             <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="CardBackgroundFillColorDefaultBrush" />
             <StaticResource x:Key="ExpanderHeaderBorderBrush" ResourceKey="EgBorderBrush" />
             <StaticResource x:Key="ExpanderHeaderBorderPointerOverBrush" ResourceKey="EgBorderStrongBrush" />
@@ -35,14 +31,14 @@
             <StaticResource x:Key="ExpanderHeaderDisabledBorderBrush" ResourceKey="EgBorderBrush" />
             <StaticResource x:Key="ExpanderChevronPointerOverBackground" ResourceKey="EgSurfaceHoverBrush" />
             <StaticResource x:Key="ExpanderChevronPressedBackground" ResourceKey="EgSurfaceElevatedBrush" />
-            <StaticResource x:Key="CalendarDatePickerBackgroundPointerOver" ResourceKey="EgInputGlassBrush" />
-            <StaticResource x:Key="CalendarDatePickerBorderBrushPointerOver" ResourceKey="EgBorderStrongBrush" />
-            <StaticResource x:Key="CalendarDatePickerBackgroundPressed" ResourceKey="EgInputGlassBrush" />
-            <StaticResource x:Key="CalendarDatePickerBorderBrushPressed" ResourceKey="EgBorderStrongBrush" />
-            <StaticResource x:Key="TimePickerButtonBackgroundPointerOver" ResourceKey="EgInputGlassBrush" />
-            <StaticResource x:Key="TimePickerButtonBorderBrushPointerOver" ResourceKey="EgBorderStrongBrush" />
-            <StaticResource x:Key="TimePickerButtonBackgroundPressed" ResourceKey="EgInputGlassBrush" />
-            <StaticResource x:Key="TimePickerButtonBorderBrushPressed" ResourceKey="EgBorderStrongBrush" />
+            <StaticResource x:Key="CalendarDatePickerBackgroundPointerOver" ResourceKey="EgControlFillSecondaryBrush" />
+            <StaticResource x:Key="CalendarDatePickerBorderBrushPointerOver" ResourceKey="EgControlStrokeSecondaryBrush" />
+            <StaticResource x:Key="CalendarDatePickerBackgroundPressed" ResourceKey="EgControlFillTertiaryBrush" />
+            <StaticResource x:Key="CalendarDatePickerBorderBrushPressed" ResourceKey="EgControlStrokeSecondaryBrush" />
+            <StaticResource x:Key="TimePickerButtonBackgroundPointerOver" ResourceKey="EgControlFillSecondaryBrush" />
+            <StaticResource x:Key="TimePickerButtonBorderBrushPointerOver" ResourceKey="EgControlStrokeSecondaryBrush" />
+            <StaticResource x:Key="TimePickerButtonBackgroundPressed" ResourceKey="EgControlFillTertiaryBrush" />
+            <StaticResource x:Key="TimePickerButtonBorderBrushPressed" ResourceKey="EgControlStrokeSecondaryBrush" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
             <x:Double x:Key="EgPanelRowCaptionOpacity">0.72</x:Double>
@@ -59,11 +55,6 @@
             <StaticResource x:Key="EgPanelAccentSurfaceBrush" ResourceKey="EgAccentMutedBrush" />
             <SolidColorBrush x:Key="EgPanelSelectedCardStrokeBrush" Color="Transparent" />
             <StaticResource x:Key="TextControlSelectionHighlightColor" ResourceKey="EgPanelSelectionBrush" />
-            <StaticResource x:Key="TextControlBackground" ResourceKey="EgInputGlassBrush" />
-            <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="EgInputGlassBrush" />
-            <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="EgBorderBrush" />
-            <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="EgBorderStrongBrush" />
-            <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="EgBorderStrongBrush" />
             <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="CardBackgroundFillColorDefaultBrush" />
             <StaticResource x:Key="ExpanderHeaderBorderBrush" ResourceKey="EgBorderBrush" />
             <StaticResource x:Key="ExpanderHeaderBorderPointerOverBrush" ResourceKey="EgBorderStrongBrush" />
@@ -71,14 +62,14 @@
             <StaticResource x:Key="ExpanderHeaderDisabledBorderBrush" ResourceKey="EgBorderBrush" />
             <StaticResource x:Key="ExpanderChevronPointerOverBackground" ResourceKey="EgSurfaceHoverBrush" />
             <StaticResource x:Key="ExpanderChevronPressedBackground" ResourceKey="EgSurfaceElevatedBrush" />
-            <StaticResource x:Key="CalendarDatePickerBackgroundPointerOver" ResourceKey="EgInputGlassBrush" />
-            <StaticResource x:Key="CalendarDatePickerBorderBrushPointerOver" ResourceKey="EgBorderStrongBrush" />
-            <StaticResource x:Key="CalendarDatePickerBackgroundPressed" ResourceKey="EgInputGlassBrush" />
-            <StaticResource x:Key="CalendarDatePickerBorderBrushPressed" ResourceKey="EgBorderStrongBrush" />
-            <StaticResource x:Key="TimePickerButtonBackgroundPointerOver" ResourceKey="EgInputGlassBrush" />
-            <StaticResource x:Key="TimePickerButtonBorderBrushPointerOver" ResourceKey="EgBorderStrongBrush" />
-            <StaticResource x:Key="TimePickerButtonBackgroundPressed" ResourceKey="EgInputGlassBrush" />
-            <StaticResource x:Key="TimePickerButtonBorderBrushPressed" ResourceKey="EgBorderStrongBrush" />
+            <StaticResource x:Key="CalendarDatePickerBackgroundPointerOver" ResourceKey="EgControlFillSecondaryBrush" />
+            <StaticResource x:Key="CalendarDatePickerBorderBrushPointerOver" ResourceKey="EgControlStrokeSecondaryBrush" />
+            <StaticResource x:Key="CalendarDatePickerBackgroundPressed" ResourceKey="EgControlFillTertiaryBrush" />
+            <StaticResource x:Key="CalendarDatePickerBorderBrushPressed" ResourceKey="EgControlStrokeSecondaryBrush" />
+            <StaticResource x:Key="TimePickerButtonBackgroundPointerOver" ResourceKey="EgControlFillSecondaryBrush" />
+            <StaticResource x:Key="TimePickerButtonBorderBrushPointerOver" ResourceKey="EgControlStrokeSecondaryBrush" />
+            <StaticResource x:Key="TimePickerButtonBackgroundPressed" ResourceKey="EgControlFillTertiaryBrush" />
+            <StaticResource x:Key="TimePickerButtonBorderBrushPressed" ResourceKey="EgControlStrokeSecondaryBrush" />
         </ResourceDictionary>
         <!-- 一张卡里同时有标题、摘要、开关和标签。保留窗口底色，只用高亮描边标记选中，
              避免这些前景和开关轨道与实心高亮底同色。原生控件交互态仍由系统接管。 -->
@@ -165,13 +156,9 @@
     <Style TargetType="NumberBox">
         <Setter Property="HeaderTemplate" Value="{StaticResource EgPanelFieldHeaderTemplate}" />
         <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
-        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
     </Style>
     <Style TargetType="AutoSuggestBox" BasedOn="{StaticResource DefaultAutoSuggestBoxStyle}">
         <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
-        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
     </Style>
     <Style TargetType="ToggleSwitch" BasedOn="{StaticResource EgPanelSwitchStyle}" />
     <Style TargetType="Expander" BasedOn="{StaticResource EgPanelExpanderStyle}" />

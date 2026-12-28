@@ -70,7 +70,16 @@ public sealed partial class MoviePilotSubscriptionWallCard : UserControl
 
     private void OnMore(object sender, RoutedEventArgs e) => MenuRequested?.Invoke(this, EventArgs.Empty);
 
-    private Brush ToneBrush(MoviePilotExecutionTone tone) => MoviePilotWallUi.Tone(tone);
+    // 只选样式。颜色仍由 ThemeResource 跟踪，切换系统高对比度时无需等待下一次执行状态变化。
+    private Style StateStyle(MoviePilotExecutionTone tone) => (Style)Application.Current.Resources[tone switch
+    {
+        MoviePilotExecutionTone.Info => "EgMediaInfoStyle",
+        MoviePilotExecutionTone.Primary or MoviePilotExecutionTone.Success => "EgMediaAccentStyle",
+        MoviePilotExecutionTone.Error => "EgMediaDangerStyle",
+        MoviePilotExecutionTone.Warning => "EgMediaWarningStyle",
+        _ => "EgMediaCaptionSecondaryStyle"
+    }];
+
     private Visibility VisibleWhen(bool value) => MoviePilotWallUi.Show(value);
     private Visibility SelectedVisible(bool selected, bool batch) => MoviePilotWallUi.Show(batch && selected);
     private Visibility MoreVisible(bool batch) => MoviePilotWallUi.Show(!batch);

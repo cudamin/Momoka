@@ -48,6 +48,7 @@ internal sealed partial class ShellNavigationProbe
             }));
         };
 
+        using var preference = pointer ? null : UsePerformanceMotion(fixture.Settings.Ui);
         var frame = new Frame();
         _root.Children.Add(frame);
         try
@@ -84,8 +85,12 @@ internal sealed partial class ShellNavigationProbe
             if (pointer)
             {
                 await CheckWallPointerAsync(wall, scroll, Get<TextBlock>(page, "LibraryItemCount"));
+                Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(request => request.StartsWith("GET ", StringComparison.Ordinal)),
+                    "海报墙滚轮触发播放或服务器写入");
                 return;
             }
+            var motionPolicy = ReadPerformanceMotion(fixture.Settings.Ui);
+            var windows = new List<object>();
             var runs = new List<object>();
             // 先预热同一条路径。计时区间只读已实现的直接子项数，不遍历海报内容或请求屏外元素。
             for (var pass = 0; pass <= 3; pass++)
@@ -97,7 +102,7 @@ internal sealed partial class ShellNavigationProbe
                 var requestStart = requests;
                 using var resources = new ScrollProbeResources();
                 var done = Pending<bool>();
-                long started = 0, previous = 0;
+                long started = 0, previous = 0, startQpc = 0;
                 double? feedback = null;
                 double farthest = 0;
                 var peak = 0;
@@ -113,6 +118,7 @@ internal sealed partial class ShellNavigationProbe
                     if (done.Task.IsCompleted) return;
                     var now = Stopwatch.GetTimestamp();
                     if (previous != 0) intervals.Add(Stopwatch.GetElapsedTime(previous, now).TotalMilliseconds);
+                    else startQpc = now;
                     previous = now;
                     peak = Math.Max(peak, VisualTreeHelper.GetChildrenCount(repeater));
                     var offset = scroll.VerticalOffset;
@@ -142,6 +148,8 @@ internal sealed partial class ShellNavigationProbe
                     $"千片库第 {pass} 轮滚动替换了预读集合、卡片或分页范围");
                 Require(intervals.Count == 240 && feedback > 0 && farthest > 4000 && peak is > 0 and < total / 2,
                     $"滚动样本无效，反馈 {feedback}ms，最大偏移 {farthest}，容器 {peak}");
+                Require(motionPolicy.Equals(ReadPerformanceMotion(fixture.Settings.Ui)), "千片库滚动期间动效设置发生改变");
+                windows.Add(new { name = pass == 0 ? "library-warmup" : $"library-scroll-{pass}", startQpc, endQpc = previous });
                 if (pass > 0) runs.Add(new
                 {
                     pass,
@@ -161,6 +169,13 @@ internal sealed partial class ShellNavigationProbe
             }
             await WritePerformanceEvidenceAsync("motion-browse.json", new
             {
+                motionImplementation = PerformanceMotionImplementation,
+                motionPolicy,
+                processId = Environment.ProcessId,
+                frequency = Stopwatch.Frequency,
+                uiThreadId = Interop.Native.GetCurrentThreadId(),
+                refreshHz = _window!.RefreshHz(),
+                windows,
                 total,
                 view.WindowStart,
                 view.WindowEnd,
@@ -184,11 +199,12 @@ internal sealed partial class ShellNavigationProbe
     }
 
     // 真实滚轮独立运行。计时分区不用系统指针，也不在 Rendering 中枚举控件或截屏。
-    private async Task CheckWallPointerAsync(ItemsView wall, ScrollView scroll, TextBlock countLabel)
+    private async Task CheckWallPointerAsync(ItemsView wall, ScrollView scroll, TextBlock away)
     {
         var window = _window!;
         var previousTop = window.TopMost;
-        var pointer = new ShellProbePointer(window.Handle);
+        var pointer = new ShellProbePointer(window.Handle, IsBrowsePointerHost);
+        var tracking = false;
         var moved = 0;
         var wheels = 0;
         var changes = 0;
@@ -204,7 +220,7 @@ internal sealed partial class ShellNavigationProbe
                 read,
                 cursor.X,
                 cursor.Y,
-                stationary = pointer.CheckPosition(),
+                stationary = tracking && pointer.CheckPosition(),
                 blocked = HoverScrollGate.Shared.IsBlocked,
                 scrolling = HoverScrollGate.ScrollingRecently(),
                 scroll.VerticalOffset
@@ -213,11 +229,16 @@ internal sealed partial class ShellNavigationProbe
         void Changed(ScrollView sender, object args)
         {
             changes++;
-            pointer.CheckPosition();
+            if (tracking) pointer.CheckPosition();
             if (changes == 1) RecordPointer("first-scroll");
         }
         scroll.ViewChanged += Changed;
         Windows.Foundation.Point lastMove = default;
+        Windows.Foundation.Point? previewExit = null;
+        Windows.Foundation.Point? overlayMove = null;
+        UIElement[] bareLabel = [];
+        Canvas? dismiss = null;
+        CardPreview? leavingCard = null;
         PointerEventHandler movement = (_, args) =>
         {
             lastMove = args.GetCurrentPoint(_root).Position;
@@ -229,9 +250,11 @@ internal sealed partial class ShellNavigationProbe
         wall.AddHandler(UIElement.PointerWheelChangedEvent, wheel, true);
         try
         {
+            Require(IsBrowsePointerHost(), "海报墙行程需要主屏匿名探针窗口");
             window.TopMost = true;
             trace.Add(new { requested = window.Handle.ToInt64(), foreground = Native.GetForegroundWindow().ToInt64() });
-            await FocusPointerWindowAsync(pointer, countLabel);
+            await ActivateBrowsePointerAsync(pointer);
+            tracking = true;
             trace.Add(new { pid = Environment.ProcessId, foreground = Native.GetForegroundWindow().ToInt64() });
             await UntilAsync(() => Math.Abs(_root.ActualWidth - 1060) < 1 && Math.Abs(_root.ActualHeight - 820) < 1);
             await LayoutAsync(wall);
@@ -273,21 +296,22 @@ internal sealed partial class ShellNavigationProbe
             await CaptureAsync("before");
             // 拍屏可能占去部分静止窗口，再实移一小段，滚轮不能误发给已经弹出的预览。
             point.X += 6;
-            await MoveAsync(point, first);
-            Require(pointer.Pin(point, out var actual), "滚轮前未确认指针实际落点");
+            var actual = await MoveAsync(point, first);
             var before = scroll.VerticalOffset;
-            var local = new Windows.Foundation.Point((actual.X - origin.X) / scale, (actual.Y - origin.Y) / scale);
+            var local = BrowsePointerPoint(actual);
             for (var i = 0; i < 12; i++)
             {
                 Guard(point);
                 RequireStationary(point);
-                Require(VisualTreeHelper.FindElementsInHostCoordinates(local, _root).Contains(wall), "滚轮目标已离开海报墙");
+                Require(BrowsePointerPoint(actual).Equals(local) && VisualTreeHelper.FindElementsInHostCoordinates(local, _root).Contains(wall),
+                    "滚轮目标已离开海报墙或窗口发生移位");
                 var count = changes;
                 var start = scroll.VerticalOffset;
                 Require(!Get<bool>(first, "_previewOpen"), "滚轮目标已被预览覆盖");
-                Require(MusicVolumeInput.Wheel(-120, false), "滚轮未送达");
+                Require(pointer.TryWheel(point, () => MusicVolumeInput.Wheel(-120, false)), "滚轮未送达或失去指针");
                 // ScrollPresenter 能在合成层消费滚轮，不保证冒泡。要求目标墙实收 ViewChanged 且位移增加。
                 await UntilAsync(() => changes > count && scroll.VerticalOffset > start);
+                RequireStationary(point);
                 if (scroll.VerticalOffset < before + art.Height - 110) continue;
                 await UntilAsync(() => scroll.State == ScrollingInteractionState.Idle);
                 trace.Add(new { notch = i + 1, scroll.VerticalOffset, wheels, changes });
@@ -312,12 +336,21 @@ internal sealed partial class ShellNavigationProbe
                 && !dwell.IsPending && !dwell.IsReady && HoverScrollGate.Shared.IsBlocked,
                 "滚动落定的遮罩位置、计时或预览不符合预期");
             await CaptureAsync("after");
+            // 预览打开前先证明目标文字本身可见，记住每一个命中对象。不能只依赖打开后的类型或顺序。
+            var awayBounds = Bounds(away, _root);
+            var awayPoint = ProbeScreenPoint(new Windows.Foundation.Point(awayBounds.Left + awayBounds.Width / 2, awayBounds.Top + awayBounds.Height / 2));
+            var awayLocal = BrowsePointerPoint(awayPoint);
+            bareLabel = VisualTreeHelper.FindElementsInHostCoordinates(awayLocal, _root).ToArray();
+            Require(away.IsLoaded && !away.IsTextSelectionEnabled && awayBounds.Width > 0 && awayBounds.Height > 0
+                && bareLabel.FirstOrDefault() == away && !bareLabel.Any(e => e is ButtonBase or SelectorItem or TextBox)
+                && VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Count == 0,
+                "海报预览打开前项目总数已被遮挡或存在其他弹层");
+            trace.Add(new { stage = "exit-baseline", hits = bareLabel.Select(e => e.GetType().Name).ToArray() });
             var next = Bounds(Get<FrameworkElement>(current, "Art"), _root);
             point.X = origin.X + (int)Math.Round((next.Left + 32) * scale);
             point.Y = origin.Y + (int)Math.Round((Math.Max(next.Top, viewport.Top) + 35) * scale);
             started.Restart();
-            await MoveAsync(point, current);
-            Require(pointer.Pin(point, out _), "新卡上的指针未停稳");
+            var former = BrowsePointerPoint(await MoveAsync(point, current));
             // 分开记录首次观察到静止计时完成、弹出及资料到达，轮询间隔不能当作计时器精度。
             await UntilAsync(() => dwell.IsReady);
             Record("dwell-observed", current);
@@ -326,13 +359,98 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => Get<bool>(current, "_previewOpen")
                 && Get<Microsoft.UI.Xaml.Controls.Primitives.Popup>(current, "_previewHost").IsOpen);
             Record("preview-open", current);
-            await LayoutAsync(Get<CardPreview>(current, "_preview"));
+            var preview = Get<CardPreview>(current, "_preview");
+            var popup = Get<Popup>(current, "_previewHost");
+            await LayoutAsync(preview);
             Require(current.Card is { PreviewDetailsLoaded: true } card
                 && card.Item.Overview?.StartsWith(card.Item.Name + "讲述", StringComparison.Ordinal) == true,
                 "悬停预览没有补读当前匿名影片的概要");
             await CaptureAsync("preview");
-            await WritePerformanceEvidenceAsync("wall-pointer.json", new { moved, wheels, changes, trace, handle = window.Handle.ToInt64() });
+            var hover = Get<Grid>(current, "Hover");
+            var hidden = Descendants(hover).Concat(Descendants(preview)).ToHashSet();
+            var session = Get<CoverHoverSession>(current, "_hover");
+            var item = current.Card;
+            Require(popup.IsOpen && ReferenceEquals(popup.Child, preview) && preview.IsHitTestVisible && session.IsPreviewOpen
+                && awayBounds == Bounds(away, _root) && BrowsePointerPoint(awayPoint).Equals(awayLocal),
+                "海报预览已消失或没有可安全移出的项目总数文字");
+            point = awayPoint;
+            leavingCard = preview;
+            var exitHits = VisualTreeHelper.FindElementsInHostCoordinates(awayLocal, _root).ToArray();
+            dismiss = exitHits.FirstOrDefault() as Canvas;
+            trace.Add(new { stage = "exit-start", target = away.Name, popup.VerticalOffset, session.Hovered, hover.IsHitTestVisible,
+                popup.IsLightDismissEnabled, popup.ShouldConstrainToRootBounds, hits = exitHits.Select(e => e.GetType().Name).ToArray() });
+            // 轻关闭层会截住页面的 PointerMoved。只监听已证明归属的同一层，不改命中或弹层状态。
+            void LeftPreview(object sender, PointerRoutedEventArgs args) => previewExit = args.GetCurrentPoint(_root).Position;
+            PointerEventHandler onOverlay = (_, args) =>
+            {
+                if (ReferenceEquals(args.OriginalSource, dismiss)) overlayMove = args.GetCurrentPoint(_root).Position;
+            };
+            if (dismiss is not null) Require(OwnedOverlay(popup, dismiss), "无法证明项目总数上方的轻关闭层属于当前海报预览");
+            var exit = Stopwatch.StartNew();
+            try
+            {
+                dismiss?.AddHandler(UIElement.PointerMovedEvent, onOverlay, true);
+                preview.PointerExited += LeftPreview;
+                await MoveAsync(point, away, popup);
+            }
+            finally
+            {
+                preview.PointerExited -= LeftPreview;
+                dismiss?.RemoveHandler(UIElement.PointerMovedEvent, onOverlay);
+            }
+            double? actionsOffMs = null, previewOffMs = null;
+            await UntilAsync(() =>
+            {
+                RequireStationary(point);
+                if (!session.Hovered && !hover.IsHitTestVisible) actionsOffMs ??= exit.Elapsed.TotalMilliseconds;
+                if (!session.IsPreviewOpen && !preview.IsHitTestVisible) previewOffMs ??= exit.Elapsed.TotalMilliseconds;
+                return actionsOffMs.HasValue && previewOffMs.HasValue && !popup.IsOpen && hover.Visibility == Visibility.Collapsed
+                    && Get<FeedbackMotion?>(current, "_motion")?.Current is null;
+            });
+            trace.Add(new { actionsOffMs, previewOffMs, closedMs = exit.Elapsed.TotalMilliseconds });
+            VerifyClosed("closed");
+            await CaptureAsync("closed");
+            VerifyClosed("closed-after-capture");
+            // Popup 的逻辑关闭早于合成器替换旧帧。保留首张实拍，另外记录两次 Rendering 后和静止后的窗口。
+            await WaitForDiagnosticsFrameAsync();
+            VerifyClosed("closed-two-frames");
+            await CaptureAsync("closed-two-frames");
+            VerifyClosed("closed-two-frames-after-capture");
+            await Task.Delay(200);
+            VerifyClosed("closed-settled");
+            await CaptureAsync("closed-settled");
+            VerifyClosed("closed-settled-after-capture");
+            tracking = false;
+            pointer.Dispose();
+            Require(pointer.Restored, "海报墙行程未归还指针");
+            await WritePerformanceEvidenceAsync("wall-pointer.json", new { moved, wheels, changes, trace, pointer.Restored, handle = window.Handle.ToInt64() });
 
+            void VerifyClosed(string stage)
+            {
+                VerifyBrowseExit(pointer, away, former, hidden, trace, stage, current);
+                var currentArt = Bounds(Get<FrameworkElement>(current, "Art"), _root);
+                var transform = Get<CompositeTransform>(current, "CardMotion");
+                trace.Add(new
+                {
+                    photo = stage, exitMs = exit.Elapsed.TotalMilliseconds, scale, currentArt.Left, currentArt.Top,
+                    currentArt.Width, currentArt.Height, transform.ScaleX, transform.ScaleY, scroll.VerticalOffset
+                });
+                Require(currentArt == next && transform.ScaleX == 1 && transform.ScaleY == 1
+                    && _root.XamlRoot.RasterizationScale == scale, "移出后原卡尺寸、位置或缩放已变化");
+                Require(Native.GetCursorPos(out var at) && pointer.CheckPosition(at) && pointer.CheckPosition()
+                    && VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Count == 0
+                    && ProbeCaptureGuard.WallExitHits(bareLabel,
+                        VisualTreeHelper.FindElementsInHostCoordinates(BrowsePointerPoint(at), _root).ToArray(), away, null),
+                    "海报收起后项目总数处仍有浮层或原命中链已改变");
+                Require(ReferenceEquals(current.Card, item) && session.IsAttached && !Get<bool>(current, "_hovered")
+                    && !session.Hovered && !session.IsPressed && !session.IsPreviewHovered
+                    && !session.IsPreviewOpen && !dwell.IsPending && !dwell.IsReady && !Get<bool>(current, "_previewOpen")
+                    && !popup.IsOpen && !preview.IsHitTestVisible && !Get<bool>(preview, "_shown") && !Get<bool>(preview, "_running")
+                    && !VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Any(p => p.Child is CardPreview)
+                    && !hover.IsHitTestVisible && hover.Visibility == Visibility.Collapsed && hover.Opacity == 0
+                    && Get<Border>(current, "HoverShade").Opacity == 0 && Get<Border>(current, "CaptionSurface").Opacity == 1
+                    && Get<FeedbackMotion?>(current, "_motion")?.Current is null, "移出后海报或预览仍有动作、遮罩或计时残留");
+            }
             void Record(string label, PosterCard card)
             {
                 var transform = Get<CompositeTransform>(card, "CardMotion");
@@ -368,7 +486,16 @@ internal sealed partial class ShellNavigationProbe
         }
         catch (Exception error)
         {
-            await WritePerformanceEvidenceAsync("wall-pointer-failure.json", new { moved, wheels, changes, scroll.VerticalOffset, trace, error = error.ToString() });
+            await WritePerformanceEvidenceAsync("wall-pointer-failure.json", new
+            {
+                moved,
+                wheels,
+                changes,
+                scroll.VerticalOffset,
+                trace,
+                pointer.Interruption,
+                error = error.ToString()
+            });
             throw;
         }
         finally
@@ -384,7 +511,26 @@ internal sealed partial class ShellNavigationProbe
 
         IEnumerable<PosterCard> Posters() => Descendants(wall).OfType<PosterCard>().Where(p => p.IsLoaded && p.Card is not null);
         void Guard(NativePoint target) => Require(pointer.Owns(target), "目标不在本次探针前台窗口，停止输入");
-        async Task MoveAsync(NativePoint target, PosterCard expected)
+        bool OwnedOverlay(Popup popup, Canvas layer)
+        {
+            var parent = VisualTreeHelper.GetParent(layer);
+            var previewParent = VisualTreeHelper.GetParent(leavingCard!);
+            var open = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).ToArray();
+            var inPage = Descendants(_root).Contains(layer);
+            var inPreview = Descendants(leavingCard!).Contains(layer);
+            var children = Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(layer))
+                .Select(index => VisualTreeHelper.GetChild(layer, index)).ToArray();
+            var owned = ReferenceEquals(layer.XamlRoot, _root.XamlRoot) && layer.IsHitTestVisible
+                && ProbeCaptureGuard.OwnsWallOverlay(popup, open, layer.Parent, parent, previewParent, inPage, inPreview,
+                    layer, leavingCard!, children);
+            trace.Add(new { stage = "overlay", owned, open = open.Length, inPage, inPreview, children = children.Length,
+                layerIsParent = ReferenceEquals(layer, previewParent), childIsPreview = children.Length == 1 && ReferenceEquals(children[0], leavingCard),
+                logical = layer.Parent?.GetType().Name, visual = parent?.GetType().Name, previewParent = previewParent?.GetType().Name,
+                logicalOwner = ReferenceEquals(layer.Parent, popup), visualOwner = ReferenceEquals(parent, popup), layer.IsHitTestVisible,
+                sameParent = parent is not null && ReferenceEquals(parent, previewParent), sameRoot = ReferenceEquals(layer.XamlRoot, _root.XamlRoot) });
+            return owned;
+        }
+        async Task<NativePoint> MoveAsync(NativePoint target, FrameworkElement expected, Popup? leaving = null)
         {
             Guard(target);
             var count = moved;
@@ -392,7 +538,19 @@ internal sealed partial class ShellNavigationProbe
             Require(Native.ClientToScreen(window.Handle, ref origin), "无法读取客户区");
             var scale = _root.XamlRoot.RasterizationScale;
             var local = new Windows.Foundation.Point((target.X - origin.X) / scale, (target.Y - origin.Y) / scale);
-            await UntilAsync(() => VisualTreeHelper.FindElementsInHostCoordinates(local, _root).Contains(wall));
+            bool SafeLabel(Windows.Foundation.Point at)
+            {
+                if (leaving is null || !ReferenceEquals(expected, away) || at.Y >= leaving.VerticalOffset
+                    || at.Y >= Bounds(wall, _root).Top) return false;
+                var elements = VisualTreeHelper.FindElementsInHostCoordinates(at, _root).ToArray();
+                var open = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot);
+                if (!leaving.IsOpen) return open.Count == 0 && ProbeCaptureGuard.WallExitHits(bareLabel, elements, away, null);
+                return leaving.IsLightDismissEnabled && leaving.ShouldConstrainToRootBounds && ReferenceEquals(leaving.XamlRoot, _root.XamlRoot)
+                    && ReferenceEquals(leaving.Child, leavingCard) && open.Count == 1 && ReferenceEquals(open[0], leaving)
+                    && (dismiss is null || OwnedOverlay(leaving, dismiss))
+                    && ProbeCaptureGuard.WallExitHits(bareLabel, elements, away, dismiss);
+            }
+            if (leaving is null) await UntilAsync(() => VisualTreeHelper.FindElementsInHostCoordinates(local, _root).Contains(wall));
             Guard(target);
             var hits = VisualTreeHelper.FindElementsInHostCoordinates(local, _root).ToArray();
             trace.Add(new
@@ -405,19 +563,49 @@ internal sealed partial class ShellNavigationProbe
                 bounds = Bounds(wall, _root).ToString(),
                 hits = hits.Select(h => h.GetType().Name).ToArray()
             });
-            Require(hits.Contains(wall) && hits.Contains(expected), "指针目标没有命中海报墙和目标卡片");
+            Require(leaving is null ? hits.Contains(wall) && hits.Contains(expected) : leaving.IsOpen && SafeLabel(local),
+                "指针未命中目标卡或项目总数文字被遮挡");
             Require(pointer.TryMove(target), "指针移动被拒绝");
+            NativePoint actual = default;
+            var pinned = false;
             // 激活、排版和前一次输入也会补发 PointerMoved，只有本次目标的事件与系统位置都对才可继续。
             for (var i = 0; i < 16; i++)
             {
                 Guard(target);
+                Require(pointer.CheckPosition(), "等待移动时光标或主屏前台已易主");
                 Require(Native.GetCursorPos(out var at), "读取实际指针失败");
                 var arrived = Math.Abs(at.X - target.X) <= 1 && Math.Abs(at.Y - target.Y) <= 1;
-                var received = moved > count && Math.Abs(lastMove.X - local.X) * scale <= 1
-                    && Math.Abs(lastMove.Y - local.Y) * scale <= 1;
+                if (arrived && !pinned)
+                {
+                    pinned = pointer.Pin(target, out actual, at);
+                    Require(pinned, "海报墙实际落点不在主窗或已移动");
+                }
+                bool Near(Windows.Foundation.Point p) => Math.Abs(p.X - local.X) * scale <= 1 && Math.Abs(p.Y - local.Y) * scale <= 1;
+                var received = moved > count && Near(lastMove);
+                var delivered = lastMove;
+                if (leaving is not null && dismiss is not null && overlayMove is { } layerPoint && Near(layerPoint))
+                {
+                    delivered = layerPoint;
+                    received = true;
+                    trace.Add(new { source = "owned-overlay-moved", layerPoint.X, layerPoint.Y });
+                }
+                if (!received && leaving is not null && previewExit is { } departed && Near(departed))
+                {
+                    delivered = departed;
+                    received = true;
+                    trace.Add(new { source = "preview-exited", departed.X, departed.Y });
+                }
                 if (i == 0 || i == 15 || arrived && received)
                     trace.Add(new { i, moved, actualX = at.X, actualY = at.Y, lastMove.X, lastMove.Y, arrived, received });
-                if (arrived && received) return;
+                if (arrived && received)
+                {
+                    var landed = VisualTreeHelper.FindElementsInHostCoordinates(BrowsePointerPoint(actual), _root).ToArray();
+                    Require((leaving is null ? landed.Contains(wall) && landed.Contains(expected)
+                        && VisualTreeHelper.FindElementsInHostCoordinates(lastMove, _root).Contains(expected)
+                        : SafeLabel(BrowsePointerPoint(actual)) && SafeLabel(delivered)) && pointer.CheckPosition(),
+                        "海报墙实际落点与控件回执不一致");
+                    return actual;
+                }
                 await Task.Delay(16);
             }
             throw new InvalidOperationException("XAML 指针未到位");

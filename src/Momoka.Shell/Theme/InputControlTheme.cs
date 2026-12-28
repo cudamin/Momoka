@@ -3,10 +3,8 @@ using Momoka.Theming;
 namespace Momoka.Shell;
 
 /// <summary>
-/// 输入区域的底色规则（2026-10-29 改为输入玻璃）：
-/// 选择框的闭合态全用 <c>EgInputGlassBrush</c>；文本输入的静止态由设置页卡片区和媒体库弹窗的局部资源
-/// 接到同一支玻璃，聚焦态仍回窗口/侧边栏底色。
-/// 聚焦与悬停只加强中性边线；选择文字、开关与下拉选中项仍保留强调色。
+/// 全局选择框沿用输入玻璃。设置卡片和海报「更多」表单通过 FormInputs.xaml 局部改用控件面。
+/// 文本输入聚焦后回到窗口底色，文字选择、开关与下拉选中项仍保留强调色。
 /// </summary>
 internal static class InputControlTheme
 {

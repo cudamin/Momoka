@@ -18,6 +18,7 @@ internal static class Program
         BrowseCacheTests.Register(Case);
         HomeFoldThresholdProbeTests.Register(Case);
         BannerCycleClockTests.Register(Case);
+        BannerMotionTests.Register(Case);
         PosterResumeTests.Register(Case);
         ResumeRemovalFocusTests.Register(Case);
         Cases.Add(("poster/demand-waits-for-tree-and-captures-own-gate", () =>
@@ -325,6 +326,7 @@ internal static class Program
             Storyboard.Created.Clear();
             Storyboard.FailNextBegin = false;
             HomeMotion.AnimationsEnabled = true;
+            HomeMotion.IsReduced = false;
             Momoka.Diagnostics.Log.UseSink(Momoka.Diagnostics.NullLogSink.Instance);
             try
             {

@@ -34,7 +34,7 @@ namespace Microsoft.UI.Xaml
     public enum FocusState { Unfocused, Programmatic, Pointer, Keyboard }
     public sealed class XamlRoot
     {
-        internal Controls.Button? Focused { get; set; }
+        internal Controls.Control? Focused { get; set; }
     }
     public sealed class ResourceDictionary : Dictionary<object, object>;
     public struct CornerRadius
@@ -60,8 +60,19 @@ namespace Microsoft.UI.Xaml
     public class RoutedEventArgs : EventArgs { public object? OriginalSource { get; init; } }
     public sealed class ExceptionRoutedEventArgs : RoutedEventArgs;
     public delegate void ExceptionRoutedEventHandler(object sender, ExceptionRoutedEventArgs args);
-    public class FrameworkElement
+    public class DependencyObject
     {
+        internal DependencyObject? Parent { get; set; }
+    }
+    public class FrameworkElement : DependencyObject
+    {
+        public event Action<object, Input.GettingFocusEventArgs>? GettingFocus;
+        internal bool CanFocusFixture()
+        {
+            var args = new Input.GettingFocusEventArgs();
+            GettingFocus?.Invoke(this, args);
+            return !args.Cancelled;
+        }
         public object? Tag { get; set; }
         public Visibility Visibility { get; set; }
         public bool HoldClock { get; set; }
@@ -75,6 +86,11 @@ namespace Microsoft.UI.Xaml
 }
 namespace Microsoft.UI.Xaml.Input
 {
+    public sealed class GettingFocusEventArgs
+    {
+        internal bool Cancelled { get; private set; }
+        public bool TryCancel() => Cancelled = true;
+    }
     public static class FocusManager
     {
         public static object? GetFocusedElement(XamlRoot root) => root.Focused;
@@ -84,6 +100,13 @@ namespace Microsoft.UI.Xaml.Input
         public Windows.System.VirtualKey Key { get; set; }
         public bool Handled { get; set; }
         public object? OriginalSource { get; set; }
+    }
+}
+namespace Microsoft.UI.Xaml.Media
+{
+    public static class VisualTreeHelper
+    {
+        public static DependencyObject? GetParent(DependencyObject node) => node.Parent;
     }
 }
 namespace Microsoft.UI.Xaml.Media.Imaging
@@ -167,10 +190,14 @@ namespace Microsoft.UI.Xaml.Controls
         public bool CheckCurrent() => Current;
     }
     public sealed class ComboBox : Microsoft.UI.Xaml.FrameworkElement { public int SelectedIndex { get; set; } }
-    public sealed class Button : Microsoft.UI.Xaml.FrameworkElement
+    public sealed class Button : Control;
+    public class Control : Microsoft.UI.Xaml.FrameworkElement
     {
         public string Name { get; init; } = "";
         public bool IsLoaded { get; set; } = true;
+        public event Action<object, RoutedEventArgs>? Loaded;
+        internal int LoadedObservers => Loaded?.GetInvocationList().Length ?? 0;
+        internal void LoadFixture() { IsLoaded = true; Loaded?.Invoke(this, new()); }
         public bool IsEnabled { get; set; } = true;
         public FocusState FocusState { get; private set; }
         public bool Focus(FocusState state)

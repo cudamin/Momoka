@@ -23,7 +23,7 @@ internal sealed partial class ShellNavigationProbe
         new MoviePilotCredentials(PassthroughSecretProtector.Instance).SetPassword(fixture.Settings.MoviePilot, "fixture");
         var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
         var view = new MoviePilotVersionsView();
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         MoviePilotDownloadDialog? dialog = null;
         _root.Children.Add(view);
         try
@@ -105,7 +105,7 @@ internal sealed partial class ShellNavigationProbe
             dialog?.Hide();
             view.Release();
             _root.Children.Remove(view);
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
         }
     }
 }

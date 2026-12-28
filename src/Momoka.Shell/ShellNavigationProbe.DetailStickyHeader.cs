@@ -29,7 +29,7 @@ internal sealed partial class ShellNavigationProbe
         var frame = new Frame();
         host.Children.Add(frame);
         _root.Children.Add(host);
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         var samples = new List<object>();
         DetailPage? page = null;
         try
@@ -114,7 +114,7 @@ internal sealed partial class ShellNavigationProbe
         {
             page?.Release();
             _root.Children.Remove(host);
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
         }
     }
 }

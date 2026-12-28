@@ -74,7 +74,7 @@ public static class DialogControls
         button.ApplyTemplate();
         if (TemplatePart(button, "ContentPresenter") is ContentPresenter face)
         {
-            // 2.7 的原生按钮还在无圆角的外层 Grid 铺了同一块玻璃，会留下方角并叠深底色。
+            // 2.7 的原生按钮还在无圆角的外层 Grid 铺了同一层底色，会留下方角并叠深底色。
             if (VisualTreeHelper.GetParent(face) is Grid backdrop) backdrop.Background = null;
             face.CornerRadius = picker.CornerRadius;
             face.BorderThickness = picker.BorderThickness;

@@ -28,15 +28,20 @@ public sealed partial class SettingsViewModel : PageViewModel
             [_appearance.Mode, TransparencyRow(ui), .. _appearance.Colors]);
     }
 
+    private static readonly (string Label, UiAnimationLevel Value)[] AnimationLevels =
+        [("关闭", UiAnimationLevel.Off), ("精简", UiAnimationLevel.Reduced), ("完整", UiAnimationLevel.Full)];
+
     private SettingSection InterfacePreferencesCard()
     {
         var ui = Settings.Ui;
+        var level = Choice("UI 动画", AnimationLevels,
+            () => ui.AnimationLevel, value => ui.AnimationLevel = value,
+            "精简保留短暂过渡，完整增加联动。始终遵循 Windows 动画设置。",
+            after: () => ShellPrefs.ApplyMotion(ui));
+        level.CanWrite = () => _active && Sections.Any(section => section.Rows.Contains(level));
         var rows = new List<SettingRow>
         {
-            Toggle("UI 动画", "页面切换、卡片悬停等界面动效，改完立即生效；开启时仍遵循 Windows 动画设置",
-                () => ui.AnimationsEnabled,
-                value => ui.AnimationsEnabled = value,
-                after: () => ShellPrefs.Apply(ui)),
+            level,
 
             // 「封面文字对齐」（2026-11-28 用户令）：卡片自己订阅这一声，改完当场换排法。不走 ShellPrefs.Apply
             // 那根线 —— 那根会让主页重建货架、重读一轮服务器，而这次只是几行字换边。
@@ -92,6 +97,15 @@ public sealed partial class SettingsViewModel : PageViewModel
         };
 
         return new SettingSection("界面", "界面偏好", "UI 动画、封面文字对齐、说明与语言。", rows);
+    }
+
+    private void RefreshMotionApplicability()
+    {
+        if (_settings is null) return;
+        // 缓存页重入只对齐当前档位，不改写存档里的兼容字段。
+        var rows = Sections.FirstOrDefault(card => card.Title == "界面偏好")?.Rows;
+        if (rows?.FirstOrDefault(row => row.Label == "UI 动画") is not SettingChoiceRow level) return;
+        level.ReseedSelection(AnimationLevels.First(item => item.Value == Settings.Ui.AnimationLevel).Label);
     }
 
     /// <summary>

@@ -48,11 +48,12 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.ShowHomeBanner = true;
         fixture.Settings.Ui.CarouselLayout = CarouselLayout.Full;
         fixture.Settings.Ui.CarouselCount = slides.Length;
-        fixture.Settings.Ui.AnimationsEnabled = true;
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries));
         fixture.Transport.Reply = ReplyAsync;
         await fixture.SelectAsync("journey.invalid");
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = UsePerformanceMotion(fixture.Settings.Ui);
+        var motionPolicy = ReadPerformanceMotion(fixture.Settings.Ui);
+        var refreshHz = _window!.RefreshHz();
         var sink = new BrowseTimingSink();
         var steps = new List<object>();
         var icon = new StartupIconView();
@@ -80,7 +81,6 @@ internal sealed partial class ShellNavigationProbe
         NavigationTiming.Start(new NavigationTimingRecorder(sink));
         try
         {
-            HomeMotion.ApplyPreference(true);
             await MeasureAsync("home-start", async () =>
             {
                 _root.Children.Add(icon);
@@ -217,7 +217,6 @@ internal sealed partial class ShellNavigationProbe
                 RemoveProbeShell(shell);
             }
             _root.Children.Remove(icon);
-            HomeMotion.ApplyPreference(preference);
             // 末帧后的清理、步骤间的工作也计入资源总量。各步另带同一时基的起点，
             // 复算用户等待时止于末帧，不把清理时间算入，也不漏掉两步间的停顿。
             process.Refresh();
@@ -248,6 +247,10 @@ internal sealed partial class ShellNavigationProbe
                 writes,
                 plays = actions?.Plays,
                 capture,
+                motionImplementation = PerformanceMotionImplementation,
+                motionPolicy,
+                refreshHz,
+                uiThreadId = ui.Id,
                 iconMs,
                 startup,
                 runtime = Environment.Version.ToString(),
@@ -416,6 +419,8 @@ internal sealed partial class ShellNavigationProbe
                 var uiMethods = JitInfo.GetCompiledMethodCount(currentThread: true) - startMethods;
                 var launch = ageAtStartMs is { } age ? timing.SinceLaunch(age) : default;
                 process.Refresh();
+                var motion = receipts.Skip(receiptStart).ToArray();
+                var actualConnectedPath = PerformanceProbeRules.ConnectedPath(name, motion, TitleSearchTransition.LastOutcome, searchCompleted);
                 steps.Add(new
                 {
                     offsetMs = clock.OffsetMs(started),
@@ -447,7 +452,8 @@ internal sealed partial class ShellNavigationProbe
                     frames,
                     candidate = timing.Candidate,
                     commits = timing.Commits,
-                    motion = receipts.Skip(receiptStart).ToArray(),
+                    motion,
+                    actualConnectedPath,
                     searchMotion = TitleSearchTransition.LastOutcome,
                     searchReused,
                     loaded,
@@ -469,6 +475,7 @@ internal sealed partial class ShellNavigationProbe
                 if (timing.FullSignal is null || capture && visit <= 1 && name is "home-start" or "large" or "large-detail" or "search-submit" or "search-open")
                     await SaveProbeScreenAsync($"journey-{name}-{visit}.png");
             }
+            Require(motionPolicy.Equals(ReadPerformanceMotion(fixture.Settings.Ui)), "旅程期间动效设置发生改变");
         }
 
         Task<HttpResponseMessage> ReplyAsync(HttpRequestMessage request, CancellationToken token)

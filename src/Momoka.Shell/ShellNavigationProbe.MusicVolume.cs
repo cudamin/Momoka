@@ -112,7 +112,10 @@ internal sealed partial class ShellNavigationProbe
             bool HitTitle() => VisualTreeHelper.FindElementsInHostCoordinates(titlePoint, _root).Contains(title);
             Require(HitTitle() && pointer.TryApproachFocus(titleTarget), "页面焦点入口被其他窗口遮挡");
             await UntilAsync(() => pointer.CanFocus(titleTarget), attempts: 20);
-            Require(HitTitle() && pointer.CanFocus(titleTarget) && MusicVolumeInput.Click(), "页面焦点点击未送达");
+            Require(HitTitle() && Native.GetCursorPos(out var titleLanding)
+                && VisualTreeHelper.FindElementsInHostCoordinates(BrowsePointerPoint(titleLanding), _root)
+                    .OfType<ButtonBase>().FirstOrDefault() == title
+                && pointer.CheckFocusPosition(titleTarget, titleLanding) && MusicVolumeInput.Click(), "页面焦点点击未送达");
             await UntilAsync(() => pointer.Holds(titleTarget), 240);
             Require(title.Focus(FocusState.Keyboard), "音量探针未建立正常页面焦点");
             await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(_root.XamlRoot), title));
@@ -137,7 +140,7 @@ internal sealed partial class ShellNavigationProbe
                 Y = origin.Y + (int)Math.Round(point.Y * scale)
             };
             Guard();
-            Require(pointer.TryMove(new NativePoint { X = target.X - 60, Y = target.Y }), "音量探针指针移开失败");
+            await MoveAwayAsync("音量探针指针移开失败");
             await Task.Delay(160);
             Require(pointer.TryMove(target), "音量按钮指针移动未送达");
             await UntilAsync(PointerAtButton);
@@ -258,13 +261,13 @@ internal sealed partial class ShellNavigationProbe
             Require(!button.Flyout.IsOpen && vm.Volume == 37, "展开音量条后再次点击音量按钮未收起或改变了音量");
             trace.Add(new { step = "展开音量条后点击按钮收起", flyout = button.Flyout.IsOpen, clicks, volume = vm.Volume });
             expectedClicks = clicks;
-            Require(pointer.TryMove(new NativePoint { X = target.X - 60, Y = target.Y }), "滑杆关闭后移开指针失败");
+            await MoveAwayAsync("滑杆关闭后移开指针失败");
             await Task.Delay(100);
             Require(pointer.TryMove(target), "滑杆关闭后音量悬停输入未送达");
             await UntilAsync(PointerAtButton);
             await RollAsync(120, 39, "滑杆调整后继续滚轮");
             Guard();
-            Require(pointer.TryMove(new NativePoint { X = target.X - 60, Y = target.Y }), "百分比提示移出目标失败");
+            await MoveAwayAsync("百分比提示移出目标失败");
             await UntilAsync(() => !tooltip.IsOpen);
             trace.Add(new { step = "指针移出关闭提示", tooltip.IsOpen });
             if (fullPage)
@@ -316,6 +319,13 @@ internal sealed partial class ShellNavigationProbe
                 CheckOpenLevel(37, step);
             }
 
+            async Task MoveAwayAsync(string message)
+            {
+                var away = new NativePoint { X = target.X - 60, Y = target.Y };
+                Require(pointer.TryMove(away), message);
+                await UntilAsync(() => pointer.Interruption is not null || pointer.Pin(away, out _), attempts: 20);
+                Require(pointer.Interruption is null, message);
+            }
             async Task MovePointerAsync(NativePoint point, Func<bool> at, string step)
             {
                 Require(pointer.TryMove(point, ownedPopup: true), step + "指针移动未送达");
@@ -393,9 +403,9 @@ internal sealed partial class ShellNavigationProbe
             }
             bool PointerAt(FrameworkElement element, NativePoint point)
             {
-                if (!pointer.Holds(point, ownedPopup: true) || !Native.GetCursorPos(out var actual)) return false;
+                if (!pointer.Holds(point, out var actual, ownedPopup: true)) return false;
                 var bounds = element.TransformToVisual(_root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
-                return bounds.Contains(new Point((actual.X - origin.X) / scale, (actual.Y - origin.Y) / scale));
+                return bounds.Contains(BrowsePointerPoint(actual)) && pointer.CheckPosition(actual);
             }
             void GuardAt(NativePoint point, FrameworkElement element)
             {
@@ -431,9 +441,9 @@ internal sealed partial class ShellNavigationProbe
             }
             bool PointerAtButton()
             {
-                if (!pointer.CheckPosition() || !pointer.Holds(target) || !Native.GetCursorPos(out var actual)) return false;
-                var actualPoint = new Point((actual.X - origin.X) / scale, (actual.Y - origin.Y) / scale);
-                return VisualTreeHelper.FindElementsInHostCoordinates(actualPoint, _root).Contains(button);
+                if (!pointer.CheckPosition() || !pointer.Holds(target, out var actual)) return false;
+                return VisualTreeHelper.FindElementsInHostCoordinates(BrowsePointerPoint(actual), _root).Contains(button)
+                    && pointer.CheckPosition(actual);
             }
             void Guard() => Require(pointer.Owns(target), "音量滚轮目标不是本次前台探针，停止输入");
         }
@@ -591,7 +601,8 @@ internal sealed partial class ShellNavigationProbe
         {
             var down = new Input { Mouse = new MouseInput { Flags = 0x0002 } };
             var up = new Input { Mouse = new MouseInput { Flags = 0x0004 } };
-            return SendInput(2, [down, up], Marshal.SizeOf<Input>()) == 2;
+            var accepted = SendInput(2, [down, up], Marshal.SizeOf<Input>());
+            return ShellProbePointer.CompleteClick(accepted, () => LeftButton(false));
         }
         public static bool Wheel(int delta, bool horizontal)
         {

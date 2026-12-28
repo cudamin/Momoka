@@ -1,9 +1,46 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media.Animation;
+using Momoka.Configuration;
 using Momoka.Shell.Views;
 using Windows.UI.ViewManagement;
 using static Momoka.Tests.TestHarness;
+
+namespace Microsoft.UI.Xaml
+{
+    // 模拟原生模板的 CommonStates。应用自己的策略仍走生产 GoToStateCore。
+    public sealed record VisualState(string Name);
+    public sealed class VisualStateGroup
+    {
+        public string Name => "CommonStates";
+        public VisualState[] States { get; } = [new("Normal"), new("Indeterminate"), new("Determinate"),
+            new("IndeterminateError"), new("IndeterminatePaused")];
+        public string Current { get; set; } = "Indeterminate";
+    }
+
+    public class VisualStateManager
+    {
+        private static readonly DependencyProperty Custom = new("CustomVisualStateManager", null);
+        public static VisualStateManager? GetCustomVisualStateManager(FrameworkElement layout) => layout.GetValue(Custom) as VisualStateManager;
+        public static void SetCustomVisualStateManager(FrameworkElement layout, VisualStateManager? manager) => layout.SetValue(Custom, manager);
+        public static bool GoToState(Control control, string stateName, bool useTransitions)
+        {
+            if (control is not ProgressBar bar || bar.States.States.SingleOrDefault(state => state.Name == stateName) is not { } state) return false;
+            var manager = GetCustomVisualStateManager(bar.Layout) ?? new VisualStateManager();
+            return manager.GoToStateCore(bar, bar.Layout, stateName, bar.States, state, useTransitions);
+        }
+        protected virtual bool GoToStateCore(Control control, FrameworkElement templateRoot, string stateName,
+            VisualStateGroup group, VisualState state, bool useTransitions)
+        {
+            if (stateName != state.Name) return false;
+            group.Current = state.Name;
+            return true;
+        }
+    }
+}
 
 namespace Microsoft.UI.Xaml.Controls
 {
@@ -12,30 +49,48 @@ namespace Microsoft.UI.Xaml.Controls
     public class Control : FrameworkElement
     {
         public static DependencyProperty TemplateProperty { get; } = new("Template", null);
+        public static DependencyProperty ForegroundProperty { get; } = new("Foreground", null);
+        public static DependencyProperty BackgroundProperty { get; } = new("Background", null);
+        public object? Foreground => GetValue(ForegroundProperty);
+        public object? Background => GetValue(BackgroundProperty);
+        public void SetBinding(DependencyProperty property, Binding binding) => SetValue(property, binding);
+        public List<ControlTemplate?> AppliedTemplates { get; } = [];
+        public bool ApplyTemplate()
+        {
+            AppliedTemplates.Add(Template);
+            return Template is not null;
+        }
+
         public ControlTemplate? Template
         {
             get => GetValue(TemplateProperty) as ControlTemplate;
             set => SetValue(TemplateProperty, value);
         }
-        public List<ControlTemplate?> AppliedTemplates { get; } = [];
-        public bool ApplyTemplate()
-        {
-            AppliedTemplates.Add(Template);
-            return true;
-        }
+    }
+
+    public sealed class ProgressBarTemplateSettings
+    {
+        public Media.RectangleGeometry ClipRect { get; } = new() { Rect = new(0, 0, 712, 3) };
     }
 
     public sealed class ProgressBar : Control
     {
-        public static DependencyProperty PaddingProperty { get; } = new("Padding", new Thickness(0));
-        public Thickness Padding { get => (Thickness)GetValue(PaddingProperty)!; set => SetValue(PaddingProperty, value); }
-        public object? PaddingBinding { get; set; }
-        public object? GetBindingExpression(DependencyProperty property) => property == PaddingProperty ? PaddingBinding : null;
-        public double Minimum { get; set; }
-        public double Maximum { get; set; } = 100;
-        public bool ShowPaused { get; set; }
-        public bool ShowError { get; set; }
         public ProgressBarTemplateSettings TemplateSettings { get; } = new();
+        public static DependencyProperty ShowErrorProperty { get; } = new("ShowError", false);
+        public static DependencyProperty ShowPausedProperty { get; } = new("ShowPaused", false);
+        public bool ShowError { get => GetValue(ShowErrorProperty) is true; set => SetValue(ShowErrorProperty, value); }
+        public bool ShowPaused { get => GetValue(ShowPausedProperty) is true; set => SetValue(ShowPausedProperty, value); }
+        internal VisualStateGroup States { get; } = new();
+        internal Grid Layout => (Grid)VisualChildren.Single();
+        internal Border Surface => Layout.Children.OfType<Border>().Single();
+        internal ContentControl? Marker => Layout.Children.OfType<ContentControl>().SingleOrDefault();
+
+        internal Border AttachNative(string rootName = "ProgressBarRoot")
+        {
+            var host = new Border { Clip = TemplateSettings.ClipRect };
+            AddVisualChild(new Grid { Children = { new Border { Name = rootName, Child = host } } });
+            return host;
+        }
         public static DependencyProperty IsIndeterminateProperty { get; } = new("IsIndeterminate", false);
         public bool IsIndeterminate
         {
@@ -43,15 +98,6 @@ namespace Microsoft.UI.Xaml.Controls
             set => SetValue(IsIndeterminateProperty, value);
         }
         public double Value { get; set; }
-    }
-
-    public sealed class ProgressBarTemplateSettings
-    {
-        public Microsoft.UI.Xaml.Media.RectangleGeometry ClipRect { get; } = new();
-        public double ContainerAnimationStartPosition { get; set; }
-        public double ContainerAnimationEndPosition { get; set; }
-        public double Container2AnimationStartPosition { get; set; }
-        public double Container2AnimationEndPosition { get; set; }
     }
 
     public sealed class ProgressRing : Control
@@ -74,6 +120,140 @@ namespace Momoka.Tests
     {
         internal static void Register()
         {
+            foreach (var path in new[] { "关开", "精简恢复", "收起", "确定进度", "系统关开", "离树", "暂停", "错误" })
+                Test("同帧切档保留进度条原生布局和裁剪，只有可见等待恢复原生动画，" + path, () =>
+                {
+                    var bar = new ProgressBar { IsIndeterminate = true, Value = 46 };
+                    var host = bar.AttachNative();
+                    var clip = host.Clip;
+                    var layout = bar.Layout;
+                    var surface = bar.Surface;
+                    With(bar, still =>
+                    {
+                        var writes = bar.SetValueCalls;
+                        if (path == "系统关开") UISettings.SetAnimationsEnabled(false);
+                        else if (path == "关开") HomeMotion.ApplyPreference(false);
+                        else HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, true);
+                        Assert.True(ReferenceEquals(layout, bar.Layout) && ReferenceEquals(surface.Child, host));
+                        Assert.True(ReferenceEquals(clip, host.Clip) && ReferenceEquals(clip, bar.TemplateSettings.ClipRect));
+                        Assert.Equal(0d, surface.Opacity);
+                        Assert.Equal("Normal", bar.States.Current);
+                        Assert.Null(bar.Template);
+                        Assert.Equal(writes, bar.SetValueCalls);
+                        var marker = bar.Marker!;
+                        Assert.True(ReferenceEquals(still, marker.Template) && ReferenceEquals(still, marker.AppliedTemplates.Single()));
+                        Assert.False(marker.IsHitTestVisible || marker.IsTabStop);
+                        Assert.Equal(AccessibilityView.Raw, AutomationProperties.GetAccessibilityView(marker));
+                        Assert.True(marker.Foreground is Binding { Path.Path: "Foreground" } foreground && ReferenceEquals(foreground.Source, bar));
+                        Assert.True(marker.Background is Binding { Path.Path: "Background" } background && ReferenceEquals(background.Source, bar));
+                        // 排列期间平台可能再次请求等待动画，必须仍然静止。
+                        VisualStateManager.GoToState(bar, "Indeterminate", true);
+                        Assert.Equal("Normal", bar.States.Current);
+                        switch (path)
+                        {
+                            case "收起": bar.Visibility = Visibility.Collapsed; break;
+                            case "确定进度": bar.IsIndeterminate = false; break;
+                            case "系统关开": UISettings.SetAnimationsEnabled(true); break;
+                            case "离树": bar.IsLoaded = false; bar.RaiseUnload(); break;
+                            case "暂停": bar.ShowPaused = true; break;
+                            case "错误": bar.ShowError = true; break;
+                            default: HomeMotion.ApplyPreference(UiAnimationLevel.Full, true); break;
+                        }
+                        Assert.Null(bar.Marker);
+                        Assert.Null(marker.VisualParent);
+                        Assert.Null(VisualStateManager.GetCustomVisualStateManager(layout));
+                        Assert.Equal(1d, surface.Opacity);
+                        Assert.Equal(path switch
+                        {
+                            "收起" or "离树" or "确定进度" => "Normal",
+                            "暂停" => "IndeterminatePaused",
+                            "错误" => "IndeterminateError",
+                            _ => "Indeterminate"
+                        }, bar.States.Current);
+                        Assert.True(ReferenceEquals(layout, bar.Layout) && ReferenceEquals(surface.Child, host));
+                        Assert.True(ReferenceEquals(clip, host.Clip) && ReferenceEquals(clip, bar.TemplateSettings.ClipRect));
+                        Assert.Equal(712d, host.Clip!.Rect.Width);
+                        Assert.Equal(46d, bar.Value);
+                        Assert.Equal(path != "确定进度", bar.IsIndeterminate);
+                        if (path is "离树" or "收起")
+                        {
+                            HomeMotion.ApplyPreference(true);
+                            if (path == "离树") bar.RaiseLoaded();
+                            else bar.Visibility = Visibility.Visible;
+                            Assert.Equal("Indeterminate", bar.States.Current);
+                        }
+                    });
+                });
+            foreach (var custom in new[] { "本地模板", "独立裁剪", "其他根", "透明度", "状态管理器" })
+                Test("进度条切到静态不修改调用方的模板和视觉状态，" + custom, () =>
+                {
+                    var bar = new ProgressBar { IsIndeterminate = true };
+                    if (custom == "本地模板") bar.Template = new ControlTemplate();
+                    var host = bar.AttachNative(rootName: custom == "其他根" ? "Outer" : "ProgressBarRoot");
+                    if (custom == "独立裁剪") host.Clip = new();
+                    if (custom == "透明度") bar.Surface.Opacity = 0.4;
+                    if (custom == "状态管理器") VisualStateManager.SetCustomVisualStateManager(bar.Layout, new VisualStateManager());
+                    var clip = host.Clip;
+                    var template = bar.Template;
+                    var manager = VisualStateManager.GetCustomVisualStateManager(bar.Layout);
+                    With(bar, _ =>
+                    {
+                        HomeMotion.ApplyPreference(false);
+                        Assert.Null(bar.Marker);
+                        Assert.True(ReferenceEquals(template, bar.Template) && ReferenceEquals(clip, host.Clip));
+                        Assert.True(ReferenceEquals(manager, VisualStateManager.GetCustomVisualStateManager(bar.Layout)));
+                        Assert.Equal(custom == "透明度" ? 0.4 : 1d, bar.Surface.Opacity);
+                    });
+                });
+            Test("不确定进度条同帧关开不重建原生模板，精简和关闭之间复用同一层三点", () =>
+            {
+                var bar = new ProgressBar { IsIndeterminate = true, Value = 46 };
+                With(bar, still =>
+                {
+                    foreach (var gpu in new[] { false, true })
+                    {
+                        var count = bar.AppliedTemplates.Count;
+                        HomeMotion.ApplyPreference(UiAnimationLevel.Off, gpu);
+                        var marker = bar.Marker!;
+                        Assert.True(ReferenceEquals(still, marker.Template));
+                        HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, !gpu);
+                        Assert.True(ReferenceEquals(marker, bar.Marker));
+                        HomeMotion.ApplyPreference(UiAnimationLevel.Full, gpu);
+                        Assert.Equal(count + 1, bar.AppliedTemplates.Count);
+                        Assert.Null(bar.AppliedTemplates[^1]);
+                        Assert.Null(bar.Marker);
+                        Assert.Null(bar.Template);
+                        Assert.True(bar.IsIndeterminate);
+                        Assert.Equal(46d, bar.Value);
+                        Assert.Equal(1, Subscribers());
+                    }
+                });
+            });
+            Test("精简和关闭用静态等待标记，切换 GPU 不改进度或重复订阅，完整档恢复原生模板", () =>
+            {
+                var bar = new ProgressBar { IsIndeterminate = true, Value = 46 };
+                With(bar, still =>
+                {
+                    Assert.Null(bar.Template);
+                    foreach (var gpu in new[] { false, true })
+                    {
+                        HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, gpu);
+                        Assert.True(bar.Marker?.Template == still && bar.IsIndeterminate);
+                        Assert.Equal(1, Subscribers());
+                        Assert.Equal(46d, bar.Value);
+                    }
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Off, true);
+                    Assert.True(bar.Marker?.Template == still);
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
+                    Assert.Null(bar.Template);
+                    Assert.Equal(1, Subscribers());
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, false);
+                    bar.IsIndeterminate = false;
+                    Assert.Null(bar.Template);
+                    Assert.Equal(46d, bar.Value);
+                    Assert.Equal(0, Subscribers());
+                });
+            });
             foreach (var system in new[] { false, true })
             {
                 Test($"等待环在活动期间响应两级偏好，真实进度直接交还原生模板，系统开关={system}", () =>
@@ -104,178 +284,6 @@ namespace Momoka.Tests
                     });
                 });
             }
-            Test("替换原生等待模板前释放旧模板内层裁切，允许重新打开动画", () =>
-            {
-                var bar = new ProgressBar { IsIndeterminate = true };
-                var root = NativeParts(bar);
-                var clipped = (Border)((Border)root.Parts["ProgressBarRoot"]).Child!;
-                With(bar, still =>
-                {
-                    HomeMotion.ApplyPreference(false);
-                    Assert.True(bar.Template == still);
-                    Assert.Null(clipped.Clip);
-                    HomeMotion.ApplyPreference(true);
-                    Assert.Null(bar.Template);
-                    Assert.True(bar.IsIndeterminate);
-                });
-            });
-            Test("静态等待切回确定进度后按新模板自然布局补齐裁切和填充，只执行一次", () =>
-            {
-                var bar = new ProgressBar { IsIndeterminate = true, Minimum = 10, Maximum = 110, Padding = new(3, 1, 7, 2) };
-                bar.OnUpdateLayout = () => throw new InvalidOperationException("不应强制布局");
-                With(bar, still =>
-                {
-                    HomeMotion.ApplyPreference(false);
-                    Assert.True(bar.Template == still);
-                    bar.IsIndeterminate = false;
-                    bar.Value = 64;
-                    var fill = NativeParts(bar).Parts["DeterminateProgressBarIndicator"];
-                    bar.RaiseLayout();
-                    Assert.Equal(378d, fill.Width);
-                    Assert.Equal(new Windows.Foundation.Rect(3, 1, 700, 4), bar.TemplateSettings.ClipRect.Rect);
-                    Assert.Equal(64d, bar.Value);
-                    Assert.Equal(0, bar.LayoutSubscriptionCount);
-                    fill.Width = 120;
-                    bar.RaiseLayout();
-                    Assert.Equal(120d, fill.Width);
-                    bar.IsIndeterminate = true;
-                    bar.IsIndeterminate = false;
-                    bar.RaiseUnload();
-                    Assert.Equal(0, bar.LayoutSubscriptionCount);
-                });
-            });
-            Test("等待中还原原生模板补齐两段宽度与裁切，暂停或出错时保留整宽第二段", () =>
-            {
-                foreach (var mode in new[] { "normal", "paused", "error" })
-                {
-                    var bar = new ProgressBar { IsIndeterminate = true, ShowPaused = mode == "paused", ShowError = mode == "error" };
-                    With(bar, _ =>
-                    {
-                        HomeMotion.ApplyPreference(false);
-                        HomeMotion.ApplyPreference(true);
-                        var root = NativeParts(bar);
-                        bar.RaiseLayout();
-                        Assert.Equal(new Windows.Foundation.Rect(0, 0, 700, 4), bar.TemplateSettings.ClipRect.Rect);
-                        Assert.Equal(280d, root.Parts["IndeterminateProgressBarIndicator"].Width);
-                        Assert.Equal(mode == "normal" ? 420d : 700d, root.Parts["IndeterminateProgressBarIndicator2"].Width);
-                        Assert.True(double.IsNaN(root.Parts["DeterminateProgressBarIndicator"].Width));
-                        Assert.True(bar.IsIndeterminate);
-                        Assert.Equal(0, bar.LayoutSubscriptionCount);
-                    });
-                }
-            });
-            Test("恢复等待后同帧收到真实进度，按最后一次状态修复，已有尺寸和零进度不回写", () =>
-            {
-                foreach (var value in new[] { 5d, 40d, 75d })
-                {
-                    var bar = new ProgressBar { IsIndeterminate = true, Minimum = 5, Maximum = 105 };
-                    With(bar, _ =>
-                    {
-                        HomeMotion.ApplyPreference(false);
-                        HomeMotion.ApplyPreference(true);
-                        bar.IsIndeterminate = false;
-                        bar.Value = value;
-                        var fill = NativeParts(bar).Parts["DeterminateProgressBarIndicator"];
-                        bar.TemplateSettings.ClipRect.Rect = new(1, 2, 690, 3);
-                        if (value == 75) fill.ActualWidth = fill.Width = 488;
-                        Assert.Equal(1, bar.LayoutSubscriptionCount);
-                        bar.RaiseLayout();
-                        if (value == 5) Assert.True(double.IsNaN(fill.Width));
-                        else Assert.True(Math.Abs(fill.Width - (value == 40 ? 245d : 488d)) < .001);
-                        Assert.Equal(new Windows.Foundation.Rect(1, 2, 690, 3), bar.TemplateSettings.ClipRect.Rect);
-                        Assert.Equal(0, bar.LayoutSubscriptionCount);
-                    });
-                }
-            });
-            Test("同名模板的外部裁切与本地模板不清除，隐藏、卸载或再次切换后不写旧模板", () =>
-            {
-                foreach (var mode in new[] { "foreign", "local", "hidden", "unload", "still" })
-                {
-                    var bar = new ProgressBar { IsIndeterminate = true, Value = 43 };
-                    var foreign = new Microsoft.UI.Xaml.Media.RectangleGeometry();
-                    var old = NativeParts(bar);
-                    var child = (Border)((Border)old.Parts["ProgressBarRoot"]).Child!;
-                    child.Clip = foreign;
-                    With(bar, _ =>
-                    {
-                        HomeMotion.ApplyPreference(false);
-                        Assert.True(ReferenceEquals(foreign, child.Clip));
-                        bar.RemoveVisualChild(old);
-                        HomeMotion.ApplyPreference(true);
-                        var root = NativeParts(bar);
-                        switch (mode)
-                        {
-                            case "foreign": ((Border)((Border)root.Parts["ProgressBarRoot"]).Child!).Clip = foreign; break;
-                            case "local": bar.Template = new ControlTemplate(); break;
-                            case "hidden": bar.Visibility = Visibility.Collapsed; break;
-                            case "unload": bar.RaiseUnload(); break;
-                            case "still": HomeMotion.ApplyPreference(false); break;
-                        }
-                        if (mode is "hidden" or "unload" or "still") Assert.Equal(0, bar.LayoutSubscriptionCount);
-                        bar.RaiseLayout();
-                        Assert.Equal(0, bar.LayoutSubscriptionCount);
-                        Assert.Equal(default(Windows.Foundation.Rect), bar.TemplateSettings.ClipRect.Rect);
-                        Assert.Equal(default(Windows.Foundation.Rect), foreign.Rect);
-                        Assert.True(double.IsNaN(root.Parts["IndeterminateProgressBarIndicator"].Width));
-                    });
-                }
-            });
-            Test("等待条缺失动画位移时请求原生重算，仅作用于无本地值和绑定的等待态", () =>
-            {
-                foreach (var mode in new[] { "waiting", "firstStart", "firstEnd", "secondStart", "secondEnd",
-                    "bound", "local", "healthy", "determinate", "replace" })
-                {
-                    var bar = new ProgressBar { IsIndeterminate = true };
-                    if (mode == "bound") bar.PaddingBinding = new();
-                    if (mode == "local") bar.Padding = new(1, 0, 2, 0);
-                    var initial = bar.Padding;
-                    var settings = bar.TemplateSettings;
-                    if (mode is "healthy" or "firstStart" or "firstEnd" or "secondStart" or "secondEnd")
-                    {
-                        settings.ContainerAnimationStartPosition = mode == "firstStart" ? 0 : -280;
-                        settings.ContainerAnimationEndPosition = mode == "firstEnd" ? 0 : 840;
-                        settings.Container2AnimationStartPosition = mode == "secondStart" ? 0 : -630;
-                        settings.Container2AnimationEndPosition = mode == "secondEnd" ? 0 : 697.2;
-                    }
-                    With(bar, _ =>
-                    {
-                        HomeMotion.ApplyPreference(false);
-                        HomeMotion.ApplyPreference(true);
-                        if (mode == "determinate") bar.IsIndeterminate = false;
-                        NativeParts(bar);
-                        var changes = 0;
-                        var token = bar.RegisterPropertyChangedCallback(ProgressBar.PaddingProperty, (_, _) =>
-                        {
-                            changes++;
-                            if (mode == "replace" && changes == 1) bar.Padding = new Thickness(2);
-                        });
-                        try { bar.RaiseLayout(); bar.RaiseLayout(); }
-                        finally { bar.UnregisterPropertyChangedCallback(ProgressBar.PaddingProperty, token); }
-                        Assert.Equal(mode is "bound" or "local" or "healthy" or "determinate" ? 0 : 2, changes);
-                        Assert.Equal(mode == "replace" ? new Thickness(2) : initial, bar.Padding);
-                        Assert.Equal(mode is "replace" or "local", bar.ReadLocalValue(ProgressBar.PaddingProperty) != DependencyProperty.UnsetValue);
-                        Assert.Equal(mode == "bound", bar.PaddingBinding is not null);
-                        Assert.Equal(0, bar.LayoutSubscriptionCount);
-                    });
-                }
-            });
-            Test("同帧切换时等待条在恢复原生样式前已应用静态模板，改为确定进度仍保留数值", () =>
-            {
-                var bar = new ProgressBar { IsIndeterminate = true, Value = 63 };
-                With(bar, still =>
-                {
-                    HomeMotion.ApplyPreference(false);
-                    Assert.True(bar.AppliedTemplates.SequenceEqual([still]));
-                    HomeMotion.ApplyPreference(true);
-                    Assert.Null(bar.Template);
-                    HomeMotion.ApplyPreference(false);
-                    Assert.True(bar.AppliedTemplates.SequenceEqual([still, still]));
-                    bar.IsIndeterminate = false;
-                    Assert.Null(bar.Template);
-                    Assert.Equal(63d, bar.Value);
-                    Assert.Equal(0, Subscribers());
-                });
-            });
             Test("等待条收起或离树时解除偏好监听，后台迟到通知不影响复用，重新展开响应当前偏好", () =>
             {
                 var bar = new ProgressBar { Visibility = Visibility.Collapsed, IsIndeterminate = true, Value = 81 };
@@ -294,13 +302,13 @@ namespace Momoka.Tests
                     Assert.Equal(0, bar.PropertySubscriptionCount);
                     bar.DispatcherQueue.HasThreadAccess = true;
                     bar.RaiseLoaded();
-                    Assert.True(bar.Template == still);
+                    Assert.True(bar.Marker?.Template == still);
                     bar.Visibility = Visibility.Collapsed;
                     bar.DispatcherQueue.Drain();
                     Assert.Equal(0, Subscribers());
                     Assert.Null(bar.Template);
                     bar.Visibility = Visibility.Visible;
-                    Assert.True(bar.Template == still && bar.IsIndeterminate);
+                    Assert.True(bar.Marker?.Template == still && bar.IsIndeterminate);
                     bar.IsIndeterminate = false;
                     Assert.Null(bar.Template);
                     Assert.Equal(81d, bar.Value);
@@ -314,13 +322,15 @@ namespace Momoka.Tests
                     HomeMotion.ApplyPreference(false);
                     Assert.Null(bar.Template);
                     bar.RaiseLoaded();
-                    Assert.True(bar.Template == still);
+                    Assert.True(bar.Marker?.Template == still);
                     var next = new ControlTemplate();
                     ProgressMotion.SetStillTemplate(bar, next);
-                    Assert.True(bar.Template == next);
+                    Assert.True(bar.Marker?.Template == next);
                     Assert.Equal(1, Subscribers());
                     var custom = new ControlTemplate();
                     bar.Template = custom;
+                    Assert.Null(bar.Marker);
+                    Assert.Equal(1d, bar.Surface.Opacity);
                     HomeMotion.ApplyPreference(true);
                     Assert.True(bar.Template == custom);
                     HomeMotion.ApplyPreference(false);
@@ -330,18 +340,6 @@ namespace Momoka.Tests
                     Assert.Equal(0, Subscribers());
                 });
             });
-        }
-
-        private static Grid NativeParts(ProgressBar bar)
-        {
-            var pad = bar.Padding;
-            var root = new Grid { ActualWidth = 700 + pad.Left + pad.Right, Height = 4 + pad.Top + pad.Bottom };
-            root.Parts["ProgressBarRoot"] = new Border { Child = new Border { Clip = bar.TemplateSettings.ClipRect } };
-            root.Parts["ProgressBarTrack"] = new FrameworkElement { ActualWidth = 700 };
-            foreach (var name in new[] { "DeterminateProgressBarIndicator", "IndeterminateProgressBarIndicator", "IndeterminateProgressBarIndicator2" })
-                root.Parts[name] = new FrameworkElement { ActualWidth = 0, Height = 3 };
-            bar.AddVisualChild(root);
-            return root;
         }
 
         private static void SetAnimations(bool enabled, bool system)
@@ -357,6 +355,7 @@ namespace Momoka.Tests
             Storyboard.Reset();
             UISettings.Reset();
             HomeMotion.ApplyPreference(true);
+            if (control is ProgressBar bar && bar.VisualChildren.Count == 0) bar.AttachNative();
             var still = new ControlTemplate();
             try
             {
@@ -371,7 +370,7 @@ namespace Momoka.Tests
                 UISettings.SetAnimationsEnabled(true);
             }
             TestHandlers(control, 0);
-            Assert.Equal(0, control.LayoutSubscriptionCount);
+            if (control is ProgressBar progress) Assert.Null(progress.Marker);
             Assert.Equal(0, Subscribers());
             Assert.Equal(0, control.PropertySubscriptionCount);
         }

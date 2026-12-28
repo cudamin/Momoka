@@ -21,14 +21,11 @@ public sealed partial class ShellPage
         SyncSidebarSettingsIcon();
     }
 
-    /// <summary>
-    /// Gallery 6de91feccadfbb0a796b71caedead5a2284f730e，Samples/AnimatedIcon/AnimatedIconPage.xaml：
-    /// NavigationViewItem 驱动 AnimatedIcon 状态，FontIconSource 提供静态回退。
-    /// 本地只补应用/Windows 偏好与离树收尾，保留 XAML 原有语义。
-    /// </summary>
+    // 仅完整档由导航项驱动 AnimatedIcon。精简、关闭及离树沿用 XAML 的 FontIconSource。
     private void SyncSidebarSettingsIcon()
     {
-        var source = _sidebarMotion?.AnimationsEnabled == true ? _sidebarSettingsIconSource : null;
+        var source = _sidebarMotion?.AnimationsEnabled == true && HomeMotion.DecorativeAnimationsEnabled
+            ? _sidebarSettingsIconSource : null;
         if (!ReferenceEquals(SidebarSettingsIcon.Source, source)) SidebarSettingsIcon.Source = source;
     }
 }

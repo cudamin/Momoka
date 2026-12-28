@@ -227,6 +227,8 @@ public sealed partial class DetailViewModel : PageViewModel
             PickerChanged(nameof(AudioVisibility));
             OnPropertyChanged(nameof(AudioPickerVisibility));
             OnPropertyChanged(nameof(AudioTextVisibility));
+            OnPropertyChanged(nameof(CompactAudioPickerVisibility));
+            OnPropertyChanged(nameof(CompactAudioTextVisibility));
             OnPropertyChanged(nameof(AudioText));
         };
         SubtitleTracks.CollectionChanged += (_, _) => PickerChanged(nameof(SubtitleVisibility));

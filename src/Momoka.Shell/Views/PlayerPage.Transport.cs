@@ -95,13 +95,7 @@ public sealed partial class PlayerPage
         var speedRoom = width - TransportRow.Margin.Left - TransportRow.Margin.Right - narrowSlots;
         if (tiny && SpeedStrip.Visibility == Visibility.Visible && SpeedStrip.Width > speedRoom)
             SpeedStrip.Visibility = Visibility.Collapsed;
-        // 与 uosc 一样在顶栏和底栏之间居中，随可用高度缩短，保留静音键的完整格子。
-        var top = TitleStrip.Height;
-        var bottom = BarHeight();
-        var railHeight = ChromeReveal.RailHeight(Root.ActualHeight - top - bottom, Rail.Width);
-        VolumeTrack.Height = Math.Max(0, railHeight - Rail.Width);
-        var margin = new Thickness(0, top, Rail.Margin.Right, bottom);
-        if (Rail.Margin != margin) Rail.Margin = margin;
+        PlaceOverlays();
         PaintTransportReadouts();
         RenderSpeedNotches();
     }

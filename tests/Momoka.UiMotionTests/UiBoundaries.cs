@@ -144,7 +144,7 @@ namespace Microsoft.UI.Xaml
     public enum HorizontalAlignment { Left, Center, Right, Stretch }
     public enum VerticalAlignment { Top, Center, Bottom, Stretch }
     public enum FlowDirection { LeftToRight, RightToLeft }
-    public sealed class XamlRoot;
+    public sealed partial class XamlRoot;
     public readonly record struct Thickness(double Left, double Top, double Right, double Bottom)
     {
         public Thickness(double all) : this(all, all, all, all) { }
@@ -163,7 +163,7 @@ namespace Microsoft.UI.Xaml
             new(name, metadata.DefaultValue) { Changed = metadata.PropertyChangedCallback };
 
         public static DependencyProperty Register(string name, Type propertyType, Type ownerType, PropertyMetadata metadata) =>
-            new(name, metadata.DefaultValue);
+            new(name, metadata.DefaultValue) { Changed = metadata.PropertyChangedCallback };
     }
 
     public delegate void PropertyChangedCallback(DependencyObject sender, DependencyPropertyChangedEventArgs args);
@@ -288,7 +288,7 @@ namespace Microsoft.UI.Xaml
         }
     }
 
-    public class FrameworkElement : UIElement
+    public partial class FrameworkElement : UIElement
     {
         public static DependencyProperty HeightProperty { get; } = new("Height", double.NaN);
         private EventHandler<object>? _layoutUpdated;
@@ -443,20 +443,21 @@ namespace Microsoft.UI.Xaml.Controls
     public class DataTemplateSelector;
     public sealed class Border : FrameworkElement
     {
+        public string Name { get; set; } = "";
         public UIElement? Child { get; set; }
         public Thickness Padding { get; set; } = new(6);
     }
-    public sealed class Grid : FrameworkElement
+    public class Grid : FrameworkElement
     {
-        public Dictionary<string, FrameworkElement> Parts { get; } = new();
-        public object? FindName(string name) => Parts.GetValueOrDefault(name);
+        public Grid() => Children = new(this);
+        public ElementCollection Children { get; }
     }
     public sealed class ScrollView : FrameworkElement;
-    public class ContentControl : FrameworkElement
+    public class ContentControl : Control
     {
         public object? Content { get; set; }
     }
-    public sealed class Button : ContentControl;
+    public sealed class Button : Primitives.ButtonBase;
     public sealed class FontIcon : FrameworkElement;
     // 歌词跟唱边界：只记 ChangeView 的落点与是否关动画；AcceptChangeView 模拟平台不接。
     public sealed class ScrollViewer : FrameworkElement
@@ -537,7 +538,16 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
                 if (value is not null) AddVisualChild(value);
             }
         }
-        public bool IsOpen { get; set; }
+        public Exception? OpenFailure { get; set; }
+        public bool IsOpen
+        {
+            get;
+            set
+            {
+                field = value;
+                if (value && OpenFailure is { } failure) throw failure;
+            }
+        }
         public double HorizontalOffset { get; set; }
         public double VerticalOffset { get; set; }
     }
@@ -615,6 +625,9 @@ namespace Microsoft.UI.Xaml.Media.Animation
         }
         private EventHandler<object>? _completed;
         public static bool ThrowOnBegin { get; set; }
+        public static bool DeferFirstTick { get; set; }
+        public bool ThrowAfterBegin { get; set; }
+        public Exception? StopFailure { get; set; }
         public static int Count => Running.Count;
         public static IReadOnlyList<Storyboard> Active => Running;
         public static List<Storyboard> Begun { get; } = [];
@@ -626,12 +639,14 @@ namespace Microsoft.UI.Xaml.Media.Animation
             _started = _now;
             Running.Add(this);
             Begun.Add(this);
-            Step();
+            if (!DeferFirstTick) Step();
+            if (ThrowAfterBegin) throw new InvalidOperationException("Injected partial Storyboard.Begin failure.");
         }
         public void Stop()
         {
             foreach (var animation in Children) animation.Target?.ClearAnimation(animation.Property, this);
             Running.Remove(this);
+            if (StopFailure is { } error) throw error;
         }
         public Action CapturePostedCompletion()
         {
@@ -673,7 +688,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
             foreach (var board in Running.ToArray()) board.Stop();
             Begun.Clear();
             _now = 0;
-            ThrowOnBegin = ThrowOnSeek = false;
+            ThrowOnBegin = ThrowOnSeek = DeferFirstTick = false;
             Microsoft.UI.Xaml.Controls.Primitives.Popup.Created.Clear();
         }
     }

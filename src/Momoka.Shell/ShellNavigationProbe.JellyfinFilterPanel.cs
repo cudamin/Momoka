@@ -370,6 +370,10 @@ internal sealed partial class ShellNavigationProbe
 
             // 10. Emby 回归：复用既有的真实控件流程（单列等宽、滚动、全选、五主题与三宽度），
             // 证明本次只在 Jellyfin 紧凑分支上生效。
+            // 结束上一个夹具。年份下拉会连续换主题和改窗宽，不能让已跑完的片库留在后面接收焦点。
+            ClearAndRemoveProbeFrame(frame, page, clearBackStack: true);
+            page = null;
+            await UntilAsync(() => !frame.IsLoaded);
             Stage("before emby filter-values regression");
             await FilterValuesAsync();
             Stage("after emby filter-values regression");
@@ -379,7 +383,7 @@ internal sealed partial class ShellNavigationProbe
             Stage("finally");
             restoreTheme();
             if (page is not null) page.CloseFilterImmediately();
-            ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent);
+            if (_root.Children.Contains(frame)) ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent);
             ResizeProbeClient(1420, 980);
         }
     }

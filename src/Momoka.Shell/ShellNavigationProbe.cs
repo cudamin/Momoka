@@ -47,7 +47,9 @@ internal sealed partial class ShellNavigationProbe
                 // 最后一个框架窗口关闭会终止应用，整轮结束后统一关闭。
                 foreach (var settingsWindow in _shortcutProbeWindows) settingsWindow.Close();
                 foreach (var settingsWindow in _openingProbeWindows) settingsWindow.Close();
+                DetachLibraryForegroundTrace();
                 _window?.Dispose();
+                FlushLibraryForegroundTrace();
             },
             () => Application.Current.Exit(), code => ExitCode = code);
 
@@ -57,6 +59,23 @@ internal sealed partial class ShellNavigationProbe
             await InitializeProbeWindowAsync();
             if (_options.ProbeSections is { } selected)
             {
+                if (selected.Contains(ShellProbeSections.ChapterPointer))
+                {
+                    await CaseAsync("时间轴悬停、迟到章图与指针离开", ChapterPointerAsync, 75,
+                        ShellProbeSections.ChapterPointer, requiresPointer: true);
+                    await CaseAsync("播放页标题与底排离开、折返与焦点", PlayerChromePointerAsync, 75,
+                        ShellProbeSections.ChapterPointer, requiresPointer: true);
+                    return;
+                }
+                // 父分区和全量仍从原页面运行同一套检查，避免同名回执或截图被第二次运行覆盖。
+                if (selected.Contains(ShellProbeSections.PosterContrast) && !selected.Contains(ShellProbeSections.MoviePilotClientFeatures))
+                {
+                    await CaseAsync("MoviePilot 搜索有图与缺图三主题", PosterContrastSearchAsync, 60, ShellProbeSections.PosterContrast);
+                    await CaseAsync("海报操作、订阅墙与飞牛评分三主题", PosterContrastCardsAsync, 120, ShellProbeSections.PosterContrast);
+                }
+                if (selected.Contains(ShellProbeSections.FnNasEpisodeTabs) && !selected.Contains(ShellProbeSections.Metadata))
+                    await CaseAsync("飞牛管理剧集页签确认与取消三主题", FnNasEpisodeTabsAsync, 90, ShellProbeSections.FnNasEpisodeTabs);
+                if (selected.All(section => section is ShellProbeSections.PosterContrast or ShellProbeSections.FnNasEpisodeTabs)) return;
                 if (selected.Contains(ShellProbeSections.Scroll))
                 {
                     await CaseAsync("定长滚动：千片库预热及三次往返", PerformanceMotionBrowseAsync, 90, ShellProbeSections.Scroll);
@@ -70,7 +89,45 @@ internal sealed partial class ShellNavigationProbe
                 }
                 if (selected.Contains(ShellProbeSections.Journey))
                     await CaseAsync("性能：匿名主页、双库、详情和搜索可交互实帧", PerformanceJourneyAsync, 180, ShellProbeSections.Journey);
-                if (selected.All(section => section is ShellProbeSections.Scroll or ShellProbeSections.Lifetime or ShellProbeSections.Journey)) return;
+                if (selected.Contains(ShellProbeSections.PerformanceVolume))
+                    await CaseAsync("性能·音量图标静音往返", () => VolumeMotionAsync(capture: false), 120, ShellProbeSections.PerformanceVolume);
+                if (selected.Contains(ShellProbeSections.MotionVolume))
+                    await CaseAsync("动效·音量图标静音往返", () => VolumeMotionAsync(capture: true), 120, ShellProbeSections.MotionVolume);
+                if (selected.Contains(ShellProbeSections.PerformanceRows))
+                    await CaseAsync("性能：设置轮播从属行连续展开收起", PerformanceSettingsRowsAsync, 120, ShellProbeSections.PerformanceRows);
+                if (selected.Contains(ShellProbeSections.MotionRows))
+                    await CaseAsync("实屏：从属行补位、焦点和半程反向", SettingsRowsFramesAsync, 120, ShellProbeSections.MotionRows);
+                if (selected.Contains(ShellProbeSections.PerformancePosters))
+                    await CaseAsync("动态海报稳定播放与离屏资源", PerformancePostersAsync, 120, ShellProbeSections.PerformancePosters);
+                if (selected.Contains(ShellProbeSections.MotionPosters))
+                    await CaseAsync("动态海报连续实屏、裁切、焦点和重入", MotionPostersAsync, 120, ShellProbeSections.MotionPosters);
+                if (selected.Contains(ShellProbeSections.MotionPreferences))
+                    await CaseAsync("设置动画及 GPU 六组合、可达焦点与跨进程恢复", SettingsAnimationMatrixAsync, 120, ShellProbeSections.MotionPreferences);
+                if (selected.Contains(ShellProbeSections.LibraryReturn))
+                    await CaseAsync("媒体库深滚、详情返回与断点定位", LibraryReturnAsync, 120, ShellProbeSections.LibraryReturn);
+                if (selected.Contains(ShellProbeSections.FilterReturn))
+                    await CaseAsync("媒体库筛选与设置反向、命中和离页", FilterReturnAsync, 120, ShellProbeSections.FilterReturn);
+                if (selected.Contains(ShellProbeSections.PreviewLayout))
+                {
+                    await CaseAsync("影视与订阅预览名称、长标题与窄窗", PreviewAccessibilityAsync, 180, ShellProbeSections.PreviewLayout);
+                    await CaseAsync("侧栏、轮播、搜索、排序与轨道读屏名", BrowseAccessibilityAsync, 180, ShellProbeSections.PreviewLayout);
+                    if (!selected.Contains(ShellProbeSections.Library))
+                        await CaseAsync("悬停预览布局与关闭重开", HoverPreviewAsync, 180, ShellProbeSections.PreviewLayout);
+                }
+                if (selected.Contains(ShellProbeSections.MoreForms))
+                    await CaseAsync("海报更多与设置输入框、编辑取消及窄窗布局", MoreFormsAsync, 240, ShellProbeSections.MoreForms);
+                if (selected.Contains(ShellProbeSections.SelectionSurfaces))
+                    await CaseAsync("设置轮播版式与媒体下拉同屏、选中及回读", SelectionSurfacesAsync, 240, ShellProbeSections.SelectionSurfaces);
+                if (selected.Contains(ShellProbeSections.SelectionHosts))
+                    await CaseAsync("正式设置窗和页内回退的下拉与数字框", SelectionHostsAsync, 240, ShellProbeSections.SelectionHosts);
+                if (selected.Contains(ShellProbeSections.DesignTokens))
+                    await CaseAsync("主页与媒体库留白、海报裁切与例外", DesignTokensAsync, 240, ShellProbeSections.DesignTokens);
+                if (selected.All(section => section is ShellProbeSections.Scroll or ShellProbeSections.Lifetime or ShellProbeSections.Journey
+                    or ShellProbeSections.PerformancePosters or ShellProbeSections.MotionPosters
+                    or ShellProbeSections.PerformanceVolume or ShellProbeSections.MotionVolume
+                    or ShellProbeSections.PerformanceRows or ShellProbeSections.MotionRows or ShellProbeSections.MotionPreferences or ShellProbeSections.LibraryReturn
+                    or ShellProbeSections.FilterReturn or ShellProbeSections.PreviewLayout or ShellProbeSections.DesignTokens or ShellProbeSections.MoreForms
+                    or ShellProbeSections.SelectionSurfaces or ShellProbeSections.SelectionHosts)) return;
             }
             if (_options.ProbeSections is { Count: 1 } cardOnly
                 && (cardOnly.Contains(ShellProbeSections.DetailCards) || cardOnly.Contains(ShellProbeSections.DetailLayout)))
@@ -127,6 +184,7 @@ internal sealed partial class ShellNavigationProbe
                 await SearchPreviewAsync();
                 return;
             }
+            await CaseAsync("媒体与订阅封面操作按钮悬停不触发预览", PreviewButtonDwellAsync, 90, section: ShellProbeSections.PosterPress, requiresPointer: true);
             // 多分区也先看原生过渡和海报飞行。多轮整窗截图后的回收暂停会吞掉整段中间帧。
             await CaseAsync("动效：原生页面过渡候选实帧与中断评估", MotionPageTransitionsAsync, 90, ShellProbeSections.Motion);
             await CaseAsync("动效：海报前进、正式返回与失败回退", CardDetailConnectedAnimationAsync, 120, ShellProbeSections.Motion);
@@ -183,7 +241,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("登录页两步流程、主题与宽窄布局", SignInAppearanceAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
             await CaseAsync("侧边栏媒体库预览封面按钮与宽窄布局", SidebarLibraryPreviewAsync, 30, section: ShellProbeSections.Shell);
-            await CaseAsync("图标栏静止预览、晚图与播放键折返", SidebarPreviewPointerAsync, 45, section: ShellProbeSections.Library, requiresPointer: true);
+            await CaseAsync("图标栏静止预览、晚图与播放键折返", SidebarPreviewPointerAsync, 45, section: ShellProbeSections.SidebarPointer, requiresPointer: true);
             await CaseAsync("主页固定侧栏与标题栏、滚动焦点和原生三键", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell);
             await CaseAsync("启动时侧边栏模式已经开着", SidebarAtStartupAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("侧栏 MoviePilot 订阅入口、可用性显隐与订阅列表页", MoviePilotSidebarAsync, 45, section: TabSection(ShellProbeSections.MoviePilot));
@@ -215,7 +273,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("详情滚动悬浮亚克力卡片", DetailStickyHeaderAsync, 120, section: ShellProbeSections.Library);
             await CaseAsync("电视媒体库封面显示网页版年份", SeriesCardDatesAsync, 30, section: ShellProbeSections.Library);
             await CaseAsync("悬停预览布局与关闭重开", HoverPreviewAsync, 90, section: ShellProbeSections.Library);
-            await CaseAsync("海报墙真实滚轮换卡与静止预览", PointerMotionBrowseAsync, 45, section: ShellProbeSections.Library, requiresPointer: true);
+            await CaseAsync("海报墙真实滚轮换卡与静止预览", PointerMotionBrowseAsync, 45, section: ShellProbeSections.WallPointer, requiresPointer: true);
             var covers = _options.ProbeSections?.Contains(ShellProbeSections.Covers) == true;
             await CaseAsync("媒体库覆盖封面一致与订阅入口悬停展开", HomeLibraryHoverAsync, 60,
                 section: covers ? ShellProbeSections.Covers : ShellProbeSections.Library);
@@ -224,6 +282,8 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Emby 元数据保存失败、取消和重试", MetadataSaveAsync, 45, section: ShellProbeSections.Metadata);
             await CaseAsync("识别失败保稿、在飞关闭保护与迟到搜索（匿名UIA）", IdentifyRecoveryAsync, 45, section: ShellProbeSections.Metadata);
             await CaseAsync("飞牛元数据失败保稿、在飞关闭保护与确认（匿名UIA）", FnNasMetadataRecoveryAsync, 45, section: ShellProbeSections.Metadata);
+            await CaseAsync("飞牛人物保存失败与缩放后清除键命中（匿名UIA）", () => FnNasSiblingFieldsAsync(person: true), 45, section: ShellProbeSections.Metadata);
+            await CaseAsync("飞牛匹配无结果与缩放后清除键命中（匿名UIA）", () => FnNasSiblingFieldsAsync(person: false), 45, section: ShellProbeSections.Metadata);
             await CaseAsync("Jellyfin 元数据草稿、标签与宽窄保存（匿名UIA）", ReviewMetadataEditorAsync, 60, section: ShellProbeSections.Metadata);
             await CaseAsync("通知事件、失败名单与宽窄保存（匿名UIA）", ReviewNotificationEditorAsync, 60, section: ShellProbeSections.Metadata);
             await CaseAsync("通知保存与测试在飞关闭保护及失败留稿（匿名UIA）", NotificationInFlightRecoveryAsync, 30, section: ShellProbeSections.Metadata);
@@ -387,12 +447,14 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("审查修复设置显隐与偏好恢复（宽窗）", () => ReviewSettingsAvailabilityAsync(1100), 60, section: ShellProbeSections.Settings);
             await CaseAsync("审查修复设置显隐与偏好恢复（窄窗）", () => ReviewSettingsAvailabilityAsync(760), 60, section: ShellProbeSections.Settings);
             await CaseAsync("弹幕输入栏、发送回执与截断搜索", DanmakuSendAsync, 60, section: ShellProbeSections.Playback);
+            await CaseAsync("弹幕输入焦点、文件信息与发送回执", DanmakuInputContrastAsync, 60, section: ShellProbeSections.Playback);
             await CaseAsync("集成弹幕未匹配提示与关闭快捷键", DanmakuNoticeAsync, 30, section: ShellProbeSections.Playback);
             await CaseAsync("独占弹幕消息与视频内 Lua 面板归属", DanmakuStandalonePanelAsync, 30, section: ShellProbeSections.Playback);
             await CaseAsync("弹幕热力正式加载、宽窄实屏与悬停读数", DanmakuHeatAsync, 60, section: ShellProbeSections.Playback);
             await CaseAsync("播放弹幕面板与过期交互（宽窗）", () => DanmakuPanelAsync(1100), 30, section: TabSection(ShellProbeSections.Playback));
             await CaseAsync("播放弹幕面板与过期交互（窄窗）", () => DanmakuPanelAsync(360), 30, section: TabSection(ShellProbeSections.Playback));
             await CaseAsync("播放控制条宽窄布局与负向溢出", PlayerTransportAsync, 30, section: ShellProbeSections.Playback);
+            await CaseAsync("播放版本与字幕菜单、快捷键交接和换片旧回调", PlayerVersionMenuAsync, 45, section: ShellProbeSections.Playback);
             await CaseAsync("集成倍速尺、时间轴底色与前后跳章", () => PlayerSpeedAsync(inspect: false), 30, section: ShellProbeSections.Playback);
             await CaseAsync("置顶图钉中空轮廓与跟随影子", PlayerPinInkAsync, 30, section: ShellProbeSections.Playback);
             await CaseAsync("播放画面 HDR 输出模式、失败回退、重新检测与播放信息", PlayerHdrPlaybackAsync, 45, section: ShellProbeSections.Playback);
@@ -503,6 +565,11 @@ internal sealed partial class ShellNavigationProbe
         bool defaultOff = false, bool requiresPointer = false)
     {
         var selected = ShellProbeSections.CaseSection(_options.ProbeSections, section, requiresPointer);
+        if (!_libraryTraceComplete && _libraryForegroundTrace is not null && selected is not null && _options.ProbeSections!.Contains(selected))
+        {
+            _libraryTraceCase++;
+            TraceLibraryForeground("case-enter");
+        }
         return _report.CaseAsync(name, run, timeoutSeconds, selected, defaultOff);
     }
 
@@ -513,7 +580,9 @@ internal sealed partial class ShellNavigationProbe
     private bool SearchPreviewRequested => _options.ProbeSections is { Count: 1 }
         && _options.ProbeSections.Contains(ShellProbeSections.SearchPreview);
 
-    private Fixture CreateFixture(HttpMessageHandler? moviePilot = null, HttpMessageHandler? aniBt = null) => new(Path.Combine(_options.Paths.Root, "fixtures", Guid.NewGuid().ToString("N")), moviePilot, aniBt);
+    private Fixture CreateFixture(HttpMessageHandler? moviePilot = null, HttpMessageHandler? aniBt = null,
+        DeviceIdentity? device = null) =>
+        new(Path.Combine(_options.Paths.Root, "fixtures", Guid.NewGuid().ToString("N")), moviePilot, aniBt, device);
 
     private Frame AddProbeFrame()
     {
@@ -558,6 +627,18 @@ internal sealed partial class ShellNavigationProbe
     private sealed class ProbePageScope(Action release) : IDisposable
     {
         public void Dispose() => release();
+    }
+
+    // 保存用户选择，不能从 Windows 当前是否允许动画反推档位。提前恢复用于中段复核或有序清理，
+    // using 兜住挂载或清理本身失败的路径。两项均未改变时，ApplyPreference 不重复发通知。
+    internal sealed class ProbeMotionScope : IDisposable
+    {
+        private readonly UiAnimationLevel _level = HomeMotion.PreferenceLevel;
+        private readonly bool _gpu = HomeMotion.GpuPreferenceEnabled;
+
+        internal bool IsCurrent => HomeMotion.PreferenceLevel == _level && HomeMotion.GpuPreferenceEnabled == _gpu;
+        internal void Restore() => HomeMotion.ApplyPreference(_level, _gpu);
+        public void Dispose() => Restore();
     }
 
     private IDisposable MountProbePage<T>(T page, bool restoreWindow = false, Action? afterRemove = null)
@@ -660,7 +741,7 @@ internal sealed partial class ShellNavigationProbe
         if (Application.Current is { } application) application.UnhandledException += OnProbeUnhandled;
         // 空根岛仅有 Loaded/Rendering 时尚未建立可呈现的内容。用未 Attach 的登录页等到提交后移除，
         // 不靠动画或位图渲染催过断言。正式启动的图标首帧另由 StartupInputAsync 验证。
-        var motion = HomeMotion.PreferenceEnabled;
+        using var motion = new ProbeMotionScope();
         // 登录页 Loaded 时会尝试聚焦地址框，副屏的首帧内容不能接收键盘焦点。
         var page = new SignInPage { IsEnabled = !DualScreenProbe.IsSecondary };
         var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -672,13 +753,16 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Add(page);
             _window = new HostWindow { Content = _root, FreeSizing = true };
             _window.Closed += DualScreenProbe.WindowClosed;
+            BeginLibraryForegroundTrace();
             _window.Show(false, _options.Screen, new WindowBounds(80, 80, 1420, 980),
                 activate: !DualScreenProbe.IsSecondary, requireScreen: DualScreenProbe.IsPaired);
+            TraceLibraryForeground("after-show");
             await LayoutAsync(page);
             await rendered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Require(page.IsLoaded && _root.IsLoaded && _root.XamlRoot.IsHostVisible,
                 "探针窗口没有完成可见内容初始化：" + ProbeHostState(_root));
             Log.Info("外壳探针", "窗口显示前件：" + ProbeHostState(_root));
+            TraceLibraryForeground("host-visible");
             if (DualScreenProbe.IsPaired)
             {
                 var (displayId, _, _) = RequirePairedWindow();
@@ -693,7 +777,7 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Remove(page);
             page.Detach();
             page.ViewModel.Dispose();
-            HomeMotion.ApplyPreference(motion);
+            motion.Restore();
         }
     }
 
@@ -975,7 +1059,14 @@ internal sealed partial class ShellNavigationProbe
             }
 
             if (unexpected.Any(popup => popup.Identity is Popup { Child: ToolTip }))
+            {
                 CloseToolTipsAndParkPointer();
+                if (_parkedPointer is { } parked)
+                {
+                    await UntilAsync(() => parked.Interruption is not null || parked.ConfirmParking(), attempts: 20);
+                    Require(parked.Interruption is null, "截图停放期间用户接管了指针");
+                }
+            }
             await Task.Delay(100);
         }
     }
@@ -1122,7 +1213,8 @@ internal sealed partial class ShellNavigationProbe
         public IUiDispatcher Dispatcher { get; } = new InlineDispatcher();
 
         public IServiceProvider Services { get; }
-        public Fixture(string root, HttpMessageHandler? moviePilotTransport = null, HttpMessageHandler? aniBtTransport = null)
+        public Fixture(string root, HttpMessageHandler? moviePilotTransport = null, HttpMessageHandler? aniBtTransport = null,
+            DeviceIdentity? device = null)
         {
             Settings.Servers.Clear();
             // 探针绝大多数场景要两台服务器同时在线；聚合模式在设置里默认关着，所以这里显式打开。
@@ -1135,7 +1227,7 @@ internal sealed partial class ShellNavigationProbe
             var store = new SettingsStore(paths, PassthroughSecretProtector.Instance);
             var vault = new CredentialVault(PassthroughSecretProtector.Instance);
             SettingsService = new SettingsService(store, Settings);
-            Session = new EmbySession(Settings, store, vault, DeviceIdentity.Create("offline-shell", "test"), Transport);
+            Session = new EmbySession(Settings, store, vault, device ?? DeviceIdentity.Create("offline-shell", "test"), Transport);
             Images = new EmbyImageStore(Session, Path.Combine(root, "images"));
             var moviePilot = new MoviePilotService(new MoviePilotClient(moviePilotTransport ?? new RejectNetwork()),
                 new MoviePilotCredentials(PassthroughSecretProtector.Instance), Settings);
@@ -1361,8 +1453,9 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    private sealed class FakeActions : IShellActions
+    private sealed class FakeActions : IShellActions, IJellyfinProbeClipboardOwner
     {
+        public JellyfinProbeClipboard MediaInfoClipboard { get; } = new();
         public int Plays { get; private set; }
         public bool HasPendingVideoQueue { get; set; }
         public bool CanResumeVideoQueue { get; set; }

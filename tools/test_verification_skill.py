@@ -5,6 +5,7 @@ Checks the real skill/map and mutation counterexamples without launching the app
 """
 from __future__ import annotations
 
+import json
 import re
 import unittest
 from pathlib import Path
@@ -61,6 +62,112 @@ def validate_feature(path: Path, content: str) -> list[str]:
     return issues
 
 
+def motion_doc_issues(recipe: str, privacy: str) -> list[str]:
+    """Keep the visible level control separate from legacy values supplied by the probe."""
+    entry, _, rest = recipe.partition("## Driving it with Computer Use")
+    drive, _, limits = rest.partition("## Gotchas")
+    route = next((line for line in limits.splitlines() if "**六种组合。**" in line), "")
+    groups = re.findall(r"GPU 旧值(开|关)时走「([^」]+)」", route)
+    issues = []
+    if groups != [(gpu, "精简 → 关闭 → 完整") for gpu in ("开", "关")]:
+        issues.append("missing animation combination")
+    if any("GPU" in name for name in HANDLE.findall(recipe)) or re.search(r"GPU (?:动画加速」?开关|开关)|拨动 GPU", drive):
+        issues.append("retired GPU control")
+
+    zh, _, en = privacy.partition("# Momoka Privacy Policy")
+    zh = next((p for p in zh.split("\n\n") if p.startswith("**界面动画。**")), "")
+    en = next((p for p in en.split("\n\n") if p.startswith("**UI animations.**")), "")
+    for section, pattern, issue in (
+        (entry, r"匿名新装.*完整.*GPU 字段缺省.*按关读取.*不提供 GPU 选项", "initial and legacy values"),
+        (drive, r"搜索「UI 动画」.*回车.*焦点.*下拉框.*三个档位.*旧名称「GPU 动画加速」.*均不应出现.*GPU acceleration for animations",
+         "search old names in all modes"),
+        (drive, r"方向键和回车.*精简.*关闭.*完整.*切到其他分类.*返回.*关闭.*重开", "visible level controls"),
+        (drive, r"每档按 Tab.*封面文字对齐.*Shift\+Tab.*没有 GPU 控件、说明或空隙", "focus in all modes"),
+        (drive, r"右上角显示.*艺术图.*详情页自动播放.*背景图/预告.*淡入.*换档.*关窗.*重开", "interrupt a real row"),
+        (route, r"motion-preferences.*匿名旧值.*UIA.*gpuSource=anonymous-fixture.*levelSource=UIA\.SelectionItem"
+                r".*gpuVisible=false.*不计作用户操作", "fixture and UIA inputs"),
+        (limits, r"严格读回.*GPU 旧值应保持不变.*新进程.*启动.*gpuSource=anonymous-snapshot.*英文控件.*重开.*不能",
+         "restart evidence"),
+        (limits, r"切档、导出和恢复备份.*缺省、显式关、显式开", "preserve legacy values"),
+        (limits, r"旧开关.*完整.*关闭.*有效新档优先.*严格导入.*自检.*零写入", "migration and invalid input"),
+        (limits, r"全局恢复默认.*重置两项.*恢复当前外观.*保留两项", "reset scope"),
+        (limits, r"首进程.*motion-preferences-reset\.json.*精简.*GPU 旧值开.*14 改为 18.*恢复当前外观.*回到 14"
+                 r".*先取消再确认.*None.*通知均为零.*主备文件字节及写入时间不变.*Primary.*三种通知各一次"
+                 r".*两个新字段均缺省.*旧开关为真.*两组匿名身份保留.*成功提示.*重建后的完整档"
+                 r".*reset-before-screen\.png.*reset-after-screen\.png.*只拍界面页", "reset dialog evidence"),
+        (limits, r"Windows 禁用动画.*立即静止.*保留两项.*恢复.*不补播", "system override"),
+        (limits, r"主屏实拍.*UIA.*读屏.*性能.*不能证明加速", "evidence limits"),
+        (zh, r"UI 动画.*本机 .*settings\.json.*保存档位.*启动.*不发起网络请求", "local storage zh"),
+        (en, r"UI animations.*saves the level.*settings\.json.*this device.*startup.*no network requests", "local storage en"),
+        (zh, r"Windows 禁用动画.*保留你的选择.*GPU 动画偏好值继续保留.*界面不提供开关", "hidden values zh"),
+        (en, r"Windows.*without changing your choice.*GPU animation preference is retained without a visible switch",
+         "hidden values en"),
+        (zh, r"偏好备份.*两项.*不含服务器、账号或凭据.*恢复默认设置", "backup and reset zh"),
+        (en, r"preference backups.*both.*exclude servers, accounts, and credentials.*Reset settings to defaults",
+         "backup and reset en"),
+    ):
+        if not re.search(pattern, section):
+            issues.append(issue)
+    if re.search(r"MOMOKA_PROBE_|--probe-section|motion-preferences|gpuSource=", drive):
+        issues.append("diagnostic flags in user steps")
+    return issues
+
+
+def journey_doc_issues(index: str, settings: str, library: str) -> list[str]:
+    """Separate the inline fallback boundary, the independent window and seeded resumes."""
+    inline = settings.partition("### 主窗内设置")[2]
+    preview = library.partition("### 海报预览首键")[2].partition("\n### ")[0]
+    limits = library.partition("## Gotchas")[2]
+    keys = library.partition("### 键盘登录到设置")[2]
+    detail = library.partition("### 片库详情首键")[2].partition("\n### ")[0]
+    issues = []
+    for content, pattern, issue in (
+        (index, r"\(settings-search\.md#主窗内设置\).*InspectSettingsInlineHost.*ShellPage\.Open.*建窗失败触发另验", "inline map"),
+        (index, r"\(library-search\.md#键盘登录到设置\).*InspectKeyboardJourneyManual`.*侧栏.*独立设置窗.*续跑只记", "keyboard map"),
+        (inline, r"InspectSettingsInlineHost.*从正式 `ShellPage\.Open` 开始.*1100-screen\.png.*760-screen\.png.*48 DIP", "inline entry"),
+        (index, r"\(library-search\.md#片库详情首键\).*InspectLibraryDetailKeyboard.*程序移焦单列", "detail keyboard map"),
+        (detail, r"主屏.*InspectLibraryDetailKeyboard.*不再程序移焦.*LibraryDetailKeyboardInstruction.*不点击补焦", "detail origin"),
+        (detail, r"前三步按 Tab.*后三步按 Shift\+Tab.*1280 DIP.*760 DIP.*暂缓原卡图片.*Body.*ColumnWatchedButton.*AccountButton",
+         "detail directions"),
+        (detail, r"六份.*-focus\.json.*run.*process.*step.*identity.*Keys=1.*Moves=1.*ValidKey=true.*ValidMove=true.*Current=true"
+                 r".*physicalTab=true.*press.*move.*settled.*after.*Keyboard.*-detail-screen\.png.*-tab-screen\.png", "detail evidence"),
+        (detail, r"原卡身份.*键盘焦点.*3 DIP.*跨列.*焦点不变.*Plays=0.*不证明手动导航.*physicalTab=false.*Pointer.*不能证明真实 Tab",
+         "detail boundary"),
+        (inline, r"空态.*清空.*UIA.*返回按钮.*主页.*历史栈.*未起播", "inline return"),
+        (inline, r"ShowSettings.*SettingsWindow\.TryCreate.*返回空.*未触发真实建窗失败.*不验证 `Show` 失败", "creation boundary"),
+        (inline, r"--probe-shell inspect.*不与.*--probe-section.*单跑 `settings` 分区不执行", "inspect mode"),
+        (index, r"\(library-search\.md#海报预览首键\).*InspectPreviewKeyboard.*直接聚焦不能代替真实按键", "preview map"),
+        (preview, r"主屏.*InspectPreviewKeyboard.*前台窗口.*PreviewKeyboardInstruction.*每个方向均从刚打开的弹层起步", "preview start"),
+        (preview, r"一次 Tab.*详情按钮.*重新打开.*一次 Shift\+Tab.*播放按钮.*不要按 Enter 或空格", "preview direction"),
+        (preview, r"preview-keyboard\.txt.*run.*process.*keys=1 moves=1.*validKey=True.*validMove=True.*current=True"
+                  r".*returned=True.*actions=0 hostClicks=0 plays=0.*complete steps=2 plays=0", "preview receipt"),
+        (preview, r"preview-keyboard-next.*preview-keyboard-previous.*-start-screen\.png.*-focus-screen\.png.*bounds.*scale"
+                  r".*失去前台.*关闭重开.*保留失败.*直接聚焦均不能证明真实 Tab.*读屏另验", "preview evidence"),
+        (limits, r"主屏 .*preview-layout.*demands=2.*oldCancelled=True.*B 图显示后再释放 A 图.*decodedAfterB=true"
+                 r".*mutations=0.*demands=0.*current=True.*actions=0 plays=0.*a-held-screen.*b-ready-screen.*b-after-screen"
+                 r".*程序聚焦.*只验证跨卡图片迟到.*crossRound=unobserved.*跨卡异步调用仍未验证", "late artwork"),
+        (keys, r"第 6 步.*660 DIP.*SearchButton.*Enter.*700 DIP.*标题搜索框.*另验", "search entry"),
+        (keys, r"760 DIP.*导航容器.*Enter.*详情.*侧栏页脚.*SidebarSettings.*Enter.*独立设置窗.*SettingsButton.*收起.*32 DIP", "sidebar entry"),
+        (keys, r"按 Tab.*离开.*Shift\+Tab.*返回.*Alt\+F4.*仅隐藏.*Alt\+左箭头.*原词.*原结果", "keyboard return"),
+        (keys, r"stage\.json.*receipt\.json.*run.*process.*hwnd.*12 个步骤.*complete.*settingsTabSequence=2.*plays=0"
+               r".*AuthenticationPosts=1.*RejectedWrites=0", "keyboard receipt"),
+        (keys, r"返回后应只有第二来源的原影片.*空表.*其他影片都不通过", "keyboard identity"),
+        (keys, r"-passed.*stageKeyValid=true.*keyWindow.*hwnd.*keyTarget.*1 至 9 步.*一次 Enter.*10 步.*stageKeys=2"
+               r".*stageKeys=1.*Alt\+F4.*Alt\+左箭头.*lastKey.*F4.*Left.*单独隐藏窗口.*不能通过.*-invalid.*-timeout", "keyboard events"),
+        (keys, r"settings-open\.json.*settings-open-screen\.png.*manualPromptInserted=false.*settings-760-screen\.png"
+               r".*return-760-screen\.png.*760 指主窗宽度.*settingsWidth", "window evidence"),
+        (keys, r"ManualFromSearch.*播种前六步.*第 7 步.*ManualFromResult.*播种前七步.*第 8 步"
+               r".*都不能证明第 6 步或完整流程.*seededIdentity.*seededSearch", "seed boundary"),
+        (keys, r"InspectKeyboardJourney` 也需实际键盘输入.*焦点由程序定位.*narratorTested=false.*读屏.*另验"
+               r".*InspectKeyboardJourneyFailure.*单列预期失败", "input boundary"),
+    ):
+        if not re.search(pattern, content):
+            issues.append(issue)
+    if "检查台不覆盖侧栏入口" in settings:
+        issues.append("obsolete sidebar claim")
+    return issues
+
+
 class VerificationSkillTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -69,6 +176,37 @@ class VerificationSkillTests(unittest.TestCase):
         cls.recipes = sorted(path for path in FEATURES.glob("*.md") if path.name != "README.md")
         cls.example = FEATURES / "dialogs.md"
         cls.example_text = read(cls.example)
+
+    def test_motion_history_links_reproductions_to_a_unique_batch(self) -> None:
+        branch = "codex/ui-motion-9e7f"
+        archive = ROOT / "docs/archive/progress"
+        notes = (section for path in (ROOT / "PROGRESS.md", *archive.glob("PROGRESS-*.md"))
+                 for section in re.split(r"(?m)^# ", read(path)))
+        note = next((item for item in notes if branch in item and "resume0631-red/weak" in item), "")
+        self.assertRegex(note, r"旧值.*匿名夹具预置.*负对照.*全局恢复前六份匿名快照")
+        self.assertRegex(note, r"play-35\.json.*play-55\.json.*Palette\.xbf.*高对比度资源模拟")
+        self.assertRegex(note, r"resume0631-player/before/raw.*匿名控制句柄.*改动前")
+        self.assertRegex(note, r"resume0631-reset/selected.*runtime0718-a1-scenes/selected.*14/24.*24/24.*12/12")
+        self.assertRegex(note, r"library-route\.json.*索引 79.*五列变三列.*键盘焦点一致.*filter-return\.txt.*10 项")
+        self.assertRegex(note, r"comparison\.json.*复原的文件摘要.*超时.*不能据文件一致判定实屏通过")
+        self.assertRegex(note, r"runtime0718-b0-scenes/playback.*14/15.*超时.*32 次.*test-uosc\.log.*4 项失败")
+        self.assertRegex(note, r"runtime0718-b1-scenes/playback.*精简档取消失败.*runtime0718-d0-scenes/playback.*108 × 40 DIP.*15/16.*14 处.*104/104.*104/108")
+        self.assertRegex(note, r"runtime0718-b1-scenes/metadata.*14/14.*直接创建.*more-forms-r2.*三次.*超时.*无主屏图.*键鼠取消另验")
+        self.assertRegex(note, r"search-pair-1100\.txt.*search-pair-760\.txt.*32 DIP.*36 DIP.*1/3.*mp-history-paging\.txt.*零写入.*31 条.*30 条.*41/42")
+        self.assertRegex(note, r"search-contrast-light-Normal-screen\.png.*改前.*S01E20.*1040、600、360 DIP.*83 × 36 DIP.*移位数.*0")
+        self.assertRegex(note, r"runtime0718-d0r6-scenes/selection-surfaces.*首帧前.*selection-hosts.*more-forms.*均无可用截图.*1/3")
+        self.assertRegex(note, r"runtime0718-d0r4-scenes/more-forms.*空引用.*13/14.*0 DIP.*158 DIP.*命中仍通过")
+        self.assertRegex(note, r"runtime0718-ds1r5-scenes/playback.*15/17.*360 DIP.*player-version-menu\.json.*player-skip-layout\.txt.*51 个位置.*1 DIP.*自然帧率")
+        batch = re.search(r"待交付批次第 (\d+) 条", note)
+        self.assertIsNotNone(batch)
+        entries = re.split(r"(?m)^### ", read(ROOT / "docs/待交付批次.md"))
+        matches = [item for item in entries if item.startswith(batch[1] + ". ")]
+        self.assertEqual(len(matches), 1)
+        for term in (branch, "library-return", "filter-return", "motion-preferences",
+                     "design-tokens", "poster-contrast", "playback", "test-uosc.py", "more-forms",
+                     "metadata", "shortcuts", "InspectMoreFormsReference", "InspectMoreFormsInput",
+                     "selection-surfaces", "selection-hosts", "InspectSelectionSurfaces", "InspectSelectionHosts", "moviepilot-resources"):
+            self.assertIn(term, matches[0])
 
     def test_skill_registers_and_routes_to_map(self) -> None:
         self.assertRegex(self.skill, r'\A---\s+name:\s*["\']?momoka-verification["\']?\s+description:\s*[^\n]+\n---')
@@ -95,6 +233,15 @@ class VerificationSkillTests(unittest.TestCase):
                 self.assertIn(target.split("#", 1)[0], LINK.findall(guide))
         self.assertIn("tools/test-verification-control.ps1", guide)
         self.assertIn("py tools/test_verification_skill.py", guide)
+
+    def test_player_icon_state_follows_its_own_template(self) -> None:
+        roles = read(ROOT / "docs/前端一致性.md")
+        guide = read(ROOT / "docs/开发与验证.md")
+        self.assertRegex(roles, r"集成播放页返回、窗口和播放控制图标.*PlayerPage\.Input.*WireButtonBrushes.*本键模板"
+                                r".*只改变当前按钮.*两个端点.*PlayerInkDimBrush.*红底白叉.*高对比度.*弹幕已开启")
+        self.assertRegex(guide, r"PlayerPin\.cs.*playback.*620×540.*player-button-focus-screen\.png"
+                                r".*十个按钮.*CommonStates.*悬停、按下、禁用.*回到普通.*player-button-ink\.txt"
+                                r".*player-button-\*-pressed-screen\.png.*两个端点.*相邻按钮未变.*不代替真实按键、鼠标或读屏")
 
     def test_index_covers_every_seed_recipe(self) -> None:
         self.assertGreaterEqual(len(self.recipes), 3)
@@ -149,6 +296,16 @@ class VerificationSkillTests(unittest.TestCase):
             self.assertRegex(text, r"订阅详情.*搜索资源.*高对比度")
         self.assertRegex(read(ROOT / "docs/后端能力矩阵.md"), r"订阅详情.*Emby.*Jellyfin.*当前账号.*可播放")
 
+    def test_text_tab_motion_keeps_business_selection_and_focus(self) -> None:
+        roles = read(ROOT / "docs/前端一致性.md")
+        guide = read(ROOT / "docs/开发与验证.md")
+        self.assertRegex(roles, r"音乐库、MoviePilot 订阅、飞牛剧集管理的文字页签.*先更新页面内容.*选中底色"
+                                r".*290ms.*100ms.*快速反向.*程序恢复.*跨行.*关闭动画和高对比度.*直接选中"
+                                r".*PageTabMotion.*LibraryMotion\.SlidePill.*不接收点击.*焦点")
+        self.assertRegex(guide, r"文字页签.*UIA Toggle.*歌曲与专辑.*详情与订阅.*全部文件与待删除"
+                                r".*page-tab-motion\.txt.*每处各六组.*唯一选中.*焦点.*反向接续"
+                                r".*旧值为关.*九张主屏图.*不用于计时.*物理键盘和读屏另验")
+
     def test_subscription_action_labels_and_movie_changes(self) -> None:
         detail = read(ROOT / "docs/MoviePilot订阅.md").split("## 订阅与详情", 1)[1].split("\n## ", 1)[0]
         for pattern in (
@@ -188,6 +345,22 @@ class VerificationSkillTests(unittest.TestCase):
         self.assertRegex(files, r"电影.*零号.*待入库.*缺集.*筛选")
         self.assertRegex(files, r"筛选.*不影响.*首个可播集")
 
+    def test_page_tabs_history_keeps_first_failure_distinct_from_empty(self) -> None:
+        guide = read(ROOT / "docs/开发与验证.md")
+        recipe = guide.split("`page-tabs` 复用", 1)[1].split("-Section page-tabs", 1)[0]
+        self.assertIn("[订阅侧栏流程](../src/Momoka.Shell/ShellNavigationProbe.Sidebar.cs)", recipe)
+        self.assertRegex(recipe, r"从热门切到订阅历史.*首次读取失败.*sidebar-moviepilot-history-error-screen\.png"
+                                 r".*有重试入口.*不显示空态.*点击重试.*sidebar-moviepilot-history-screen\.png"
+                                 r".*已显示空态.*重试键收起.*类型和计数居中")
+
+    def test_history_paging_rechecks_focus_and_read_counters(self) -> None:
+        guide = read(ROOT / "docs/MoviePilot订阅.md")
+        self.assertRegex(guide, r"历史后续分页失败.*加载更多.*重按已选中的.*保留已读页和滚动位置.*切回历史.*重新读取首页"
+                                r".*取消删除.*原删除按钮.*焦点")
+        self.assertRegex(guide, r"moviepilot.*ShellNavigationProbe\.SubscriptionPopular\.cs.*首页 30 条.*第二页失败.*未重建"
+                                r".*视口内.*31 条.*1、2、2.*取消删除.*焦点.*滚动位置.*零写入.*重按历史页签不增加读取"
+                                r".*mp-history-paging\.txt.*error,before-cancel,confirm,cancelled,repeat.*UIA.*实际键鼠")
+
     def test_subscription_statistics_distinguish_empty_filter_from_missing_range(self) -> None:
         files = read(ROOT / "docs/MoviePilot订阅.md").split("## 入库与缺集", 1)[1].split("\n## ", 1)[0]
         self.assertRegex(files, r"本季订阅.*目标.*已入库.*当前账号可播")
@@ -212,6 +385,15 @@ class VerificationSkillTests(unittest.TestCase):
                 self.assertRegex(evidence, r"路径.*吻合.*季号.*集号")
                 self.assertRegex(evidence, r"非默认组.*唯一路径.*不.*itemid")
 
+    def test_poster_selected_recipe_checks_two_icons_per_frame(self) -> None:
+        guide = read(ROOT / "docs/开发与验证.md")
+        roles = read(ROOT / "docs/前端一致性.md")
+        self.assertRegex(roles, r"EgPosterWatchedBrush.*EgPosterFavoriteBrush.*未选线框.*收藏标记.*订阅墙")
+        self.assertRegex(roles, r"palette-initial\.txt.*两组各九项")
+        self.assertRegex(guide, r"poster-extremes\.txt.*poster-selected\.txt.*两次匿名写入、零次播放"
+                                r".*active.*selected.*3∶1.*24 项.*中央播放键分别判定")
+        self.assertIn("py -X utf8 tools/check-poster-play.py $archive --selected\n", guide)
+
     def test_subscription_facts_order_and_reading_surface(self) -> None:
         for document in ("MoviePilot订阅", "前端一致性"):
             with self.subTest(document=document):
@@ -221,6 +403,21 @@ class VerificationSkillTests(unittest.TestCase):
         surfaces = read(ROOT / "docs/前端一致性.md")
         reading = next((line for line in surfaces.splitlines() if "订阅详情" in line and "EgWindowBrush" in line), "")
         self.assertRegex(reading, r"窄窗.*EgWindowBrush.*亮部.*760 DIP.*921\.6 DIP.*剧照.*预告.*淡入")
+
+    def test_poster_play_recipe_separates_screen_and_theme_roles(self) -> None:
+        guide = read(ROOT / "docs/开发与验证.md")
+        roles = read(ROOT / "docs/前端一致性.md")
+        self.assertRegex(roles, r"海报中央.*详情封面.*侧栏库预览.*EgOverlayPlayButtonStyle.*EgPlayGlassBrush"
+                                r".*TintLuminosityOpacity.*浅色.*0\.55.*深色.*0\.35.*TintOpacity.*0\.55")
+        self.assertRegex(guide, r"\$archive.*artifacts/.*尚不存在")
+        command = next(line for line in guide.splitlines() if "-Section poster-contrast " in line)
+        for flag in ("-Strict", "-SingleScreen", "-NoCoalesce", "-ArchiveDirectory $archive"):
+            self.assertIn(flag, command)
+        self.assertRegex(guide, r"sourceDirectory.*logs.*\$archive/raw.*--raw.*Palette\.xbf")
+        self.assertRegex(guide, r"poster-extremes-bounds\.txt.*700.*1120.*idle.*active.*12 组.*最低对比度"
+                                r".*3∶1.*证据无效.*hc-resources.*只模拟.*读屏另验")
+        self.assertIn("py -X utf8 tools/check-poster-play.py $archive\n", guide)
+        self.assertIn("py -X utf8 tools/test-poster-play.py -v", guide)
 
     def test_subscription_redesign_record_maps_evidence_to_rechecks(self) -> None:
         branch = "codex/mp-subscription-design-27fe"
@@ -272,6 +469,18 @@ class VerificationSkillTests(unittest.TestCase):
         self.assertRegex(entry, r"筛选结果为空.*全部.*统计失败.*刷新文件统计")
         self.assertRegex(entry, r"中英文.*菜单.*高亮")
 
+    def test_local_reveal_lives_on_new_cards_and_summary_only(self) -> None:
+        roles = read(ROOT / "docs/前端一致性.md")
+        guide = read(ROOT / "docs/开发与验证.md")
+        row = next((s for s in roles.splitlines() if s.startswith("| 订阅日历展开、遗漏集筛选 |")), "")
+        self.assertRegex(row, r"第六张.*上方 4 DIP.*160ms.*展开键和前五张卡不动.*数量.*摘要.*下方 4 DIP"
+                              r".*135ms.*立即更新.*0\.68.*精简.*100ms.*关闭、系统禁用动画或高对比度.*直接显示")
+        self.assertRegex(row, r"HomeMotion\.RevealSection.*ExtraCards.*收起或换月.*整月.*不叠加"
+                              r".*Summary.*连拨.*接续.*关闭窗口时停止")
+        self.assertRegex(guide, r"`calendar`、`anibt`.*UIA Invoke.*第六张卡.*UIA Toggle.*特别篇.*焦点"
+                                r".*local-reveal\.txt.*calendar-extra-\*-screen\.png.*missing-count-\*-screen\.png"
+                                r".*一条和两条轨道.*middle.*25%.*不用于计时.*reverse.*轨道均为零.*物理输入和读屏另验")
+
     def test_integrated_notice_recipes_distinguish_shortcut_and_material_scope(self) -> None:
         settings = read(FEATURES / "settings-search.md")
         playback = read(ROOT / ".claude/skills/momoka-runtime-proof/features/playback.md")
@@ -295,6 +504,37 @@ class VerificationSkillTests(unittest.TestCase):
         self.assertIn("OpenUpdateDownload", settings)
         self.assertRegex(settings, r"InspectSettingsOpening.*拒绝联网.*`shell`.*独立设置窗口.*模拟浏览器")
 
+    def test_more_form_input_roles_preserve_local_scope_and_history(self) -> None:
+        roles = read(ROOT / "docs/前端一致性.md")
+        dialogs = read(ROOT / "docs/海报更多弹窗盘点.md")
+        self.assertRegex(roles, r"轮播图张数.*SettingsScroll.*DialogControls\.xaml.*Theme/FormInputs\.xaml"
+                                r".*EgControlFillBrush.*EgControlStrokeBrush.*EgControlFillSecondaryBrush"
+                                r".*EgControlStrokeSecondaryBrush.*窗口底色和中性强边.*禁用.*高对比度.*系统资源"
+                                r".*开发与验证\.md#设置与更多表单对照.*真实内框和清除键")
+        self.assertRegex(dialogs, r"SettingsScroll.*DialogControls\.xaml.*Theme/FormInputs\.xaml.*Theme/TextInputs\.xaml.*四个键.*六个背景键"
+                                  r".*App\.xaml.*不全局加载.*TextBox.*NumberBox.*AutoSuggestBox.*外部 ID")
+        self.assertRegex(dialogs, r"匿名单集.*Emby.*metadata.*Jellyfin、飞牛.*直接创建表单.*渲染图.*InputControlThemeTests")
+        self.assertIn("## 原型与模板依据", dialogs)
+        self.assertNotIn("静止态采用筛选输入的玻璃底", roles)
+        self.assertNotIn("静止输入用玻璃底", dialogs)
+        self.assertNotIn("闭合时外框使用玻璃底", dialogs)
+
+    def test_metadata_editors_cover_visible_failures_and_layout_edges(self) -> None:
+        roles = read(ROOT / "docs/前端一致性.md")
+        self.assertRegex(roles, r"Views/EmbyMetadataDialog\.xaml.*EgPanelHintStyle.*EgSpaceXS.*IndexRow.*正文可用宽度"
+                                r".*240 DIP.*EgSpaceM.*季、集.*EgSpaceS.*无链接.*占满整行")
+        self.assertRegex(roles, r"Views/MetadataDialog\.xaml.*DialogBody.*672 DIP.*错误条.*进度.*EditorScroll.*滚到底部.*名称框")
+        self.assertRegex(roles, r"Views/FnNasMetadataDialog\.xaml.*FormBody.*窗宽.*内距.*边线.*原生清除键")
+        guide = read(ROOT / "docs/开发与验证.md")
+        section = guide.split("## 设置与更多表单对照", 1)[-1].split("\n## ", 1)[0]
+        self.assertRegex(section, r"metadata.*匿名 Emby 和 Jellyfin.*重新创建控件.*中英文.*媒体原文.*海报「更多」")
+        self.assertRegex(section, r"metadata-en.*1100、760 和 540 DIP.*top.*ratings.*people.*settings.*应用字号 20.*-large"
+                                 r".*-labels\.json.*七项标签.*五个行末按钮.*Windows 文字缩放另验")
+        self.assertRegex(section, r"491、492、493、491 DIP.*还原.*link-cleared-screen\.png.*IMDb.*焦点.*勿打开外链"
+                                 r".*empty-title-screen\.png.*save-failed-screen\.png.*保稿")
+        self.assertRegex(section, r"review-metadata-en.*电影.*540 DIP 单集.*editing.*failed.*saving.*滚到底部.*完整错误文字"
+                                 r".*重试入口.*IsOpen.*进度可见.*season.*取消零写入")
+
     def test_appearance_recipe_covers_focus_color_drafts_and_profile_restoration(self) -> None:
         settings = read(FEATURES / "settings-search.md")
         self.assertLessEqual({"界面基础字号", "HtmlColorHexBox"}, set(HANDLE.findall(settings)))
@@ -306,6 +546,117 @@ class VerificationSkillTests(unittest.TestCase):
         self.assertRegex(drive, r"字号.*20.*12.*恢复字号.*14.*关闭分开.*共用.*再开启.*恢复当前外观.*透明效果")
         self.assertIn("匿名窗口", limits)
         self.assertIn("实际按键映射", limits)
+
+    def test_resource_choices_keep_selection_geometry_and_local_scope(self) -> None:
+        roles = read(ROOT / "docs/前端一致性.md")
+        self.assertRegex(roles, r"MoviePilotResourceFacetPicker.*MoviePilotResourceFilterDialog.*Views/MoviePilotResourceFilterStyles\.xaml.*ActiveFilterTag")
+        self.assertRegex(roles, r"ChoicesFlyout.*综合筛选.*ResourceFilterOptionStyle.*EgFilterChoiceStyle.*ToggleButton.*ControlFillColorQuarternaryBrush"
+                                r".*EgCardStrokeBrush.*高对比度.*EgSmallSurfaceCornerRadius.*92 至 240 DIP.*EgPickerRowHeight.*OptionSelection\.xaml")
+        self.assertRegex(roles, r"ResourceFilterLabelStyle.*EgBodyFontSize.*换行.*15 DIP.*ResourceFilterCheckStyle.*11 DIP.*原位"
+                                r".*九组分面.*标签.*发布时间.*仅有做种.*排除 HR.*单选或多选.*媒体库筛选.*详情按钮不跟随.*开发与验证\.md#资源搜索选项")
+        guide = read(ROOT / "docs/开发与验证.md")
+        body = guide.split("### 资源搜索选项", 1)[-1].split("\n#", 1)[0]
+        self.assertRegex(body, r"匿名主屏.*moviepilot-resources.*资源搜索.*快捷下拉.*综合筛选.*search-filters\.txt.*search-contrast\.txt")
+        self.assertRegex(body, r"1040、600、360 DIP.*20 个季集.*末项.*S01E01.*首项 S01E20.*同时选中.*multi-screen\.png.*focus-screen\.png.*不移位")
+        self.assertRegex(body, r"search-contrast-light-Normal-screen\.png.*深色.*边线.*PointerOver.*Pressed.*真实键鼠.*高对比度.*读屏另验")
+        self.assertRegex(body, r"标签.*发布时间.*仅有做种.*排除 HR.*全选.*清除.*resource-choices.*1、2、1、20、0.*长站名.*已选摘要.*站点卡.*详情按钮")
+
+    def test_more_forms_restore_distinguishes_placeholder_and_rating(self) -> None:
+        body = read(ROOT / "docs/开发与验证.md").split("## 设置与更多表单对照", 1)[-1].split("\n## ", 1)[0]
+        self.assertRegex(body, r"clear-state\.json.*before.*after.*empty-blurred\.json.*empty-blurred-screen\.png"
+                               r".*内部文本为空.*仍为 9.*placeholderMatches.*placeholderVisible.*占位.*残留文本")
+        self.assertRegex(body, r"1100 和 540 DIP.*更多 → 编辑元数据.*家长评分.*无改关闭.*TV-14.*恢复.*未设置"
+                               r".*picker-\{closed\|open\|reclosed\|selected\|returned\}.*选中标记.*UIA.*物理输入另验")
+        self.assertRegex(body, r"metadata.*飞牛元数据.*人物.*匹配.*fnnas-\{metadata,person,match\}.*field\.json"
+                               r".*editing.*failed.*empty.*pending.*540、380 DIP.*清除键右间距.*焦点.*命中.*位置偏移与点击失败分开记")
+
+    def test_poster_contrast_guide_separates_system_theme_and_keyboard_focus(self) -> None:
+        guide = read(ROOT / "docs/开发与验证.md")
+        roles = read(ROOT / "docs/前端一致性.md")
+        row = next((s for s in roles.splitlines() if s.startswith("| 海报选中图标的高对比度底色 |")), "")
+        self.assertRegex(row, r"PosterCard\.xaml.*EgPosterSelectedSurfaceStyle.*已看和收藏.*EgPosterSelectedSurfaceOpacity"
+                              r".*深浅主题取 0.*高对比度取 1.*EgWindowBrush.*SystemColorWindowTextColor.*24×24 DIP"
+                              r".*EgSmallActionCornerRadius.*32×32 DIP.*IsHitTestVisible=False.*AccessibilityView=Raw")
+        self.assertRegex(guide, r"poster-contrast.*只生成 .*hc-system.*4 组中央播放键.*8 组选中图标"
+                                r".*hc-resources.*12 组和 24 组.*缺组或混用.*归档标签.*不能独立证明")
+        self.assertRegex(guide, r"--selected.*poster-selected\.txt.*surface.*area.*外侧暗罩.*8 张"
+                                r".*poster-\*-focus-WatchedButton\.png.*poster-\*-focus-FavoriteButton\.png"
+                                r".*程序化键盘设焦.*每边中段至少九成.*3∶1.*均应保持不变.*邻键.*焦点环"
+                                r".*真实 Tab 顺序和读屏另验.*旧归档")
+
+    def test_selection_hosts_keep_window_inline_and_material_evidence_separate(self) -> None:
+        section = read(ROOT / "docs/开发与验证.md").split("## 设置双宿主实屏", 1)[-1].split("\n## ", 1)[0]
+        self.assertIn("-Section selection-hosts -Strict -CopyScreenshots -SingleScreen -NoCoalesce -ArchiveDirectory $archive", section)
+        self.assertRegex(section, r"selection-hosts\.json.*stage=complete.*inspect=false.*保留失败.*inspect=true")
+        self.assertRegex(section, r"ShellPage.*inline.*SettingsWindow.*window.*dark.*light.*商店版式.*全部媒体.*张数 9")
+        self.assertRegex(section, r"selection-<宿主>-<变体>-foreground\.json.*active=true.*lost=false")
+        self.assertRegex(section, r"closed → open → focused → returned.*数字框聚焦.*各五组.*during-skin.*returned-skin.*44 张.*selection-<宿主>-<变体>-<状态>\.json.*-screen\.png.*surface.*field")
+        self.assertRegex(section, r"BaseAlt.*EgCanvasBrush.*islandConnected.*Base.*micaAssigned.*canvasAlpha.*不能证明.*selection-surfaces.*物理键鼠")
+        self.assertRegex(section, r"dark.*light.*blue.*#252B3D.*separate.*#E4EDF8.*large")
+        self.assertRegex(section, r"同一宿主、条目、焦点和选择.*保持展开")
+        self.assertRegex(section, r"profileSize.*rowLabelSize.*rowLabelRect.*14 和 20.*15 和 21\.43.*弹层条目.*Windows 文字缩放")
+        self.assertRegex(self.index, r"InspectSelectionHosts.*五组.*44 张实屏")
+        self.assertRegex(read(FEATURES / "settings-search.md"), r"InspectSelectionHosts.*蓝灰.*深浅分设.*大字.*44 张实屏")
+        self.assertRegex(read(ROOT / ".claude/skills/momoka-runtime-proof/features/settings.md"), r"各五组.*展开期间换色与复原.*44 张主屏图")
+        host = read(ROOT / "src/Momoka.Shell/ShellNavigationProbe.SelectionHosts.cs")
+        self.assertIn('SelectionHostVariants = ["dark", "light", "blue", "separate", "large"]', host)
+        self.assertEqual(host.count("in SelectionHostVariants)"), 2)
+        for state in ("closed", "open", "focused", "returned", "during-skin", "returned-skin"):
+            self.assertIn(f'await TakeAsync("{state}")', host)
+
+        self.assertIn("InspectSelectionHosts", HANDLE.findall(read(FEATURES / "settings-search.md")))
+        self.assertIn("settings-search.md#设置双宿主实屏", self.index)
+        self.assertIn("selection-hosts.json", read(ROOT / ".claude/skills/momoka-runtime-proof/features/settings.md"))
+
+    def test_selection_input_requires_pointer_cancel_focus_and_key_commit(self) -> None:
+        section = read(ROOT / "docs/开发与验证.md").split("## 设置下拉键鼠选择", 1)[-1].split("\n## ", 1)[0]
+        self.assertRegex(section, r"独立匿名主屏.*InspectSelectionInput.*深色 1100 × 760 DIP.*失去前台.*保留失败.*Ctrl\+Shift\+Q")
+        self.assertRegex(section, r"左键单击.*轮播图用什么媒体.*全部媒体.*只看电影.*悬停.*不点击.*Esc.*取消.*全部媒体.*焦点回媒体框")
+        self.assertRegex(section, r"Shift\+Tab.*轮播图版式.*Tab.*空格.*一次向下键.*只看电影.*键盘焦点.*Enter.*已保存.*商店版式不变")
+        self.assertRegex(section, r"click → hover → escape → reverse → tab → space → down → enter.*8 对.*selection-input-<步骤>\.json.*-screen\.png")
+        self.assertRegex(section, r"selection-input\.json.*samples.*passed=true.*Steps=8.*Expected=done.*Invalid=false.*index=1.*saved=true.*selection-surfaces.*UIA.*selection-hosts.*读屏另验")
+        self.assertIn("InspectSelectionInput", HANDLE.findall(read(FEATURES / "settings-search.md")))
+        self.assertIn("settings-search.md#设置下拉键鼠选择", self.index)
+        self.assertIn("selection-input.json", read(ROOT / ".claude/skills/momoka-runtime-proof/features/settings.md"))
+
+    def test_selection_keyboard_starts_before_tab_and_preserves_mouse_probe(self) -> None:
+        section = read(ROOT / "docs/开发与验证.md").split("## 设置下拉纯键盘", 1)[-1].split("\n## ", 1)[0]
+        self.assertRegex(section, r"独立匿名主屏.*InspectSelectionKeyboard.*监听前聚焦.*轮播图版式.*KeyboardManualInstruction.*保留失败")
+        self.assertRegex(section, r"Tab 进入媒体框.*空格展开.*Esc 取消.*全部媒体.*Shift\+Tab.*Tab 进入媒体框.*空格重开.*一次向下键.*Enter 提交.*已保存")
+        self.assertRegex(section, r"entry-tab → entry-space → escape → reverse → tab → space → down → enter.*八对.*selection-keyboard-<步骤>\.json.*-screen\.png")
+        self.assertRegex(section, r"selection-keyboard\.json.*samples.*keyboardOnly=true.*start=layout-fixture.*Steps=8.*Expected=done.*Invalid=false.*passed=true.*index=1.*saved=true")
+        self.assertRegex(section, r"selection-input\.json.*keyboardOnly=false.*start=mouse.*分开计.*UIA.*不能代替真实按键.*读屏另验")
+        self.assertLessEqual({"InspectSelectionKeyboard", "KeyboardManualInstruction", "InspectSelectionInput"},
+                             set(HANDLE.findall(read(FEATURES / "settings-search.md"))))
+        recipe = FEATURES / "settings-search.md"
+        self.assertIn("ShellNavigationProbe.KeyboardManualPrompt.cs", read(recipe))
+        self.assertIn("unknown control handle: AbsentSelectionPrompt",
+                      validate_feature(recipe, read(recipe).replace("KeyboardManualInstruction", "AbsentSelectionPrompt")))
+        self.assertIn("settings-search.md#设置下拉纯键盘", self.index)
+        self.assertIn("selection-keyboard.json", read(ROOT / ".claude/skills/momoka-runtime-proof/features/settings.md"))
+
+    def test_selection_extra_states_cover_live_skin_and_motion_reopen(self) -> None:
+        section = read(ROOT / "docs/开发与验证.md").split("## 设置下拉选择实屏", 1)[-1].split("\n## ", 1)[0]
+        self.assertRegex(section, r"十对.*selection-dark-<状态>\.json.*-screen\.png.*disabled.*禁用.*焦点")
+        self.assertRegex(section, r"before-skin.*during-skin.*returned-skin.*展开中.*浅色.*深色.*选中标记.*容器身份不变")
+        self.assertRegex(section, r"界面偏好.*同一个动画下拉.*精简、关闭、完整.*motion-reduced.*motion-off.*motion-full.*-closed.*-open")
+        self.assertRegex(section, r"保存完成.*立即生效.*旧 GPU 偏好不变.*系统拒绝.*静止.*跨进程恢复.*负对照另验")
+
+    def test_selection_surface_guide_separates_palette_media_and_layout(self) -> None:
+        guide = read(ROOT / "docs/开发与验证.md")
+        section = guide.split("## 设置下拉选择实屏", 1)[-1].split("\n## ", 1)[0]
+        self.assertIn("-Section selection-surfaces -Strict -CopyScreenshots -SingleScreen -NoCoalesce -ArchiveDirectory $archive", section)
+        self.assertRegex(section, r"selection-foreground\.json.*confirmed=true.*stage=complete.*lost.*inspect=false.*保留失败.*inspect=true.*不能强行抢焦")
+        self.assertRegex(section, r"1100 × 760 DIP.*dark.*light.*blue.*separate.*large.*#252B3D.*#E4EDF8.*应用字号.*20.*DPI 另验")
+        self.assertRegex(section, r"closed → open → reclosed → layout-open → movies → returned.*\.json.*-screen\.png"
+                                  r".*轮播图用什么媒体.*全部媒体.*取消.*轮播图版式.*商店版式.*只看电影.*全部媒体.*焦点.*显示主页轮播大图")
+        self.assertRegex(section, r"同一画面.*取样位置.*CheckGlyph.*短竖条.*Pill.*唯一性.*UIA.*读屏")
+        self.assertRegex(section, r"模拟单选.*筛选多选.*详情文件选项.*命令菜单")
+        recipe = read(FEATURES / "settings-search.md")
+        self.assertIn("InspectSelectionSurfaces", HANDLE.findall(recipe))
+        self.assertRegex(recipe, r"当轮树.*InspectSelectionSurfaces.*开发与验证\.md#设置下拉选择实屏.*遮挡.*UIA.*物理键鼠")
+        self.assertIn("settings-search.md#设置下拉选择实屏", self.index)
+        self.assertIn("selection-foreground.json", read(ROOT / ".claude/skills/momoka-runtime-proof/features/settings.md"))
 
     def test_appearance_docs_separate_legacy_palettes_from_current_modes(self) -> None:
         shell = SKILL.parent.parent / "momoka-winui-shell"
@@ -325,6 +676,182 @@ class VerificationSkillTests(unittest.TestCase):
         self.assertIn("features/settings-search.md", read(SKILL.parent.parent / "momoka-runtime-proof/features/settings.md"))
         for file in ("AppearanceSettings.cs", "SettingsViewModel.Shortcuts.cs", "ShortcutFilterOption.cs"):
             self.assertIn(file, read(ROOT / "docs/源码结构.md"))
+
+    def test_chapter_preview_keeps_readout_and_skip_button(self) -> None:
+        guide = read(ROOT / "docs/前端一致性.md")
+        row = next(line for line in guide.splitlines() if line.startswith("| 集成播放器章节预览 |"))
+        for expected in ("时刻、章名和竖线", "140ms", "2 DIP", "100ms", "同章内移动不重播", "12 DIP",
+                         "跳过按钮", "原命中区", "HomeMotion.RevealSection", "chapter-pointer"):
+            self.assertIn(expected, row)
+
+    def test_more_forms_separates_settings_reference_from_real_menu_and_input_scope(self) -> None:
+        guide = read(ROOT / "docs/开发与验证.md")
+        section = guide.split("## 设置与更多表单对照", 1)[-1].split("\n## ", 1)[0]
+        entry = next((s for s in section.splitlines() if "-Section more-forms " in s), "")
+        for flag in ("-Exe $probeExe", "-Strict", "-CopyScreenshots", "-SingleScreen", "-NoCoalesce", "-ArchiveDirectory $archive"):
+            self.assertIn(flag, entry)
+        self.assertRegex(section, r"轮播图张数.*NumberBox.*InputBox.*普通、聚焦、清除与移焦恢复.*settings-dark\.json.*settings-light\.json")
+        self.assertRegex(section, r"匿名 Emby.*单集海报.*更多 → 编辑元数据.*MoreButton.*ItemCommand\.EditMetadata"
+                                  r".*宽窗和窄窗.*more-forms-\*\.json.*多行文本.*锁定.*日期.*外部 ID.*零写入")
+        self.assertRegex(section, r"UIA 调用.*程序设焦.*关闭处理器.*物理键盘.*指针命中.*读屏另验"
+                                  r".*metadata-inputs-\*-screen\.png.*直接创建表单.*保存失败、取消和重试")
+        skill = read(ROOT / ".claude/skills/momoka-runtime-proof/features/library.md")
+        self.assertRegex(skill, r"开发与验证\.md#设置与更多表单对照.*more-forms.*主屏.*轮播图张数.*单集海报.*编辑元数据.*零写入")
+
+    def test_motion_guidance_distinguishes_choice_effect_and_measurement(self) -> None:
+        docs = {name: read(ROOT / f"docs/{name}.md") for name in
+                ("前端一致性", "开发与验证", "架构总览", "源码结构", "WinUI动效施工文档", "后端能力矩阵")}
+        for page in ("library", "settings"):
+            docs[page] = read(SKILL.parent.parent / f"momoka-runtime-proof/features/{page}.md")
+        cases = [
+            ("前端一致性", "「UI 动画」下拉框", "「UI 动画」开关"),
+            ("前端一致性", "关闭、精简、完整", "关闭、完整"),
+            ("前端一致性", "保留已有 GPU 偏好，界面不提供开关", "隐藏 GPU 行和说明"),
+            ("前端一致性", "EgMediaScrimBrush", "EgScrimBrush"),
+            ("前端一致性", "PaletteRoleExtension", "静态色值"),
+            ("源码结构", "PaletteRoleExtension.cs", "Styles.xaml"),
+            ("源码结构", "WriteableBitmap", "Atlas"),
+            ("后端能力矩阵", "两款动态封面仅在完整档", "两款动态封面在精简档"),
+            ("后端能力矩阵", "精简或关闭时 APNG 显示静图", "精简时继续播放 APNG"),
+            ("library", "library-return", "首张海报"),
+            ("library", "poster-contrast", "单张截图"),
+            ("settings", "motion-preferences", "打开设置窗口"),
+            ("settings", "各档均不显示 GPU 选项或说明", "仅关闭时隐藏 GPU 选项"),
+            ("settings", "匿名夹具中分别预置 GPU 旧值开、关", "在下拉框下方拨动开关"),
+            ("settings", "通过 UIA 选择精简、关闭、完整", "直接写入存档"),
+            ("settings", "motion-rows", "只测最终状态"),
+            ("开发与验证", "MOMOKA_PROBE_LIFETIME", "LIFETIME"),
+            ("开发与验证", "performance-lifetime-extended.json", "performance-lifetime.json"),
+            ("开发与验证", "不得设置 `MOMOKA_PROBE_MOTION` 或 `MOMOKA_PROBE_GPU`", "可同时覆盖动效"),
+            ("开发与验证", "MOMOKA_PROBE_REOPEN", "settings.json"),
+            ("开发与验证", "同一构建的新进程", "重新显示窗口"),
+            ("开发与验证", "分开执行实屏轮和计时轮", "合并计时与截图"),
+            ("开发与验证", "匿名夹具预置 GPU 旧值", "用界面切换 GPU 开关"),
+            ("开发与验证", "preferenceRole=negative-control", "preferenceRole=accelerated"),
+            ("架构总览", "UiSettings.AnimationLevel", "UiSettings.AnimationsEnabled"),
+            ("架构总览", "旧 GPU 值不参与选路", "旧 GPU 值决定轨道"),
+            ("前端一致性", "只观察档位与系统许可", "同时观察 GPU 开关"),
+            ("WinUI动效施工文档", "同档切换旧值属于负对照", "同档切换旧值证明加速"),
+            ("WinUI动效施工文档", "完整档用 Rendering", "完整档用新增合成路径"),
+            ("源码结构", "SettingsRowsLayout.cs", "SettingsPage.xaml"),
+            ("WinUI动效施工文档", "同档常规路径", "关闭动画"),
+            ("WinUI动效施工文档", "不能证明加速", "足以证明加速"),
+        ]
+        def issues(source: dict[str, str]) -> list[str]:
+            problems = [f"{name}/{term}" for name, term, _ in cases if term not in source[name]]
+            if ("重新定位已实现的 UI 动画开关" in source["开发与验证"]
+                    or "可见的「GPU 动画加速」开关" in source["开发与验证"]
+                    or "保留原有「UI 动画」开关" in source["前端一致性"]):
+                problems.append("stale toggle")
+            return problems
+
+        self.assertEqual(issues(docs), [])
+        for name, needed, misleading in cases:
+            with self.subTest(document=name, requirement=needed):
+                changed = {**docs, name: docs[name].replace(needed, misleading)}
+                self.assertIn(f"{name}/{needed}", issues(changed))
+        self.assertIn("stale toggle", issues({**docs, "前端一致性": docs["前端一致性"] + "保留原有「UI 动画」开关"}))
+        self.assertIn("stale toggle", issues({**docs, "开发与验证": docs["开发与验证"] + "可见的「GPU 动画加速」开关"}))
+        sections = read(ROOT / "src/Momoka.Core/Infrastructure/ShellProbeSections.cs")
+        for section in ("motion-preferences", "motion-rows", "motion-posters", "performance-rows", "performance-posters",
+                        "library-return", "filter-return", "preview-layout", "design-tokens", "more-forms", "selection-surfaces", "selection-hosts", "poster-press", "sidebar-pointer", "wall-pointer", "chapter-pointer",
+                        "motion-volume", "performance-volume",
+                        "fnnas-episode-tabs", "poster-contrast"):
+            with self.subTest(section=section):
+                self.assertIn(f'"{section}"', sections)
+                self.assertIn(section, docs["开发与验证"])
+
+    def test_chapter_pointer_guide_requires_primary_input_and_labels_paused_frames(self) -> None:
+        for file in (ROOT / "docs/开发与验证.md", ROOT / ".claude/skills/momoka-runtime-proof/features/playback.md"):
+            guide = read(file)
+            row = next(line for line in guide.splitlines() if "--probe-shell --probe-section chapter-pointer" in line)
+            for expected in ("--probe-shell --probe-section chapter-pointer --screen=-2", "chapter-pointer.json",
+                             "指针归还", "不点击、不起播", "暂停定位帧", "不能用于性能计时"):
+                self.assertIn(expected, row)
+
+    def test_motion_recipe_matches_current_controls_and_bilingual_privacy(self) -> None:
+        recipe = read(FEATURES / "settings-search.md")
+        privacy = read(ROOT / "PRIVACY.md")
+        self.assertEqual(motion_doc_issues(recipe, privacy), [])
+        self.assertRegex(self.index, r"\(settings-search\.md\).*InspectSettingsOpening.*动画.*motion-preferences.*匿名 GPU.*六种组合")
+        self.assertNotIn("GPU 开关", self.index)
+        self.assertLessEqual({"UI 动画", "封面文字对齐", "右上角显示", "详情页自动播放"}, set(HANDLE.findall(recipe)))
+        english = json.loads(read(ROOT / "src/Momoka.Shell/Localization/SettingsEnglish.json"))
+        translated = next(line for line in privacy.splitlines() if line.startswith("**UI animations.**"))
+        self.assertNotIn("GPU 动画加速", english)
+        self.assertNotIn("GPU acceleration for animations", translated)
+        for label in ("UI 动画", "关闭", "精简", "完整"):
+            with self.subTest(label=label):
+                self.assertIn(english[label], recipe)
+                self.assertIn(english[label], translated)
+
+    def test_motion_recipe_rejects_unreachable_steps_and_misleading_claims(self) -> None:
+        recipe = read(FEATURES / "settings-search.md")
+        privacy = read(ROOT / "PRIVACY.md")
+        for original, replacement, issue in (
+            ("GPU 旧值开时走「精简 → 关闭 → 完整」", "GPU 旧值开时走「精简 → 完整」", "missing animation combination"),
+            ("GPU 旧值关时走", "GPU 旧值开时走", "missing animation combination"),
+            ("三个档位都不提供 GPU 选项", "关闭时隐藏 GPU 选项", "initial and legacy values"),
+            ("`封面文字对齐`", "`GPU 动画加速`", "retired GPU control"),
+            ("档位不变", "拨动 GPU 开关", "retired GPU control"),
+            ("均不应出现对应建议", "重新出现对应建议", "search old names in all modes"),
+            ("方向键和回车", "直接写配置", "visible level controls"),
+            ("Shift+Tab 原路返回", "焦点停在空行", "focus in all modes"),
+            ("在该行淡入时换档", "动画结束后换档", "interrupt a real row"),
+            ("gpuSource=anonymous-fixture", "gpuSource=UIA.Toggle", "fixture and UIA inputs"),
+            ("levelSource=UIA.SelectionItem", "levelSource=fixture", "fixture and UIA inputs"),
+            ("gpuVisible=false", "gpuVisible=true", "fixture and UIA inputs"),
+            ("缺省、显式关、显式开", "显式关、显式开", "preserve legacy values"),
+            ("保留两项", "清空两项", "system override"),
+            ("新进程", "当前窗口", "restart evidence"),
+            ("有效新档优先", "旧开关优先", "migration and invalid input"),
+            ("重置两项", "保留两项", "reset scope"),
+            ("先取消再确认", "只点确认", "reset dialog evidence"),
+            ("通知均为零", "允许多发通知", "reset dialog evidence"),
+            ("两个新字段均缺省", "显式写入完整和关", "reset dialog evidence"),
+            ("不能证明加速", "足以证明加速", "evidence limits"),
+            ("**三档选择。**", "**三档选择。** --probe-section", "diagnostic flags in user steps"),
+            ("保存档位", "发送档位", "local storage zh"),
+            ("no network requests", "a request", "local storage en"),
+            ("界面不提供开关", "界面提供开关", "hidden values zh"),
+            ("without a visible switch", "with a visible switch", "hidden values en"),
+            ("不含服务器、账号或凭据", "含服务器、账号和凭据", "backup and reset zh"),
+            ("exclude servers, accounts, and credentials", "include accounts", "backup and reset en"),
+        ):
+            with self.subTest(issue=issue):
+                self.assertTrue(original in recipe or original in privacy, f"mutation no longer applies: {original}")
+                broken = motion_doc_issues(recipe.replace(original, replacement), privacy.replace(original, replacement))
+                self.assertIn(issue, broken)
+
+    def test_skip_button_stays_clear_of_volume_in_short_windows(self) -> None:
+        guide = read(ROOT / "docs/开发与验证.md")
+        roles = read(ROOT / "docs/前端一致性.md")
+        self.assertRegex(roles, r"集成播放页的跳过片头和片尾.*14.*间隔 8 DIP.*14 DIP.*8 DIP.*最小高度 40 DIP"
+                                r".*EgPlayerControlCornerRadius.*1\.3 倍.*12 DIP.*20 DIP.*RailPlacement"
+                                r".*上移.*缩短滑杆.*逐步左移.*不移动音量热区")
+        recipe = next((s for s in guide.splitlines() if s.startswith("- **集成跳过按钮用例**")), "")
+        self.assertNotIn("21／27.3", recipe)
+        self.assertRegex(recipe, r"playback.*1100×680.*760×500.*UIA.*40 DIP.*20 DIP.*12 DIP.*1\.3 倍"
+                                 r".*560×360.*320×300.*临界值.*英文标题字号加倍.*不压音量条.*重合")
+        self.assertRegex(recipe, r"命中区固定.*精简档只淡入.*关闭档.*UIA Invoke.*按键处理器.*回车.*Delete.*Esc.*暂停.*十五秒"
+                                 r".*-screen\.png.*主屏截图.*-render\.png.*渲染图.*只检查姿态"
+                                 r".*player-skip-layout\.txt.*独占 uosc 与真实媒体播放另验")
+
+    def test_settings_search_pair_keeps_shortcut_geometry_and_distinct_actions(self) -> None:
+        roles = read(ROOT / "docs/前端一致性.md")
+        self.assertRegex(roles, r"ShortcutSearchBox.*SettingsSearchBox.*Theme/Styles\.xaml.*EgSearchBoxStyle"
+                                r".*EgSearchLeadingTextBoxStyle.*EgSearchGlyphStyle.*36 DIP.*EgSearchCornerRadius"
+                                r".*32,6,8,6.*E721.*32 DIP.*EgBodyFontSize.*EgTextDimBrush")
+        self.assertRegex(roles, r"左栏.*Theme/TextInputs\.xaml.*SettingsScroll.*FormInputs\.xaml.*EgWindowColor"
+                                r".*EgBorderStrongColor.*1 DIP.*高对比度.*可点击.*跳过 Tab.*Raw.*关闭命中.*#搜索框同屏核对")
+        guide = read(ROOT / "docs/开发与验证.md")
+        body = guide.split("### 搜索框同屏核对", 1)[-1].split("\n## ", 1)[0]
+        self.assertRegex(body, r"独立设置窗口.*同屏.*以右侧为基准.*普通、悬停、聚焦.*实际内框.*半透明.*高对比度.*主屏和进程")
+        self.assertRegex(body, r"Ctrl\+F.*点击放大镜.*建议.*即时筛选.*清除键仅清文字.*清空筛选.*归还焦点.*中文输入法")
+        self.assertRegex(body, r"settings.*shortcuts.*设置导航搜索与快捷键搜索共享控件面.*设置输入圆角"
+                               r".*SettingsSearchNavigationTests.*KeyboardJourneyTests.*主屏截图和实际输入分开记录")
+        self.assertIn("开发与验证.md#搜索框同屏核对", read(ROOT / ".claude/skills/momoka-runtime-proof/features/settings.md"))
+        self.assertNotIn("设置的两处搜索保留原颜色／内边距", guide)
 
     def test_shortcut_recipe_distinguishes_text_filter_and_binding_reset(self) -> None:
         settings = read(FEATURES / "settings-search.md")
@@ -347,20 +874,182 @@ class VerificationSkillTests(unittest.TestCase):
         self.assertIn("-Section settings,shortcuts -Strict -CopyScreenshots", read(ROOT / "docs/开发与验证.md"))
         self.assertIn("快捷键分类随可用动作更新", read(ROOT / "docs/后端能力矩阵.md"))
 
+    def test_search_families_keep_query_submit_and_clearance(self) -> None:
+        roles = read(ROOT / "docs/前端一致性.md")
+        self.assertRegex(roles, r"EgSearchMinHeight.*36 DIP.*Find.*五处.*EgSearchBoxStyle.*EgSearchTextBoxStyle.*10,0,6,0"
+                                r".*TitleSearchBox.*SearchInput.*MusicSearch.*TextInputs\.xaml.*版本窗口.*SearchInput"
+                                r".*SubtitleSearchInput.*DialogControls\.xaml.*垂直居中.*站点选择")
+        self.assertRegex(roles, r"WallKeywordBox.*即时筛选.*EgSearchFieldStyle.*TextInputs\.xaml.*EgSearchGlyphStyle.*不命中"
+                                r".*32,6,30,6.*两颗清除键")
+        guide = read(ROOT / "docs/开发与验证.md")
+        self.assertRegex(guide, r"search-pair-1100\.txt.*search-pair-760\.txt.*canvas.*expected.*恢复原主题和窗口底色"
+                                r".*浅色截图仅供排查重绘差异")
+        self.assertRegex(guide, r"Momoka\.Tests.*Momoka\.ResourceBrowserTests.*SearchLayout\.cs.*MoviePilotSearchShell\.cs"
+                                r".*48 DIP.*可拖动区域.*焦点交接.*SearchSitePicker.*SearchSubmit.*左侧.*站点仍可选")
+        self.assertRegex(guide, r"音乐库、版本窗口、字幕页.*一个右侧查询键.*订阅墙.*立即变化.*还原.*一颗可见清除键.*读屏")
+
+    def test_search_dialog_roles_keep_headers_and_local_toolbar_exceptions(self) -> None:
+        page = read(ROOT / "docs/前端一致性.md")
+        self.assertRegex(page, r"ResourceSearch.*EgSearchBoxStyle.*EgSearchTextBoxStyle.*查询键.*EgPickerRowHeight.*32 DIP")
+        self.assertRegex(page, r"VideoQueueSearchTerm.*EgSearchFieldStyle.*TextInputs\.xaml.*TextControlThemeMinHeight.*EgSearchMinHeight.*来源选择.*查找键")
+        self.assertRegex(page, r"AnimeSearchInput.*HistoryQuery.*EgSearchBoxStyle.*EgPanelSuggestTextBoxStyle.*含标题.*不能据此.*MediaIdBox.*KeywordBox.*DownloadSearchText.*FilterText")
+        self.assertRegex(page, r"DanmakuPanel\.Matching.*TextInputs\.xaml.*只有.*SeasonDateRow.*TextControlThemeMinWidth.*64 DIP.*五格.*右侧圆角.*屏蔽区")
+        guide = read(ROOT / "docs/开发与验证.md")
+        self.assertRegex(guide, r"1120 × 960.*760 × 820.*420 × 640.*\*S01E0\?\*\.mkv E02.*历史编号 2.*QueryButton.*DeleteButton.*焦点保留.*mp-series-search-<宽度>-screen\.png")
+        self.assertRegex(guide, r"视频队列.*1280、760、360 DIP.*清空.*未请求.*下一部.*恰好一次.*next.*video-queue-search-<宽度>-screen\.png.*micro-motion.*不重复拍")
+        self.assertRegex(guide, r"历史.*AniBT.*QueryButton.*anibt-episode-resources-screen\.png.*渲染图.*player-danmaku-episode-360-screen\.png.*两个宿主")
+
+    def test_keyboard_and_inline_recipes_preserve_proof_boundaries(self) -> None:
+        settings = read(FEATURES / "settings-search.md")
+        library = read(FEATURES / "library-search.md")
+        self.assertEqual(journey_doc_issues(self.index, settings, library), [])
+        self.assertIn("InspectSettingsInlineHost", HANDLE.findall(settings))
+        self.assertLessEqual({"InspectLibraryDetailKeyboard", "LibraryDetailKeyboardInstruction"}, set(HANDLE.findall(library)))
+        self.assertIn("features/library-search.md#片库详情首键", read(SKILL.parent.parent / "momoka-runtime-proof/features/library.md"))
+        self.assertLessEqual({"InspectPreviewKeyboard", "PreviewKeyboardInstruction"}, set(HANDLE.findall(library)))
+        self.assertLessEqual({"InspectKeyboardJourneyManual", "InspectKeyboardJourneyManualFromSearch",
+                              "InspectKeyboardJourneyManualFromResult"}, set(HANDLE.findall(library)))
+        proof = SKILL.parent.parent / "momoka-runtime-proof/features"
+        for file, target in (("settings", "settings-search.md#主窗内设置"), ("library", "library-search.md#键盘登录到设置"),
+                             ("library", "library-search.md#海报预览首键")):
+            with self.subTest(file=file):
+                self.assertIn("features/" + target, read(proof / (file + ".md")))
+
+    def test_keyboard_and_inline_claim_mutations_are_rejected(self) -> None:
+        docs = [self.index, read(FEATURES / "settings-search.md"), read(FEATURES / "library-search.md")]
+        for original, replacement, issue in (
+            ("#主窗内设置", "#其他", "inline map"),
+            ("#片库详情首键", "#其他", "detail keyboard map"),
+            ("不再程序移焦", "先程序移焦", "detail origin"),
+            ("后三步按 Shift+Tab", "后三步按 Tab", "detail directions"),
+            ("physicalTab=true", "physicalTab=false", "detail evidence"),
+            ("`Pointer` 状态均不能证明真实 Tab", "`Pointer` 状态可证明真实 Tab", "detail boundary"),
+            ("#键盘登录到设置", "#其他", "keyboard map"),
+            ("#海报预览首键", "#其他", "preview map"),
+            ("PreviewKeyboardInstruction", "OtherInstruction", "preview start"),
+            ("一次 Shift+Tab", "一次 Tab", "preview direction"),
+            ("returned=True", "returned=False", "preview receipt"),
+            ("直接聚焦均不能证明真实 Tab", "直接聚焦证明真实 Tab", "preview evidence"),
+            ("B 图显示后再释放 A 图", "切换前释放 A 图", "late artwork"),
+            ("跨卡异步调用仍未验证", "跨卡异步调用已验证", "late artwork"),
+            ("从正式 `ShellPage.Open` 开始", "从真实建窗失败开始", "inline entry"),
+            ("未触发真实建窗失败", "已触发真实建窗失败", "creation boundary"),
+            ("单跑 `settings` 分区不执行", "单跑 `settings` 分区已执行", "inspect mode"),
+            ("660 DIP", "760 DIP", "search entry"),
+            ("SidebarSettings", "SettingsButton", "sidebar entry"),
+            ("Shift+Tab", "Tab", "keyboard return"),
+            ("plays=0", "plays=1", "keyboard receipt"),
+            ("其他影片都不通过", "其他影片也通过", "keyboard identity"),
+            ("stageKeyValid=true", "stageKeyValid=false", "keyboard events"),
+            ("stageKeys=1", "stageKeys=0", "keyboard events"),
+            ("760 指主窗宽度", "760 指独立窗宽度", "window evidence"),
+            ("都不能证明第 6 步或完整流程", "都能证明完整流程", "seed boundary"),
+            ("narratorTested=false", "narratorTested=true", "input boundary"),
+        ):
+            with self.subTest(issue=issue):
+                self.assertTrue(any(original in doc for doc in docs))
+                self.assertIn(issue, journey_doc_issues(*(doc.replace(original, replacement) for doc in docs)))
+
+    def test_filter_capture_recipe_preserves_manual_and_secondary_boundaries(self) -> None:
+        recipe = read(FEATURES / "library-search.md")
+        self.assertRegex(recipe, r"自动 .*filter-return.*open.*exit.*reverse.*closed.*return")
+        self.assertRegex(recipe, r"主屏.*-screen\.png.*副屏.*-render\.png.*检查台.*另存")
+        source = read(ROOT / "src/Momoka.Shell/ShellNavigationProbe.FilterReturn.cs")
+        self.assertEqual(re.findall(r'await CaptureAsync\("(\w+)"', source),
+                         ["open", "exit", "reverse", "closed", "return"])
+        self.assertEqual(source.count("SaveProbeScreenAsync("), 1)
+        self.assertIn('if (!manual) await SaveProbeScreenAsync(prefix + "-screen.png");', source)
+
+    def test_filter_input_recipe_separates_observed_mouse_from_invocation(self) -> None:
+        recipe = read(FEATURES / "library-search.md")
+        self.assertIn("InspectFilterInput", read(FEATURES / "README.md"))
+        self.assertLessEqual({"InspectFilterInput", "FilterButton", "FilterCloseButton", "筛选", "关闭筛选"}, set(HANDLE.findall(recipe)))
+        self.assertRegex(recipe, r"鼠标.*筛选.*Esc.*Enter.*鼠标.*关闭筛选.*Enter.*Esc")
+        self.assertRegex(recipe, r"filter-input\.txt.*press=1 release=1.*keys=1.*valid=True.*complete writes=0 plays=0")
+        self.assertRegex(recipe, r"70 毫秒.*不计.*自然")
+        self.assertRegex(recipe, r"Invoke.*按下.*松开.*未验证.*坐标")
+        self.assertRegex(recipe, r"自动离页.*返回.*排序.*程序")
+        self.assertRegex(recipe, r"取消.*不计.*通过")
+
+    def test_player_stop_handoff_uses_separate_bands_and_no_fullscreen_deadline(self) -> None:
+        guide = read(ROOT / "docs/开发与验证.md")
+        section = guide.split("**关闭前直接返回浏览页（R18）。**", 1)[-1].split("报告位于", 1)[0]
+        self.assertRegex(section, r"5/12.*黄区.*1/2.*交界.*7/12.*蓝区.*三处读数均须完整.*只作诊断")
+        self.assertRegex(section, r"窗口模式.*2∶1.*末次矩形须是恢复后的客户区.*至少 200 ms.*各至少 4 个.*黄区首尾不同")
+        self.assertRegex(section, r"全屏模式.*末次矩形不能是恢复后的客户区.*不以时长判定.*各至多 2 个")
+        self.assertIn("exit-fade-screen.png", section)
+        fixture = read(ROOT / "tests/Momoka.PlayerMotionProbeTests/README.md")
+        self.assertIn("--screen=-2", fixture)
+        self.assertIn("开发与验证.md#隔离缩放像素回归", fixture)
+        for source in (section, fixture):
+            self.assertNotRegex(source, r"全屏[^。\n]*(?:<|少于|小于)\s*200\s*ms")
+
+    def test_more_forms_reference_keeps_foreground_retry_separate_from_input(self) -> None:
+        recipe = self.example_text
+        self.assertIn("InspectMoreFormsReference", HANDLE.findall(recipe))
+        self.assertRegex(self.index, r"dialogs\.md#更多表单与设置实屏.*InspectMoreFormsReference.*主屏和 UIA.*实际键鼠另验")
+        self.assertRegex(recipe, r"匿名主屏检查台.*前台.*当轮树.*InspectMoreFormsReference.*点击一次.*more-forms.*UIA.*#设置与更多表单对照")
+        self.assertRegex(recipe, r"more-forms-foreground\.json.*inspect=true.*confirmed=true.*stage=complete.*lost.*为空"
+                                 r".*普通分区和检查台分列.*整轮无效.*禁止强行抢焦.*不计作实际键鼠")
+        guide = read(ROOT / "docs/开发与验证.md")
+        body = guide.split("## 设置与更多表单对照", 1)[-1].split("\n## ", 1)[0]
+        self.assertRegex(body, r"settings-\{dark\|light\}-variants\.json.*more-forms-\{dark\|light\}-1100-variants\.json"
+                               r".*switched.*returned.*同一输入实例.*草稿.*焦点.*临时禁用.*探针注入.*locked.*仍可编辑")
+        self.assertRegex(body, r"more-forms-foreground\.json.*inspect=false.*保留该次失败.*dialogs\.md#更多表单与设置实屏"
+                               r".*inspect=true.*分开计.*禁止强行抢焦")
+        broken = recipe.replace("InspectMoreFormsReference", "InspectMoreFormsStale")
+        self.assertIn("unknown control handle: InspectMoreFormsStale", validate_feature(self.example, broken))
+
     def test_missing_section_is_rejected(self) -> None:
         broken = self.example_text.replace("## Gotchas", "### Gotchas")
         self.assertIn("four ordered feature sections are required", validate_feature(self.example, broken))
 
+    def test_more_form_input_recipe_requires_observed_keys_and_same_run(self) -> None:
+        recipe = self.example_text
+        self.assertLessEqual({"InspectMoreFormsInput", "MoreFormsInputInstruction"}, set(HANDLE.findall(recipe)))
+        self.assertRegex(self.index, r"dialogs\.md#更多表单键鼠取消.*InspectMoreFormsInput.*不穿透.*同轮九步输入")
+        body = recipe.split("### 更多表单键鼠取消", 1)[-1].split("\n##", 1)[0]
+        self.assertRegex(body, r"独立匿名主屏.*当轮树.*InspectMoreFormsInput.*UIA.*仅准备前件.*MoreFormsInputInstruction"
+                               r".*一个动作.*提示更新.*前后 UI 树和主屏截图.*不会自动截图")
+        self.assertRegex(body, r"左键按下并释放.*NameBox.*按 Tab.*NameLock.*Shift\+Tab.*NameBox")
+        self.assertEqual(re.findall(r"Ctrl\+[AZ]|Backspace", body), ["Ctrl+A", "Backspace", "Ctrl+Z", "Ctrl+A", "Backspace"])
+        self.assertRegex(body, r"两次清空.*禁用保存.*原文恢复.*保存可用")
+        self.assertRegex(body, r"本轮 `screenshotId`.*右侧.*空白遮罩.*单击一次左键.*底页没有收到按下.*保留失败.*不补焦.*读屏另验")
+        self.assertRegex(body, r"more-forms-input\.json.*more-forms-input-route\.json.*同一 `run`.*Steps=9.*passed=true"
+                               r".*underlying=0.*result=None.*action=backdrop-press.*physicalKeys=true.*physicalPointer=true.*零写入、零播放")
+        broken = recipe.replace("MoreFormsInputInstruction", "MoreFormsObsoleteInstruction")
+        self.assertIn("unknown control handle: MoreFormsObsoleteInstruction", validate_feature(self.example, broken))
+
     def test_missing_preconditions_are_rejected(self) -> None:
         broken = self.example_text.replace("Preconditions:", "Preparation:")
         self.assertIn("drive preconditions are required", validate_feature(self.example, broken))
+
+    def test_danmaku_input_surface_uses_role_and_live_size(self) -> None:
+        row = next(line for line in read(ROOT / "docs/前端一致性.md").splitlines() if line.startswith("| 集成播放页静音、弹幕输入和发送 |"))
+        self.assertRegex(row, r"回执共用.*PlayerDanmakuInputBrush.*PlayerInkBrush.*EgBodyFontSize.*ThemeHost\.CurrentProfile\.Scale")
+        self.assertNotIn("PlayerGlassTopBrush", row)
+        guide = read(ROOT / "docs/开发与验证.md")
+        self.assertRegex(guide, r"760 DIP 宽窗内.*20 调至 12 再调回 20.*danmaku-input-fonts\.jsonl.*草稿、焦点和命中"
+                                r".*danmaku-input-scenes\.jsonl.*回执、文件信息.*重叠.*不代替真实指针")
+
+    def test_player_mute_and_danmaku_use_video_control_roles(self) -> None:
+        guide = read(ROOT / "docs/开发与验证.md")
+        roles = read(ROOT / "docs/前端一致性.md")
+        row = next((s for s in roles.splitlines() if s.startswith("| 集成播放页静音、弹幕输入和发送 |")), "")
+        self.assertRegex(row, r"EgPlayerControlCornerRadius.*OsdButtonStyle.*PlayerControlCorners"
+                              r".*窗口圆角 2 DIP.*最大化和全屏.*3 DIP.*输入框和发送键保持 2 DIP")
+        self.assertRegex(row, r"PlayerDanmakuInputBrush.*PlayerInkBrush.*PlayerStripHoverBrush"
+                              r".*PlayerStripPressedBrush.*PlayerStripHoverInkBrush.*禁用.*PlayerInkDimBrush")
+        self.assertRegex(guide, r"playback.*弹幕输入和静音键.*360、760 和 1000 DIP.*内框.*发送键模板"
+                                r".*760 DIP.*普通、悬停、按下.*禁用态.*danmaku-input-layout\.txt"
+                                r".*danmaku-input-\*-screen\.png.*不代替真实指针.*自检.*全屏圆角")
 
     def test_invented_control_is_rejected(self) -> None:
         broken = self.example_text.replace("AutomationId: `InspectOutsideDismiss`", "AutomationId: `UnknownVerificationButton`")
         self.assertIn("unknown control handle: UnknownVerificationButton", validate_feature(self.example, broken))
 
     def test_broken_source_link_is_rejected(self) -> None:
-        broken = self.example_text.replace("ShellNavigationProbe.Inspect.cs", "NoVerificationSource.cs")
+        broken = re.sub(r"ShellNavigationProbe\.[\w.]+\.cs", "NoVerificationSource.cs", self.example_text)
         issues = validate_feature(self.example, broken)
         self.assertTrue(any(issue.startswith("missing link:") for issue in issues))
         self.assertIn("the recipe must link its control source", issues)
@@ -368,6 +1057,25 @@ class VerificationSkillTests(unittest.TestCase):
     def test_cached_ui_index_is_rejected(self) -> None:
         broken = self.example_text + "\n`sky.click({element_index: 12})`\n"
         self.assertIn("UI indexes must come from the current observation", validate_feature(self.example, broken))
+
+    def test_standalone_chapter_preview_explains_what_moves_and_what_stays(self) -> None:
+        guide = read(ROOT / "docs/开发与验证.md")
+        section = guide.split("## 独占 uosc 离线交互回归", 1)[1].split("\n## ", 1)[0]
+        self.assertRegex(section, r"独占时间轴.*指针竖线.*片头或片尾.*向左.*上移.*round\(8 × state\.scale\)"
+                                  r".*竖线、命中章节和实际跳转时刻保持不变.*逐像素.*长标题换行.*省略号"
+                                  r".*缩略图放不下时保留时间和章名.*再次显示缩略图.*仅时间.*左侧.*ASS.*主屏显示另验")
+
+    def test_standalone_skip_distinguishes_real_samples_and_lua_input(self) -> None:
+        guide = read(ROOT / "docs/开发与验证.md")
+        self.assertRegex(guide, r"standalone-red\.mp4.*standalone-cyan\.mp4.*同一个 mpv 窗口.*真实鼠标操作")
+        self.assertRegex(guide, r"青色样片暂停.*momoka-skip-offer.*standalone-playback-probe\.txt"
+                                r".*standalone-skip-opening-screen\.png.*standalone-skip-ending-screen\.png"
+                                r".*standalone-skip-cleared-screen\.png.*亮像素数.*24 个.*6 个.*无音轨"
+                                r".*音量条避让、缩放和命中.*#独占-uosc-离线交互回归")
+        section = guide.split("## 独占 uosc 离线交互回归", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("py tools/test-uosc.py --output work/uosc-interaction-run", section)
+        self.assertRegex(section, r"独占界面说明.*assets/mpv-ui/README\.md.*中英文.*760×500.*1100×680"
+                                  r".*全屏缩放.*逐像素.*静音热区.*320×300.*100 再到 0.*静音一次.*跳过一次.*暂停零次")
 
     def test_case_without_stable_control_is_rejected(self) -> None:
         broken = HANDLE.sub("control named by position", self.example_text)

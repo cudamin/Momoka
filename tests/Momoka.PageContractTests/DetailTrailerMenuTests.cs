@@ -56,6 +56,14 @@ internal static class DetailTrailerMenuTests
             Assert.Contains("new ButtonAutomationPeer(more)", probe);
             Assert.Contains("RequirePosterMenu(inFrame: true);", probe);
             Assert.Contains("new[] { 1280, 760 }", probe);
+            var more = probe.Split("var moreMenu = Get<MenuFlyout>(page,")[1].Split("new MenuFlyoutItemAutomationPeer(entry).Invoke();")[0];
+            var frames = more.Split("detail-trailers-more-{width}-screen.png");
+            Assert.Equal(2, frames.Length);
+            foreach (var side in frames)
+            {
+                Assert.Contains("TrailerMenuVisible(moreMenu)", side);
+                Assert.Contains("RequirePosterMenu(inFrame: true, expectDetail: true);", side);
+            }
         });
 
         Test("预告菜单拍屏前后都核对同一个已展开浮层，关闭后必须拒绝取证", () =>

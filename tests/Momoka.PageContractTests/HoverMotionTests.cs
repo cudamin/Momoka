@@ -10,6 +10,135 @@ internal static class HoverMotionTests
 {
     internal static void Register()
     {
+        Test("预览分区同时检查面板和动态浏览控件，两个入口检查双语并恢复语言", () =>
+        {
+            var entry = Read("src/Momoka.Shell/ShellNavigationProbe.cs");
+            var selected = Block(entry, "if (selected.Contains(ShellProbeSections.PreviewLayout))");
+            foreach (var name in new[] { "PreviewAccessibility", "BrowseAccessibility" })
+            {
+                Assert.Contains(name + "Async, 180, ShellProbeSections.PreviewLayout)", selected);
+                var probe = Read($"src/Momoka.Shell/ShellNavigationProbe.{name}.cs");
+                Assert.Contains("UiLanguages.English", probe);
+                Assert.Contains("UiLanguages.Chinese", probe);
+                Assert.Contains(name == "PreviewAccessibility" ? "UiLanguage.Initialize(language);" : "UiLanguage.Initialize(savedLanguage);", probe);
+                Assert.Contains("ShellNavigationProbe." + name + ".cs", Read("src/Momoka.Shell/Probes.Exclude.props"));
+            }
+        });
+        Test("预览按钮停留与长按检查在设置复位后还须单独记录并核实指针归还", () =>
+        {
+            var dwell = Block(Read("src/Momoka.Shell/ShellNavigationProbe.PreviewAccessibility.cs"), "Task PreviewButtonDwellAsync(");
+            RequireOrder(dwell, "holdComplete=true", "restored={saved}/{gpu}", "finally", "pointer.Dispose();", "finally",
+                "pointerRestored={pointer.Restored}", "pointer.Interruption", "preview-button-dwell.txt", "Require(pointer.Restored,");
+        });
+        Test("预览焦点从真实宿主走窗口 Tab 顺序，区分直接聚焦，退出后禁止手动回填", () =>
+        {
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.PreviewAccessibility.cs");
+            RequireOrder(Block(probe, "Task PreviewAccessibilityAsync("), "if (DualScreenProbe.IsSecondary) readings.Add(",
+                "else await CheckPreviewFocusAsync(fixture, readings, failures);", "Require(failures.Count == 0");
+            var check = Block(probe, "Task CheckPreviewFocusAsync(");
+            RequireOrder(check, "Content = poster", "Get<FocusWatch>(poster, \"_focus\").HostControl", "SearchRoot = root.Content",
+                "FocusManager.GetFocusedElement(root)", "FocusNavigationDirection.Next", "FocusNavigationDirection.Previous",
+                "host.Focus(FocusState.Keyboard)", "await DrainAsync()", "preopen=", "Require(ReferenceEquals(Focused(), host)",
+                "poster.ShowPreviewForShot()", "immediate=", "await LayoutAsync(preview)", "Descendants(preview).ToHashSet()",
+                "var start = Focused();", "var fromHost = ReferenceEquals(start, host) && host.FocusState == FocusState.Keyboard",
+                "while (!Inside() && popup.IsOpen && visited.Add(Focused()))", "FocusManager.TryMoveFocus(direction, navigation)",
+                "await WaitForDiagnosticsFrameAsync()", "if (Inside()) route = !moved ? \"automatic\" : fromHost ? \"tab\" : origin;",
+                "if (!moved || Focused() is null) break;",
+                "direct-keyboard", "open.Focus(FocusState.Keyboard)", "Require(Inside()", "Call(poster, \"ClosePreview\", false)",
+                "ReferenceEquals(Focused(), host)", "host.FocusState == FocusState.Keyboard", "!popup.IsOpen");
+            foreach (var forbidden in new[] { "SearchRoot = preview", "IsTabStop =", "TabIndex =", "popup.IsOpen =",
+                "preview.Reset()", "ShellProbePointer", "SendInput", "Get<Button>(preview, \"PlayButton\")" })
+                Assert.DoesNotContain(forbidden, check);
+            RequireOrder(check, "host.LosingFocus += Losing;", "object? Focused() => FocusManager.GetFocusedElement(root);",
+                "start is null ? \"root-empty\" : \"root-other\"", "new HashSet<object?>", "host.LosingFocus -= Losing;");
+            Assert.DoesNotContain("FocusManager.GetFocusedElement(root) as Control", check);
+            Assert.Equal(1, check.Split("host.Focus(", StringSplitOptions.None).Length - 1);
+        });
+        Test("预览真实 Tab 和 Shift+Tab 只由独立检查台观察，拒绝程序导航、重复键和错目标", () =>
+        {
+            var inspect = Read("src/Momoka.Shell/ShellNavigationProbe.Inspect.cs");
+            RequireOrder(inspect, "AddCheck(\"InspectPreviewKeyboard\"", "PreviewKeyboardAsync, ShellProbeSections.PreviewLayout");
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.PreviewAccessibility.cs");
+            var manual = Block(probe, "Task PreviewKeyboardAsync(");
+            RequireOrder(manual, "_options.InspectShell && !DualScreenProbe.IsPaired", "CheckPreviewFocusAsync(", "prompt", "finally", "File.WriteAllLines");
+            var check = Block(probe, "Task CheckPreviewFocusAsync(");
+            RequireOrder(check, "host.Focus(FocusState.Keyboard)", "poster.ShowPreviewForShot()", "if (prompt is not null)",
+                "await ObservePreviewTabAsync(", "actions.Count == 0 && hostClicks == 0 && fixture.Actions.Plays == 0", "continue;",
+                "FocusManager.TryMoveFocus(", "if (prompt is not null) return;", "await CheckOldInvokeAsync(");
+            var keys = Block(probe, "Task ObservePreviewTabAsync(");
+            RequireOrder(check, "await ObservePreviewTabAsync(", "await DrainAsync()", "var returned = ReferenceEquals(Focused(), host)",
+                "host.FocusState == FocusState.Keyboard", "!popup.IsOpen && returned", "continue;");
+            RequireOrder(keys, "var current = true;", "current &= active;", "current = current && Front() && popup.IsOpen",
+                "ReferenceEquals(popup.Child, preview)", "ReferenceEquals(popup.XamlRoot, root)", "ReferenceEquals(preview.XamlRoot, root)",
+                "!repeat && CheckSession()", "validMove = keys == 1 && CheckSession()", "Popup.IsOpenProperty, (_, _) => current = false",
+                "window.FocusChanged += Activated;", "-start-screen.png", "Require(CheckSession() && keys == 0 && moves == 0",
+                "await UntilAsync(() => !CheckSession()", "Require(CheckSession()", "await WaitForDiagnosticsFrameAsync()",
+                "moves == 1 && validMove && CheckSession()", "expected.TransformToVisual(preview)", "-focus-screen.png",
+                "Require(CheckSession() && keys == 1 && moves == 1", "ReferenceEquals(FocusManager.GetFocusedElement(root), expected)",
+                "finally", "window.FocusChanged -= Activated;", "popup.UnregisterPropertyChangedCallback(Popup.IsOpenProperty, openToken)");
+            RequireOrder(keys, "FocusNavigationDirection.Previous", "reverse ? \"PlayButton\" : \"DetailsButton\"", "ReferenceEquals(start, popup)",
+                "Windows.System.VirtualKey.Tab", "Native.ShiftHeld", "Native.CtrlHeld", "Native.AltHeld", "args.KeyStatus.WasKeyDown",
+                "shift == reverse", "!control && !alt && !repeat", "args.InputDevice == FocusInputDeviceKind.Keyboard",
+                "ReferenceEquals(args.NewFocusedElement, expected)", "popup.AddHandler(UIElement.PreviewKeyDownEvent",
+                "preview.GettingFocus += Getting;", "await UntilAsync(", "await WaitForDiagnosticsFrameAsync()", "FocusManager.GetFocusedElement(root)",
+                "keys == 1 && validKey", "moves == 1 && validMove", "ReferenceEquals(actual, expected)", "expected.FocusState == FocusState.Keyboard",
+                "finally", "preview.GettingFocus -= Getting;", "popup.RemoveHandler(UIElement.PreviewKeyDownEvent");
+            foreach (var forbidden in new[] { ".Focus(", "TryMoveFocus(", "Invoke(", "args.Handled =", "SendInput", "SetFocus(", "IsTabStop =" })
+                Assert.DoesNotContain(forbidden, keys);
+        });
+        Test("预览同一容器换卡后再释放匿名旧图片，确认旧图实际完成且新图和焦点从未被覆盖", () =>
+        {
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.PreviewAccessibility.cs");
+            Assert.Contains("if (!DualScreenProbe.IsSecondary) await CheckLatePreviewArtworkAsync(fixture, readings);",
+                Block(probe, "Task PreviewAccessibilityAsync("));
+            var late = Block(probe, "Task CheckLatePreviewArtworkAsync(");
+            RequireOrder(late, "fixture.Transport.Reply = async", "held.TrySetResult(true)", "await release.Task.WaitAsync(token)",
+                "poster.ShowPreviewForShot() == first.Title", "await held.Task.WaitAsync", "first.LoadPreviewArtworkAsync(width, CancellationToken.None)",
+                "downloads.Demands == 2", "!shared.IsCompleted", "preview-late-a-held-screen.png", "poster.Card = second;",
+                "oldToken.IsCancellationRequested && poster.ShowPreviewForShot() == second.Title", "PosterCache.TryGet(key, out var wide)",
+                "ReferenceEquals(wide, picture.Source)", "details.Focus(FocusState.Keyboard)", "picture.RegisterPropertyChangedCallback",
+                "transition.RegisterPropertyChangedCallback", "preview-late-b-ready-screen.png", "!shared.IsCompleted && downloads.Demands == 1 && Current()",
+                "release.TrySetResult(true)", "await shared.WaitAsync", "old.PixelHeight > old.PixelWidth", "preview-late-b-after-screen.png",
+                "oldRequests == 1 && newRequests == 1 && mutations == 0 && downloads.Demands == 0 && Current()",
+                "picture.UnregisterPropertyChangedCallback", "transition.UnregisterPropertyChangedCallback", "ReferenceEquals(popup.Child, preview)",
+                "ReferenceEquals(picture.Source, wide)", "ReferenceEquals(FocusManager.GetFocusedElement(preview.XamlRoot), details)",
+                "actions == 0 && fixture.Actions.Plays == 0", "finally", "release.TrySetResult(true)", "fixture.Transport.Reply = original");
+            foreach (var forbidden in new[] { "preview.SetArtwork(", "picture.Source =", "preview.Reset(", "PosterCache.Remember(" })
+                Assert.DoesNotContain(forbidden, late);
+        });
+        Test("预览退出后先发旧 UIA 请求再换卡，核对实际 Click 与新卡单次详情", () =>
+        {
+            var check = Block(Read("src/Momoka.Shell/ShellNavigationProbe.PreviewAccessibility.cs"), "Task CheckPreviewFocusAsync(");
+            RequireOrder(check, "poster.ActionRequested +=", "open.Click +=", "Call(poster, \"ClosePreview\", false)",
+                "!Get<bool>(preview, \"_shown\")", "stale.Invoke();", "var synchronous = clicks;", "poster.Card = second;",
+                "poster.ShowPreviewForShot()", "await DrainAsync()", "clicks == 1", "actions.Count == 0", "hostClicks == 0",
+                "ReferenceEquals(Get<CardItem>(preview, \"_card\"), second)", "InvokeSubscriptionButton(open)", "await DrainAsync()",
+                "clicks == 2", "actions.Count == 1", "CardAction.Details", "ReferenceEquals(actions[0].Card, second)",
+                "fixture.Actions.Plays == 0", "open.Click -=");
+            RequireOrder(check, "if (clicks == 1) crossed = reopened && ReferenceEquals(poster.Card, second);", "crossRound=");
+            var interval = check[check.IndexOf("stale.Invoke();", StringComparison.Ordinal)..check.IndexOf("reopened = poster.ShowPreviewForShot()", StringComparison.Ordinal)];
+            Assert.DoesNotContain("await ", interval);
+            Assert.Contains("DispatcherQueuePriority.Low", check);
+        });
+        Test("预览分区独立覆盖真实弹窗反向、短淡变与切档，组合请求由媒体库只执行一次", () =>
+        {
+            var entry = Block(Read("src/Momoka.Shell/ShellNavigationProbe.cs"), "if (selected.Contains(ShellProbeSections.PreviewLayout))");
+            RequireOrder(entry, "!selected.Contains(ShellProbeSections.Library)", "HoverPreviewAsync, 180, ShellProbeSections.PreviewLayout");
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.HoverPreview.cs");
+            var check = Block(probe, "Task HoverReducedFramesAsync(");
+            RequireOrder(check, "UiAnimationLevel.Reduced", "preview.PlayEnter()", "Get<Storyboard>(preview, \"_panelFade\")",
+                "SeekAlignedToLastTick", "SaveProbeScreenAsync", "preview.PlayExit(", "preview.PlayEnter()", "UiAnimationLevel.Full");
+            Assert.Contains("await HoverReducedFramesAsync(preview, readings)", Block(probe, "Task HoverPreviewAsync("));
+            Assert.Contains("fixture.Actions.Plays == 0", probe);
+        });
+        Test("悬停探针的影视、专辑与最终清理均恢复原动效档位和 GPU 开关", () =>
+        {
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.HoverPreview.cs");
+            Assert.Contains("var originalMotion = HomeMotion.PreferenceLevel;", probe);
+            Assert.Contains("var originalGpu = HomeMotion.GpuPreferenceEnabled;", probe);
+            Assert.Equal(3, probe.Split("HomeMotion.ApplyPreference(originalMotion, originalGpu);", StringSplitOptions.None).Length - 1);
+            Assert.DoesNotContain("HomeMotion.PreferenceEnabled", probe);
+        });
         Test("叠轮播封面在真实换主后核对旧池释放前后的持有者", () =>
         {
             var probe = Read("src/Momoka.Shell/ShellNavigationProbe.HomeLibraryReturn.cs");
@@ -79,6 +208,11 @@ internal static class HoverMotionTests
         Test("底栏、全页音量与海报墙在截图、菜单或用户接管后不再无条件点击和回位", () =>
         {
             var source = Read("src/Momoka.Shell/ShellNavigationProbe.MusicVolume.cs");
+            var click = Block(source, "public static bool Click()");
+            RequireOrder(click, "Flags = 0x0002", "Flags = 0x0004", "var accepted = SendInput(2, [down, up]",
+                "return ShellProbePointer.CompleteClick(accepted, () => LeftButton(false));");
+            Assert.Equal(2, click.Split("SendInput(", StringSplitOptions.None).Length);
+            Assert.DoesNotContain("LeftButton(true)", click);
             Assert.Contains("ShellProbePointer", source);
             Assert.Contains("Require(PointerAt(element, point)", source);
             Assert.Contains("slider.AddHandler(UIElement.PointerWheelChangedEvent", source);
@@ -89,10 +223,104 @@ internal static class HoverMotionTests
             Assert.DoesNotContain("Native.MovePointerTo", source);
             Assert.Contains("ShellProbePointer", Read("src/Momoka.Shell/ShellNavigationProbe.MotionBrowse.cs"));
         });
+        Test("图标栏和海报墙专用行程只在匿名主屏进行，拒绝聚焦点击、预告和播放", () =>
+        {
+            var common = Read("src/Momoka.Shell/ShellNavigationProbe.Pointer.cs");
+            var host = Block(common, "bool IsBrowsePointerHost(");
+            foreach (var required in new[] { "_options.ProbeShell", "_options.InspectShell", "ShellProbeSections.AllowsPointer",
+                "ShellProbeSections.SidebarPointer", "ShellProbeSections.WallPointer", "DualScreenProbe.IsSecondary",
+                "DualScreenProbe.IsPaired", "ScreenPlacement.Primary", "display.IsPrimary", "Native.GetWindowRect" })
+                Assert.Contains(required, host);
+            var focus = Block(common, "Task ActivateBrowsePointerAsync(");
+            Assert.Contains("Native.GetForegroundWindow() == window.Handle", focus);
+            Assert.Contains("pointer.PinAfterFocus()", focus);
+            var sidebar = Read("src/Momoka.Shell/ShellNavigationProbe.Sidebar.cs");
+            var browse = Read("src/Momoka.Shell/ShellNavigationProbe.MotionBrowse.cs");
+            var rail = Block(sidebar, "Task CheckSidebarPreviewPointerAsync(");
+            var wall = Block(browse, "Task CheckWallPointerAsync(");
+            foreach (var check in new[] { rail, wall })
+            {
+                foreach (var required in new[] { "new ShellProbePointer(window.Handle, IsBrowsePointerHost)",
+                    "await ActivateBrowsePointerAsync(pointer)", "pointer.TryMove(target)", "pointer.Pin(target, out actual,",
+                    "BrowsePointerPoint(actual)", "pointer.CheckPosition()", "Require(pointer.Restored", "pointer.Interruption" })
+                    Assert.Contains(required, check);
+                Assert.Contains("pointer.Dispose();", check[check.LastIndexOf("catch (Exception error)", StringComparison.Ordinal)..]);
+            }
+            var railSetup = Block(sidebar, "Task RunSidebarPreviewAsync(");
+            var wallSetup = Block(browse, "Task MotionBrowseAsync(");
+            foreach (var setup in new[] { railSetup, wallSetup })
+            {
+                Assert.Contains("CreateFixture(", setup);
+                Assert.Contains("fixture.Actions.Plays == 0", setup);
+                Assert.Contains("request.Method == HttpMethod.Get", setup);
+            }
+            foreach (var forbidden in new[] { "FocusPointerWindowAsync(", "StoreTrailerAsync(", ".Click(", ".LeftButton(",
+                ".PlayAsync(", "SendInput(", "SetCursorPos(", "Native.MovePointerTo(" })
+                Assert.DoesNotContain(forbidden, focus + rail + wall + railSetup + wallSetup);
+            Assert.DoesNotContain("MusicVolumeInput.", rail);
+            Assert.Contains("Hit(element, delivered) && Hit(element, landed)", rail);
+            Assert.Contains("landed.Contains(wall) && landed.Contains(expected)", wall);
+            Assert.Contains("pointer.TryWheel(point, () => MusicVolumeInput.Wheel(-120, false))", wall);
+            Assert.Equal(2, wall.Split("MusicVolumeInput.", StringSplitOptions.None).Length);
+        });
+        Test("指针实移离开后先验旧位置、隐藏层焦点和关闭画面，再归还指针", () =>
+        {
+            var rail = Block(Read("src/Momoka.Shell/ShellNavigationProbe.Sidebar.cs"), "Task CheckSidebarPreviewPointerAsync(");
+            var browse = Read("src/Momoka.Shell/ShellNavigationProbe.MotionBrowse.cs");
+            var wall = Block(browse, "Task CheckWallPointerAsync(");
+            var verify = Block(Read("src/Momoka.Shell/ShellNavigationProbe.Pointer.cs"), "void VerifyBrowseExit(");
+            RequireOrder(rail, "Descendants(panel).ToHashSet()", "await MoveAsync(away, \"离开预览\")", "Require(Clear()",
+                "panel.Visibility == Visibility.Collapsed", "VerifyClosed(\"closed\")", "sidebar-preview-hover-closed-screen.png",
+                "VerifyClosed(\"closed-after-capture\")", "pointer.Dispose()");
+            Assert.Contains("Get<TextBlock>(page, \"LibraryItemCount\")", browse);
+            RequireOrder(wall, "bareLabel.FirstOrDefault() == away", "GetOpenPopupsForXamlRoot(_root.XamlRoot).Count == 0",
+                "await CaptureAsync(\"preview\")", "Descendants(hover).Concat(Descendants(preview)).ToHashSet()",
+                "Require(OwnedOverlay(popup, dismiss)", "dismiss?.AddHandler(UIElement.PointerMovedEvent, onOverlay, true)",
+                "preview.PointerExited += LeftPreview", "await MoveAsync(point, away, popup)", "finally", "preview.PointerExited -= LeftPreview;",
+                "dismiss?.RemoveHandler(UIElement.PointerMovedEvent, onOverlay)",
+                "RequireStationary(point)", "!hover.IsHitTestVisible", "!preview.IsHitTestVisible", "!popup.IsOpen",
+                "VerifyClosed(\"closed\")", "await CaptureAsync(\"closed\")", "VerifyClosed(\"closed-after-capture\")", "pointer.Dispose()");
+            RequireOrder(Block(wall, "Task<NativePoint> MoveAsync("), "at.Y >= leaving.VerticalOffset", "leaving.IsLightDismissEnabled",
+                "ReferenceEquals(leaving.Child, leavingCard)", "open.Count == 1 && ReferenceEquals(open[0], leaving)",
+                "OwnedOverlay(leaving, dismiss)", "ProbeCaptureGuard.WallExitHits(bareLabel, elements, away, dismiss)",
+                "leaving.IsOpen && SafeLabel(local)", "pointer.TryMove(target)", "pointer.Pin(target, out actual, at)",
+                "overlayMove is { } layerPoint && Near(layerPoint)",
+                "previewExit is { } departed && Near(departed)", "arrived && received", "SafeLabel(BrowsePointerPoint(actual)) && SafeLabel(delivered)");
+            Assert.Contains("ReferenceEquals(args.OriginalSource, dismiss)", wall);
+            Assert.Contains("ProbeCaptureGuard.OwnsWallOverlay(popup, open, layer.Parent, parent, previewParent, inPage, inPreview,", wall);
+            Assert.Contains("ProbeCaptureGuard.WallExitHits(bareLabel,", Block(wall, "void VerifyClosed("));
+            foreach (var check in new[] { rail, wall })
+            {
+                Assert.Contains("VerifyBrowseExit(pointer, away, former, hidden,", Block(check, "void VerifyClosed("));
+                Assert.Contains("actionsOffMs", check);
+                Assert.Contains("closedMs", check);
+                foreach (var bypass in new[] { "HideLibraryPreview", "ClosePreview(", ".IsOpen = false", ".Reset()", ".Focus(" })
+                    Assert.DoesNotContain(bypass, check);
+            }
+            RequireOrder(verify, "pointer.CheckPosition()", "FindElementsInHostCoordinates(destination, _root).Contains(away)",
+                "FindElementsInHostCoordinates(former, _root)", "hits.Any(hidden.Contains)", "FocusManager.GetFocusedElement(_root.XamlRoot)",
+                "hidden.Contains(focus)", "hits.Contains(poster)", "Require(landed && originalCard && !staleHit && !staleFocus && pointer.CheckPosition()");
+            var simulated = Block(Read("src/Momoka.Shell/ShellNavigationProbe.HoverPreview.cs"), "Task HoverPreviewAsync(");
+            Assert.Contains("popup.IsOpen = false", simulated);
+            Assert.DoesNotContain("pointer.TryMove(", simulated);
+        });
+        Test("海报预览关闭保留即时帧，再取两次 Rendering 后和额外静止后的画面，每次核对原卡、命中和焦点", () =>
+        {
+            var wall = Block(Read("src/Momoka.Shell/ShellNavigationProbe.MotionBrowse.cs"), "Task CheckWallPointerAsync(");
+            RequireOrder(wall, "VerifyClosed(\"closed\")", "await CaptureAsync(\"closed\")", "VerifyClosed(\"closed-after-capture\")",
+                "await WaitForDiagnosticsFrameAsync()", "VerifyClosed(\"closed-two-frames\")", "await CaptureAsync(\"closed-two-frames\")",
+                "await Task.Delay(200)", "VerifyClosed(\"closed-settled\")", "await CaptureAsync(\"closed-settled\")",
+                "VerifyClosed(\"closed-settled-after-capture\")", "pointer.Dispose()");
+            var verify = Block(wall, "void VerifyClosed(");
+            RequireOrder(verify, "VerifyBrowseExit(", "Bounds(Get<FrameworkElement>(current, \"Art\"), _root)",
+                "exit.Elapsed.TotalMilliseconds", "currentArt == next", "transform.ScaleX == 1 && transform.ScaleY == 1");
+            Assert.Contains("ReferenceEquals(current.Card, item)", verify);
+            Assert.Contains("await CompositionPlaybackProbe.SaveScreenAsync(window,", Block(wall, "Task CaptureAsync("));
+        });
         Test("真实滚轮探针在目标窗口、当前海报与实际指针都吻合时才输入，失焦或用户接管后停止", () =>
         {
             var probe = Read("src/Momoka.Shell/ShellNavigationProbe.MotionBrowse.cs");
-            var move = Block(probe, "async Task MoveAsync(");
+            var move = Block(probe, "async Task<NativePoint> MoveAsync(");
             var guard = Read("src/Momoka.Shell/ShellProbePointer.cs");
             Assert.Contains("foreground == window", guard);
             Assert.Contains("pid == (uint)Environment.ProcessId", guard);
@@ -139,7 +367,16 @@ internal static class HoverMotionTests
             Assert.Contains("await MoveAsync(cover, hoverPoint)", probe);
             Assert.Contains("pointer.Pin(point, out", probe);
             var pin = Block(Read("src/Momoka.Shell/ShellProbePointer.cs"), "bool Pin(NativePoint target");
-            Assert.Contains("!Holds(target)", pin);
+            Assert.Contains("!Holds(target, out actual)", pin);
+            var guard = Read("src/Momoka.Shell/ShellProbePointer.cs");
+            var holds = Block(guard, "bool Holds(NativePoint point, out NativePoint actual");
+            RequireOrder(holds, "Owns(point, ownedPopup)", "Owns(actual, ownedPopup)", "CheckPosition(actual)");
+            Assert.Contains("parked.ConfirmParking()", entry);
+            var volume = Read("src/Momoka.Shell/ShellNavigationProbe.MusicVolume.cs");
+            Assert.Contains("pointer.CheckFocusPosition(titleTarget, titleLanding)", volume);
+            Assert.Contains("pointer.Holds(point, out var actual, ownedPopup: true)", volume);
+            Assert.Contains("pointer.Holds(target, out var actual)", volume);
+            Assert.Contains("pointer.Pin(away, out _)", volume);
             Assert.Contains("_pinned = actual;", pin);
             Assert.Contains("await UntilAsync(() => !HoverScrollGate.ScrollingRecently())", probe);
             Assert.Contains("bounds.Width * .35", probe);
@@ -315,7 +552,11 @@ internal static class HoverMotionTests
             Assert.Contains("_hovered && WinUiCoverHoverHost.IsOverVisibleAction(", source);
             Assert.Contains("Hover, PlayButton, WatchedButton, FavoriteButton, MoreButton)", source);
             var open = Block(source, "private async Task OpenPreviewAfterDetailsAsync(");
+            var begin = open.IndexOf("var read = _hover.BeginPreviewRead();", StringComparison.Ordinal);
+            var canceled = open.IndexOf("if (read.IsCancellationRequested) return;", StringComparison.Ordinal);
             var fetch = open.IndexOf("await EnsurePreviewDetailsAsync(card, read)", StringComparison.Ordinal);
+            Assert.True(begin >= 0 && canceled > begin && fetch > canceled,
+                "同步重入已取代本轮补读时，不能再发起旧卡的资料请求");
             var guard = open.IndexOf("!ReferenceEquals(Card, card) || !_hover.TryCompletePreviewRead(read)", StringComparison.Ordinal);
             Assert.True(fetch >= 0 && guard > fetch && open.IndexOf("OpenPreview();", StringComparison.Ordinal) > guard,
                 "补读回来先核对卡片身份与本次静止，再打开预览");
@@ -397,12 +638,11 @@ internal static class HoverMotionTests
             var changed = Block(source, "private static void OnCardChanged(");
             Assert.Contains("poster.ResetMotion();", changed);
             Assert.Contains("poster._requestedCard = null;", changed);
-            var detached = Block(changed, "if (!PreviewScrollWatch.IsConnected(poster))");
-            Assert.Contains("if (poster._live) poster.DetachCard();", detached);
-            Assert.Contains("return;", detached);
-            Assert.Contains("poster._hover.Attach();", changed);
-            Assert.True(changed.IndexOf("!PreviewScrollWatch.IsConnected(poster)", StringComparison.Ordinal)
-                < changed.IndexOf("poster.RequestPoster();", StringComparison.Ordinal));
+            Assert.Contains("if (!PreviewScrollWatch.IsConnected(poster))", changed);
+            Assert.Contains("poster.DetachCard();", changed);
+            Assert.True(changed.IndexOf("poster.DetachCard();", StringComparison.Ordinal)
+                < changed.IndexOf("poster.ObserveCard(poster.Card);", StringComparison.Ordinal));
+            Assert.Contains("!IsLoaded && !PreviewScrollWatch.IsConnected(this)", Block(source, "private void OnCardUpdated("));
             Assert.Contains("posters == 3", Read("src/Momoka.Shell/ShellNavigationProbe.HoverPreview.cs"));
             Assert.Contains("_hover.ResetForCardChange();", Block(source, "private void ResetMotion()"));
         });
@@ -459,7 +699,24 @@ internal static class HoverMotionTests
             Assert.Contains("view.ViewChanged += OnViewScrolled;", scrollWatch);
         });
 
-        Test("音乐封面遮罩：曲目缩略图与封面墙都挂滚动同步暗罩，与媒体卡共用遮罩色", () =>
+        Test("封面暗罩：音乐与集页保持无文字底色，海报操作层和飞牛评分各用媒体角色", () =>
+        {
+            var music = Read("docs/音乐媒体库.md");
+            Assert.Contains("无文字暗罩（`EgScrimBrush`、0.78）", music);
+            Assert.DoesNotContain("共用媒体库封面暗罩", music);
+            var detail = Read("src/Momoka.Shell/Views/DetailPage.xaml");
+            var index = detail.IndexOf("x:Name=\"CoverShade\"", StringComparison.Ordinal);
+            Assert.Contains("Background=\"{ThemeResource EgScrimBrush}\"", detail[index..detail.IndexOf("/>", index, StringComparison.Ordinal)]);
+            Assert.Contains("CoverShadeOpacity = 0.78;", Read("src/Momoka.Shell/Views/DetailPage.CoverPlay.cs"));
+            var roles = Read("docs/前端一致性.md");
+            foreach (var key in new[] { "EgMediaScrimBrush", "EgMediaRatingForegroundBrush" })
+            {
+                Assert.Contains("`" + key + "`", roles);
+                Assert.Contains("{ThemeResource " + key + "}", Read("src/Momoka.Shell/Views/PosterCard.xaml"));
+            }
+        });
+
+        Test("音乐封面遮罩：曲目缩略图与封面墙都挂滚动同步暗罩", () =>
         {
             var xaml = Read("src/Momoka.Shell/Views/MusicLibraryPage.xaml");
             foreach (var name in new[] { "TrackHoverShade", "TileHoverShade" })
@@ -524,8 +781,94 @@ internal static class HoverMotionTests
             Assert.True(capture >= 0 && capture < sample && sample < invoke, "订阅面板在点击前须验证截图与图片实际可见");
         });
 
+        Test("封面前台诊断只旁观两个独选轮，原有等待和失败不变", () =>
+        {
+            var entry = Read("src/Momoka.Shell/ShellNavigationProbe.cs");
+            var source = Read("src/Momoka.Shell/ShellNavigationProbe.LibraryHover.cs");
+            var begin = Block(source, "void BeginLibraryForegroundTrace()");
+            RequireOrder(begin, "!_options.ProbeShell", "_options.InspectShell", "DualScreenProbe.IsPaired",
+                "_options.Screen != ScreenPlacement.Primary", "Count: 1", "ShellProbeSections.Covers",
+                "ShellProbeSections.LibraryControls", "FocusChanged += ObserveLibraryActivation", "before-show");
+            RequireOrder(entry, "BeginLibraryForegroundTrace();", "_window.Show(", "after-show", "host-visible");
+            RequireOrder(entry, "selected is not null", "Contains(selected)", "_libraryTraceCase++;", "case-enter", "return _report.CaseAsync(");
+            var trace = Block(source, "void TraceLibraryForeground(string step)");
+            RequireOrder(trace, "trace.Count >= 256", "GetForegroundWindow()", "GetWindowThreadProcessId(",
+                "same-process", "other-process", "GetForegroundWindow() != foreground", "changed", "seq=");
+            foreach (var term in new[] { ".Activate(", "SetForegroundWindow(", "BringWindowToTop(", "GetWindowText",
+                "GetProcessById", "{owner}", "{foreground}", "{window.Handle}", "Log.", "File.", "await ", "SendInput(" })
+                Assert.DoesNotContain(term, trace);
+            RequireOrder(entry, "DetachLibraryForegroundTrace();", "_window?.Dispose();", "FlushLibraryForegroundTrace();");
+            Assert.Contains("FocusChanged -= ObserveLibraryActivation", Block(source, "void DetachLibraryForegroundTrace()"));
+            RequireOrder(Block(source, "void FlushLibraryForegroundTrace()"), "_libraryForegroundTrace = null", "Log.Info(");
+            var wait = Block(source, "Task ConfirmLibraryForegroundAsync()");
+            RequireOrder(wait, "Record(\"waiting\"", "TraceLibraryForeground(\"waiting\")", "attempts: 120",
+                "Record(\"timeout\"", "TraceLibraryForeground(\"timeout\")", "throw new TimeoutException(",
+                "_window.FocusChanged += WatchLibraryFocus", "!focusLost && active", "foregroundConfirmed = true");
+        });
+
+        Test("封面实拍在展开前被动确认前台，中途失焦后不重新接管，不向键鼠或副屏发送输入", () =>
+        {
+            var source = Read("src/Momoka.Shell/ShellNavigationProbe.LibraryHover.cs");
+            var flow = Block(source, "Task HomeLibraryHoverAsync()");
+            RequireOrder(flow, "await LayoutAsync(poster);", "if (!new AccessibilitySettings().HighContrast)",
+                "await ConfirmLibraryForegroundAsync();", "_window.TopMost = true;", "var preview = await ShowAsync(card);",
+                "await CaptureLibraryPreviewAsync(", "finally", "_window.FocusChanged -= WatchLibraryFocus;", "library-hover-focus.txt");
+            var wait = Block(source, "Task ConfirmLibraryForegroundAsync()");
+            RequireOrder(wait, "!DualScreenProbe.IsSecondary", "await UntilAsync(", "attempts: 120", "_window.FocusChanged += WatchLibraryFocus;",
+                "await WaitForDiagnosticsFrameAsync();", "var active = Active();", "Record(\"confirm\", active);",
+                "!focusLost && active", "foregroundConfirmed = true;");
+            Assert.Contains("GetForegroundWindow() == _window.Handle", flow);
+            Assert.Contains("focusLost = true;", flow);
+            var shot = Block(source, "Task CaptureLibraryPreviewAsync(");
+            RequireOrder(shot, "foregroundConfirmed && !focusLost", "Check(\"before\");", "await SaveProbeScreenAsync(", "Check(\"after\");");
+            foreach (var forbidden in new[] { ".Activate(", "SetForegroundWindow(", "BringWindowToTop(", "FocusPointerWindowAsync(",
+                "ShellProbePointer", "MusicVolumeInput", "SendInput(", "SetCursorPos(" })
+                Assert.DoesNotContain(forbidden, flow);
+        });
+
+        Test("覆盖封面截图前后必须仍是同一张展开的预览，等待中失焦或离树不得被新状态覆盖", () =>
+        {
+            var source = Read("src/Momoka.Shell/ShellNavigationProbe.LibraryHover.cs");
+            var flow = Block(source, "Task HomeLibraryHoverAsync()");
+            RequireOrder(flow, "var preview = await ShowAsync(card);", "var layers = Descendants(PreviewCover(preview))",
+                "RequireCurrentPreview(poster, card, preview, scenario)", "await CaptureLibraryPreviewAsync(",
+                "finally", "library-hover-capture.txt");
+            var shot = Block(source, "Task CaptureLibraryPreviewAsync(");
+            RequireOrder(shot, "window.FocusChanged += Focus;", "popup.Closed += Closed;", "preview.Unloaded += Unloaded;",
+                "Check(\"before\");", "await SaveProbeScreenAsync(name, PopupContaining(preview));", "Check(\"after\");", "finally",
+                "preview.Unloaded -= Unloaded;", "popup.Closed -= Closed;", "window.FocusChanged -= Focus;");
+            foreach (var part in new[] { "GetForegroundWindow() == window.Handle", "poster.IsLoaded", "preview.IsLoaded",
+                "IsHostVisible", "ReferenceEquals(poster.Card, card)", "ReferenceEquals(popup.Child, preview)",
+                "ReferenceEquals(PreviewCover(preview).Content, cover)", "Get<bool>(poster, \"_previewOpen\")",
+                "ReferenceEquals(Get<CardItem?>(preview, \"_card\"), card)", "popup.IsOpen", "interrupted ??=", "interrupted is null" })
+                Assert.Contains(part, shot);
+            foreach (var forbidden in new[] { "ShowPreviewForShot(", "SetForegroundWindow(", "IsLightDismissEnabled =", "popup.IsOpen =" })
+                Assert.DoesNotContain(forbidden, shot);
+        });
+
+        Test("预览未准备完成时，媒体与订阅都停止停留并退出，不启动动画或加载宽图", () =>
+        {
+            foreach (var name in new[] { "PosterCard", "MoviePilotSubscriptionPoster" })
+            {
+                var open = Block(Read($"src/Momoka.Shell/Views/{name}.xaml.cs"), "private void OpenPreview()");
+                RequireOrder(open, "if (PreviewPopup.Open(", "_previewWatch?.Leave();",
+                    name == "PosterCard" ? "SuppressHoverDwell();" : "_hover.SuppressAndClosePreview();",
+                    "return;", "_previewOpen = true;", "_hover.OnPreviewOpened();", "_preview!.PlayEnter();");
+                if (name == "PosterCard") RequireOrder(open, "if (PreviewPopup.Open(", "CaptionSurface.Opacity = 1;", "return;");
+            }
+        });
         Test("悬停预览：两种卡片都先填内容再测量，重开后忽略迟到关闭", () =>
         {
+            var homePreview = Block(Read("src/Momoka.Shell/ShellNavigationProbe.LibraryHover.cs"), "Task HomeLibraryHoverAsync()");
+            RequireOrder(homePreview, "var originalTopMost = _window!.TopMost;", "try",
+                "if (!DualScreenProbe.IsSecondary) _window.TopMost = true;", "var preview = await ShowAsync(card);",
+                "ObservePreview(\"关闭覆盖前\")", "card.ApplyHomeLibraryCoverImages(null, [])",
+                "RequireCurrentPreview(poster, card, preview, \"关闭覆盖后\")", "SetValue(card, pictures[1])",
+                "ObservePreview(\"普通封面到达后\")", "RequireCurrentPreview(poster, card, preview, \"普通封面到达后\")",
+                "finally", "if (!DualScreenProbe.IsSecondary) _window.TopMost = originalTopMost;");
+            Assert.Contains("Interop.Native.GetForegroundWindow() == _window!.Handle", homePreview);
+            Assert.Contains("ReferenceEquals(poster.Card, card)", homePreview);
+            Assert.Contains("ReferenceEquals(Get<CardItem?>(preview, \"_card\"), card)", homePreview);
             var shared = Read("src/Momoka.Shell/Views/PreviewPopupSupport.cs");
             RequireOrder(shared, "preview.SetSize(width)", "show(preview, card)", "preview.Measure(",
                 "preview.IsHitTestVisible = true", "popup.HorizontalOffset =", "popup.VerticalOffset =",
@@ -550,20 +893,11 @@ internal static class HoverMotionTests
                     "PreviewPopup.Open(_previewHost, _preview!", "Root, Art,", name == "PosterCard" ? "preview.Show(card)" : "preview.ShowSubscription(subscription)",
                     "_previewOpen = true", "_hover.OnPreviewOpened();", "_preview!.PlayEnter();");
                 RequireOrder(source, "private void ClosePreview(", "_previewOpen = false", "_hover.OnPreviewClosedExternally();",
-                    "_previewWatch?.Leave();", "PreviewPopup.Close(_previewHost, _preview, immediately, _hover)");
+                    "_previewWatch?.Leave();", name == "PosterCard"
+                        ? "PreviewPopup.Close(_previewHost, _preview, immediately, _hover, CaptionSurface)"
+                        : "PreviewPopup.Close(_previewHost, _preview, immediately, _hover)");
                 if (name == "PosterCard")
                     RequireOrder(source, "_preview!.PlayEnter();", "WatchPreviewScroll();", "private void ClosePreview(", "UnwatchPreviewScroll();");
-            }
-
-            static void RequireOrder(string source, params string[] parts)
-            {
-                var start = 0;
-                foreach (var part in parts)
-                {
-                    var index = source.IndexOf(part, start, StringComparison.Ordinal);
-                    Assert.True(index >= start, part);
-                    start = index + part.Length;
-                }
             }
         });
 
@@ -667,7 +1001,7 @@ internal static class HoverMotionTests
             Assert.Contains("PlayButton.Visibility = Visibility.Collapsed;", preview);
             Assert.Contains("card.ProgressCount", preview);
             Assert.Contains("card.SubscriberName", preview);
-            Assert.Contains("查看{card.Title}订阅详情", preview);
+            Assert.Contains("UiText.Format(\"查看{0}订阅详情\", card.Title)", preview);
             // 同日后续用户令「去掉 订阅状态 订阅中 那一行」：状态行连标签带值整行删除，不再按值显隐。
             Assert.DoesNotContain("SubscriptionStateRow", Read("src/Momoka.Shell/Views/CardPreview.xaml"));
             Assert.DoesNotContain("SubscriptionStateText", preview);
@@ -700,8 +1034,11 @@ internal static class HoverMotionTests
             }
             Assert.Contains("internal event EventHandler? EditRequested;", preview);
             Assert.Contains("EditSubscriptionSlot.Visibility = Visibility.Visible;", preview);
-            Assert.Contains("EditSubscriptionButton.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));", preview);
-            Assert.Contains("EditSubscriptionButton.DesiredSize.Width + HeadingActionGap", preview);
+            Assert.Contains("ReserveActionWidth(EditSubscriptionButton);", preview);
+            Assert.Contains("ReserveActionWidth(PlayButton);", preview);
+            Assert.Contains("action.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));", preview);
+            Assert.Contains("action.DesiredSize.Width - action.Margin.Left - action.Margin.Right", preview);
+            Assert.Contains("width + HeadingActionGap", preview);
             Assert.Contains("EditSubscriptionSlot.Visibility = Visibility.Collapsed;", preview);
             Assert.Contains("EditRequested?.Invoke", preview);
 
@@ -859,6 +1196,7 @@ internal static class HoverMotionTests
             var capture = raise.IndexOf("CaptureHeading(", StringComparison.Ordinal);
             Assert.True(capture >= 0 && capture < raise.IndexOf("SuppressHoverDwell();", StringComparison.Ordinal),
                 "位置只能在面板收起之前量");
+            Assert.Contains("HomeMotion.ConnectedAnimationsEnabled", raise[..capture]);
             Assert.Contains("internal PreviewHeadingCapture? TakePreviewHeading()", poster);
 
             Assert.Contains("PreviewHeadingTransition.Prepare(Frame, poster);", Read("src/Momoka.Shell/Views/HomePage.xaml.cs"));
@@ -871,7 +1209,7 @@ internal static class HoverMotionTests
             Assert.Contains("PreviewHeadingPlacement.Scale(capture.TitleFontSize, TitleText.FontSize)", flight);
             Assert.Contains("SeedConnectedLayoutWidth();", flight);
             Assert.Contains("ForceConnectedLayout();", flight);
-            Assert.Contains("HomeMotion.AnimationsEnabled", flight);
+            Assert.Contains("HomeMotion.ConnectedAnimationsEnabled", flight);
             Assert.Contains("StopConnectedPlateArrival();", flight);
 
             var transition = Read("src/Momoka.Shell/Views/PreviewHeadingTransition.cs");
@@ -912,6 +1250,17 @@ internal static class HoverMotionTests
             Assert.DoesNotContain("Grid.Row=\"2\"", more);
             Assert.DoesNotContain("HorizontalAlignment=\"Stretch\"", more);
         });
+    }
+
+    private static void RequireOrder(string source, params string[] parts)
+    {
+        var start = 0;
+        foreach (var part in parts)
+        {
+            var index = source.IndexOf(part, start, StringComparison.Ordinal);
+            Assert.True(index >= start, part);
+            start = index + part.Length;
+        }
     }
 
     private static string Block(string source, string marker, int start = 0)

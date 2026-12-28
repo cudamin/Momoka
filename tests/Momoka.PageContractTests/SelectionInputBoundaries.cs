@@ -12,6 +12,11 @@ namespace Microsoft.UI.Xaml.Input
     }
 }
 
+namespace Microsoft.UI.Xaml
+{
+    public sealed class XamlRoot : List<object>;
+}
+
 namespace Microsoft.UI.Xaml.Controls
 {
     public sealed class ToolTip;
@@ -25,6 +30,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 {
     public sealed class Popup
     {
+        public bool IsOpen { get; set; } = true;
         public object? Child { get; set; }
     }
 }
@@ -36,8 +42,14 @@ namespace Momoka.Shell.Views
         private bool _selecting;
         private bool _batchBusy;
         private CancellationTokenSource? _batchCancellation;
-        public List<object> XamlRoot { get; } = [];
+        public Microsoft.UI.Xaml.XamlRoot XamlRoot { get; } = [];
         public Microsoft.UI.Xaml.Controls.CommandBar LibraryBatchCommandBar { get; } = new();
+        internal sealed class OverlayBoundary
+        {
+            public Microsoft.UI.Xaml.Visibility Visibility { get; set; } = Microsoft.UI.Xaml.Visibility.Collapsed;
+        }
+        internal OverlayBoundary FilterOverlay { get; } = new();
+        internal OverlayBoundary SettingsOverlay { get; } = new();
         public int SelectionEnds { get; private set; }
         private void EndSelection() { SelectionEnds++; _selecting = false; }
         internal void SetSelection(bool selecting, CancellationTokenSource? cancellation = null)

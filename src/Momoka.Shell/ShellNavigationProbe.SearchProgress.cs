@@ -21,7 +21,7 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Add(view);
         var restoreTheme = ThemeHost.Capture();
         Task? search = null;
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         try
         {
             view.Margin = new Thickness(0, HomePage.ChromeHeight, 0, 0);
@@ -30,7 +30,7 @@ internal sealed partial class ShellNavigationProbe
             await CheckProgressEntryAsync(view, server, "query");
             HomeMotion.ApplyPreference(false);
             await CheckProgressEntryAsync(view, server, "static");
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             // 搜索页嵌入时共用外部输入框。保留这一路的完整主题、宽窄窗口和终止检查。
             view.Release();
             _root.Children.Remove(view);
@@ -76,7 +76,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             try
             {
                 view.Release();
@@ -118,7 +118,7 @@ internal sealed partial class ShellNavigationProbe
             var stillBar = ProgressMotion.GetStillTemplate(bar);
             Require(stillRing is not null && stillBar is not null && bar.IsIndeterminate, "未加载减动效等待样式");
             bool UsingStill(bool value) => ReferenceEquals(ring.Template, stillRing) == value
-                && ReferenceEquals(bar.Template, stillBar) == value && ring.Template is not null && bar.Template is not null;
+                && ProgressBarMatches(bar, value) && ring.Template is not null;
             Require(UsingStill(!animated), "等待控件未响应动画开关");
             await CaptureAsync("start");
             if (!animated)

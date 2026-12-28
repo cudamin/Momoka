@@ -173,7 +173,8 @@ namespace Microsoft.UI.Xaml
             VisualChildren.Clear();
         }
     }
-    public class UIElement : DependencyObject
+    public enum FocusState { Keyboard }
+    public partial class UIElement : DependencyObject
     {
         public static DependencyProperty OpacityProperty { get; } = new("Opacity", 1d);
         public static DependencyProperty RenderTransformProperty { get; } = new("RenderTransform", null);
@@ -187,6 +188,8 @@ namespace Microsoft.UI.Xaml
     public class FrameworkElement : UIElement
     {
         public static DependencyProperty HeightProperty { get; } = new("Height", double.NaN);
+        public static DependencyProperty MarginProperty { get; } = new("Margin", new Thickness(0));
+        public Thickness Margin { get => (Thickness)GetValue(MarginProperty)!; set => SetValue(MarginProperty, value); }
         private double _actualHeight = 120;
         public string Name { get; set; } = "";
         public object? Tag { get; set; }
@@ -254,6 +257,10 @@ namespace Microsoft.UI.Xaml.Navigation
 
 namespace Microsoft.UI.Xaml.Controls
 {
+    public class Control : FrameworkElement
+    {
+        public bool Focus(FocusState state) => false;
+    }
     public enum ScrollingAnimationMode { Disabled }
     public enum ScrollingSnapPointsMode { Ignore }
     public sealed class ScrollingScrollOptions(ScrollingAnimationMode animation, ScrollingSnapPointsMode snap)
@@ -291,6 +298,10 @@ namespace Microsoft.UI.Xaml.Controls
     public class DataTemplateSelector;
     public sealed class Border : Microsoft.UI.Xaml.FrameworkElement
     {
+        public object? Background { get; set; }
+        public object? BorderBrush { get; set; }
+        public Microsoft.UI.Xaml.Thickness BorderThickness { get; set; }
+        public Microsoft.UI.Xaml.CornerRadius CornerRadius { get; set; }
         public Microsoft.UI.Xaml.Thickness Padding { get; set; }
     }
     public sealed class ScrollViewer : Microsoft.UI.Xaml.FrameworkElement
@@ -407,6 +418,15 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
     }
 }
 
+namespace Microsoft.UI.Xaml.Input
+{
+    public static class FocusManager
+    {
+        public static object? GetFocusedElement(object root) => null;
+        public static Microsoft.UI.Xaml.DependencyObject? FindFirstFocusableElement(Microsoft.UI.Xaml.DependencyObject root) => null;
+    }
+}
+
 namespace Microsoft.UI.Xaml.Media
 {
     public abstract class Transform : Microsoft.UI.Xaml.DependencyObject;
@@ -433,6 +453,7 @@ namespace Microsoft.UI.Xaml.Media
     }
     public sealed class RectangleGeometry
     {
+        public Transform? Transform { get; set; }
         public Windows.Foundation.Rect Rect { get; set; }
     }
     public static class VisualTreeHelper
@@ -450,6 +471,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
         private static readonly List<Storyboard> Running = [];
         private static double _now;
         private double _started;
+        public TimeSpan GetCurrentTime() => TimeSpan.FromMilliseconds(_now - _started);
         private EventHandler<object>? _completed;
         internal static IReadOnlyList<Storyboard> Active => Running.ToArray();
         internal int CompletionSubscriptions => _completed?.GetInvocationList().Length ?? 0;
@@ -630,12 +652,14 @@ namespace Momoka.Shell.Views
     // Priority spring is not the subject of these contracts; reject any accidental priority-row use.
     internal sealed class SettingsPriorityMotion
     {
-        internal SettingsPriorityMotion(Microsoft.UI.Xaml.Controls.ListView list, Momoka.Shell.ViewModels.SettingTitleRulesRow row) => throw new InvalidOperationException("Priority-row boundary must not execute");
+        internal SettingsPriorityMotion(Microsoft.UI.Xaml.Controls.ListView list, Momoka.Shell.ViewModels.SettingTitleRulesRow row, bool suspended = false) => throw new InvalidOperationException("Priority-row boundary must not execute");
         internal bool IsAnimating => false;
         internal bool HasSpring => false;
         internal void BeginDrag(Microsoft.UI.Xaml.Controls.DragItemsStartingEventArgs args) => throw new InvalidOperationException("Priority-row boundary must not execute");
         internal void EndDrag() => throw new InvalidOperationException("Priority-row boundary must not execute");
         internal void Stop() { }
+        internal void Suspend() { }
+        internal void Resume() { }
         internal void Detach() { }
     }
 }
@@ -649,6 +673,7 @@ namespace Momoka.Shell.ViewModels
     {
         internal object Inner { get; } = inner;
         public string Label => ShellRuntime.Current.Get<string>(Inner, "Label");
+        internal SettingRow? CreateExitSnapshot() => ShellRuntime.Current.Invoke(Inner, "CreateExitSnapshot") is { } copy ? Wrap(copy) : null;
         internal static SettingRow Wrap(object value) => value.GetType() == ShellRuntime.Current.Type("SettingColorRow")
             ? new SettingColorRow(value)
             : (SettingRow)Activator.CreateInstance(typeof(TypedRow<>).MakeGenericType(value.GetType()), value)!;
@@ -681,6 +706,7 @@ namespace Momoka.Shell.ViewModels
     {
         internal object Inner { get; } = inner;
         public string Category => ShellRuntime.Current.Get<string>(Inner, "Category");
+        public string Count => ShellRuntime.Current.Get<string>(Inner, "Count");
         public SettingRows Rows { get; } = new(ShellRuntime.Current.Get<IList>(inner, "Rows"));
         public bool IsVisible => ShellRuntime.Current.Get<bool>(Inner, "IsVisible");
         public event PropertyChangedEventHandler? PropertyChanged

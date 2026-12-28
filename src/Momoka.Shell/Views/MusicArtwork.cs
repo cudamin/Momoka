@@ -25,31 +25,49 @@ internal sealed class MusicArtworkTransition
     private bool _running;
 
     internal bool IsRunning => _running;
+    private bool CanConnect => _preferenceWatch is { AnimationsEnabled: true } && HomeMotion.ConnectedAnimationsEnabled;
 
     internal bool Prepare(FrameworkElement source, Image sourceImage, FrameworkElement target, Image targetImage,
         string? identity, Func<string?> currentIdentity)
     {
         Cancel();
-        if (!HomeMotion.AnimationsEnabled || string.IsNullOrEmpty(identity) || target.Visibility != Visibility.Visible
+        if (!HomeMotion.ConnectedAnimationsEnabled || string.IsNullOrEmpty(identity) || target.Visibility != Visibility.Visible
             || source.XamlRoot is null || !ReferenceEquals(source.XamlRoot, target.XamlRoot)
             || source.Visibility != Visibility.Visible || source.ActualWidth <= 0 || source.ActualHeight <= 0
             || sourceImage.Source is null || !string.Equals(currentIdentity(), identity, StringComparison.Ordinal)) return false;
 
+        ConnectedAnimation? animation = null;
         try
         {
-            _animation = ConnectedAnimationService.GetForCurrentView()
+            animation = ConnectedAnimationService.GetForCurrentView()
                 .PrepareToAnimate("Momoka.MusicArtwork." + Guid.NewGuid().ToString("N"), source);
+            if (_animation is not null || !HomeMotion.ConnectedAnimationsEnabled)
+            {
+                animation.Cancel();
+                return false;
+            }
+            _animation = animation;
             _source = source;
             _target = target;
             _sourceImage = sourceImage;
             _targetImage = targetImage;
             _identity = currentIdentity;
             _expectedIdentity = identity;
+            // Prepare 与 Start 之间会切换页面并重排播放栏。此时降档也必须废弃原图，恢复后不能补播。
+            _preferenceWatch = new MotionPreferenceWatch(target, OnPreferenceChanged);
+            _preferenceWatch.Start();
+            if (!CanConnect)
+            {
+                Cancel();
+                return false;
+            }
+            target.Unloaded += OnTargetUnloaded;
+            ArmTimeout(900);
             return true;
         }
         catch (Exception)
         {
-            Cancel();
+            if (ReferenceEquals(_animation, animation)) Cancel();
             return false;
         }
     }
@@ -58,22 +76,12 @@ internal sealed class MusicArtworkTransition
     internal void Start()
     {
         if (_animation is not { } animation || _target is not { } target || _targetImage is not { } image
-            || _preferenceWatch is not null) return;
-        // 等图期间关过动画，这次交接也应作废，不能在重新开启后补播。
-        var watch = _preferenceWatch = new MotionPreferenceWatch(target, OnPreferenceChanged);
-        watch.Start();
-        if (!watch.AnimationsEnabled)
-        {
-            Cancel();
-            return;
-        }
+            || _watchingTarget || _running) return;
         try
         {
             target.LayoutUpdated += OnLayoutUpdated;
-            target.Unloaded += OnTargetUnloaded;
             _targetSourceToken = image.RegisterPropertyChangedCallback(Image.SourceProperty, OnTargetSourceChanged);
             _watchingTarget = true;
-            ArmTimeout(900);
             TryStart();
         }
         catch (Exception)
@@ -98,7 +106,7 @@ internal sealed class MusicArtworkTransition
     {
         if (_completed is not null || _animation is not { } animation || _source is not { } source || _target is not { } target
             || _sourceImage is not { } sourceImage || _targetImage is not { } targetImage) return;
-        if (_preferenceWatch is not { AnimationsEnabled: true }
+        if (!CanConnect
             || !string.Equals(_identity?.Invoke(), _expectedIdentity, StringComparison.Ordinal)
             || source.XamlRoot is null || !ReferenceEquals(source.XamlRoot, target.XamlRoot))
         {
@@ -132,7 +140,7 @@ internal sealed class MusicArtworkTransition
 
     private void OnPreferenceChanged()
     {
-        if (_preferenceWatch is { AnimationsEnabled: false }) Cancel();
+        if (!CanConnect) Cancel();
     }
 
     private void OnTargetUnloaded(object sender, RoutedEventArgs args)
@@ -240,6 +248,7 @@ internal sealed class MusicArtworkCrossfade : IDisposable
     }
 
     internal Storyboard? CurrentBoard => _board;
+    private bool HostVisible => _host.IsLoaded && _host.Visibility == Visibility.Visible && _host.XamlRoot is not null;
 
     internal void TrackChanged(string? previousIdentity, string? nextIdentity)
     {
@@ -247,7 +256,7 @@ internal sealed class MusicArtworkCrossfade : IDisposable
         var previous = _current.Source ?? (_former.Opacity > 0 ? _former.Source : null);
         Cancel();
         if (string.IsNullOrEmpty(previousIdentity) || string.IsNullOrEmpty(nextIdentity)
-            || previousIdentity == nextIdentity || previous is null || _host.XamlRoot is null
+            || previousIdentity == nextIdentity || previous is null || !HostVisible
             || !HomeMotion.AnimationsEnabled) return;
 
         _former.Source = previous;
@@ -294,7 +303,7 @@ internal sealed class MusicArtworkCrossfade : IDisposable
     private void OnSourceChanged(DependencyObject sender, DependencyProperty property)
     {
         if (!_pending || _disposed) return;
-        if (!string.Equals(_identity(), _expectedIdentity, StringComparison.Ordinal))
+        if (!HostVisible || !string.Equals(_identity(), _expectedIdentity, StringComparison.Ordinal))
         {
             Cancel();
             return;
@@ -323,17 +332,25 @@ internal sealed class MusicArtworkCrossfade : IDisposable
             return;
         }
 
+        // 精简档也保留等待期间的上一张背景。新图身份核对完成即可交接，不再并行淡出两层。
+        if (_ambient && HomeMotion.IsReduced)
+        {
+            Cancel();
+            return;
+        }
         StopWaiting();
         _pending = false;
 
         // 旧图已盖住画面，新图必须不透明。否则两层同时半透明时会透出底下的音符占位。
         if (!_ambient) CardArtwork.SettleCoveredArrival(_current);
 
+        var duration = _ambient ? AmbientMilliseconds
+            : HomeMotion.IsReduced ? HomeMotion.ShortFadeMilliseconds : DurationMilliseconds;
         var fade = new DoubleAnimation
         {
             From = _former.Opacity,
             To = 0,
-            Duration = new Duration(TimeSpan.FromMilliseconds(_ambient ? AmbientMilliseconds : DurationMilliseconds)),
+            Duration = new Duration(TimeSpan.FromMilliseconds(duration)),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
         Storyboard.SetTarget(fade, _former);
@@ -352,7 +369,8 @@ internal sealed class MusicArtworkCrossfade : IDisposable
 
     private void OnPreferenceChanged()
     {
-        if (_preferenceWatch is { AnimationsEnabled: false }) Cancel();
+        // 正在交接就落到新图。仍在等图时，完整与精简切换不提前抹掉上一张。
+        if (_board is not null || _preferenceWatch is { AnimationsEnabled: false }) Cancel();
     }
 
     private void OnArrivalTimeout(object? sender, object args)

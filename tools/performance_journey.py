@@ -48,6 +48,9 @@ def digest(data):
 
 
 def read_archive(folder):
+    require(not any((root / marker).exists() for root in (folder, folder.parent)
+                    for marker in ("diagnostic-only", "xaml.etl", "xaml-trace.json", "gpu-trace.json", "gpu-counters.json")),
+            "ETW 或 GPU 诊断轮不能混入性能计时")
     meta = json.loads((folder / "summary.json").read_bytes())
     run = meta["originalRun"]
     require(meta["schemaVersion"] == 2 and meta["kind"] == "probe-gate" and meta["sections"] == [SECTION]
@@ -105,7 +108,29 @@ def content(name):
     return "LibraryPage", cards, count, [f"{prefix}-{i}" for i in range(visible)]
 
 
-def check_step(step, empty_cache):
+def motion_policy(data):
+    if "motionPolicy" not in data:
+        require("motionImplementation" not in data and not any("actualConnectedPath" in step for step in data["steps"]),
+                "缺少动效设置")
+        return None
+    policy = data["motionPolicy"]
+    require(isinstance(policy, dict) and set(policy) == {"levelSource", "gpuSource", "animationLevel", "gpuPreference",
+            "systemAnimationsEnabled", "effectiveLevel", "expectedConnectedPath"}
+            and all(policy[k] in ("fixture", "probe") for k in ("levelSource", "gpuSource"))
+            and policy["animationLevel"] in ("Off", "Reduced", "Full")
+            and all(type(policy[k]) is bool for k in ("gpuPreference", "systemAnimationsEnabled"))
+            and policy["effectiveLevel"] == (policy["animationLevel"] if policy["systemAnimationsEnabled"] else "Off")
+            and policy["expectedConnectedPath"] == ("ConnectedAnimation" if policy["effectiveLevel"] == "Full" else "None"),
+            "动效来源、档位、GPU 偏好或系统许可不符")
+    implementation = data.get("motionImplementation")
+    require(implementation in ("three-level", "legacy-boolean") and valid_number(data.get("refreshHz"))
+            and data["refreshHz"] > 1
+            and (implementation != "legacy-boolean" or policy["animationLevel"] != "Reduced" and not policy["gpuPreference"]),
+            "缺少动效实现或刷新率，或旧版指定了不支持的动效路径")
+    return policy
+
+
+def check_step(step, empty_cache, policy=None):
     name = step["name"]
     page, cards, count, posters = content(name)
     require((step["page"], step["cards"], step["count"]) == (page, cards, count)
@@ -146,12 +171,21 @@ def check_step(step, empty_cache):
         result["focused"] = int(step["focused"] is True and valid_number(step["focusMs"])
                                 and 0 < step["focusMs"] <= step["full"])
         result["animated"] = int(step["searchMotion"] == "started" and step["searchCompleted"] is True)
+        absent = step["searchMotion"] == "idle" and step["searchCompleted"] is False
     if page == "DetailPage" or name in ("small-return", "large-return"):
         direction = "forward" if page == "DetailPage" else "return"
         terminal = [m for m in step["motion"] if m["Terminal"] is True]
-        result["animated"] = int(len(terminal) == 1 and terminal[0]["Direction"] == direction
+        result["animated"] = int(len(terminal) == 1 and terminal[0] is step["motion"][-1]
                                  and terminal[0]["Completed"] is True and terminal[0]["Started"] is True
+                                 and len(step["motion"]) <= 2
+                                 and all(m["Started"] is True and m["Completed"] is False and m["Terminal"] is False
+                                         for m in step["motion"][:-1])
                                  and all(m["TimedOut"] is False and m["Direction"] == direction for m in step["motion"]))
+        absent = step["motion"] == []
+    if policy and "animated" in result:
+        actual = "ConnectedAnimation" if result["animated"] else "None" if absent else "Incomplete"
+        require(step.get("actualConnectedPath") == actual, "关联路径与原生回执不符")
+        result["pathMatched"] = int(actual == policy["expectedConnectedPath"])
     return result
 
 
@@ -186,7 +220,8 @@ def measure(data):
         require(all(valid_count(usage[k]) for usage in (before, after) for k in ("Files", "Bytes"))
                 and after["Files"] == 63 and after["Bytes"] > 0 and before == (
             after if seed == "restore" else {"Files": 0, "Bytes": 0}), "缓存文件或字节数不符")
-    rows = {f"{visit}/{name}": check_step(step, seed == "none") for (visit, name), step in zip(ORDER, steps)}
+    policy = motion_policy(data)
+    rows = {f"{visit}/{name}": check_step(step, seed == "none", policy) for (visit, name), step in zip(ORDER, steps)}
     elapsed = data["elapsedMs"]
     require(valid_number(elapsed) and elapsed >= sum(r["elapsed"] for r in rows.values())
             and data["peakWorkingSet"] >= max(r["workingSet"] for r in rows.values()), "旅程耗时或峰值不符")
@@ -231,27 +266,31 @@ def summarize(runs):
         data = run["data"]
         return (run["screen"], data["runtime"], data["dpi"], data.get("seed", "none"), data.get("finalUsage", {}).get("Bytes"),
                 "measured" if "ageTotal" in data else "estimated",
-                "lastFrame" if "offsetMs" in data["steps"][0] else "cleanup")
+                "lastFrame" if "offsetMs" in data["steps"][0] else "cleanup", data.get("refreshHz"),
+                tuple(sorted(data.get("motionPolicy", {}).items())))
     samples = [measure(run["data"]) for run in runs]
     conditions = {group_key(r) for r in runs}
     builds = {r["build"] for r in runs}
     modes = {r["data"].get("profile", "normal") for r in runs}
-    require(len(conditions) == len(builds) == len(modes) == 1, "组内混入不同程序、环境、缓存或训练模式")
+    implementations = {r["data"].get("motionImplementation") for r in runs}
+    require(len(conditions) == len(builds) == len(modes) == len(implementations) == 1,
+            "组内混入不同程序、环境、动效设置、缓存或训练模式")
     rows = {}
     for name in samples[0]:
         results = [sample[name] for sample in samples]
         row = {}
         for key in results[0]:
             values = [r[key] for r in results]
-            if key in ("animated", "focused", "firstRendered", "fullRendered"):
+            if key in ("animated", "pathMatched", "focused", "firstRendered", "fullRendered"):
                 row[key] = sum(values)
             else:
                 row[key] = {"p50": median(values), "p95": percentile95(values)}
         rows[name] = row
     condition = conditions.pop()
-    _, runtime, dpi, cache, cache_bytes, timing, endpoint = condition
+    _, runtime, dpi, cache, cache_bytes, timing, endpoint, refresh_hz, policy = condition
     return dict(n=len(runs), executable=runs[0]["build"][0], assembly=runs[0]["build"][1],
                 runtime=runtime, dpi=dpi, cache=cache, cacheBytes=cache_bytes, profile=modes.pop(),
+                refreshHz=refresh_hz, motionPolicy=dict(policy) or None, motionImplementation=implementations.pop(),
                 timingSha256=[r["sha"] for r in runs], processTiming=timing, endpoint=endpoint, rows=rows), condition
 
 
@@ -260,11 +299,12 @@ def compare(before, after):
     require(len({r["id"] for r in runs}) == len({r["sha"] for r in runs}) == len(runs), "重复归档或同一次运行")
     left, conditions = summarize(before)
     right, other = summarize(after)
-    require(conditions == other, "两组屏幕、运行时、缩放、图片缓存或计时口径不一致")
+    require(conditions == other, "两组屏幕、刷新率、运行时、动效设置、缩放、图片缓存或计时口径不一致")
     speed = {}
     for name, a in left["rows"].items():
         b = right["rows"][name]
-        same = all(row.get(k, side["n"]) == side["n"] for side, row in ((left, a), (right, b)) for k in ("animated", "focused"))
+        path = "pathMatched" if left["motionPolicy"] else "animated"
+        same = all(row.get(k, side["n"]) == side["n"] for side, row in ((left, a), (right, b)) for k in (path, "focused"))
         if name == "journey":
             same = all(x is not None for x in speed.values())
         speed[name] = a["full"]["p50"] / b["full"]["p50"] if same else None

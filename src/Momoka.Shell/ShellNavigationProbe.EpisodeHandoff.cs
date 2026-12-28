@@ -50,7 +50,7 @@ internal sealed partial class ShellNavigationProbe
         var shell = DiscoveryShell(fixture);
         var frame = shell.Pages;
         var presentation = Get<BrowsePresentation>(shell, "_browsePresentation");
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         var originalTheme = ThemeHost.Current;
         var readings = new List<object>();
         fixture.Actions.CaptureOpen = shell.OpenItem;
@@ -110,7 +110,7 @@ internal sealed partial class ShellNavigationProbe
             frame.Content = null;
             Get<DispatcherTimer>(shell, "_toast").Stop();
             _root.Children.Remove(shell);
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             ThemeHost.Apply(originalTheme);
             ResizeInspect(1420, 980);
             await WritePerformanceEvidenceAsync("episode-handoff.json", readings);

@@ -112,7 +112,8 @@ public sealed partial class LibraryPage : Page, IShellContent
     private MoviePilotSubtitlePanel? _moviePilotSubtitles;
     private AniBtSearchPanel? _aniBtPanel;
     private FilterPanel? _filterPane;
-    private Control? _filterReturnFocus;
+    private LibraryPanelInput? _filterInput;
+    private LibraryPanelInput? _settingsInput;
     private LibrarySettingsPanel? _settingsPane;
 
     // 浮层的进出只动不透明度与位移：遮罩快一点，面板慢一点并轻推一段。
@@ -752,6 +753,8 @@ public sealed partial class LibraryPage : Page, IShellContent
         // 亮哪一格只由「正在筛哪个首字」决定；进页时它通常是空的，所以默认没有选中。
         Alpha.SetCurrent(ViewModel.AlphaPrefix);
         NavigationTiming.Mark("attach-end");
+        _cardReturn.Begin(ViewModel.HasSavedAnchor ? request.OpenedCard : null);
+        request.OpenedCard = null;
 
         if (request.IsSearch && SearchSource != 0) ViewModel.Cancel();
         else _ = StartNavigationLoadAsync(request, _navigation, resumed);
@@ -841,7 +844,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (ViewModel.RestoredFromCache)
         {
             // 卡片已经在集合里：先落回滚动位置，再让后台核对更新内容，不重读之前翻过的每一页。
-            if (ViewModel.HasSavedAnchor && (request.ScrollOffset > 1 || ViewModel.WindowStart > 0)) _pendingAnchor = SavedScrollAnchor();
+            if (ViewModel.HasSavedAnchor && (_cardReturn.Pending || request.ScrollOffset > 1 || ViewModel.WindowStart > 0)) _pendingAnchor = SavedScrollAnchor();
             else _pendingScroll = request.ScrollOffset;
             ApplyPendingScroll();
             _ = ViewModel.RevalidateAsync();
@@ -1180,7 +1183,12 @@ public sealed partial class LibraryPage : Page, IShellContent
         CardDetailTransition.Navigate(this, poster, () =>
         {
             NavigationTiming.Click("card");
-            ViewModel.Open(card);
+            var opening = ViewModel.WindowEligible ? LibraryCardReturn.Capture(card.Item.IdentityKey,
+                ViewModel.Cards.IndexOf(card), Find<ItemsRepeater>(CardWall), _scroll) : null;
+            _cardReturn.Open(Frame, opening, () =>
+            {
+                ViewModel.Open(card);
+            });
         });
     }
 
@@ -1541,13 +1549,8 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (_capabilities is null) return;
 
         var opening = FilterOverlay.Visibility == Visibility.Collapsed;
-        FilterOverlay.Visibility = Visibility.Visible;
         ApplyPanelSize();
-        if (opening && ViewModel.Caps.UsesCompactFilterPanel)
-        {
-            _filterReturnFocus = FocusManager.GetFocusedElement(XamlRoot) as Control ?? FilterButton;
-            FilterPane.FocusInitial();
-        }
+        (_filterInput ??= new LibraryPanelInput(FilterOverlay, FilterButton, FilterPane.InitialFocus)).Open();
         if (opening) LibraryMotion.OpenPanel((FrameworkElement)FilterPane.Content);
         (_filterScrimMotion ??= new SurfaceMotion(FilterScrim)).Enter(150, 0);
         if (_filterPane is { } filter) (_filterMotion ??= new SurfaceMotion(filter)).Enter(200, 12);
@@ -1588,13 +1591,13 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void CloseFilter(bool animated)
     {
         ViewModel.ClosePlexFilter();
+        var closing = _filterInput?.Close(restore: !_released) == true;
+        if (animated && !closing) return;
         _filterPane?.Dismiss();
-
         if (!animated)
         {
             _filtersEdited = false;
             CollapseFilterOverlay();
-            RestoreFilterFocus();
             return;
         }
 
@@ -1608,7 +1611,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void FinishFilterClose()
     {
         FilterOverlay.Visibility = Visibility.Collapsed;
-        RestoreFilterFocus();
+        if (_filterPane?.Content is FrameworkElement surface) LibraryMotion.Stop(surface);
         if (!_filtersEdited) return;
         _filtersEdited = false;
         if (_released || ViewModel.FilterCount == 0) return;
@@ -1618,14 +1621,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     }
 
     private void OnFilterScrimClicked(object sender, RoutedEventArgs e) => CloseFilter();
-
-    private void RestoreFilterFocus()
-    {
-        if (_filterReturnFocus is not { } target) return;
-        _filterReturnFocus = null;
-        if (target is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible } && target.Focus(FocusState.Programmatic)) return;
-        if (FilterButton is { IsLoaded: true }) FilterButton.Focus(FocusState.Programmatic);
-    }
 
     private void OnFilterCloseRequested(object? sender, EventArgs e) => CloseFilter();
 
@@ -2065,8 +2060,6 @@ public sealed partial class LibraryPage : Page, IShellContent
         }
     }
 
-    /// <summary>A view shape was picked out of the view menu. The Tag carries the enum name — the
-    /// menu is markup, and an enum-typed Tag would need a converter either way.</summary>
     /// <summary>
     /// 齿轮打开了：把这一面墙现在的那一套摆上去，再把面板层显出来。每次打开都重摆一次 —— 面板是同一个
     /// 控件，换了库（电视剧 ↔ 电影）之后它还留着上一个库的勾选。
@@ -2078,14 +2071,13 @@ public sealed partial class LibraryPage : Page, IShellContent
             ViewModel.IndexKind, ViewModel.CollectionType);
         var opening = SettingsOverlay.Visibility == Visibility.Collapsed;
         if (opening) RememberSettingsFocus();
-        SettingsOverlay.Visibility = Visibility.Visible;
         ApplyPanelSize();
+        (_settingsInput ??= new LibraryPanelInput(SettingsOverlay, LibrarySettingsButton, settings.InitialFocus)).Open();
         if (opening) LibraryMotion.OpenPanel((FrameworkElement)settings.Content);
         (_settingsScrimMotion ??= new SurfaceMotion(SettingsScrim)).Enter(150, 0);
         (_settingsMotion ??= new SurfaceMotion(settings)).Enter(200, 12);
     }
 
-    /// <summary>面板上那颗 ✕，或者面板外面那片空位。收起面板层，回到原来的网格。</summary>
     /// <summary>点面板外面。遮罩铺满整层，点它就是把面板收起来。</summary>
     private void OnSettingsScrimClicked(object sender, RoutedEventArgs e) => CloseSettings();
 

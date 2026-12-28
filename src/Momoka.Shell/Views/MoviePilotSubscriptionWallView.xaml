@@ -53,12 +53,15 @@
                         <StackPanel Width="264">
                             <!-- 名称：网页端那颗带放大镜、可清空的外框输入框。 -->
                             <Grid Margin="12,12,12,10">
-                                <TextBox x:Uid="MoviePilotSubscriptionWallView_WallKeywordBox" x:Name="WallKeywordBox" Style="{StaticResource EgTextBoxStyle}" Height="36"
-                                    Padding="30,0,30,0" PlaceholderText="名称"
-                                    Text="{x:Bind ViewModel.WallKeyword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                <FontIcon Glyph="&#xE721;" FontSize="{StaticResource EgCaptionFontSize}"
-                                    Margin="10,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                    IsHitTestVisible="False" Foreground="{ThemeResource EgTextDimBrush}" />
+                                <TextBox x:Uid="MoviePilotSubscriptionWallView_WallKeywordBox" x:Name="WallKeywordBox"
+                                    Style="{StaticResource EgSearchFieldStyle}" Padding="32,6,30,6" PlaceholderText="名称"
+                                    Text="{x:Bind ViewModel.WallKeyword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                    <TextBox.Resources>
+                                        <ResourceDictionary Source="ms-appx:///Theme/TextInputs.xaml" />
+                                    </TextBox.Resources>
+                                </TextBox>
+                                <FontIcon Style="{StaticResource EgSearchGlyphStyle}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                    IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
                                 <Button x:Uid="MoviePilotSubscriptionWallView_WallKeywordClear" x:Name="WallKeywordClear" Style="{StaticResource EgIconButtonStyle}"
                                     Width="24" Height="24" HorizontalAlignment="Right" Margin="0,0,4,0"
                                     Click="OnClearKeyword" Visibility="{x:Bind KeywordClearVisibility(ViewModel.WallKeyword), Mode=OneWay}"

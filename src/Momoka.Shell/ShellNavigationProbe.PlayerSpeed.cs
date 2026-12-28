@@ -13,6 +13,7 @@ internal sealed partial class ShellNavigationProbe
     // 自动分区仅用 UIA，鼠标手势留给检查台。两条路径均由真实控件向同一个匿名播放句柄发命令。
     private async Task PlayerSpeedAsync(bool inspect)
     {
+        using var playerTitle = UsePlayerProbeTitleBar();
         using var fixture = await CreateFixture().SelectDefaultAsync();
         var settings = fixture.Settings;
         settings.Mpv.Pipeline = VideoPipelineKind.Integrated;
@@ -42,7 +43,7 @@ internal sealed partial class ShellNavigationProbe
             SkipChapter[] chapters = [new(0, "序章"), new(200, "第一章"), new(600, "第二章"), new(900, "尾声")];
             var status = handle.Status with { Chapters = chapters, Position = 201 };
             Call(vm, "ApplyStatus", status);
-            page.ShowChromeForShot(null);
+            page.ShowChromeForShot(null, sampleMinimize: false);
             await LayoutAtClientSizeAsync(page, 1100, 640);
             slider.ValueChanged += (_, e) => trace.Add($"slider={e.NewValue:0.##}");
             if (inspect)
@@ -164,7 +165,6 @@ internal sealed partial class ShellNavigationProbe
 
         void Check(bool active)
         {
-            page.SetTransportGlyphInk(null);
             Require(ReferenceEquals(button.Background, page.Resources["PlayerStripHoverBrush"]) == active
                 && ReferenceEquals(glyph.Foreground, page.Resources[active ? "PlayerStripHoverInkBrush" : "PlayerInkBrush"]),
                 $"统计按钮移开指针后高亮与图标色不符，期望开启={active}");

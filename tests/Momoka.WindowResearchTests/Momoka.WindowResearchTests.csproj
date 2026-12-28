@@ -9,5 +9,6 @@
     <ItemGroup>
         <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Windowing\FrameworkWindowResearch.cs" Link="Production\FrameworkWindowResearch.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Windowing\HostWindow.IslandFocus.cs" Link="Production\HostWindow.IslandFocus.cs" />
     </ItemGroup>
 </Project>

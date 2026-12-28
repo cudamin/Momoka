@@ -1,11 +1,14 @@
 namespace Microsoft.UI.Xaml
 {
-    public readonly record struct Duration(TimeSpan TimeSpan);
+    public readonly record struct Duration(TimeSpan TimeSpan)
+    {
+        public static implicit operator Duration(TimeSpan duration) => new(duration);
+    }
 }
 
 namespace Microsoft.UI.Xaml.Media.Animation
 {
-    public enum EasingMode { EaseIn, EaseOut }
+    public enum EasingMode { EaseIn, EaseOut, EaseInOut }
 
     public abstract class EasingFunctionBase
     {
@@ -14,7 +17,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
     public sealed class CubicEase : EasingFunctionBase;
 
-    public sealed class DoubleAnimation
+    public sealed partial class DoubleAnimation
     {
         public double? From { get; set; }
         public double? To { get; set; }

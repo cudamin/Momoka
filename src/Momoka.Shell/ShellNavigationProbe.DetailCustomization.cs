@@ -37,7 +37,7 @@ internal sealed partial class ShellNavigationProbe
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = CreateProbePaths("detail-customization-settings");
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
-        var motionPreference = HomeMotion.PreferenceEnabled;
+        using var motionPreference = new ProbeMotionScope();
         var readings = new List<string>();
         _root.Children.Add(page);
         try
@@ -194,7 +194,7 @@ internal sealed partial class ShellNavigationProbe
         {
             page.Release();
             _root.Children.Remove(page);
-            HomeMotion.ApplyPreference(motionPreference);
+            motionPreference.Restore();
             ResizeInspect(1420, 980);
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-customization-settings.txt"), readings);
         }
@@ -251,7 +251,7 @@ internal sealed partial class ShellNavigationProbe
         var frame = new Frame();
         var readings = new List<string>();
         var savedTheme = ThemeHost.Current;
-        var motionPreference = HomeMotion.PreferenceEnabled;
+        using var motionPreference = new ProbeMotionScope();
         _root.Children.Add(frame);
         HomeMotion.ApplyPreference(false);
         try
@@ -500,7 +500,7 @@ internal sealed partial class ShellNavigationProbe
         {
             RemoveProbeFrame(frame);
             ThemeHost.Apply(savedTheme);
-            HomeMotion.ApplyPreference(motionPreference);
+            motionPreference.Restore();
             ResizeInspect(1420, 980);
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, $"detail-customization-pages-{itemType}.txt"), readings);
         }
@@ -800,7 +800,9 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             _window.TopMost = true;
+            TraceLibraryForeground("menu-before-activate");
             _window.Activate();
+            TraceLibraryForeground("menu-after-activate");
             fixture.Actions.MoviePilotEnabled = true;
             var anchor = Get<Button>(page, "ColumnMoreButton");
             anchor.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
@@ -869,6 +871,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot).ToArray()) popup.IsOpen = false;
             fixture.Actions.MoviePilotEnabled = enabled;
             _window.TopMost = originalTopMost;
+            TraceLibraryForeground("menu-restored");
             await UntilAsync(() => OpenMenuPopups().Length == 0);
         }
 

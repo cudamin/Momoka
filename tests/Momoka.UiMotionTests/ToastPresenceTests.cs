@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Momoka.Configuration;
 using Momoka.Shell.Views;
 using Windows.UI.ViewManagement;
 using static Momoka.Tests.TestHarness;
@@ -38,6 +39,44 @@ internal static class ToastPresenceTests
             Storyboard.Advance(SurfaceMotion.ExitMilliseconds);
             Assert.Equal(1, fixture.Closes);
         }));
+        foreach (var reopen in new[] { false, true })
+            Test($"换精简档时先行回调反向提示条，第一帧就归零位移且只淡变，重开={reopen}", () => With(fixture =>
+            {
+                if (reopen)
+                {
+                    fixture.Presence.Show();
+                    Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+                }
+                // 先注册的画面会先收到换档通知，并在落定时同步触发提示条反向。
+                var panel = new StoreTrailerPresence(new FrameworkElement());
+                panel.Reveal(() =>
+                {
+                    if (reopen) fixture.Presence.Show();
+                    else fixture.Presence.Hide();
+                });
+                if (reopen) fixture.Presence.Hide();
+                else fixture.Presence.Show();
+                Storyboard.Advance(60);
+                var midpoint = fixture.Toast.Opacity;
+                var drift = Drift(fixture.Toast);
+                drift.X = 27;
+                Assert.True(midpoint is > 0 and < 1 && drift.Y < 0);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, false);
+                Assert.Equal(midpoint, fixture.Toast.Opacity);
+                Assert.Equal(0d, drift.Y);
+                Assert.Equal(27d, drift.X);
+                Assert.Equal("Opacity", Storyboard.Active.Single().Children.Single().Property);
+                Storyboard.Advance(HomeMotion.ShortFadeMilliseconds / 2);
+                Assert.True(reopen ? fixture.Toast.Opacity > midpoint : fixture.Toast.Opacity < midpoint);
+                Assert.Equal(0d, drift.Y);
+                Assert.Equal(0, fixture.Closes);
+                Storyboard.Advance(HomeMotion.ShortFadeMilliseconds);
+                Assert.Equal(reopen, fixture.Presence.IsShown);
+                Assert.Equal(reopen ? 0 : 1, fixture.Closes);
+                Assert.Equal(27d, drift.X);
+                Assert.Equal(0, UISettings.Created.Sum(s => s.SubscriptionCount));
+                Assert.Equal(0, Storyboard.Count);
+            }));
         Test("显示中再来一条：不重播进场，倒计时重新给满", () => With(fixture =>
         {
             fixture.Presence.Show();

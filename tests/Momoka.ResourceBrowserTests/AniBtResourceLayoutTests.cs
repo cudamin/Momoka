@@ -175,6 +175,83 @@ internal static class AniBtResourceLayoutTests
             Assert.NotNull(browser.Descendants().Single(node => node.Attribute(x + "Name")?.Value == "ReleaseGroup"));
         });
 
+        Test("AniBT 窄窗允许评分与资源编码在各自标签内换行", () =>
+        {
+            foreach (var (view, binding) in new[]
+            {
+                ("AniBtSearchPanel.xaml", "{x:Bind ViewModel.SelectedMeta, Mode=OneWay}"),
+                ("AniBtResourceBrowser.xaml", "{x:Bind TechnicalText}")
+            })
+            {
+                var document = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Views", view));
+                var label = document.Descendants().Single(node => node.Attribute("Text")?.Value == binding);
+                Assert.Equal("Wrap", (string?)label.Attribute("TextWrapping"));
+                Assert.Null(label.Attribute("MaxLines"));
+            }
+        });
+
+        Test("AniBT 三个番剧筛选保留原生树内浮层和输入玻璃，表单资源不得穿透", () =>
+        {
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            XNamespace w = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+            var panel = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/AniBtSearchPanel.xaml"));
+            var palette = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Theme/Palette.xaml"));
+            var filters = panel.Descendants().Where(e => e.Name.LocalName == "EgPicker").ToArray();
+            Assert.Equal(3, filters.Length);
+            var row = filters[0].Parent!;
+            foreach (var name in new[] { "AnimeFormatFilter", "AnimeStatusFilter", "AnimeYearFilter" })
+            {
+                var picker = filters.Single(e => (string?)e.Attribute(x + "Name") == name);
+                Assert.True(picker.Parent == row && !picker.HasElements && picker.Attribute("Background") is null, name);
+                Assert.Equal("{StaticResource EgResourceFilterStyle}", (string?)picker.Attribute("Style"));
+            }
+            var scopes = row.Element(row.Name.Namespace + (row.Name.LocalName + ".Resources"))?.Element(w + "ResourceDictionary")?
+                .Element(w + "ResourceDictionary.ThemeDictionaries");
+            Assert.True(scopes is not null, "三颗筛选框继承了表单单选资源");
+            foreach (var theme in new[] { "Dark", "Light" })
+            {
+                var local = ByKey(scopes!, theme);
+                var defaults = ByKey(palette.Root!.Element(w + "ResourceDictionary.ThemeDictionaries")!, theme);
+                Assert.Equal(w + "AcrylicBrush", ByKey(defaults, "ComboBoxDropDownBackground").Name);
+                Alias(defaults, "EgPickerDropDownBrush", "ComboBoxDropDownBackground");
+                Alias(local, "ComboBoxDropDownBackground", "EgPickerDropDownBrush");
+                Alias(local, "ComboBoxDropDownBorderBrush", "EgBorderBrush");
+                Alias(local, "ComboBoxItemPillFillBrush", "AccentFillColorDefaultBrush");
+                Alias(local, "TextControlBorderBrush", "EgBorderBrush");
+                Alias(local, "ComboBoxBorderBrush", "EgBorderBrush");
+                foreach (var state in new[] { "PointerOver", "Pressed" })
+                    Alias(local, "ComboBoxBorderBrush" + state, "EgBorderStrongBrush");
+                foreach (var state in new[] { "", "PointerOver", "Pressed", "Focused", "Unfocused", "Disabled" })
+                    Alias(local, "ComboBoxBackground" + state, "EgInputGlassBrush");
+            }
+            Assert.False(ByKey(scopes!, "HighContrast").HasElements, "高对比度应交回系统和表单的系统色");
+
+            XElement ByKey(XElement scope, string key) => scope.Elements().Single(e => (string?)e.Attribute(x + "Key") == key);
+            void Alias(XElement scope, string key, string expected)
+            {
+                var alias = ByKey(scope, key);
+                Assert.Equal(w + "StaticResource", alias.Name);
+                Assert.Equal(expected, (string?)alias.Attribute("ResourceKey"), key);
+            }
+        });
+
+        Test("AniBT 筛选实拍：命名面可在模板根内，选中行、前台与取消均要核实", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.AniBt.cs"));
+            var start = probe.IndexOf("async Task CheckFilterSurfacesAsync", StringComparison.Ordinal);
+            var end = probe.IndexOf("static void RequireAnimeFilterBrush", StringComparison.Ordinal);
+            Assert.True(start >= 0 && end > start);
+            var check = probe[start..end];
+            foreach (var evidence in new[] { "dropdown.Expand()", "popup.Child is Border", "Descendants(root).OfType<Border>()",
+                "SelectedRow() is { IsLoaded: true", "ReferenceEquals(row, SelectedRow())", "popup.ShouldConstrainToRootBounds",
+                "popup.XamlRoot == picker.XamlRoot", "RequireAnimeFilterBrush(surface, open: true)", "SaveProbeScreenAsync(label",
+                "Native.GetForegroundWindow()", "FocusChanged += Changed", "FocusChanged -= Changed", "anibt-filter-surface.txt",
+                "Require(Front() && picker.IsDropDownOpen", "dropdown.Collapse()", "Equals(picker.SelectedItem, selected)" })
+                Assert.True(check.Contains(evidence, StringComparison.Ordinal), evidence);
+            foreach (var unsafeCheck in new[] { "Child: Border { ActualHeight", "(Border)popup.Child", "IsDropDownOpen = true",
+                "SetForegroundWindow(", "catch (" }) Assert.False(check.Contains(unsafeCheck, StringComparison.Ordinal), unsafeCheck);
+        });
+
         Test("AniBT 操作样式采用 MP 资源的角色色和紧凑尺寸", () =>
         {
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";

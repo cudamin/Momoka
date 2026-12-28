@@ -35,6 +35,9 @@ public sealed partial class FnNasPersonEditDialog : ContentDialog
     /// <summary>表上最后通过校验的那一份；保存前读到的一定是用户眼下看到的。</summary>
     public FnNasPersonEdit Edit { get; private set; }
 
+    private void OnDialogSizeChanged(object sender, SizeChangedEventArgs args) =>
+        FormBody.Width = DialogFormLayout.BodyWidth(args.NewSize.Width, (double)Resources["ContentDialogMaxWidth"]);
+
     private async void OnSave(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
         args.Cancel = true;

@@ -41,5 +41,16 @@ internal sealed partial class PosterCard
     internal CardItem? Card { get; set; }
     private readonly ImageArrivalFade _posterArrival;
 
-    internal PosterCard() => _posterArrival = new ImageArrivalFade(Poster, () => Card);
+    internal AnimatedPoster PosterAnimation { get; }
+    internal Grid? Hover { get; set; }
+    internal Button? PlayButton { get; set; }
+    internal Border HoverShade { get; } = new();
+    internal sealed record MotionState(object? Current);
+    internal MotionState? Motion { get; set; }
+    private MotionState? _motion => Motion;
+    internal PosterCard()
+    {
+        _posterArrival = new ImageArrivalFade(Poster, () => Card);
+        PosterAnimation = new AnimatedPoster(Poster, _posterArrival, card: this);
+    }
 }

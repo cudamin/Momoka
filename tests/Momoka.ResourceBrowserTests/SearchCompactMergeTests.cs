@@ -41,6 +41,15 @@ internal static class SearchCompactMergeTests
             Assert.Contains("Call(shell, \"GoBack\");", check);
             Assert.Contains("ReferenceEquals(frame.Content, cached)", check);
             Assert.Contains("SearchInputFocused", check);
+            Assert.Contains("UiAnimationLevel.Full, UiAnimationLevel.Reduced, UiAnimationLevel.Off", check);
+            Assert.Contains("HomeMotion.ApplyPreference(original, gpu);", check);
+            Assert.Contains("CheckAsync(shell, level, reuse: true)", check);
+            Assert.Contains("CheckAsync(shell, level, reuse: false)", check);
+            Assert.DoesNotContain("HomeMotion.PreferenceEnabled", source);
+            var run = source[end..source.IndexOf("private async Task TitleSearchActivationAsync()", end, StringComparison.Ordinal)];
+            Assert.Contains("HomeMotion.ConnectedAnimationsEnabled", run);
+            Assert.Contains("HomeMotion.PreferenceLevel == level", run);
+            Assert.Contains("outcome == \"idle\" && animation is null", run);
         });
         Test("聚合搜索验收在两来源都出现后检查实际卡片与说明文字", () =>
         {
@@ -121,6 +130,9 @@ internal static class SearchCompactMergeTests
             Assert.Contains("query.MinWidth = 64", slot);
             Assert.Contains("query.IsTabStop = true", slot);
             Assert.Contains("AutomationProperties.SetAccessibilityView(query, AccessibilityView.Content)", slot);
+            Assert.Contains("UiText.Translate(\"搜索\")", slot);
+            Assert.Contains("AutomationProperties.SetName(query, label)", slot);
+            Assert.Contains("ToolTipService.SetToolTip(query, label)", slot);
             var vm = TestHarness.ViewModelSource(sourceRoot, "LibraryViewModel.cs");
             Assert.Contains("public Visibility MoviePilotTabsVisibility =>\n        Show(_request?.IsSearch == true)", vm);
         });
@@ -198,9 +210,8 @@ internal static class SearchCompactMergeTests
         {
             var xml = Load(sourceRoot, "MoviePilotVersionsView.xaml");
             var input = Named(xml, "SearchInput");
-            Assert.Equal("40", input.Attribute("MinHeight")?.Value);
-            Assert.Equal("{StaticResource EgSearchCornerRadius}", input.Attribute("CornerRadius")?.Value);
-            Assert.Equal("{StaticResource EgSearchTextBoxStyle}", input.Attribute("TextBoxStyle")?.Value);
+            CheckSearchTextAlignment(xml, LoadStyles(sourceRoot));
+            Assert.Equal("Find", input.Attribute("QueryIcon")?.Value);
             Assert.True(input.Attribute("Header") is null, "窗口里仍挂着搜索框上方的标题");
             Assert.Equal("SearchEntry", Named(xml, "SearchSitePicker").Parent?.Attribute(Xaml + "Name")?.Value);
             Assert.False(xml.Descendants().Any(node => node.Name.LocalName == "TextBlock"
@@ -317,8 +328,11 @@ internal static class SearchCompactMergeTests
         Test("搜索合并：焦点契约拒绝误恢复强调色", () =>
         {
             var xml = Load(sourceRoot, "LibraryPage.xaml");
-            foreach (var node in xml.Descendants().Where(node => node.Attribute(Xaml + "Key")?.Value == "TextControlBorderBrushFocused"))
-                node.SetAttributeValue("ResourceKey", "EgAccentBrush");
+            var input = Named(xml, "SearchInput");
+            var ns = input.Name.Namespace;
+            input.Element(ns + "AutoSuggestBox.Resources")!.Element(ns + "ResourceDictionary")!.Add(
+                new XElement(ns + "StaticResource", new XAttribute(Xaml + "Key", "TextControlBorderBrushFocused"),
+                    new XAttribute("ResourceKey", "EgAccentBrush")));
             Assert.Throws<AssertionException>(() => CheckSearchEntry(xml));
         });
 
@@ -459,24 +473,25 @@ internal static class SearchCompactMergeTests
         Assert.Equal("OnSearchSubmitted", input.Attribute("QuerySubmitted")?.Value);
         Assert.Equal("OnSearchTextChanged", input.Attribute("TextChanged")?.Value);
         Assert.Equal("{x:Bind ViewModel.SearchText, Mode=OneWay}", input.Attribute("Text")?.Value);
+        Assert.Equal("Find", input.Attribute("QueryIcon")?.Value);
         var ns = xml.Root!.Name.Namespace;
-        foreach (var theme in new[] { "Dark", "Light" })
-        {
-            var dict = input.Descendants(ns + "ResourceDictionary")
-                .Single(node => (string?)node.Attribute(Xaml + "Key") == theme);
-            Assert.Equal("EgBorderBrush", dict.Elements().Single(node =>
-                node.Attribute(Xaml + "Key")?.Value == "TextControlBorderBrushFocused").Attribute("ResourceKey")?.Value);
-            Assert.Equal("1", dict.Elements().Single(node =>
-                node.Attribute(Xaml + "Key")?.Value == "TextControlBorderThemeThicknessFocused").Value);
-        }
-        Assert.NotNull(input.Descendants(ns + "ResourceDictionary")
-            .SingleOrDefault(node => (string?)node.Attribute(Xaml + "Key") == "HighContrast"));
+        var dictionary = input.Element(ns + "AutoSuggestBox.Resources")!.Elements().Single();
+        Assert.Equal("ms-appx:///Theme/TextInputs.xaml", dictionary.Attribute("Source")?.Value);
+        Assert.False(dictionary.Elements().Any(), "搜索不能私设焦点线或底色");
     }
 
     private static void CheckSearchTextAlignment(XDocument xml, XDocument styles)
     {
         var input = Named(xml, "SearchInput");
         Assert.Equal("Center", input.Attribute("VerticalContentAlignment")?.Value);
+        Assert.Equal("{StaticResource EgSearchBoxStyle}", input.Attribute("Style")?.Value);
+        var outer = styles.Descendants().Single(node => node.Attribute(Xaml + "Key")?.Value == "EgSearchBoxStyle");
+        Assert.Equal("{StaticResource DefaultAutoSuggestBoxStyle}", outer.Attribute("BasedOn")?.Value);
+        Assert.Equal("36", styles.Descendants().Single(node => node.Attribute(Xaml + "Key")?.Value == "EgSearchMinHeight").Value);
+        Assert.Equal("{StaticResource EgSearchMinHeight}", outer.Elements().Single(node => node.Attribute("Property")?.Value == "MinHeight").Attribute("Value")?.Value);
+        Assert.Equal("{StaticResource EgSearchCornerRadius}", outer.Elements().Single(node => node.Attribute("Property")?.Value == "CornerRadius").Attribute("Value")?.Value);
+        Assert.Null(input.Attribute("MinHeight"));
+        Assert.Null(input.Attribute("CornerRadius"));
         Assert.Equal("{StaticResource EgSearchTextBoxStyle}", input.Attribute("TextBoxStyle")?.Value);
         var style = styles.Descendants().Single(node => node.Attribute(Xaml + "Key")?.Value == "EgSearchTextBoxStyle");
         Assert.Equal("TextBox", style.Attribute("TargetType")?.Value);
@@ -493,8 +508,8 @@ internal static class SearchCompactMergeTests
         Assert.Equal("0", surface.Attribute("BorderThickness")?.Value);
         Assert.True(surface.Attribute("Background") is null && surface.Attribute("BorderBrush") is null);
         var input = Named(xml, "SearchInput");
-        Assert.Equal("40", input.Attribute("MinHeight")?.Value);
-        Assert.Equal("{StaticResource EgSearchCornerRadius}", input.Attribute("CornerRadius")?.Value);
+        Assert.Equal("{StaticResource EgSearchBoxStyle}", input.Attribute("Style")?.Value);
+        Assert.Null(input.Attribute("CornerRadius"));
         Assert.True(tabs.Descendants().Any(node => node.Name.LocalName == "Setter"
             && node.Attribute("Property")?.Value == "CornerRadius" && node.Attribute("Value")?.Value == "{StaticResource EgSegmentedTrackCornerRadius}"));
         Assert.True(tabs.Descendants().Any(node => node.Name.LocalName == "Setter"

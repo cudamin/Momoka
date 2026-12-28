@@ -131,6 +131,7 @@
              （Core 的 PlayerPalette.TopGlassAlphaAt）与一处接线（页面按指针高度调它）。
              空壳子，颜色由 PaintPalette 从 Core 那张表写进来。 -->
         <SolidColorBrush x:Key="PlayerGlassTopBrush" />
+        <SolidColorBrush x:Key="PlayerDanmakuInputBrush" />
 
         <!-- ================= 菜单的底 =================
              2026-11-03 用户令「集成模式下所有的菜单都要用亚克力背景」。2026-12-21 用户令集成模式播放页的菜单
@@ -173,11 +174,9 @@
              什么也采不到，屏上还是一块色板。 -->
         <DesktopAcrylicBackdrop x:Key="PlayerAcrylicBackdrop" />
 
-        <!-- 跳过按钮的图标与标题保留现有窗口档字号；全屏/最大化档由 ApplySkipScale 放大。
-             这一组播放浮层尺寸由 PlayerPage.Chrome.cs 的 WindowSkip* 常量维护，XAML 只提供初值。
-             与独占模式一样只显示图标和标题，不再提供提示行或倒计时条。 -->
-        <x:Double x:Key="PlayerSkipGlyphFontSize">12</x:Double>
-        <x:Double x:Key="PlayerSkipCaptionFontSize">12</x:Double>
+        <!-- 与独占共用一行图标和标题。窗口档初值与 ApplySkipScale 同步，全屏或最大化按 1.3 倍放大。 -->
+        <x:Double x:Key="PlayerSkipGlyphFontSize">14</x:Double>
+        <x:Double x:Key="PlayerSkipCaptionFontSize">14</x:Double>
 
         <!-- 标题条右上那五颗（统计、置顶、最小化、最大化、关闭）鼠标压上去时那两档的底 —— 2026-09-27 傍晚
              第四批用户令「鼠标移动到右上角的关闭的时候背景要和首页一样变成红色，然后右上角另外几个按钮鼠标
@@ -208,7 +207,7 @@
             <Setter Property="Foreground" Value="{StaticResource PlayerInkBrush}" />
             <Setter Property="Padding" Value="10,6" />
             <Setter Property="MinWidth" Value="40" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgSmallActionCornerRadius}" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgPlayerControlCornerRadius}" />
             <Setter Property="FontFamily" Value="{StaticResource EgUiFontFamily}" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
         </Style>
@@ -240,11 +239,8 @@
              · 最大化（方框）：独占 15 ／白核 11 → 集成改前 16 → 改后 13；
              · 最小化（横杠）：独占 11 ／白核 9 → 集成改前 16×2 → 改后 14×2。
 
-             **⚠️ 量这四格有一层必须先认出来**：那条钉浮层的命令行开关那条路上没有摘掉 WS_CAPTION，系统标题栏那三颗
-             窗口键就压在应用自己那一排上、高 8 像素、更暗（2026-09-28 晚第一次量就把它们读成了「应用自己
-             还有第二颗图标」—— 最大化那颗因此量出 23×21 的「双方框」，多出来的那个小方块其实是系统那颗）。
-             置顶那颗没有系统对应物，所以整排里只有它是干净的；把纵带收到 y≥17 再量才只量得到应用那三颗。
-             真播放里 WS_CAPTION 是被摘掉的，屏上没有这一层。
+             标题栏取景须确认 HostWindow.PlaybackTitleBar 已接管系统窗口键。正式集成播放保留窗口样式，
+             由框架折叠标题栏。只展示浮层而未接管的调试窗口会多出一套系统键，不能拿来量图标尺寸。
 
              三颗按同一个 13.125 画出来（Segoe Fluent Icons 这几个符号的墨框＝1.0 em，与独占那颗
              MaterialIcons 的 0.56~0.65 em 不是一回事），**逐颗对不齐是正常的** —— 形状不同、墨框／字号的
@@ -571,7 +567,7 @@
              （＝独占的 `title_spacing`）。 -->
         <Grid
             x:Name="TitleStrip"
-            Height="96"
+            MinHeight="96"
             VerticalAlignment="Top"
             ColumnSpacing="0"
             Visibility="Collapsed">
@@ -582,7 +578,7 @@
                 <ScalarTransition Duration="0:0:0.22" />
             </Grid.OpacityTransition>
             <!-- 行内容（返回键、标题、右上那一排）包在这一层三列 Grid 里；第二行那块文件信息框在它**外面**
-                 直接挂 TitleStrip（见下面 SubtitleBox 那段）—— 它比 0 号列宽得多，放进列里会把 Auto 列撑开、
+                 挂在 TitleStrip 的 PlayerFileInfo 下（见下面 SubtitleBox）—— 它比 0 号列宽得多，放进列里会把 Auto 列撑开、
                  把标题推右。 -->
             <Grid ColumnDefinitions="Auto,*,Auto">
 
@@ -675,13 +671,8 @@
                  —— 于是全屏档返回键玻璃 40 见方、让 6，标题框 40 高，第二行上沿 47、高 31，字号 26/16.5、
                  内边距 13（照写 ApplyTitleScale，挂在 ApplyFullscreen 上）。窗口档就是本段写的这些数。 -->
             <Grid x:Name="TitleAndDanmaku" Grid.Column="1" SizeChanged="OnDanmakuTitleSizeChanged">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="PlayerTitleColumn" Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
             <Border
                 x:Name="TitleBox"
-                Grid.Column="0"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Top"
                 Margin="1,5,0,0"
@@ -690,64 +681,95 @@
                 CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
                 Background="{StaticResource PlayerGlassTopBrush}"
                 IsHitTestVisible="False">
-                <TextBlock
-                    x:Name="TitleText"
-                    FontSize="{StaticResource EgTitleFontSize}"
-                    FontWeight="SemiBold"
-                    VerticalAlignment="Center"
-                    MaxLines="1"
-                    Text="{x:Bind ViewModel.Title, Mode=OneWay}"
-                    TextTrimming="CharacterEllipsis" />
+                <Grid>
+                    <Border x:Name="TitleInk" IsHitTestVisible="False" />
+                    <TextBlock
+                        x:Name="TitleText"
+                        FontSize="{StaticResource EgTitleFontSize}"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                        MaxLines="1"
+                        Text="{x:Bind ViewModel.Title, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis" />
+                </Grid>
             </Border>
-                <StackPanel x:Name="DanmakuInputBar" Grid.Column="1" Orientation="Horizontal" Spacing="4"
-                    HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,5,4,0"
-                    Visibility="{x:Bind ViewModel.DanmakuInputVisibility, Mode=OneWay}"
-                    GotFocus="OnDanmakuInputGotFocus" LostFocus="OnDanmakuInputLostFocus">
-                    <TextBox x:Uid="PlayerPage_DanmakuInputBox" x:Name="DanmakuInputBox" Width="208" MinWidth="40" Height="32" MinHeight="32" Padding="8,4"
-                        FontSize="{StaticResource EgBodyFontSize}" MaxLength="100"
-                        Background="{StaticResource PlayerGlassTopBrush}" Foreground="{StaticResource PlayerInkBrush}"
-                        Text="{x:Bind ViewModel.DanmakuDraft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        PlaceholderText="{x:Bind ViewModel.DanmakuInputPlaceholder, Mode=OneWay}"
-                        KeyDown="OnDanmakuInputKeyDown" TextCompositionStarted="OnDanmakuCompositionStarted"
-                        TextCompositionEnded="OnDanmakuCompositionEnded" AutomationProperties.Name="弹幕内容">
-                        <TextBox.Resources>
-                            <ResourceDictionary>
-                                <ResourceDictionary.ThemeDictionaries>
-                                    <!-- 画面上的输入区跟播放器玻璃背景一致，悬停/聚焦不换成普通表单底色。 -->
-                                    <ResourceDictionary x:Key="Dark">
-                                        <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="PlayerGlassTopBrush" />
-                                        <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="PlayerGlassTopBrush" />
-                                    </ResourceDictionary>
-                                    <ResourceDictionary x:Key="Light">
-                                        <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="PlayerGlassTopBrush" />
-                                        <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="PlayerGlassTopBrush" />
-                                    </ResourceDictionary>
-                                    <ResourceDictionary x:Key="HighContrast" />
-                                </ResourceDictionary.ThemeDictionaries>
-                            </ResourceDictionary>
-                        </TextBox.Resources>
-                    </TextBox>
-                    <Button x:Uid="PlayerPage_SendDanmakuButton" x:Name="SendDanmakuButton" Height="32" MinHeight="32" MinWidth="44" Padding="8,0"
-                        Content="{x:Bind ViewModel.DanmakuSendButtonText, Mode=OneWay}"
-                        Command="{x:Bind ViewModel.SendDanmakuCommand}"
-                        IsEnabled="{x:Bind ViewModel.DanmakuSendEnabled, Mode=OneWay}"
-                        Visibility="{x:Bind ViewModel.DanmakuSendVisibility, Mode=OneWay}"
-                        AutomationProperties.Name="发送弹幕" />
-                </StackPanel>
-                <TextBlock x:Name="DanmakuInputStatus" Grid.Column="1" Margin="8,42,8,0" MaxWidth="320"
-                    VerticalAlignment="Top" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}"
-                    Text="{x:Bind ViewModel.DanmakuSendStatus, Mode=OneWay}"
-                    Visibility="{x:Bind ViewModel.DanmakuInputVisibility, Mode=OneWay}" />
             </Grid>
 
+            <!-- 只有这一套输入控件。宽窗与标题同排，窄窗跨三列排到文件信息下方。
+                 发送按钮按当前内容取宽，其余空间留给输入框。回执独占下一行，跟随标题条退场。 -->
+            <Grid x:Name="DanmakuEditor" Grid.ColumnSpan="3" VerticalAlignment="Top" RowDefinitions="Auto,Auto"
+                  PreviewKeyDown="OnDanmakuEditorPreviewKeyDown">
+                <StackPanel x:Name="DanmakuInputBar" VerticalAlignment="Top"
+                    Visibility="{x:Bind ViewModel.DanmakuInputVisibility, Mode=OneWay}"
+                    GotFocus="OnDanmakuInputGotFocus" LostFocus="OnDanmakuInputLostFocus"
+                    SizeChanged="OnDanmakuTitleSizeChanged">
+                    <Grid ColumnDefinitions="*,Auto">
+                            <TextBox x:Uid="PlayerPage_DanmakuInputBox" x:Name="DanmakuInputBox" MinWidth="40" MinHeight="32" Padding="8,4"
+                                CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
+                                MaxLength="100"
+                                Background="{StaticResource PlayerDanmakuInputBrush}" Foreground="{StaticResource PlayerInkBrush}"
+                                Text="{x:Bind ViewModel.DanmakuDraft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="{x:Bind ViewModel.DanmakuInputPlaceholder, Mode=OneWay}"
+                                KeyDown="OnDanmakuInputKeyDown" TextCompositionStarted="OnDanmakuCompositionStarted"
+                                TextCompositionEnded="OnDanmakuCompositionEnded" AutomationProperties.Name="弹幕内容">
+                                <TextBox.Resources>
+                                    <ResourceDictionary>
+                                        <ResourceDictionary.ThemeDictionaries>
+                                            <!-- 悬停与聚焦保留输入区的衬底，高对比度交给系统。 -->
+                                            <ResourceDictionary x:Key="Dark">
+                                                <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="PlayerDanmakuInputBrush" />
+                                                <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="PlayerDanmakuInputBrush" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="Light">
+                                                <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="PlayerDanmakuInputBrush" />
+                                                <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="PlayerDanmakuInputBrush" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="HighContrast" />
+                                        </ResourceDictionary.ThemeDictionaries>
+                                    </ResourceDictionary>
+                                </TextBox.Resources>
+                            </TextBox>
+                            <Button x:Uid="PlayerPage_SendDanmakuButton" x:Name="SendDanmakuButton" Grid.Column="1" Margin="4,0,0,0" VerticalAlignment="Stretch" MinHeight="32" MinWidth="44" Padding="8,0"
+                                CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
+                                Background="{StaticResource PlayerDanmakuInputBrush}" Foreground="{StaticResource PlayerInkBrush}"
+                                Content="{x:Bind ViewModel.DanmakuSendButtonText, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.SendDanmakuCommand}"
+                                IsEnabled="{x:Bind ViewModel.DanmakuSendEnabled, Mode=OneWay}"
+                                Visibility="{x:Bind ViewModel.DanmakuSendVisibility, Mode=OneWay}"
+                                AutomationProperties.Name="发送弹幕">
+                                <Button.Resources>
+                                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
+                                    <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
+                                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
+                                    <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
+                                    <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="PlayerDanmakuInputBrush" />
+                                    <StaticResource x:Key="ButtonForegroundDisabled" ResourceKey="PlayerInkDimBrush" />
+                                </Button.Resources>
+                            </Button>
+                    </Grid>
+                </StackPanel>
+                <ScrollViewer x:Name="DanmakuReceiptViewer" Grid.Row="1" Visibility="Collapsed" Margin="0,4,0,0"
+                    SizeChanged="OnDanmakuTitleSizeChanged"
+                    HorizontalAlignment="Left" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollMode="Auto" VerticalScrollBarVisibility="Auto" IsTabStop="False" IsHitTestVisible="False"
+                    GotFocus="OnDanmakuInputGotFocus" LostFocus="OnDanmakuInputLostFocus">
+                    <Border x:Name="DanmakuStatusPlate" Visibility="Collapsed" Padding="8,3" IsHitTestVisible="False"
+                        SizeChanged="OnDanmakuTitleSizeChanged" CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
+                        Background="{StaticResource PlayerDanmakuInputBrush}">
+                        <TextBlock x:Name="DanmakuInputStatus" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}"
+                            Foreground="{StaticResource PlayerInkBrush}" AutomationProperties.LiveSetting="Polite"
+                            Text="{x:Bind ViewModel.DanmakuSendStatus, Mode=OneWay}" />
+                    </Border>
+                </ScrollViewer>
+            </Grid>
 
             <!-- 右上角这一栏：**置顶、最小化、最大化、关闭**（用户令 2026-09-27 傍晚第三批「把统计的
                  亚克力背景去掉，然后换个图标，排列在置顶的左边」；置顶那颗是同一批前一条令搬进来的）。
                  **2026-09-27 晚统计那颗也撤下了**（用户令「移除集成模式右上角的统计按钮」）：这一栏由五颗
                  变回四颗；三态统计只剩控制条左下那颗（`TransportStatsButton`），独占模式那颗照旧在 uosc 控制条上。
 
-                 窗口三颗是真的客户区按钮，因为播放时 WS_CAPTION 被摘掉、画面要铺到顶边，Windows 不会给
-                 caption 按钮。**尺寸复刻独占模式顶栏那三颗**（用户令 2026-09-28「复刻独占模式右上角的最小化、
+                 播放时框架标题栏收起，画面铺到顶边。这三颗窗口命令使用播放器自己的客户区按钮。
+                 **尺寸复刻独占模式顶栏那三颗**（用户令 2026-09-28「复刻独占模式右上角的最小化、
                  窗口化、关闭三个按钮，替换掉集成模式右上角的 winui 按钮」）：独占 `elements/TopBar.lua` 里每颗窗口
                  命令占 `top_bar_size`＝40 的**一格**、彼此紧挨、贴右上角，平时无底、鼠标移上去才亮一块；而它画出
                  来的**可见底**是 `size − margin`＝**35**（`margin ＝ floor((40−20)/4) ＝ 5`）。第一版集成照 40
@@ -803,18 +825,10 @@
                  （统计那颗撤下后白底那几颗只剩三颗，调色板与自检名单同步收窄。）
                  （置顶那颗 2026-09-29 起不再有已置顶那一档的底，上一版「SetPinned 把
                  `PlayerStripHoverBrush` 写进控件自己的 Background」那半条随之撤下 —— 常驻底这一问回到
-                 「四颗都没有」一条上。图标那一半仍归 `SetStripGlyphInk`。）
+                 「四颗都没有」一条上。）
 
-                 <p>**白底上的图标归 C# 换**（同一条令里问实的那一半）：那几颗的图标本身是白的，压在白上会糊成
-                 一片，所以悬停时转深色 —— 而模板那两态换的是 `ContentPresenter.Foreground`，`FontIcon`／
-                 `PathIcon` 的 Foreground **不从那里继承下来**（实测：模板那一层换了、图标还是白的），于是这一条
-                 走 `SetStripGlyphInk`，由这一栏的 `PointerMoved`／`PointerExited` 推。**只换指针压着的那一颗**
-                 （第一版写成四颗一起换，用户当场问「怎么是四个按钮一起变色」）。置顶那颗 2026-09-29 起与其余
-                 几颗同一句：常亮那一档撤了，墨色不再由置顶状态钉在深色上，只看指针。
-                 关闭那颗不进这一条
-                 （红底上的白叉本来就是对的）。自检走 `VisualStateManager.GoToState` 把两态推上去读模板里的底与
-                 前景，另外**逐颗**调 `SetStripGlyphInk`、把每一颗自己的墨与其余几颗都读一遍 —— 照片拍不到这几档
-                 （这台机器注不进鼠标事件），而**指针事件那一小段接线**（两个属性）只有读码与实机验收看得见。
+                 图标不设局部前景，沿用本键模板的颜色。悬停、键盘按下和禁用时只有这一颗换色，
+                 邻键与图钉姿势互不影响。关闭键保留红底白叉，高对比度下跟随系统高亮文字。
 
                  <p>**2026-12-18 用户令「把播放页面的置顶按钮的图标改成中空的，顺便改下阴影」**：置顶那颗的 Data
                  从实心 `push_pin` 改成**同一外轮廓 + 内挖一个中空窗口**（`F0` 偶奇填充、两条子路径；外轮廓与墨框
@@ -834,9 +848,7 @@
                 Orientation="Horizontal"
                 Spacing="5"
                 VerticalAlignment="Top"
-                Margin="0,4,5,0"
-                PointerMoved="OnWindowButtonsPointerMoved"
-                PointerExited="OnWindowButtonsPointerExited">
+                Margin="0,4,5,0">
                 <Button
                     x:Name="PinButton"
                     Click="OnTogglePin"
@@ -881,6 +893,7 @@
                 <Button
                     x:Name="MinimizeButton"
                     x:Uid="PlayerPage_MinimizeButton"
+                    UseSystemFocusVisuals="True"
                     Click="OnMinimizeWindow"
                     Background="Transparent"
                     BorderThickness="0"
@@ -899,6 +912,7 @@
                 <Button
                     x:Name="MaximizeButton"
                     x:Uid="PlayerPage_MaximizeButton"
+                    UseSystemFocusVisuals="True"
                     Click="OnToggleMaximizeWindow"
                     Background="Transparent"
                     BorderThickness="0"
@@ -917,6 +931,8 @@
                 <Button
                     x:Name="CloseButton"
                     x:Uid="PlayerPage_CloseButton"
+                    UseSystemFocusVisuals="True"
+                    Foreground="{StaticResource PlayerInkBrush}"
                     Click="OnCloseWindow"
                     Background="Transparent"
                     BorderThickness="0"
@@ -925,13 +941,28 @@
                     Width="35"
                     Height="35">
                     <Button.Resources>
-                        <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerCloseHoverBrush" />
-                        <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerClosePressedBrush" />
+                        <ResourceDictionary>
+                            <ResourceDictionary.ThemeDictionaries>
+                                <ResourceDictionary x:Key="Dark">
+                                    <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerInkBrush" />
+                                    <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerInkBrush" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="Light">
+                                    <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerInkBrush" />
+                                    <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerInkBrush" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="HighContrast">
+                                    <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
+                                    <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
+                                </ResourceDictionary>
+                            </ResourceDictionary.ThemeDictionaries>
+                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerCloseHoverBrush" />
+                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerClosePressedBrush" />
+                        </ResourceDictionary>
                     </Button.Resources>
                     <FontIcon
                         x:Name="CloseGlyph"
                         Style="{StaticResource WindowGlyphStyle}"
-                        Foreground="{StaticResource PlayerInkBrush}"
                         Glyph="&#xE8BB;"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center" />
@@ -947,29 +978,34 @@
                  1 就是独占那两行之间的 `title_spacing`；高 24＝独占的 `alt_title_size`。全屏档这几处
                  （上沿 47、高 31、内边距 13、字号 16.5）由 ApplyTitleScale 一起改。IsHitTestVisible=False：
                  压在这行字上仍然算按在条上、可以拖窗口。 -->
-            <Border
-                x:Name="SubtitleBox"
-                HorizontalAlignment="Left"
-                VerticalAlignment="Top"
-                Margin="5,36,0,0"
-                Height="24"
-                Padding="10,0"
-                CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
-                Background="{StaticResource PlayerGlassTopBrush}"
-                IsHitTestVisible="False"
-                Visibility="{x:Bind ViewModel.SubtitleVisibility, Mode=OneWay}">
-                <TextBlock
-                    x:Name="SubtitleText"
-                    FontFamily="{StaticResource EgSublineFontFamily}"
-                    FontSize="{StaticResource EgSublineFontSize}"
-                    FontStyle="Italic"
-                    Foreground="{StaticResource PlayerInkMetaBrush}"
-                    VerticalAlignment="Center"
-                    MaxLines="1"
-                    TextTrimming="CharacterEllipsis">
-                    <Run Text="└ " FontFamily="Microsoft YaHei UI" FontStyle="Italic" /><Run Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}" />
-                </TextBlock>
-            </Border>
+            <Grid x:Name="PlayerFileInfo" VerticalAlignment="Top">
+                <Border
+                    x:Name="SubtitleBox"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Margin="5,36,0,0"
+                    Height="24"
+                    Padding="10,0"
+                    CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
+                    Background="{StaticResource PlayerGlassTopBrush}"
+                    IsHitTestVisible="False"
+                    Visibility="{x:Bind ViewModel.SubtitleVisibility, Mode=OneWay}">
+                    <Grid>
+                        <Border x:Name="SubtitleInk" IsHitTestVisible="False" />
+                        <TextBlock
+                            x:Name="SubtitleText"
+                            FontFamily="{StaticResource EgSublineFontFamily}"
+                            FontSize="{StaticResource EgSublineFontSize}"
+                            FontStyle="Italic"
+                            Foreground="{StaticResource PlayerInkMetaBrush}"
+                            VerticalAlignment="Center"
+                            MaxLines="1"
+                            TextTrimming="CharacterEllipsis">
+                            <Run Text="└ " FontFamily="Microsoft YaHei UI" FontStyle="Italic" /><Run Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}" />
+                        </TextBlock>
+                    </Grid>
+                </Border>
+            </Grid>
         </Grid>
 
         <!-- 播放统计面板 2026-09-22 起不在这棵树上：它由 mpv 自己画进 OSD 层（中文覆盖版脚本装箱在
@@ -978,7 +1014,7 @@
              项目逐项一致」加「全中文」，而自绘的那十一行两条都做不到。 -->
 
         <!-- A linear, filled volume rail; the mute button is its bottom cell. -->
-        <Border x:Name="Rail" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0"
+        <Border x:Name="Rail" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,20,0"
                 Width="40" Background="{StaticResource PlayerRailBrush}" Opacity="0" IsHitTestVisible="False">
             <Border.OpacityTransition><ScalarTransition Duration="0:0:0.22" /></Border.OpacityTransition>
             <StackPanel x:Name="RailStack" Spacing="0">
@@ -1018,8 +1054,9 @@
             SizeChanged="OnSkipResized"
             HorizontalAlignment="Right"
             VerticalAlignment="Bottom"
-            Margin="0,0,21,0"
-            Padding="18,21"
+            Margin="0,0,20,0"
+            MinHeight="40"
+            Padding="14,8"
             Background="{StaticResource PlayerSkipBrush}"
             BorderBrush="{StaticResource PlayerEdgeStrongBrush}"
             BorderThickness="1"
@@ -1053,7 +1090,7 @@
                     </ResourceDictionary.ThemeDictionaries>
                 </ResourceDictionary>
             </Button.Resources>
-            <StackPanel x:Name="SkipRow" Orientation="Horizontal" Spacing="7.5">
+            <StackPanel x:Name="SkipRow" Orientation="Horizontal" Spacing="8">
                 <FontIcon x:Name="SkipGlyph" Glyph="&#xE893;" FontSize="{StaticResource PlayerSkipGlyphFontSize}"
                           FontFamily="Segoe Fluent Icons,Segoe MDL2 Assets" />
                 <TextBlock x:Name="SkipText" Text="{x:Bind ViewModel.SkipCaption, Mode=OneWay}"
@@ -1070,14 +1107,13 @@
               SizeChanged="OnBarResized" Visibility="Collapsed">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="31" /></Grid.RowDefinitions>
             <Grid x:Name="TransportRow" Margin="8,8,8,8" ColumnSpacing="2" SizeChanged="OnTransportResized"
-                  PointerMoved="OnTransportPointerMoved" PointerExited="OnTransportPointerExited"
                   ColumnDefinitions="Auto,*,Auto,*,Auto">
                 <!-- 这一整排按钮的悬停/按下两档（用户令 2026-09-29「集成模式进度条上方的按钮，鼠标移动到按钮上
                      时背景过于透明，请参考右上角的按钮进行修改」）：照右上那几颗的同一套 —— 框架模板那两态
                      的默认底压在画面上几乎看不见（「过于透明」的就是它），把那四个键按到调色板上：底＝半透明
                      的白（悬停 0xCC／按下 0xE6，同 PlayerPalette.StripHoverAlpha 那笔账），前景＝白底上的深墨。
-                     WireButtonBrushes 逐颗写入 Button.Resources。模板前景不传给 FontIcon，图标由
-                     SetTransportGlyphInk 随指针换色。自检须先显示 ArrangeTransport 收起的按钮才能读到模板。 -->
+                     WireButtonBrushes 逐颗设置 Button.Resources，并让图标跟随自己的模板前景。
+                     自检须先显示 ArrangeTransport 收起的按钮才能读到模板。 -->
                 <!-- 按钮条按指针离底边的近度淡入（用户令 2026-09-27「参独占模式鼠标位置越靠近窗口下方按钮条
                      越明显」）：强度是 ChromeReveal.BarStrength，页面写在这一行的 Opacity 上；进度条（下面的
                      SeekTrack）用同一条强度长高。只淡按钮这一行，进度条那一行另走裁剪生长。 -->

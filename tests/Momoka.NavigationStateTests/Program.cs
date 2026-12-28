@@ -172,6 +172,27 @@ internal static class Program
 
     private static void RegisterProbeFrames()
     {
+        foreach (var gpu in new[] { false, true })
+            Test($"导航探针异常退出也恢复精简档与兼容值 {gpu}，提前恢复后再更改也不丢失原值", () =>
+            {
+                using var prior = new ShellNavigationProbe.ProbeMotionScope();
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, gpu);
+                var failure = new InvalidOperationException("fixture");
+                var observed = Assert.Catch<InvalidOperationException>(() =>
+                {
+                    using var scope = new ShellNavigationProbe.ProbeMotionScope();
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, !gpu);
+                    Assert.False(scope.IsCurrent);
+                    scope.Restore();
+                    Assert.True(scope.IsCurrent);
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Full, gpu);
+                    Assert.False(scope.IsCurrent);
+                    throw failure;
+                });
+                Assert.True(ReferenceEquals(failure, observed));
+                Assert.Equal(UiAnimationLevel.Reduced, HomeMotion.PreferenceLevel);
+                Assert.Equal(gpu, HomeMotion.GpuPreferenceEnabled);
+            });
         Test("匿名库页导航保留请求对象、服务、分类和返回位置", () =>
         {
             using var fixture = new Fixture();

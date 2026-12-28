@@ -8,8 +8,9 @@ namespace Momoka.Shell.Views;
 
 public sealed partial class LibraryPage
 {
-    private sealed record ScrollAnchor(string IdentityKey, int AbsoluteIndex, double Y);
+    private sealed record ScrollAnchor(string IdentityKey, int AbsoluteIndex, double Y, CancellationToken? ReturnQuery = null);
     private ScrollAnchor? _pendingAnchor;
+    private readonly LibraryCardReturn _cardReturn = new();
     private bool _restoringAnchor;
     private int _anchorVersion;
     private int _anchorAttempts;
@@ -54,6 +55,7 @@ public sealed partial class LibraryPage
     private void ConnectWallScroll()
     {
         // 收起的卡片墙可能在页面 Loaded 后才创建模板，切换模板也会换掉滚动器。
+        _cardReturn.ObserveFocus(CardWall);
         _wallScrollToken ??= CardWall.RegisterPropertyChangedCallback(ItemsView.ScrollViewProperty, (_, _) =>
         {
             if (_wallScrollToken is null) return;
@@ -73,6 +75,7 @@ public sealed partial class LibraryPage
     private void SetWallScroll(ScrollView? scroll)
     {
         if (ReferenceEquals(scroll, _scroll)) return;
+        _cardReturn.StopWatching();
         if (_scroll is not null) _scroll.ViewChanged -= OnViewChanged;
         _queuedPaging = null;
         _scroll = scroll;
@@ -96,16 +99,24 @@ public sealed partial class LibraryPage
 
     private bool AnchorContinuationCurrent(int version, int navigation, CancellationToken query)
     {
-        if (version != _anchorVersion) return false;
-        if (!_released && navigation == _navigation && ViewModel.QueryCurrent(query)) return true;
-        _pendingAnchor = null;
-        _restoringAnchor = false;
-        _anchorAttempts = 0;
+        // 新访问可能仍在等滚动器，还没开始下一次定位。旧访问不能清空它的目标。
+        if (version != _anchorVersion || navigation != _navigation) return false;
+        if (!_released && ViewModel.QueryCurrent(query)) return true;
+        CancelPendingAnchor();
         return false;
     }
 
+    private void CancelPendingAnchor()
+    {
+        _anchorVersion++;
+        _cardReturn.Begin(null);
+        _pendingAnchor = null;
+        _restoringAnchor = false;
+        _anchorAttempts = 0;
+    }
+
     private ScrollAnchor? SavedScrollAnchor() => ViewModel.HasSavedAnchor && _request is { } request
-        ? new(request.AnchorIdentityKey!, request.AnchorIndex, request.AnchorY) : null;
+        ? new(request.AnchorIdentityKey!, request.AnchorIndex, request.AnchorY, _cardReturn.Pending ? ViewModel.QueryToken : null) : null;
 
     /// <summary>Use the real layout's nearest item, then its live visual position relative to the viewport.</summary>
     private ScrollAnchor? ReadScrollAnchor(bool allowReleased = false, bool forViewSwitch = false)
@@ -138,6 +149,9 @@ public sealed partial class LibraryPage
 
     private void RememberScrollAnchor(bool allowReleased = false)
     {
+        if (!allowReleased && _pendingAnchor is not null && ViewModel.HasSavedAnchor) return;
+        if (allowReleased && _request is { } request
+            && _cardReturn.TrySave(request, ViewModel.Cards, ViewModel.GridColumns, ViewModel.CaptureAnchor)) return;
         if (ReadScrollAnchor(allowReleased) is not { } anchor) return;
         ViewModel.CaptureAnchor(anchor.AbsoluteIndex - ViewModel.WindowStart, anchor.Y, ViewModel.GridColumns);
     }
@@ -148,7 +162,7 @@ public sealed partial class LibraryPage
     private void BeforeWindowChange()
     {
         if (_released) return;
-        _pendingAnchor = ReadScrollAnchor() ?? SavedScrollAnchor();
+        if (_pendingAnchor is null || !ViewModel.HasSavedAnchor) _pendingAnchor = ReadScrollAnchor() ?? SavedScrollAnchor();
         _restoringAnchor = _pendingAnchor is not null;
         _anchorAttempts = 0;
         if (_pendingAnchor is { } anchor)
@@ -180,23 +194,27 @@ public sealed partial class LibraryPage
     private void RestorePendingAnchor()
     {
         if (_released || _pendingAnchor is not { } anchor) return;
-        var local = ResolveAnchorIndex(anchor);
-        if (local < 0)
+        // 断开滚动器会暂停帧监听。重挂时即使新查询仍含同一张卡，也不能用新查询接管旧返回。
+        if (ViewModel.Cards.Count == 0 || anchor.ReturnQuery is { } query && !ViewModel.QueryCurrent(query))
         {
-            _anchorVersion++;
-            _pendingAnchor = null;
-            _restoringAnchor = false;
-            _anchorAttempts = 0;
+            CancelPendingAnchor();
             return;
         }
         if (_scroll is not { } scroll) return;
-        var identity = ViewModel.Cards[local].Item.IdentityKey;
         _restoringAnchor = true;
         var version = ++_anchorVersion;
         var navigation = _navigation;
         var token = ViewModel.QueryToken;
         CardWall.UpdateLayout();
-        if (!AnchorContinuationCurrent(version, navigation, token) || !ReferenceEquals(_scroll, scroll)) return;
+        // 布局可能同步换项、重排或交给新访问。只在归属确认后，按当前窗口找一次目标。
+        if (!ReferenceEquals(_pendingAnchor, anchor) || !AnchorContinuationCurrent(version, navigation, token)
+            || !ReferenceEquals(_scroll, scroll)) return;
+        var local = ResolveAnchorIndex(anchor);
+        if (local < 0) { CancelPendingAnchor(); return; }
+        var identity = ViewModel.Cards[local].Item.IdentityKey;
+        if (_cardReturn.Pending && _cardReturn.TryRestore(ViewModel.Cards, local, anchor.Y, CardWall, scroll, () => ViewModel.GridColumns, () => Find<ItemsRepeater>(CardWall),
+            () => AnchorContinuationCurrent(version, navigation, token) && ReferenceEquals(_scroll, scroll),
+            () => { _pendingAnchor = null; _restoringAnchor = false; _anchorAttempts = 0; })) return;
         CardWall.StartBringItemIntoView(local, new BringIntoViewOptions
         {
             AnimationDesired = false,

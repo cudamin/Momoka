@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Momoka.Configuration;
 using Momoka.Shell.Views;
 using Windows.UI.ViewManagement;
 using static Momoka.Tests.TestHarness;
@@ -12,6 +13,172 @@ internal static class HomeEntranceTests
 {
     internal static void Register()
     {
+        Test("章节缩略图局部入场换档、清图与迟到完成，完整档位移与精简档淡入", () =>
+        {
+            Reset();
+            var image = new FrameworkElement();
+            try
+            {
+                HomeMotion.RevealSection(image, 140, 2);
+                var full = HomeMotion.CurrentBoard(image)!;
+                var stale = full.CapturePostedCompletion();
+                var drift = (TranslateTransform)image.RenderTransform!;
+                Assert.Equal(2, full.Children.Count);
+                Assert.True(full.Children.All(track => !track.EnableDependentAnimation && track.Duration.TimeSpan.TotalMilliseconds == 140));
+                Assert.Equal(0.68, image.Opacity);
+                Assert.Equal(2d, drift.Y);
+                Storyboard.Advance(35);
+                Assert.True(image.Opacity is > 0.68 and < 1 && drift.Y is > 0 and < 2);
+                HomeMotion.Stop(image);
+                Assert.Equal((1d, 0d, 0), (image.Opacity, drift.Y, Listeners()));
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, false);
+                HomeMotion.RevealSection(image, 140, 2);
+                var fade = HomeMotion.CurrentBoard(image)!;
+                stale();
+                Assert.True(ReferenceEquals(fade, HomeMotion.CurrentBoard(image)));
+                Assert.Equal("Opacity", fade.Children.Single().Property);
+                Assert.Equal(TimeSpan.FromMilliseconds(100), fade.Children.Single().Duration.TimeSpan);
+                Assert.Equal(0d, drift.Y);
+                UISettings.SetAnimationsEnabled(false);
+                Assert.Equal((1d, 0, 0), (image.Opacity, Storyboard.Count, Listeners()));
+                UISettings.SetAnimationsEnabled(true);
+                Assert.Equal(0, Storyboard.Count);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Off, false);
+                HomeMotion.RevealSection(image, 140, 2);
+                Assert.Equal((1d, 0d, 0, 0), (image.Opacity, drift.Y, Storyboard.Count, Listeners()));
+            }
+            finally
+            {
+                HomeMotion.Stop(image);
+                UISettings.SetAnimationsEnabled(true);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
+            }
+        });
+
+        Test("档位与旧存值变化各记一次，效果只响应档位和系统，恢复不重播", () =>
+        {
+            Reset();
+            var changes = 0;
+            var owner = new FrameworkElement();
+            void OnSavedValueChanged() => changes++;
+            HomeMotion.PreferenceChanged += OnSavedValueChanged;
+            var regularChanges = 0;
+            var watch = new MotionPreferenceWatch(owner, () => regularChanges++);
+            watch.Start();
+            try
+            {
+                HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
+                Assert.Equal(0, changes);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, false);
+                Assert.True(watch.AnimationsEnabled && HomeMotion.IsReduced);
+                Assert.False(HomeMotion.ConnectedAnimationsEnabled || HomeMotion.DecorativeAnimationsEnabled);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, true);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, true);
+                Assert.Equal(2, changes);
+                Assert.Equal(1, regularChanges, "同档切换 GPU 不得通知普通效果");
+                Assert.True(HomeMotion.GpuPreferenceEnabled);
+                HomeMotion.Reveal(owner);
+                UISettings.SetAnimationsEnabled(false);
+                Assert.False(HomeMotion.SystemAnimationsEnabled || HomeMotion.AnimationsEnabled || watch.AnimationsEnabled);
+                Assert.Equal(UiAnimationLevel.Off, HomeMotion.EffectiveLevel);
+                Assert.Equal(UiAnimationLevel.Reduced, HomeMotion.PreferenceLevel);
+                Assert.True(HomeMotion.GpuPreferenceEnabled);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Full, true);
+                Assert.Equal(UiAnimationLevel.Off, HomeMotion.EffectiveLevel);
+                UISettings.SetAnimationsEnabled(true);
+                Assert.True(HomeMotion.ConnectedAnimationsEnabled && HomeMotion.DecorativeAnimationsEnabled && HomeMotion.GpuPreferenceEnabled);
+                Assert.Equal(3, changes, "系统许可不改写存档");
+                Assert.Equal(4, regularChanges, "系统关闭、换档、系统恢复都必须传递");
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, false);
+                Assert.Equal(4, changes, "换档和旧值同时变化时不能重复通知");
+                Assert.Equal(5, regularChanges);
+                Assert.Equal(0, Storyboard.Count);
+                Assert.Equal(1d, owner.Opacity);
+            }
+            finally
+            {
+                watch.Stop();
+                HomeMotion.PreferenceChanged -= OnSavedValueChanged;
+                HomeMotion.Stop(owner);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
+            }
+        });
+        foreach (var gpu in new[] { false, true })
+            Test($"精简货架只播一次短淡入，关闭取消等待和旧完成，GPU {gpu}", () =>
+            {
+                Reset();
+                var root = new FrameworkElement();
+                var repeater = new ItemsRepeater { ItemsSourceView = new(4) };
+                var rows = Enumerable.Range(0, 4).Select(i => new FrameworkElement { IsLoaded = i < 3 }).ToArray();
+                for (var i = 0; i < rows.Length; i++)
+                {
+                    var child = new FrameworkElement();
+                    child.AddVisualChild(rows[i]);
+                    repeater.Prepare(i, child);
+                }
+                try
+                {
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Full, gpu);
+                    HomeMotion.Enter(root, repeater, rows.Length);
+                    Assert.Equal(3, Storyboard.Count);
+                    var stale = HomeMotion.CurrentBoard(rows[0])!.CapturePostedCompletion();
+                    Assert.Equal(1, rows[^1].LoadedSubscriptionCount);
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, gpu);
+                    Assert.Equal(0, Storyboard.Count);
+                    Assert.Equal(0, rows[^1].LoadedSubscriptionCount);
+                    HomeMotion.Enter(root, repeater, rows.Length);
+                    stale();
+                    var fade = Storyboard.Active.Single().Children.Single();
+                    Assert.Equal("Opacity", fade.Property);
+                    Assert.Equal(TimeSpan.Zero, fade.BeginTime);
+                    Assert.Equal(TimeSpan.FromMilliseconds(100), fade.Duration.TimeSpan);
+                    Assert.True(ReferenceEquals(rows[0], fade.Target));
+                    Storyboard.Advance(35);
+                    Assert.True(rows[0].Opacity is > 0 and < 1);
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Off, gpu);
+                    rows[^1].RaiseLoaded();
+                    HomeMotion.Enter(root, repeater, rows.Length);
+                    Assert.Equal(0, Storyboard.Count);
+                    Assert.True(rows.All(item => item.Opacity == 1));
+                    Assert.Equal(0, root.UnloadedSubscriptionCount);
+                    Assert.False(HomeMotion.AnimationsEnabled);
+                    Assert.Equal(gpu, HomeMotion.GpuPreferenceEnabled);
+                }
+                finally
+                {
+                    HomeMotion.StopEnter(repeater);
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
+                }
+            });
+        Test("精简页面无错峰与平移，换 GPU 不打断常规页面，旧回调不能覆盖新档", () =>
+        {
+            Reset();
+            var page = new FrameworkElement();
+            try
+            {
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, false);
+                HomeMotion.RevealHorizontally(page, 65, 180, -15);
+                var old = HomeMotion.CurrentBoard(page)!;
+                var stale = old.CapturePostedCompletion();
+                var track = old.Children.Single();
+                Assert.Null(page.RenderTransform);
+                Assert.Equal("Opacity", track.Property);
+                Assert.Equal(TimeSpan.Zero, track.BeginTime);
+                Assert.Equal(TimeSpan.FromMilliseconds(100), track.Duration.TimeSpan);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, true);
+                Assert.True(ReferenceEquals(old, HomeMotion.CurrentBoard(page)));
+                HomeMotion.ApplyPreference(UiAnimationLevel.Full, true);
+                Assert.Equal(1d, page.Opacity);
+                HomeMotion.RevealHorizontally(page, 65, 180, -15);
+                stale();
+                Assert.Equal(2, HomeMotion.CurrentBoard(page)!.Children.Count);
+            }
+            finally
+            {
+                HomeMotion.Stop(page);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
+            }
+        });
         Test("横向入场的透明度和位移共用延迟与缓动，按原序同时落定", () =>
         {
             Reset();
@@ -56,6 +223,44 @@ internal static class HomeEntranceTests
                 stale();
                 Assert.Equal(1d, element.Opacity);
             });
+
+        foreach (var level in new[] { UiAnimationLevel.Full, UiAnimationLevel.Reduced })
+            foreach (var gpu in new[] { false, true })
+                Test($"系统关闭后在分派前恢复，旧入场仍落定，下一次主动入场沿用偏好 {level} GPU {gpu}", () =>
+                {
+                    Reset();
+                    var element = new FrameworkElement();
+                    try
+                    {
+                        HomeMotion.ApplyPreference(level, gpu);
+                        HomeMotion.Reveal(element, 0, 180, 12);
+                        var board = Storyboard.Active.Single();
+                        Storyboard.Advance(25);
+                        Assert.True(element.Opacity is > 0 and < 1);
+                        element.DispatcherQueue.HasThreadAccess = false;
+                        UISettings.SetAnimationsEnabled(false);
+                        UISettings.SetAnimationsEnabled(true);
+                        element.DispatcherQueue.HasThreadAccess = true;
+                        element.DispatcherQueue.Drain();
+                        Assert.Equal(0, Storyboard.Count);
+                        Assert.Null(HomeMotion.CurrentBoard(element));
+                        Assert.Equal(1d, element.Opacity);
+                        Assert.Equal(0d, (element.RenderTransform as TranslateTransform)?.Y ?? 0);
+                        Assert.Equal(0, board.CompletionSubscriptionCount);
+                        Assert.Equal(0, element.UnloadedSubscriptionCount);
+                        Assert.Equal(0, UISettings.Created.Sum(settings => settings.SubscriptionCount));
+                        Assert.Equal(level, HomeMotion.EffectiveLevel);
+                        Assert.Equal(gpu, HomeMotion.GpuPreferenceEnabled);
+                        HomeMotion.Reveal(element);
+                        Assert.Equal(1, Storyboard.Count);
+                        Assert.False(ReferenceEquals(board, HomeMotion.CurrentBoard(element)));
+                    }
+                    finally
+                    {
+                        HomeMotion.Stop(element);
+                        HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
+                    }
+                });
 
         Test("生产入场旧完成和系统通知不影响后来重播", () =>
         {
@@ -379,6 +584,173 @@ internal static class HomeEntranceTests
                 Assert.Equal(1d, target.Opacity);
                 UISettings.EndFaultFixture();
             });
+        foreach (var waiting in new[] { false, true })
+            Test($"入场控件离树时先前的处理器已重挂，旧离树回调不能打断下一次入场，待加载 {waiting}", () =>
+            {
+                Reset();
+                var root = new FrameworkElement();
+                var repeater = new ItemsRepeater { ItemsSourceView = new(1) };
+                var child = new FrameworkElement();
+                var target = new FrameworkElement { IsLoaded = !waiting };
+                void Reload(object sender, RoutedEventArgs args)
+                {
+                    target.Unloaded -= Reload;
+                    HomeMotion.Stop(target);
+                    target.RaiseLoaded();
+                    HomeMotion.Reveal(target, 0);
+                }
+                target.Unloaded += Reload;
+                child.AddVisualChild(target);
+                repeater.Prepare(0, child);
+                try
+                {
+                    HomeMotion.Enter(root, repeater, 1);
+                    Assert.Equal(1, Listeners());
+                    var stale = HomeMotion.CurrentBoard(target)?.CapturePostedCompletion();
+                    target.RaiseUnload();
+                    stale?.Invoke();
+                    Assert.Equal(1, Storyboard.Count);
+                    Assert.Equal(1, Listeners());
+                    Assert.Equal(1, target.UnloadedSubscriptionCount);
+                    Storyboard.Advance(500);
+                    Assert.Equal(1d, target.Opacity);
+                    Assert.Equal(0, target.UnloadedSubscriptionCount);
+                    Assert.Equal(0, Listeners());
+                }
+                finally { HomeMotion.StopEnter(repeater); }
+            });
+
+        Test("主页退订失败后再次停止可清理原生回调", () =>
+        {
+            Reset();
+            var item = new FrameworkElement();
+            try
+            {
+                HomeMotion.Reveal(item, 0);
+                UISettings.ThrowOnRemove = true;
+                HomeMotion.Stop(item);
+                Assert.Equal(1, Listeners());
+                UISettings.ThrowOnRemove = false;
+                HomeMotion.Stop(item);
+                Assert.Equal(0, Listeners());
+                Assert.Equal(0, Storyboard.Count);
+            }
+            finally { UISettings.EndFaultFixture(); }
+        });
+
+        foreach (var waiting in new[] { false, true })
+            foreach (var failure in new[] { false, true })
+                Test($"主页入场退场后系统通知不持有控件，待加载 {waiting}，拒绝退订 {failure}", () =>
+                {
+                    Reset();
+                    try
+                    {
+                        var (weak, drain) = LeaveEntrance(waiting, failure);
+                        Assert.Equal(failure ? 1 : 0, Listeners());
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                        GC.Collect();
+                        Assert.False(weak.IsAlive, "未出队或被系统保留的通知仍持有入场控件");
+                        drain();
+                        Assert.Equal(0, Storyboard.Count);
+                    }
+                    finally { UISettings.EndFaultFixture(); }
+                });
+
+        Test("同一货架反复入场时，退订持续失败不叠挂，系统恢复后只有一套时钟", () =>
+        {
+            Reset();
+            var target = new FrameworkElement();
+            try
+            {
+                HomeMotion.Reveal(target, 0);
+                var stale = UISettings.Created.Single(settings => settings.SubscriptionCount == 1).CapturePostedEvent();
+                UISettings.ThrowOnRemove = true;
+                for (var i = 0; i < 4; i++)
+                {
+                    HomeMotion.Stop(target);
+                    HomeMotion.Reveal(target, 0);
+                    Assert.Equal(1, Listeners());
+                    Assert.Equal(0, Storyboard.Count);
+                    Assert.Equal(1d, target.Opacity);
+                }
+                UISettings.ThrowOnRemove = false;
+                HomeMotion.Reveal(target, 0);
+                stale();
+                Assert.Equal(1, Storyboard.Count);
+                Assert.Equal(1, Listeners());
+                Storyboard.Advance(500);
+                Assert.Equal(0, Listeners());
+                Assert.Equal(0, target.UnloadedSubscriptionCount);
+            }
+            finally
+            {
+                UISettings.ThrowOnRemove = false;
+                HomeMotion.Stop(target);
+                UISettings.EndFaultFixture();
+            }
+        });
+
+        Test("主页单个时钟停止时报宿主异常，不阻断其余入场和档位通知", () =>
+        {
+            Reset();
+            var items = new[] { new FrameworkElement(), new FrameworkElement() };
+            var calls = 0;
+            void Notify() => calls++;
+            HomeMotion.LevelChanged += Notify;
+            try
+            {
+                foreach (var item in items) HomeMotion.Reveal(item, 0);
+                Storyboard.Advance(40);
+                foreach (var board in Storyboard.Active) board.StopFailure = new System.Runtime.InteropServices.COMException();
+                HomeMotion.ApplyPreference(false);
+                Assert.Equal(1, calls);
+                Assert.Equal(0, Listeners());
+                Assert.Equal(0, Storyboard.Count);
+                foreach (var item in items)
+                {
+                    Assert.Equal(1d, item.Opacity);
+                    Assert.Equal(0d, ((TranslateTransform)item.RenderTransform!).Y);
+                    Assert.Equal(0, item.UnloadedSubscriptionCount);
+                }
+            }
+            finally
+            {
+                HomeMotion.LevelChanged -= Notify;
+                foreach (var board in Storyboard.Begun) board.StopFailure = null;
+                foreach (var item in items) HomeMotion.Stop(item);
+                HomeMotion.ApplyPreference(true);
+            }
+        });
+    }
+
+    private static int Listeners() => UISettings.Created.Sum(settings => settings.SubscriptionCount);
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (WeakReference Target, Action Drain) LeaveEntrance(bool waiting, bool failure)
+    {
+        var root = new FrameworkElement();
+        var repeater = new ItemsRepeater { ItemsSourceView = new(1) };
+        var child = new FrameworkElement();
+        var target = new FrameworkElement { IsLoaded = !waiting };
+        child.AddVisualChild(target);
+        repeater.Prepare(0, child);
+        HomeMotion.Enter(root, repeater, 1);
+        var queue = target.DispatcherQueue;
+        Assert.Equal(1, Listeners());
+        if (!failure)
+        {
+            queue.HasThreadAccess = false;
+            UISettings.SetAnimationsEnabled(false);
+            Assert.Equal(1, queue.PendingCount);
+        }
+        UISettings.ThrowOnRemove = failure;
+        HomeMotion.StopEnter(repeater);
+        Assert.Equal(0, target.LoadedSubscriptionCount);
+        Assert.Equal(0, target.UnloadedSubscriptionCount);
+        Assert.Equal(0, Storyboard.Count);
+        Storyboard.Begun.Clear(); // 模拟时钟的历史清单本身也持有控件。
+        return (new WeakReference(target), queue.Drain);
     }
 
     private static void Reset()

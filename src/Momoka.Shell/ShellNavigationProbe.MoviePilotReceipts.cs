@@ -16,7 +16,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task MoviePilotReceiptsAsync()
     {
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         var size = _root.XamlRoot.Size;
         try
         {
@@ -29,7 +29,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             ResizeProbeClient((int)Math.Round(size.Width), (int)Math.Round(size.Height));
         }
     }

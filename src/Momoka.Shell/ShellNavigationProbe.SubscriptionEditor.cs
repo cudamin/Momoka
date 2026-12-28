@@ -99,7 +99,7 @@ internal sealed partial class ShellNavigationProbe
                 var provider = FrameworkElementAutomationPeer.CreatePeerForElement(field)?.GetPattern(PatternInterface.Toggle)
                     as IToggleProvider ?? throw new InvalidOperationException(key + " 未提供原生切换操作");
                 var samples = new List<object>();
-                var preference = HomeMotion.PreferenceEnabled;
+                using var preference = new ProbeMotionScope();
                 HomeMotion.ApplyPreference(true);
                 try
                 {
@@ -149,7 +149,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(motion.Current is null && rotation.Angle == 0, key + " 关闭动画后箭头未同步收回");
                     await WritePerformanceEvidenceAsync($"motion-choice-{key}.json", samples);
                 }
-                finally { HomeMotion.ApplyPreference(preference); }
+                finally { preference.Restore(); }
             }
         }
 

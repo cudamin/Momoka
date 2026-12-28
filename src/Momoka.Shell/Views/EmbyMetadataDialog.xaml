@@ -15,15 +15,16 @@
             <x:Double x:Key="ContentDialogMinWidth">320</x:Double>
         </ResourceDictionary>
     </ContentDialog.Resources>
-    <Grid x:Name="DialogBody" MinWidth="280" RowSpacing="{StaticResource EgSpaceM}" RowDefinitions="Auto,*">
-        <StackPanel Spacing="{StaticResource EgSpaceS}">
-            <InfoBar x:Name="Problem" IsClosable="False" IsOpen="False" Severity="Error" />
-            <ProgressBar Style="{StaticResource EgActivityBarStyle}" x:Name="SavingProgress" IsIndeterminate="True" Visibility="Collapsed" />
-        </StackPanel>
+    <Grid x:Name="DialogBody" MinWidth="280" RowDefinitions="Auto,*">
+        <!-- 错误和保存进度互斥。间距跟随状态收起，正文紧接共用标题。 -->
+        <InfoBar x:Name="Problem" IsClosable="False" IsOpen="False" Severity="Error"
+            Visibility="{x:Bind Problem.IsOpen, Mode=OneWay}" Margin="0,0,0,12" />
+        <ProgressBar Style="{StaticResource EgActivityBarStyle}" x:Name="SavingProgress"
+            IsIndeterminate="True" Visibility="Collapsed" Margin="0,0,0,12" />
         <ScrollViewer x:Name="EditorScroll" Grid.Row="1" MaxHeight="520"
             HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="{StaticResource EgScrollBarLane}">
             <StackPanel Spacing="{StaticResource EgSpaceM}">
-                <TextBlock x:Name="ItemPathText" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
+                <TextBlock x:Name="ItemPathText" Style="{StaticResource EgPanelHintStyle}" />
                 <Grid ColumnSpacing="{StaticResource EgSpaceS}">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <TextBox x:Uid="EmbyMetadataDialog_NameBox" x:Name="NameBox" Header="标题" TextChanged="OnEdited" />
@@ -40,37 +41,42 @@
                         <FontIcon Glyph="&#xE785;" />
                     </ToggleButton>
                 </Grid>
-                <Grid ColumnSpacing="{StaticResource EgSpaceS}">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <TextBox x:Uid="EmbyMetadataDialog_DateCreatedBox" x:Name="DateCreatedBox" Header="加入日期" PlaceholderText="2026-10-28 17:33:45" TextChanged="OnEdited" />
-                    <Button x:Uid="EmbyMetadataDialog_PickCreatedDateButton" x:Name="PickCreatedDateButton" Grid.Column="1" VerticalAlignment="Bottom"
-                        AutomationProperties.Name="选择加入日期和时间" ToolTipService.ToolTip="选择日期和时间" Style="{StaticResource EgPanelIconButtonStyle}">
-                        <FontIcon Glyph="&#xE787;" />
-                        <Button.Flyout>
-                            <Flyout x:Name="CreatedDateFlyout" Opening="OnCreatedDateOpening" FlyoutPresenterStyle="{StaticResource EgLibraryFlyoutSurfaceStyle}">
-                                <StackPanel Width="284" Spacing="{StaticResource EgSpaceM}">
-                                    <StackPanel.Resources>
-                                        <ResourceDictionary>
-                                            <ResourceDictionary.MergedDictionaries>
-                                                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
-                                            </ResourceDictionary.MergedDictionaries>
-                                        </ResourceDictionary>
-                                    </StackPanel.Resources>
-                                    <CalendarDatePicker x:Uid="EmbyMetadataDialog_AddedDatePicker" x:Name="AddedDatePicker" Header="加入日期"
-                                        DateFormat="{}{year.full}-{month.integer(2)}-{day.integer(2)}" />
-                                    <TimePicker x:Uid="EmbyMetadataDialog_AddedTimePicker" x:Name="AddedTimePicker" Header="时间" ClockIdentifier="24HourClock" />
-                                    <Button x:Uid="EmbyMetadataDialog_ApplyCreatedDateButton" x:Name="ApplyCreatedDateButton" Content="确定" Click="OnApplyCreatedDate" Style="{StaticResource EgDialogPrimaryButtonStyle}" />
-                                </StackPanel>
-                            </Flyout>
-                        </Button.Flyout>
-                    </Button>
-                </Grid>
-                <TextBlock x:Uid="EmbyMetadataDialog_Localization2" Text="在 Emby Server 控制台的“媒体库”设置中可配置如何确定加入日期。"
-                    TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" Margin="0,-4,0,0" />
-                <StackPanel x:Name="IndexRow" Spacing="{StaticResource EgSpaceM}" Visibility="Collapsed">
-                    <TextBox x:Uid="EmbyMetadataDialog_ParentIndexBox" x:Name="ParentIndexBox" Header="季编号" TextChanged="OnEdited" />
-                    <TextBox x:Uid="EmbyMetadataDialog_IndexBox" x:Name="IndexBox" Header="集编号" TextChanged="OnEdited" />
+                <StackPanel Spacing="{StaticResource EgSpaceXS}">
+                    <Grid ColumnSpacing="{StaticResource EgSpaceS}">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBox x:Uid="EmbyMetadataDialog_DateCreatedBox" x:Name="DateCreatedBox" Header="加入日期" PlaceholderText="2026-10-28 17:33:45" TextChanged="OnEdited" />
+                        <Button x:Uid="EmbyMetadataDialog_PickCreatedDateButton" x:Name="PickCreatedDateButton" Grid.Column="1" VerticalAlignment="Bottom"
+                            AutomationProperties.Name="选择加入日期和时间" ToolTipService.ToolTip="选择日期和时间" Style="{StaticResource EgPanelIconButtonStyle}">
+                            <FontIcon Glyph="&#xE787;" />
+                            <Button.Flyout>
+                                <Flyout x:Name="CreatedDateFlyout" Opening="OnCreatedDateOpening" FlyoutPresenterStyle="{StaticResource EgLibraryFlyoutSurfaceStyle}">
+                                    <StackPanel Width="284" Spacing="{StaticResource EgSpaceM}">
+                                        <StackPanel.Resources>
+                                            <ResourceDictionary>
+                                                <ResourceDictionary.MergedDictionaries>
+                                                    <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+                                                </ResourceDictionary.MergedDictionaries>
+                                            </ResourceDictionary>
+                                        </StackPanel.Resources>
+                                        <CalendarDatePicker x:Uid="EmbyMetadataDialog_AddedDatePicker" x:Name="AddedDatePicker" Header="加入日期"
+                                            DateFormat="{}{year.full}-{month.integer(2)}-{day.integer(2)}" />
+                                        <TimePicker x:Uid="EmbyMetadataDialog_AddedTimePicker" x:Name="AddedTimePicker" Header="时间" ClockIdentifier="24HourClock" />
+                                        <Button x:Uid="EmbyMetadataDialog_ApplyCreatedDateButton" x:Name="ApplyCreatedDateButton" Content="确定" Click="OnApplyCreatedDate" Style="{StaticResource EgDialogPrimaryButtonStyle}" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
+                    <TextBlock x:Uid="EmbyMetadataDialog_Localization2" Text="在 Emby Server 控制台的“媒体库”设置中可配置如何确定加入日期。"
+                        Style="{StaticResource EgPanelHintStyle}" />
                 </StackPanel>
+                <Grid x:Name="IndexRow" Visibility="Collapsed" SizeChanged="OnIndexSizeChanged"
+                    ColumnDefinitions="*,*" ColumnSpacing="{StaticResource EgSpaceM}" RowDefinitions="Auto,Auto">
+                    <TextBox x:Uid="EmbyMetadataDialog_ParentIndexBox" x:Name="ParentIndexBox" Header="季编号"
+                        VerticalAlignment="Bottom" TextChanged="OnEdited" />
+                    <TextBox x:Uid="EmbyMetadataDialog_IndexBox" x:Name="IndexBox" Header="集编号"
+                        Grid.Column="1" VerticalAlignment="Bottom" TextChanged="OnEdited" />
+                </Grid>
                 <Grid ColumnSpacing="{StaticResource EgSpaceS}">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <TextBox x:Uid="EmbyMetadataDialog_CommunityRatingBox" x:Name="CommunityRatingBox" Header="社区评分" PlaceholderText="0 – 10" TextChanged="OnEdited" />
@@ -101,9 +107,11 @@
                         <FontIcon Glyph="&#xE785;" />
                     </ToggleButton>
                 </Grid>
-                <ComboBox x:Uid="EmbyMetadataDialog_CustomRatingBox" x:Name="CustomRatingBox" Header="自定义评分" SelectionChanged="OnChoiceChanged" />
-                <TextBlock x:Uid="EmbyMetadataDialog_Localization3" Text="自定义评分不会显示，但会用于家长控制评估。家长评分字段仍会显示。"
-                    TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" Margin="0,-4,0,0" />
+                <StackPanel Spacing="{StaticResource EgSpaceXS}">
+                    <ComboBox x:Uid="EmbyMetadataDialog_CustomRatingBox" x:Name="CustomRatingBox" Header="自定义评分" SelectionChanged="OnChoiceChanged" />
+                    <TextBlock x:Uid="EmbyMetadataDialog_Localization3" Text="自定义评分不会显示，但会用于家长控制评估。家长评分字段仍会显示。"
+                        Style="{StaticResource EgPanelHintStyle}" />
+                </StackPanel>
                 <ComboBox x:Uid="EmbyMetadataDialog_VideoFormatBox" x:Name="VideoFormatBox" Header="3D 格式" SelectionChanged="OnChoiceChanged" />
                 <Expander x:Uid="EmbyMetadataDialog_AdditionalFields" x:Name="AdditionalFields" Header="更多字段">
                     <StackPanel Spacing="{StaticResource EgSpaceM}">
@@ -134,12 +142,16 @@
                 <local:MetadataListEditor x:Name="StudiosEditor" />
                 <local:MetadataListEditor x:Name="TagsEditor" />
                 <TextBlock x:Uid="EmbyMetadataDialog_Localization5" Text="元数据设置" Style="{StaticResource EgPanelGroupHeadingStyle}" />
-                <ComboBox x:Uid="EmbyMetadataDialog_LanguageBox" x:Name="LanguageBox" Header="首选元数据下载语言" SelectionChanged="OnChoiceChanged" />
-                <TextBlock x:Uid="EmbyMetadataDialog_Localization6" Text="留空可继承上级项目的设置，或者使用全局默认值。"
-                    TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" Margin="0,-4,0,0" />
-                <ComboBox x:Uid="EmbyMetadataDialog_CountryBox" x:Name="CountryBox" Header="国家或地区" SelectionChanged="OnChoiceChanged" />
-                <TextBlock x:Uid="EmbyMetadataDialog_Localization7" Text="留空可继承上级项目的设置，或者使用全局默认值。"
-                    TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" Margin="0,-4,0,0" />
+                <StackPanel Spacing="{StaticResource EgSpaceXS}">
+                    <ComboBox x:Uid="EmbyMetadataDialog_LanguageBox" x:Name="LanguageBox" Header="首选元数据下载语言" SelectionChanged="OnChoiceChanged" />
+                    <TextBlock x:Uid="EmbyMetadataDialog_Localization6" Text="留空可继承上级项目的设置，或者使用全局默认值。"
+                        Style="{StaticResource EgPanelHintStyle}" />
+                </StackPanel>
+                <StackPanel Spacing="{StaticResource EgSpaceXS}">
+                    <ComboBox x:Uid="EmbyMetadataDialog_CountryBox" x:Name="CountryBox" Header="国家或地区" SelectionChanged="OnChoiceChanged" />
+                    <TextBlock x:Uid="EmbyMetadataDialog_Localization7" Text="留空可继承上级项目的设置，或者使用全局默认值。"
+                        Style="{StaticResource EgPanelHintStyle}" />
+                </StackPanel>
                 <ToggleSwitch Style="{StaticResource EgPanelLabeledSwitchStyle}" x:Uid="EmbyMetadataDialog_LockItemSwitch" x:Name="LockItemSwitch" Header="锁定此项目可防止今后改动" Toggled="OnToggleChanged" />
             </StackPanel>
         </ScrollViewer>

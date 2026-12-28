@@ -320,20 +320,28 @@ internal static class HomeLibraryCoverTests
             async Task<byte[]> Image(string method, int width, int height, params object[] args)
             {
                 var factory = probe.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)
-                    ?? throw new MissingMethodException(probe.FullName, method);
+                    ?? throw new AssertionException($"找不到匿名样图入口 {method}");
                 var png = await (Task<byte[]>)factory.Invoke(null, args)!;
-                Assert.True(png.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }), method);
-                Assert.Equal(width, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
-                Assert.Equal(height, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)));
-                Assert.True(png.AsSpan()[^8..^4].SequenceEqual("IEND"u8), method);
+                CheckPng(png, method, width, height);
                 return png;
             }
 
+            static void CheckPng(byte[] png, string method, int width, int height)
+            {
+                Assert.True(png.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }), method);
+                Assert.Equal(width, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)), method);
+                Assert.Equal(height, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)), method);
+                Assert.True(png.AsSpan()[^8..^4].SequenceEqual("IEND"u8), method);
+            }
+
             await Image("FixtureImageAsync", 97, 151, 97, 151);
+            // 沉浸式背景已退役。保留 4:3 边缘样图检查，改用封面预览仍使用的四色标边入口。
+            await Image("CoverMarkedImageAsync", 1200, 900, 1200, 900, false);
             await Image("MusicCoverAsync", 480, 480, 0);
-            // 浏览旅程用同一工厂生成默认横幅和指定尺寸的竖版海报。
+            // 轮播沿用默认宽高，浏览旅程还会传入竖图尺寸。反射调用须为可选参数占位。
             await Image("StoreCarouselPictureAsync", 1280, 720, 1, Type.Missing, Type.Missing);
-            await Image("StoreCarouselPictureAsync", 400, 600, 1, 400, 600);
+            var portrait = await Image("StoreCarouselPictureAsync", 400, 600, 1, 400, 600);
+            Assert.Throws<AssertionException>(() => CheckPng(portrait, "旋转后宽高不能混用", 600, 400));
             await Image("StoreCarouselPictureAsync", 1200, 900, 1, 1200, 900);
             var logo = await Image("StoreCarouselLogoAsync", 480, 140);
             var clear = await Image("CoverMarkedImageAsync", 61, 37, 61, 37, true);

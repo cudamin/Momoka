@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Momoka.AniBt;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;
@@ -71,6 +72,171 @@ internal sealed partial class ShellNavigationProbe
         verifyHost?.Invoke();
         Require(image.Opacity == 1 && image.Source is not null && image.ActualWidth > 0 && image.ActualHeight > 0
             && Bounds(slot, dialog) == bounds, "到图后图片没有落定或改变了占位");
+    }
+
+    // 两个数据局部更新共用实屏取证。只暂停真实控件操作产生的时钟，落定由原时钟自然完成。
+    private async Task CheckLocalRevealAsync(string name, FrameworkElement target, FrameworkElement host,
+        int milliseconds, double offset, Action invoke, Func<bool> ready, Action check)
+    {
+        var popups = host is ContentDialog dialog ? PopupContaining(dialog) : [];
+        var animate = HomeMotion.AnimationsEnabled && !NativePanelContrast;
+        var reduced = HomeMotion.IsReduced;
+        var expected = reduced ? 100 : milliseconds;
+        var start = reduced ? 0 : offset;
+        double Shift() => (target.RenderTransform as TranslateTransform)?.Y ?? 0;
+        async Task FrameAsync(string phase)
+        {
+            check();
+            var opacity = target.Opacity;
+            var shift = Shift();
+            var bounds = Bounds(target, host);
+            var tracks = HomeMotion.CurrentBoard(target)?.Children.Count ?? 0;
+            var sample = $"{name} {phase} effective={HomeMotion.EffectiveLevel} contrast={NativePanelContrast} tracks={tracks} opacity={opacity:F4} y={shift:F3} bounds={bounds}";
+            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "local-reveal.txt"), sample + Environment.NewLine);
+            await SaveProbeScreenAsync($"{name}-{phase}-screen.png", popups);
+            check();
+            Require(Math.Abs(opacity - target.Opacity) < .001 && Math.Abs(shift - Shift()) < .01
+                && Bounds(target, host) == bounds, "采样时目标移动或画面变更：" + sample);
+        }
+
+        Require(HomeMotion.CurrentBoard(target) is null, "操作前已有同一目标的入场：" + name);
+        void Pause(object? sender, object args) => HomeMotion.CurrentBoard(target)?.Pause();
+        CompositionTarget.Rendering += Pause;
+        try
+        {
+            invoke();
+            await UntilAsync(ready);
+            HomeMotion.CurrentBoard(target)?.Pause();
+            await LayoutAsync(host);
+            if (animate)
+            {
+                var board = HomeMotion.CurrentBoard(target) ?? throw new InvalidOperationException("没有操作反馈：" + name);
+                Require(board.Children.Count == (reduced ? 1 : 2)
+                    && board.Children.All(track => track.Duration.TimeSpan == TimeSpan.FromMilliseconds(expected)),
+                    "局部反馈轨道数或时长不符：" + name);
+                foreach (var fraction in new[] { 0d, .25 })
+                {
+                    board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(expected * fraction));
+                    await WaitForDiagnosticsFrameAsync();
+                    await WaitForDiagnosticsFrameAsync();
+                    var valid = fraction == 0
+                        ? Math.Abs(target.Opacity - .68) < .01 && Math.Abs(Shift() - start) < .05
+                        : target.Opacity is > .68 and < .99 && (reduced ? Shift() == 0 : Shift() / start is > 0 and < 1);
+                    Require(valid, $"{name} {fraction} 起点或中帧不符，透明度={target.Opacity} 位移={Shift()}");
+                    await FrameAsync(fraction == 0 ? "start" : "middle");
+                }
+            }
+            else Require(HomeMotion.CurrentBoard(target) is null, "静态对照仍启动局部动画：" + name);
+        }
+        finally
+        {
+            CompositionTarget.Rendering -= Pause;
+            HomeMotion.CurrentBoard(target)?.Resume();
+        }
+        await UntilAsync(() => HomeMotion.CurrentBoard(target) is null);
+        Require(target.Opacity == 1 && Shift() == 0, "落定后仍有残留：" + name);
+        await FrameAsync("end");
+    }
+
+    private async Task CheckLocalReversalAsync(string name, FrameworkElement target, Action toggle,
+        Func<bool> opened, Func<bool> closed, bool hideOnReverse)
+    {
+        using var scope = new ProbeMotionScope();
+        HomeMotion.ApplyPreference(UiAnimationLevel.Full, HomeMotion.GpuPreferenceEnabled);
+        if (!HomeMotion.AnimationsEnabled || NativePanelContrast) return;
+        void Pause(object? sender, object args) => HomeMotion.CurrentBoard(target)?.Pause();
+        CompositionTarget.Rendering += Pause;
+        try
+        {
+            toggle();
+            await UntilAsync(opened);
+            var first = HomeMotion.CurrentBoard(target) ?? throw new InvalidOperationException(name + " 没有可反向的入场");
+            first.Pause();
+            first.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(35));
+            await WaitForDiagnosticsFrameAsync();
+            await WaitForDiagnosticsFrameAsync();
+            var opacity = target.Opacity;
+            var y = ((TranslateTransform)target.RenderTransform).Y;
+            Require(opacity is > .68 and < .99 && Math.Abs(y) is > 0 and < 4, name + " 反向前未取得中间帧");
+            CheckGpuSwitchDuringMotion(name, () => ReferenceEquals(HomeMotion.CurrentBoard(target), first));
+            toggle();
+            await UntilAsync(closed);
+            if (hideOnReverse)
+            {
+                Require(HomeMotion.CurrentBoard(target) is null && target.Visibility == Visibility.Collapsed,
+                    name + " 收起后仍在播放");
+                toggle();
+                await UntilAsync(opened);
+            }
+            var next = HomeMotion.CurrentBoard(target) ?? throw new InvalidOperationException(name + " 没有新一轮入场");
+            next.Pause();
+            next.SeekAlignedToLastTick(TimeSpan.Zero);
+            await WaitForDiagnosticsFrameAsync();
+            await WaitForDiagnosticsFrameAsync();
+            var from = target.Opacity;
+            var fromY = ((TranslateTransform)target.RenderTransform).Y;
+            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "local-reveal.txt"),
+                $"{name} reverse before={opacity:F4}/{y:F3} after={from:F4}/{fromY:F3} hidden={hideOnReverse}{Environment.NewLine}");
+            Require(!ReferenceEquals(first, next) && (hideOnReverse
+                ? Math.Abs(from - .68) < .01 && Math.Abs(fromY + 4) < .05
+                : Math.Abs(from - opacity) < .01 && Math.Abs(fromY - y) < .05), name + " 反向时姿态跳变");
+            HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, HomeMotion.GpuPreferenceEnabled);
+            Require(HomeMotion.CurrentBoard(target) is null && target.Opacity == 1
+                && ((TranslateTransform)target.RenderTransform).Y == 0, name + " 换档未收尾");
+            if (hideOnReverse) toggle();
+            await UntilAsync(closed);
+        }
+        finally
+        {
+            CompositionTarget.Rendering -= Pause;
+            HomeMotion.CurrentBoard(target)?.Resume();
+        }
+    }
+
+    private async Task CheckMissingSummaryAsync(EmbyItem owner, EmbyItem special)
+    {
+        using var preferences = new ProbeMotionScope();
+        var dialog = new MissingEpisodesDialog(owner, [special], (_, _) => Task.FromResult<byte[]?>(null))
+        { XamlRoot = _root.XamlRoot };
+        var shown = dialog.ShowAsync();
+        try
+        {
+            await LayoutAsync(dialog);
+            var summary = Get<TextBlock>(dialog, "Summary");
+            var list = Get<ListView>(dialog, "List");
+            var toggle = Get<ToggleSwitch>(dialog, "SpecialsSwitch");
+            var empty = summary.Text;
+            Require(toggle.Focus(FocusState.Keyboard) && !toggle.IsOn && list.Items.Count == 0
+                && list.Visibility == Visibility.Collapsed && !string.IsNullOrWhiteSpace(empty)
+                && HomeMotion.CurrentBoard(summary) is null, "遗漏集空态或开关焦点异常");
+            await SaveProbeScreenAsync("missing-count-before-screen.png", PopupContaining(dialog));
+            void Flip() => ((IToggleProvider)new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
+            foreach (var level in new[] { UiAnimationLevel.Off, UiAnimationLevel.Reduced, UiAnimationLevel.Full })
+            {
+                HomeMotion.ApplyPreference(level, HomeMotion.GpuPreferenceEnabled);
+                await CheckLocalRevealAsync("missing-count-" + level, summary, dialog, 135, 4,
+                    Flip, () => toggle.IsOn && list.Items.Count == 1, () =>
+                    {
+                        Require(ReferenceEquals(FocusManager.GetFocusedElement(dialog.XamlRoot), toggle)
+                            && summary.Text != empty && summary.Text.Contains('1') && list.Visibility == Visibility.Visible
+                            && list.Items.Single() is MissingEpisodeRow row && ReferenceEquals(row.Episode, special),
+                            "筛选没有立即显示特别篇及数量，或开关丢失焦点");
+                    });
+                Flip();
+                await UntilAsync(() => !toggle.IsOn && list.Items.Count == 0 && HomeMotion.CurrentBoard(summary) is null);
+                Require(summary.Text == empty && list.Visibility == Visibility.Collapsed && summary.Opacity == 1,
+                    "反向筛选后没有恢复空态");
+            }
+            await CheckLocalReversalAsync("missing-count", summary, Flip, () => list.Items.Count == 1,
+                () => list.Items.Count == 0, hideOnReverse: false);
+            Require(summary.Text == empty && list.Visibility == Visibility.Collapsed
+                && ReferenceEquals(FocusManager.GetFocusedElement(dialog.XamlRoot), toggle), "快速切换后摘要、列表或焦点错误");
+        }
+        finally
+        {
+            dialog.Hide();
+            await shown;
+        }
     }
 
     private async Task AniBtEpisodeSearchAsync()
@@ -145,6 +311,8 @@ internal sealed partial class ShellNavigationProbe
                 ParentIndexNumber = 2,
                 PremiereDate = DateTimeOffset.Now.AddDays(7)
             };
+            ResizeInspect(1040, 800);
+            await CheckMissingSummaryAsync(owner, special);
             foreach (var anime in new[] { false, true })
             {
                 var pending = Pending<byte[]?>();
@@ -174,7 +342,7 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(missingDialog);
                 Require(requests == 1 && oldRow.Poster is null, "快速切换筛选重复读取了相同剧照");
                 var image = Descendants(list.ContainerFromIndex(0)).OfType<Image>().Single(ArtworkArrival.GetIsEnabled);
-                var preference = HomeMotion.PreferenceEnabled;
+                using var preference = new ProbeMotionScope();
                 try
                 {
                     if (anime) HomeMotion.ApplyPreference(false);
@@ -188,7 +356,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(requests == 1 && cached.Source is not null && cached.Opacity == 1 && ArtworkArrival.CurrentBoard(cached) is null,
                         "切回单行后缓存剧照消失或重复淡入");
                 }
-                finally { HomeMotion.ApplyPreference(preference); }
+                finally { preference.Restore(); }
                 foreach (var width in new[] { 1040, 520 })
                 {
                     ResizeInspect(width, 800);
@@ -227,7 +395,8 @@ internal sealed partial class ShellNavigationProbe
             await panel.ViewModel.Results[0].OpenCommand.ExecuteAsync(null);
             Require(aniBt.Requests.Contains("/rss/anime.xml?bgmId=123&episode=4"), "AniBT RSS 没有收到独立分集参数");
             await LayoutAsync(panel);
-            RequireSearchRadius(Get<AutoSuggestBox>(panel, "AnimeSearchInput"));
+            RequireLabeledSearch(Get<AutoSuggestBox>(panel, "AnimeSearchInput"));
+            await SaveProbeScreenAsync("anibt-episode-resources-screen.png");
             await SaveSettledFrameAsync(panel, "anibt-episode-resources-render.png");
             Require(panel.ViewModel.Browser.Rows.Count == 1,
                 $"AniBT 分集资源没有读取到一行：Rows={panel.ViewModel.Browser.Rows.Count}，Empty={panel.ViewModel.Browser.EmptyMessage}，"
@@ -254,10 +423,18 @@ internal sealed partial class ShellNavigationProbe
             Require(mpServer.MutationAttempts == 0, "取消 AniBT 下载仍然写入 MP");
 
             var input = Get<AutoSuggestBox>(panel, "AnimeSearchInput");
-            Descendants(input).OfType<TextBox>().First().Text = "其他译名";
+            var beforeRename = aniBt.SearchCount;
+            var animeEditor = Descendants(input).OfType<TextBox>().Single();
+            Require(animeEditor.Focus(FocusState.Keyboard), "番剧查询不能键盘聚焦");
+            animeEditor.Text = "其他译名";
             await UntilAsync(() => panel.ViewModel.Browser.Rows.Count == 0);
             Require(panel.ViewModel.Episode == 4 && panel.ViewModel.Results.Count == 0, "改词没有作废旧结果或丢失分集范围");
-            await panel.SearchAsync("其他译名", panel.ViewModel.Episode);
+            await LayoutAsync(panel);
+            Require(input.Text == "其他译名" && aniBt.SearchCount == beforeRename, "番剧改词未同步或提前发起查询");
+            var animeSubmit = RequireLabeledSearch(input);
+            new ButtonAutomationPeer(animeSubmit).Invoke();
+            await UntilAsync(() => panel.ViewModel.Results.Count == 2 && !panel.ViewModel.Busy);
+            Require(aniBt.SearchCount == beforeRename + 1 && panel.ViewModel.Episode == 4, "提交番剧检索次数或分集范围错误");
             await panel.ViewModel.Results[0].OpenCommand.ExecuteAsync(null);
             await panel.ViewModel.ShowAllEpisodesCommand.ExecuteAsync(null);
             Require(aniBt.Requests.Last() == "/api/anime/groups?bgmId=123" && panel.ViewModel.Episode is null,

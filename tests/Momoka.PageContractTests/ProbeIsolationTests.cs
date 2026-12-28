@@ -21,11 +21,33 @@ internal static class ProbeIsolationTests
         @"\b(?:ShellNavigationProbe|ShellSelfCheck|CompositionPlaybackProbe|CursorVisibilityProbe|PlayerMotionProbe|" +
         @"MediaSessionProbe|StandalonePlaybackProbe|SubtitleSettingsProbe|DesktopProbeSession|SelfCheckRun|" +
         @"MotionScreenSampler|CompositionPositionReadiness|SettingsBackdropCheck|PlaybackReturnTrace|" +
-        @"PlaybackReturnReading|SubtitleProbeActive)\b",
+        @"PlaybackReturnReading|SubtitleProbeActive|IJellyfinProbeClipboardOwner|JellyfinProbeClipboard)\b",
         RegexOptions.CultureInvariant);
 
     internal static void Register()
     {
+        Momoka.Shell.Views.JellyfinMediaInfoDialog.RegisterClipboardTests();
+        Test("Jellyfin 卡片菜单只有匿名夹具绑定复制按钮后才能点击，回执不记录正文", () =>
+        {
+            var dialog = Read("src/Momoka.Shell/Views/JellyfinMediaInfoDialog.cs");
+            Assert.Contains("var clipboard = new SystemClipboard();", dialog);
+            var bound = dialog.IndexOf("BindClipboard(shell, copy, ref clipboard);", StringComparison.Ordinal);
+            Assert.True(bound >= 0 && bound < dialog.IndexOf("copy.Click +=", StringComparison.Ordinal));
+            Assert.Contains("clipboard.SetText(copyText());", dialog);
+            var flow = Read("src/Momoka.Shell/ShellNavigationProbe.JellyfinCardMenu.cs");
+            Assert.Contains("_options.ProbeShell && _options.AnonymousProbe", flow);
+            Assert.DoesNotContain("Directory.Delete(", flow);
+            Assert.DoesNotContain("SystemClipboard", flow);
+            Assert.DoesNotContain("CopyNotice = \"已复制媒体信息\"", flow);
+            Assert.Contains("CopyNotice = copyNotice", flow);
+            var copy = flow.Split("async Task<string> CopyAsync(")[1];
+            var guard = copy.IndexOf("Require(clipboard.Owns(button)", StringComparison.Ordinal);
+            Assert.True(guard >= 0 && guard < copy.IndexOf("new ButtonAutomationPeer(button).Invoke();", StringComparison.Ordinal));
+            Assert.Contains("clipboard.Text == expectedText", copy);
+            Assert.Contains("clipboard.Text == before", copy);
+            Assert.Contains("clipboard.Attempts == 4 && clipboard.Writes == 3", flow);
+            Assert.DoesNotContain("clipboard.Text", flow.Split("receipts.Add(new")[1].Split("finally")[0]);
+        });
         Test("探针隔离：MomokaProbes 开关、元数据与输出目录隔离写入 Shell 项目", () =>
         {
             var project = Read("src/Momoka.Shell/Momoka.Shell.csproj");
@@ -63,12 +85,74 @@ internal static class ProbeIsolationTests
                 .OrderBy(value => value, StringComparer.Ordinal)
                 .ToArray();
             Assert.Equal(listed.Length, listed.Distinct(StringComparer.Ordinal).Count(), "排除清单存在重复项");
+            Assert.True(listed.Contains("ShellNavigationProbe.PageTabs.cs", StringComparer.Ordinal), "文字页签实窗探针不得进入精简构建");
             var missing = expected.Except(listed, StringComparer.Ordinal).ToArray();
             Assert.True(missing.Length == 0, $"精简构建遗漏了探针排除项：{string.Join("、", missing)}");
             Assert.Equal(string.Join('\n', expected), string.Join('\n', listed));
             foreach (var relative in listed)
                 Assert.True(File.Exists(Path.Combine(shell, relative.Replace('/', Path.DirectorySeparatorChar))), $"排除清单列出了不存在的文件：{relative}");
             Assert.DoesNotContain("<Compile Remove=\"ProbeEntry.Disabled.cs\" />", props);
+        });
+        Test("设置动画专项区分匿名兼容输入与真实档位选择，正式窗口中途关闭或隐藏后重入", () =>
+        {
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.SettingsAnimation.cs");
+            Assert.Contains("await SettingsOpeningAsync(inspect: false, motionOnly: true);", probe);
+            Assert.Contains("SeedAnimationCompatibility(fixture, gpu);", probe);
+            Assert.Contains("await SelectAnimationLevelAsync(controls.Combo, level);", probe);
+            Assert.Contains("gpuSource = \"anonymous-fixture\"", probe);
+            Assert.Contains("gpuSource = \"anonymous-snapshot\"", probe);
+            Assert.DoesNotContain("IToggleProvider", probe);
+            var window = Read("src/Momoka.Shell/ShellNavigationProbe.SettingsOpening.cs");
+            Assert.Contains("await CheckWindowAnimationAsync(page, window, fixture, services);", window);
+            var flow = window.Split("private async Task CheckWindowAnimationAsync(", StringSplitOptions.None)[1];
+            Assert.Contains("await StartDependentRowAsync(page);", flow);
+            Assert.DoesNotContain("IToggleProvider", flow);
+            Assert.Contains("Native.SendMessage(window.Handle, Native.WmClose", flow);
+            Assert.Contains("else window.Hide();", flow);
+            Assert.Contains("WatchCount(page) == 0", flow);
+            Assert.Contains("WatchCount(page) == 1", flow);
+            Assert.Contains("SettingsRowsProbeExecution.Read(motion) == stopped", flow);
+            Assert.Contains("await VerifyAnimationControlsAsync(page, restored, level, gpu);", flow);
+            Assert.Contains("SaveSettingsScreenAsync(window.Handle", flow);
+            Assert.DoesNotContain("SaveProbeScreenAsync", flow);
+        });
+        Test("设置行副本只在实屏轮挑战匿名控件，检查保存边界与敏感行，回执不采集输入", () =>
+        {
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.SettingsRowsJourney.cs");
+            var settings = Read("src/Momoka.Shell/ShellNavigationProbe.SettingsMotion.cs");
+            Assert.Contains("counter, new RejectRowSecrets()", settings);
+            Assert.Contains("new SubtitleTranslationCredentials(protector)", settings);
+            Assert.Contains("capture ? new RowSaveCounter(fixture.SettingsService) : null", probe);
+            Assert.Contains("TrySaveCalls++; return inner.TrySave();", probe);
+            var capture = probe.Split("if (capture)", StringSplitOptions.None)[1].Split("using var process =", StringSplitOptions.None)[0];
+            Assert.Contains("await CheckRowCopiesAsync(journey, section, fixture, counter!);", capture);
+            var isolation = probe.Split("private async Task CheckRowCopiesAsync(", StringSplitOptions.None)[1]
+                .Split("private async Task CheckCarouselEarlyInputAsync(", StringSplitOptions.None)[0];
+            Assert.Contains("attempts == 1 && extras == 0", isolation);
+            Assert.Contains("sharedRows == 0 && motion.IsAnimating && carouselCopies == 5", isolation);
+            Assert.Contains("!ReferenceEquals(presenter.Content, row)", isolation);
+            Assert.Contains("Mutate(combo, Selector.SelectedIndexProperty", isolation);
+            Assert.Contains("Mutate(box, NumberBox.ValueProperty", isolation);
+            Assert.Contains("challenge.Choices == 3 && challenge.Numbers == 2", isolation);
+            Assert.Contains("challenge.Choices++;", isolation);
+            Assert.Contains("challenge.Numbers++;", isolation);
+            Assert.Contains("challenge.Notifications > before", isolation);
+            Assert.Contains("combo.SelectedIndex == -1 && combo.SelectedItem is null", isolation);
+            Assert.Contains("combo.SelectedIndex == 0 && ReferenceEquals(combo.SelectedItem, snapshot.Selected)", isolation);
+            Assert.Contains("error.HResult", isolation);
+            Assert.Contains("stage, challenge.Step, timeout = error is TimeoutException", isolation);
+            Assert.Contains("control.UnregisterPropertyChangedCallback(property, token)", isolation);
+            Assert.DoesNotContain("error.ToString", isolation);
+            Assert.DoesNotContain("error.StackTrace", isolation);
+            Assert.Contains("await ChooseAnimationProbeItemAsync(provider,", isolation);
+            Assert.Contains("row is SettingSecretRow or SettingTextRow", isolation);
+            Assert.Contains("button.Command is not null", isolation);
+            Assert.Contains("providerMotion.LastCopyPreparation == default", isolation);
+            Assert.Contains("providerMotion.LastGhostCount == 0", isolation);
+            Assert.Contains("carouselPassed && translationPassed", isolation);
+            Assert.Contains("settings-row-copies.json", isolation);
+            foreach (var forbidden in new[] { ".Password", ".Draft", ".Text", ".Execute(", "error.Message", "SaveProbeScreenAsync", "CaptureAsync(" })
+                Assert.DoesNotContain(forbidden, isolation);
         });
         Test("探针隔离：生产入口与生产页面只经 ProbeEntry 门面接触探针", () =>
         {

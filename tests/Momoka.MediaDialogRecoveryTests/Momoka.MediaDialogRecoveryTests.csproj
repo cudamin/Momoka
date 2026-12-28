@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Momoka.Core/Momoka.Core.csproj" />
     <Compile Include="../../src/Momoka.Shell/Views/IdentifyDialog.xaml.cs" Link="IdentifyDialog.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/DialogFormLayout.cs" Link="DialogFormLayout.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/FnNasMetadataDialog.xaml.cs" Link="FnNasMetadataDialog.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/ArtworkFile.cs" Link="ArtworkFile.cs" />
     <Compile Include="../../src/Momoka.Shell/ShellNavigationProbe.MediaRecovery.cs" Link="MediaRecoveryProbe.cs" />

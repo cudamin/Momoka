@@ -187,6 +187,7 @@ internal static partial class SettingsTests
         RegisterMigration();
         RegisterReviewMigration();
         RegisterNormalize();
+        RegisterAnimationPreferences();
         RegisterHomeLibraryCoverSettings();
         RegisterHomeDragPagingSettings();
         RegisterTrailerSettings();

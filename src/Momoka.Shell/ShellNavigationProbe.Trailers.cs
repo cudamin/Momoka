@@ -81,6 +81,8 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => Get<MenuFlyout?>(page, "_moreMenu") is { IsOpen: true });
                 var moreMenu = Get<MenuFlyout>(page, "_moreMenu");
                 await LayoutAsync(more);
+                await UntilAsync(() => TrailerMenuVisible(moreMenu));
+                RequirePosterMenu(inFrame: true, expectDetail: true);
                 var popup = OpenMenuPopup();
                 var entry = moreMenu.Items.OfType<MenuFlyoutItem>().SingleOrDefault(row => row.Text == "预告片")
                     ?? throw new InvalidOperationException($"{width}：更多菜单里没有预告片这一行");
@@ -99,6 +101,9 @@ internal sealed partial class ShellNavigationProbe
                 CheckMore("截图前");
                 await SaveProbeScreenAsync($"detail-trailers-more-{width}-screen.png", popup);
                 CheckMore("截图后");
+                Require(TrailerMenuVisible(moreMenu) && ReferenceEquals(Get<MenuFlyout?>(page, "_moreMenu"), moreMenu)
+                    && PanelVisible(entry), $"{width}：更多菜单取证时预告片入口已失效");
+                RequirePosterMenu(inFrame: true, expectDetail: true);
                 Require(AutomationProperties.GetAutomationId(entry) == "DetailTrailerMenuItem",
                     "预告片那一行缺少自动化句柄");
                 new MenuFlyoutItemAutomationPeer(entry).Invoke();

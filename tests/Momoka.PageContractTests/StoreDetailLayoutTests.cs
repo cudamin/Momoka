@@ -16,6 +16,20 @@ internal static class StoreDetailLayoutTests
 
     internal static void Register()
     {
+        Test("详情两种版式的媒体源、音频和字幕选择框复用各自的本地化标签", () =>
+        {
+            var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "DetailPage.xaml"));
+            foreach (var prefix in new[] { "Column", "" })
+                foreach (var (name, uid) in new[] { ("Source", 2), ("Audio", 3), ("Subtitle", 4) })
+                {
+                    var id = prefix + name;
+                    var picker = page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == id + "Picker");
+                    var label = (prefix.Length == 0 ? picker : picker.Parent!).Descendants().Single(element =>
+                        (string?)element.Attribute(X + "Uid") == "DetailPage_TextBlock" + uid);
+                    Assert.Equal(id + "Label", (string?)label.Attribute(X + "Name"));
+                    Assert.Equal("{x:Bind " + id + "Label.Text, Mode=OneWay}", (string?)picker.Attribute("AutomationProperties.Name"));
+                }
+        });
         Test("详情背景：剧照和环境底的左右渐隐逐像素镜像", () =>
         {
             foreach (var ambient in new[] { false, true })

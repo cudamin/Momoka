@@ -85,16 +85,20 @@ namespace Momoka.Shell.Views
         internal Microsoft.UI.Xaml.FrameworkElement EmbyContent { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement ToolbarSurface { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement SettingsOverlay { get; } = new();
-        // 浮层进出动画只属于真页面：这份夹具让 SurfaceMotion 的替身把进出直接落定，
-        // 设置面板本身也是边界（Release 走「立即收起」，替身让它为空）。
+        // 浮层可冻结退场时钟，在生产关闭和释放路径之间验证命中与旧回调。
         internal Microsoft.UI.Xaml.FrameworkElement FilterOverlay { get; } = new();
+        private LibraryPanelInput? _filterInput;
+        private LibraryPanelInput? _settingsInput;
+        internal Microsoft.UI.Xaml.Controls.Button SettingsButton { get; } = new();
+        internal Microsoft.UI.Xaml.Controls.Button SettingsClose { get; } = new();
         private SurfaceMotion? _filterScrimMotion;
         private SurfaceMotion? _filterMotion;
         internal void OpenRootFilterFixture(bool closing)
         {
             _request.IsSearch = false;
             ViewModel.NavigationReuseEligible = true;
-            FilterOverlay.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
+            _filterInput = new LibraryPanelInput(FilterOverlay, new(), new());
+            _filterInput.Open();
             _filterScrimMotion = new SurfaceMotion(FilterScrim);
             _filterMotion = new SurfaceMotion(FilterPane);
             if (!closing) return;
@@ -105,7 +109,21 @@ namespace Momoka.Shell.Views
         private SurfaceMotion? _settingsMotion;
         internal Microsoft.UI.Xaml.FrameworkElement FilterScrim { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement SettingsScrim { get; } = new();
-        private Microsoft.UI.Xaml.FrameworkElement? _settingsPane => null;
+        private PickerBoundary? _settingsPane;
+        internal PickerBoundary OpenRootSettingsFixture()
+        {
+            _request.IsSearch = false;
+            ViewModel.NavigationReuseEligible = true;
+            SettingsClose.XamlRoot = SettingsButton.XamlRoot = SettingsOverlay.XamlRoot;
+            SettingsClose.Parent = SettingsOverlay;
+            SettingsButton.Focus(FocusState.Keyboard);
+            _settingsInput = new LibraryPanelInput(SettingsOverlay, SettingsButton, SettingsClose);
+            _settingsInput.Open();
+            _settingsPane = new PickerBoundary { HoldClock = true };
+            _settingsScrimMotion = new SurfaceMotion(SettingsScrim);
+            _settingsMotion = new SurfaceMotion(_settingsPane);
+            return _settingsPane;
+        }
         internal Microsoft.UI.Xaml.FrameworkElement SearchUnavailableSurface { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement SearchSourceHost { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement SearchGroupsScroll { get; } = new();
@@ -215,8 +233,13 @@ namespace Momoka.Shell.Views
         // 缓存预读属于真实 MoviePilotVersionsView；这一份边界只证明来源切换接上了它。
         internal System.Threading.Tasks.Task LoadCachedResultsAsync() => System.Threading.Tasks.Task.CompletedTask;
     }
+    internal static class LibraryMotion
+    {
+        internal static void Stop(Microsoft.UI.Xaml.FrameworkElement target) => target.HoldClock = false;
+    }
     internal sealed class PickerBoundary : Microsoft.UI.Xaml.FrameworkElement
     {
+        internal FrameworkElement Content { get; } = new() { HoldClock = true };
         internal int Closes { get; private set; }
         public void ClosePopup() { Closes++; }
         public void Dismiss() { Closes++; }

@@ -13,6 +13,9 @@ public sealed class Frame
 public sealed class TextBlock : FrameworkElement
 {
     public string Text { get; set; } = "";
+    internal bool IsLoaded { get; set; } = true;
+    internal List<(string Text, int Duration, double Distance)> Entrances { get; } = [];
+    internal int Stops { get; set; }
 }
 public sealed class ListView : FrameworkElement
 {

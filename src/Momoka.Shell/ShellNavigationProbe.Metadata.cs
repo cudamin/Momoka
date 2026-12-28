@@ -1,16 +1,55 @@
 using System.Text.Json.Nodes;
+using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Views;
+using Momoka.Theming;
 
 namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
-    private async Task MetadataLayoutAsync()
+    private Task MetadataLayoutAsync() => ForMetadataLanguagesAsync(MetadataLayoutInLanguageAsync);
+
+    private static async Task ForMetadataLanguagesAsync(Func<Task> scenario)
     {
+        var saved = Localization.UiText.Language;
+        try
+        {
+            foreach (var locale in new[] { UiLanguages.Chinese, UiLanguages.English })
+            {
+                // 每种语言重新创建真实 XAML 控件，避免只切换 UiText 而沿用另一语言的 x:Uid 标题。
+                Localization.UiLanguage.Initialize(locale);
+                await scenario();
+            }
+        }
+        finally { Localization.UiLanguage.Initialize(saved); }
+    }
+
+    private static string MetadataPrefix => Localization.UiText.Language == UiLanguages.English ? "metadata-en" : "metadata";
+
+    private async Task MetadataLayoutInLanguageAsync()
+    {
+        var restore = ThemeHost.Capture();
+        try
+        {
+            await LayoutMetadataWidthsAsync(large: false);
+            ThemeHost.Apply(new UiSettings
+            {
+                AppearanceMode = ThemeHost.Current.IsDark ? UiThemes.ModeDark : UiThemes.ModeLight,
+                Appearance = new() { Shared = new UiAppearanceProfile { FontSize = 20 } }
+            });
+            await LayoutMetadataWidthsAsync(large: true);
+        }
+        finally { restore(); }
+    }
+
+    private async Task LayoutMetadataWidthsAsync(bool large)
+    {
+        var prefix = MetadataPrefix + (large ? "-large" : "");
         foreach (var (width, height) in new[] { (1100, 940), (760, 820), (540, 680) })
         {
+            if (large && width != 540) continue;
             await LayoutAtClientSizeAsync(_root, width, height);
             var json = MetadataSample();
             var dialog = MetadataDialog(json);
@@ -49,8 +88,20 @@ internal sealed partial class ShellNavigationProbe
                     "标题未从服务器整份元数据读入");
                 Require(Get<ToggleButton>(dialog, "NameLock").IsChecked == true
                     && Get<ToggleSwitch>(dialog, "LockItemSwitch").IsOn, "字段锁与整项锁未还原");
-                Require(Get<StackPanel>(dialog, "IndexRow").Visibility == Visibility.Visible
+                Require(Get<FrameworkElement>(dialog, "IndexRow").Visibility == Visibility.Visible
                     && Get<TextBox>(dialog, "ParentIndexBox").Visibility == Visibility.Visible, "单集必须显示季和集编号");
+                var indices = Get<FrameworkElement>(dialog, "IndexRow");
+                var seasonNumber = Get<TextBox>(dialog, "ParentIndexBox");
+                var episodeNumber = Get<TextBox>(dialog, "IndexBox");
+                var english = Localization.UiText.Language == UiLanguages.English;
+                var episodeHeader = english ? "Episode number" : "集编号";
+                Require(Equals(seasonNumber.Header, english ? "Season number" : "季编号")
+                    && Equals(episodeNumber.Header, episodeHeader)
+                    && Equals(dialog.Title, (english ? "Edit metadata" : "编辑元数据") + " — 离线示例 · S01E04")
+                    && AutomationProperties.GetName(lockButton) == (english ? "Lock Title to prevent automatic updates" : "锁定标题，阻止自动刷新覆盖")
+                    && Get<TextBlock>(Get<MetadataListEditor>(dialog, "GenresEditor"), "HeaderText").Text == (english ? "Genres" : "类型"),
+                    "元数据标题、分组、编号或锁的辅助名称与界面语言不一致");
+                RequireIndexFields(indices, seasonNumber, episodeNumber, sideBySide: width != 540);
                 foreach (var field in new[] { "NameBox", "SortNameBox", "DateCreatedBox", "OverviewBox", "ProductionYearBox" })
                 {
                     var box = Get<TextBox>(dialog, field);
@@ -62,31 +113,150 @@ internal sealed partial class ShellNavigationProbe
                 var primaryBox = primary.TransformToVisual(_root).TransformBounds(new(0, 0, primary.ActualWidth, primary.ActualHeight));
                 Require(primaryBox.Bottom <= _root.ActualHeight && primaryBox.Right <= _root.ActualWidth,
                     "保存按钮被窄窗或长表单裁掉");
-                await SaveProbeScreenAsync($"metadata-episode-{width}-top-screen.png", PopupContaining(dialog));
+                await CheckMetadataLabelsAsync(dialog, scroll, $"{prefix}-episode-{width}", large);
+                await SaveProbeScreenAsync($"{prefix}-episode-{width}-top-screen.png", PopupContaining(dialog));
                 await MetadataBringAsync(dialog, Get<TextBox>(dialog, "OverviewBox"));
-                await SaveProbeScreenAsync($"metadata-episode-{width}-ratings-screen.png", PopupContaining(dialog));
+                await SaveProbeScreenAsync($"{prefix}-episode-{width}-ratings-screen.png", PopupContaining(dialog));
                 await MetadataBringAsync(dialog, Get<StackPanel>(dialog, "ExternalIdsSection"));
-                await SaveProbeScreenAsync($"metadata-episode-{width}-people-screen.png", PopupContaining(dialog));
+                await SaveProbeScreenAsync($"{prefix}-episode-{width}-people-screen.png", PopupContaining(dialog));
+                if (width == 1100) await CheckMetadataLinkWidthAsync(dialog);
                 await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
-                await SaveProbeScreenAsync($"metadata-episode-{width}-settings-screen.png", PopupContaining(dialog));
-                Require(scroll.ScrollableHeight > 800 && scroll.VerticalOffset > 500, "长表单没有实际滚动到设置尾部");
+                await SaveProbeScreenAsync($"{prefix}-episode-{width}-settings-screen.png", PopupContaining(dialog));
+                var finalBox = Bounds(primary, _root);
+                Require(scroll.ScrollableHeight > 800 && scroll.VerticalOffset > 500
+                    && Math.Abs(scroll.VerticalOffset - scroll.ScrollableHeight) <= 1
+                    && Math.Abs(primaryBox.Y - finalBox.Y) <= 1 && Math.Abs(primaryBox.X - finalBox.X) <= 1,
+                    "长表单没有实际滚动到底部，或保存按钮随正文移动");
                 Require(Get<ComboBox>(dialog, "LanguageBox").SelectedItem is ComboBoxItem { Tag: "zh" }
                     && Get<ComboBox>(dialog, "CountryBox").SelectedItem is ComboBoxItem { Tag: "CN" }, "语言和国家没有选中原值");
                 var people = Get<MetadataListEditor>(dialog, "PeopleEditor");
                 Require(people.Rows.Count == 9 && people.IsLocked, "人物或人物锁定未还原");
+                // 真实控件反复跨过两格各 240 加列间距的边界。量实际边界，不读 Grid.Column 或生产判断。
+                if (width == 1100)
+                {
+                    var originalMax = indices.MaxWidth;
+                    try
+                    {
+                        foreach (var (limit, paired) in new[] { (491, false), (492, true), (493, true), (491, false) })
+                        {
+                            indices.MaxWidth = limit;
+                            await LayoutAsync(indices);
+                            Require(Math.Abs(indices.ActualWidth - limit) <= 1, "季集边界未送达实际输入行");
+                            RequireIndexFields(indices, seasonNumber, episodeNumber, paired);
+                        }
+                    }
+                    finally { indices.MaxWidth = originalMax; }
+                    await LayoutAsync(indices);
+                    RequireIndexFields(indices, seasonNumber, episodeNumber, sideBySide: true);
+                }
                 dialog.SetItemType(EmbyItemType.Season);
+                await LayoutAsync(dialog);
+                Require(Math.Abs(episodeNumber.ActualWidth - indices.ActualWidth) <= 1
+                    && Math.Abs(episodeNumber.ActualHeight - indices.ActualHeight) <= 1, "单季编号残留空列或行距");
                 Require(Get<TextBox>(dialog, "ParentIndexBox").Visibility == Visibility.Collapsed
-                    && Equals(Get<TextBox>(dialog, "IndexBox").Header, "季编号")
+                    && Equals(episodeNumber.Header, seasonNumber.Header)
                     && Get<ComboBox>(dialog, "VideoFormatBox").Visibility == Visibility.Collapsed, "季页显示了无效字段");
                 dialog.SetItemType(EmbyItemType.Movie);
-                Require(Get<StackPanel>(dialog, "IndexRow").Visibility == Visibility.Collapsed
+                Require(Get<FrameworkElement>(dialog, "IndexRow").Visibility == Visibility.Collapsed
                     && Get<ComboBox>(dialog, "VideoFormatBox").Visibility == Visibility.Visible, "电影字段显隐错误");
                 dialog.SetItemType(EmbyItemType.Episode);
                 Require(Get<TextBox>(dialog, "ParentIndexBox").Visibility == Visibility.Visible
-                    && dialog.Edit.Basic.ParentIndexNumber == "1", "恢复单集时偏好或编号丢失");
+                    && Equals(episodeNumber.Header, episodeHeader) && dialog.Edit.Basic.ParentIndexNumber == "1", "恢复单集时偏好或编号丢失");
+                await LayoutAsync(dialog);
+                RequireIndexFields(indices, seasonNumber, episodeNumber, sideBySide: width != 540);
             }
             finally { closing = true; dialog.Hide(); await shown; }
         }
+    }
+
+    private async Task CheckMetadataLabelsAsync(EmbyMetadataDialog dialog, ScrollViewer scroll, string prefix, bool large)
+    {
+        var measurements = new List<object>();
+        var scale = scroll.XamlRoot.RasterizationScale;
+        var tolerance = 1 / scale + 0.01;
+        var english = Localization.UiText.Language == UiLanguages.English;
+        foreach (var (key, expected, accessory) in new[]
+        {
+            ("NameBox", english ? "Title" : "标题", "NameLock"),
+            ("SortNameBox", english ? "Sort title" : "排序标题", "SortNameLock"),
+            ("DateCreatedBox", english ? "Date added" : "加入日期", "PickCreatedDateButton"),
+            ("ParentIndexBox", english ? "Season number" : "季编号", ""),
+            ("IndexBox", english ? "Episode number" : "集编号", ""),
+            ("CommunityRatingBox", english ? "Community rating" : "社区评分", "CommunityRatingLock"),
+            ("OverviewBox", english ? "Overview" : "概要", "OverviewLock")
+        })
+        {
+            var field = Get<TextBox>(dialog, key);
+            var presenter = PanelPart<ContentPresenter>(field, "HeaderContentPresenter");
+            var label = Descendants(presenter).OfType<TextBlock>().Single(block => block.Text == expected);
+            var header = Bounds(label, field);
+            var frame = Bounds(PanelPart<Border>(field, "BorderElement"), scroll);
+            var right = accessory.Length == 0 ? default : Bounds(Get<FrameworkElement>(dialog, accessory), scroll);
+            bool Near(double a, double b) => Math.Abs(a - b) <= tolerance;
+            var gap = right.Left - frame.Right;
+            var offset = right.Bottom - frame.Bottom;
+            var aligned = accessory.Length == 0 || (Near(gap, 8) && Near(offset, 0) && Near(right.Width, 36) && Near(right.Height, 32));
+            var fits = !label.IsTextTrimmed && (!large || label.FontSize > 12) && header.Width > 0 && header.Height > 0
+                && header.Left >= -tolerance && header.Top >= -tolerance
+                && header.Right <= field.ActualWidth + tolerance && header.Bottom <= field.ActualHeight + tolerance
+                && frame.Left >= -tolerance && frame.Right <= scroll.ActualWidth + tolerance;
+            measurements.Add(new { key, expected, label.IsTextTrimmed, label.FontSize, fits, accessory, aligned,
+                gap = accessory.Length == 0 ? (double?)null : gap, offset = accessory.Length == 0 ? (double?)null : offset,
+                frame.X, frame.Y, frame.Width, frame.Height });
+            Require(aligned && fits, $"{prefix} {key} 字段名被裁切或行末按钮错位，标签 {header}，输入框 {frame}，按钮 {right}");
+        }
+        await WritePerformanceEvidenceAsync(prefix + "-labels.json", new
+        {
+            language = Localization.UiText.Language, large, scale, scroll.VerticalOffset, scroll.ActualWidth, measurements
+        });
+    }
+
+    private static void RequireIndexFields(FrameworkElement row, TextBox season, TextBox episode, bool sideBySide)
+    {
+        var first = season.TransformToVisual(row).TransformBounds(new(0, 0, season.ActualWidth, season.ActualHeight));
+        var second = episode.TransformToVisual(row).TransformBounds(new(0, 0, episode.ActualWidth, episode.ActualHeight));
+        var gap = PanelToken<double>("EgSpaceM");
+        var tolerance = 1 / row.XamlRoot.RasterizationScale + 0.01;
+        bool Near(double a, double b) => Math.Abs(a - b) <= tolerance;
+        Require(first.Width > 0 && second.Height > 0 && Near(first.Left, 0) && Near(second.Right, row.ActualWidth)
+            && Near(first.Width, second.Width) && Near(second.Bottom, row.ActualHeight)
+            && (sideBySide ? Near(first.Bottom, second.Bottom) && Near(second.Left - first.Right, gap)
+                : Near(second.Left, 0) && Near(second.Top - first.Bottom, gap)),
+            $"季集编号应{(sideBySide ? "等分同排" : "整行上下排")}，实际 {row.ActualWidth}，季 {first}，集 {second}");
+    }
+
+    private async Task CheckMetadataLinkWidthAsync(EmbyMetadataDialog dialog)
+    {
+        var rows = Get<StackPanel>(dialog, "ExternalIdRows");
+        var box = Descendants(rows).OfType<TextBox>().Single(b => AutomationProperties.GetAutomationId(b) == "ProviderId_Imdb");
+        var link = Descendants(rows).OfType<HyperlinkButton>().Single(b => AutomationProperties.GetAutomationId(b) == "ProviderLink_Imdb");
+        var row = (Grid)box.Parent;
+        var label = Localization.UiText.Language == UiLanguages.English ? "IMDb ID" : "IMDb 标识符";
+        Require(Equals(box.Header, label) && AutomationProperties.GetName(box) == label, "标识符标签与辅助名称不一致");
+        var original = box.Text;
+        var width = box.ActualWidth;
+        var gap = PanelToken<double>("EgSpaceS");
+        var tolerance = 1 / box.XamlRoot.RasterizationScale + 0.01;
+        Require(link.NavigateUri is not null && link.Visibility == Visibility.Visible && link.ActualWidth > 0
+            && Math.Abs(row.ActualWidth - width - gap - link.ActualWidth) <= tolerance, "标识符链接与输入框间距错误");
+        // WinUI 在本机不公开 TextBox 的 WinRT IValueProvider。经真实编辑选区触发链接重算。
+        Require(box.IsEnabled && !box.IsReadOnly && original.Length > 0 && box.Focus(FocusState.Keyboard),
+            "标识符输入框无法编辑");
+        await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(box.XamlRoot), box));
+        box.SelectAll();
+        Require(box.SelectedText == original, "未选中原标识符");
+        box.SelectedText = "";
+        await UntilAsync(() => box.Text.Length == 0 && dialog.Edit.ProviderIds["Imdb"].Length == 0
+            && link.NavigateUri is null && link.Visibility == Visibility.Collapsed);
+        await LayoutAsync(box);
+        Require(Math.Abs(box.ActualWidth - row.ActualWidth) <= tolerance, "外链消失后仍占用输入框右侧间距");
+        await SaveProbeScreenAsync($"{MetadataPrefix}-link-cleared-screen.png", PopupContaining(dialog));
+        Require(ReferenceEquals(FocusManager.GetFocusedElement(box.XamlRoot), box), "清空后标识符输入框丢失焦点");
+        box.SelectedText = original;
+        await UntilAsync(() => box.Text == original && link.NavigateUri is not null && link.Visibility == Visibility.Visible);
+        await LayoutAsync(box);
+        Require(Math.Abs(box.ActualWidth - width) <= tolerance && dialog.Edit.ProviderIds["Imdb"] == original,
+            "恢复标识符后未还原链接、列宽或原值");
     }
 
     private async Task MetadataListsAsync()
@@ -94,7 +264,7 @@ internal sealed partial class ShellNavigationProbe
         ResizeProbeClient(900, 900);
         var dialog = MetadataDialog(MetadataSample());
         var shown = dialog.ShowAsync().AsTask();
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         try
         {
             HomeMotion.ApplyPreference(true);
@@ -160,7 +330,7 @@ internal sealed partial class ShellNavigationProbe
             Require(empty.Opacity == 1 && dialog.Edit.Genres.Count == 0, "空态半透明或类型仍会提交");
             await SaveProbeScreenAsync("metadata-empty-screen.png", PopupContaining(dialog));
         }
-        finally { HomeMotion.ApplyPreference(preference); dialog.Hide(); await shown; }
+        finally { preference.Restore(); dialog.Hide(); await shown; }
 
         async Task CheckLockAsync(ToggleButton button, string field, bool initial)
         {
@@ -243,7 +413,9 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    private async Task MetadataSaveAsync()
+    private Task MetadataSaveAsync() => ForMetadataLanguagesAsync(MetadataSaveInLanguageAsync);
+
+    private async Task MetadataSaveInLanguageAsync()
     {
         ResizeProbeClient(900, 900);
         var attempts = 0;
@@ -260,14 +432,18 @@ internal sealed partial class ShellNavigationProbe
             var title = Get<TextBox>(dialog, "NameBox");
             title.Text = "";
             await UntilAsync(() => !dialog.IsPrimaryButtonEnabled && Get<InfoBar>(dialog, "Problem").IsOpen);
-            Require(!dialog.IsPrimaryButtonEnabled && Get<InfoBar>(dialog, "Problem").IsOpen, "空标题仍可保存");
+            Require(!dialog.IsPrimaryButtonEnabled && Get<InfoBar>(dialog, "Problem").IsOpen
+                && Get<InfoBar>(dialog, "Problem").Message == (Localization.UiText.Language == UiLanguages.English ? "Enter a name." : "名称不能为空"),
+                "空标题仍可保存或没有本地化提示");
+            await LayoutAsync(dialog);
+            await SaveProbeScreenAsync($"{MetadataPrefix}-empty-title-screen.png", PopupContaining(dialog));
             title.Text = "离线修改后的标题";
             await UntilAsync(() => dialog.IsPrimaryButtonEnabled);
             MetadataInvoke(MetadataButton(dialog, "PrimaryButton"));
             await UntilAsync(() => attempts == 1 && !Get<bool>(dialog, "_saving"));
             Require(!shown.IsCompleted && title.Text == "离线修改后的标题" && Get<InfoBar>(dialog, "Problem").IsOpen
                 && dialog.IsPrimaryButtonEnabled, "失败丢失了表单、输入、反馈或重试入口");
-            await SaveProbeScreenAsync("metadata-save-failed-screen.png", PopupContaining(dialog));
+            await SaveProbeScreenAsync($"{MetadataPrefix}-save-failed-screen.png", PopupContaining(dialog));
             MetadataInvoke(MetadataButton(dialog, "PrimaryButton"));
             await UntilAsync(() => attempts == 2 && Get<bool>(dialog, "_saving"));
             Require(!dialog.IsPrimaryButtonEnabled && Get<ProgressBar>(dialog, "SavingProgress").Visibility == Visibility.Visible,

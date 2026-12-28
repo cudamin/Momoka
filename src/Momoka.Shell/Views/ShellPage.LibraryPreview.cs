@@ -14,6 +14,7 @@ using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Music;
 using Momoka.Shell.Interop;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 using Windows.Foundation;
 using Momoka.Shell.Presentation;
@@ -281,7 +282,7 @@ public sealed partial class ShellPage
         LibraryPreviewMore.Visibility = Settings.AggregateMode ? Visibility.Visible : Visibility.Collapsed;
         LibraryPreviewEmpty.Visibility = Visibility.Collapsed;
         LibraryPreviewLoading.IsActive = false;
-        AutomationProperties.SetName(LibraryPreviewPanel, $"媒体库预览：{label}");
+        AutomationProperties.SetName(LibraryPreviewPanel, UiText.Format("媒体库预览：{0}", label));
 
         // 面板还摆着上一个库时内容已经当场换掉：整块从栏边重新滑入，不让新内容原地跳出来；
         // 正在淡出则从屏上此刻那一帧接回。
@@ -305,7 +306,7 @@ public sealed partial class ShellPage
     {
         if (_moviePilotService is not { Available: true }) return;
         var label = anchor.Content as string
-            ?? (tag == HomeLayout.MoviePilotSeries ? "订阅·电视剧" : "订阅·电影");
+            ?? UiText.Translate(tag == HomeLayout.MoviePilotSeries ? "订阅·电视剧" : "订阅·电影");
         CancellationTokenSource? load = null;
         try
         {
@@ -351,7 +352,7 @@ public sealed partial class ShellPage
 
         var series = tag == HomeLayout.MoviePilotSeries;
         var picks = subscriptions
-            .Where(item => item.IsSeries == series && SubscriptionPoster(item) is not null)
+            .Where(item => item.IsSeries == series && MoviePilotSubscriptionPresentation.PosterUrl(item) is not null)
             .Take(PreviewCoverCount)
             .ToArray();
         if (picks.Length == 0)
@@ -376,12 +377,6 @@ public sealed partial class ShellPage
         LibraryPreviewLoading.IsActive = false;
         PlaceLibraryPreview();
     }
-
-    /// <summary>订阅海报的地址：只认绝对的 http(s) 地址，其余按缺图处理。</summary>
-    private static string? SubscriptionPoster(MoviePilotSubscription subscription)
-        => Uri.TryCreate(subscription.Media.PosterUrl, UriKind.Absolute, out var url) && url.Scheme is "http" or "https"
-            ? url.AbsoluteUri
-            : null;
 
     private (FrameworkElement Cell, Image Picture, FontIcon Placeholder) CreateSubscriptionCover(double width, int column,
         MoviePilotSubscription subscription, CancellationTokenSource load)
@@ -409,13 +404,14 @@ public sealed partial class ShellPage
             Content = content,
             Tag = subscription
         };
+        var displayTitle = MoviePilotSubscriptionText.Title(subscription);
         AutomationProperties.SetAutomationId(button, "SidebarSubscriptionPreviewOpen_" + column);
-        AutomationProperties.SetName(button, $"打开订阅：{subscription.Title}");
+        AutomationProperties.SetName(button, UiText.Format("打开订阅：{0}", displayTitle));
         button.Click += (_, _) => OnSubscriptionPreviewCoverClicked(button, subscription, load);
 
         var title = new TextBlock
         {
-            Text = subscription.Title,
+            Text = displayTitle,
             Style = (Style)Application.Current.Resources["EgCaptionStyle"],
             FontWeight = FontWeights.SemiBold,
             Foreground = (Brush)Application.Current.Resources["EgTextBrush"],
@@ -423,7 +419,7 @@ public sealed partial class ShellPage
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.Wrap
         };
-        ToolTipService.SetToolTip(title, subscription.Title);
+        ToolTipService.SetToolTip(title, displayTitle);
 
         var cell = new StackPanel { Width = width, Spacing = 6 };
         cell.Children.Add(button);
@@ -445,7 +441,7 @@ public sealed partial class ShellPage
     {
         try
         {
-            if (SubscriptionPoster(subscription) is not { } poster) return;
+            if (MoviePilotSubscriptionPresentation.PosterUrl(subscription) is not { } poster) return;
             var bytes = await fetch(poster, load.Token).ConfigureAwait(true);
             if (!IsCurrentPreview(load)) return;
             var bitmap = await PosterLoader.DecodeAsync(bytes, width).ConfigureAwait(true);
@@ -607,7 +603,7 @@ public sealed partial class ShellPage
                 Tag = item
             };
             AutomationProperties.SetAutomationId(details, "SidebarLibraryPreviewOpen_" + column);
-            AutomationProperties.SetName(details, $"查看{item.Name}详情");
+            AutomationProperties.SetName(details, UiText.Format("查看{0}详情", item.Name));
             details.Click += (_, _) => OnLibraryPreviewCoverClicked(details, item, load);
 
             var cover = new Grid { Width = width, Height = height };
@@ -635,8 +631,9 @@ public sealed partial class ShellPage
                 play.Resources["ButtonForegroundPointerOver"] = Application.Current.Resources["EgTextOnAccentBrush"];
                 play.Resources["ButtonForegroundPressed"] = Application.Current.Resources["EgTextOnAccentBrush"];
                 AutomationProperties.SetAutomationId(play, "SidebarLibraryPreviewPlay_" + column);
-                AutomationProperties.SetName(play, $"播放：{item.Name}");
-                ToolTipService.SetToolTip(play, $"播放：{item.Name}");
+                var playLabel = UiText.Format("播放：{0}", item.Name);
+                AutomationProperties.SetName(play, playLabel);
+                ToolTipService.SetToolTip(play, playLabel);
                 play.Click += (_, _) => OnLibraryPreviewPlayClicked(play, item, load);
                 cover.Children.Add(play);
             }
@@ -741,7 +738,7 @@ public sealed partial class ShellPage
     private void ShowPreviewEmpty(string text)
     {
         LibraryPreviewLoading.IsActive = false;
-        LibraryPreviewEmpty.Text = text;
+        LibraryPreviewEmpty.Text = UiText.Translate(text);
         LibraryPreviewEmpty.Visibility = Visibility.Visible;
         PlaceLibraryPreview();
     }

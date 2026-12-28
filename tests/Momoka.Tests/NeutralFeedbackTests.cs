@@ -13,26 +13,21 @@ internal static class NeutralFeedbackTests
         {
             var search = View("LibraryPage.xaml").Descendants().Single(element => Name(element) == "SearchInput");
             var resources = search.Elements().Single(element => element.Name.LocalName == "AutoSuggestBox.Resources");
-            var presentation = resources.Name.Namespace;
-            var themes = resources.Element(presentation + "ResourceDictionary")!
-                .Element(presentation + "ResourceDictionary.ThemeDictionaries")!;
-            foreach (var key in new[] { "Dark", "Light" })
-            {
-                var dict = themes.Elements(presentation + "ResourceDictionary")
-                    .Single(element => element.Attribute(Xaml + "Key")?.Value == key);
-                Assert.Equal("EgBorderBrush", dict.Elements().Single(element =>
-                    element.Attribute(Xaml + "Key")?.Value == "TextControlBorderBrushFocused").Attribute("ResourceKey")?.Value);
-                Assert.Equal("1", dict.Elements().Single(element =>
-                    element.Attribute(Xaml + "Key")?.Value == "TextControlBorderThemeThicknessFocused").Value);
-            }
-            Assert.NotNull(themes.Elements(presentation + "ResourceDictionary")
-                .SingleOrDefault(element => element.Attribute(Xaml + "Key")?.Value == "HighContrast"));
+            Assert.Equal("ms-appx:///Theme/TextInputs.xaml", resources.Elements().Single().Attribute("Source")?.Value);
+            var roles = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Theme", "TextInputs.xaml"));
+            Assert.False(roles.Descendants().Any(e => e.Attribute(Xaml + "Key")?.Value is
+                "TextControlBorderBrushFocused" or "TextControlBorderThemeThicknessFocused" or "TextControlBackgroundFocused"));
             Assert.Equal("OnSearchSubmitted", search.Attribute("QuerySubmitted")?.Value);
             Assert.Equal("OnSearchTextChanged", search.Attribute("TextChanged")?.Value);
             var palette = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Theme", "Palette.xaml"));
-            Assert.True(palette.Descendants().Where(element =>
-                element.Attribute(Xaml + "Key")?.Value == "TextControlBorderBrushFocused").All(element =>
-                element.Attribute("Color")?.Value == "{StaticResource EgBorderStrongColor}"));
+            foreach (var key in new[] { "Dark", "Light" })
+            {
+                var theme = palette.Descendants().Single(element => element.Attribute(Xaml + "Key")?.Value == key);
+                Assert.Equal("{StaticResource EgBorderStrongColor}", theme.Elements().Single(element =>
+                    element.Attribute(Xaml + "Key")?.Value == "TextControlBorderBrushFocused").Attribute("Color")?.Value);
+                Assert.Equal("1", theme.Elements().Single(element =>
+                    element.Attribute(Xaml + "Key")?.Value == "TextControlBorderThemeThicknessFocused").Value);
+            }
         });
 
         Test("中性反馈：主页卡片保留中性的键盘焦点提示", () =>
@@ -57,7 +52,7 @@ internal static class NeutralFeedbackTests
             Assert.Equal("OnOpen", cover.Attribute("Click")?.Value);
             var shade = view.Descendants().SingleOrDefault(element => Name(element) == "HoverShade");
             Assert.NotNull(shade);
-            Assert.Equal("{ThemeResource EgScrimBrush}", shade!.Attribute("Background")?.Value);
+            Assert.Equal("{ThemeResource EgMediaScrimBrush}", shade!.Attribute("Background")?.Value);
             Assert.Equal("False", shade.Attribute("IsHitTestVisible")?.Value);
             var subscriber = view.Descendants().Single(element => Name(element) == "SubscriptionSubscriber");
             Assert.Equal("Control", subscriber.Attribute("AutomationProperties.AccessibilityView")?.Value);
@@ -156,6 +151,9 @@ internal static class NeutralFeedbackTests
             Assert.Contains("new[] { 1600, 1040, 760, 520, 360 }", probe);
             Assert.Contains("foreach (var theme in UiThemes.All)", probe);
             Assert.Contains("focusEdge.BorderThickness == new Thickness(1)", probe);
+            Assert.Contains("Role(\"EgBorderStrongBrush\")", probe);
+            Assert.Contains("Role(\"EgWindowBrush\")", probe);
+            Assert.Contains("input.MinHeight == 36", probe);
             Assert.Contains("search-focus-neutral-{theme.Id}-screen.png", probe);
             Assert.Contains("搜索标题重新显示的反例未被检测", probe);
             Assert.Contains("来源胶囊被改成方形的反例未被检测", probe);

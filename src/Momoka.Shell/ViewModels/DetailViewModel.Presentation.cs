@@ -4,6 +4,7 @@ using Microsoft.UI.Text;
 using Momoka.Emby;
 using Momoka.Services;
 using Momoka.Shell.Localization;
+using Momoka.Shell.Presentation;
 using Momoka.Shell.Services;
 using Momoka.Shell.Views;
 
@@ -366,11 +367,11 @@ public sealed partial class DetailViewModel : PageViewModel
 
 
     /// <summary>「播放」, 「播放 S01E02」 or 「继续播放 20:34」 — the resume clock is on the button itself.</summary>
-    public string PlayText => ItemDetail.PlayText(PlayTarget);
+    public string PlayText => DetailLabels.Play(PlayTarget);
 
     /// <summary>
     /// 播放键上的回转图标亮不亮 —— 有断点就亮。和 <see cref="RestartVisibility"/> 同一个判据（<see
-    /// cref="ItemDetail.PlayText"/> 里那条 <c>HasResumePosition</c> 分支），所以图标、字、更多菜单里的
+    /// cref="DetailLabels.Play"/> 里那条 <c>HasResumePosition</c> 分支），所以图标、字、更多菜单里的
     /// 「从头开始」三样说的是同一件事：断点（2026-11-14 起那颗键不再单独上屏，折进「更多」）。
     /// <para>
     /// 亮的是那一颗图标自己 —— 有断点时它取 accent（<c>EgAccentBrush</c>），没有断点时和字一样是压在图上
@@ -465,7 +466,7 @@ public sealed partial class DetailViewModel : PageViewModel
     {
         if (!Attached || SelectedSource?.Source is not { } source || SubtitleTracks.Count == 0) return;
         var wasAutomatic = ReferenceEquals(SelectedSubtitle, SubtitleTracks[0]);
-        var automatic = ItemDetail.SubtitleRows(Settings.Playback, source, value?.Stream)[0];
+        var automatic = DetailLabels.Track(ItemDetail.SubtitleRows(Settings.Playback, source, value?.Stream)[0]);
         SubtitleTracks[0] = automatic;
         if (wasAutomatic) SelectedSubtitle = automatic;
     }
@@ -499,9 +500,17 @@ public sealed partial class DetailViewModel : PageViewModel
     public Visibility AudioTextVisibility =>
         AudioTracks.Count <= AutoRows + 1 ? Visibility.Visible : Visibility.Collapsed;
 
-    /// <summary>单音轨时那一行文字：自动那一条指向的完整轨道名（不带「自动 · 」前缀）。</summary>
-    public string AudioText =>
-        AudioTracks.Count is > 0 and <= AutoRows + 1 ? AudioTracks[0].ShortText : "";
+    /// <summary>紧凑单集保留原有音轨选择器。没有媒体源时只读显示未知，不提供空列表。</summary>
+    public Visibility CompactAudioPickerVisibility => Show(AudioTracks.Count > 0);
+    public Visibility CompactAudioTextVisibility => Show(AudioTracks.Count == 0);
+
+    /// <summary>未取得媒体源时没有自动行。有源时沿用自动行的完整轨道名，不给选择列表添加占位项。</summary>
+    public string AudioText => AudioTracks.Count switch
+    {
+        0 => UiText.Translate("未知"),
+        <= AutoRows + 1 => AudioTracks[0].ShortText,
+        _ => ""
+    };
 
     /// <summary>Two rows are 自动 and 不使用字幕, which is not a choice either.</summary>
     public Visibility SubtitleVisibility => Show(SubtitleTracks.Count > AutoRows + 1);

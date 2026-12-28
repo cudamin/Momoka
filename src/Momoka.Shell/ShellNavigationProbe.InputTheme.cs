@@ -30,7 +30,6 @@ internal sealed partial class ShellNavigationProbe
 
             await LayoutSettingsAsync(page, "主页");
             var search = Get<AutoSuggestBox>(page, "SettingsSearchBox");
-            AssertBackground(search.Background, "设置搜索外层");
             var searchInput = Descendants(search).OfType<TextBox>().Single();
             AssertRadius(search, "设置搜索外层");
             AssertRadius(searchInput, "设置搜索内层");
@@ -52,6 +51,12 @@ internal sealed partial class ShellNavigationProbe
                 $"{theme.Id} 下拉框键盘焦点仍使用主题色");
 
             Require(!TextFocusSettled(searchInput, TextFrame(searchInput)), "焦点检查没有拒绝已经离焦的搜索框");
+            var searchFrame = TextFrame(searchInput);
+            // 外层容器不绘制正文。离焦后核对正在显示的模板，保留上方聚焦时的窗口色与中性边线检查。
+            await UntilAsync(() => searchFrame.Background is SolidColorBrush fill && fill.Color == controlFill);
+            AssertControlFill(searchFrame.Background, "设置搜索退焦内框");
+            Require(searchFrame.BorderBrush is SolidColorBrush restLine && restLine.Color == ThemeHost.ColorOf("Dark", "EgControlStrokeBrush"),
+                $"{theme.Id}/{width} 设置搜索退焦描边仍与快捷键框不同");
             var number = Descendants(page).OfType<NumberBox>()
                 .Single(control => AutomationProperties.GetName(control) == "轮播图张数");
             AssertControlFill(number.Background, "数字框外层");
@@ -136,6 +141,8 @@ internal sealed partial class ShellNavigationProbe
                 await FocusAsync(capture, "快捷键抓键框");
                 Require(!capture.IsCapturing, "仅聚焦快捷键框就开始抓键");
                 Call(capture, "StartCapture", FocusState.Keyboard);
+                Call(capture, "StartCapture", FocusState.Keyboard);
+                Require(capture.IsCapturing && capture.FocusState == FocusState.Keyboard, "抓键框未进入键盘录制");
                 await LayoutAsync(capture);
                 Require(capture.IsCapturing && capture.FocusState == FocusState.Keyboard,
                     $"{theme.Id}/{width} 快捷键框没有进入键盘抓键状态");
@@ -151,6 +158,7 @@ internal sealed partial class ShellNavigationProbe
                 await inputShowing;
             }
             await FocusAsync(searchInput, "返回设置搜索");
+            Require(!capture.IsCapturing, "关闭弹窗后抓键框仍在录制");
 
             void AssertBackground(Brush brush, string name)
             {

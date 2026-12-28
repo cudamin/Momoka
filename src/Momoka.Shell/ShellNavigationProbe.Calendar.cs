@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using CommunityToolkit.WinUI.Controls;
+using Momoka.Configuration;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Views;
 using Momoka.Theming;
@@ -15,7 +16,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotCalendarAsync()
     {
         var originalTheme = ThemeHost.Current;
-        var originalAnimations = HomeMotion.PreferenceEnabled;
+        using var originalAnimations = new ProbeMotionScope();
         var today = DateOnly.FromDateTime(DateTime.Today);
         var month = MoviePilotCalendarLayout.Month(today);
         var first = MoviePilotCalendarLayout.Window(month).Start;
@@ -155,6 +156,7 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => CalendarCards(crowdedDay).Count() == 5);
                 await LayoutAsync(page);
                 await SettleCalendarExpansionAsync("收起后");
+                await CheckExtraCardsAsync(page, crowdedDay, more, scroll);
             }
             finally
             {
@@ -403,8 +405,46 @@ internal sealed partial class ShellNavigationProbe
             shell.SignInRoot.Detach();
             _root.Children.Remove(shell);
             ThemeHost.Apply(originalTheme);
-            HomeMotion.ApplyPreference(originalAnimations);
+            originalAnimations.Restore();
         }
+    }
+
+    private async Task CheckExtraCardsAsync(MoviePilotCalendarPage page, Border day, Button more, ScrollViewer scroll)
+    {
+        using var preferences = new ProbeMotionScope();
+        var extras = ((StackPanel)more.Parent).Children.OfType<StackPanel>().Single(panel => panel.Visibility == Visibility.Collapsed);
+        var preview = CalendarCards(day).ToArray();
+        Require(preview.Length == 5 && extras.Children.Count == 0, "日历对照未从折叠态开始");
+        await ScrollProbeAsync(scroll, scroll.VerticalOffset + Bounds(more, scroll).Top - 70);
+        var top = Bounds(more, scroll).Top;
+        var label = AutomationProperties.GetName(more);
+        Require(top >= 0 && more.FocusState != FocusState.Unfocused, "日历展开键未在视口内取得焦点");
+        await SaveProbeScreenAsync("calendar-extra-before-screen.png");
+        foreach (var level in new[] { UiAnimationLevel.Off, UiAnimationLevel.Reduced, UiAnimationLevel.Full })
+        {
+            HomeMotion.ApplyPreference(level, HomeMotion.GpuPreferenceEnabled);
+            await CheckLocalRevealAsync("calendar-extra-" + level, extras, page, 160, -4,
+                () => InvokeCalendarButton(more), () => extras.Children.Count == 1, () =>
+                {
+                    Require(ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), more)
+                        && Math.Abs(Bounds(more, scroll).Top - top) < 2 && AutomationProperties.GetName(more) != label,
+                        "展开键失焦、移位或没有切换收起读法");
+                    Require(extras.Visibility == Visibility.Visible && extras.ActualHeight > 0
+                        && Bounds(extras, scroll).Bottom <= scroll.ViewportHeight + 1
+                        && CalendarCards(day).Take(5).SequenceEqual(preview) && CalendarCards(day).Count() == 6,
+                        "新增安排未在视口内显示，或替换了前五张卡");
+                });
+            InvokeCalendarButton(more);
+            await UntilAsync(() => extras.Visibility == Visibility.Collapsed);
+            await LayoutAsync(page);
+            Require(HomeMotion.CurrentBoard(extras) is null && extras.Children.Count == 0
+                && CalendarCards(day).SequenceEqual(preview) && AutomationProperties.GetName(more) == label
+                && ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), more), "收起后安排、按钮或焦点错误");
+        }
+        await CheckLocalReversalAsync("calendar-extra", extras, () => InvokeCalendarButton(more),
+            () => extras.Children.Count == 1, () => extras.Children.Count == 0, hideOnReverse: true);
+        Require(CalendarCards(day).SequenceEqual(preview) && ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), more),
+            "快速收起重开后原来的卡片或焦点丢失");
     }
 
     private async Task CheckCalendarScrollAsync(Image image, ScrollViewer scroll, TaskCompletionSource<bool> reply, bool interrupt)

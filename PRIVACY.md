@@ -1,6 +1,6 @@
 # Momoka 隐私政策
 
-最后更新：2026-12-26
+最后更新：2026-12-27
 
 ## 一句话
 
@@ -29,10 +29,6 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 | 内置弹弹play 凭据 | `cache\danmaku\builtin-credential.bin` | 从 Momoka 凭据端点取回后用 DPAPI 加密，到期前自动换新；不是你的账号凭据 |
 | 本机设置恢复副本 | `settings.backup.json` | 可恢复原账号，内含的密码和令牌沿用 Windows DPAPI 保护 |
 | 手动导出的偏好备份 | 用户选择的位置 | 只含偏好，不含服务器、账号和凭据 |
-
-切换音乐播放器的「随机播放」时，Momoka 只在本机 `settings.json` 记住开关状态。此项默认关闭，随时可以在播放控件中关闭。导出的偏好备份不携带本机的选择。
-
-支持明文访问令牌的旧版设置在首次保存时会转换为受 Windows DPAPI 保护的格式。若主文件和恢复备份都含需保留的设置，应用还会用 `settings.legacy-recovery.json` 留存额外的一份加密副本。加密失败时保留原件，应用提示本次暂停保存，以便检查当前 Windows 用户环境后重启恢复。
 | 日志 | `logs\` | 请求地址只记到「协议 + 主机 + 路径」，查询参数被去掉；密码与令牌不写日志 |
 | 海报与背景图缓存 | `cache\images\` | 从你自己的服务器下载的图片 |
 | 着色器编译缓存 | `cache\shaders\` | 本机生成 |
@@ -40,6 +36,12 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 | 截图 | `screenshots\`（可在设置里改到别处） | 你在播放时主动截的图 |
 | 下载的媒体文件 | 系统「视频」文件夹中的 Momoka 子目录 | 你主动发起的下载；目前没有自选下载目录入口 |
 | 网页控制台页与 YouTube 登录的浏览数据 | `webview2\`（含 `webview2\youtube\`） | 内嵌 WebView2 打开你服务器自己的网页控制台，或你在预告失败提示里主动登录 YouTube 时产生 |
+
+**界面动画。** 在「设置 → 界面 → 界面偏好」更改「UI 动画」（关闭、精简、完整）时，Momoka 在本机 `settings.json` 保存档位，启动时读回。更改档位不发起网络请求。Windows 禁用动画时保留你的选择。已有的 GPU 动画偏好值继续保留，界面不提供开关。手动导出的偏好备份包含这两项已保存的选择，不含服务器、账号或凭据。你可以在「设置 → 关于」恢复备份或使用「恢复默认设置」，这也会更改其他偏好。
+
+切换音乐播放器的「随机播放」时，Momoka 只在本机 `settings.json` 记住开关状态。此项默认关闭，随时可以在播放控件中关闭。导出的偏好备份不携带本机的选择。
+
+支持明文访问令牌的旧版设置在首次保存时会转换为受 Windows DPAPI 保护的格式。若主文件和恢复备份都含需保留的设置，应用还会用 `settings.legacy-recovery.json` 留存额外的一份加密副本。加密失败时保留原件，应用提示本次暂停保存，以便检查当前 Windows 用户环境后重启恢复。
 
 应用还会读取本机已安装字体列表（用于字幕字体选择），仅在本机显示，不外传。
 
@@ -121,13 +123,15 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 # Momoka Privacy Policy
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 Momoka is a Windows desktop client for an Emby, Jellyfin, 飞牛影视 or Plex media server that you own or are authorized to use.
 
 **The developer collects no telemetry, analytics, or account data.** The app sends the information required for each feature to the destinations listed below, including automatic Bangumi ratings lookups for eligible library titles. The app contains no telemetry, analytics, advertising, or crash reporting. Apart from the built-in DandanPlay credential endpoint described below — which only returns an application credential — it does not contact any service operated by the developer.
 
 Local application data defaults to `%LOCALAPPDATA%\Momoka`: your server address, account name and preferences (`settings.json`); passwords, access tokens, Translation API keys and any legacy danmu_api token encrypted with Windows DPAPI; logs without credentials; poster/backdrop and shader caches; screenshots; and WebView2 browsing data. Screenshots may use a directory you select; downloaded media goes to the Momoka subdirectory of the system Videos folder. DandanPlay uses only Momoka's built-in application credential, cached under `cache/danmaku/builtin-credential.bin`, encrypted with Windows DPAPI and refreshed before it expires. User-provided DandanPlay AppId/AppSecret settings are retired. Its search/comment cache lives in `cache/danmaku`, expires after two hours, and keeps at most 16 files. The local font list is only displayed locally.
+
+**UI animations.** When you change UI animations (Off, Reduced, or Full) under Settings → Interface → Interface preferences, Momoka saves the level in `settings.json` on this device and reads it at startup. Changing the level sends no network requests. Windows can disable animations without changing your choice. An existing GPU animation preference is retained without a visible switch. Exported preference backups include both saved choices and exclude servers, accounts, and credentials. Under Settings → About, you can restore a backup or choose Reset settings to defaults. Both actions also affect other preferences.
 
 When you toggle shuffle in the music player, Momoka saves the on/off state locally in `settings.json`. Shuffle is off by default. You can turn it off in the playback controls at any time. Exported preferences exclude your local shuffle choice.
 

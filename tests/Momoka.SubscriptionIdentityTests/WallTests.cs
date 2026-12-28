@@ -19,17 +19,21 @@ internal static class WallTests
     {
         Func<List<string>, Task>[] cases =
         [
+            errors => RunSynchronously(CardUpdatedLanguage, errors),
+            PosterRequests,
             FilterAndSort,
             SortPreference,
             OrderSaveRestore,
             BatchSelection,
             BatchOperations,
+            errors => RunSynchronously(SubscriptionSummaryLanguage, errors),
             Maintenance,
             MaintenanceAfterReattach,
             ExecutionBanner,
             Polling,
             FullListRefreshGate,
             errors => RunSynchronously(CardExecution, errors),
+            errors => RunSynchronously(CardLanguage, errors),
             errors => RunSynchronously(CardYearAboveTitle, errors),
             ListFailure
         ];
@@ -42,6 +46,93 @@ internal static class WallTests
             run(errors);
             return Task.CompletedTask;
         }
+    }
+
+    private static async Task PosterRequests(List<string> failures)
+    {
+        using var wall = new WallHarness(HomeLayout.MoviePilotSeries);
+        wall.Handler.Subscriptions = [Sub(1, "海报", "电视剧", "R")];
+        await wall.Vm.ReloadAsync();
+        var item = wall.Vm.Wall.Single().Subscription;
+        MoviePilotSubscription WithPoster(string url) => item with { Media = item.Media with { PosterUrl = url } };
+        var card = new MoviePilotSubscriptionCard(item);
+        var requests = new List<(string Url, CancellationToken Token)>();
+        var first = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        card.BindImages((url, token) =>
+        {
+            requests.Add((url, token));
+            return url == "https://wall.invalid/a%20b.png" ? first.Task : Task.FromResult(Array.Empty<byte>());
+        });
+        foreach (var invalid in new[] { "", "relative.png", "file:///poster.png", "ftp://wall.invalid/poster" })
+        {
+            card.Update(WithPoster(invalid));
+            if (MoviePilotSubscriptionPresentation.PosterUrl(card.Subscription) is not null)
+                failures.Add("poster: preview accepted an invalid source");
+            await card.LoadPosterAsync(wall.Service);
+        }
+        if (requests.Count != 0) failures.Add("poster: wall requested an invalid source");
+        card.Update(WithPoster("HTTPS://WALL.invalid:443/a b.png"));
+        var loading = card.LoadPosterAsync(wall.Service);
+        var repeated = card.LoadPosterAsync(wall.Service);
+        card.Update(WithPoster("http://wall.invalid/replacement.png"));
+        var replacement = card.LoadPosterAsync(wall.Service);
+        first.SetResult([]);
+        await Task.WhenAll(loading, repeated, replacement);
+        if (requests.Count != 2 || requests[0].Url != "https://wall.invalid/a%20b.png" || !requests[0].Token.IsCancellationRequested
+            || requests[1].Url != "http://wall.invalid/replacement.png" || requests[1].Token.IsCancellationRequested)
+            failures.Add("poster: expected one normalized request per address and cancellation of the old one");
+        wall.Settings.MoviePilot.Username = "other";
+        await card.LoadPosterAsync(wall.Service);
+        if (requests.Count != 2) failures.Add("poster: stale subscription requested an image");
+    }
+
+    private static void CardUpdatedLanguage(List<string> failures)
+    {
+        var original = UiText.Language;
+        try
+        {
+            var now = new DateTimeOffset(2026, 11, 9, 12, 0, 0, TimeSpan.FromHours(8));
+            var card = new MoviePilotSubscriptionCard(Parse(Sub(1, "搜索", "电视剧", "R")));
+            foreach (var (seconds, chinese, english) in new[]
+            {
+                (-25, "几秒前", "Seconds ago"), (25, "几秒内", "In seconds"),
+                (-60, "1分钟前", "1 min ago"), (180, "3分钟内", "In 3 min"),
+                (-3600, "1小时前", "1 hr ago"), (7200, "2小时内", "In 2 hr"),
+                (86400, "1天内", "In 1 d"), (-348 * 86400, "348天前", "348 d ago")
+            })
+            {
+                // 固定时钟核对旧的两参入口。卡片走真实时钟，取远离阈值的样本。
+                if (MoviePilotSubscriptionPresentation.Updated(Stamp(now.AddSeconds(seconds)), now) != chinese)
+                    failures.Add("update: default output changed for " + seconds);
+                card.Update(Parse(Sub(1, "搜索", "电视剧", "R", lastUpdate: Stamp(DateTimeOffset.UtcNow.AddSeconds(seconds)))));
+                UiText.Language = UiLanguages.English;
+                if (card.UpdatedText != english) failures.Add("update: expected " + english + ", got " + card.UpdatedText);
+                UiText.Language = UiLanguages.Chinese;
+                if (card.UpdatedText != chinese) failures.Add("update: Chinese changed for " + seconds);
+            }
+            foreach (var (seconds, expected) in new[]
+            {
+                (44, "几秒前"), (45, "1分钟前"), (89, "1分钟前"), (90, "2分钟前"),
+                (2669, "44分钟前"), (2670, "1小时前"), (5369, "1小时前"), (5370, "1小时前"),
+                (5399, "1小时前"), (5400, "2小时前"), (77399, "21小时前"), (77400, "1天前"),
+                (127799, "1天前"), (127800, "1天前"), (129599, "1天前"), (129600, "2天前")
+            })
+            {
+                if (MoviePilotSubscriptionPresentation.Updated(Stamp(now.AddSeconds(-seconds)), now) != expected
+                    || MoviePilotSubscriptionPresentation.Updated(Stamp(now.AddSeconds(seconds)), now) != expected[..^1] + "内")
+                    failures.Add("update: time threshold changed for " + seconds);
+            }
+            UiText.Language = UiLanguages.English;
+            foreach (var value in new[] { "", "搜索" })
+            {
+                card.Update(Parse(Sub(1, "搜索", "电影", "R", lastUpdate: value)));
+                if (card.UpdatedText != "" || card.UpdatedVisibility != Microsoft.UI.Xaml.Visibility.Collapsed)
+                    failures.Add("update: invalid update became visible");
+            }
+        }
+        finally { UiText.Language = original; }
+
+        static string Stamp(DateTimeOffset time) => time.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static async Task FilterAndSort(List<string> failures)
@@ -272,6 +363,39 @@ internal static class WallTests
         if (denied.Handler.Requests.Any(request => request.StartsWith("DELETE"))) failures.Add("batch: denied confirm still deleted");
     }
 
+    private static void SubscriptionSummaryLanguage(List<string> failures)
+    {
+        var original = UiText.Language;
+        try
+        {
+            UiText.Language = UiLanguages.English;
+            using var vm = new MoviePilotSubscriptionsViewModel { SubscribedSeasons = 2 };
+            if (vm.DetailSummaryFacts.Count != 0) failures.Add("summary: pure media acquired subscription rows");
+            var card = new MoviePilotSubscriptionCard(Parse(Sub(1, "搜索", "电视剧", "R")));
+            vm.Selected = card;
+            foreach (var (code, status) in new[] { ("S", "Paused"), ("R", "Active"), ("N", "Pending"), ("P", "Pending"), ("?", "Unknown") })
+            {
+                card.Update(Parse(Sub(1, "搜索", "电视剧", code, total: 12, lack: 4, completed: 3, lastUpdate: "搜索", bestVersion: 1)));
+                var facts = vm.DetailSummaryFacts;
+                if (vm.DetailStatus != status || !facts.SequenceEqual(new MoviePilotSubscriptionFact[]
+                    {
+                        new("Status", status), new("Seasons", "2 seasons"), new("Progress", "8 / 12 episodes"),
+                        new("Last updated", "搜索", Last: true)
+                    })) failures.Add("summary: labels, status, download progress or original date changed for " + code);
+            }
+            vm.SubscribedSeasons = 1;
+            if (!vm.DetailSummaryFacts.Any(f => f.Label == "Seasons" && f.Value == "1 season")) failures.Add("summary: singular season");
+            vm.Deleted = true;
+            if (!vm.DetailSummaryFacts.SequenceEqual(new MoviePilotSubscriptionFact[]
+                {
+                    new("Status", "Unsubscribed"), new("Last updated", "搜索", Last: true)
+                })) failures.Add("summary: stale counts after unsubscribe");
+            UiText.Language = UiLanguages.Chinese;
+            if (!vm.DetailSummaryFacts.Any(f => f.Label == "订阅状态" && f.Value == "已取消订阅")) failures.Add("summary: Chinese status changed");
+        }
+        finally { UiText.Language = original; }
+    }
+
     private static async Task Maintenance(List<string> failures)
     {
         using var wall = new WallHarness(HomeLayout.MoviePilotSeries);
@@ -428,6 +552,27 @@ internal static class WallTests
         await background.Vm.ReloadAsync();
         await background.Vm.PollWallExecutionAsync();
         if (background.Vm.WallVisibleBatch is not null) failures.Add("banner: background source showed a banner");
+
+        var language = UiText.Language;
+        try
+        {
+            UiText.Language = UiLanguages.English;
+            using var active = new WallHarness(HomeLayout.MoviePilotSeries);
+            active.Handler.Subscriptions = [Sub(1, "电影", "电视剧", "R")];
+            active.Handler.Batches = [Batch("en", "manual", "running", total: 4, processed: 1, canCancel: true)];
+            active.Vm.SetWallActive(true);
+            await active.Vm.ReloadAsync();
+            await active.Vm.PollWallExecutionAsync();
+            if (active.Vm.WallBatchLabel != "Searching" || active.Vm.WallBatchProgressText != "1/4") failures.Add("banner: English progress");
+            active.Handler.FailCancel = true;
+            await active.Vm.CancelWallBatchAsync();
+            if (active.Vm.NoticeTitle != "Subscription search" || active.Vm.NoticeMessage != "Could not stop the search. Try again later.")
+                failures.Add("banner: English stop failure");
+            active.Handler.FailCancel = false;
+            await active.Vm.CancelWallBatchAsync();
+            if (active.Vm.NoticeMessage != "Stopping this search") failures.Add("banner: English stop confirmation");
+        }
+        finally { UiText.Language = language; }
     }
 
     private static async Task Polling(List<string> failures)
@@ -519,6 +664,36 @@ internal static class WallTests
             .GetField("_wallListRequestedAt", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .SetValue(vm, value);
 
+    private static void CardLanguage(List<string> failures)
+    {
+        var original = UiText.Language;
+        try
+        {
+            const string name = "播放 {0}\n搜索\n第 0 季";
+            var series = Parse(new { id = 42, name, year = 2026, type = "tv", season = 0, state = "P",
+                total_episode = 12, lack_episode = 4, media_source = "搜索", media_id = "电影", username = "已暂停" });
+            var card = new MoviePilotSubscriptionCard(series);
+            foreach (var locale in new[] { UiLanguages.Chinese, UiLanguages.English })
+            {
+                UiText.Language = locale;
+                card.Update(series);
+                var english = locale == UiLanguages.English;
+                var season = english ? " · Season 0" : " · 第 0 季";
+                if (card.Title != name + " (2026)" + season || card.WallTitle != name + season || card.WallYear != "2026"
+                    || card.Meta != "搜索 · 电影 · " + (english ? "TV series" : "电视剧") + season
+                    || card.SubscriberName != "已暂停" || card.ProgressCount != (english ? "8 / 12 episodes" : "8 / 12 集"))
+                    failures.Add("card language: raw data, season zero, year or progress changed");
+                card.Update(series with { Media = series.Media with { Type = "电影", Title = "搜索", Season = null, Year = null } });
+                if (card.Title != "搜索" || card.WallTitle != "搜索" || card.ProgressCount != ""
+                    || card.Meta != "搜索 · 电影 · " + (english ? "Movie" : "电影"))
+                    failures.Add("card language: movie reused stale season or translated the title");
+                card.Update(series with { Media = series.Media with { Season = null, Type = "搜索", MediaSource = null, MediaId = null } });
+                if (card.Meta != "搜索" || card.Title != name + " (2026)") failures.Add("card language: unknown type translated");
+            }
+        }
+        finally { UiText.Language = original; }
+    }
+
     private static void CardExecution(List<string> failures)
     {
         var now = new DateTimeOffset(2026, 11, 11, 12, 0, 0, TimeSpan.FromHours(8));
@@ -542,6 +717,43 @@ internal static class WallTests
         background.RefreshExecution(now);
         if (background.HasExecution) failures.Add("card: background source showed execution");
         if (background.WallStateText != "已暂停") failures.Add("card: paused wall state wrong without execution");
+
+        var original = UiText.Language;
+        try
+        {
+            foreach (var english in new[] { true, false })
+            {
+                UiText.Language = english ? UiLanguages.English : UiLanguages.Chinese;
+                var pending = new MoviePilotSubscriptionCard(Parse(Sub(4, "搜索", "电影", "P")));
+                if (pending.WallStateText != (english ? "Pending" : "待定中")
+                    || background.WallStateText != (english ? "Paused" : "已暂停")) failures.Add("card: incorrect idle state");
+                var time = now.AddSeconds(121).ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+                foreach (var (state, count, wait, chinese, translated) in new[]
+                {
+                    ("queued", 0, 0, "排队中", "Queued"), ("searching", 0, 0, "搜索中", "Searching"),
+                    ("waiting_site_budget", 0, 120, "搜索中", "Searching"), ("waiting_site_budget", 0, 121, time + " 再搜", "Retry " + time),
+                    ("submitting", 0, 0, "添加下载", "Adding"), ("completed", 1, 0, "已添加下载", "Added"),
+                    ("completed", 0, 0, "暂无资源", "No results"), ("failed", 0, 0, "搜索失败", "Failed"),
+                    ("cancelling", 0, 0, "停止中", "Stopping"), ("cancelled", 0, 0, "已停止", "Stopped")
+                })
+                {
+                    var card = new MoviePilotSubscriptionCard(Parse(Sub(5, "播放", "电影", "S", execution: new
+                    {
+                        state, source = "manual", submitted_count = count, updated_at = now.ToString("O"), next_run_at = now.AddSeconds(wait).ToString("O")
+                    })));
+                    card.RefreshExecution(now);
+                    if (MoviePilotExecutionText.LabelText(card.Subscription.Execution!, now) != chinese
+                        || card.WallStateText != (english ? translated : chinese) || !card.HasExecution)
+                        failures.Add($"card: expected {(english ? translated : chinese)}, got {card.WallStateText}");
+                    if (state is "completed" or "failed" or "cancelled")
+                    {
+                        card.RefreshExecution(now.AddSeconds(60));
+                        if (card.HasExecution || card.WallStateText != (english ? "Paused" : "已暂停")) failures.Add("card: terminal feedback did not expire");
+                    }
+                }
+            }
+        }
+        finally { UiText.Language = original; }
     }
 
     /// <summary>

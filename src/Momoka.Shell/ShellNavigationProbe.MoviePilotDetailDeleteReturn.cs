@@ -17,7 +17,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task MoviePilotDetailDeleteReturnAsync()
     {
-        var motion = HomeMotion.PreferenceEnabled;
+        using var motion = new ProbeMotionScope();
         var observations = new List<string>();
         Exception? failure = null;
         try
@@ -40,7 +40,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            HomeMotion.ApplyPreference(motion);
+            motion.Restore();
             try { await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, "mp-delete-motion.txt"), observations); }
             catch (Exception logError) when (failure is not null)
             {

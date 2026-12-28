@@ -723,12 +723,16 @@ public static class SettingsMigration
                     ? DeserializeCurrent(root)
                     : repaired.Deserialize<AppSettings>(SettingsSerializer.ReadOptions) ?? NewDefaults();
             }
-            catch (JsonException error) when (error.Path?.Split('.') is ["$", var ui, var appearance, ..] path
+            catch (JsonException error) when (error.Path?.Split('.') is ["$", var ui, var field, ..] path
                 && ui.Equals(nameof(AppSettings.Ui), StringComparison.OrdinalIgnoreCase)
-                && (appearance.Equals(nameof(UiSettings.Appearance), StringComparison.OrdinalIgnoreCase)
-                    || appearance.Equals(nameof(UiSettings.AppearanceMode), StringComparison.OrdinalIgnoreCase)))
+                && (field.Equals(nameof(UiSettings.Appearance), StringComparison.OrdinalIgnoreCase)
+                    || field.Equals(nameof(UiSettings.AppearanceMode), StringComparison.OrdinalIgnoreCase)
+                    || field.Equals(nameof(UiSettings.AnimationLevel), StringComparison.OrdinalIgnoreCase)
+                    || field.Equals(nameof(UiSettings.GpuAnimationsEnabled), StringComparison.OrdinalIgnoreCase)
+                    || field.Equals(nameof(UiSettings.AnimationsEnabled), StringComparison.OrdinalIgnoreCase)
+                        && HasValidAnimationLevel(root, ui)))
             {
-                // 只在普通启动遇到错型时重读。每次移除一个报错字段，同档其他偏好和另一档都保留。
+                // 只在普通启动移除损坏字段后重读。旧开关损坏时必须有有效新档位才能忽略它。
                 repaired ??= JsonObject.Create(root)!;
                 JsonNode? parent = repaired;
                 for (var i = 1; i < path.Length - 1; i++) parent = parent?[path[i]];
@@ -737,6 +741,12 @@ public static class SettingsMigration
                 if (path.Length == 5 && fields.Count == 0) fields.Parent!.AsObject().Remove(path[3]);
             }
         }
+
+        static bool HasValidAnimationLevel(JsonElement root, string section) =>
+            root.TryGetProperty(section, out var ui) && ui.ValueKind == JsonValueKind.Object
+            && ui.EnumerateObject().Any(field => field.Name.Equals(nameof(UiSettings.AnimationLevel), StringComparison.OrdinalIgnoreCase)
+                && field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetInt32(out var level)
+                && Enum.IsDefined((UiAnimationLevel)level));
     }
 
     /// <summary>

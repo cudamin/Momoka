@@ -45,6 +45,41 @@ public abstract partial class SettingRow(string label, string? note) : Observabl
         public void Dispose() => row.Updating = false;
     }
 
+    // 退出模板仍有双向绑定。仅重建普通行的展示值，拒绝编辑草稿、命令和其他复合内容。
+    // 不能沿用原行、原选项或它们的写入和保存委托。反向由行类型和标签衔接。
+    internal SettingRow? CreateExitSnapshot()
+    {
+        static bool InRange(double value, double min, double max) => double.IsFinite(value)
+            && double.IsFinite(min) && double.IsFinite(max) && value >= min && value <= max;
+
+        switch (this)
+        {
+            case SettingChoiceRow { Selected: { } selected } choice when choice.Choices.Contains(selected):
+                var item = new SettingChoice(selected.Label, static () => { });
+                return new SettingChoiceRow(Label, Note, new List<SettingChoice>(1) { item }, item, static () => { })
+                {
+                    CanWrite = static () => false,
+                    IsSubordinate = this.IsSubordinate,
+                    IsFirstRow = this.IsFirstRow
+                };
+            case SettingToggleRow toggle:
+                return new SettingToggleRow(Label, Note, toggle.IsOn, static _ => { }, static () => { }, null, static () => false)
+                { IsSubordinate = this.IsSubordinate, IsFirstRow = this.IsFirstRow };
+            case SettingNumberRow { ResetSize: null } number when InRange(number.Value, number.Minimum, number.Maximum):
+                var value = number.Value;
+                return new SettingNumberRow(Label, Note, number.Minimum, number.Maximum, value,
+                    static _ => { }, () => value, static () => { })
+                { IsSubordinate = this.IsSubordinate, IsFirstRow = this.IsFirstRow };
+            case SettingSliderRow slider when InRange(slider.Value, slider.Minimum, slider.Maximum)
+                && double.IsFinite(slider.Step) && slider.Step > 0:
+                return new SettingSliderRow(Label, Note, slider.Minimum, slider.Maximum, slider.Step, slider.Value,
+                    static _ => { }, static () => { })
+                { IsSubordinate = this.IsSubordinate, IsFirstRow = this.IsFirstRow };
+            default:
+                return null;
+        }
+    }
+
     /// <summary>The text in the left-hand column.</summary>
     public string Label { get; } = label;
 
@@ -268,6 +303,8 @@ public sealed partial class SettingChoiceRow : SettingRow
 {
     private readonly Action _saveAndNotify;
 
+    private bool _selectionRejected;
+
     internal SettingChoiceRow(
         string label,
         string? note,
@@ -298,8 +335,32 @@ public sealed partial class SettingChoiceRow : SettingRow
     [ObservableProperty]
     public partial IReadOnlyList<SettingChoice> Choices { get; private set; }
 
-    [ObservableProperty]
-    public partial SettingChoice? Selected { get; set; }
+    public SettingChoice? Selected
+    {
+        get;
+        set
+        {
+            // 拒绝选择时不触发通知。赋值后再 Fill 旧项会在 WinUI 仍处理选择时重入同一绑定。
+            if (ReferenceEquals(field, value)) return;
+            if (!Updating && CanWrite is { } canWrite && (value is null || !canWrite() || !Choices.Contains(value)))
+            {
+                _selectionRejected = true;
+                return;
+            }
+            _selectionRejected = false;
+            OnPropertyChanging();
+            field = value;
+            if (!Updating && _saveAndNotify is not null && value is not null)
+            {
+                value.Apply();
+                _saveAndNotify();
+            }
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>由行的所有者拒绝过期控件的迟到选择，重填仍走 Fill。</summary>
+    internal Func<bool>? CanWrite { get; set; }
 
     /// <summary>
     /// Swap in a list that had to be fetched, and re-point the selection at the equivalent entry.
@@ -323,19 +384,14 @@ public sealed partial class SettingChoiceRow : SettingRow
     internal void ReseedSelection(string? label)
     {
         var selected = Choices.FirstOrDefault(choice => choice.Label == label);
-        if (selected is null || ReferenceEquals(Selected, selected)) return;
-        Fill(Choices, selected);
-    }
-
-    partial void OnSelectedChanged(SettingChoice? value)
-    {
-        if (_saveAndNotify is null || Updating || value is null) return;
-        value.Apply();
-
-        // Same shape as SettingNumberRow's: after the save, for the one row whose own note states what is
-        // actually in force. 视频同步 used to restate itself only when 启用插值 moved, so picking a value in
-        // its own drop-down left the line underneath contradicting the selection above it.
-        _saveAndNotify();
+        if (selected is null) return;
+        if (!ReferenceEquals(Selected, selected)) Fill(Choices, selected);
+        else if (_selectionRejected)
+        {
+            // 隐藏窗口会保留下拉框。迟到的选择只改了控件，在重开时按原档位校正一次。
+            _selectionRejected = false;
+            OnPropertyChanged(nameof(Selected));
+        }
     }
 
     /// <summary>
@@ -1014,6 +1070,34 @@ public sealed partial class SettingHomeLayoutRow : SettingRow
     /// <summary>一项占多高。<c>ListViewItem</c> 默认那一档加上勾和把手之后量出来的数。</summary>
     private const double RowHeight = 40;
 
+    // 轮播开关只改变媒体库的固定状态和位置。整表 Reset 会让邻卡移动时所有勾选框一起消失。
+    // 目录或账户同时变化、拖动还没落定时，仍交给 Seed 解除旧项回调并丢弃旧拖动。
+    internal bool TryChangeLibraryPin(IReadOnlyList<HomeRowChoice> wanted)
+    {
+        if (LibraryEntries is null || _beforeReorder is not null || _quiet || Rows.Count != wanted.Count) return false;
+
+        var media = Rows.FirstOrDefault(row => ReferenceEquals(row.LibraryEntries, LibraryEntries));
+        var to = 0;
+        while (to < wanted.Count && wanted[to].LibraryEntries is null) to++;
+        if (media is null || to == wanted.Count) return false;
+
+        var target = wanted[to];
+        if (media.Pinned == target.Pinned || (target.Pinned && to != 0) || !media.SameContent(target)) return false;
+        var peers = Rows.Where(row => row != media).Zip(wanted.Where(row => row != target));
+        if (peers.Any(pair => pair.First.Pinned != pair.Second.Pinned || !pair.First.SameContent(pair.Second))) return false;
+
+        var from = Rows.IndexOf(media);
+        _quiet = true;
+        try
+        {
+            media.Pinned = target.Pinned;
+            if (from == to) MarkEnds();
+            else Rows.Move(from, to);
+        }
+        finally { _quiet = false; }
+        return true;
+    }
+
     /// <summary>装表的时候先别喊 —— 那不是用户改的。</summary>
     internal void Seed(IEnumerable<HomeRowChoice> rows)
     {
@@ -1252,7 +1336,13 @@ public sealed partial class HomeRowChoice : OrderedChoice
     /// 固定在第一位：轮播图开着时「媒体库」那一排（2026-10-31 用户令）。它那排摆在第一屏的哪儿由「主页媒体库
     /// 位置」和窗口高度决定，不随这张表的次序走。固定项两头箭头都灰着，也拖不动，别的排挪不到它前面。
     /// </summary>
-    public bool Pinned { get; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HandleGlyph))]
+    public partial bool Pinned { get; internal set; }
+
+    internal bool SameContent(HomeRowChoice other) =>
+        Key == other.Key && Title == other.Title && Caption == other.Caption && Visible == other.Visible
+        && ReferenceEquals(LibraryEntries, other.LibraryEntries);
 
     public SettingHomeLayoutRow? LibraryEntries { get; init; }
 

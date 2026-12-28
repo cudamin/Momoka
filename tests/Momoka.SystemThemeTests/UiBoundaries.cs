@@ -7,6 +7,21 @@ namespace Windows.UI
     }
 }
 
+namespace Microsoft.UI.Xaml.Markup
+{
+    public abstract class MarkupExtension
+    {
+        protected abstract object ProvideValue();
+        internal object Evaluate() => ProvideValue();
+    }
+
+    [AttributeUsage(AttributeTargets.Class)]
+    public sealed class MarkupExtensionReturnTypeAttribute : Attribute
+    {
+        public Type? ReturnType { get; set; }
+    }
+}
+
 namespace Microsoft.UI.Xaml
 {
     public sealed class RoutedEventArgs;

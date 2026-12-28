@@ -14,6 +14,63 @@ internal static class StartupArgsTests
 {
     public static void Register()
     {
+        Test("章节预览指针只接收独立匿名主屏，拒绝混选、编号屏和播放", () =>
+        {
+            string[] args = ["--probe-shell", "--probe-section", "chapter-pointer,CHAPTER-POINTER", "--screen=-2"];
+            StartupArgs.ValidateShellProbe(args);
+            var selected = StartupArgs.ShellProbeSectionFilter(args)!;
+            Assert.True(selected.SetEquals(["chapter-pointer"]));
+            Assert.True(ShellProbeSections.AllowsPointer(selected));
+            Assert.Equal(1, ShellProbeSections.All.Count(item => item == "chapter-pointer"));
+            Assert.Equal("chapter-pointer", ShellProbeSections.CaseSection(selected, "chapter-pointer", requiresPointer: true));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe(args[..^1]));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args[..^1], "--screen=1"]));
+            foreach (var other in new[] { "playback", "micro-motion", "library", "wall-pointer" })
+            {
+                string[] mixed = ["--probe-shell", "--probe-section", "CHAPTER-POINTER," + other, "--screen=-2"];
+                Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe(mixed));
+                Assert.Throws<ArgumentException>(() => StartupArgs.ShellProbeSectionFilter(mixed));
+                Assert.False(ShellProbeSections.AllowsPointer(new HashSet<string> { "chapter-pointer", other }));
+            }
+            Assert.False(ShellProbeSections.AllowsPointer(new HashSet<string> { "playback" }));
+            Assert.False(ShellProbeSections.AllowsPointer(new HashSet<string> { "micro-motion" }));
+        });
+        foreach (var name in new[] { "poster-press", "sidebar-pointer", "wall-pointer" })
+            Test($"{name} 只在主屏单项与媒体库全流程接收指针，不混入无输入分区", () =>
+            {
+                string[] args = ["--probe-shell", "--probe-section", name.ToUpperInvariant() + "," + name, "--screen=-2"];
+                StartupArgs.ValidateShellProbe(args);
+                var selected = StartupArgs.ShellProbeSectionFilter(args)!;
+                Assert.True(selected.SetEquals([name]));
+                Assert.Equal(1, ShellProbeSections.All.Count(section => section == name));
+                foreach (var other in new[] { "poster-press", "sidebar-pointer", "wall-pointer" }.Where(x => x != name))
+                    Assert.False(selected.Contains(ShellProbeSections.CaseSection(selected, other, requiresPointer: true)!));
+                Assert.True(ShellProbeSections.AllowsPointer(selected));
+                Assert.Equal(name, ShellProbeSections.CaseSection(selected, name, requiresPointer: true));
+                Assert.Equal("library", ShellProbeSections.CaseSection(null, name, requiresPointer: true));
+                foreach (var scope in new[] { "library", "library," + name, "library-controls", "preview-layout" })
+                {
+                    var set = StartupArgs.ShellProbeSectionFilter(["--probe-shell", "--probe-section", scope])!;
+                    Assert.Equal("library", ShellProbeSections.CaseSection(set, name, requiresPointer: true));
+                    Assert.Equal(set.Contains("library"), ShellProbeSections.AllowsPointer(set));
+                }
+                Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+            });
+        Test("界面复验：专用主屏分区可独立点名，不带真实指针且禁止混入起播", () =>
+        {
+            foreach (var name in new[] { "performance-rows", "motion-rows", "performance-volume", "motion-volume", "performance-posters", "motion-posters", "motion-preferences", "library-return", "filter-return", "preview-layout", "design-tokens", "more-forms", "selection-surfaces", "selection-hosts" })
+            {
+                string[] args = ["--probe-shell", "--probe-section", name + "," + name.ToUpperInvariant(), "--screen=-2"];
+                StartupArgs.ValidateShellProbe(args);
+                var selected = StartupArgs.ShellProbeSectionFilter(args)!;
+                Assert.True(selected.SetEquals([name]));
+                Assert.Equal(1, ShellProbeSections.All.Count(section => section == name));
+                Assert.False(ShellProbeSections.AllowsPointer(selected));
+                Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+                Assert.Throws<ArgumentException>(() => StartupArgs.ShellProbeSectionFilter(["--probe-shell", "--probe-section", name + "-invalid"]));
+            }
+        });
         Test("性能旅程：独立显式选择、分区去重、拒绝播放与非法区域，运行说明和回执一致", () =>
         {
             string[] args = ["--probe-shell", "--probe-section", "performance-journey,PERFORMANCE-JOURNEY", "--screen=-2"];
@@ -90,6 +147,36 @@ internal static class StartupArgsTests
             var guide = File.ReadAllText(Path.Combine(root, "docs/开发与验证.md"));
             Assert.Contains("-Section settings-scroll -Strict -CopyScreenshots", guide);
             Assert.Contains("performance-settings-scroll.json", guide);
+        });
+        Test("海报与飞牛窄分区：单独运行真实控件，父子同选复用原入口，拒绝播放和未知值", () =>
+        {
+            var root = AppContext.BaseDirectory;
+            while (!File.Exists(Path.Combine(root, "Momoka.sln")))
+                root = Directory.GetParent(root)?.FullName ?? throw new InvalidOperationException("找不到当前树");
+            var runner = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.cs"));
+            var poster = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.PosterMoviePilot.cs"));
+            var gate = File.ReadAllText(Path.Combine(root, "tools/probe-gate.ps1"));
+            var guide = File.ReadAllText(Path.Combine(root, "docs/开发与验证.md"));
+            foreach (var (name, child, parent) in new[] { ("poster-contrast", "PosterContrast", "MoviePilotClientFeatures"),
+                ("fnnas-episode-tabs", "FnNasEpisodeTabs", "Metadata") })
+            {
+                string[] args = ["--probe-shell", "--probe-section", name + "," + name.ToUpperInvariant(), "--screen=-2"];
+                StartupArgs.ValidateShellProbe(args);
+                var selected = StartupArgs.ShellProbeSectionFilter(args)!;
+                Assert.True(selected.SetEquals([name]));
+                Assert.False(ShellProbeSections.AllowsPointer(selected));
+                Assert.Equal(1, ShellProbeSections.All.Count(item => item == name));
+                Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+                Assert.Throws<ArgumentException>(() => StartupArgs.ShellProbeSectionFilter(["--probe-shell", "--probe-section", name + ",invalid"]));
+                Assert.Contains($"selected.Contains(ShellProbeSections.{child}) && !selected.Contains(ShellProbeSections.{parent})", runner);
+                Assert.Contains($"'{name}'", gate);
+                Assert.Contains($"-Section {name} -Strict -CopyScreenshots", guide);
+            }
+            foreach (var part in new[] { "PosterContrastSearchAsync", "PosterContrastCardsAsync", "FnNasEpisodeTabsAsync" }) Assert.Contains(part, runner);
+            foreach (var check in new[] { "CheckPosterScrimsAsync(tag, fixture)", "CheckMediaBadgesAsync(tag)" })
+                Assert.Equal(2, poster.Split(check).Length - 1);
+            Assert.Contains("await CheckEpisodeTabsAsync(tag)", poster);
+            Assert.Contains("await CheckEpisodeTabsAsync(tag)", File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.PosterDialogs.cs")));
         });
         Test("统一页签探针：复用各库、日历和弹幕控件，拒绝真实播放和错误分区", () =>
         {

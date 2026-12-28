@@ -416,6 +416,7 @@ internal sealed partial class ShellNavigationProbe
                 await CheckFilterSizesAsync(page, browser, log);
                 await CheckFilterActionsAsync(page, browser);
                 await CheckSparseFiltersAsync(page, browser, server, input);
+                await CheckResourceChoicesAsync(frame, page, browser, server, input);
             }
             finally
             {
@@ -442,6 +443,13 @@ internal sealed partial class ShellNavigationProbe
             var choices = Choices(season);
             Require(choices.Length == 20 && choices.All(item => item.ActualHeight > 0 && Bounds(item, season).Bottom <= season.ActualHeight + 1),
                 $"{width} 季集分组没有容纳全部 20 项");
+            var positions = choices.Select(item => Bounds(item, season)).ToArray();
+            var columns = positions.Count(pos => Math.Abs(pos.Top - positions[0].Top) < 1);
+            var overlaps = positions.Where((item, i) => positions.Take(i).Any(prior => item.Left < prior.Right - 0.5
+                && prior.Left < item.Right - 0.5 && item.Top < prior.Bottom - 0.5 && prior.Top < item.Bottom - 0.5)).Count();
+            await File.AppendAllTextAsync(log, $"grid {width} columns={columns} first={positions[0]} overlaps={overlaps} group={season.ActualWidth}x{season.ActualHeight} horizontal={scroll.ScrollableWidth}\n");
+            Require(overlaps == 0 && positions.All(pos => pos.Left >= -1 && pos.Right <= season.ActualWidth + 1)
+                && scroll.ScrollableWidth <= 1, $"{width} 季集选项重叠或越过分组边界");
             var last = choices[^1];
             Require(last.Focus(FocusState.Keyboard), "最后一集无法取得键盘焦点");
             await UntilAsync(() => Bounds(last, scroll).Top >= -1 && Bounds(last, scroll).Bottom <= scroll.ViewportHeight + 1);
@@ -596,6 +604,288 @@ internal sealed partial class ShellNavigationProbe
         Require(visible.Count() == 9 && vm.ActiveChoices.Count == 0, "恢复搜索没有重新展示全部分组");
     }
 
+    private async Task CheckResourceChoicesAsync(Frame frame, LibraryPage page, MoviePilotResourceBrowser browser,
+        SearchProbeServer server, AutoSuggestBox input)
+    {
+        var restore = ThemeHost.Capture();
+        var original = server.ResourceResults;
+        var vm = browser.ViewModel;
+        var log = Path.Combine(_options.Paths.LogDirectory, "resource-choices.txt");
+        const string accent = "#10734F";
+        try
+        {
+            var popupIssues = new List<string>();
+            await SetViewAsync(1040, 880, UiAppearanceProfile.DefaultSize);
+            var seasonPicker = Get<MoviePilotResourceFacetPicker>(browser, "SeasonFilter");
+            await CheckFacetPopupAsync(seasonPicker, "season", "S01E20");
+            var rightmost = Get<WrapRow>(browser, "FilterToolbar").Children.OfType<MoviePilotResourceFacetPicker>()
+                .Where(item => item.Visibility == Visibility.Visible).OrderByDescending(item => Bounds(item, page).Right).First();
+            await CheckFacetPopupAsync(rightmost, "edge", rightmost.Facet.Choices[0].Label);
+            var dialog = await OpenAsync();
+            var season = Group(dialog, vm.SeasonFacet);
+            var items = Choices(season);
+            var clear = Descendants(season).OfType<Button>().Single(button => button.Name == "ClearGroup");
+            var all = Descendants(season).OfType<Button>().Single(button => button.Name == "SelectAllGroup");
+            var before = items.Select(item => (Bounds(item, season), Bounds(Label(item), season))).ToArray();
+            Require(items.Length == 20 && Label(items[0]).Text == "S01E20" && Label(items[1]).Text == "S01E19", "季集选项顺序不符");
+            Toggle(items[0]);
+            await VerifyAsync("first", 1);
+            Toggle(items[1]);
+            await VerifyAsync("multi", 2);
+            Toggle(items[1]);
+            await VerifyAsync("cancel", 1);
+            Press(all);
+            await VerifyAsync("all", 20);
+            Press(clear);
+            await VerifyAsync("clear", 0);
+            await CheckScalarFiltersAsync();
+            await CloseAsync(dialog);
+
+            await SetViewAsync(1040, 880, UiAppearanceProfile.MaximumSize);
+            await CheckFacetPopupAsync(seasonPicker, "large", "S01E20");
+            const string site = "离线站点甲 · Example Subtitles and Accessibility Archive · 简繁双语超长站点名称";
+            server.ResourceResults = [new { torrent_info = new { title = "长站名换行", site_name = site } }];
+            input.Text = "离线长站名";
+            Press(Descendants(input).OfType<Button>().Single(button => button.Name == "QueryButton"));
+            await UntilAsync(() => vm.Rows.Count == 1 && vm.SiteFacet.Choices.Any(choice => choice.Value == site));
+            await LayoutAsync(browser);
+            await CheckFacetPopupAsync(Get<MoviePilotResourceFacetPicker>(browser, "SiteFilter"), "long", site);
+            await SetViewAsync(360, 800, UiAppearanceProfile.MaximumSize);
+            var narrow = await OpenAsync();
+            var group = Group(narrow, vm.SiteFacet);
+            var option = Choices(group).Single();
+            var caption = Label(option);
+            var scroll = Get<ScrollViewer>(narrow, "AdvancedFilterScroll");
+            Require(option.Focus(FocusState.Keyboard), "长站名无法聚焦");
+            await UntilAsync(() => option.FocusState == FocusState.Keyboard && Bounds(option, scroll).Top >= -1
+                && Bounds(option, scroll).Bottom <= scroll.ViewportHeight + 1);
+            await SaveProbeScreenAsync("resource-choice-narrow-focus-screen.png", PopupContaining(narrow));
+            var initial = (Bounds(option, group), Bounds(caption, group));
+            Toggle(option);
+            await UntilAsync(() => option.IsChecked == true && vm.ActiveChoices.Count == 1);
+            await LayoutAsync(narrow);
+            var box = Bounds(option, scroll);
+            var text = Bounds(caption, option);
+            var stable = initial.Equals((Bounds(option, group), Bounds(caption, group)));
+            await File.AppendAllTextAsync(log, $"long box={box} label={text} font={caption.FontSize} viewport={scroll.ViewportWidth}x{scroll.ViewportHeight} horizontal={scroll.ScrollableWidth} trimmed={caption.IsTextTrimmed} focus={option.FocusState} stable={stable}\n");
+            await SaveProbeScreenAsync("resource-choice-narrow-checked-screen.png", PopupContaining(narrow));
+            Require(stable && option.FocusState == FocusState.Keyboard && caption.Text == site && !caption.IsTextTrimmed
+                && caption.TextWrapping == TextWrapping.Wrap && text.Height > caption.FontSize * 2 && text.Width > 0
+                && text.Left >= 0 && text.Right <= box.Width + 1 && text.Top >= -1 && text.Bottom <= box.Height + 1
+                && box.Left >= -1 && box.Right <= scroll.ActualWidth + 1 && scroll.ScrollableWidth <= 1,
+                "长站名选中后移位、失焦或未在窄窗内完整换行");
+            Require(Math.Abs(caption.FontSize - UiAppearanceProfile.MaximumSize) < 0.1, "站点标签未按界面字号放大");
+            await CloseAsync(narrow);
+            var remove = Descendants(Get<ItemsControl>(browser, "ActiveFilters")).OfType<Button>().Single(button => button.Name == "RemoveFilter");
+            Require(remove.Focus(FocusState.Keyboard) && vm.ActiveChoices.Single().Value == site, "关闭后长站名摘要丢失或无法聚焦");
+            Press(remove);
+            await UntilAsync(() => vm.ActiveChoices.Count == 0 && vm.Rows.Count == 1 && vm.SiteFacet.Selected.Count == 0);
+            await File.AppendAllTextAsync(log, "long removed=true rows=1\n");
+
+            Require(popupIssues.Count == 0, "快捷筛选下拉异常：" + string.Join("，", popupIssues));
+
+            async Task CheckFacetPopupAsync(MoviePilotResourceFacetPicker picker, string sample, string expected)
+            {
+                var drop = Get<DropDownButton>(picker, "OpenFacet");
+                var flyout = Get<Flyout>(picker, "ChoicesFlyout");
+                var panel = (FrameworkElement)flyout.Content;
+                var sourceCount = vm.Rows.Count;
+                var total = picker.Facet.Choices.Count;
+                var record = Path.Combine(_options.Paths.LogDirectory, "resource-flyout.txt");
+                var initial = Array.Empty<Windows.Foundation.Rect>();
+                Windows.Foundation.Rect origin = default;
+                Windows.Foundation.Rect anchor = default;
+                Windows.Foundation.Point center = default;
+                Require(picker.Visibility == Visibility.Visible && drop.Focus(FocusState.Keyboard), $"{sample} 快捷筛选入口不可用");
+                await ExpandAsync();
+                await InspectAsync("open", false);
+                Toggle(Choices(panel)[0]);
+                await UntilAsync(() => vm.ActiveChoices.Count == 1 && picker.Facet.Selected.Count == 1);
+                await InspectAsync("checked", true);
+                await DismissAsync();
+                await ExpandAsync();
+                await InspectAsync("reopen", true);
+                Toggle(Choices(panel)[0]);
+                await UntilAsync(() => vm.ActiveChoices.Count == 0 && vm.Rows.Count == sourceCount && picker.Facet.Selected.Count == 0);
+                await InspectAsync("clear", false);
+                await DismissAsync();
+
+                async Task ExpandAsync()
+                {
+                    ((IExpandCollapseProvider)FrameworkElementAutomationPeer.CreatePeerForElement(drop).GetPattern(PatternInterface.ExpandCollapse)).Expand();
+                    await UntilAsync(() => flyout.IsOpen && panel.IsLoaded && Choices(panel).Length == total);
+                }
+
+                async Task DismissAsync()
+                {
+                    flyout.Hide();
+                    await UntilAsync(() => !flyout.IsOpen && OpenMenuPopups().Length == 0);
+                }
+
+                async Task InspectAsync(string stage, bool selected)
+                {
+                    await LayoutAsync(panel);
+                    var popup = OpenMenuPopup();
+                    var presenter = Descendants(popup.Child).OfType<FlyoutPresenter>().Single();
+                    var scroll = Descendants(panel).OfType<ScrollViewer>().Single();
+                    var content = Descendants(panel).OfType<ItemsControl>().Single(item => item.Name == "FacetChoices");
+                    var buttons = Choices(panel);
+                    var first = buttons[0];
+                    var caption = Label(first);
+                    var bounds = Bounds(presenter, _root);
+                    var boxes = buttons.Select(item => Bounds(item, _root)).ToArray();
+                    // 选中后左侧结果计数会变宽。重开时允许跟随入口，打开期间始终比较同一屏幕点。
+                    var opener = Bounds(drop, _root);
+                    var reanchored = stage == "reopen" && !anchor.Equals(opener);
+                    var issues = new List<string>();
+                    if (reanchored && (bounds.Right < opener.Left || bounds.Left > opener.Right
+                        || Math.Abs(bounds.Width - origin.Width) > 1 || Math.Abs(bounds.Height - origin.Height) > 1
+                        || boxes.Where((box, i) => Math.Abs(box.Left - bounds.Left - initial[i].Left + origin.Left) > 1
+                            || Math.Abs(box.Top - bounds.Top - initial[i].Top + origin.Top) > 1).Any())) issues.Add("重开");
+                    if (stage == "open" || reanchored)
+                    {
+                        origin = bounds;
+                        anchor = opener;
+                        initial = boxes;
+                        center = first.TransformToVisual(null).TransformPoint(new(first.ActualWidth / 2, first.ActualHeight / 2));
+                    }
+                    var hit = VisualTreeHelper.FindElementsInHostCoordinates(center, presenter).Contains(first);
+                    var moved = boxes.Where((box, i) => !box.Equals(initial[i])).Count();
+                    var columns = boxes.Count(box => Math.Abs(box.Top - boxes[0].Top) < 1);
+                    var trailing = panel.ActualWidth - buttons.Max(item => Bounds(item, panel).Right);
+                    var text = Bounds(caption, first);
+                    if (!flyout.IsOpen || buttons.Length != total || caption.Text != expected || first.IsChecked != selected
+                        || Marked(first) != selected || vm.Rows.Count != (selected && total == 20 ? 1 : sourceCount)) issues.Add("选择");
+                    if (moved != 0 || !bounds.Equals(origin)) issues.Add("移位");
+                    if (!hit) issues.Add("中心命中");
+                    if (bounds.Left < -1 || bounds.Top < -1 || bounds.Right > _root.ActualWidth + 1 || bounds.Bottom > _root.ActualHeight + 1
+                        || panel.ActualWidth > 281 || scroll.ScrollableWidth > 1 || trailing < -1
+                        || boxes.Any(box => box.Left < bounds.Left - 1 || box.Right > bounds.Right + 1)) issues.Add("越界");
+                    // 只为滚动条留带，不能在两列短标签旁再空出一大片。长站名依旧按自身宽度换行。
+                    if (total == 20 && (columns != 2 || trailing > 24 || scroll.ScrollableHeight <= 0)) issues.Add("列宽");
+                    if (Math.Abs(caption.FontSize - ThemeHost.CurrentProfile.FontSize) > 0.1 || caption.IsTextTrimmed || text.Left < -1
+                        || text.Right > first.ActualWidth + 1 || text.Top < -1 || text.Bottom > first.ActualHeight + 1
+                        || (sample == "long" && (text.Height <= caption.FontSize * 2 || caption.TextWrapping != TextWrapping.Wrap))) issues.Add("文字");
+                    var flags = issues.Count == 0 ? "ok" : string.Join("+", issues);
+                    if (issues.Count > 0) popupIssues.Add($"{sample}/{stage}/{flags}");
+                    await File.AppendAllTextAsync(record, $"{sample} {stage} name={picker.Name} anchor={opener} reanchored={reanchored} surface={bounds} panel={Bounds(panel, _root)} content={Bounds(content, _root)} first={boxes[0]} text={text} font={caption.FontSize} count={total} columns={columns} trailing={trailing} scroll={scroll.ScrollableWidth},{scroll.ScrollableHeight} moved={moved} hit={hit} checked={first.IsChecked} rows={vm.Rows.Count} flags={flags}\n");
+                    if (stage != "clear") await SaveProbeScreenAsync($"resource-flyout-{sample}-{stage}-screen.png", popup);
+                }
+            }
+
+            async Task CheckScalarFiltersAsync()
+            {
+                var viewport = Get<ScrollViewer>(dialog, "AdvancedFilterScroll");
+                async Task FocusAsync(ToggleButton target)
+                {
+                    Require(target.Focus(FocusState.Keyboard), $"{target.Name} 无法聚焦");
+                    await UntilAsync(() => target.FocusState == FocusState.Keyboard && Bounds(target, viewport).Top >= -1
+                        && Bounds(target, viewport).Bottom <= viewport.ViewportHeight + 1);
+                }
+
+                foreach (var name in new[] { "EpisodeFilter", "LabelFilter", "DateFilter" })
+                {
+                    var list = Get<ItemsControl>(dialog, name);
+                    var buttons = Choices(list);
+                    Require(buttons.Length >= 2 && buttons[0].IsChecked == true, $"{name} 缺少单选项或默认值");
+                    var first = buttons[0];
+                    var second = buttons[1];
+                    await FocusAsync(second);
+                    Toggle(second);
+                    await UntilAsync(() => vm.ActiveChoices.Count == 1 && second.IsChecked == true && first.IsChecked == false);
+                    Require(Marked(second) && !Marked(first) && Label(second).Text == vm.ActiveChoices[0].Label,
+                        $"{name} 单选状态与摘要不符");
+                    await FocusAsync(first);
+                    Toggle(first);
+                    await UntilAsync(() => vm.ActiveChoices.Count == 0 && vm.Rows.Count == 20 && first.IsChecked == true);
+                    Toggle(first);
+                    await LayoutAsync(dialog);
+                    var selected = buttons.Count(button => button.IsChecked == true);
+                    await File.AppendAllTextAsync(log, $"{name} picked={Label(second).Text} restored={Label(first).Text} selected={selected} rows={vm.Rows.Count}\n");
+                    Require(first.IsChecked == true && Marked(first) && !Marked(second) && selected == 1
+                        && vm.ActiveChoices.Count == 0 && vm.Rows.Count == 20, $"{name} 再按默认项后丢失唯一选中态");
+                }
+                var seeded = Get<ToggleButton>(dialog, "SeededFilter");
+                var hr = Get<ToggleButton>(dialog, "HitAndRunFilter");
+                await FocusAsync(seeded);
+                await LayoutAsync(dialog);
+                var seededBounds = Bounds(Label(seeded), seeded);
+                var hrBounds = Bounds(Label(hr), hr);
+                var spacing = Bounds(hr, seeded);
+                Toggle(seeded);
+                await UntilAsync(() => vm.SeededOnly && !vm.ExcludeHitAndRun && seeded.IsChecked == true);
+                await FocusAsync(hr);
+                Toggle(hr);
+                await UntilAsync(() => vm.SeededOnly && vm.ExcludeHitAndRun && hr.IsChecked == true);
+                await LayoutAsync(dialog);
+                var stable = seededBounds.Equals(Bounds(Label(seeded), seeded)) && hrBounds.Equals(Bounds(Label(hr), hr))
+                    && spacing.Equals(Bounds(hr, seeded));
+                await File.AppendAllTextAsync(log, $"flags seeded={vm.SeededOnly} excludeHr={vm.ExcludeHitAndRun} stable={stable} focus={hr.FocusState}\n");
+                await SaveProbeScreenAsync("resource-choice-green-flags-screen.png", PopupContaining(dialog));
+                Require(stable && Marked(seeded) && Marked(hr) && hr.FocusState == FocusState.Keyboard, "布尔选项移位、焦点或勾号丢失");
+                Press(Get<Button>(dialog, "ResetAdvancedFilters"));
+                await UntilAsync(() => !vm.SeededOnly && !vm.ExcludeHitAndRun && !Marked(seeded) && !Marked(hr) && vm.Rows.Count == 20);
+            }
+
+            async Task VerifyAsync(string state, int count)
+            {
+                await UntilAsync(() => vm.SeasonFacet.Selected.Count == count && vm.ActiveChoices.Count == count
+                    && vm.Rows.Count == (count == 0 ? 20 : count));
+                await LayoutAsync(dialog);
+                var moved = items.Where((item, i) => !before[i].Equals((Bounds(item, season), Bounds(Label(item), season)))).Count();
+                var mismatch = items.Where((item, i) => item.IsChecked != (i < count) || Marked(item) != (i < count)
+                    || vm.SeasonFacet.Choices[i].Selected != (i < count)).Count();
+                await File.AppendAllTextAsync(log, $"{state} checked={count} rows={vm.Rows.Count} moved={moved} mismatch={mismatch} clear={clear.Visibility}\n");
+                if (state != "cancel") await SaveProbeScreenAsync($"resource-choice-green-{state}-screen.png", PopupContaining(dialog));
+                Require(moved == 0 && mismatch == 0 && (clear.Visibility == Visibility.Visible) == (count > 0)
+                    && vm.Rows.All(row => items.Take(count == 0 ? 20 : count).Any(item => Label(item).Text == row.SeasonEpisode)),
+                    $"季集 {state} 勾选、结果或位置错误");
+            }
+        }
+        finally
+        {
+            browser.ClosePopups();
+            server.ResourceResults = original;
+            restore();
+            frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
+        }
+
+        async Task SetViewAsync(int width, int height, int size)
+        {
+            ThemeHost.Apply(new UiSettings
+            {
+                AppearanceMode = UiThemes.ModeLight,
+                Appearance = new UiAppearance { Shared = new UiAppearanceProfile { Accent = accent, FontSize = size } },
+                TransparencyEffects = ThemeHost.TransparencyEnabled
+            });
+            frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
+            await LayoutAtClientSizeAsync(page, width, height);
+            await File.AppendAllTextAsync(log, $"{width}x{height} actual={page.ActualWidth}x{page.ActualHeight} scale={page.XamlRoot.RasterizationScale} accent={ThemeHost.Current.Colors.Accent} profile={ThemeHost.CurrentProfile.FontSize}\n");
+        }
+
+        async Task<MoviePilotResourceFilterDialog> OpenAsync()
+        {
+            Press(Get<Button>(browser, "FilterExpander"));
+            await UntilAsync(() => browser.AdvancedFilterDialog is { IsLoaded: true });
+            var current = browser.AdvancedFilterDialog!;
+            await LayoutAsync(current);
+            return current;
+        }
+
+        async Task CloseAsync(MoviePilotResourceFilterDialog current)
+        {
+            Press(Descendants(current).OfType<Button>().Single(button => button.Name == "CloseButton"));
+            await UntilAsync(() => browser.AdvancedFilterDialog is null);
+            await LayoutAsync(page);
+        }
+
+        FrameworkElement Group(MoviePilotResourceFilterDialog current, MoviePilotResourceFacet facet) =>
+            (FrameworkElement)Get<ItemsRepeater>(current, "DialogFacetGroups").TryGetElement(vm.DialogFacets.IndexOf(facet))!;
+        static TextBlock Label(ToggleButton item) => ((Panel)item.Content).Children.OfType<TextBlock>().Single();
+        static bool Marked(ToggleButton item) => Descendants(item).OfType<FontIcon>()
+            .Single(icon => icon.Glyph == "\uE73E").Visibility == Visibility.Visible;
+    }
+
     private async Task ExactResourceLayoutAsync()
     {
         var server = FilterServer();
@@ -643,7 +933,7 @@ internal sealed partial class ShellNavigationProbe
             var search = Get<Button>(panel, "RetrySearch");
             var browser = Get<MoviePilotResourceBrowser>(panel, "ResourceList");
             var header = Get<Grid>(page, "HeaderGrid");
-            var preference = HomeMotion.PreferenceEnabled;
+            using var preference = new ProbeMotionScope();
             var topMost = _window!.TopMost;
             try
             {
@@ -676,7 +966,7 @@ internal sealed partial class ShellNavigationProbe
             finally
             {
                 browser.ClosePopups();
-                HomeMotion.ApplyPreference(preference);
+                preference.Restore();
                 _window.TopMost = topMost;
             }
         }, restoreWindow: true);

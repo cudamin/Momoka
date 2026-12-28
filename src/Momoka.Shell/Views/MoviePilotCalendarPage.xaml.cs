@@ -135,7 +135,10 @@ public sealed partial class MoviePilotCalendarPage : Page, IShellContent
     private void ClearMonth()
     {
         foreach (var cell in _days.Values)
+        {
+            if (cell.Expanded) HomeMotion.Stop(cell.ExtraCards);
             foreach (var card in cell.Cards.Children.Concat(cell.ExtraCards.Children).OfType<MoviePilotCalendarEventCard>()) card.Release();
+        }
         _days.Clear();
         MonthGrid.Children.Clear();
         MonthGrid.RowDefinitions.Clear();
@@ -221,8 +224,13 @@ public sealed partial class MoviePilotCalendarPage : Page, IShellContent
             var cell = new DayCell(border, cards, more, extraCards);
             more.Click += (_, _) =>
             {
+                if (!_days.TryGetValue(day, out var current) || !ReferenceEquals(current, cell)) return;
                 cell.Expanded = !cell.Expanded;
                 SyncDay(day, cell, cell.Entries);
+                // 从展开键下沿带出新安排。只走完两者间的 4 DIP 间隙，不移动键和前五张卡。
+                if (cell.Expanded && HomeMotion.AnimationsEnabled && HomeMotion.CurrentBoard(MonthGrid) is null
+                    && !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+                    HomeMotion.RevealSection(extraCards, 160, -4);
             };
             var offset = day.DayNumber - start.DayNumber;
             Grid.SetColumn(border, offset % 7);
@@ -246,6 +254,7 @@ public sealed partial class MoviePilotCalendarPage : Page, IShellContent
         cell.Expanded &= entries.Count > MoviePilotCalendarLayout.VisibleEventCount;
         var preview = MoviePilotCalendarLayout.VisibleCount(entries.Count, false);
         SyncCards(cell.Cards, entries, 0, preview);
+        if (!cell.Expanded && cell.ExtraCards.Visibility == Visibility.Visible) HomeMotion.Stop(cell.ExtraCards);
         SyncCards(cell.ExtraCards, entries, preview, cell.Expanded ? entries.Count - preview : 0);
 
         var remaining = entries.Count - MoviePilotCalendarLayout.VisibleEventCount;

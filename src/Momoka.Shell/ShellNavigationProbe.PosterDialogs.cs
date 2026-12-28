@@ -75,7 +75,7 @@ internal sealed partial class ShellNavigationProbe
     {
         if (tag != "hc-resources") return;
         var overlay = new ResourceDictionary();
-        foreach (var source in new[] { "OptionSelection", "DialogControls" })
+        foreach (var source in new[] { "OptionSelection", "TextInputs", "FormInputs", "DialogControls" })
         {
             var dictionary = new ResourceDictionary { Source = new Uri($"ms-appx:///Theme/{source}.xaml") };
             foreach (var pair in (ResourceDictionary)dictionary.ThemeDictionaries["HighContrast"]) overlay[pair.Key] = pair.Value;
@@ -1009,6 +1009,14 @@ internal sealed partial class ShellNavigationProbe
             $"{tag}/{tab.Name} 页签未使用高对比度选中颜色");
     }
 
+    private static (string? State, Windows.UI.Color Ink) EpisodeTabFace(ToggleButton tab)
+    {
+        var label = PanelPart<ContentPresenter>(tab, "TabLabel");
+        var root = (FrameworkElement)VisualTreeHelper.GetParent(label);
+        var state = VisualStateManager.GetVisualStateGroups(root).Single(group => group.Name == "CommonStates").CurrentState?.Name;
+        return (state, BrushColor(label.Foreground));
+    }
+
     private static string RequireEpisodeTabs(ContentDialog dialog, string tag, bool enabled, ToggleButton selected)
     {
         var tabs = Descendants(Get<Border>(dialog, "EpisodeTabs")).OfType<ToggleButton>().Where(PanelVisible).ToArray();
@@ -1017,8 +1025,13 @@ internal sealed partial class ShellNavigationProbe
         {
             Require(tab.IsEnabled == enabled && tab.IsChecked == (tab == selected), $"{tag}/{tab.Name} 页签状态错误");
             if (!enabled)
-                Require(BrushColor(PanelPart<ContentPresenter>(tab, "TabLabel").Foreground) == BrushColor(PanelToken<Brush>("EgTextFaintBrush")),
-                    $"{tag}/{tab.Name} 确认期间页签未显示禁用态");
+            {
+                var (state, actual) = EpisodeTabFace(tab);
+                var expectedState = tab == selected ? "CheckedDisabled" : "Disabled";
+                var expected = BrushColor(PanelToken<Brush>("EgTextFaintBrush"));
+                Require(state == expectedState && actual == expected,
+                    $"{tag}/{selected.Name}/{tab.Name} 确认期间页签未显示禁用态，实际 {state}/{actual}，应为 {expectedState}/{expected}");
+            }
         }
         if (enabled) RequireEpisodeTab(selected, tag);
         return $"enabled={tabs.Count(tab => tab.IsEnabled)}/{tabs.Length} selected={selected.Name}";
@@ -1054,11 +1067,95 @@ internal sealed partial class ShellNavigationProbe
                 var tab = Get<ToggleButton>(dialog, name);
                 Toggle(tab);
                 await UntilAsync(() => tab.IsChecked == true && list.Items.Count == 1 && list.Items[0] is Grid row && row.Tag as string == guid);
-                ClickDialogPrimary(dialog);
-                await UntilAsync(() => PanelVisible(cover));
-                await RequireConfirmationFocus(dialog, list);
-                var before = RequireEpisodeTabs(dialog, tag, enabled: false, selected: tab);
-                await SaveProbeScreenAsync($"fn-tab-confirm-{tag}-{name}.png", PopupContaining(dialog));
+                // Rendered 是窗口级回调，确认层可能在一帧中途才出现。保留这次读数，从确认层已可见的
+                // 第一次 Rendering 起配对提交。原生禁用色可能晚于父层禁用，只有确认层完全挡住页签、
+                // 命中和 UIA 均已隔离时才允许保留旧色读数。截屏后还要核对已被遮住的模板本身。
+                var readings = new List<string>();
+                var coverage = new List<string>();
+                var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var panelFrameStarted = false;
+                void Read(string stage)
+                {
+                    Require(PanelVisible(cover) && !list.IsEnabled, $"{tag}/{name}/{stage} 确认层消失或列表仍可交互");
+                    var expected = BrushColor(PanelToken<Brush>("EgTextFaintBrush"));
+                    var tabs = Descendants(Get<Border>(dialog, "EpisodeTabs")).OfType<ToggleButton>().Where(PanelVisible).ToArray();
+                    Require(tabs.Length == 4 && tabs.Contains(tab), $"{tag}/{name}/{stage} 剧集页签数量或选中对象错误");
+                    foreach (var item in tabs)
+                    {
+                        var (state, ink) = EpisodeTabFace(item);
+                        readings.Add($"{tag}/{name}/{item.Name} {stage} enabled={item.IsEnabled} checked={item.IsChecked} state={state} ink={ink} expected={expected}");
+                        Require(!item.IsEnabled && item.IsChecked == (item == tab), $"{tag}/{name}/{stage}/{item.Name} 页签状态错误");
+                    }
+                }
+                void RequireEpisodeCover(string stage)
+                {
+                    var tabs = Descendants(Get<Border>(dialog, "EpisodeTabs")).OfType<ToggleButton>().Where(PanelVisible).ToArray();
+                    Require(tabs.Length == 4 && cover.IsHitTestVisible && cover.Opacity == 1 && cover.Background is SolidColorBrush fill
+                        && fill.Color.A == 255 && fill.Opacity == 1, $"{tag}/{name}/{stage} 确认层未完全遮挡或无法命中");
+                    foreach (var item in tabs)
+                    {
+                        var box = Bounds(item, cover);
+                        var point = item.TransformToVisual(null).TransformPoint(new(item.ActualWidth / 2, item.ActualHeight / 2));
+                        var hit = VisualTreeHelper.FindElementsInHostCoordinates(point, dialog).FirstOrDefault();
+                        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(item);
+                        var toggle = peer?.GetPattern(PatternInterface.Toggle) as IToggleProvider;
+                        var covered = hit is not null && Inside(hit, cover);
+                        var line = FormattableString.Invariant($"{tag}/{name}/{item.Name} {stage} panel={cover.ActualWidth:0.##},{cover.ActualHeight:0.##} rect={box.X:0.##},{box.Y:0.##},{box.Width:0.##},{box.Height:0.##} hit={covered} peer={peer?.IsEnabled()} toggle={toggle?.ToggleState}");
+                        coverage.Add(line);
+                        Require(box.Left >= 0 && box.Top >= 0 && box.Right <= cover.ActualWidth && box.Bottom <= cover.ActualHeight
+                            && covered && peer is not null && !peer.IsEnabled() && toggle is not null
+                            && toggle.ToggleState == (item == tab ? ToggleState.On : ToggleState.Off), line);
+                    }
+                }
+                void OnRendering(object? sender, object args)
+                {
+                    if (rendered.Task.IsCompleted || panelFrameStarted) return;
+                    try
+                    {
+                        if (!PanelVisible(cover)) return;
+                        Read("rendering");
+                        panelFrameStarted = true;
+                    }
+                    catch (Exception error) { rendered.TrySetException(error); }
+                }
+                void OnRendered(object? sender, RenderedEventArgs args)
+                {
+                    if (rendered.Task.IsCompleted) return;
+                    try
+                    {
+                        if (!panelFrameStarted)
+                        {
+                            if (PanelVisible(cover)) Read("partial");
+                            return;
+                        }
+                        Read("rendered");
+                        RequireEpisodeCover("rendered");
+                        rendered.TrySetResult();
+                    }
+                    catch (Exception error) { rendered.TrySetException(error); }
+                }
+                CompositionTarget.Rendering += OnRendering;
+                CompositionTarget.Rendered += OnRendered;
+                string before;
+                try
+                {
+                    ClickDialogPrimary(dialog);
+                    await UntilAsync(() => PanelVisible(cover));
+                    await RequireConfirmationFocus(dialog, list);
+                    Read("focus");
+                    await rendered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                    await SaveProbeScreenAsync($"fn-tab-confirm-{tag}-{name}.png", PopupContaining(dialog));
+                    Read("captured");
+                    RequireEpisodeCover("captured");
+                    before = RequireEpisodeTabs(dialog, tag, enabled: false, selected: tab);
+                }
+                finally
+                {
+                    CompositionTarget.Rendering -= OnRendering;
+                    CompositionTarget.Rendered -= OnRendered;
+                    File.AppendAllLines(Path.Combine(_options.Paths.LogDirectory, "fn-tab-frames.txt"), readings);
+                    File.AppendAllLines(Path.Combine(_options.Paths.LogDirectory, "fn-tab-cover.txt"), coverage);
+                }
                 MetadataInvoke(Get<Button>(dialog, "ConfirmCancel"));
                 await UntilAsync(() => cover.Visibility == Visibility.Collapsed && tab.IsEnabled && dialog.IsPrimaryButtonEnabled);
                 await LayoutAsync(dialog);

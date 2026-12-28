@@ -134,53 +134,61 @@
     <Grid x:Name="Root" RowDefinitions="Auto,Auto,*">
         <!-- 下钻后库名随内容进入标题栏，分区与其下方间距一起收起。 -->
         <StackPanel Margin="{StaticResource EgLibraryHeaderMargin}" Spacing="{StaticResource EgLibraryToolbarGap}">
-            <Border x:Name="SectionSurface" Style="{StaticResource EgPageTabTrackStyle}"
+            <Border x:Name="SectionSurface" local:PageTabMotion.IsEnabled="True" Style="{StaticResource EgPageTabTrackStyle}"
                 Visibility="{x:Bind ViewModel.TabsVisibility, Mode=OneWay}">
-                <local:WrapRow x:Name="SectionTabs" Spacing="0" RowSpacing="4" CenterRows="True">
-                    <ToggleButton x:Uid="MusicLibraryPage_TracksTab"
-                        x:Name="TracksTab"
-                        AutomationProperties.Name="歌曲"
-                        Click="OnSectionClick"
-                        Content="歌曲"
-                        IsChecked="True"
-                        Style="{StaticResource EgPageTabStyle}"
-                        Tag="0" />
-                    <ToggleButton x:Uid="MusicLibraryPage_AlbumsTab"
-                        x:Name="AlbumsTab"
-                        AutomationProperties.Name="专辑"
-                        Click="OnSectionClick"
-                        Content="专辑"
-                        Style="{StaticResource EgPageTabStyle}"
-                        Tag="1" />
-                    <ToggleButton x:Uid="MusicLibraryPage_ArtistsTab"
-                        x:Name="ArtistsTab"
-                        AutomationProperties.Name="艺术家"
-                        Click="OnSectionClick"
-                        Content="艺术家"
-                        Style="{StaticResource EgPageTabStyle}"
-                        Tag="2" />
-                    <ToggleButton x:Uid="MusicLibraryPage_PlaylistsTab"
-                        x:Name="PlaylistsTab"
-                        AutomationProperties.Name="歌单"
-                        Click="OnSectionClick"
-                        Content="歌单"
-                        Style="{StaticResource EgPageTabStyle}"
-                        Tag="3" />
-                    <ToggleButton x:Uid="MusicLibraryPage_FavoritesTab"
-                        x:Name="FavoritesTab"
-                        AutomationProperties.Name="收藏"
-                        Click="OnSectionClick"
-                        Content="收藏"
-                        Style="{StaticResource EgPageTabStyle}"
-                        Tag="4"
-                        Visibility="{x:Bind ViewModel.FavoriteTabVisibility, Mode=OneWay}" />
-                </local:WrapRow>
+                <Grid>
+                    <Canvas IsHitTestVisible="False">
+                        <Border x:Name="SectionPill" IsHitTestVisible="False" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5"
+                            Background="{ThemeResource EgPageTabSelectedBackground}" CornerRadius="{StaticResource EgSegmentedItemCornerRadius}" />
+                    </Canvas>
+                    <local:WrapRow x:Name="SectionTabs" Spacing="0" RowSpacing="4" CenterRows="True">
+                        <ToggleButton x:Uid="MusicLibraryPage_TracksTab"
+                            x:Name="TracksTab"
+                            AutomationProperties.Name="歌曲"
+                            Click="OnSectionClick"
+                            Content="歌曲"
+                            IsChecked="True"
+                            Style="{StaticResource EgPageTabStyle}"
+                            Tag="0" />
+                        <ToggleButton x:Uid="MusicLibraryPage_AlbumsTab"
+                            x:Name="AlbumsTab"
+                            AutomationProperties.Name="专辑"
+                            Click="OnSectionClick"
+                            Content="专辑"
+                            Style="{StaticResource EgPageTabStyle}"
+                            Tag="1" />
+                        <ToggleButton x:Uid="MusicLibraryPage_ArtistsTab"
+                            x:Name="ArtistsTab"
+                            AutomationProperties.Name="艺术家"
+                            Click="OnSectionClick"
+                            Content="艺术家"
+                            Style="{StaticResource EgPageTabStyle}"
+                            Tag="2" />
+                        <ToggleButton x:Uid="MusicLibraryPage_PlaylistsTab"
+                            x:Name="PlaylistsTab"
+                            AutomationProperties.Name="歌单"
+                            Click="OnSectionClick"
+                            Content="歌单"
+                            Style="{StaticResource EgPageTabStyle}"
+                            Tag="3" />
+                        <ToggleButton x:Uid="MusicLibraryPage_FavoritesTab"
+                            x:Name="FavoritesTab"
+                            AutomationProperties.Name="收藏"
+                            Click="OnSectionClick"
+                            Content="收藏"
+                            Style="{StaticResource EgPageTabStyle}"
+                            Tag="4"
+                            Visibility="{x:Bind ViewModel.FavoriteTabVisibility, Mode=OneWay}" />
+                    </local:WrapRow>
+                </Grid>
             </Border>
             <local:WrapRow x:Name="Toolbar" Spacing="8" RowSpacing="8" CenterRows="True">
                 <TextBlock x:Name="MusicCount" Text="{x:Bind ViewModel.CountLabel, Mode=OneWay}"
                     FontSize="{StaticResource EgCaptionFontSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
                 <AutoSuggestBox x:Uid="MusicLibraryPage_MusicSearch"
                     x:Name="MusicSearch"
+                    Style="{StaticResource EgSearchBoxStyle}" TextBoxStyle="{StaticResource EgSearchTextBoxStyle}"
+                    VerticalContentAlignment="Center"
                     AutomationProperties.Name="搜索音乐"
                     PlaceholderText="搜索歌曲、专辑、艺术家或歌单"
                     KeyboardAcceleratorPlacementMode="Hidden"
@@ -190,6 +198,9 @@
                     QuerySubmitted="OnSearch"
                     Text="{x:Bind ViewModel.Search, Mode=TwoWay}"
                     Visibility="{x:Bind ViewModel.SearchVisibility, Mode=OneWay}">
+                    <AutoSuggestBox.Resources>
+                        <ResourceDictionary Source="ms-appx:///Theme/TextInputs.xaml" />
+                    </AutoSuggestBox.Resources>
                     <AutoSuggestBox.KeyboardAccelerators>
                         <KeyboardAccelerator Key="F" Invoked="CtrlF_Invoked" Modifiers="Control" />
                     </AutoSuggestBox.KeyboardAccelerators>

@@ -23,9 +23,17 @@
             <Setter Property="Padding" Value="0" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{ThemeResource EgOnScrimBrush}" />
+            <Setter Property="Foreground" Value="{ThemeResource EgMediaCaptionForegroundBrush}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <!-- 只有系统高对比度需要隔开透出的海报。底色限于选中图标周围，不碰按钮模板和焦点环。 -->
+        <Style x:Key="EgPosterSelectedSurfaceStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource EgWindowBrush}" />
+            <Setter Property="Opacity" Value="{ThemeResource EgPosterSelectedSurfaceOpacity}" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="Margin" Value="-2" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgSmallActionCornerRadius}" />
         </Style>
         <!-- 播放键的尺寸、圆角与三态玻璃在 Theme/Styles.xaml 的 EgOverlayPlayButtonStyle —— 详情页左上角
              那张封面上新加的一颗用同一份（2026-11-08）。悬停／按下换成强调色玻璃、字翻成深墨，写在下面
@@ -191,28 +199,28 @@
                         Content="{x:Bind LibraryCover(Card.HomeLibraryCoverPreset, Card.HomeLibraryCoverImages, Card.Poster, Card.LibraryTile0, Card.Title, Card.Item.IdentityKey), Mode=OneWay}" />
                 </Border>
                 <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" CornerRadius="{ThemeResource ControlCornerRadius}"
-                    Margin="4" Padding="4,1" Background="{ThemeResource EgScrimBrush}"
+                    Margin="4" Padding="4,1" Background="{ThemeResource EgMediaScrimBrush}"
                     Visibility="{x:Bind Card.DurationVisibility, Mode=OneWay}">
                     <TextBlock Text="{x:Bind Card.DurationText, Mode=OneWay}" Style="{StaticResource EgDataStyle}"
-                        Foreground="{ThemeResource EgOnScrimBrush}" />
+                        Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" />
                 </Border>
                 <Border HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="{StaticResource EgArtworkBadgeCornerRadius}"
-                    Margin="8" Padding="7,1" Background="{ThemeResource EgScrimBrush}"
+                    Margin="8" Padding="7,1" Background="{ThemeResource EgMediaScrimBrush}"
                     Visibility="{x:Bind Card.RatingVisibility, Mode=OneWay}">
                     <TextBlock Text="{x:Bind Card.RatingText, Mode=OneWay}" FontWeight="SemiBold"
                         Style="{StaticResource EgDataStrongStyle}"
-                        Foreground="{ThemeResource EgWarningBrush}" />
+                        Foreground="{ThemeResource EgMediaRatingForegroundBrush}" />
                 </Border>
                 <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" CornerRadius="{StaticResource EgArtworkBadgeCornerRadius}"
-                    Margin="8" Padding="7,1" Background="{ThemeResource EgScrimBrush}"
+                    Margin="8" Padding="7,1" Background="{ThemeResource EgMediaScrimBrush}"
                     Visibility="{x:Bind Card.ResolutionVisibility, Mode=OneWay}">
                     <TextBlock Text="{x:Bind Card.ResolutionText, Mode=OneWay}" FontWeight="SemiBold"
                         Style="{StaticResource EgDataStrongStyle}"
-                        Foreground="{ThemeResource EgOnScrimBrush}" />
+                        Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" />
                 </Border>
                 <Border
                     x:Name="HoverShade"
-                    Background="{ThemeResource EgScrimBrush}"
+                    Background="{ThemeResource EgMediaScrimBrush}"
                     IsHitTestVisible="False"
                     Opacity="0" />
 
@@ -367,8 +375,10 @@
                             ToolTipService.ToolTip="{x:Bind views:PosterCard.WatchedLabel(Card.Watched), Mode=OneWay}"
                             Visibility="{x:Bind Card.UserStateVisibility, Mode=OneWay}">
                             <Grid x:Name="WatchedGlyphs">
+                                <Border Style="{StaticResource EgPosterSelectedSurfaceStyle}" AutomationProperties.AccessibilityView="Raw"
+                                    Visibility="{x:Bind Card.WatchedVisibility, Mode=OneWay}" />
                                 <FontIcon FontSize="20" Glyph="&#xE73E;" Visibility="{x:Bind Card.NotWatchedVisibility, Mode=OneWay}" />
-                                <FontIcon FontSize="20" Foreground="{ThemeResource EgAccentBrush}" Glyph="&#xEC61;" Visibility="{x:Bind Card.WatchedVisibility, Mode=OneWay}" />
+                                <FontIcon FontSize="20" Foreground="{ThemeResource EgPosterWatchedBrush}" Glyph="&#xEC61;" Visibility="{x:Bind Card.WatchedVisibility, Mode=OneWay}" />
                             </Grid>
                         </Button>
                         <Button
@@ -379,8 +389,10 @@
                             ToolTipService.ToolTip="{x:Bind views:PosterCard.FavoriteLabel(Card.IsFavorite), Mode=OneWay}"
                             Visibility="{x:Bind Card.FavoriteActionVisibility, Mode=OneWay}">
                             <Grid x:Name="FavoriteGlyphs">
+                                <Border Style="{StaticResource EgPosterSelectedSurfaceStyle}" AutomationProperties.AccessibilityView="Raw"
+                                    Visibility="{x:Bind Card.FavoriteVisibility, Mode=OneWay}" />
                                 <FontIcon FontSize="20" Glyph="&#xEB51;" Visibility="{x:Bind Card.NotFavoriteVisibility, Mode=OneWay}" />
-                                <FontIcon FontSize="20" Foreground="{ThemeResource EgDangerBrush}" Glyph="&#xEB52;" Visibility="{x:Bind Card.FavoriteVisibility, Mode=OneWay}" />
+                                <FontIcon FontSize="20" Foreground="{ThemeResource EgPosterFavoriteBrush}" Glyph="&#xEB52;" Visibility="{x:Bind Card.FavoriteVisibility, Mode=OneWay}" />
                             </Grid>
                         </Button>
                         <Button

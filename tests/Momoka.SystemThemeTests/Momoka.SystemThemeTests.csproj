@@ -7,6 +7,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Momoka.Core/Momoka.Core.csproj" />
     <Compile Include="../Momoka.Tests/TestHarness.cs" Link="TestHarness.cs" />
+    <Compile Include="../Momoka.PageContractTests/MediaRoleSamples.cs" Link="MediaRoleSamples.cs" />
+    <Compile Include="../../src/Momoka.Shell/Theme/PaletteRoleExtension.cs" Link="Production/PaletteRoleExtension.cs" />
     <Compile Include="../../src/Momoka.Shell/Theme/InterfaceTypography.cs" Link="Production/InterfaceTypography.cs" />
     <Compile Include="../../src/Momoka.Shell/Theme/ThemeHost.cs" Link="Production/ThemeHost.cs" />
     <Compile Include="../../src/Momoka.Shell/Theme/SystemThemeWatcher.cs" Link="Production/SystemThemeWatcher.cs" />

@@ -308,7 +308,17 @@ internal static class SeriesResourceViewTests
                 Assert.Equal("{StaticResource EgSearchCornerRadius}", (string?)Role(key).Elements().Single(e =>
                     (string?)e.Attribute("Property") == "CornerRadius").Attribute("Value"));
             }
-            Assert.Equal("{StaticResource EgPickerRowHeight}", (string?)Named("ResourceSearch").Attribute("Height"));
+            var search = Named("ResourceSearch");
+            Assert.Equal("{StaticResource EgSearchBoxStyle}", (string?)search.Attribute("Style"));
+            Assert.Equal("{StaticResource EgSearchTextBoxStyle}", (string?)search.Attribute("TextBoxStyle"));
+            Assert.Equal("Center", (string?)search.Attribute("VerticalContentAlignment"));
+            Assert.Equal("Find", (string?)search.Attribute("QueryIcon"));
+            Assert.False(search.Attributes().Any(attribute => attribute.Name.LocalName is "Height" or "Background" or "BorderBrush"));
+            Assert.Equal("{StaticResource EgPickerRowHeight}", (string?)search.Attribute("MinHeight"));
+            Assert.Equal("32", Role("EgPickerRowHeight").Value);
+            Assert.Equal("36", Role("EgSearchMinHeight").Value);
+            Assert.Equal("{StaticResource EgSearchMinHeight}", (string?)Role("EgSearchBoxStyle").Elements().Single(e =>
+                (string?)e.Attribute("Property") == "MinHeight").Attribute("Value"));
             Assert.Equal("{StaticResource EgPanelIconButtonStyle}", (string?)Role("EgPanelToolbarIconStyle").Attribute("BasedOn"));
             Assert.Equal("{StaticResource EgDialogSecondaryButtonStyle}", (string?)Role("EgPanelToolbarButtonStyle").Attribute("BasedOn"));
             Assert.Equal("AutoSuggestBox", Named("ResourceSearch").Name.LocalName);

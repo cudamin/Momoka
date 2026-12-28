@@ -91,6 +91,22 @@ public static class ThemeHost
 
     private const byte CardVeilLightAlpha = 0xB3;
 
+    private static ThemeColor MediaScrim(UiTheme theme) => theme.Colors.Scrim.WithAlpha(0xB4);
+
+    // 首次构造和换色选用同一张表。不能从 Current 取色，否则另一个字典会拿到当前主题的值。
+    internal static Color InitialColor(string theme, string role)
+    {
+        var palette = theme switch
+        {
+            "Dark" => UiThemes.System(true),
+            "Light" => UiThemes.System(false),
+            _ => throw new ArgumentException("初始画刷只适用于 Dark 或 Light 字典。", nameof(theme))
+        };
+        foreach (var (key, pick) in Brushes)
+            if (key == role) return ToColor(pick(palette));
+        throw new ArgumentException($"未登记的画刷角色 {role}", nameof(role));
+    }
+
     /// <summary>
     /// 每个画刷键 → 这套主题里的哪个角色。前二十条是我们自己的角色名，后面那些是框架控件真正读的键。
     /// <para>
@@ -133,6 +149,16 @@ public static class ThemeHost
         ("EgInfoSoftBrush", theme => theme.Colors.InfoSoft),
         ("EgWarningSoftBrush", theme => theme.Colors.WarningSoft),
         ("EgScrimBrush", theme => theme.Colors.Scrim),
+        ("EgMediaScrimBrush", MediaScrim),
+        ("EgMediaInfoBrush", theme => AppearancePalette.MediaForeground(theme.Colors.Info, MediaScrim(theme))),
+        ("EgMediaAccentBrush", theme => AppearancePalette.MediaForeground(theme.Colors.Accent, MediaScrim(theme))),
+        ("EgMediaDangerBrush", theme => AppearancePalette.MediaForeground(theme.Colors.Danger, MediaScrim(theme))),
+        ("EgMediaWarningBrush", theme => AppearancePalette.MediaForeground(theme.Colors.Warning, MediaScrim(theme))),
+        ("EgPosterWatchedBrush", theme => AppearancePalette.PosterActionForeground(theme.Colors.Accent, MediaScrim(theme))),
+        ("EgPosterFavoriteBrush", theme => AppearancePalette.PosterActionForeground(theme.Colors.Danger, MediaScrim(theme))),
+        ("EgTextOnWarningBrush", theme => BackdropReading.Foreground(theme.Colors.Warning)),
+        // 飞牛横卡的评分始终落在媒体暗罩上，保留金色，不随浅色主题的警告文字变暗。
+        ("EgMediaRatingForegroundBrush", _ => ThemeColor.Rgb(0xFF, 0xCD, 0x60)),
 
         // 主窗口画布（2026-11-12 用户令「改为Mica」）：窗口角色加上浓度，压在本窗口的 Mica 上。
         // 只有 ShellPage.ContentHost 画它；各页面根背景都是 Transparent，整页因此只有一道底。

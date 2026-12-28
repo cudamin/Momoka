@@ -14,6 +14,85 @@ internal static class Program
 {
     private static int Main()
     {
+        Test("精简停止弹簧和全局布局观察，拖动仍提交一次，恢复完整后按最新顺序回弹", () => With(fixture =>
+        {
+            fixture.Move();
+            fixture.Start();
+            Assert.True(fixture.Motion.HasSpring);
+            HomeMotion.SetReduced(true);
+            fixture.AssertClean();
+            Assert.Equal(0, fixture.List.LayoutSubscriberCount);
+            Assert.Equal(0, fixture.List.ContainerSubscriberCount);
+            foreach (var root in fixture.Roots.Values) Assert.Equal(0, root.SizeSubscriberCount);
+            var samples = FrameworkElement.TransformCalls;
+            fixture.Motion.BeginDrag();
+            fixture.Move();
+            fixture.Motion.EndDrag();
+            for (var index = 0; index < 100; index++) fixture.Layout();
+            Assert.Equal(samples, FrameworkElement.TransformCalls);
+            Assert.Equal(1, fixture.Row.BeginCalls);
+            Assert.Equal(1, fixture.Row.EndCalls);
+            Assert.Equal(0, fixture.List.DispatcherQueue.PendingCount);
+            HomeMotion.SetReduced(false);
+            Assert.Equal(1, fixture.List.LayoutSubscriberCount);
+            fixture.Move();
+            fixture.Start();
+            Assert.True(fixture.Motion.HasSpring);
+            Assert.Equal(2, Storyboard.Active.Count);
+        }));
+        Test("只切 GPU 保持回弹且不强制布局，关闭后不再监听全局布局", () => With(fixture =>
+        {
+            fixture.Move();
+            fixture.Start();
+            var reads = fixture.LayoutReads;
+            Assert.Equal(0, HomeMotion.GpuObservers);
+            HomeMotion.ToggleGpu();
+            Assert.Equal(reads, fixture.LayoutReads);
+            Assert.True(fixture.Motion.HasSpring);
+            HomeMotion.ApplyPreference(false);
+            Assert.Equal(0, fixture.List.LayoutSubscriberCount);
+            fixture.AssertClean();
+        }));
+        Test("精简首次挂接不强排、不扫描容器，恢复后只测一遍", () =>
+        {
+            using var fixture = new PriorityFixture(reduced: true);
+            Assert.Equal(0, fixture.LayoutReads);
+            Assert.Equal(0, fixture.List.ContainerReads);
+            Assert.Equal(0, fixture.List.LayoutSubscriberCount);
+            Assert.Equal(0, fixture.List.SizeSubscriberCount);
+            HomeMotion.SetReduced(false);
+            Assert.Equal(1, fixture.LayoutReads);
+            Assert.Equal(3, fixture.List.ContainerReads);
+        });
+        Test("后台先关闭再恢复取消本轮并复位快照，仅下次移动回弹", () => With(fixture =>
+        {
+            fixture.Move();
+            fixture.Start();
+            fixture.List.DispatcherQueue.HasThreadAccess = false;
+            UISettings.SetAnimationsEnabled(false);
+            UISettings.SetAnimationsEnabled(true);
+            fixture.List.DispatcherQueue.Drain();
+            fixture.AssertClean();
+            Assert.Equal(1, fixture.List.LayoutSubscriberCount);
+            fixture.List.DispatcherQueue.HasThreadAccess = true;
+            fixture.Move();
+            fixture.Start();
+            Assert.True(fixture.Motion.HasSpring);
+            Assert.Equal(2, Storyboard.Active.Count);
+        }));
+        Test("系统停用后即使快照被业务清理，迟到恢复通知仍能重新订阅", () => With(fixture =>
+        {
+            UISettings.SetAnimationsEnabled(false);
+            Assert.Equal(0, fixture.List.LayoutSubscriberCount);
+            fixture.List.DispatcherQueue.HasThreadAccess = false;
+            UISettings.SetAnimationsEnabled(true);
+            fixture.Motion.Stop();
+            fixture.List.DispatcherQueue.Drain();
+            Assert.Equal(1, fixture.List.LayoutSubscriberCount);
+            fixture.Move();
+            fixture.Start();
+            Assert.True(fixture.Motion.HasSpring);
+        }));
         Test("启用动画时仅祖先滚动的一千次全局布局不重测静止优先级行", () => With(fixture =>
         {
             fixture.Layout();
@@ -500,6 +579,125 @@ internal static class Program
             fixture.AssertClean();
             Assert.Null(Before(fixture.Motion));
         }));
+        foreach (var reduced in new[] { false, true })
+            Test($"缓存窗口隐藏时解除排序观察，重开按新位置回弹，精简 {reduced}", () => With(fixture =>
+            {
+                HomeMotion.SetReduced(reduced);
+                for (var round = 0; round < 2; round++)
+                {
+                    var previous = UISettings.Created.Single().CapturePostedEvent();
+                    fixture.Move();
+                    fixture.Start();
+                    Assert.Equal(!reduced, fixture.Motion.HasSpring);
+                    fixture.Motion.Suspend();
+                    fixture.Motion.Suspend();
+                    fixture.AssertClean();
+                    Assert.Equal(0, HomeMotion.Subscribers);
+                    Assert.Equal(0, UISettings.Created.Single().SubscriptionCount);
+                    Assert.Equal(0, fixture.List.LayoutSubscriberCount);
+                    Assert.Equal(0, fixture.List.ContainerSubscriberCount);
+                    Assert.Equal(0, fixture.List.SizeSubscriberCount);
+                    Assert.True(fixture.Roots.Values.All(root => root.SizeSubscriberCount == 0));
+                    var reads = fixture.List.ContainerReads;
+                    var calls = fixture.LayoutReads;
+                    fixture.Move();
+                    HomeMotion.SetReduced(!reduced);
+                    HomeMotion.SetReduced(reduced);
+                    UISettings.SetAnimationsEnabled(false);
+                    UISettings.SetAnimationsEnabled(true);
+                    Assert.Equal(calls, fixture.LayoutReads);
+                    Assert.Equal(reads, fixture.List.ContainerReads);
+                    Assert.Equal(0, fixture.List.DispatcherQueue.PendingCount);
+                    fixture.Motion.Resume();
+                    fixture.Motion.Resume();
+                    Assert.Equal(1, HomeMotion.Subscribers);
+                    Assert.Equal(1, UISettings.Created.Single().SubscriptionCount);
+                    Assert.Equal(reduced ? 0 : 1, fixture.List.LayoutSubscriberCount);
+                    fixture.List.DispatcherQueue.HasThreadAccess = false;
+                    previous();
+                    fixture.List.DispatcherQueue.HasThreadAccess = true;
+                    Assert.Equal(0, fixture.List.DispatcherQueue.PendingCount);
+                    fixture.AssertClean();
+                    var first = fixture.Row.Rules[0];
+                    fixture.Move();
+                    fixture.Start();
+                    Assert.Equal(reduced ? 0d : -50d, fixture.Roots[first].RenderTransform!.Y);
+                    Storyboard.Advance(SettingsPriorityMotion.DurationMs);
+                    fixture.AssertClean();
+                }
+            }));
+        Test("拖拽中隐藏只提交一次，隐藏时拒绝迟到的开始与完成", () => With(fixture =>
+        {
+            fixture.Motion.BeginDrag();
+            fixture.Move();
+            fixture.Motion.Suspend();
+            fixture.Motion.EndDrag();
+            var args = new DragItemsStartingEventArgs();
+            args.Items.Add(fixture.Row.Rules[0]);
+            fixture.Motion.BeginDrag(args);
+            Assert.True(args.Cancel);
+            fixture.Motion.BeginDrag();
+            fixture.Motion.EndDrag();
+            Assert.Equal(1, fixture.Row.BeginCalls);
+            Assert.Equal(1, fixture.Row.EndCalls);
+            Assert.Equal(0, fixture.List.DispatcherQueue.PendingCount);
+            fixture.Motion.Resume();
+            fixture.Motion.BeginDrag();
+            fixture.Move();
+            fixture.Motion.EndDrag();
+            fixture.Start();
+            Assert.True(fixture.Motion.HasSpring);
+            Assert.Equal(2, fixture.Row.BeginCalls);
+            Assert.Equal(2, fixture.Row.EndCalls);
+        }));
+        Test("隐藏期间才加载的排序列表不订阅，真正离树后重开也不能复活", () => With(fixture =>
+        {
+            fixture.Motion.Detach();
+            var late = new SettingsPriorityMotion(fixture.List, fixture.Row, suspended: true);
+            try
+            {
+                Assert.Equal(0, HomeMotion.Subscribers);
+                Assert.Equal(0, UISettings.Created.Sum(s => s.SubscriptionCount));
+                fixture.Move();
+                Assert.Equal(0, fixture.List.DispatcherQueue.PendingCount);
+                late.Resume();
+                Assert.Equal(1, HomeMotion.Subscribers);
+                fixture.Move();
+                Assert.Equal(1, fixture.List.DispatcherQueue.PendingCount);
+                late.Suspend();
+                late.Detach();
+                late.Resume();
+                fixture.Start();
+                Assert.Equal(0, HomeMotion.Subscribers);
+                Assert.Equal(0, UISettings.Created.Sum(s => s.SubscriptionCount));
+                Assert.Equal(0, Storyboard.Begun.Count);
+            }
+            finally { late.Detach(); }
+        }));
+        Test("排序观察退订被拒时不叠挂，静态拖拽仍提交，恢复后仅回弹一轮", () => With(fixture =>
+        {
+            UISettings.ThrowOnRemove = true;
+            try
+            {
+                fixture.Motion.Suspend();
+                fixture.Motion.Resume();
+                Assert.Equal(1, UISettings.Created.Single().SubscriptionCount);
+                Assert.Equal(0, fixture.List.LayoutSubscriberCount);
+                fixture.Motion.BeginDrag();
+                fixture.Move();
+                fixture.Motion.EndDrag();
+                Assert.Equal(1, fixture.Row.EndCalls);
+                Assert.Equal(0, fixture.List.DispatcherQueue.PendingCount);
+            }
+            finally { UISettings.ThrowOnRemove = false; }
+            fixture.Motion.Suspend();
+            fixture.Motion.Resume();
+            Assert.Equal(1, UISettings.Created.Single().SubscriptionCount);
+            fixture.Move();
+            fixture.Start();
+            Assert.Equal(2, Storyboard.Active.Count);
+        }));
+        PriorityCleanupTests.Register();
         return Run();
     }
 
@@ -523,11 +721,12 @@ internal sealed class PriorityFixture : IDisposable
     internal int LayoutReads { get; private set; }
     internal Action? AfterLayout { get; set; }
 
-    internal PriorityFixture()
+    internal PriorityFixture(bool reduced = false)
     {
         UISettings.Reset();
         HomeMotion.Reset();
         Storyboard.Reset();
+        if (reduced) HomeMotion.SetReduced(true);
         List.ItemsPanelRoot = Panel;
         List.AddChild(Panel);
         foreach (var term in new[] { "双语", "SDH", "简体" })

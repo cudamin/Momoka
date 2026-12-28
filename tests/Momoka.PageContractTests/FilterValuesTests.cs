@@ -51,6 +51,28 @@ internal static class FilterValuesTests
             Assert.Contains("ReferenceEquals(popup, PopupContaining(surface).Single())", probe);
             Assert.DoesNotContain("OpenMenuPopups()", probe);
         });
+        Test("筛选取证：先卸下上一页，逐次核实换肤后的年份入口和同层打开状态", () =>
+        {
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            while (root is not null && !File.Exists(Path.Combine(root.FullName, "Momoka.sln"))) root = root.Parent;
+            Assert.NotNull(root);
+            var shell = Path.Combine(root!.FullName, "src/Momoka.Shell");
+            var jellyfin = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.JellyfinFilterPanel.cs"));
+            var retire = jellyfin.IndexOf("ClearAndRemoveProbeFrame(frame", StringComparison.Ordinal);
+            var emby = jellyfin.IndexOf("await FilterValuesAsync();", StringComparison.Ordinal);
+            Assert.True(retire >= 0 && retire < emby, "Jellyfin 片库还在接收焦点和窗口变化时就打开了独立的 Emby 筛选");
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.FilterValues.cs"));
+            Assert.Contains("ThemeHost.Capture()", probe);
+            Assert.Contains("ThemeHost.Register(panel)", probe);
+            Assert.Contains("!surface.IsLoaded", probe);
+            var focus = probe.IndexOf("button.Focus(FocusState.Programmatic)", StringComparison.Ordinal);
+            var invoke = probe.IndexOf("Invoke(button);", StringComparison.Ordinal);
+            Assert.True(focus >= 0 && focus < invoke);
+            var settled = probe.IndexOf("await LayoutFilterAsync(\"展开表面\", surface);", StringComparison.Ordinal);
+            var owner = probe.IndexOf("PopupContaining(surface)", StringComparison.Ordinal);
+            Assert.True(settled >= 0 && owner > settled);
+            Assert.Contains("flyout.IsOpen && row.IsOpen && surface.IsLoaded && surface.ActualHeight > 0", probe[settled..owner]);
+        });
         Test("筛选全选：只清当前字段、刷新复选且仅通知一次", () =>
         {
             var selection = new ItemFilters();

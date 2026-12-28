@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Diagnostics;
 using Momoka.Emby;
+using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.Views;
 
@@ -38,7 +39,7 @@ public sealed partial class MetadataDialog : ContentDialog
         // The title says what is being done; this says what it is being done to. Worth the line: the
         // menu that opened this dialog is gone by the time it is up, and a form full of somebody else's
         // 简介 is easy to mistake for the right one.
-        Title = $"编辑元数据 — {item.Name}";
+        Title = $"{Title} — {item.Name}";
 
         NameBox.Text = edit.Name;
         OriginalTitleBox.Text = edit.OriginalTitle;
@@ -69,7 +70,9 @@ public sealed partial class MetadataDialog : ContentDialog
                 // The one box a season shows is its own number, which lives in IndexNumber — the same
                 // field an episode calls 集号. Relabelled rather than remapped, so what is saved is
                 // still the field that was read.
-                IndexBox.Header = "季号";
+                IndexBox.Header = ParentIndexBox.Header;
+                Grid.SetColumn(IndexBox, 0);
+                Grid.SetColumnSpan(IndexBox, 2);
                 break;
         }
 
@@ -94,6 +97,12 @@ public sealed partial class MetadataDialog : ContentDialog
         ParentIndexNumber = ParentIndexBox.Text
     };
 
+    // ContentDialog 只设上限会随短标题缩到最小宽度，错误出现时又会伸长。沿用同类多列表单的正文限制。
+    private void OnDialogSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        DialogBody.Width = Math.Clamp(args.NewSize.Width - 80, 0, 672);
+    }
+
     private void OnEdited(object sender, TextChangedEventArgs e) => Validate();
 
     /// <summary>
@@ -105,7 +114,7 @@ public sealed partial class MetadataDialog : ContentDialog
         if (_saving) return;
         var problem = Edit.Problem;
 
-        Problem.Message = problem ?? string.Empty;
+        Problem.Message = UiText.Translate(problem ?? string.Empty);
         Problem.IsOpen = problem is not null;
         IsPrimaryButtonEnabled = problem is null;
     }
@@ -130,7 +139,7 @@ public sealed partial class MetadataDialog : ContentDialog
         catch (Exception error)
         {
             Log.Warn("ui", "编辑元数据保存失败", error);
-            Problem.Message = $"保存失败：{Failure.Describe(error)}。输入已保留，可以重试或取消。";
+            Problem.Message = UiText.Format("保存失败：{0}。输入已保留，可以重试或取消。", Failure.Describe(error));
             Problem.IsOpen = true;
         }
         finally

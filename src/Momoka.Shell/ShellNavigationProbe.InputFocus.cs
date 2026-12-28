@@ -169,6 +169,7 @@ internal sealed partial class ShellNavigationProbe
                         $"{theme.Id} 快捷键输入框静止时未使用官方控件面");
                     var label = Get<TextBlock>(shortcut, "ComboLabel");
                     Call(shortcut, "StartCapture", FocusState.Keyboard);
+                    Require(shortcut.IsCapturing && shortcut.FocusState == FocusState.Keyboard, "抓键框未进入键盘录制");
                     try
                     {
                         await LayoutAsync(card);
@@ -182,8 +183,25 @@ internal sealed partial class ShellNavigationProbe
                             "快捷键的系统键盘焦点仍使用强调色");
                         await SaveProbeScreenAsync($"input-focus-{theme.Id}-{width}-shortcut-screen.png");
                     }
-                    finally { Call(shortcut, "FinishCapture", null, false); }
-                    Require(label.Text == "Ctrl+K" && shortcut.Combo == label.Text, "取消录制后未恢复原组合键");
+                    finally
+                    {
+                        Require(text.IsLoaded && text.Focus(FocusState.Keyboard), "普通输入框未接收返回焦点");
+                    }
+                    // LostFocus 在焦点切换后送达。先确认目标与真实键盘焦点一致，再核对抓键已经取消。
+                    await LayoutAsync(text);
+                    Require(ReferenceEquals(FocusManager.GetFocusedElement(text.XamlRoot), text)
+                        && text.FocusState == FocusState.Keyboard, "抓键后焦点未回到普通输入框");
+                    Require(!shortcut.IsCapturing && shortcut.Combo == "Ctrl+K", "失焦后仍在抓键或原有组合键被改写");
+                    Require(label.Text == "Ctrl+K" && shortcut.Combo == label.Text, "失焦取消录制后未恢复原组合键标签");
+                    // 再验证显式取消抓键也恢复原组合键标签。
+                    Require(shortcut.Focus(FocusState.Keyboard), "取消录制后无法重新聚焦快捷键框");
+                    Call(shortcut, "StartCapture", FocusState.Keyboard);
+                    await LayoutAsync(card);
+                    Require(shortcut.IsCapturing && label.Text == UiText.Translate("按快捷键…"), "重新抓键后未进入录制状态");
+                    Call(shortcut, "FinishCapture", null, false);
+                    await LayoutAsync(card);
+                    Require(!shortcut.IsCapturing && label.Text == "Ctrl+K" && shortcut.Combo == label.Text,
+                        "取消录制后未恢复原组合键");
                     Require(text.Text == "猫与龙" && search.Text == "*S01E0?*.mkv E02" && number.Value == 24,
                         "切换焦点或主题改变了输入内容");
                 }

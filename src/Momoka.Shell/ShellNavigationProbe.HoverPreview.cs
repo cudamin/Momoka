@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Composition;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
@@ -24,7 +25,8 @@ internal sealed partial class ShellNavigationProbe
         var landscape = await FixtureImageAsync(800, 400);
         var logoBytes = await FixtureImageAsync(420, 88);
         var originalTheme = ThemeHost.Current;
-        var originalMotion = HomeMotion.PreferenceEnabled;
+        var originalMotion = HomeMotion.PreferenceLevel;
+        var originalGpu = HomeMotion.GpuPreferenceEnabled;
         var shell = new ShellPage();
         shell.Attach(fixture.Services);
         Get<FrameworkElement>(shell, "SignIn").Visibility = Visibility.Collapsed;
@@ -56,6 +58,7 @@ internal sealed partial class ShellNavigationProbe
         {
             // 弹窗打开后再切换宿主的置顶状态，可能使截图只拍到下面的原卡。
             _window.TopMost = true;
+            TraceLibraryForeground("hover-top-on");
             foreach (var width in new[] { 1280, 760, 360 })
             {
                 await LayoutAtClientSizeAsync(scroll, width, 900);
@@ -163,8 +166,18 @@ internal sealed partial class ShellNavigationProbe
                     Require(play.Visibility == card.PlayVisibility, "播放入口未沿用卡片能力");
                     var bounds = Bounds(preview, _root);
                     var artBounds = Bounds(Get<FrameworkElement>(poster, "Art"), _root);
+                    var captionBounds = Bounds(caption, _root);
+                    var cut = captionBounds.Top < bounds.Bottom && captionBounds.Bottom > bounds.Bottom;
+                    var previewTitle = Get<TextBlock>(preview, "TitleText");
+                    readings.Add($"{width}/{scenario}: caption={captionBounds} panel={bounds} cut={cut} " +
+                        $"captionOpacity={caption.Opacity} title={previewTitle.Text} trimmed={previewTitle.IsTextTrimmed}");
+                    // 原版的空资料卡在这里露出半行。先存画面，失败也能和修复后的同态对照。
+                    if (scenario != "resume" || cut)
+                        await SaveProbeScreenAsync($"hover-preview-{scenario}-{width}-screen.png", PopupContaining(preview));
                     Require(caption.Opacity == 0 && poster.ActualHeight == cardHeight,
-                        $"预览重开时原卡标题仍在或货架高度改变：{width}/{scenario}");
+                        $"预览重开时原卡标题仍在或货架高度改变：{width}/{scenario}，{captionBounds} / {bounds}");
+                    Require(previewTitle.Text == card.Title && previewTitle.ActualHeight > 0
+                        && (scenario != "empty" || !previewTitle.IsTextTrimmed), "预览标题缺字或与原卡不符");
                     Require(Math.Abs(bounds.Left + bounds.Width / 2 - artBounds.Left - artBounds.Width / 2) < 1
                         && Math.Abs(bounds.Top + bounds.Height / 2 - artBounds.Top - artBounds.Height / 2) < 1,
                         $"预览没有以封面中心对齐：panel={bounds}; art={artBounds}");
@@ -242,9 +255,10 @@ internal sealed partial class ShellNavigationProbe
                                 HomeMotion.ApplyPreference(false);
                                 Require(completed == 1 && Get<Grid>(preview, "Panel").Visibility == Visibility.Collapsed, "关动画未立即落定");
                                 await HoverMorphFramesAsync(preview, readings);
+                                await HoverReducedFramesAsync(preview, readings);
                             }
                             else readings.Add("系统动画关闭，未覆盖有帧反转");
-                            HomeMotion.ApplyPreference(originalMotion);
+                            HomeMotion.ApplyPreference(originalMotion, originalGpu);
                             preview.PlayEnter();
                             await UntilAsync(() => !Get<bool>(preview, "_running"));
                             // 底边案例让整张原卡仍在视口内，避免焦点自动滚动按产品规则关闭预览。
@@ -279,10 +293,14 @@ internal sealed partial class ShellNavigationProbe
                         await UntilAsync(() => fixture.Actions.Opened == opened + 1 && !popup.IsOpen);
                         Require(actions == expected, "打开详情错误触发了播放");
                     }
-                    else
+                    else CheckPicture(preview, popup, width, scenario);
+                    if (scenario == "empty" && cut)
                     {
-                        await SaveProbeScreenAsync($"hover-preview-{scenario}-{width}-screen.png", PopupContaining(preview));
-                        CheckPicture(preview, popup, width, scenario);
+                        Call(poster, "ClosePreview", false);
+                        Require(ShowPreview() == card.Title, "退场中断后空资料卡未重开");
+                        await UntilAsync(() => !Get<bool>(preview, "_running"));
+                        Require(popup.IsOpen && caption.Opacity == 0 && previewTitle.Text == card.Title,
+                            "上次退场恢复了重开后的半截片名");
                     }
                     readings.Add($"{width}/{scenario}: panel={before}; media={mediaBefore}; Closed后重开通过");
                     Call(poster, "ClosePreview", true);
@@ -295,19 +313,24 @@ internal sealed partial class ShellNavigationProbe
             // 沿用最后一组已稳定的窄窗，独立订阅卡不受影视货架的滚动影响。
             scroll.Visibility = Visibility.Collapsed;
             await CheckSubscriptionAsync();
+            TraceLibraryForeground("hover-subscription-complete");
             Require(actions == 3 && fixture.Actions.Opened == 3 && fixture.Actions.Plays == 0, "匿名动作次数错误或进入播放服务");
         }
         finally
         {
+            TraceLibraryForeground("hover-top-before-restore");
             _window.TopMost = originalTopMost;
+            TraceLibraryForeground("hover-top-restored");
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "hover-preview.txt"), readings);
             Call(poster, "ClosePreview", true);
             poster.Card?.AbandonPoster();
             shellRoot.Children.Remove(scroll);
             RemoveProbeShell(shell);
+            TraceLibraryForeground("hover-shell-removed");
             ThemeHost.Apply(originalTheme);
-            HomeMotion.ApplyPreference(originalMotion);
+            HomeMotion.ApplyPreference(originalMotion, originalGpu);
             ResizeInspect(1420, 980);
+            TraceLibraryForeground("hover-size-restored");
         }
 
         async Task CheckAlbumAsync()
@@ -357,7 +380,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 Call(poster, "ClosePreview", true);
                 card.AbandonPoster();
-                HomeMotion.ApplyPreference(originalMotion);
+                HomeMotion.ApplyPreference(originalMotion, originalGpu);
             }
         }
 
@@ -420,23 +443,34 @@ internal sealed partial class ShellNavigationProbe
                 Require(posters == 2, $"订阅清空后重绑同一张卡片未恢复海报请求，次数={posters}");
                 shellRoot.Children.Remove(subscription);
                 await UntilAsync(() => !subscription.IsLoaded);
+                readings.Add($"订阅离树时 live={Get<bool>(subscription, "_live")} connected={PreviewScrollWatch.IsConnected(subscription)} posters={posters}");
                 subscription.Card = null;
                 subscription.Card = card;
                 Require(posters == 2 && Get<MoviePilotSubscriptionCard?>(subscription, "_observedCard") is null
                     && !Get<CoverHoverSession>(subscription, "_hover").IsAttached,
                     $"订阅离树后仍监听卡片或悬停，图片请求次数={posters}");
+                card.Update(card.Subscription);
+                Require(posters == 2, "离树后订阅资料更新又请求了图片");
                 shellRoot.Children.Add(subscription);
                 await UntilAsync(() => subscription.IsLoaded && posters >= 3);
-                Require(posters == 3 && Get<CoverHoverSession>(subscription, "_hover").IsAttached
-                    && ReferenceEquals(Get<MoviePilotSubscriptionCard?>(subscription, "_observedCard"), card),
+                await LayoutAsync(subscription);
+                Require(posters == 3 && ReferenceEquals(Get<MoviePilotSubscriptionCard?>(subscription, "_observedCard"), card)
+                    && Get<CoverHoverSession>(subscription, "_hover").IsAttached,
                     "订阅重挂未恢复一次图片请求和悬停");
-                readings.Add("订阅预览退场换卡同步清图，清空重绑、离树换卡、重挂的请求次数依次为 2、2、3");
+                card.Update(card.Subscription);
+                Require(posters == 4, "订阅重挂后资料更新未恰好请求一次图片");
+                shellRoot.Children.Remove(subscription);
+                await UntilAsync(() => !subscription.IsLoaded);
+                card.Update(card.Subscription);
+                Require(posters == 4 && Get<MoviePilotSubscriptionCard?>(subscription, "_observedCard") is null,
+                    "无换卡的离树过渡仍收到了资料更新");
+                readings.Add("订阅退场清图，重绑、离树重绑和更新、重挂、重挂后更新和再离树更新的图片请求依次为 2、2、3、4、4");
                 readings.Add("订阅预览：背景请求一次，详情和编辑各一次，均先关闭再通知");
             }
             finally
             {
                 Call(subscription, "ClosePreview", true);
-                shellRoot.Children.Remove(subscription);
+                if (shellRoot.Children.Contains(subscription)) shellRoot.Children.Remove(subscription);
                 card.Release();
             }
 
@@ -535,6 +569,82 @@ internal sealed partial class ShellNavigationProbe
         Require(Get<Grid>(preview, "Panel").Opacity == 1, "半程卡片不应半透明");
         readings.Add($"冻结半程真实边框={middle}，最终={preview.ActualWidth:0.0}×{preview.ActualHeight:0.0}");
         state.InsertScalar("Progress", 1);
+    }
+
+    // 真实弹层上定点读取故事板。冻结采样仅验画面和折返起点，另跑自然结束，不用冻结时长估算帧率。
+    private async Task HoverReducedFramesAsync(CardPreview preview, List<string> readings)
+    {
+        var gpu = HomeMotion.GpuPreferenceEnabled;
+        var panel = Get<Grid>(preview, "Panel");
+        var surface = Get<Border>(preview, "Surface");
+        var main = Get<Image>(preview, "PreviewImage");
+        var incoming = Get<Image>(preview, "TransitionImage");
+        var closed = 0;
+        preview.PlayExit(() => closed++);
+        HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, gpu);
+        Require(closed == 1 && panel.Visibility == Visibility.Collapsed && !Get<bool>(preview, "_running"),
+            "完整档收起时换精简未立即交接");
+        preview.PlayEnter();
+        var enter = Get<Storyboard>(preview, "_panelFade");
+        Require(Get<ViewDebounce?>(preview, "_completion") is null && Track(enter).From == 0 && Track(enter).To == 1,
+            "精简档未从透明开始，或保留了完整档定时器");
+        enter.Pause();
+        enter.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(40));
+        await LayoutAsync(preview);
+        var opacity = panel.Opacity;
+        var middle = Bounds(surface, preview);
+        Require(opacity is > 0 and < 1 && Math.Abs(middle.Width - preview.ActualWidth) < 1
+            && Math.Abs(middle.Height - preview.ActualHeight) < 1, $"精简档不应撑开边框，opacity={opacity}，bounds={middle}");
+        await SaveProbeScreenAsync("hover-preview-reduced-enter-screen.png", PopupContaining(preview));
+        preview.PlayExit(() => closed++);
+        var exit = Get<Storyboard>(preview, "_panelFade");
+        Require(Track(exit).From == opacity && Track(exit).To == 0, "精简收起未延续当前透明度");
+        exit.Pause();
+        exit.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(25));
+        await LayoutAsync(preview);
+        var reverse = panel.Opacity;
+        Require(reverse > 0 && reverse < opacity, "精简反向后没有继续淡出");
+        await SaveProbeScreenAsync("hover-preview-reduced-exit-screen.png", PopupContaining(preview));
+        preview.PlayEnter();
+        var reopen = Get<Storyboard>(preview, "_panelFade");
+        Require(Track(reopen).From == reverse && Track(reopen).To == 1, "精简重开未从退场中帧接续");
+        HomeMotion.ApplyPreference(UiAnimationLevel.Full, gpu);
+        Require(panel.Visibility == Visibility.Visible && panel.Opacity == 1 && Get<Storyboard?>(preview, "_panelFade") is null,
+            "重开时换完整未落定");
+        await SaveProbeScreenAsync("hover-preview-reopened-screen.png", PopupContaining(preview));
+        Require(closed == 1 && !Get<bool>(preview, "_running"), "上次关闭回调覆盖了新面板");
+
+        var first = (await PosterLoader.DecodeAsync(await LibraryCoverFixtureAsync(1), 400))!;
+        var latest = (await PosterLoader.DecodeAsync(await LibraryCoverFixtureAsync(2), 400))!;
+        HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, gpu);
+        preview.SetArtwork(first);
+        var fade = Get<Storyboard>(preview, "_artworkFade");
+        fade.Pause();
+        fade.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(50));
+        await LayoutAsync(preview);
+        Require(Track(fade).From == 0 && Math.Abs(incoming.Opacity - 0.5) < 0.05 && panel.Opacity == 1
+            && ReferenceEquals(incoming.Source, first), "精简图片交接时长、透明度或当前图错误");
+        await SaveProbeScreenAsync("hover-preview-reduced-image-screen.png", PopupContaining(preview));
+        preview.SetArtwork(latest);
+        HomeMotion.ApplyPreference(UiAnimationLevel.Full, gpu);
+        Require(ReferenceEquals(main.Source, latest) && incoming.Source is null && Get<Storyboard?>(preview, "_artworkFade") is null,
+            "换档未采用最新图或仍覆盖着上一张图");
+        HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, gpu);
+        preview.PlayExit(() => closed++);
+        await UntilAsync(() => closed == 2 && panel.Visibility == Visibility.Collapsed);
+        preview.PlayEnter();
+        await UntilAsync(() => !Get<bool>(preview, "_running"));
+        Require(closed == 2 && panel.Opacity == 1 && ReferenceEquals(main.Source, latest), "精简自然收起、重开后留下旧时钟或旧图");
+        await SaveProbeScreenAsync("hover-preview-reduced-settled-screen.png", PopupContaining(preview));
+        readings.Add($"精简开合与图片轨各 100ms，面板={middle}，40ms 透明度={opacity}，反向 25ms={reverse}，关闭回调={closed}");
+        HomeMotion.ApplyPreference(UiAnimationLevel.Full, gpu);
+
+        static DoubleAnimation Track(Storyboard board)
+        {
+            var track = (DoubleAnimation)board.Children.Single();
+            Require(track.Duration.TimeSpan == TimeSpan.FromMilliseconds(100), "精简轨道不止 100ms 或缺少预期时长");
+            return track;
+        }
     }
 
     private async Task HoverArtworkFadeAsync(CardPreview preview, List<string> readings)

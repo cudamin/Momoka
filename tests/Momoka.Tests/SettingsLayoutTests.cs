@@ -59,12 +59,16 @@ internal static class SettingsLayoutTests
             Assert.Equal("False", search.Attribute("UpdateTextOnSelect")?.Value);
             Assert.Equal("OnSettingsSearchSubmitted", search.Attribute("QuerySubmitted")?.Value);
             Assert.True(search.Attribute("QueryIcon") is null, "搜索图标已移到左侧，右侧不再重复显示");
-            Assert.Equal("1", search.Attribute("BorderThickness")?.Value);
-            Assert.True(search.Descendants().Any(element => element.Attribute(Xaml + "Key")?.Value == "TextControlBorderThemeThicknessFocused"
-                && element.Value == "1"), "焦点边框四边应等粗");
+            Assert.Equal("{StaticResource EgSearchBoxStyle}", search.Attribute("Style")?.Value);
+            Assert.Equal("OnShortcutSearchLoaded", Named(document, "ShortcutSearchBox").Attribute("Loaded")?.Value);
+            Assert.Equal("OnShortcutSearchUnloaded", Named(document, "ShortcutSearchBox").Attribute("Unloaded")?.Value);
             Assert.True(search.Parent?.Attribute("CornerRadius") is null, "搜索框圆角只绘制一层，不叠加外层裁剪");
             var searchButton = Named(document, "SettingsSearchButton");
             Assert.Equal("OnSettingsSearchClick", searchButton.Attribute("Click")?.Value);
+            Assert.Equal("False", searchButton.Attribute("IsTabStop")?.Value);
+            Assert.Equal("Center", searchButton.Attribute("VerticalAlignment")?.Value);
+            Assert.Equal("32", searchButton.Attribute("Width")?.Value);
+            Assert.Equal("32", searchButton.Attribute("Height")?.Value);
             Assert.Equal("Left", searchButton.Attribute("HorizontalAlignment")?.Value);
             Assert.Equal(search.Parent, searchButton.Parent);
             Assert.True(Named(document, "CompactCategoryNavigation").Ancestors().Contains(navigation));

@@ -403,6 +403,15 @@ internal static class Program
             page.PreviewKey(VirtualKey.Escape);
             Assert.False(page.NoticeShown);
         });
+        Test("弹幕输入框聚焦时底层按键先退出编辑，不关闭提示", () =>
+        {
+            var page = new PlayerPage { NoticeShown = true, DanmakuInputFocused = true };
+            Assert.True(page.FallbackKey(VirtualKey.Escape));
+            Assert.False(page.DanmakuInputFocused);
+            Assert.True(page.NoticeShown);
+            Assert.True(page.FallbackKey(VirtualKey.Escape));
+            Assert.False(page.NoticeShown);
+        });
         Test("关闭提示、确认跳过、暂停共用空格，每次独立按下只执行一个动作", () =>
         {
             var page = new PlayerPage { NoticeShown = true };

@@ -9,6 +9,19 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private static Button RequireLabeledSearch(AutoSuggestBox box)
+    {
+        RequireSearchRadius(box);
+        var editor = Descendants(box).OfType<TextBox>().Single();
+        var frame = Descendants(editor).OfType<Border>().Single(item => item.Name == "BorderElement");
+        var submit = Descendants(editor).OfType<Button>().Single(item => item.Name == "QueryButton");
+        Require(box.MinHeight == 36 && box.MinWidth == 0 && box.Header is string { Length: > 0 }
+            && editor.HeaderTemplate == PanelToken<DataTemplate>("EgPanelFieldHeaderTemplate")
+            && PanelVisible(frame) && frame.ActualHeight >= PanelRowHeight - 1 && PanelVisible(submit) && submit.IsEnabled,
+            $"{box.Name} 表头、输入区、最小高度或提交键异常");
+        return submit;
+    }
+
     private async Task MoviePilotManualOrganizeAsync()
     {
         var server = new ManualOrganizeServer();
@@ -179,9 +192,15 @@ internal sealed partial class ShellNavigationProbe
             await ShowAsync(expectHistoryProblem: true);
             Require(Get<StackPanel>(dialog!, "HistoryLookupPanel").Visibility == Visibility.Visible &&
                 !Get<Button>(dialog!, "PreviewButton").IsEnabled, "缺少原记录时未展示直接重试入口");
+            var historySearch = Get<AutoSuggestBox>(dialog!, "HistoryQuery");
+            var historySubmit = RequireLabeledSearch(historySearch);
+            var historyEditor = Descendants(historySearch).OfType<TextBox>().Single();
+            Require(historyEditor.Focus(FocusState.Keyboard), "历史检索不能键盘聚焦");
+            await LayoutAsync(dialog!);
+            Require(ReferenceEquals(FocusManager.GetFocusedElement(historyEditor.XamlRoot), historyEditor), "历史检索没有保留焦点");
             await SaveProbeScreenAsync("mp-manual-history-missing-screen.png", PopupContaining(dialog!));
             server.EmptyHistory = false;
-            Call(dialog!, "OnHistoryQuery", Get<AutoSuggestBox>(dialog!, "HistoryQuery"), new AutoSuggestBoxQuerySubmittedEventArgs());
+            new ButtonAutomationPeer(historySubmit).Invoke();
             await UntilAsync(() => Get<Button>(dialog!, "PreviewButton").IsEnabled &&
                 Get<StackPanel>(dialog!, "HistoryLookupPanel").Visibility == Visibility.Collapsed);
             Require(!Get<InfoBar>(dialog!, "Problem").IsOpen && server.Writes == 1, "历史恢复后仍报错或额外提交整理");

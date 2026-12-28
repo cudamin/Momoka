@@ -26,6 +26,7 @@
     <Compile Include="..\..\src\Momoka.Shell\Views\ItemCommands.Root.cs" Link="Production\ItemCommands.Root.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\ItemCommands.FnNasMatch.cs" Link="Production\ItemCommands.FnNasMatch.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\LibraryPage.SearchLifecycle.cs" Link="Production\LibraryPage.SearchLifecycle.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\LibraryPanelInput.cs" Link="Production\LibraryPanelInput.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\MoviePilotSubscriptionPage.Lifecycle.cs" Link="Production\MoviePilotSubscriptionPage.Lifecycle.cs" />
     <EmbeddedResource Include="README.md" LogicalName="Project.README.md" />
     <EmbeddedResource Include="..\..\src\Momoka.Shell\Views\FnNasMatchDialog.xaml" LogicalName="Production.FnNasMatchDialog.xaml" />

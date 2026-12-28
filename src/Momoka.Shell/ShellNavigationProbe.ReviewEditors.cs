@@ -9,11 +9,15 @@ internal sealed partial class ShellNavigationProbe
 {
     // Real controls and UIA Invoke/Toggle; text is assigned through control properties. No pointer,
     // server session, HTTP, account or notification delivery is used by these anonymous delegates.
-    private async Task ReviewMetadataEditorAsync()
+    private Task ReviewMetadataEditorAsync() => ForMetadataLanguagesAsync(ReviewLocalizedMetadataEditorAsync);
+
+    private async Task ReviewLocalizedMetadataEditorAsync()
     {
-        foreach (var width in new[] { 1100, 760 })
+        var english = Localization.UiText.Language == Configuration.UiLanguages.English;
+        var prefix = english ? "review-metadata-en" : "review-metadata";
+        foreach (var width in new[] { 1100, 760, 540 })
         {
-            await LayoutAtClientSizeAsync(_root, width, 900);
+            await LayoutAtClientSizeAsync(_root, width, width == 540 ? 680 : 900);
             var original = new JsonObject
             {
                 ["Id"] = "offline-review-metadata",
@@ -24,7 +28,7 @@ internal sealed partial class ShellNavigationProbe
             var attempts = 0;
             var pending = Pending<bool>();
             JsonObject? submitted = null;
-            var dialog = new MetadataDialog(new EmbyItem { Id = "offline-review-metadata", Name = "离线标签与草稿", Type = EmbyItemType.Movie },
+            var dialog = new MetadataDialog(new EmbyItem { Id = "offline-review-metadata", Name = "离线标签与草稿", Type = width == 540 ? EmbyItemType.Episode : EmbyItemType.Movie },
                 ItemMetadataEdit.Read(original), async edit =>
                 {
                     attempts++;
@@ -46,6 +50,19 @@ internal sealed partial class ShellNavigationProbe
                 tags.Text = "\"Sci-Fi, Fantasy\"、新标签";
                 await UntilAsync(() => dialog.IsPrimaryButtonEnabled);
                 ReviewEditorBounds(dialog);
+                var scroll = Get<ScrollViewer>(dialog, "EditorScroll");
+                var prompt = Get<InfoBar>(dialog, "Problem");
+                var progress = Get<ProgressBar>(dialog, "SavingProgress");
+                Require(Equals(dialog.Title, (english ? "Edit metadata" : "编辑元数据") + " — 离线标签与草稿")
+                    && Equals(title.Header, english ? "Name" : "名称"), "Jellyfin 标题或名称未跟随应用语言");
+                var originalWidth = title.ActualWidth;
+                Require(originalWidth >= (width == 540 ? 410 : 610), "Jellyfin 短片名使多列编辑器缩到最小宽度");
+                Require(!prompt.IsOpen && progress.Visibility == Visibility.Collapsed, "编辑状态意外残留旧的保存反馈");
+                await SaveProbeScreenAsync($"{prefix}-{width}-editing-screen.png", PopupContaining(dialog));
+                if (width == 540) Require(scroll.ScrollableHeight > 0, "窄窗单集表单未形成可滚动尾部");
+                if (scroll.ScrollableHeight > 0) await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
+                Require(Math.Abs(scroll.ScrollableHeight - scroll.VerticalOffset) <= 1,
+                    "未滚动到表单尾部，无法验证反馈区是否脱离正文");
                 MetadataInvoke(MetadataButton(dialog, "PrimaryButton"));
                 await UntilAsync(() => attempts == 1 && !Get<bool>(dialog, "_saving"));
                 Require(!shown.IsCompleted && title.Text == "离线修改后保留的草稿"
@@ -53,7 +70,14 @@ internal sealed partial class ShellNavigationProbe
                     && dialog.IsPrimaryButtonEnabled, "Jellyfin 表保存失败丢了输入、反馈或重试入口");
                 Require(submitted?["Tags"] is JsonArray { Count: 2 } values && values[0]?.GetValue<string>() == "Sci-Fi, Fantasy",
                     "实际表单把单个带逗号标签拆开");
-                await SaveProbeScreenAsync($"review-metadata-{width}-failed-screen.png", PopupContaining(dialog));
+                await LayoutAsync(dialog);
+                CheckStatus(prompt);
+                Require(prompt.Message.StartsWith(english ? "Could not save." : "保存失败：", StringComparison.Ordinal),
+                    "保存失败提示没有随表单切换语言");
+                var message = Descendants(prompt).OfType<TextBlock>().Single(block => block.Text == prompt.Message);
+                Require(!message.IsTextTrimmed && PanelVisible(message) && message.ActualWidth > 0 && message.ActualHeight > 0,
+                    "保存失败提示没有完整文本");
+                await SaveProbeScreenAsync($"{prefix}-{width}-failed-screen.png", PopupContaining(dialog));
                 MetadataInvoke(MetadataButton(dialog, "PrimaryButton"));
                 await UntilAsync(() => attempts == 2 && Get<bool>(dialog, "_saving"));
                 Require(!dialog.IsPrimaryButtonEnabled && !Get<ScrollViewer>(dialog, "EditorScroll").IsEnabled
@@ -61,23 +85,46 @@ internal sealed partial class ShellNavigationProbe
                 MetadataInvoke(MetadataButton(dialog, "CloseButton"));
                 await SettleAsync();
                 Require(!shown.IsCompleted, "在途保存被取消按钮丢弃");
-                await SaveProbeScreenAsync($"review-metadata-{width}-saving-screen.png", PopupContaining(dialog));
+                CheckStatus(progress);
+                Require(!prompt.IsOpen && prompt.Visibility == Visibility.Collapsed, "重试期间错误条仍占用空间");
+                await SaveProbeScreenAsync($"{prefix}-{width}-saving-screen.png", PopupContaining(dialog));
                 pending.TrySetResult(true);
                 Require(await shown == ContentDialogResult.Primary && dialog.Changed && attempts == 2,
                     "重试成功未关闭或未交付已确认结果");
                 Require(original["Name"]?.GetValue<string>() == "离线标签与草稿" && original["Tags"]!.AsArray().Count == 1,
                     "匿名保存修改了原始文档，下一次重试会变成假无改动");
+
+                void CheckStatus(FrameworkElement status)
+                {
+                    ReviewEditorBounds(dialog);
+                    var box = Bounds(status, _root);
+                    var editor = Bounds(scroll, _root);
+                    Require(status.Visibility == Visibility.Visible && box.Height > 0 && box.Width > 0
+                        && box.Top >= 0 && box.Left >= 0 && box.Right <= _root.ActualWidth + 1
+                        && Math.Abs(editor.Top - box.Bottom - 12) <= 1 && Math.Abs(title.ActualWidth - originalWidth) <= 1,
+                        $"{width} 保存反馈被裁切、跟随内容滚动或导致字段变宽，状态 {box}，正文 {editor}");
+                }
             }
             finally { pending.TrySetResult(false); dialog.Hide(); await shown; }
 
             var cancelledWrites = 0;
-            var cancelled = new MetadataDialog(new EmbyItem { Name = "取消草稿", Type = EmbyItemType.Movie }, ItemMetadataEdit.Read(original),
+            var cancelled = new MetadataDialog(new EmbyItem { Name = "取消草稿", Type = width == 540 ? EmbyItemType.Season : EmbyItemType.Movie }, ItemMetadataEdit.Read(original),
                 _ => { cancelledWrites++; return Task.FromResult(true); })
             { XamlRoot = _root.XamlRoot, RequestedTheme = ElementTheme.Dark };
             var cancelledShown = cancelled.ShowAsync().AsTask();
             try
             {
                 await LayoutAsync(cancelled);
+                if (width == 540)
+                {
+                    var season = Get<TextBox>(cancelled, "IndexBox");
+                    await ScrollProbeAsync(Get<ScrollViewer>(cancelled, "EditorScroll"), Get<ScrollViewer>(cancelled, "EditorScroll").ScrollableHeight);
+                    Require(Equals(season.Header, english ? "Season number" : "季号")
+                        && Get<TextBox>(cancelled, "ParentIndexBox").Visibility == Visibility.Collapsed
+                        && Math.Abs(season.ActualWidth - Get<TextBox>(cancelled, "NameBox").ActualWidth) <= 1,
+                        "单季编号未使用当前语言的整行标题");
+                    await SaveProbeScreenAsync($"{prefix}-{width}-season-screen.png", PopupContaining(cancelled));
+                }
                 Get<TextBox>(cancelled, "NameBox").Text = "取消后不保存";
                 MetadataInvoke(MetadataButton(cancelled, "CloseButton"));
                 Require(await cancelledShown == ContentDialogResult.None && cancelledWrites == 0, "取消Jellyfin表触发保存委托");

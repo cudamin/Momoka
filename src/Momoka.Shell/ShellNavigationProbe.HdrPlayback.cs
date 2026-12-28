@@ -23,6 +23,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task PlayerHdrPlaybackAsync()
     {
+        using var playerTitle = UsePlayerProbeTitleBar();
         using var fixture = CreateFixture();
         var settings = fixture.Settings;
         settings.Mpv.Backend = MpvBackendKind.BuiltInLibMpv;
@@ -52,7 +53,7 @@ internal sealed partial class ShellNavigationProbe
         {
             ResizeProbeClient(1100, 760);
             _window.TopMost = true;
-            page.ShowChromeForShot(null);
+            page.ShowChromeForShot(null, sampleMinimize: false);
             await LayoutAsync(page);
             await UntilAsync(() => vm.Tracks.Any(track => track.Type == "video") && playback.HdrInfo is
             { Source: VideoRange.Pq, Actual: HdrTarget.Sdr, Reason: HdrReason.ToneMap }, 200);
@@ -106,7 +107,7 @@ internal sealed partial class ShellNavigationProbe
         async Task OpenAsync()
         {
             await UntilAsync(() => !menu.IsOpen && OpenMenuPopups().Length == 0);
-            page.ShowChromeForShot(null);
+            page.ShowChromeForShot(null, sampleMinimize: false);
             await LayoutAsync(page);
             await WaitForDiagnosticsFrameAsync();
             menu.ShowAt(page, new FlyoutShowOptions { Position = new Windows.Foundation.Point(80, 80) });

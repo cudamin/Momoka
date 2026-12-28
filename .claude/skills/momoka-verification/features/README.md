@@ -16,12 +16,24 @@
 
 | 功能 | 本地图种子入口 | 应观察的结果 | 运行状态 |
 | --- | --- | --- | --- |
+| [设置下拉选择实屏](settings-search.md#设置下拉选择实屏) | `InspectSelectionSurfaces` | 媒体单选可取消、可恢复，版式保持不变 | 按本轮五组六态主屏与 UIA 记录判定，键鼠另验 |
+| [设置双宿主实屏](settings-search.md#设置双宿主实屏) | `InspectSelectionHosts` | 页内回退和独立设置窗各自核对下拉及数字框 | 每个宿主五组，含展开中换色共 44 张实屏，材质状态和像素分开 |
+| [设置下拉键鼠选择](settings-search.md#设置下拉键鼠选择) | `InspectSelectionInput` | 单击、悬停、取消、焦点往返并用键盘提交 | 八个操作逐步取证，UIA 另验 |
+| [设置下拉纯键盘](settings-search.md#设置下拉纯键盘) | `InspectSelectionKeyboard` | Tab 进入、取消、返回、重开与提交 | 八个按键分步取证，鼠标悬停另验 |
 | [通用弹窗](dialogs.md) | `InspectOutsideDismiss` | 内部操作保留弹窗；关闭或点外后回原页 | 2026-12-12 首次证明通过打开、内部按钮、关闭与重开；点外、下拉和菜单待验，历史证据见 PROGRESS |
+| [更多表单与设置实屏](dialogs.md#更多表单与设置实屏) | `InspectMoreFormsReference` | 同一控件切换主题并恢复，取消后无写入 | 仅按本轮主屏和 UIA 回执判定，实际键鼠另验 |
+| [更多表单键鼠取消](dialogs.md#更多表单键鼠取消) | `InspectMoreFormsInput` | 标题与锁定间往返，撤销后再清空，点外取消不穿透 | 须有同轮九步输入和取消回执，读屏另验 |
 | [媒体库搜索](library-search.md) | `InspectLibrary` | 用户输入提交后查询词与结果同屏，能再次搜索 | 待验 |
+| [海报预览首键](library-search.md#海报预览首键) | `InspectPreviewKeyboard` | 分两次打开预览，分别按 Tab 与 Shift+Tab，核对焦点归还和零播放 | 待验，直接聚焦不能代替真实按键 |
+| [键盘登录到设置](library-search.md#键盘登录到设置) | `InspectKeyboardJourneyManual` | 从匿名登录切换来源，按 Enter 从窄窗搜索到详情，再经侧栏打开独立设置窗并返回原结果 | 待验，续跑只记实际输入的步骤 |
+| [片库详情首键](library-search.md#片库详情首键) | `InspectLibraryDetailKeyboard` | 宽窄与切视图后分别验证详情首键和返回原卡 | 待验，程序移焦单列 |
+| [筛选键鼠往返](library-search.md#筛选键鼠往返) | `InspectFilterInput` | 鼠标和键盘交替打开、关闭筛选，核对退场反向、遮罩命中、焦点和离页返回 | 按本次实际输入回执与主屏实拍判定 |
 | [音乐列表与随机播放](music-library.md) | `page-tabs` 匿名侧栏与 `music-controls` 播放控件 | 重进歌曲顺序不变，读取失败可重试，随机播放开关在本机保存 | 自动化范围见本次分区报告，实服待验 |
 | [剧集与单集详情](detail-view.md) | `InspectDetail`、`InspectFile`、`InspectMoviePilotDetail` | 详情标题与季集正确，MoviePilot 选季取消后操作可用，核对搜索菜单、文件统计与拖窗帧 | 待验 |
 | [设置、外观与快捷键](settings-search.md) | `InspectSettingsOpening` | 搜索定位高级项并接收焦点，颜色与字体可恢复，快捷键分类和搜索联动，改绑后刷新，设置窗口可关闭再重开 | 待验 |
 | [版本更新横幅](settings-search.md) | `shell` 分区的匿名更新源和模拟浏览器 | 启动时只提示正式版更新。手动检查可查看预发布版，点击「打开下载页」直达对应版本的发布页 | 自动化结果见本次分区报告，外部浏览器另验 |
+| [主窗内设置](settings-search.md#主窗内设置) | `InspectSettingsInlineHost` | 从 `ShellPage.Open` 进入页内设置，核对两档布局和返回主页 | 待验，建窗失败触发另验 |
+| [界面动画与旧偏好](settings-search.md) | `InspectSettingsOpening` | 动画三档均可搜索定位，Tab 直接移到封面文字对齐。另用 `motion-preferences` 将两组匿名 GPU 旧值与三档交叉验证六种组合 | 窗口重开、匿名跨进程恢复、系统禁用与实际执行路径分别取证，按本轮回执判定 |
 
 地图不是已通过报告。局部页面种子不能覆盖普通首页、侧栏、全局搜索、返回历史等其他用户入口；功能文件列出的其他入口必须分别取证。主技能要求的首次端到端证明可以只选择一个映射功能，剩余项目保持待验。
 

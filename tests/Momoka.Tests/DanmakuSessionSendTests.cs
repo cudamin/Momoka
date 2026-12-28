@@ -2,6 +2,7 @@ using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Danmaku;
 using Momoka.Mpv;
+using Momoka.Shell.Localization;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -49,7 +50,7 @@ internal static partial class DanmakuSessionTests
                 Assert.True(f.Session.InputVisible);
                 Assert.True(f.Session.CanSend);
                 Assert.True(f.Session.SendEnabled);
-                Assert.Equal("发到弹弹play（最多100字）", f.Session.InputPlaceholder);
+                CheckInputText(f.Session.InputPlaceholder, "发到弹弹play（最多100字）", "DandanPlay · max 100");
 
                 f.Host.Playback = f.Host.Playback with { IsPlaying = false };
                 Assert.False(f.Session.CanSend);
@@ -82,7 +83,7 @@ internal static partial class DanmakuSessionTests
                 Assert.True(f.Session.InputVisible);
                 Assert.False(f.Session.CanSend);
                 Assert.False(f.Session.SendEnabled);
-                Assert.Equal("请先选择并加载弹弹play弹幕库", f.Session.InputPlaceholder);
+                CheckInputText(f.Session.InputPlaceholder, "请先选择并加载弹弹play弹幕库", "Load DandanPlay comments first");
 
                 f.Session.SendNativeAsync(SendPayload(f.Session.InputContext, "only-custom", "不能发送"))
                     .GetAwaiter().GetResult();
@@ -96,8 +97,29 @@ internal static partial class DanmakuSessionTests
                 f.Session.OnSettingsChanged();
                 Assert.False(f.Session.SendSupported);
                 Assert.False(f.Session.InputVisible);
-                Assert.Equal("", f.Session.InputPlaceholder);
+                CheckInputText(f.Session.InputPlaceholder, "", "");
             });
+        });
+
+        Test("弹幕输入：仅显示官方库时简化占位，拒绝发送不回显服务端正文或翻译用户草稿", () =>
+        {
+            InFixture(f =>
+            {
+                PrepareOfficialLoaded(f);
+                CheckInputText(f.Session.InputPlaceholder, "发条弹幕（最多100字）", "Danmaku · max 100");
+                CheckInputText(f.Session.SendButtonText, "发送", "Send");
+                f.Transport.Handler = (request, _) => request.Method == HttpMethod.Post
+                    ? Task.FromResult(Reply("""{"success":false,"errorCode":1,"errorMessage":"server-only"}"""))
+                    : Task.FromResult(f.DefaultResponse(request));
+                f.Session.Draft = "已发送";
+                f.Session.SendAsync().GetAwaiter().GetResult();
+                CheckInputText(f.Session.SendStatus, "弹弹play 未接受这条弹幕，请检查应用的发送额度和权限。",
+                    "DandanPlay rejected this comment. Check the app’s sending quota and permissions.");
+                Assert.Equal("已发送", f.Session.Draft);
+                var post = f.Transport.Requests.Single(request => request.Method == HttpMethod.Post);
+                using var body = JsonDocument.Parse(post.Body);
+                Assert.Equal("已发送", body.RootElement.GetProperty("comment").GetString());
+            }, DanmakuSourceMode.DandanPlay);
         });
 
         Test("弹幕会话：输入上下文重置按需保留或清空草稿并推送新租约", () =>
@@ -110,7 +132,7 @@ internal static partial class DanmakuSessionTests
                 var firstContext = f.Session.InputContext;
                 f.Session.Draft = "   ";
                 f.Session.SendAsync().GetAwaiter().GetResult();
-                Assert.Equal("请输入 1～100 个字符的单行弹幕。", f.Session.SendStatus);
+                CheckInputText(f.Session.SendStatus, "请输入 1～100 个字符的单行弹幕。", "Enter 1–100 characters on one line.");
                 Assert.Equal("   ", f.Session.Draft, "校验失败保留草稿");
 
                 f.Session.ResetInput(preserveDraft: true);
@@ -184,7 +206,7 @@ internal static partial class DanmakuSessionTests
                 Assert.False(second.Success);
                 Assert.Equal("请输入 1～100 个字符的单行弹幕。", second.Message);
                 Assert.False(f.Session.Sending);
-                Assert.Equal("请输入 1～100 个字符的单行弹幕。", f.Session.SendStatus);
+                CheckInputText(f.Session.SendStatus, "请输入 1～100 个字符的单行弹幕。", "Enter 1–100 characters on one line.");
                 Assert.False(f.Host.Commands.OfType<DanmakuCommand.InputState>().Last().Busy);
 
                 count = f.Host.Commands.OfType<DanmakuCommand.InputResult>().Count();
@@ -217,8 +239,8 @@ internal static partial class DanmakuSessionTests
                     () => f.Transport.Requests.Any(request => request.Method == HttpMethod.Post), TimeSpan.FromSeconds(5)));
                 Assert.True(f.Session.Sending);
                 Assert.False(f.Session.SendEnabled);
-                Assert.Equal("发送中", f.Session.SendButtonText);
-                Assert.Equal("正在发送…", f.Session.SendStatus);
+                CheckInputText(f.Session.SendButtonText, "发送中", "Sending");
+                CheckInputText(f.Session.SendStatus, "正在发送…", "Sending…");
                 var busyState = f.Host.Commands.OfType<DanmakuCommand.InputState>().Last();
                 Assert.True(busyState.Busy);
 
@@ -227,14 +249,14 @@ internal static partial class DanmakuSessionTests
                 Assert.Equal(1, f.Transport.Requests.Count(request => request.Method == HttpMethod.Post),
                     "重复请求 ID 与发送中的再次提交不得重复 POST");
                 Assert.True(f.Session.Sending);
-                Assert.Equal("正在发送…", f.Session.SendStatus);
+                CheckInputText(f.Session.SendStatus, "正在发送…", "Sending…");
 
                 f.Session.Draft = "保留草稿";
                 pending.SetResult(Reply("""{"success":true,"errorCode":0,"cid":42}"""));
                 sending.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
                 Assert.False(f.Session.Sending);
                 Assert.True(f.Session.SendEnabled);
-                Assert.Equal("已发送", f.Session.SendStatus);
+                CheckInputText(f.Session.SendStatus, "已发送", "Sent");
                 Assert.Equal("保留草稿", f.Session.Draft, "原生发送不改写宿主草稿");
                 var success = f.Host.Commands.OfType<DanmakuCommand.InputResult>().Last();
                 Assert.Equal(f.Session.InputContext, success.Context);
@@ -291,6 +313,8 @@ internal static partial class DanmakuSessionTests
                 Assert.True(f.Session.SendEnabled);
                 Assert.Contains("结果未确认", f.Session.SendStatus);
                 Assert.Contains("可能已经送达", f.Session.SendStatus);
+                CheckInputText(f.Session.SendStatus, "发送结果未确认，可能已经送达；请勿立即重复发送。",
+                    "Delivery unconfirmed. Your comment may have arrived. Don’t send it again right away.");
                 Assert.Equal("未确认弹幕", f.Session.Draft);
                 Assert.Equal(comments.Length, f.Session.Comments.Count);
                 Assert.Equal(comments[0], f.Session.Comments[0]);
@@ -382,6 +406,20 @@ internal static partial class DanmakuSessionTests
                 }
             });
         });
+    }
+
+    private static void CheckInputText(string source, string chinese, string english)
+    {
+        Assert.Equal(chinese, source);
+        var language = UiText.Language;
+        try
+        {
+            UiText.Language = UiLanguages.English;
+            Assert.Equal(english, UiText.Translate(source));
+            UiText.Language = UiLanguages.Chinese;
+            Assert.Equal(chinese, UiText.Translate(source));
+        }
+        finally { UiText.Language = language; }
     }
 
     private static void PrepareOfficialLoaded(SessionFixture f)

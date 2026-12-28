@@ -308,10 +308,23 @@ public sealed partial class PlayerPage : UserControl
     /// for why this is a set rather than the single flag the rule in Core carries.
     /// </summary>
     private ChromeHold _holds;
+    private readonly PlayerChromeStrip _titleStripInput;
+    private readonly PlayerChromeStrip _barInput;
+    private readonly PlayerChromeStrip _rowInput;
+    private readonly PlayerChromeStrip _railInput;
+    private int _chromeMilliseconds;
 
     public PlayerPage()
     {
         InitializeComponent();
+        _titleStripInput = new PlayerChromeStrip(TitleStrip, this,
+            [BackButton, DanmakuInputBox, SendDanmakuButton, PinButton, MinimizeButton, MaximizeButton, CloseButton]);
+        _barInput = new PlayerChromeStrip(Bar, this, [SeekSlider]);
+        _rowInput = new PlayerChromeStrip(TransportRow, this,
+            [PreviousButton, PlayButton, NextButton, TransportStatsButton, DanmakuButton, DanmakuToggleButton,
+                ChapterButton, EpisodeButton, VersionButton, PreviousChapterButton, InlineSpeedSlider, SpeedButton,
+                NextChapterButton, SubtitleButton, AudioButton, FullscreenButton]);
+        _railInput = new PlayerChromeStrip(Rail, this, [VolumeSlider, MuteButton]);
         WireButtonBrushes();
 
         _videoTarget = new CompositionVideoTarget(VideoHost);
@@ -321,19 +334,11 @@ public sealed partial class PlayerPage : UserControl
         // 退场底那一支也在这一句里（PaintExit），理由与其余几支相同：它是画上去的，不是求出来的。
         PaintPalette();
 
-        // 右上那四颗的图标常态那支白，这里**明写一次**（2026-09-27 傍晚第五批的第二趟）：那几个 FontIcon／
-        // PathIcon 的 Foreground 是被 SetStripGlyphInk 一笔笔写的（它们不从模板的 ContentPresenter 继承下来，
-        // 见那一支的注释），而指针事件第一次到达之前没人写过 —— 不写这一句，常态的颜色就是**图标的默认值**，
-        // 与这一页别的墨是不是同一个调子只能靠运气。放这里是因为它要的画刷刚刚由 PaintPalette 填好。
-        SetStripGlyphInk(null);
-
-        // 底部那一排同上（2026-09-29 起它的墨也归 SetTransportGlyphInk 一笔笔管，见 PlayerPage.Input.cs）：
-        // 指针第一次到达之前先把常态的白写下去，别让常态的颜色靠图标的默认值碰运气。
-        SetTransportGlyphInk(null);
-
-        // 图标底下那层影子（2026-11-03 用户令「在原按钮的基础上加阴影就可以」，见 PlayerPage.Ink.cs）。
-        // 排在两处墨色之后：它只换包装、不碰字形，先有线色再包，读起来也顺。
+        // 图标保留模板前景。包影子只改变视觉树的层次，不单独写入图标颜色。
         WireGlyphInk();
+        // 只沿片名与文件信息的笔画投影，保留原有玻璃浓度、字号和命中区域。
+        TextInk.Attach(TitleInk, TitleText, blur: 2, opacity: 1);
+        TextInk.Attach(SubtitleInk, SubtitleText, blur: 2, opacity: 1);
 
         // 换主题时那两支画上去的颜色（退场底、以及 Palette 里那些）要跟着翻。本页没有登记进
         // ThemeHost.Register —— RequestedTheme 是写死的 Dark，见标记 —— 所以只能自己听一声。
@@ -412,9 +417,9 @@ public sealed partial class PlayerPage : UserControl
 
         // A flyout is where the pointer went, so the chrome must not read the stillness as disinterest.
         // 倍速那一颗 2026-09-25 起开的是轮盘（SpeedWheelFlyout），不是 MenuFlyout —— Opened/Closed 是
-        // FlyoutBase 上的事件，四颗照旧一起挂牌。2026-09-27 晚右下角那颗「更多」按钮撤下后，它挂的
+        // FlyoutBase 上的事件，五颗共用菜单开关事件。2026-09-27 晚右下角那颗「更多」按钮撤下后，它挂的
         // `MoreMenu` 随之不在 XAML 里（那一棵改由右键画面菜单拼装，见 OnMoreMenuOpening 的注释）。
-        foreach (var flyout in new FlyoutBase[] { EpisodeMenu, AudioMenu, SubtitleMenu, SpeedWheelFlyout })
+        foreach (var flyout in new FlyoutBase[] { EpisodeMenu, VersionMenu, AudioMenu, SubtitleMenu, SpeedWheelFlyout })
         {
             flyout.Opened += (_, _) => Hold(true, ChromeHold.Menu);
             flyout.Closed += (_, _) => Hold(false, ChromeHold.Menu);
@@ -744,6 +749,7 @@ public sealed partial class PlayerPage : UserControl
         CancelExitFade();
         if (_cursorHidden) _woke = "播放页就位";
         _chrome.Reset(Now);
+        ResetChromeStrips();
         Render();
         PlaceOverlays();
         // 进场按上次保存的那一档立起窗口置顶（2026-11-20 用户令「持久化保存播放页面右上角的置顶状态，不再
@@ -789,6 +795,7 @@ public sealed partial class PlayerPage : UserControl
         // 留下实际画出的姿势，撤掉进场时钟。否则迟到的进场完成会取消本次等待浏览页的计时器。
         CancelPageTransition();
         _inputSuspended = true;
+        ResetChromeStrips();
         EndSpeedDrag();
         _pendingModifierShortcut = null;
         _ticker.Stop();
@@ -937,6 +944,7 @@ public sealed partial class PlayerPage : UserControl
         if (_cursorHidden) _woke = "新的播放开始了";
 
         _chrome.Reset(Now);
+        ResetChromeStrips();
         Render();
     }
 

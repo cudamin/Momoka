@@ -367,20 +367,15 @@ public sealed partial class PlayerPage
     private const double FullscreenRailGlyph = 28.6;
 
     /// <summary>
-    /// 跳过按钮沿用现有窗口档的字号、内边距与间距，全屏/最大化统一放大 1.3 倍。
-    /// 与独占的 SkipButton 一样只保留图标和加粗标题；小圆角对应 uosc 的 border_radius=2，
-    /// 不再按垂直内边距画成胶囊，也不维护已经移除的提示字号和倒计时高度。
+    /// 跳过按钮与独占 SkipButton 同步，内容、最小热区和距控制行的空隙各自独立。
     /// </summary>
-    private const double WindowSkipPadX = 18;
-    private const double FullscreenSkipPadX = 23.4;
-    private const double WindowSkipPadY = 21;
-    private const double FullscreenSkipPadY = 27.3;
-    private const double WindowSkipGap = 7.5;
-    private const double FullscreenSkipGap = 9.75;
-    private const double WindowSkipGlyph = 12;
-    private const double FullscreenSkipGlyph = 15.6;
-    private const double WindowSkipCaption = 12;
-    private const double FullscreenSkipCaption = 15.6;
+    private const double WindowSkipHeight = 40;
+    private const double WindowSkipRowGap = 12;
+    private const double WindowSkipPadX = 14;
+    private const double WindowSkipPadY = 8;
+    private const double WindowSkipGap = 8;
+    private const double WindowSkipGlyph = 14;
+    private const double WindowSkipCaption = 14;
 
     /// <summary>
     /// 暂停/播放徽标的**两档方框**（用户令 2026-11-17「集成模式点击屏幕暂停/开始时出现的图标全屏时要放大
@@ -483,7 +478,6 @@ public sealed partial class PlayerPage
         ApplyRailScale(fullscreen);
         ApplySkipScale(fullscreen);
         ApplyPulseScale(fullscreen);
-        ArrangeDanmakuInput();
 
         // 宽度分档与高度公式那两处（倍速条宽度档、音量轨上限）按新档重算一遍：形态变了但 Root 尺寸
         // 恰好没变的路（最大化↔全屏尺寸相同时）没有 SizeChanged 来替它跑。没进页面时它自己会早退，
@@ -508,6 +502,7 @@ public sealed partial class PlayerPage
 
             TitleText.FontSize = WindowTitleFont;
             SubtitleText.FontSize = WindowSubtitleFont;
+            ArrangeDanmakuInput();
             return;
         }
 
@@ -524,6 +519,7 @@ public sealed partial class PlayerPage
 
         TitleText.FontSize = FullscreenTitleFont;
         SubtitleText.FontSize = FullscreenSubtitleFont;
+        ArrangeDanmakuInput();
     }
 
     /// <summary>
@@ -653,6 +649,7 @@ public sealed partial class PlayerPage
         Rail.Margin = new Thickness(0, Rail.Margin.Top, fullscreen ? FullscreenRailInset : WindowRailInset, Rail.Margin.Bottom);
         VolumeSlider.Width = size;
         MuteButton.Width = MuteButton.Height = size;
+        MuteButton.CornerRadius = PlayerControlCorners(fullscreen);
         MuteGlyph.FontSize = SilentGlyph.FontSize = fullscreen ? FullscreenRailGlyph : WindowRailGlyph;
         var mark = fullscreen ? 7.8 : 6.0;
         VolumeHundredMark.BorderThickness = new Thickness(mark, 0, mark, 0);
@@ -663,27 +660,18 @@ public sealed partial class PlayerPage
         VolumeFilledText.Margin = new Thickness(0, 0, 0, label);
     }
 
-    /// <summary>
-    /// 跳过按钮的**两档**（用户令 2026-09-28 更晚「复刻独占模式的控件放大策略到集成模式」，
-    /// 2026-09-30「缩小图标跳过按钮两倍」把窗口档整颗减半，2026-10-01「调大 1.5 倍」再各乘 1.5）：
-    /// uosc 那颗 SkipButton 的字号、内边距、
-    /// 让位全乘 state.scale，集成这颗照同一个策略 ×1.3。两档的数在
-    /// <see cref="WindowSkipPadX"/> 那一族常量里，这里的字形与间距只是把它们铺上去。
-    /// <para>
-    /// **底边让位是 <see cref="PlaceOverlays"/> 的**：它每趟整条重写 Margin、右值从现值读 ——
-    /// 这里只换右让位、把现值 Bottom 原样带回去，等 Bar 因按钮格变高而重排时它自己会再落一次。
-    /// </para>
-    /// </summary>
+    /// <summary>与音量条同档放大。只设最小高度，放大文字时允许按钮长高。</summary>
     internal void ApplySkipScale(bool fullscreen)
     {
-        var padX = fullscreen ? FullscreenSkipPadX : WindowSkipPadX;
-        var padY = fullscreen ? FullscreenSkipPadY : WindowSkipPadY;
-        SkipButton.Margin = new Thickness(0, 0, padY, SkipButton.Margin.Bottom);
+        var scale = fullscreen ? FullscreenChromeScale : 1;
+        var padX = WindowSkipPadX * scale;
+        var padY = WindowSkipPadY * scale;
+        SkipButton.MinHeight = WindowSkipHeight * scale;
         SkipButton.Padding = new Thickness(padX, padY, padX, padY);
         SkipButton.CornerRadius = PlayerControlCorners(fullscreen, round: false);
-        SkipRow.Spacing = fullscreen ? FullscreenSkipGap : WindowSkipGap;
-        SkipGlyph.FontSize = fullscreen ? FullscreenSkipGlyph : WindowSkipGlyph;
-        SkipText.FontSize = fullscreen ? FullscreenSkipCaption : WindowSkipCaption;
+        SkipRow.Spacing = WindowSkipGap * scale;
+        SkipGlyph.FontSize = WindowSkipGlyph * scale;
+        SkipText.FontSize = WindowSkipCaption * scale;
     }
 
     /// <summary>
@@ -879,7 +867,6 @@ public sealed partial class PlayerPage
         // 碰布局树 —— 而「画面多大」只有一个答主，另存一份就是又一条会发霉的手抄副本（见 PlaceOverlays
         // 里关于「重赋同一个边距会让指针事件重盖空闲钟」的那段，说的正是这件事的另一面）。
         ArrangeTransport();
-        PlaceOverlays();
         Render();
 
         // 藏匿期例外（2026-09-16 第二轮复核）：这条路同样以零路程、无见证、无累加掀掉藏匿，而它的
@@ -960,63 +947,30 @@ public sealed partial class PlayerPage
     private void OnSkipResized(object sender, SizeChangedEventArgs e) => PlaceOverlays();
 
     /// <summary>
-    /// Places the two overlays whose position is really a statement about a different overlay: 统计 sits
-    /// under the title strip, and the 跳过 button sits over the transport bar.
-    /// <para>
-    /// Both were written down instead. The panel's 104 was the strip's declared 96 plus a gap, restated in a
-    /// second file where nothing would notice the two drifting apart; the button's 148 was a guess at a
-    /// height nothing declares at all — the bar has no <c>Height</c>, it is two auto rows and its padding,
-    /// so it is whatever its buttons and its fonts come to. That number was never checked against the bar
-    /// and had no way to follow it: one larger font in the transport row and the 跳过 offer would have been
-    /// drawn across the seek slider, which is the one control it must never cover.
-    /// </para>
-    /// <para>
-    /// The 跳过 button's distance above the control row is not a number of its own: it is the button's own
-    /// right inset (窗口 21 / 大档 27.3), the same one written on its right margin, which is also the number
-    /// the standalone mode's <c>elements/SkipButton.lua</c> puts above its control row and from the right
-    /// edge. The bar's top is not that row's top — the row carries its own top inset (窗口 8 / 大档 10, see
-    /// <see cref="ApplyTransportScale"/>) — so the row's margin is taken back out below; uosc has no such
-    /// layer and its <c>controls.ay</c> is the row top itself.
-    /// </para>
-    /// <para>
-    /// The skip button keeps its normal right inset unless its vertical range intersects the volume rail.
-    /// A short window reserves the rail's width and one gap, so the two controls never cover each other.
-    /// This uses the rail's layout footprint, not its pointer-driven opacity: hovering cannot move the button.
-    /// </para>
-    /// <para>
-    /// Each margin is written only when it has actually changed, which matters more than it looks: this is
-    /// called every time the bar's size changes, and the bar changes size every time the chrome goes down or
-    /// comes up. A margin assigned again with the number it already held would invalidate layout under a
-    /// pointer that has not moved, and WinUI answers a change to the tree beneath the pointer with a
-    /// <c>PointerMoved</c> — which the reveal rule can only read as a hand on the mouse, restarting the two
-    /// seconds before the cursor hides, every time, forever.
-    /// </para>
+    /// 跳过按钮对齐控制行上沿和音量条右沿。轨道仅按窗口和控件档位摆放，提示出现、
+    /// 鼠标靠近或动画中断都不改变音量命中区。重复写入相同边距会重置光标的空闲计时。
     /// </summary>
     private void PlaceOverlays()
     {
-        // 2026-10-27 用户令「集成模式的跳过片头片尾按钮的位置改成跟独占模式一样」：底边锚点从控制条顶
-        // （Bar 顶，再让开 OverlayGap + SkipLift＝32）改成**控制行上沿**再让开一个 SkipInset —— 也就是那颗
-        // 按钮自己的右让位（21 / 全屏 27.3），独占 elements/SkipButton.lua 用的就是同一个数（`margin`）
-        // 同时管右边与底边。两边的控制行都是 32 高（uosc 的 controls_size），行顶只差时间轴那一档的
-        // 1 / 1.3px（集成 31/40 对独占 30/39），所以这一改两模式的落点就重合了。
-        // 减掉 TransportRow.Margin.Top 是因为集成的控制行顶上还压着一层内缩（8 / 10），uosc 没有这一层，
-        // 它的 controls.ay 本身就是行顶；不减就会比独占高出一整层。
-        var inset = BigChrome ? FullscreenSkipPadY : WindowSkipPadY;
-        var bottom = BarHeight() - TransportRow.Margin.Top + inset;
-        var right = inset;
-        // 窄/矮窗里保留右缘音量条的位置；水平让位不跟着悬停显隐来回跳，底边锚点仍是控制条上方。
-        var railHeight = VolumeTrack.Height + MuteButton.Height;
-        var railTop = Rail.Margin.Top + (Root.ActualHeight - Rail.Margin.Top - Rail.Margin.Bottom - railHeight) / 2;
-        var skipBottom = Root.ActualHeight - bottom;
-        if (SkipButton.ActualHeight > 0 && RailRoom()
-            && skipBottom - SkipButton.ActualHeight < railTop + railHeight && railTop < skipBottom)
-            right = Math.Max(right, Rail.Margin.Right + Rail.Width + OverlayGap);
-        Nudge(SkipButton, new Thickness(0, 0, right, bottom));
-
-        static void Nudge(FrameworkElement element, Thickness margin)
-        {
-            if (element.Margin != margin) element.Margin = margin;
-        }
+        var top = TitleStrip.MinHeight;
+        var bar = BarHeight();
+        if (TransportRow.Visibility == Visibility.Visible) _danmakuBarHeight = bar;
+        var rise = WindowSkipRowGap * ChromeFactor - TransportRow.Margin.Top;
+        var gap = OverlayGap * ChromeFactor;
+        // 多留一格空隙给放大文字。优先平移轨道，矮窗才缩短滑杆，静音键保持整格。
+        var available = Root.ActualHeight - top - bar;
+        var reserve = rise + SkipButton.MinHeight + 2 * gap;
+        var layout = ChromeReveal.RailPlacement(available, Rail.Width, reserve, gap,
+            SkipButton.ActualHeight - SkipButton.MinHeight);
+        var track = Math.Max(0, layout.Height - Rail.Width);
+        if (VolumeTrack.Height != track) VolumeTrack.Height = track;
+        var rail = new Thickness(0, top + layout.Top, Rail.Margin.Right, bar);
+        if (Rail.Margin != rail) Rail.Margin = rail;
+        var margin = new Thickness(0, 0, Rail.Margin.Right + layout.SkipOffset, bar + rise);
+        if (SkipButton.Margin != margin) SkipButton.Margin = margin;
+        if (Attached && ViewModel.DanmakuInputVisible) ArrangeDanmakuInput();
+        // 只拖动窗口高度时，进度条和按钮本身可能都没有 SizeChanged，预览仍需跟随新的行顶。
+        RealignVisibleChapterPeek();
     }
 
     /// <summary>
@@ -1106,7 +1060,7 @@ public sealed partial class PlayerPage
 
     /// <summary>显隐和高度共用同一份可用空间，避免小窗已缩短轨道却仍被旧尺寸门槛挡住。</summary>
     private bool RailRoom() => Root.ActualWidth > 0
-        && ChromeReveal.RailRoom(Root.ActualHeight - Rail.Margin.Top - Rail.Margin.Bottom, Rail.Width);
+        && ChromeReveal.RailRoom(Root.ActualHeight - TitleStrip.MinHeight - Rail.Margin.Bottom, Rail.Width);
 
     /// <summary>
     /// The volume rail's uosc proximity for a pointer at <paramref name="point"/> (Root coordinates): the
@@ -1169,6 +1123,9 @@ public sealed partial class PlayerPage
         if (!ReferenceEquals(node, Root)) return false;
 
         var origin = OriginIn(element);
+        // 换行回执可越过原拖窗带。扩展部分只认实际交互控件，空白仍属于影片和右侧音量轨。
+        if (ReferenceEquals(element, TitleStrip) && point.Y > origin.Y + TitleStrip.MinHeight)
+            return Covers(DanmakuInputBar, point) || Covers(DanmakuReceiptViewer, point);
         return point.X >= origin.X && point.X <= origin.X + element.ActualWidth
             && point.Y >= origin.Y && point.Y <= origin.Y + element.ActualHeight;
     }
@@ -1214,7 +1171,16 @@ public sealed partial class PlayerPage
     // 只在进场和设置变更时调整。指针高频移动时不反复读系统开关或三个 WinRT 属性。
     private void ApplyChromeDuration(bool enabled)
     {
-        var duration = enabled ? TimeSpan.FromMilliseconds(220) : TimeSpan.Zero;
+        var milliseconds = enabled && !_timelineAccessibility.HighContrast
+            ? HomeMotion.IsReduced ? HomeMotion.ShortFadeMilliseconds : 220
+            : 0;
+        if (_chromeMilliseconds != milliseconds)
+        {
+            _chromeMilliseconds = milliseconds;
+            _titleStripInput.Finish();
+            _barInput.Finish();
+        }
+        var duration = TimeSpan.FromMilliseconds(milliseconds);
         Apply(TitleStrip);
         Apply(TransportRow);
         Apply(Rail);
@@ -1223,7 +1189,7 @@ public sealed partial class PlayerPage
         {
             if (element.OpacityTransition.Duration == duration) return;
             element.OpacityTransition.Duration = duration;
-            if (enabled) return;
+            if (milliseconds > 0) return;
             // 已经在淡入的层也要立即落定。过渡归 XAML 独占，不能同时索取合成 Visual。
             var transition = element.OpacityTransition;
             element.OpacityTransition = null;
@@ -1231,11 +1197,20 @@ public sealed partial class PlayerPage
         }
     }
 
+    // 重置、换片和离场不把上一轮标题或控制键的淡出带进下一次播放。
+    private void ResetChromeStrips()
+    {
+        _titleStripInput.Present(false, 0);
+        _barInput.Present(false, 0);
+        _rowInput.AllowInput(false);
+        _railInput.AllowInput(false);
+        FadeStrip(TitleStrip, 0);
+        FadeStrip(TransportRow, 0);
+        FadeRail(0);
+    }
+
     /// <summary>
-    /// The reveal rule's whole visible effect: two <c>Visibility</c> flips, the rail's fade, and the
-    /// cursor. Flips for the bar and the strip because requirement 9 was
-    /// 「不要淡入淡出了，鼠标移动到对应位置直接显示」; the rail is the one exception the user later asked for,
-    /// see <see cref="FadeRail"/>.
+    /// 只有正常离开边缘才保留退出画面。双击纯净、拖窗、右键菜单和交接立即收起。
     /// <para>
     /// 音量条那道尺寸门槛（用户令 2026-09-23「窗口小于一定程度的时候自动隐藏音量条」）也收在这一句里：
     /// 可用高度不足以放下滑杆和静音键时才不画 —— 不为指针走近右缘画，也不为滚轮／按键的读数画。
@@ -1249,8 +1224,13 @@ public sealed partial class PlayerPage
         // 独立展示和设置预览没有进场订阅，按当下开关取值。
         if (!_onStage) ApplyChromeDuration(HomeMotion.AnimationsEnabled);
         var state = _chrome.State;
-        Bar.Visibility = state.Bar ? Visibility.Visible : Visibility.Collapsed;
-        TitleStrip.Visibility = state.Title ? Visibility.Visible : Visibility.Collapsed;
+        var exit = !_inputSuspended && !_chrome.Silenced && !_chrome.WindowDragging && !_chrome.PictureMenuOpen
+            && (_onStage || _playerPreferences.AnimationsEnabled) ? _chromeMilliseconds : 0;
+        _barInput.Present(state.Bar, exit);
+        _titleStripInput.Present(state.Title, exit);
+        // 时间轴不参与退场，保留同一行高以免按钮下坠。两像素细线独立接手。
+        var seekOpacity = state.Bar ? 1d : 0d;
+        if (SeekTrack.Opacity != seekOpacity) SeekTrack.Opacity = seekOpacity;
 
         // 三条边现在都按指针的近度分级淡入，不再二值直显（用户令 2026-09-27「参独占模式……」，见
         // ChromeReveal 类注里那次反转）：标题条与按钮行写各自的强度到 Opacity（隐式过渡在 XAML 里补间），
@@ -1320,10 +1300,8 @@ public sealed partial class PlayerPage
     private void FadeRail(double strength)
     {
         var wanted = Math.Clamp(strength, 0, 1);
-        if (Math.Abs(Rail.Opacity - wanted) < 0.001) return;
-
-        Rail.Opacity = wanted;
-        Rail.IsHitTestVisible = wanted > 0;
+        if (Math.Abs(Rail.Opacity - wanted) >= 0.001) Rail.Opacity = wanted;
+        _railInput.AllowInput(wanted > 0);
     }
 
     /// <summary>
@@ -1332,13 +1310,13 @@ public sealed partial class PlayerPage
     /// 的条子会吞掉画面上的点击（标题条里还压着窗口按钮）。「该不该出现」仍由 <see cref="Render"/> 按
     /// <c>State</c> 收 <c>Visibility</c>，这里只管明不明显。
     /// </summary>
-    private static void FadeStrip(FrameworkElement element, double strength)
+    private void FadeStrip(FrameworkElement element, double strength)
     {
         var wanted = Math.Clamp(strength, 0, 1);
         if (Math.Abs(element.Opacity - wanted) >= 0.001) element.Opacity = wanted;
 
-        var hit = wanted > 0;
-        if (element.IsHitTestVisible != hit) element.IsHitTestVisible = hit;
+        var input = ReferenceEquals(element, TransportRow) ? _rowInput : _titleStripInput;
+        input.AllowInput(wanted > 0);
     }
 
     private const double TimelineThin = 2;
@@ -1369,7 +1347,7 @@ public sealed partial class PlayerPage
     /// 给足强度。徽标停在满亮上而不是让它跑那 0.2 秒的动画：0.2 秒里拍不到任何一帧。
     /// </para>
     /// </summary>
-    internal void ShowChromeForShot(string? state)
+    internal void ShowChromeForShot(string? state, bool sampleMinimize = true)
     {
         Visibility = Visibility.Visible;
         UpdateLayout();
@@ -1404,18 +1382,11 @@ public sealed partial class PlayerPage
         Render();
         UpdateLayout();
 
-        // 右上那几颗也是「指针压上去才有底」，而这台机器注不进鼠标事件 —— 悬停态本来拍不到照。把「最小化」
-        // 那颗按进 PointerOver（走的正是自检里那条 GoToState，不是另开一条路），照片里就量得到那一档白底的
-        // 实际浓度与转深后的图标（用户令 2026-09-28 晚「集成模式右上角的这个背景太透明了」那一轮提浓度，
-        // 判据要的就是这张照片）。两件事缺一不可，都是实测撞出来的：
-        // ① 推在 `UpdateLayout()` **之后** —— 放在前面那一版拍回来是一块光板，那时布局还没落定；
-        // ② 这一栏那两个指针处理器先**断掉** —— 窗口出现、被置顶激活时这一栏仍会收到一次 PointerExited，
-        //    把状态抹回 Normal，连 `SetStripGlyphInk` 写的墨也一并回白。
-        // 只在这一条取样路上做，正常进页面一个字都不动。
-        WindowButtons.PointerMoved -= OnWindowButtonsPointerMoved;
-        WindowButtons.PointerExited -= OnWindowButtonsPointerExited;
+        // --show-osd 保留指定的悬停样本。匿名取景只保持控制栏可见，不伪造指针状态或断开输入事件。
+        if (!sampleMinimize) return;
+
+        // 命令行样本在布局后采集最小化悬停态。图标随本键模板换色，无须断开指针事件。
         VisualStateManager.GoToState(MinimizeButton, "PointerOver", false);
-        SetStripGlyphInk(MinimizeButton);
     }
 
     /// <summary>

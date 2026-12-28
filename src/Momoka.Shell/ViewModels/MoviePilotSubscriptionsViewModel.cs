@@ -10,6 +10,7 @@ using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -29,12 +30,13 @@ public sealed partial class MoviePilotSubscriptionCard : ObservableObject
     public MoviePilotSubscriptionCard(MoviePilotSubscription subscription) => Subscription = subscription;
     internal void BindImages(Func<string, CancellationToken, Task<byte[]>> fetch) => _fetchImage ??= fetch;
     public MoviePilotSubscription Subscription { get; private set; }
-    public string Title => Subscription.Title;
+    public string Title => MoviePilotSubscriptionText.Title(Subscription);
     public string Status => Subscription.StateLabel;
     public string Progress => Subscription.ProgressLabel;
-    public string ProgressCount => Subscription.ProgressCount;
+    public string ProgressCount => Subscription.DownloadedEpisodes is { } count
+        ? UiText.Format("{0} / {1} 集", count, Subscription.TotalEpisodes) : "";
     public Visibility ProgressVisibility => Progress.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string UpdatedText => MoviePilotSubscriptionPresentation.Updated(Subscription.LastUpdate, DateTimeOffset.Now);
+    public string UpdatedText => MoviePilotSubscriptionPresentation.Updated(Subscription.LastUpdate, DateTimeOffset.Now, UiText.Translate);
     public Visibility UpdatedVisibility => UpdatedText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MetadataVisibility => Progress.Length > 0 || UpdatedText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string SubscriberName => Subscription.Username.Trim();
@@ -69,13 +71,7 @@ public sealed partial class MoviePilotSubscriptionCard : ObservableObject
     /// 标题下面那一行：这条订阅认的是哪部作品。来源与编号成对出现（豆瓣的 42 和 TMDB 的 42 不是一部片），
     /// 认不出的来源原样带出，见 <see cref="MoviePilotSourceNames"/>。
     /// </summary>
-    public string Meta => string.Join(" · ", new[]
-    {
-        Subscription.Media.SourceLabel,
-        Subscription.Media.MediaId ?? "",
-        Subscription.Media.Type ?? "",
-        Subscription.Media.Season is { } season ? UiText.Format("第 {0} 季", season) : ""
-    }.Where(part => !string.IsNullOrWhiteSpace(part)));
+    public string Meta => MoviePilotSubscriptionText.Metadata(Subscription);
 
     /// <summary>
     /// 详情页资料卡里「订阅信息」那一串事实，投影在 Core（见 <see cref="MoviePilotSubscriptionFacts"/>）。
@@ -123,13 +119,13 @@ public sealed partial class MoviePilotSubscriptionCard : ObservableObject
     public async Task LoadPosterAsync(MoviePilotService service)
     {
         if (Poster is not null || _imageLoad is not null || !service.IsCurrentSubscription(Subscription)
-            || !Uri.TryCreate(Subscription.Media.PosterUrl, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https")) return;
+            || MoviePilotSubscriptionPresentation.PosterUrl(Subscription) is not { } poster) return;
         if (_fetchImage is null) return;
         using var pending = new CancellationTokenSource();
         _imageLoad = pending;
         try
         {
-            var bytes = await _fetchImage(url.AbsoluteUri, pending.Token);
+            var bytes = await _fetchImage(poster, pending.Token);
             var image = await PosterLoader.DecodeAsync(bytes, Math.Max(1, (int)Math.Round(CardWidth)));
             if (!pending.IsCancellationRequested && ReferenceEquals(_imageLoad, pending) && service.IsCurrentSubscription(Subscription)) Poster = image;
         }
@@ -311,7 +307,19 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
     /// 纯媒体详情（没有订阅）时为空，卡片那一段整块收起。
     /// </summary>
     public IReadOnlyList<MoviePilotSubscriptionFact> DetailSummaryFacts =>
-        MoviePilotSubscriptionFacts.Summary(Selected?.Subscription, SubscribedSeasons, Deleted ? _lastLibraryBadge : LibraryBadge, Deleted);
+        MoviePilotSubscriptionFacts.Summary(Selected?.Subscription, SubscribedSeasons, Deleted ? _lastLibraryBadge : LibraryBadge, Deleted)
+            .Select(fact => fact with
+            {
+                Label = UiText.Translate(fact.Label),
+                // 入库徽标已经本地化，时间解析失败时保留服务器原文。
+                Value = fact.Label switch
+                {
+                    "订阅状态" => DetailStatus,
+                    "订阅季数" => SubscribedSeasons == 1 ? UiText.Translate("1 季") : UiText.Format("{0} 季", SubscribedSeasons),
+                    "订阅进度" => Selected?.ProgressCount ?? "",
+                    _ => fact.Value
+                }
+            }).ToArray();
     public Visibility DetailSummaryVisibility => Show(DetailSummaryFacts.Count > 0);
 
     /// <summary>这部作品在服务器上已订阅的季数（由页面从媒体视图模型同步过来），只用来写「订阅季数」一行。</summary>

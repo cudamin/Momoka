@@ -164,7 +164,8 @@ internal static class AcrylicControlsTests
         Test("详情卡片带：正文四条卡片带保持纸面主题墨色", () =>
         {
             var palette = Read("Theme/Palette.xaml").Root!;
-            Assert.Equal("#FFC9D0D9", (string?)Resource(palette, "EgOnScrimDimBrush").Attribute("Color"));
+            Assert.Equal("{local:PaletteRole Theme=Dark, Role=EgMediaCaptionSecondaryBrush}",
+                (string?)Resource(palette, "EgOnScrimDimBrush").Attribute("Color"));
             Assert.Equal("#FF9FA4A8", Resource(Theme("Dark"), "EgTextDimColor").Value);
             var styles = Read("Theme/Styles.xaml").Root!;
             Assert.Equal("{StaticResource EgOnScrimDimBrush}", Setter(Resource(styles, "EgOnScrimDataStyle"), "Foreground"));
@@ -811,6 +812,15 @@ internal static class AcrylicControlsTests
                     Assert.Equal("AcrylicBrush", brush.Name.LocalName, theme + "/" + key);
                     Assert.Equal("{StaticResource " + tint + "}", (string?)brush.Attribute("TintColor"), theme + "/" + key);
                     Assert.Equal((string?)brush.Attribute("TintColor"), (string?)brush.Attribute("FallbackColor"), theme + "/" + key);
+                    // 静止态必须兼顾黑、白海报。两个强调态各自保留原来的亮度和着色。
+                    var expected = key switch
+                    {
+                        "EgPlayGlassBrush" => ("0.55", theme == "Light" ? "0.55" : "0.35"),
+                        "EgPlayGlassHoverBrush" => ("0.8", "0.25"),
+                        _ => ("0.9", "0.2")
+                    };
+                    Assert.Equal(expected.Item1, (string?)brush.Attribute("TintOpacity"), theme + "/" + key);
+                    Assert.Equal(expected.Item2, (string?)brush.Attribute("TintLuminosityOpacity"), theme + "/" + key);
                     foreach (var opacity in new[] { "TintOpacity", "TintLuminosityOpacity" })
                     {
                         var value = double.Parse((string?)brush.Attribute(opacity) ?? "1", CultureInfo.InvariantCulture);
@@ -1068,7 +1078,7 @@ internal static class AcrylicControlsTests
             Assert.Contains("card.Background = (Brush)dark[\"EgSurfaceBrush\"]", source);
             Assert.Contains("Require(!Correct()", source);
             Assert.Contains("finally { card.Background = original; }", source);
-            Assert.Contains("HomeMotion.ApplyPreference(savedMotion); ThemeHost.Apply(savedTheme); _root.Background = savedBackground", source);
+            Assert.Contains("savedMotion.Restore(); ThemeHost.Apply(savedTheme); _root.Background = savedBackground", source);
         });
     }
 

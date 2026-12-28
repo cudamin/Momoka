@@ -34,7 +34,7 @@ public sealed partial class SettingsPage
         // 绑定与布局排队期间保留可读内容，交给分组时再撤销这一档。不要把输入控件藏在透明父层下。
         if (HomeMotion.AnimationsEnabled)
         {
-            // 分组的 HomeMotion 尚未接管。排队期间收到任一偏好变化，直接显示并作废本次动画。
+            // 分组的 HomeMotion 尚未接管。排队期间收到档位或系统动画许可变化，直接显示并作废本次动画。
             _pendingEntrance ??= new MotionPreferenceWatch(this, SettleSettingsEntrance);
             _pendingEntrance.Start();
             if (_pendingEntrance.AnimationsEnabled) SettingsContent.Opacity = 0.68;
@@ -120,11 +120,12 @@ public sealed partial class SettingsPage
 
     private readonly Dictionary<ListView, SettingsPriorityMotion> _priorityMotions = [];
     private readonly Dictionary<ItemsControl, SettingsRowsMotion> _rowMotions = [];
+    private bool _rowMotionsSuspended;
 
     private void OnPriorityListLoaded(object sender, RoutedEventArgs args)
     {
         if (sender is ListView list && list.Tag is SettingTitleRulesRow row && !_priorityMotions.ContainsKey(list))
-            _priorityMotions.Add(list, new SettingsPriorityMotion(list, row));
+            _priorityMotions.Add(list, new SettingsPriorityMotion(list, row, _rowMotionsSuspended));
     }
 
     private void OnPriorityListUnloaded(object sender, RoutedEventArgs args)
@@ -152,7 +153,7 @@ public sealed partial class SettingsPage
             list.ItemContainerTransitions = new Microsoft.UI.Xaml.Media.Animation.TransitionCollection();
             return;
         }
-        _rowMotions.Add(list, new SettingsRowsMotion(list, section));
+        _rowMotions.Add(list, new SettingsRowsMotion(list, section, _rowMotionsSuspended));
     }
 
     private void OnSettingsRowsUnloaded(object sender, RoutedEventArgs args)
@@ -162,7 +163,19 @@ public sealed partial class SettingsPage
 
     private void ApplySettingsMotionPreference()
     {
-        foreach (var motion in _rowMotions.Values) motion.ApplyPreference();
+        if (!_activity.IsCurrent(_activityToken)) return;
+        if (_rowMotionsSuspended)
+        {
+            _rowMotionsSuspended = false;
+            foreach (var motion in _rowMotions.Values) motion.Resume();
+            // 排序列表会同步提交布局，期间可以装载、卸载列表或再次隐藏窗口。
+            foreach (var motion in _priorityMotions.Values.ToArray())
+            {
+                if (_rowMotionsSuspended) return;
+                motion.Resume();
+            }
+        }
+        else foreach (var motion in _rowMotions.Values) motion.ApplyPreference();
         if (!HomeMotion.AnimationsEnabled)
         {
             SettleSettingsEntrance();
@@ -172,11 +185,21 @@ public sealed partial class SettingsPage
 
     private void StopSettingsContentMotion()
     {
-        foreach (var motion in _rowMotions.Values) motion.Stop();
-        foreach (var motion in _priorityMotions.Values)
+        // 切分类仍在本次访问内。ReleaseHosted 已结束访问，缓存页不能继续监听全局布局和动效。
+        _rowMotionsSuspended = !_activity.IsCurrent(_activityToken);
+        foreach (var motion in _rowMotions.Values)
         {
-            motion.EndDrag();
-            motion.Stop();
+            if (_rowMotionsSuspended) motion.Suspend();
+            else motion.Stop();
+        }
+        foreach (var motion in _priorityMotions.Values.ToArray())
+        {
+            if (_rowMotionsSuspended) motion.Suspend();
+            else
+            {
+                motion.EndDrag();
+                motion.Stop();
+            }
         }
     }
 
@@ -193,5 +216,6 @@ public sealed partial class SettingsPage
 
     internal bool HasPrioritySpring(ListView list) => _priorityMotions.TryGetValue(list, out var motion) && motion.HasSpring;
     internal bool HasConditionalMotion(ItemsControl list) => _rowMotions.TryGetValue(list, out var motion) && motion.IsAnimating;
+    internal SettingsRowsMotion? ConditionalMotionFor(ItemsControl list) => _rowMotions.GetValueOrDefault(list);
     internal bool HasConditionalTransitions(ItemsControl list) => _rowMotions.TryGetValue(list, out var motion) && motion.HasTransitions;
 }

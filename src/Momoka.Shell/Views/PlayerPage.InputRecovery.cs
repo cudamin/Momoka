@@ -263,6 +263,7 @@ public sealed partial class PlayerPage
     bool IWin32KeySink.Handle(int virtualKey, bool extended, bool released)
     {
         var key = (VirtualKey)virtualKey;
+        if (!released && key == VirtualKey.Escape && LeaveDanmakuEditor()) return true;
         if (!CanHandlePlaybackShortcuts)
         {
             _pendingModifierShortcut = null;

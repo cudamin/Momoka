@@ -5,7 +5,7 @@ using static Momoka.Tests.Program;
 
 namespace Momoka.Tests;
 
-internal static class AnimatedPngTests
+internal static partial class AnimatedPngTests
 {
     private const uint Red = 0xFF0000FF;
     private const uint Green = 0x00FF00FF;
@@ -14,6 +14,7 @@ internal static class AnimatedPngTests
 
     internal static void Register()
     {
+        RegisterPosterMotion();
         Test("实际 WinRT APNG：局部帧、透明度、混合、还原和清空", async () =>
         {
             var png = Png(3, 2, 3,

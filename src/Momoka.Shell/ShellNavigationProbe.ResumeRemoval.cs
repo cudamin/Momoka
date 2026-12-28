@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 using Momoka.Shell.Presentation;
@@ -16,12 +17,17 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task ResumeRemovalAsync()
     {
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         var poster = await FixtureImageAsync(640, 360);
         try
         {
             HomeMotion.ApplyPreference(true);
             await CheckResumeRemovalAsync(poster, aggregate: true);
+            if (HomeMotion.SystemAnimationsEnabled)
+            {
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, HomeMotion.GpuPreferenceEnabled);
+                await CheckResumeRemovalAsync(poster, aggregate: true);
+            }
             HomeMotion.ApplyPreference(false);
             await CheckResumeRemovalAsync(poster, aggregate: false);
             await CheckResumeRemovalAsync(poster, aggregate: true, moveFocus: true);
@@ -30,7 +36,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             ResizeInspect(1420, 980);
         }
     }
@@ -153,7 +159,8 @@ internal sealed partial class ShellNavigationProbe
             var target = ResumePoster(page, card);
             var root = Get<FrameworkElement>(target, "Root");
             var otherRoot = Get<FrameworkElement>(ResumePoster(page, copy), "Root");
-            var suffix = aggregate ? "aggregate" : "last";
+            var reduced = HomeMotion.IsReduced;
+            var suffix = reduced ? "aggregate-reduced" : aggregate ? "aggregate" : "last";
             await SaveProbeScreenAsync($"resume-{suffix}-before.png");
             var offset = scroller.VerticalOffset;
             var beforeLatest = latestReads;
@@ -164,6 +171,12 @@ internal sealed partial class ShellNavigationProbe
             var neighborStart = adjacent?.TransformToVisual(scroller).TransformPoint(default).X;
             var targetX = target.TransformToVisual(scroller).TransformPoint(default).X;
             var replay = false;
+            var gpuSwitchDuringReposition = false;
+            var fadeTracks = 0;
+            var fadeMilliseconds = 0d;
+            var opacityAt36 = 1d;
+            var sampleAt = 0;
+            var sampleOpacity = 1d;
             void Sample(object? sender, object args)
             {
                 opacity.Add(root.Opacity);
@@ -183,8 +196,28 @@ internal sealed partial class ShellNavigationProbe
                     fade!.Pause();
                     try
                     {
-                        fade.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(120));
-                        await UntilAsync(() => root.Opacity is > 0.05 and < 0.95);
+                        fadeTracks = fade.Children.Count;
+                        fadeMilliseconds = fade.Children[0].Duration.TimeSpan.TotalMilliseconds;
+                        Require(fadeTracks == (reduced ? 1 : 4) && fadeMilliseconds == (reduced ? 100 : 190)
+                            && fade.Children.All(child => child.Duration.TimeSpan.TotalMilliseconds == fadeMilliseconds),
+                            $"{suffix} 离场轨道或时间不符，{fadeTracks} 轨，{fadeMilliseconds}ms");
+                        CheckGpuSwitchDuringMotion("续播离场", () => target.IsRemoving
+                            && ReferenceEquals(Get<FeedbackMotion?>(target, "_motion")?.Current, fade));
+                        fade.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(36));
+                        await WaitForDiagnosticsFrameAsync();
+                        await UntilAsync(() => reduced ? root.Opacity is > .2 and < .35 : root.Opacity is > .98 and < 1);
+                        opacityAt36 = root.Opacity;
+                        sampleAt = reduced ? 36 : 120;
+                        if (!reduced)
+                        {
+                            await SaveProbeScreenAsync($"resume-{suffix}-36ms.png");
+                            fade.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(sampleAt));
+                            await UntilAsync(() => root.Opacity is > 0.05 and < 0.95);
+                        }
+                        sampleOpacity = root.Opacity;
+                        var pose = Get<CompositeTransform>(target, "CardMotion");
+                        Require(!reduced || pose.ScaleX == 1 && pose.ScaleY == 1 && pose.TranslateY == 0,
+                            "精简离场仍有缩放或上移");
                         Require(shelf.Cards.Contains(card) && !Get<FocusWatch>(target, "_focus").HostControl!.IsHitTestVisible,
                             "续播卡淡出时提前摘除或仍可命中");
                         opacity.Add(root.Opacity);
@@ -193,6 +226,15 @@ internal sealed partial class ShellNavigationProbe
                             "取图时已离开离场中帧，不能作为中帧证据");
                     }
                     finally { if (ReferenceEquals(Get<FeedbackMotion?>(target, "_motion")?.Current, fade)) fade.Resume(); }
+                }
+                if (HomeMotion.AnimationsEnabled && adjacent is not null)
+                {
+                    // 先检查短暂补位，等待业务空闲和额外布局可能错过它。
+                    await UntilAsync(() => adjacent.RenderTransform is TranslateTransform);
+                    var drift = adjacent.RenderTransform;
+                    CheckGpuSwitchDuringMotion("续播相邻卡补位", () => adjacent.IsLoaded && ReferenceEquals(adjacent.Card, remaining[^1])
+                        && ReferenceEquals(drift, adjacent.RenderTransform));
+                    gpuSwitchDuringReposition = true;
                 }
                 await UntilAsync(() => !shelf.Cards.Contains(card) && !page.ViewModel.Busy);
                 await LayoutAsync(page);
@@ -212,6 +254,13 @@ internal sealed partial class ShellNavigationProbe
                     replay,
                     opacity,
                     movement,
+                    gpuSwitchDuringReposition,
+                    level = HomeMotion.EffectiveLevel.ToString(),
+                    fadeTracks,
+                    fadeMilliseconds,
+                    opacityAt36,
+                    sampleAt,
+                    sampleOpacity,
                     neighborStart,
                     targetX,
                     animated = HomeMotion.AnimationsEnabled,
@@ -242,7 +291,8 @@ internal sealed partial class ShellNavigationProbe
                     && Descendants(page).Contains(focus) && focus.Visibility == Visibility.Visible, "末张移除后没有可见焦点");
             }
             await SaveProbeScreenAsync($"resume-{suffix}-after.png");
-            if (aggregate)
+            // 展开页和迟到回包在完整档单独验证。精简在同一首页和同一匿名数据重复上述控件动作。
+            if (aggregate && !reduced)
             {
                 frame.Navigate(typeof(LibraryPage), LibraryRequest.ForRow(fixture.Services, HomeLayout.HomeRowTarget.Resume));
                 var expanded = (LibraryPage)frame.Content;

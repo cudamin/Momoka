@@ -36,8 +36,12 @@ public sealed partial class PlayerPage
     /// </summary>
     private void PaintPalette()
     {
+        // 输入与发送都是原生控件，未走 TextBlock 上的 InterfaceTypography。按原始字阶重算，避免换档时重复缩放。
+        var body = (double)Application.Current.Resources["EgBodyFontSize"];
+        DanmakuInputBox.FontSize = SendDanmakuButton.FontSize = ThemeHost.CurrentProfile.Scale(body);
         var contrast = _timelineAccessibility.HighContrast;
         RequestedTheme = contrast ? ElementTheme.Default : ElementTheme.Dark;
+        TitleInk.Visibility = SubtitleInk.Visibility = contrast ? Visibility.Collapsed : Visibility.Visible;
         if (Resources.TryGetValue("PlayerAcrylicBackdrop", out var backdropObj) && backdropObj is SystemBackdrop backdrop)
             SpeedWheelFlyout.SystemBackdrop = !contrast && ThemeHost.TransparencyEnabled ? backdrop : null;
 

@@ -35,8 +35,8 @@ internal sealed partial class ShellNavigationProbe
         var applyPreference = typeof(SettingsPage)
             .GetMethod("ApplySettingsMotionPreference", BindingFlags.Instance | BindingFlags.NonPublic)!
             .CreateDelegate<Action>(page);
-        HomeMotion.PreferenceChanged -= applyPreference;
-        HomeMotion.PreferenceChanged += applyPreference;
+        HomeMotion.LevelChanged -= applyPreference;
+        HomeMotion.LevelChanged += applyPreference;
         applyPreference();
     }
 
@@ -323,7 +323,8 @@ internal sealed partial class ShellNavigationProbe
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
         page.Background = (Brush)Application.Current.Resources["EgWindowBrush"];
         await page.ViewModel.ReloadAsync();
-        var preference = HomeMotion.PreferenceEnabled;
+        var preference = HomeMotion.PreferenceLevel;
+        var gpu = HomeMotion.GpuPreferenceEnabled;
         var frame = new Frame { IsHitTestVisible = false };
         _root.Children.Add(frame);
         _root.Children.Add(page);
@@ -433,7 +434,7 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Remove(frame);
             page.Release();
             _root.Children.Remove(page);
-            HomeMotion.ApplyPreference(preference);
+            HomeMotion.ApplyPreference(preference, gpu);
             ResizeInspect(1420, 980);
         }
     }
@@ -1118,10 +1119,11 @@ internal sealed partial class ShellNavigationProbe
         await fixture.SelectAsync("b.invalid", "b");
 
         // 探针窗口里页面入场动画不跑完时，实屏截图会拍到上一页的残影；与服务器控制台那条一样关掉动画再等落定。
-        var originalAnimations = HomeMotion.PreferenceEnabled;
+        var originalAnimations = HomeMotion.PreferenceLevel;
+        var originalGpu = HomeMotion.GpuPreferenceEnabled;
         HomeMotion.ApplyPreference(false);
         var page = new ServersPage();
-        using (MountProbePage(page, restoreWindow: true, afterRemove: () => HomeMotion.ApplyPreference(originalAnimations)))
+        using (MountProbePage(page, restoreWindow: true, afterRemove: () => HomeMotion.ApplyPreference(originalAnimations, originalGpu)))
         {
             ResizeInspect(1100, 900);
             page.ViewModel.Attach(fixture.Actions, fixture.SettingsService, fixture.Session);
@@ -1416,22 +1418,18 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task SettingsAnimationToggleAsync(SettingsPage page, Fixture fixture)
     {
-        var original = HomeMotion.PreferenceEnabled;
+        var original = HomeMotion.PreferenceLevel;
+        var originalGpu = HomeMotion.GpuPreferenceEnabled;
         var systemAnimations = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
         var player = new PlayerPage { IsHitTestVisible = false };
         try
         {
-            page.SelectedCategory = "界面";
-            await LayoutAsync(page);
-            var toggle = SettingsControl<ToggleSwitch>(page, "UI 动画");
-            var peer = new ToggleSwitchAutomationPeer(toggle);
-            Require(peer.GetName() == "UI 动画" && peer.GetPattern(PatternInterface.Toggle) is IToggleProvider,
-                "UI 动画开关没有可访问名称或切换模式");
-            var provider = (IToggleProvider)peer.GetPattern(PatternInterface.Toggle);
-            Require(toggle.IsOn, "新配置的 UI 动画没有默认开启");
-            provider.Toggle();
-            Require(!toggle.IsOn && !fixture.Settings.Ui.AnimationsEnabled && !HomeMotion.AnimationsEnabled
-                && !fixture.SettingsService.HasUnsavedChanges, "关闭开关没有同步到配置、动画入口或磁盘");
+            await LayoutSettingsAsync(page, "界面");
+            var controls = await ShowAnimationControlsAsync(page);
+            Require(controls.Combo.SelectedItem is SettingChoice { Label: "完整" }, "新配置没有延续完整档");
+            await SelectAnimationLevelAsync(controls.Combo, UiAnimationLevel.Off);
+            Require(fixture.Settings.Ui.AnimationLevel == UiAnimationLevel.Off && !HomeMotion.AnimationsEnabled
+                && !fixture.SettingsService.HasUnsavedChanges, "关闭动画没有同步到偏好、生效入口或存档");
 
             foreach (var width in new[] { 1100, 760 })
             {
@@ -1442,6 +1440,8 @@ internal sealed partial class ShellNavigationProbe
                 AssertSettingsSettled(page);
                 Require(Get<List<FrameworkElement>>(page, "_enteringSections").Count == 0,
                     "关闭动画后仍启动设置分组入场");
+                await VerifyAnimationControlsAsync(page, await ShowAnimationControlsAsync(page),
+                    UiAnimationLevel.Off, fixture.Settings.Ui.GpuAnimationsEnabled);
                 await SaveReturnFrameAsync(page, $"settings-animation-off-{width}.png");
             }
 
@@ -1463,18 +1463,18 @@ internal sealed partial class ShellNavigationProbe
                 && Get<Border>(player, "Rail").OpacityTransition.Duration == TimeSpan.Zero,
                 "关闭动画后播放器仍有隐式淡入");
 
-            // 分类切换会重建模板；原来的 provider 已属于卸载的开关，必须重新找到在场控件。
-            toggle = SettingsControl<ToggleSwitch>(page, "UI 动画");
-            Require(!toggle.IsOn && toggle.XamlRoot == page.XamlRoot, "恢复动画时没有定位到在场的开关");
-            provider = (IToggleProvider)new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle);
-            provider.Toggle();
-            Require(toggle.IsOn && fixture.Settings.Ui.AnimationsEnabled
+            // 重新定位在场的下拉控件。播放器留在视觉树上，以便同时验证它即时恢复过渡。
+            controls = await ShowAnimationControlsAsync(page);
+            await SelectAnimationLevelAsync(controls.Combo, UiAnimationLevel.Full);
+            Require(fixture.Settings.Ui.AnimationLevel == UiAnimationLevel.Full
                 && HomeMotion.AnimationsEnabled == systemAnimations, "重新开启没有遵循系统动画设置");
             Call(player, "Render");
             Require(Get<Grid>(player, "TitleStrip").OpacityTransition.Duration ==
                 (systemAnimations ? TimeSpan.FromMilliseconds(220) : TimeSpan.Zero), "重新开启没有恢复过渡时长");
             _root.Children.Remove(player);
-            await Task.Delay(250); // 原生 ToggleSwitch 的滑块先完成状态过渡，再留截图。
+            await LayoutSettingsAsync(page);
+            await VerifyAnimationControlsAsync(page, ReadAnimationControls(page),
+                UiAnimationLevel.Full, fixture.Settings.Ui.GpuAnimationsEnabled);
             await SaveReturnFrameAsync(page, "settings-animation-on-760.png");
         }
         finally
@@ -1482,7 +1482,7 @@ internal sealed partial class ShellNavigationProbe
             Call(player, "HidePulse");
             _root.Children.Remove(player);
             player.ReleaseVideoSurface();
-            HomeMotion.ApplyPreference(original);
+            HomeMotion.ApplyPreference(original, originalGpu);
         }
     }
 

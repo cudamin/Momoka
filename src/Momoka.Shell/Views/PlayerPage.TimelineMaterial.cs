@@ -35,6 +35,7 @@ public sealed partial class PlayerPage
         if (_timelineContrastActive != contrast || _timelineEffectsActive != effects)
         {
             _timelineContrastActive = contrast;
+            if (_onStage) ApplyChromeDuration(_playerPreferences.AnimationsEnabled);
             _timelineEffectsActive = effects;
             _timelineContrast.Color = _timelineUiSettings.GetColorValue(UIColorType.Background);
             TimelineMaterial.Background = SpeedStrip.Background = contrast ? _timelineContrast : effects ? _timelineFallback : _timelinePaper;

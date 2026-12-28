@@ -3189,10 +3189,7 @@ internal sealed partial class HostWindow : IDisposable
                 break;
 
             case Native.WmActivate:
-                // LOWORD(wParam)：WA_INACTIVE=0、WA_ACTIVE=1、WA_CLICKACTIVE=2。HIWORD 是最小化位，
-                // 与焦点无关，掩掉。
-                FocusChanged?.Invoke((wParam.ToInt64() & 0xFFFF) != 0);
-                break;
+                return RouteActivation(window, message, wParam, lParam);
 
             case Native.WmSettingChange:
             case Native.WmThemeChanged:
@@ -3462,9 +3459,7 @@ internal sealed partial class HostWindow : IDisposable
             _blank = IntPtr.Zero;
         }
 
-        ReleaseBackdrop();
-        _source?.Dispose();
-        _source = null;
+        ReleaseIsland();
 
         if (Handle != IntPtr.Zero) Native.DestroyWindow(Handle);
     }

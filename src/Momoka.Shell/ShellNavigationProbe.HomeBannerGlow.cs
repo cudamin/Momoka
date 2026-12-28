@@ -15,7 +15,7 @@ internal sealed partial class ShellNavigationProbe
         var item = new EmbyItem { Id = "glow-movie", Name = "轮播柔光 · 匿名示例", Type = EmbyItemType.Movie, BackdropImageTags = ["backdrop"] };
         fixture.Session.Capture().Bind(item);
         fixture.Transport.Reply = HomeReplies(_ => image);
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         var banner = new HomeBanner();
         _root.Children.Add(banner);
         var readings = new List<string>();
@@ -89,7 +89,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             _root.Children.Remove(banner);
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             ResizeProbeClient(1420, 980);
             File.WriteAllLines(System.IO.Path.Combine(_options.Paths.LogDirectory, "home-banner-glow.txt"), readings);
         }

@@ -17,14 +17,14 @@
                 <ToggleButton x:Name="SelectChoice" Style="{StaticResource ResourceFilterOptionStyle}"
                     IsChecked="{x:Bind Selected, Mode=TwoWay}" AutomationProperties.Name="{x:Bind FilterLabel}">
                     <Grid>
-                        <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}" HorizontalAlignment="Left" VerticalAlignment="Center" IsTextScaleFactorEnabled="False"
+                        <FontIcon Glyph="&#xE73E;" Style="{StaticResource ResourceFilterCheckStyle}"
                             Visibility="{x:Bind CheckVisibility, Mode=OneWay}" />
                         <!-- 字色继承原生 ContentPresenter，选中态不被固定字色盖住。 -->
-                        <TextBlock Margin="14,0" Text="{x:Bind Label}" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource ResourceFilterLabelStyle}" Text="{x:Bind Label}" TextWrapping="Wrap" />
                     </Grid>
                 </ToggleButton>
             </DataTemplate>
-            <!-- 网页端 TorrentAllFiltersDialog 的一张分组卡：图标、标题、全选/清除，下面一排可多选的胶囊。 -->
+            <!-- 网页端 TorrentAllFiltersDialog 的一张分组卡：图标、标题、全选/清除，下方的选项可多选。 -->
             <DataTemplate x:Key="ResourceFilterGroupTemplate" x:DataType="vm:MoviePilotResourceFacet">
                 <Border Style="{StaticResource EgPanelGroupCardStyle}">
                     <StackPanel Spacing="12">
@@ -98,19 +98,19 @@
             <local:WrapRow Spacing="8" RowSpacing="8">
                 <ToggleButton x:Uid="MoviePilotResourceBrowser_SeededFilter" x:Name="SeededFilter" AutomationProperties.Name="仅有做种"
                     Style="{StaticResource ResourceFilterOptionStyle}" IsChecked="{x:Bind ViewModel.SeededOnly, Mode=TwoWay}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
+                    <Grid>
+                        <FontIcon Glyph="&#xE73E;" Style="{StaticResource ResourceFilterCheckStyle}"
                             Visibility="{x:Bind local:MoviePilotResourceFilterDialog.FilterCheckVisibility(ViewModel.SeededOnly), Mode=OneWay}" />
-                        <TextBlock x:Uid="MoviePilotResourceBrowser_Localization6" Text="仅有做种" />
-                    </StackPanel>
+                        <TextBlock x:Uid="MoviePilotResourceBrowser_Localization6" Style="{StaticResource ResourceFilterLabelStyle}" Text="仅有做种" TextWrapping="Wrap" />
+                    </Grid>
                 </ToggleButton>
                 <ToggleButton x:Uid="MoviePilotResourceBrowser_HitAndRunFilter" x:Name="HitAndRunFilter" AutomationProperties.Name="排除 HR"
                     Style="{StaticResource ResourceFilterOptionStyle}" IsChecked="{x:Bind ViewModel.ExcludeHitAndRun, Mode=TwoWay}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
+                    <Grid>
+                        <FontIcon Glyph="&#xE73E;" Style="{StaticResource ResourceFilterCheckStyle}"
                             Visibility="{x:Bind local:MoviePilotResourceFilterDialog.FilterCheckVisibility(ViewModel.ExcludeHitAndRun), Mode=OneWay}" />
-                        <TextBlock x:Uid="MoviePilotResourceBrowser_Localization7" Text="排除 HR" />
-                    </StackPanel>
+                        <TextBlock x:Uid="MoviePilotResourceBrowser_Localization7" Style="{StaticResource ResourceFilterLabelStyle}" Text="排除 HR" TextWrapping="Wrap" />
+                    </Grid>
                 </ToggleButton>
             </local:WrapRow>
         </StackPanel>

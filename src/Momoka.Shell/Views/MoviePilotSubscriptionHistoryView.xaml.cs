@@ -1,5 +1,6 @@
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
+using Momoka.Shell.Presentation;
 using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
@@ -25,7 +26,7 @@ public sealed partial class MoviePilotSubscriptionHistoryView : UserControl
         ConfirmRequest confirm)
     {
         ViewModel.Attach(service, mediaType, canChooseType,
-            (title, message, primary) => confirm(UiText.Translate(title), UiText.Translate(message), UiText.Translate(primary)));
+            (title, message, primary) => confirm(UiText.Translate(title), message, UiText.Translate(primary)));
         _attached = true;
         TypePicker.IsEnabled = canChooseType;
         TypePicker.SelectedIndex = mediaType == "电视剧" ? 1 : 0;
@@ -66,24 +67,28 @@ public sealed partial class MoviePilotSubscriptionHistoryView : UserControl
         More.IsEnabled = !ViewModel.Busy && _attached;
         More.Visibility = ViewModel.HasMore ? Visibility.Visible : Visibility.Collapsed;
         TypePicker.IsEnabled = ViewModel.CanChooseType && !ViewModel.Busy;
-        RebuildRows();
+        SyncRows();
     }
 
-    private void RebuildRows()
+    private void SyncRows()
     {
         if (!_attached) return;
-        Rows.Children.Clear();
-        foreach (var item in ViewModel.Items)
+        // 读更多或弹出确认层时，已有行和焦点保持原位。重读或换连接即使编号重用也要换掉旧操作。
+        var keep = 0;
+        while (keep < Rows.Children.Count && keep < ViewModel.Items.Count
+            && Rows.Children[keep] is Border row && ReferenceEquals(row.Tag, ViewModel.Items[keep])) keep++;
+        while (Rows.Children.Count > keep) Rows.Children.RemoveAt(Rows.Children.Count - 1);
+        foreach (var item in ViewModel.Items.Skip(keep))
         {
             var title = new TextBlock
             {
-                Text = item.Title,
+                Text = MoviePilotSubscriptionText.Title(item),
                 Style = (Style)Application.Current.Resources["EgBodyStyle"],
                 TextWrapping = TextWrapping.Wrap
             };
             var metadata = new TextBlock
             {
-                Text = string.Join(" · ", new[] { item.Media.SourceLabel, item.Media.MediaId, item.Media.Type, item.Media.Season is { } season ? UiText.Format("第 {0} 季", season) : "" }.Where(value => !string.IsNullOrWhiteSpace(value))),
+                Text = MoviePilotSubscriptionText.Metadata(item),
                 Style = (Style)Application.Current.Resources["EgCaptionStyle"],
                 Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["EgTextDimBrush"]
             };
@@ -101,6 +106,7 @@ public sealed partial class MoviePilotSubscriptionHistoryView : UserControl
             actions.Children.Add(activity); actions.Children.Add(delete);
             Rows.Children.Add(new Border
             {
+                Tag = item,
                 Padding = new Thickness(14),
                 BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["EgBorderBrush"],
                 BorderThickness = new Thickness(1),

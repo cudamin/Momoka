@@ -21,8 +21,10 @@ namespace Momoka.Shell.Views;
 /// 弹窗工厂保持一个静态入口，离线夹具也只需要一个记录调用的桩。
 /// </para>
 /// </summary>
-internal static class JellyfinMediaInfoDialog
+internal static partial class JellyfinMediaInfoDialog
 {
+    static partial void BindClipboard(IShellActions shell, Button button, ref IClipboard clipboard);
+
     internal static async Task ShowAsync(FrameworkElement owner, JellyfinMediaInfoReport report, IShellActions shell)
     {
         if (owner.XamlRoot is not { } root) return;
@@ -103,6 +105,7 @@ internal static class JellyfinMediaInfoDialog
         };
         AutomationProperties.SetAutomationId(copy, automationId);
         DialogControls.LabelIcon(copy, "复制这一块");
+        BindClipboard(shell, copy, ref clipboard);
         copy.Click += (_, _) =>
         {
             try

@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.Shell.ViewModels;
 using Windows.System;
@@ -82,18 +81,9 @@ public sealed partial class FilterPanel : UserControl
         var compact = ViewModel.Compact;
         FilterFooter.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
         FilterClearButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        // 关闭钮在紧凑版式纳入键盘顺序；热区与正文内边距两版同一套（EgPanelCloseButtonStyle / EgPanelBodyPadding）。
-        FilterCloseButton.IsTabStop = compact;
     }
 
-    /// <summary>打开后把键盘焦点交给面板内第一颗控件；由 LibraryPage 在浮层可见后调用。</summary>
-    internal void FocusInitial()
-    {
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            if (Visibility == Visibility.Visible && IsLoaded) FilterCloseButton.Focus(FocusState.Programmatic);
-        });
-    }
+    internal Button InitialFocus => FilterCloseButton;
 
     /// <inheritdoc cref="FilterPanelViewModel.Dismiss"/>
     internal void Dismiss() => ViewModel.Dismiss();
@@ -109,13 +99,10 @@ public sealed partial class FilterPanel : UserControl
     /// <summary>Esc 的一手逻辑：焦点在下拉/浮层里时先让浮层自己收；否则请求页面关闭。真实 KeyDown 与探针共用。</summary>
     internal bool HandleEscape()
     {
-        if (!IsLoaded || Visibility != Visibility.Visible || HasChildPopup()) return false;
+        if (!IsLoaded || Visibility != Visibility.Visible || PanelDismissal.HasChildPopup(XamlRoot)) return false;
         CloseRequested?.Invoke(this, EventArgs.Empty);
         return true;
     }
-
-    private bool HasChildPopup() => XamlRoot is { } root
-        && VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(popup => popup.IsOpen);
 
     /// <summary>
     /// The checkbox list under a 类型/家长评分/工作室/年份 row was opened. The row asks the server the first

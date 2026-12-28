@@ -123,6 +123,15 @@ public sealed partial class PosterCard : UserControl
     private bool _hovered;
     private bool _focused;
     private FeedbackMotion? _motion;
+    private Action? _cancelBackdrop;
+    internal Action<string, double>? BackdropTrace = null;
+    internal void CancelPlayBackdrop(string reason = "Manual")
+    {
+        if (_cancelBackdrop is not { } cancel) return;
+        BackdropTrace?.Invoke("Cancel." + reason, 0);
+        cancel();
+    }
+    private PosterPressWatch? _heldPress;
     private (bool Actions, bool Shade, bool Pressed) _motionGoal;
     private readonly ImageArrivalFade _posterArrival;
 
@@ -153,6 +162,7 @@ public sealed partial class PosterCard : UserControl
     private PreviewHeadingCapture? _previewHeading;
 
     internal bool PosterArrivalRunning => _posterArrival.IsRunning;
+    internal AnimatedPoster PosterAnimation { get; }
     internal Image ConnectedPoster => Poster;
     internal Border ConnectedPosterSurface => PosterSurface;
 
@@ -183,9 +193,142 @@ public sealed partial class PosterCard : UserControl
         {
             active = false;
             Poster.UnregisterPropertyChangedCallback(Image.SourceProperty, token);
-            if (ReferenceEquals(Card, card) && ReferenceEquals(Poster.Source, picture)) Poster.Source = card?.Poster;
+            // 取消时同一张动图仍在播放。把位图换回首图会重复解码并丢掉当前帧。
+            if (ReferenceEquals(Card, card) && ReferenceEquals(Poster.Source, picture)
+                && !ReferenceEquals(PosterAnimation.OriginalSource, card?.Poster)) Poster.Source = card?.Poster;
             _posterArrival.Stop();
         };
+    }
+
+    internal TimeProvider? BackdropClock = null;
+
+    // 刚交回原图时 XAML 和亚克力底图不一定已同时提交。给原图留 48ms，再让既有遮罩
+    // 的微调跨过至少 18ms，避免高刷新率下写入和恢复被合并。中断仍立即交还原值。
+    internal void RefreshPlayBackdrop()
+    {
+        CancelPlayBackdrop("Replaced");
+        if (_cancelBackdrop is not null) return; // 旧回调仍未确认退订，不叠加新订阅。
+        if (!VisibleGlass() || Card is not { } card)
+        {
+            BackdropTrace?.Invoke("Ineligible", 0);
+            return;
+        }
+        var source = Poster.Source;
+        var brush = PlayButton?.Background;
+        var shade = HoverShade;
+        var original = shade.Opacity;
+        var temporary = (float)(original * .999);
+        var clock = BackdropClock ?? TimeProvider.System;
+        var phase = clock.GetTimestamp();
+        var pendingImage = true;
+        var updated = false;
+        var ended = false;
+        var frame = CreateFrame();
+        _cancelBackdrop = End;
+        BackdropTrace?.Invoke("Queued", original);
+        try { frame.Attach(OnRendering); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            Log.Warn("海报", $"播放键底色回调注册失败（0x{error.HResult:X8}）");
+            End(); // 注册可能部分成功。底色刷新失败不影响其他卡片接收换档通知。
+        }
+
+        // 静态事件只持有这个独立闭包。先断开对卡片的引用，再请求原生退订。
+        static (Action<Action> Attach, Action Detach) CreateFrame()
+        {
+            Action? apply = null;
+            void Tick(object? sender, object args) => apply?.Invoke();
+            void Attach(Action render)
+            {
+                apply = render;
+                CompositionTarget.Rendering += Tick;
+            }
+            void Detach()
+            {
+                apply = null;
+                CompositionTarget.Rendering -= Tick;
+            }
+            return (Attach, Detach);
+        }
+
+        bool VisibleGlass() => Hover is { Visibility: Visibility.Visible, Opacity: 1 } && HoverShade.Opacity > 0
+            && PlayButton is { Visibility: Visibility.Visible, Background: AcrylicBrush { AlwaysUseFallback: false } };
+
+        void OnRendering()
+        {
+            if (ended) return;
+            if (pendingImage)
+            {
+                pendingImage = false; // 首次回调尚不能假设原图已提交。
+                BackdropTrace?.Invoke("First", 0);
+                return;
+            }
+            if (clock.GetElapsedTime(phase).TotalMilliseconds < (updated ? 18 : 48)) return;
+            try
+            {
+                if (!updated && ReferenceEquals(card, Card) && ReferenceEquals(source, Poster.Source)
+                    && VisibleGlass() && ReferenceEquals(brush, PlayButton?.Background)
+                    && _motion?.Current is null && shade.Opacity == original)
+                {
+                    updated = true;
+                    shade.Opacity = temporary;
+                    phase = clock.GetTimestamp();
+                    BackdropTrace?.Invoke("Applied", shade.Opacity);
+                    return;
+                }
+                if (!updated)
+                {
+                    var reason = !ReferenceEquals(card, Card) ? "Card" : !ReferenceEquals(source, Poster.Source) ? "Source"
+                        : !VisibleGlass() ? "Hidden" : !ReferenceEquals(brush, PlayButton?.Background) ? "Brush"
+                        : _motion?.Current is not null ? "Motion" : "Shade";
+                    BackdropTrace?.Invoke("Rejected." + reason, shade.Opacity);
+                }
+            }
+            catch (Exception error) when (error is ObjectDisposedException or System.Runtime.InteropServices.COMException)
+            {
+                BackdropTrace?.Invoke("ApplyError", error.HResult);
+                Warn(error);
+            }
+            End();
+        }
+
+        void DetachFrame()
+        {
+            try
+            {
+                frame.Detach();
+                _cancelBackdrop = null;
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                _cancelBackdrop = DetachFrame;
+                Log.Warn("海报", $"播放键底色回调退订失败（0x{error.HResult:X8}）");
+            }
+        }
+
+        void End()
+        {
+            if (ended) return;
+            ended = true;
+            DetachFrame();
+            try
+            {
+                if (updated && shade.Opacity == temporary)
+                {
+                    shade.Opacity = original;
+                    BackdropTrace?.Invoke("Restored", shade.Opacity);
+                }
+                else if (updated) BackdropTrace?.Invoke("OwnershipLost", shade.Opacity);
+            }
+            catch (Exception error) when (error is ObjectDisposedException or System.Runtime.InteropServices.COMException)
+            {
+                BackdropTrace?.Invoke("RestoreError", error.HResult);
+                Warn(error);
+            }
+            BackdropTrace?.Invoke("End", 0);
+        }
+
+        static void Warn(Exception error) => Log.Warn("海报", $"播放键底色刷新时控件已不可用（0x{error.HResult:X8}）");
     }
 
     internal bool IsRemoving => _focus.IsRemoving;
@@ -225,7 +368,7 @@ public sealed partial class PosterCard : UserControl
 
         // 绑定晚到就淡入，不依赖缓存 BitmapImage 不保证重发的 ImageOpened。
         _posterArrival = new ImageArrivalFade(Poster, () => Card);
-        _ = new AnimatedPoster(Poster, _posterArrival);
+        PosterAnimation = new AnimatedPoster(Poster, _posterArrival, card: this);
         ArtContent.SizeChanged += (_, _) => ClipArtToPosterCorners();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -491,13 +634,15 @@ public sealed partial class PosterCard : UserControl
         var goal = (actionsVisible, actionsVisible || _previewOpen, pressed);
         if (!snapOverlay && enabled && _motion?.Current is not null && goal == _motionGoal) return;
         _motionGoal = goal;
+        CancelPlayBackdrop("ApplyCardMotion");
         var from = (CardMotion.ScaleX, hover.Opacity, HoverShade.Opacity, PlayMotion.ScaleX);
+        _heldPress?.Stop();
         _motion?.Stop();
 
         // 按下保留轻微内缩回弹（0.985），松开回到 1；悬停、键盘焦点、预览与滚动遮罩都不改变卡片或封面尺寸。
         var scale = enabled && pressed ? 0.985 : 1;
         var opacity = actionsVisible ? 1 : 0;
-        var shade = actionsVisible || _previewOpen ? 0.78 : 0;
+        var shade = actionsVisible || _previewOpen ? Theming.AppearancePalette.PosterActionShadeOpacity : 0;
         var play = enabled && !actionsVisible ? 0.92 : 1;
         // 停表会露出本地值。即使某条轨道刚好到位，不再建动画，也不能退回旧目标。
         CardMotion.ScaleX = CardMotion.ScaleY = scale;
@@ -506,11 +651,13 @@ public sealed partial class PosterCard : UserControl
         PlayMotion.ScaleX = PlayMotion.ScaleY = play;
         void Settle()
         {
-            if (!HomeMotion.AnimationsEnabled)
+            if (_motion?.DisabledAtLanding == true || !HomeMotion.AnimationsEnabled)
             {
                 CardMotion.ScaleX = CardMotion.ScaleY = 1;
                 PlayMotion.ScaleX = PlayMotion.ScaleY = 1;
             }
+            else if (pressed && _live && XamlRoot is not null)
+                (_heldPress ??= new PosterPressWatch(this, CardMotion)).Start();
             if (!actionsVisible) hover.Visibility = Visibility.Collapsed;
         }
 
@@ -577,6 +724,8 @@ public sealed partial class PosterCard : UserControl
 
     private void ClearHoverVisual()
     {
+        CancelPlayBackdrop("ClearHoverVisual");
+        _heldPress?.Stop();
         _motion?.Stop();
         _hovered = false;
         CardMotion.ScaleX = CardMotion.ScaleY = 1;
@@ -612,16 +761,23 @@ public sealed partial class PosterCard : UserControl
         }
 
         var board = new Storyboard();
-        const int duration = 190;
-        board.AddDouble(Root, "Opacity", Root.Opacity, 0, duration, new CubicEase { EasingMode = EasingMode.EaseIn });
-        board.AddDouble(CardMotion, "ScaleX", fromScale, 0.92, duration);
-        board.AddDouble(CardMotion, "ScaleY", fromScale, 0.92, duration);
-        board.AddDouble(CardMotion, "TranslateY", CardMotion.TranslateY, -8, duration);
+        if (HomeMotion.IsReduced)
+        {
+            board.AddDouble(Root, "Opacity", Root.Opacity, 0, HomeMotion.ShortFadeMilliseconds);
+        }
+        else
+        {
+            const int duration = 190;
+            board.AddDouble(Root, "Opacity", Root.Opacity, 0, duration, new CubicEase { EasingMode = EasingMode.EaseIn });
+            board.AddDouble(CardMotion, "ScaleX", fromScale, 0.92, duration);
+            board.AddDouble(CardMotion, "ScaleY", fromScale, 0.92, duration);
+            board.AddDouble(CardMotion, "TranslateY", CardMotion.TranslateY, -8, duration);
+            CardMotion.ScaleX = CardMotion.ScaleY = 0.92;
+            CardMotion.TranslateY = -8;
+        }
 
         // 集合还未摘掉这张卡时让本地值保持透明。结束回调不占用原生动画层。
         Root.Opacity = 0;
-        CardMotion.ScaleX = CardMotion.ScaleY = 0.92;
-        CardMotion.TranslateY = -8;
         (_motion ??= new FeedbackMotion(this)).Play(board, hold.Land);
         return hold;
     }
@@ -728,6 +884,7 @@ public sealed partial class PosterCard : UserControl
     {
         if (Card is not { } card) return;
         var read = _hover.BeginPreviewRead();
+        if (read.IsCancellationRequested) return;
 
         try
         {
@@ -781,8 +938,21 @@ public sealed partial class PosterCard : UserControl
 
         var content = (UIElement)XamlRoot!.Content;
         var origin = Root.TransformToVisual(content).TransformPoint(new Windows.Foundation.Point(0, 0));
-        var (width, height) = PreviewPopup.Open(_previewHost, _preview!, content, Root, Art, Card!,
-            static (preview, card) => preview.Show(card), Card?.Item.Type == EmbyItemType.MusicAlbum);
+        if (PreviewPopup.Open(_previewHost, _preview!, content, Root, Art, Card!,
+            static (preview, card) => preview.Show(card), Card?.Item.Type == EmbyItemType.MusicAlbum) is not { } size)
+        {
+            _previewWatch?.Leave();
+            CaptionSurface.Opacity = 1;
+            SuppressHoverDwell();
+            return;
+        }
+        var (width, height) = size;
+        // 卡片居中和贴边夹取都以封面为准。面板下缘穿过原卡文字时，片名已由预览完整承接，
+        // 仅暂隐下方的重复文字，不移布局或改变命中。快速重开按新几何重算。
+        var caption = CaptionSurface.TransformToVisual(content).TransformBounds(
+            new Rect(0, 0, CaptionSurface.ActualWidth, CaptionSurface.ActualHeight));
+        var bottom = _previewHost.VerticalOffset + height;
+        CaptionSurface.Opacity = caption.Top < bottom && bottom < caption.Bottom ? 0 : 1;
         _previewOpen = true;
         // 浮层以封面为中心，可能只盖住标题的上半行。保留原位，避免货架重新排版。
         CaptionSurface.Opacity = 0;
@@ -957,7 +1127,7 @@ public sealed partial class PosterCard : UserControl
         ApplyCardMotion(snapOverlay: immediately);
 
         if (_preview is null || _previewHost is null) return;
-        PreviewPopup.Close(_previewHost, _preview, immediately, _hover);
+        PreviewPopup.Close(_previewHost, _preview, immediately, _hover, CaptionSurface);
     }
 
     /// <summary>
@@ -1210,6 +1380,7 @@ public sealed partial class PosterCard : UserControl
         // 详情这一下是从悬停面板里出发的：面板收起之后，那枚徽标和片名要从原位飞进详情页。
         // 位置只有在面板还开着时才量得到，所以先量，再让 SuppressHoverDwell 把它收掉。
         _previewHeading = action == CardAction.Details && _previewOpen && _preview is not null && _previewHost is not null
+            && HomeMotion.ConnectedAnimationsEnabled
             ? _preview.CaptureHeading(_previewHost.HorizontalOffset, _previewHost.VerticalOffset, card.Item)
             : null;
 

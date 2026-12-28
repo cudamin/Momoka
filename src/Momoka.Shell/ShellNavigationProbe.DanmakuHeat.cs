@@ -19,6 +19,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task DanmakuHeatAsync()
     {
+        using var playerTitle = UsePlayerProbeTitleBar();
         using var fixture = CreateFixture();
         fixture.Settings.Mpv.Pipeline = VideoPipelineKind.Integrated;
         fixture.Settings.Danmaku.Enabled = true;
@@ -50,7 +51,7 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Add(page);
         var readings = new List<string>();
         var originalTheme = ThemeHost.Current.Id;
-        var originalMotion = HomeMotion.PreferenceEnabled;
+        using var originalMotion = new ProbeMotionScope();
         var originalTopMost = _window!.TopMost;
         HomeMotion.ApplyPreference(false);
         _window.TopMost = true;
@@ -70,7 +71,7 @@ internal sealed partial class ShellNavigationProbe
                 "热力装饰抢输入，或现有 x:Name 无法稳定定位");
             ResizeProbeClient(1200, 720);
             await LayoutAsync(page);
-            page.ShowChromeForShot(null);
+            page.ShowChromeForShot(null, sampleMinimize: false);
             await LayoutAsync(page);
             RequireClear("initial-empty");
             await vm.LoadDanmakuAsync(new(730001, "匿名热力夹具", "140条"));
@@ -84,7 +85,7 @@ internal sealed partial class ShellNavigationProbe
                 if (Math.Abs(_window.ClientSize.Width / _root.XamlRoot.RasterizationScale - width) > 1.5)
                     ResizeProbeClient(width, 720);
                 _window.SynchronizeContentLayout();
-                page.ShowChromeForShot(null);
+                page.ShowChromeForShot(null, sampleMinimize: false);
                 await LayoutAsync(page);
                 // PlayerPage直接挂在_root，没有外壳侧栏占宽；控件彼此同宽不能证明窗口真的到了请求档位。
                 DanmakuHeatProbeEvidence.RequireWidth(width, page.ActualWidth, _window.ClientSize.Width,
@@ -203,7 +204,7 @@ internal sealed partial class ShellNavigationProbe
                         _root.Children.Remove(page);
                         await vm.ShutdownAsync();
                     }
-                }, () => ThemeHost.Apply(originalTheme), () => HomeMotion.ApplyPreference(originalMotion),
+                }, () => ThemeHost.Apply(originalTheme), () => originalMotion.Restore(),
                     () => _window.TopMost = originalTopMost);
             }
         }

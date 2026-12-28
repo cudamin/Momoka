@@ -172,7 +172,7 @@ public sealed partial class MoviePilotSearchDialog : UserControl
 
     private void OnScrimPressed(object sender, PointerRoutedEventArgs args)
     {
-        if (HasChildPopup()) return;
+        if (PanelDismissal.HasChildPopup(XamlRoot)) return;
         args.Handled = true;
         Hide();
     }
@@ -181,13 +181,10 @@ public sealed partial class MoviePilotSearchDialog : UserControl
 
     private void OnDialogKeyDown(object sender, KeyRoutedEventArgs args)
     {
-        if (args.Key != VirtualKey.Escape || args.Handled || HasChildPopup()) return;
+        if (args.Key != VirtualKey.Escape || args.Handled || PanelDismissal.HasChildPopup(XamlRoot)) return;
         args.Handled = true;
         Hide();
     }
-
-    private bool HasChildPopup() => XamlRoot is { } root
-        && VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(popup => popup.IsOpen);
 
     private void FocusSearch(DependencyObject panel)
     {

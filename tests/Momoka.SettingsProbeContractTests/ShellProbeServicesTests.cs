@@ -39,6 +39,25 @@ internal static class ShellProbeServicesTests
             var again = runtime.Invoke(fixture.Instance, "LibraryFolder", "目录", "folder-id")!;
             Assert.Equal(0d, runtime.Get<double>(again, "ScrollOffset"));
         });
+        Test("收藏用无设备号夹具不能构造 Plex 实时地址，其他匿名夹具保留设备号", () =>
+        {
+            var device = new DeviceIdentity(DeviceIdentity.ClientName, "offline-shell", "", "test");
+            using var isolated = new Fixture(fixtureType, root, device: device);
+            using var ordinary = new Fixture(fixtureType, root);
+            EmbyConnection Select(Fixture source)
+            {
+                ((Task)ShellRuntime.Current.Invoke(source.Instance, "SelectDefaultAsync")!).GetAwaiter().GetResult();
+                return source.Required<EmbySession>().Sources.Single().Connection;
+            }
+            static Uri PlexAddress(EmbyConnection connection) =>
+                EmbyRealtimeProtocol.Build(connection.ApiBase, connection.Device.DeviceId, MediaServerKind.Plex);
+            var offline = Select(isolated);
+            Assert.True(device == offline.Device);
+            Assert.Equal("deviceId", Assert.Catch<ArgumentException>(() => PlexAddress(offline)).ParamName);
+            var normal = Select(ordinary);
+            Assert.False(string.IsNullOrWhiteSpace(normal.Device.DeviceId));
+            Assert.Equal("wss", PlexAddress(normal).Scheme);
+        });
         Test("默认匿名身份就绪后交给调用方，恢复失败时释放会话和服务并保留原错", () =>
         {
             var runtime = ShellRuntime.Current;
@@ -151,11 +170,11 @@ internal static class ShellProbeServicesTests
         public IServiceProvider Services { get; }
         public AppSettings Settings { get; }
 
-        public Fixture(Type type, string root, HttpMessageHandler? moviePilot = null)
+        public Fixture(Type type, string root, HttpMessageHandler? moviePilot = null, DeviceIdentity? device = null)
         {
             var path = Path.Combine(root, "artifacts", "release-0.4.2", "shell-probe-services-fixture", Guid.NewGuid().ToString("N"));
             _fixture = (IDisposable)Activator.CreateInstance(type, Members, null,
-                [path, moviePilot, null], null)!;
+                [path, moviePilot, null, device], null)!;
             Services = (IServiceProvider)type.GetProperty("Services")!.GetValue(_fixture)!;
             Settings = (AppSettings)type.GetProperty("Settings")!.GetValue(_fixture)!;
         }

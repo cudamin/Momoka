@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.Views;
 
@@ -30,8 +31,9 @@ internal static class SearchSiteSlot
         query.IsTabStop = true;
         AutomationProperties.SetAccessibilityView(query, AccessibilityView.Content);
         AutomationProperties.SetAutomationId(query, "SearchSubmit");
-        AutomationProperties.SetName(query, "搜索");
-        ToolTipService.SetToolTip(query, "搜索");
+        var label = UiText.Translate("搜索");
+        AutomationProperties.SetName(query, label);
+        ToolTipService.SetToolTip(query, label);
         if (ReferenceEquals(picker.Parent, host)) return false;
 
         if (picker.Parent is Panel previous) previous.Children.Remove(picker);

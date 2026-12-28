@@ -1,3 +1,6 @@
+using Momoka.Configuration;
+using Momoka.Shell.Views;
+
 namespace Momoka.Shell;
 
 /// <summary>Pure failure predicates shared by the actual WinUI performance probe and offline controls.</summary>
@@ -20,6 +23,60 @@ internal static class PerformanceProbeRules
     {
         var sources = online.ToHashSet(StringComparer.Ordinal);
         return (sources.Count, directory.Where(key => key is not null && sources.Contains(key)).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    internal static bool AppearanceWatchRestored(bool loaded, bool previousRunning, bool? currentRunning) =>
+        loaded && !previousRunning && currentRunning is true;
+
+    internal static int LifetimeBatches(string? visits, bool isolated) => visits switch
+    {
+        null => 3,
+        "48" when isolated => 12,
+        _ => throw new ArgumentException("MOMOKA_PROBE_LIFETIME 只允许 48，须独立选中 performance-lifetime 且无动效覆盖")
+    };
+
+    // 只接受探针命令约定的值。先完成两项解析，失败不得留下半套对照条件。
+    internal static void ApplyMotionOverrides(UiSettings ui, string? motion, string? gpu)
+    {
+        var level = motion switch
+        {
+            null => (UiAnimationLevel?)null,
+            "off" => UiAnimationLevel.Off,
+            "reduced" => UiAnimationLevel.Reduced,
+            "full" => UiAnimationLevel.Full,
+            _ => throw new ArgumentException("MOMOKA_PROBE_MOTION 仅允许 off、reduced、full")
+        };
+        var accelerated = gpu switch
+        {
+            null => (bool?)null,
+            "0" => false,
+            "1" => true,
+            _ => throw new ArgumentException("MOMOKA_PROBE_GPU 仅允许 0 或 1")
+        };
+        if (level.HasValue) ui.AnimationLevel = level.Value;
+        if (accelerated.HasValue) ui.GpuAnimationsEnabled = accelerated.Value;
+    }
+
+    internal static string? ConnectedPath(string name, CardDetailTransitionReceipt[] observations, string search, bool completed)
+    {
+        if (name == "search-open") return (search, completed) switch
+        {
+            ("started", true) => "ConnectedAnimation",
+            ("idle", false) => "None",
+            _ => "Incomplete"
+        };
+        var direction = name switch
+        {
+            "small-detail" or "large-detail" => "forward",
+            "small-return" or "large-return" => "return",
+            _ => null
+        };
+        if (direction is null) return null;
+        if (observations.Length == 0) return "None";
+        return observations.Length <= 2 && observations.All(r => r.Direction == direction && !r.TimedOut)
+            && (observations.Length == 1 || observations[0] is { Started: true, Completed: false, Terminal: false })
+            && observations[^1] is { Terminal: true, Started: true, Completed: true }
+            ? "ConnectedAnimation" : "Incomplete";
     }
 
     internal static bool SearchSettled(string outcome, bool completed) => outcome switch

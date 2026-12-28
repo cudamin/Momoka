@@ -44,6 +44,117 @@ internal static partial class Program
             CompleteFreshDwell(host, session);
         });
 
+        Test("媒体卡补读：收尾取消时同步按下，不能沿用按下之前的开窗资格", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(true);
+            CompleteFreshDwell(host, session);
+            var read = session.BeginPreviewRead();
+            using var press = read.Register(() => session.OnPointerPressed(true));
+            Assert.False(session.TryCompletePreviewRead(read));
+            Assert.True(read.IsCancellationRequested && session.IsPressed && session.IsSuppressed);
+            session.OnPointerReleased();
+            session.OnPointerMoved(true, false);
+            Assert.False(host.DwellRunning || session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
+        });
+
+        Test("媒体卡补读：取消回调只改变物理落点，仍要复核可见操作区，移出后能重试", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(true);
+            CompleteFreshDwell(host, session);
+            host.ActionButtonBounds = (65, 65, 20, 20);
+            var read = session.BeginPreviewRead();
+            using var move = read.Register(() => host.Cursor = (70, 70));
+            Assert.False(session.TryCompletePreviewRead(read));
+            Assert.False(session.IsDwellReady);
+            host.Cursor = (20, 30);
+            session.OnPointerMoved(true, false);
+            CompleteFreshDwell(host, session);
+            Assert.True(session.TryCompletePreviewRead(session.BeginPreviewRead()));
+        });
+
+        foreach (var finishInside in new[] { false, true })
+            Test($"媒体卡补读：取消时启动下一轮，旧回执不能借用就绪，新轮同步完成={finishInside}", () =>
+            {
+                var (host, session) = NewHoverSession();
+                session.OnPointerEntered(true);
+                CompleteFreshDwell(host, session);
+                var first = session.BeginPreviewRead();
+                var next = default(CancellationToken);
+                var commits = 0;
+                using var restart = first.Register(() =>
+                {
+                    next = session.BeginPreviewRead();
+                    if (finishInside && session.TryCompletePreviewRead(next)) commits++;
+                });
+                Assert.False(session.TryCompletePreviewRead(first));
+                Assert.True(first.IsCancellationRequested && next.CanBeCanceled);
+                Assert.False(session.TryCompletePreviewRead(first));
+                if (!finishInside && session.TryCompletePreviewRead(next)) commits++;
+                Assert.Equal(1, commits);
+                Assert.True(next.IsCancellationRequested);
+                Assert.False(session.TryCompletePreviewRead(next));
+            });
+
+        Test("媒体卡补读：替换旧请求时重入 Begin，外层返回已取消回执，不覆盖或误取消最新请求", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(true);
+            CompleteFreshDwell(host, session);
+            var old = session.BeginPreviewRead();
+            var newest = default(CancellationToken);
+            using var nested = old.Register(() => newest = session.BeginPreviewRead());
+            var superseded = session.BeginPreviewRead();
+            Assert.True(old.IsCancellationRequested && superseded.IsCancellationRequested);
+            Assert.True(newest.CanBeCanceled && !newest.IsCancellationRequested);
+            Assert.False(session.TryCompletePreviewRead(superseded));
+            Assert.True(session.TryCompletePreviewRead(newest));
+            Assert.True(newest.IsCancellationRequested);
+        });
+
+        Test("媒体卡补读：复核落点时被取代，不能取消新请求的静止就绪", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(true);
+            CompleteFreshDwell(host, session);
+            var old = session.BeginPreviewRead();
+            var next = default(CancellationToken);
+            host.ActionHit = () =>
+            {
+                host.ActionHit = null;
+                next = session.BeginPreviewRead();
+                return true;
+            };
+            Assert.False(session.TryCompletePreviewRead(old));
+            Assert.True(next.CanBeCanceled && !next.IsCancellationRequested && session.IsDwellReady);
+            Assert.True(session.TryCompletePreviewRead(next));
+        });
+
+        Test("媒体卡补读：正常替换和完成各取消一次，旧回调不能重领，按压取消不重复通知", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(true);
+            CompleteFreshDwell(host, session);
+            var canceled = 0;
+            var first = session.BeginPreviewRead();
+            using var a = first.Register(() => canceled++);
+            var second = session.BeginPreviewRead();
+            Assert.Equal(1, canceled);
+            Assert.False(session.TryCompletePreviewRead(first));
+            using var b = second.Register(() => canceled++);
+            Assert.True(session.TryCompletePreviewRead(second));
+            Assert.False(session.TryCompletePreviewRead(second));
+            Assert.Equal(2, canceled);
+            var last = session.BeginPreviewRead();
+            using var c = last.Register(() => canceled++);
+            session.OnPointerPressed(true);
+            session.Detach();
+            Assert.Equal(3, canceled);
+            Assert.False(session.TryCompletePreviewRead(last));
+        });
+
         Test("悬停会话：音乐滚动后同窗口媒体卡等真实移动，独立闸门不受影响", () =>
         {
             var (music, mask) = NewHoverSession(supportsPreview: false);

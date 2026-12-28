@@ -842,21 +842,14 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     private static void RefreshHomeChoices(SettingHomeLayoutRow table, IReadOnlyList<HomeRowChoice> wanted)
     {
-        // 名单没变就别重填。重填是一记 Reset，会把这一页上正看着的容器整批拆了重建 —— 而「切回主页」这一次
-        // 调用绝大多数时候名单就是一个没变（见 ShowCategory），白拆一遍只会把切分类那点动效搅乱。固定项也算
-        // 「名单变了」：轮播开关一拨，那一排的箭头和把手要跟着锁上或放开；账号名也算 —— 聚合开关一拨，
-        // 那几排的库名前面要添上或去掉用户名，不重建就还是上一份的字。
+        // 相同名单不动。仅媒体库的锁和位置改变时复用原项，其他变化（包括账号前缀）仍重填。
         if (table.Rows.Count == wanted.Count
-            && table.Rows.Zip(wanted).All(pair => pair.First.Key == pair.Second.Key
-                && pair.First.Title == pair.Second.Title
-                && pair.First.Caption == pair.Second.Caption
-                && pair.First.Visible == pair.Second.Visible
-                && pair.First.Pinned == pair.Second.Pinned
-                && ReferenceEquals(pair.First.LibraryEntries, pair.Second.LibraryEntries)))
+            && table.Rows.Zip(wanted).All(pair => pair.First.Pinned == pair.Second.Pinned && pair.First.SameContent(pair.Second)))
         {
             return;
         }
 
+        if (table.TryChangeLibraryPin(wanted)) return;
         table.Seed(wanted);
     }
 

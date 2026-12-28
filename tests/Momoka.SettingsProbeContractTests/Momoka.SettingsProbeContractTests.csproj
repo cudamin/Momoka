@@ -12,8 +12,11 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
     <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
+    <Compile Include="..\Momoka.Tests\FixtureDirectory.cs" Link="FixtureDirectory.cs" />
+    <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\ShellNavigationProbe.SettingsRestart.cs" Link="Production\SettingsRestart.cs" />
     <Compile Include="..\Momoka.UiMotionTests\DoubleAnimationBoundary.cs" Link="DoubleAnimationBoundary.cs" />
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\StoryboardTracks.cs" Link="Production\StoryboardTracks.cs" />
+    <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\StoryboardCleanup.cs" Link="Production\StoryboardCleanup.cs" />
     <Compile Include="..\Momoka.SettingsLifetimeTests\ShellRuntime.cs" Link="Support\ShellRuntime.cs" />
     <Compile Include="..\Momoka.SettingsLifetimeTests\LifetimeFixture.cs" Link="Support\LifetimeFixture.cs" />
     <Compile Include="..\Momoka.SettingsLifetimeTests\AppearanceColorFixture.cs" Link="Support\AppearanceColorFixture.cs" />
@@ -22,6 +25,10 @@
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\ISessionScopedPage.cs" Link="Production\ISessionScopedPage.cs" />
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\SettingsPage.Motion.cs" Link="Production\SettingsPage.Motion.cs" />
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\SettingsRowsMotion.cs" Link="Production\SettingsRowsMotion.cs" />
+    <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\SettingsMotionSubscription.cs" Link="Production\SettingsMotionSubscription.cs" />
+    <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\SettingsRowsLayout.cs" Link="Production\SettingsRowsLayout.cs" />
+    <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\SettingsRowsFades.cs" Link="Production\SettingsRowsFades.cs" />
+    <Compile Include="..\Momoka.SettingsRowsMotionTests\CompositionBoundary.cs" Link="Support\CompositionBoundary.cs" />
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\HomeMotion.cs" Link="Production\HomeMotion.cs" />
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\MotionPreferenceWatch.cs" Link="Production\MotionPreferenceWatch.cs" />
   </ItemGroup>
@@ -63,6 +70,7 @@
         var search = read("src/Momoka.Shell/ShellNavigationProbe.SettingsSearch.cs");
         var shared = read("src/Momoka.Shell/ShellNavigationProbe.cs");
         var conditional = between(motion, "    private async Task SettingsConditionalRowsAsync(int width)", "    private static SettingsPage CreateMotionSettingsPage");
+        read("src/Momoka.Shell/ShellNavigationProbe.SettingsRestart.cs");
         var support = read("tests/Momoka.SettingsLifetimeTests/Program.cs");
         var usings = "#nullable enable\nusing System.Collections.Concurrent;\nusing System.ComponentModel;\nusing System.Reflection;\n" +
             "using Momoka.Configuration;\nusing Momoka.Diagnostics;\nusing Momoka.Infrastructure;\nusing Momoka.Emby;\n" +
@@ -85,6 +93,7 @@
             between(probe, "    private static void BeginSettingsFixtureVisit(SettingsPage page)", "\n    private async Task SettingsEntranceAsync()") +
             between(search, "    internal static bool SettingsHomeCardsMatch(IEnumerable<string> titles)", "\n}") +
             between(probe, "    private static Task WaitForSettingsRowsLoadedAsync(SettingsPage page, ItemsControl rows)", "    private static void AssertSettingsSettled(SettingsPage page)") +
+            between(shared, "    internal sealed class ProbeMotionScope", "    private IDisposable MountProbePage<T>") +
             between(shared, "    private static void Field(object target", "    private static CancellationToken CurrentLoadToken") +
             between(shared, "    private sealed class FakeCapabilities", "    private sealed class FakeLauncher") +
             "\n    internal static async Task CheckEntrance(SettingsPage page, int width)\n    {\n" +
@@ -93,10 +102,10 @@
             "\n    }\n    internal static async Task CheckRapidToggle(SettingsPage page, ItemsControl rows, ToggleSwitch lossless, MpvSettings mpv)\n    {\n" +
             "        bool HasRow(string label) => Descendants(page).OfType<TextBlock>().Any(text => text.Text == label);\n" +
             "        static void Toggle(ToggleSwitch control) => ((IToggleProvider)new ToggleSwitchAutomationPeer(control).GetPattern(PatternInterface.Toggle)).Toggle();\n" +
-            between(conditional, "            Toggle(lossless);\n            Toggle(lossless);\n            Toggle(lossless);\n            Toggle(lossless);", "            HomeMotion.ApplyPreference(true);") +
+            between(conditional, "            Toggle(lossless);\n            Toggle(lossless);\n            Toggle(lossless);\n            Toggle(lossless);", "            HomeMotion.ApplyPreference(beforeBurst, beforeBurstGpu);") +
             "\n    }\n}\n}\nnamespace Momoka.Tests\n{\n" +
             between(support, "internal sealed class FixtureContext", "\n}") + "\n}\n}\n";
-        foreach (var file in new[] { "IShellContent.cs", "ISessionScopedPage.cs", "SettingsPage.Motion.cs", "SettingsRowsMotion.cs", "HomeMotion.cs", "MotionPreferenceWatch.cs", "StoryboardTracks.cs" })
+        foreach (var file in new[] { "IShellContent.cs", "ISessionScopedPage.cs", "SettingsPage.Motion.cs", "SettingsRowsMotion.cs", "SettingsMotionSubscription.cs", "SettingsRowsLayout.cs", "SettingsRowsFades.cs", "HomeMotion.cs", "MotionPreferenceWatch.cs", "StoryboardTracks.cs", "StoryboardCleanup.cs" })
             read("src/Momoka.Shell/Views/" + file);
         generated += "\nnamespace Momoka.Tests\n{\ninternal static class SettingsProbeInputs\n{\n" +
             "    internal const string SourceRoot = @\"" + Path.GetFullPath(Root).Replace("\"", "\"\"") + "\";\n" +

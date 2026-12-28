@@ -123,7 +123,13 @@ internal static class MusicTests
             Assert.Equal("{StaticResource EgPageTabTrackStyle}", (string?)surface.Attribute("Style"));
             Assert.Equal("{x:Bind ViewModel.TabsVisibility, Mode=OneWay}", (string?)surface.Attribute("Visibility"));
             Assert.False(surface.Parent!.Descendants().Any(element => element.Name.LocalName == "Path"));
-            var tabs = surface.Elements().Single();
+            var grid = surface.Elements().Single();
+            Assert.Equal("Grid", grid.Name.LocalName);
+            var layers = grid.Elements().ToArray();
+            Assert.Equal(2, layers.Length);
+            Assert.Equal("Canvas", layers[0].Name.LocalName);
+            Assert.Equal("False", (string?)layers[0].Attribute("IsHitTestVisible"));
+            var tabs = layers[1];
             Assert.Equal("WrapRow", tabs.Name.LocalName);
             Assert.Equal("True", (string?)tabs.Attribute("CenterRows"));
             Assert.Equal("0", (string?)tabs.Attribute("Spacing"));
@@ -151,8 +157,7 @@ internal static class MusicTests
                 var flyout = button.Descendants().Single(element => element.Name.LocalName == "Flyout");
                 Assert.Equal("{x:Bind VolumeButton}", (string?)flyout.Attribute("OverlayInputPassThroughElement"));
                 var volumeGlyph = button.Elements().Single(element => element.Name.LocalName == "MorphingStateGlyph");
-                Assert.Equal("{x:Bind ViewModel.Muted, Mode=OneWay}", (string?)volumeGlyph.Attribute("IsAlternate"));
-                Assert.Equal(2, volumeGlyph.Elements().Count(element => element.Name.LocalName == "PathIcon"));
+                AssertVolumeIcons(volumeGlyph, "PathIcon");
                 var play = view.Descendants().Single(element => (string?)element.Attribute(x + "Name") ==
                     (file == "MusicPlayerBar.xaml" ? "PauseButton" : "PlayButton"));
                 var glyph = play.Descendants().Single(element => element.Name.LocalName == "MorphingStateGlyph");
@@ -170,6 +175,30 @@ internal static class MusicTests
             Assert.Equal("Transparent", (string?)panelRoot.Attribute("Background"));
             Assert.Equal("Auto,*,Auto", Columns(Named("VolumeSlider").Parent!));
             Assert.Equal("OnMute", (string?)Named("MuteButton").Attribute("Click"));
+            AssertVolumeIcons(Named("MuteGlyph"), "PathIcon");
+            var player = XDocument.Load(Path.Combine(views, "PlayerPage.xaml"));
+            AssertVolumeIcons(player.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "MuteMotion"), "FontIcon");
+
+            static void AssertVolumeIcons(XElement glyph, string kind)
+            {
+                Assert.Equal("{x:Bind ViewModel.Muted, Mode=OneWay}", (string?)glyph.Attribute("IsAlternate"));
+                var icons = glyph.Elements().ToArray();
+                Assert.Equal(2, icons.Length);
+                Assert.True(icons.All(icon => icon.Name.LocalName == kind));
+                Assert.Null(icons[0].Attribute("Opacity"));
+                Assert.Equal("0", (string?)icons[1].Attribute("Opacity"));
+                if (kind == "FontIcon")
+                {
+                    Assert.Equal("{x:Bind ViewModel.AudibleGlyph, Mode=OneWay}", (string?)icons[0].Attribute("Glyph"));
+                    Assert.Equal("\uE74F", (string?)icons[1].Attribute("Glyph"));
+                }
+                else
+                {
+                    Assert.Equal("{x:Bind Icons.Audible(ViewModel.Volume), Mode=OneWay}", (string?)icons[0].Attribute("Data"));
+                    Assert.Equal("{x:Bind Icons.Silent, Mode=OneTime}", (string?)icons[1].Attribute("Data"));
+                }
+            }
+
             Assert.Equal("MusicVolumeSlider", Named("VolumeSlider").Name.LocalName);
             Assert.Equal("1", (string?)Named("VolumeSlider").Attribute("Grid.Column"));
             Assert.Equal("{x:Bind ViewModel.VolumeMaximum, Mode=OneWay}", (string?)Named("VolumeSlider").Attribute("Maximum"));
@@ -201,6 +230,33 @@ internal static class MusicTests
             Assert.Equal(null, MusicVolumeWheel.Step(120, horizontal: true));
             Assert.Equal(null, MusicVolumeWheel.Step(-120, horizontal: true));
             Assert.Equal(null, MusicVolumeWheel.Step(0, horizontal: true));
+        });
+        Test("音乐只读探针：页签独选参数与禁播、禁保存接线", () =>
+        {
+            string[] args = ["--probe-shell", "--probe-section", "PAGE-TABS", "--screen=-2"];
+            Infrastructure.StartupArgs.ValidateShellProbe(args);
+            var selected = Infrastructure.StartupArgs.ShellProbeSectionFilter(args)!;
+            Assert.True(selected.SetEquals([Infrastructure.ShellProbeSections.PageTabs]));
+            Assert.False(Infrastructure.ShellProbeSections.AllowsPointer(selected));
+            Assert.Throws<ArgumentException>(() => Infrastructure.StartupArgs.ValidateShellProbe([.. args, "--play"]));
+            var source = File.ReadAllText(Path.Combine(FindRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.Music.cs"));
+            var start = source.IndexOf("private async Task MusicIdleSurfacesAsync()", StringComparison.Ordinal);
+            var end = source.IndexOf("private sealed class MusicProbeBackend", StringComparison.Ordinal);
+            Assert.True(start >= 0 && end > start);
+            var body = source[start..end];
+            Assert.Contains("{ Count: 1 } tabs && tabs.Contains(ShellProbeSections.PageTabs)", source);
+            Assert.Contains("MusicIdleSurfacesAsync, 30, ShellProbeSections.PageTabs)", source);
+            foreach (var required in new[] { "allowPlayback: false", "audioBackendFactory: () => throw", "BeforeStart = () => throw",
+                "fixture.Transport.Reply = (_, _) => throw", "fixture.Transport.Requests.Count == 0", "guard.Attempts == 0",
+                "playback.Generation == 0", "!vm.HasIntent", "SaveDeferred() => throw", "TrySave() => throw", "Save() => throw",
+                "Invoke(VisibleButton(bar, \"TitleButton\"))", "Invoke(VisibleButton(page, \"CollapseButton\"))",
+                "await InspectAsync(bar,", "await InspectAsync(page,", "PopupContaining(panel)", "finally { flyout.Hide(); }",
+                "!ShellProbeSections.AllowsPointer(_options.ProbeSections)", "DualScreenProbe.IsSecondary",
+                "SaveSettledFrameAsync(panel,", "-volume-screen.png\", owner)", "!flyout.IsOpen && !owner.IsOpen" })
+                Assert.Contains(required, body);
+            foreach (var forbidden in new[] { ".PlayAsync(", "MusicVolumeBackend", "MusicProbeBackend", "SetValue(",
+                "ShellProbePointer(", "fixture.SettingsService", "SelectDefaultAsync(", "SelectAsync(", "Invoke(mute)" })
+                Assert.DoesNotContain(forbidden, body);
         });
         Test("音乐布局检查：单独选择且拒绝与真实起播混用", () =>
         {

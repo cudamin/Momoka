@@ -56,9 +56,10 @@ function Assert-ProbeExecutable([string]$Target, [switch]$RequireDualScreen) {
 # 这些值与 src/Momoka.Core/Infrastructure/ShellProbeSections.cs 的 CLI 契约一一对应。
 # -Selftest 会解析那份源码，任何一边新增或改名都会在这里报红，避免探针门禁悄悄漏分区。
 $allSections = @(
+    'poster-contrast', 'fnnas-episode-tabs',
     'shell', 'settings', 'settings-scroll', 'shortcuts', 'shaders', 'svp', 'library', 'library-controls', 'page-tabs', 'library-paging', 'detail-cards', 'detail-layout', 'person',
     'search', 'moviepilot', 'moviepilot-subscription-detail', 'moviepilot-resources', 'moviepilot-client-features', 'moviepilot-detail-delete', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
-    'metadata', 'performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'materials', 'plex-state', 'plex-menu', 'jellyfin-latest', 'jellyfin-upload',
+    'metadata', 'performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'performance-rows', 'motion-rows', 'performance-volume', 'motion-volume', 'performance-posters', 'motion-posters', 'motion-preferences', 'library-return', 'filter-return', 'preview-layout', 'design-tokens', 'more-forms', 'selection-surfaces', 'selection-hosts', 'poster-press', 'sidebar-pointer', 'wall-pointer', 'chapter-pointer', 'materials', 'plex-state', 'plex-menu', 'jellyfin-latest', 'jellyfin-upload',
     'music', 'music-controls', 'music-layout', 'motion', 'micro-motion', 'fnnas-subtitles', 'fnnas-toolbar', 'fnnas-menu', 'jellyfin-filter',
     'emby-card-menu', 'jellyfin-card-menu', 'person-layout', 'search-state'
 )
@@ -99,6 +100,9 @@ function Resolve-Selection([Collections.IDictionary]$Options) {
         }
     }
     if (-not $selected.Count) { throw '-Section 没有给出有效分区。' }
+    if ($selected -contains 'chapter-pointer' -and ($selected.Count -ne 1 -or $DualScreen -or $Screen -ne 0)) {
+        throw 'chapter-pointer 只支持独立主屏，不能混选、双屏或指定枚举编号。'
+    }
     return $selected
 }
 
@@ -672,7 +676,7 @@ if ($Mode -eq 'selftest') {
         $summary.originalRun.verdict -eq 'pass' -and $summary.hostExitCode -eq 0 -and
         $summary.screenActual -eq $primaryScreen -and $summary.verdict -eq 'pass') '归档重判未保留原运行身份、退出码、主屏及结论。'
 
-    foreach ($controls in @('library-controls','music-controls','page-tabs','micro-motion','detail-layout','moviepilot-subscription-detail','performance-journey','performance-scroll','performance-lifetime')) {
+    foreach ($controls in @('library-controls','music-controls','page-tabs','micro-motion','detail-layout','moviepilot-subscription-detail','performance-journey','performance-scroll','performance-lifetime','performance-rows','motion-rows','performance-volume','motion-volume','performance-posters','motion-posters','motion-preferences','library-return','filter-return','preview-layout','design-tokens','more-forms','selection-surfaces','selection-hosts','poster-press','sidebar-pointer','wall-pointer','chapter-pointer')) {
         $fixture = Write-Report $controls @('甲') @($true)
         [IO.File]::WriteAllText((Join-Path $fixture 'logs/shell-probe-scope.txt'),
             "执行区域：$controls`n未执行检查：1`n默认不跑：0`n", $utf8)
@@ -686,11 +690,38 @@ if ($Mode -eq 'selftest') {
             'performance-journey' { 'performance' }
             'performance-scroll' { 'performance' }
             'performance-lifetime' { 'performance' }
+            'performance-rows' { 'performance' }
+            'motion-rows' { 'motion' }
+            'performance-volume' { 'performance' }
+            'motion-volume' { 'motion' }
+            'performance-posters' { 'performance' }
+            'motion-posters' { 'motion' }
+            'motion-preferences' { 'motion' }
+            'library-return' { 'motion' }
+            'filter-return' { 'motion' }
+            'preview-layout' { 'motion' }
+            'design-tokens' { 'motion' }
+            'more-forms' { 'metadata' }
+            'selection-surfaces' { 'settings' }
+            'selection-hosts' { 'settings' }
+            'poster-press' { 'library' }
+            'sidebar-pointer' { 'library' }
+            'wall-pointer' { 'library' }
+            'chapter-pointer' { 'playback' }
             default { $controls -replace '-controls$','' }
         }
         $null = Invoke-ProbeCase "$controls-wrong-scope" @('-Mode','analyze','-ReportDirectory',$receipt,'-Section',$otherScope) 2
     }
 
+    $chapterArchive = Join-Path $testRoot 'archive-run-chapter-pointer'
+    foreach ($suffix in @('mixed', 'dual', 'numbered')) {
+        $invalid = switch ($suffix) {
+            'mixed' { @('-Section', 'chapter-pointer,playback') }
+            'dual' { @('-Section', 'chapter-pointer', '-DualScreen') }
+            'numbered' { @('-Section', 'chapter-pointer', '-Screen', '1') }
+        }
+        $null = Invoke-ProbeCase "chapter-pointer-$suffix" (@('-Mode', 'analyze', '-ReportDirectory', $chapterArchive) + $invalid) 2
+    }
     $red = Write-Report 'red' @('甲', '乙') @($false, $true)
     $redRun = Invoke-RunCase 'run-red-host-nonzero' $red 1 1
     $null = Invoke-ProbeCase 'red-strict' @('-Mode', 'analyze', '-ReportDirectory', $redRun, '-Section', 'shell') 1
@@ -978,6 +1009,8 @@ if ($Mode -eq 'selftest') {
         foreach ($combined in @($split, $both)) {
             Check ($combined.Queue.host -and -not $combined.Queue.render -and $combined.Queue.dispatchKey -ceq $main.Queue.dispatchKey) '自动组合应能继续接单，且不能整体派往副屏。'
         }
+        $chapter = New-ProbeRunPlan @{ Exe = $fixtureExe; Section = 'chapter-pointer' }
+        Check (-not $chapter.Queue.priority -and -not $chapter.Queue.host) '章节指针等独立分区不得参与双屏派单。'
         $cases.Add([pscustomobject]@{ name = 'dispatch-after-automatic-pair'; passed = $true })
         $same = New-ProbeRunPlan @{ Exe = $fixtureExe; Section = 'search-state,shaders,plex-state' }
         $swapped = New-ProbeRunPlan @{ Exe = $fixtureExe; Section = 'shaders,search-state,plex-state' }
@@ -1029,12 +1062,14 @@ if ($Mode -eq 'selftest') {
 
     function Test-PlanSharing {
         function Get-ProbeDisplayCount { return 2 }
-        foreach ($scope in @('performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'motion', 'micro-motion', 'settings-scroll', 'all')) {
+        foreach ($scope in @('performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'performance-rows', 'motion-rows', 'performance-volume', 'motion-volume', 'performance-posters', 'motion-posters', 'motion-preferences', 'library-return', 'filter-return', 'preview-layout', 'design-tokens', 'more-forms', 'selection-surfaces', 'selection-hosts', 'poster-press', 'sidebar-pointer', 'wall-pointer', 'motion', 'micro-motion', 'settings-scroll', 'all')) {
             $options = if ($scope -eq 'all') { @{ Profile = 'all' } } else { @{ Section = @('shell', $scope) } }
             $options.Exe = $fixtureExe
             $plan = New-ProbeRunPlan $options
             Check (-not $plan.Queue.priority -and $plan.Key -cne (New-ProbeRunPlan $options).Key) "$scope 不可优先或共用运行结果。"
         }
+        $chapter = New-ProbeRunPlan @{ Exe = $fixtureExe; Section = 'chapter-pointer' }
+        Check (-not $chapter.Queue.priority -and -not $chapter.Queue.host -and $chapter.Key -cne (New-ProbeRunPlan @{ Exe = $fixtureExe; Section = 'chapter-pointer' }).Key) 'chapter-pointer 不可优先、双屏派单或共用运行结果。'
         foreach ($scope in @('playback', 'library-paging')) {
             $options = @{ Exe = $fixtureExe; Section = $scope }
             $plan = New-ProbeRunPlan $options

@@ -161,6 +161,23 @@ internal static class PlayerPaletteTests
 
     private static void RegisterGlass()
     {
+        Test("播放器配色：弹幕编辑区在黑白画面上都能辨认，标题玻璃维持原透明度", () =>
+        {
+            var field = Find("PlayerDanmakuInputBrush");
+            var title = Find(PlayerPalette.TopGlassKey);
+            Assert.True(field.A > title.A && field.A < 255);
+            Assert.Equal(PlayerPalette.Film.WithAlpha(field.A), field);
+            var white = ThemeColor.Rgb(255, 255, 255);
+            foreach (var background in new[] { ThemeColor.Rgb(0, 0, 0), white })
+            {
+                var actual = background.Mix(field, field.A / 255d);
+                Ratio("弹幕输入和回执", PlayerPalette.Ink, actual, 4.5);
+                Ratio("发送中", PlayerPalette.InkDim, actual, 4.5);
+            }
+            Assert.True(ThemeColor.Contrast(PlayerPalette.Ink, white.Mix(title, title.A / 255d)) < 4.5,
+                "白底反例已变化，需重新确认局部衬底的必要性");
+        });
+
         Test("播放器配色：上下两条浮层底共用一支半透明的近黑，落在「透」那一侧", () =>
         {
             // 2026-09-27 用户令「去掉黑色渐变，给红框的位置加一层亚克力背景」；他看过一版之后连着两句

@@ -6,6 +6,10 @@ namespace Microsoft.UI.Xaml
     public enum Visibility { Visible, Collapsed }
     public enum ElementTheme { Light, Dark }
     public sealed class XamlRoot;
+    public sealed class SizeChangedEventArgs(double width) : EventArgs
+    {
+        public (double Width, double Height) NewSize { get; } = (width, 900);
+    }
     public sealed class Style { }
     public sealed class RoutedEventArgs : EventArgs { }
     public readonly record struct Thickness(double Left, double Top, double Right, double Bottom);
@@ -15,7 +19,10 @@ namespace Microsoft.UI.Xaml
         public object? Tag { get; set; }
         public object? Content { get; set; }
         public Thickness Margin { get; set; }
+        public int Column { get; set; }
+        public int ColumnSpan { get; set; } = 1;
         public double MinWidth { get; set; }
+        public double Width { get; set; }
         public Visibility Visibility { get; set; }
         public Style? Style { get; set; }
         public bool IsEnabled { get; set; } = true;
@@ -37,6 +44,11 @@ namespace Microsoft.UI.Xaml.Controls
         public double Spacing { get; set; }
         public Orientation Orientation { get; set; }
         public List<FrameworkElement> Children { get; } = [];
+    }
+    public static class Grid
+    {
+        public static void SetColumn(FrameworkElement target, int value) => target.Column = value;
+        public static void SetColumnSpan(FrameworkElement target, int value) => target.ColumnSpan = value;
     }
     public class TextBlock : FrameworkElement { public string Text { get; set; } = ""; }
     public sealed class TextChangedEventArgs : EventArgs;
@@ -104,9 +116,17 @@ namespace Momoka.Shell.Views
     public sealed partial class MetadataDialog
     {
         internal readonly TextBox NameBox = new(), OriginalTitleBox = new(), SortNameBox = new(), OverviewBox = new(), OfficialRatingBox = new(), CommunityRatingBox = new(), CriticRatingBox = new(), ProductionYearBox = new(), PremiereDateBox = new(), GenresBox = new(), TagsBox = new(), ParentIndexBox = new(), IndexBox = new();
-        internal readonly FrameworkElement IndexRow = new(), EditorScroll = new(), SavingProgress = new();
+        internal readonly FrameworkElement IndexRow = new(), EditorScroll = new(), SavingProgress = new(), DialogBody = new();
+        internal void Resize(double width) => OnDialogSizeChanged(this, new SizeChangedEventArgs(width));
         internal readonly InfoBar Problem = new();
-        private void InitializeComponent() { }
+        private void InitializeComponent()
+        {
+            var english = UiText.Language == Momoka.Configuration.UiLanguages.English;
+            Title = english ? "Edit metadata" : "编辑元数据";
+            ParentIndexBox.Header = english ? "Season number" : "季号";
+            IndexBox.Header = english ? "Episode number" : "集号";
+            IndexBox.Column = 1;
+        }
     }
     public sealed class EmbyMetadataDialog : ContentDialog
     {

@@ -21,12 +21,172 @@ internal static class Program
             palette.ThemeDictionaries[name] = new ResourceDictionary
             {
                 ["EgWindowBrush"] = new SolidColorBrush(Color.FromArgb(255, 1, 2, 3)),
+                ["EgScrimBrush"] = new SolidColorBrush(Color.FromArgb(255, 4, 5, 6)),
+                ["EgMediaScrimBrush"] = new SolidColorBrush(Color.FromArgb(255, 7, 8, 9)),
+                ["EgMediaRatingForegroundBrush"] = new SolidColorBrush(Color.FromArgb(255, 9, 8, 7)),
+                ["EgMediaInfoBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
+                ["EgMediaAccentBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
+                ["EgMediaDangerBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
+                ["EgMediaWarningBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
+                ["EgPosterWatchedBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
+                ["EgPosterFavoriteBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
+                ["EgTextOnWarningBrush"] = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13)),
                 // 「透明效果」关掉时这两支要落成实色；首帧浓度与 ThemeHost 的常量成对。
                 ["EgCanvasBrush"] = new SolidColorBrush(Color.FromArgb(0x99, 1, 2, 3)),
                 ["EgSidebarBrush"] = new SolidColorBrush(Color.FromArgb(0xD9, 1, 2, 3)),
                 ["EgFrostBrush"] = new AcrylicBrush()
             };
+        foreach (var (key, role, _) in MediaRoleSamples.Captions)
+        {
+            var shared = new SolidColorBrush(Color.FromArgb(255, 11, 12, 13));
+            palette[key] = shared;
+            foreach (var name in new[] { "Light", "Dark" })
+                ((ResourceDictionary)palette.ThemeDictionaries[name])[role] = shared;
+        }
         Application.Current.Resources.MergedDictionaries.Add(palette);
+        Test("媒体色首帧按目标字典解析，拒绝错误键，运行时回切不丢弃画刷", () =>
+        {
+            Reset(false);
+            foreach (var theme in new[] { "Light", "Dark", "Light" })
+            {
+                var dark = theme == "Dark";
+                ThemeHost.Apply(new UiSettings { AppearanceMode = dark ? UiThemes.ModeLight : UiThemes.ModeDark });
+                var entries = (ResourceDictionary)palette.ThemeDictionaries[theme];
+                foreach (var (key, role, expected) in MediaRoleSamples.Captions)
+                {
+                    var color = (Color)new PaletteRoleExtension { Theme = theme, Role = role }.Evaluate();
+                    Assert.Equal(expected, Hex(color), key);
+                    Assert.True(ReferenceEquals(palette[key], entries[role]));
+                    Assert.Equal(expected, Hex(((SolidColorBrush)entries[role]).Color));
+                }
+                var old = MediaRoleSamples.Colors.ToDictionary(item => item.Key, item => entries[item.Key]);
+                foreach (var (key, night, day) in MediaRoleSamples.Colors)
+                {
+                    var color = (Color)new PaletteRoleExtension { Theme = theme, Role = key }.Evaluate();
+                    Assert.Equal(dark ? night : day, Hex(color), key);
+                }
+                ThemeHost.Apply(new UiSettings { AppearanceMode = dark ? UiThemes.ModeDark : UiThemes.ModeLight });
+                foreach (var (key, night, day) in MediaRoleSamples.Colors)
+                {
+                    Assert.True(ReferenceEquals(old[key], entries[key]), key);
+                    Assert.Equal(dark ? night : day, Hex(((SolidColorBrush)entries[key]).Color), key);
+                }
+            }
+            foreach (var theme in new[] { "", "HighContrast", "light" })
+                Assert.Throws<ArgumentException>(() => new PaletteRoleExtension { Theme = theme, Role = "EgMediaScrimBrush" }.Evaluate());
+            foreach (var key in new[] { "", "EgMediaUnknownBrush", "EgMediaScrimColor" })
+                Assert.Throws<ArgumentException>(() => new PaletteRoleExtension { Theme = "Dark", Role = key }.Evaluate());
+
+            static string Hex(Color color) => $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}";
+        });
+        Test("媒体遮罩：切换与恢复配色保持海报对比，页面遮罩仍切档，高对比度不覆盖", () =>
+        {
+            Reset(false);
+            var settings = new UiSettings { AppearanceMode = UiThemes.ModeSystem, TransparencyEffects = false };
+            ThemeHost.Apply(settings);
+            Check(false);
+            var restore = ThemeHost.Capture();
+            ThemeHost.Apply("midnight");
+            Check(true);
+            restore();
+            Check(false);
+            SetDark(true);
+            ThemeHost.RefreshSystemTheme();
+            Check(true);
+            ThemeHost.Apply(new UiSettings
+            {
+                AppearanceMode = UiThemes.ModeLight,
+                Appearance = new() { Shared = new() { Background = "#FDFBF4" } },
+                TransparencyEffects = true
+            });
+            Check(false);
+
+            void Check(bool dark)
+            {
+                Assert.Equal(dark, ThemeHost.Current.IsDark);
+                foreach (var name in new[] { "Dark", "Light" })
+                {
+                    var roles = (ResourceDictionary)palette.ThemeDictionaries[name];
+                    Assert.False(ReferenceEquals(roles["EgScrimBrush"], roles["EgMediaScrimBrush"]));
+                    Assert.Equal(ThemeHost.ToColor(UiThemes.System(dark).Colors.Scrim), ThemeHost.ColorOf(name, "EgScrimBrush"));
+                    Assert.Equal(ThemeHost.ToColor(UiThemes.System(true).Colors.Scrim), ThemeHost.ColorOf(name, "EgMediaScrimBrush"));
+                    Assert.Equal(Color.FromArgb(255, 0xFF, 0xCD, 0x60), ThemeHost.ColorOf(name, "EgMediaRatingForegroundBrush"));
+                }
+                Assert.Equal(Color.FromArgb(255, 4, 5, 6), ThemeHost.ColorOf("HighContrast", "EgScrimBrush"));
+                Assert.Equal(Color.FromArgb(255, 7, 8, 9), ThemeHost.ColorOf("HighContrast", "EgMediaScrimBrush"));
+                Assert.Equal(Color.FromArgb(255, 9, 8, 7), ThemeHost.ColorOf("HighContrast", "EgMediaRatingForegroundBrush"));
+            }
+        });
+        Test("媒体执行色随主题与强调色实时更新，保持实心洗版图标与系统角色", () =>
+        {
+            Reset(false);
+            var names = new[] { "EgMediaInfoBrush", "EgMediaAccentBrush", "EgMediaDangerBrush", "EgMediaWarningBrush", "EgTextOnWarningBrush" };
+            var retained = ((ResourceDictionary)palette.ThemeDictionaries["Dark"])["EgMediaAccentBrush"];
+            var white = ThemeColor.Parse("#FFFFFF");
+            var dark = ThemeColor.Parse("#000000");
+            var reference = white.Mix(ThemeColor.Parse("#0C0E11"), 180d / 255);
+            ThemeHost.Apply(new UiSettings { AppearanceMode = UiThemes.ModeDark });
+            Check();
+            var restore = ThemeHost.Capture();
+            foreach (var mode in new[] { UiThemes.ModeLight, UiThemes.ModeDark })
+                foreach (var accent in new[] { "", "#111111", "#33FF66", "#FFFFFF", "#3169B7", "#AA1188" })
+                {
+                    ThemeHost.Apply(new UiSettings { AppearanceMode = mode, Appearance = new() { Shared = new() { Accent = accent } } });
+                    Check();
+                }
+            restore();
+            Check();
+
+            void Check()
+            {
+                Assert.True(ReferenceEquals(retained, ((ResourceDictionary)palette.ThemeDictionaries["Dark"])["EgMediaAccentBrush"]));
+                var colors = ThemeHost.Current.Colors;
+                var inputs = new[] { colors.Info, colors.Accent, colors.Danger, colors.Warning };
+                foreach (var key in names)
+                {
+                    Assert.Equal(Color.FromArgb(255, 11, 12, 13), ThemeHost.ColorOf("HighContrast", key));
+                    var value = ThemeHost.ColorOf("Dark", key) ?? throw new InvalidOperationException(key);
+                    Assert.Equal(value, ThemeHost.ColorOf("Light", key));
+                    Assert.Equal((byte)255, value.A);
+                    var ink = ThemeColor.Rgb(value.R, value.G, value.B);
+                    if (key == "EgTextOnWarningBrush")
+                    {
+                        Assert.True(ThemeColor.Contrast(ink, colors.Warning) >= 4.5);
+                        continue;
+                    }
+                    Assert.True(ThemeColor.Contrast(ink, reference) >= 4.8 && ThemeColor.Contrast(ink, dark) >= 4.8);
+                    var input = inputs[Array.IndexOf(names, key)];
+                    if (ThemeColor.Contrast(input, reference) >= 4.8) Assert.Equal(input, ink);
+                    else Assert.True(ink.R >= input.R && ink.G >= input.G && ink.B >= input.B && ink != white);
+                }
+            }
+        });
+        Test("已看和收藏选中图标随自定义主题更新，在黑白海报上都可读，保留系统窗口文字色", () =>
+        {
+            Reset(false);
+            var bright = ThemeColor.Parse("#797A7C");
+            var dim = ThemeColor.Parse("#060709");
+            var black = ThemeColor.Parse("#000000");
+            Assert.True(ThemeColor.Contrast(black, bright) >= 3 && ThemeColor.Contrast(black, dim) < 3);
+            foreach (var mode in new[] { UiThemes.ModeLight, UiThemes.ModeDark })
+                foreach (var accent in new[] { "#000000", "#3169B7", "#FFFFFF", "#AA1188" })
+                {
+                    ThemeHost.Apply(new UiSettings { AppearanceMode = mode, Appearance = new() { Shared = new() { Accent = accent } } });
+                    foreach (var key in new[] { "EgPosterWatchedBrush", "EgPosterFavoriteBrush" })
+                    {
+                        var value = ThemeHost.ColorOf("Dark", key) ?? throw new InvalidOperationException(key);
+                        Assert.Equal(value, ThemeHost.ColorOf("Light", key));
+                        Assert.Equal(Color.FromArgb(255, 11, 12, 13), ThemeHost.ColorOf("HighContrast", key));
+                        Assert.Equal((byte)255, value.A);
+                        var ink = ThemeColor.Rgb(value.R, value.G, value.B);
+                        Assert.True(ThemeColor.Contrast(ink, bright) >= 3 && ThemeColor.Contrast(ink, dim) >= 3, key);
+                        if (key == "EgPosterWatchedBrush" && mode == UiThemes.ModeLight && accent == "#000000")
+                            Assert.Equal("#DFDFDF", ink.ToRgbHex());
+                        if (key == "EgPosterWatchedBrush" && mode == UiThemes.ModeDark && accent == "#FFFFFF")
+                            Assert.Equal("#FFFFFF", ink.ToRgbHex());
+                    }
+                }
+        });
         Test("主题：原生开关和列表选中指示复用常驻画刷，高对比度跟随系统", () =>
         {
             var file = Path.Combine(Root(), "src", "Momoka.Shell", "Theme", "Palette.xaml");
@@ -531,6 +691,38 @@ internal static class Program
             Assert.Equal(12d, InterfaceTypography.ForMeasurement(style).FontSize);
             Assert.Equal(12d * 20 / 14, measured.FontSize, "离屏副本不应进入已加载文字集合");
             live.Unload();
+        });
+        Test("预览首测：上树前按当前字号测量，重复打开不叠加缩放，退场后恢复基准", () =>
+        {
+            Reset(true);
+            var label = new TextBlock { Style = new Style(12, UiAppearanceProfile.DefaultFamily, 16) };
+            var data = new TextBlock { Style = new Style(12, "Cascadia Mono, Consolas, Microsoft YaHei UI") };
+            var plain = new TextBlock();
+            InterfaceTypography.SetEnabled(label, true);
+            InterfaceTypography.SetEnabled(data, true);
+            var profile = new UiAppearanceProfile { FontSize = 20, FontFamily = "Segoe UI", FontWeight = UiAppearanceProfile.SemiBold };
+            ThemeHost.Apply(new UiSettings { Appearance = new() { Shared = profile } });
+            try
+            {
+                for (var i = 0; i < 2; i++)
+                {
+                    InterfaceTypography.PrepareForMeasurement(label, data, plain);
+                    Assert.Equal(profile.Scale(12), label.FontSize);
+                    Assert.Equal(profile.Scale(16), label.LineHeight);
+                    Assert.Equal(600, label.FontWeight.Weight);
+                    Assert.Equal(12d, data.FontSize);
+                    Assert.Equal(14d, plain.FontSize);
+                    label.Load();
+                    InterfaceTypography.PrepareForMeasurement(label);
+                    Assert.Equal(profile.Scale(12), label.FontSize);
+                    label.Unload();
+                    Assert.Equal(12d, label.FontSize);
+                    Assert.Equal(16d, label.LineHeight);
+                }
+                ThemeHost.Apply(new UiSettings { Appearance = new() { Shared = profile with { FontSize = 18 } } });
+                Assert.Equal(12d, label.FontSize);
+            }
+            finally { Reset(true); }
         });
         Test("界面字号：图标、等宽数据、局部字体和未登记的字幕文字不跟随", () =>
         {

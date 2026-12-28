@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Configuration;
 using Momoka.Emby;
+using Momoka.Shell.Localization;
 using Momoka.Theming;
 using Windows.System;
 using Windows.UI.ViewManagement;
@@ -88,6 +89,7 @@ public sealed partial class HomeBanner : UserControl
     /// </summary>
     private long _cycleStarted;
     private readonly BannerCycleClock _cycleClock = new();
+    private readonly MotionViewport _bannerViewport;
 
     // 每一种动画只有一个所有者：换片先收尾，卸载全部停止，避免上一张的 Completed 改到下一张。
     private readonly Dictionary<string, (Storyboard Board, Action Settle)> _motions = [];
@@ -96,7 +98,7 @@ public sealed partial class HomeBanner : UserControl
     private bool _lastColorContrast;
     private bool _lastColorEffects;
     private DispatcherQueueTimer? _colorSystemTimer;
-    private bool _settingsObserved;
+    private readonly MotionPreferenceWatch _motion;
     private bool _focusWithin;
     private bool _active;
 
@@ -279,11 +281,13 @@ public sealed partial class HomeBanner : UserControl
             }
             mark.CornerRadius = new CornerRadius(size / 2);
             mark.Background = PageDotBrush(active);
-            AutomationProperties.SetName(_dots[index], HomeCarousel.Position(index, _slides.Count));
+            AutomationProperties.SetName(_dots[index], SlidePosition(index));
         }
 
         UpdateRootHeight();
     }
+
+    private string SlidePosition(int index) => UiText.Format("第 {0} 张，共 {1} 张", index + 1, _slides.Count);
 
     /// <summary>
     /// 圆点那一行占不占位置：占就按 <see cref="HomeCarousel.DotsHeight"/> 加进 Stage/Root 的高，收起时归零；
@@ -577,6 +581,8 @@ public sealed partial class HomeBanner : UserControl
     public HomeBanner()
     {
         InitializeComponent();
+        _motion = new MotionPreferenceWatch(this, OnAnimationPreferenceChanged);
+        _bannerViewport = new MotionViewport(this, OnBannerVisibilityChanged);
         SetCardCornerRadius((CornerRadius)Application.Current.Resources["EgCardCornerRadius"]);
         _pointerGlow = new BannerPointerGlow(PointerGlow, PointerGlowBrush, Root);
         PaintPointerGlowInk();
@@ -614,6 +620,7 @@ public sealed partial class HomeBanner : UserControl
             _timer.IsRepeating = true;
         }
 
+        _bannerViewport.SetActive(true);
         SizeChanged += OnResized;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -847,7 +854,7 @@ public sealed partial class HomeBanner : UserControl
         SyncSlideStatus();
 
         // 念给读屏的人听：这条带上的字全压在剧照上，光念标题听不出这是第几张。
-        AutomationProperties.SetName(Root, $"主页轮播，{HomeCarousel.Position(_index, _slides.Count)}，{slide.Title}");
+        AutomationProperties.SetName(Root, UiText.Format("主页轮播，{0}，{1}", SlidePosition(_index), slide.Title));
         AutomationProperties.SetName(PlayButton, $"{slide.PlayText} {slide.Title}");
 
         Unwatch();
@@ -864,11 +871,7 @@ public sealed partial class HomeBanner : UserControl
             // 暖返回不重播入场：把上一次可能停在半途的字块直接落到终值，
             // 否则页面缓存回来时标题/副标题会保持淡入中途的透明度。
             StopMotion("text");
-            foreach (var (element, shift) in Steps())
-            {
-                element.Opacity = 1;
-                shift.X = shift.Y = 0;
-            }
+            SettleText(Steps());
         }
         Paint(slide.Picture);
         PaintLogo(slide);
@@ -964,7 +967,7 @@ public sealed partial class HomeBanner : UserControl
         rising.Opacity = reverse ? (_second ? top : bottom) : 0;
         falling.Opacity = reverse ? (_second ? bottom : top) : coverage;
 
-        if (_restoringEntry && _paintingEntry)
+        if (!CanAnimate || (_restoringEntry && _paintingEntry))
         {
             rising.Opacity = 1;
             falling.Opacity = 0;
@@ -972,7 +975,8 @@ public sealed partial class HomeBanner : UserControl
         }
 
         var board = new Storyboard();
-        var duration = _direction == 0 ? CrossFade : PageFade;
+        var duration = HomeMotion.IsReduced ? TimeSpan.FromMilliseconds(HomeMotion.ShortFadeMilliseconds)
+            : _direction == 0 ? CrossFade : PageFade;
         if (picture is null)
         {
             board.Children.Add(FadeTo(falling, 0, duration, TimeSpan.Zero));
@@ -1047,7 +1051,7 @@ public sealed partial class HomeBanner : UserControl
             return;
         }
 
-        if (_restoringEntry && _paintingEntry)
+        if (!CanAnimate || (_restoringEntry && _paintingEntry))
         {
             LogoRow.Opacity = 1;
             LogoShift.Y = 0;
@@ -1055,12 +1059,14 @@ public sealed partial class HomeBanner : UserControl
         }
 
         LogoRow.Opacity = 0;
-        LogoShift.Y = _direction == 0 ? TextDrop : 8;
+        var reduced = HomeMotion.IsReduced;
+        LogoShift.Y = reduced ? 0 : _direction == 0 ? TextDrop : 8;
 
         var board = new Storyboard();
-        var duration = _direction == 0 ? Lift : PageFade;
+        var duration = reduced ? TimeSpan.FromMilliseconds(HomeMotion.ShortFadeMilliseconds)
+            : _direction == 0 ? Lift : PageFade;
         board.Children.Add(FadeTo(LogoRow, 1, duration, TimeSpan.Zero));
-        board.Children.Add(SlideTo(LogoShift, 0, duration, TimeSpan.Zero));
+        if (!reduced) board.Children.Add(SlideTo(LogoShift, 0, duration, TimeSpan.Zero));
 
         Play(board, () =>
         {
@@ -1077,6 +1083,11 @@ public sealed partial class HomeBanner : UserControl
         var interrupted = _motions.ContainsKey("text");
         StopMotion("text");
         var steps = Steps();
+        if (!CanAnimate || HomeMotion.IsReduced)
+        {
+            SettleText(steps);
+            return;
+        }
         var board = new Storyboard();
         var manual = _direction != 0;
         var duration = manual ? TimeSpan.FromMilliseconds(interrupted ? 195 : 285) : Lift;
@@ -1093,14 +1104,16 @@ public sealed partial class HomeBanner : UserControl
             board.Children.Add(Track(shift, manual ? "X" : "Y", 0, duration, delay));
         }
 
-        Play(board, () =>
+        Play(board, () => SettleText(steps), "text");
+    }
+
+    private static void SettleText((UIElement Element, TranslateTransform Shift)[] steps)
+    {
+        foreach (var (element, shift) in steps)
         {
-            foreach (var (element, shift) in steps)
-            {
-                element.Opacity = 1;
-                shift.X = shift.Y = 0;
-            }
-        }, "text");
+            element.Opacity = 1;
+            shift.X = shift.Y = 0;
+        }
     }
 
     /// <summary>
@@ -1122,8 +1135,7 @@ public sealed partial class HomeBanner : UserControl
     /// 钟和进度条不走这里（见 <see cref="SyncTimer"/>）：它们是读数，不跟着这个开关停。
     /// </para>
     /// <para>
-    /// 自检里这份控件没有 <c>XamlRoot</c>，那时 <c>Begin()</c> 既没人看也没有意义；而故事板照样是搭出来的，
-    /// 所以 <c>SetTarget</c> 拿到一个空的变换（标记里漏了一个 <c>TranslateTransform</c>）在那里就抛。
+    /// 自检里这份控件没有 <c>XamlRoot</c>，只核对静态落点。真正的时钟与中途换档由在树探针验收。
     /// </para>
     /// <para>
     /// **<c>Completed</c> 上的那一遍 settle 不是装饰**：换一张的那一拍里，同一个元素可能先被淡出动画
@@ -1134,7 +1146,7 @@ public sealed partial class HomeBanner : UserControl
     /// </summary>
     private void Play(Storyboard board, Action settle, string channel)
     {
-        if (!_active || XamlRoot is null || !HomeMotion.AnimationsEnabled)
+        if (!CanAnimate)
         {
             settle();
             return;
@@ -1241,10 +1253,11 @@ public sealed partial class HomeBanner : UserControl
         if (PrevButton.Visibility == shown && NextButton.Visibility == shown) return;
         StopMotion("arrows");
         PrevButton.Visibility = NextButton.Visibility = shown;
-        if (shown == Visibility.Collapsed || !_active || !HomeMotion.AnimationsEnabled) return;
+        if (shown == Visibility.Collapsed || !CanAnimate) return;
+        var duration = HomeMotion.IsReduced ? HomeMotion.ShortFadeMilliseconds : 135;
         var board = new Storyboard();
-        board.AddDouble(PrevButton, "Opacity", .48, 1, 135);
-        board.AddDouble(NextButton, "Opacity", .48, 1, 135);
+        board.AddDouble(PrevButton, "Opacity", .48, 1, duration);
+        board.AddDouble(NextButton, "Opacity", .48, 1, duration);
         Play(board, () => PrevButton.Opacity = NextButton.Opacity = 1, "arrows");
     }
 
@@ -1273,7 +1286,7 @@ public sealed partial class HomeBanner : UserControl
         CountdownScale.ScaleX = 0;
         _cycleStarted = Environment.TickCount64;
         _cycleClock.Restart(_cycleStarted);
-        _cycleClock.SetPaused(_layout == CarouselLayout.Store && _heroHover, _cycleStarted);
+        _cycleClock.SetPaused(CyclePaused, _cycleStarted);
         PaintCountdown(0);
 
         _timer?.Stop();
@@ -1612,7 +1625,7 @@ public sealed partial class HomeBanner : UserControl
             _index = HomeCarousel.AfterDrop(at, _index, before);
             SlideCounter.Text = $"{_index + 1:00}  /  {_slides.Count:00}";
             AutomationProperties.SetName(Root,
-                $"主页轮播，{HomeCarousel.Position(_index, _slides.Count)}，{Current?.Title}");
+                UiText.Format("主页轮播，{0}，{1}", SlidePosition(_index), Current?.Title));
 
             // 只剩一张时读数会收起来，钟也该停；多于一张时这一下不动它 —— 摘的是台下那张，台上这张的
             // 倒计时没有理由回退。
@@ -1727,13 +1740,8 @@ public sealed partial class HomeBanner : UserControl
         _colorSystemTimer.Interval = TimeSpan.FromSeconds(1);
         _colorSystemTimer.Tick -= OnColorSystemTick;
         _colorSystemTimer.Tick += OnColorSystemTick;
-        _colorSystemTimer.Start();
-        if (!_settingsObserved)
-        {
-            _uiSettings.AnimationsEnabledChanged += OnAnimationsEnabledChanged;
-            HomeMotion.PreferenceChanged += OnAnimationPreferenceChanged;
-            _settingsObserved = true;
-        }
+        if (_bannerViewport.IsVisible) _colorSystemTimer.Start();
+        _motion.Start();
 
         // 控件返回可视树时重新订阅当前图片；Unloaded 释放过的图允许从磁盘缓存重读。
         _restoringEntry = _everLoaded;
@@ -1784,12 +1792,7 @@ public sealed partial class HomeBanner : UserControl
         _pointerGlow.Leave(immediate: true);
         Unwatch();
         StopMotions();
-        if (_settingsObserved)
-        {
-            _uiSettings.AnimationsEnabledChanged -= OnAnimationsEnabledChanged;
-            HomeMotion.PreferenceChanged -= OnAnimationPreferenceChanged;
-            _settingsObserved = false;
-        }
+        _motion.Stop();
 
         UnwatchViewport(_viewport);
         _viewport = null;
@@ -1804,6 +1807,29 @@ public sealed partial class HomeBanner : UserControl
         LogoImage.Source = null;
     }
 
+    // 仍在树上的轮播随滚动、祖先收起或窗口最小化暂停。只结束装饰，保留台上那张和已发出的图片请求。
+    private void OnBannerVisibilityChanged()
+    {
+        if (!_active) return;
+        UpdateCyclePause();
+        if (_bannerViewport.IsVisible)
+        {
+            if (_colorSystemTimer is { IsRunning: false } timer)
+            {
+                OnColorSystemTick(timer, EventArgs.Empty);
+                timer.Start();
+            }
+            return;
+        }
+
+        _colorSystemTimer?.Stop();
+        // 悬停离开会通知柔光淡出。离屏先清掉指针，避免刚启动退场又同步取消。
+        _pointerGlow.Leave(immediate: true);
+        _watch.Leave();
+        _heroWatch.Leave();
+        StopMotions();
+    }
+
     private void OnColorSystemTick(DispatcherQueueTimer sender, object args)
     {
         _pointerGlow.SetEnabled(_active && !_colorAccessibility.HighContrast && _uiSettings.AdvancedEffectsEnabled);
@@ -1811,8 +1837,7 @@ public sealed partial class HomeBanner : UserControl
             || _lastColorEffects != _uiSettings.AdvancedEffectsEnabled)) ApplyAppearance(ui);
     }
 
-    private void OnAnimationsEnabledChanged(UISettings sender, object args) => DispatcherQueue.TryEnqueue(() =>
-        OnAnimationPreferenceChanged());
+    private bool CanAnimate => _active && XamlRoot is not null && _bannerViewport.IsVisible && _motion.AnimationsEnabled;
 
     private void OnAnimationPreferenceChanged()
     {
@@ -1966,7 +1991,7 @@ public sealed partial class HomeBanner : UserControl
             && banner.LayerA.Opacity == 1
             && banner.LayerB.Opacity == 0;
 
-        // 字块那段错拍动画。没进树，所以故事板搭出来之后直接落到终值。
+        // 自检未进树，文字应直接落定。
         banner.Rise();
         var risen = banner.TitleRow.Opacity == 1 && banner.TitleShift.Y == 0 && banner.ActionsShift.Y == 0;
 
@@ -2024,8 +2049,8 @@ public sealed partial class HomeBanner : UserControl
                 + $"箭头占到 {strip:0}、字块从 {banner.Info.Margin.Left:0} 起"
                 + $"{(apart ? "，两边不同列" : "，压到字了")}；"
                 + $"两层剧照{(layered ? "轮着上，同一张不重来" : "没换过位置")}；"
-                + $"可见文字错 {Stagger.TotalMilliseconds:0} 毫秒、{Lift.TotalMilliseconds:0} 毫秒抬起 {TextDrop:0} 像素"
-                + $"{(risen ? "后落定" : "但没落定")}，换图 {CrossFade.TotalMilliseconds:0} 毫秒；"
+                + $"完整档设计值为可见文字错 {Stagger.TotalMilliseconds:0} 毫秒、{Lift.TotalMilliseconds:0} 毫秒抬起 {TextDrop:0} 像素"
+                + $"，换图 {CrossFade.TotalMilliseconds:0} 毫秒；未挂载文字{(risen ? "直接落定" : "未落定")}；"
                 + $"没人碰时每 {banner._dwell.TotalSeconds:0} 秒走一张（设置 → 主页 → 封面轮换秒数），最多 {HomeCarousel.MaxSlots} 张"
                 + "；"
                 + (store

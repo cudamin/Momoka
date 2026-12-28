@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 
 namespace Momoka.Shell.Presentation;
@@ -996,7 +997,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
     public Visibility FavoriteActionVisibility => Show(!IsSelecting && CanFavorite);
 
     public string PlayActionTip =>
-        _item.HasResumePosition ? $"继续播放（{TimeFormat.Clock(_item.ResumeTicks)}）" : "立即播放";
+        _item.HasResumePosition ? UiText.Format("继续播放（{0}）", TimeFormat.Clock(_item.ResumeTicks)) : UiText.Translate("立即播放");
 
     public Visibility ProgressVisibility => Show(Progress > 0);
 

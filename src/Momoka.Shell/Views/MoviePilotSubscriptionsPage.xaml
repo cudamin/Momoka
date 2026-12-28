@@ -18,18 +18,24 @@
     xmlns:local="using:Momoka.Shell.Views"
     Background="Transparent">
     <Grid RowDefinitions="Auto,*" RowSpacing="{StaticResource EgLibraryToolbarGap}">
-        <Border x:Name="TabSurface" Margin="{StaticResource EgLibraryHeaderMargin}"
+        <Border x:Name="TabSurface" local:PageTabMotion.IsEnabled="True" Margin="{StaticResource EgLibraryHeaderMargin}"
             Style="{StaticResource EgPageTabTrackStyle}">
-            <local:WrapRow Spacing="0" RowSpacing="4" CenterRows="True">
-                <ToggleButton x:Uid="MoviePilotSubscriptionsPage_DetailTabButton" x:Name="DetailTabButton" Content="详情" Style="{StaticResource EgPageTabStyle}"
-                    AutomationProperties.AutomationId="SubscriptionTabDetail" Click="OnTabClicked" />
-                <ToggleButton x:Uid="MoviePilotSubscriptionsPage_SubscriptionsTabButton" x:Name="SubscriptionsTabButton" Content="订阅" Style="{StaticResource EgPageTabStyle}"
-                    AutomationProperties.AutomationId="SubscriptionTabSubscriptions" Click="OnTabClicked" />
-                <ToggleButton x:Uid="MoviePilotSubscriptionsPage_PopularTabButton" x:Name="PopularTabButton" Content="热门订阅" Style="{StaticResource EgPageTabStyle}"
-                    AutomationProperties.AutomationId="SubscriptionTabPopular" Click="OnTabClicked" />
-                <ToggleButton x:Uid="MoviePilotSubscriptionsPage_HistoryTabButton" x:Name="HistoryTabButton" Content="历史" Style="{StaticResource EgPageTabStyle}"
-                    AutomationProperties.AutomationId="SubscriptionTabHistory" Click="OnTabClicked" />
-            </local:WrapRow>
+            <Grid>
+                <Canvas IsHitTestVisible="False">
+                    <Border x:Name="SectionPill" IsHitTestVisible="False" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5"
+                        Background="{ThemeResource EgPageTabSelectedBackground}" CornerRadius="{StaticResource EgSegmentedItemCornerRadius}" />
+                </Canvas>
+                <local:WrapRow Spacing="0" RowSpacing="4" CenterRows="True">
+                    <ToggleButton x:Uid="MoviePilotSubscriptionsPage_DetailTabButton" x:Name="DetailTabButton" Content="详情" Style="{StaticResource EgPageTabStyle}"
+                        AutomationProperties.AutomationId="SubscriptionTabDetail" Click="OnTabClicked" />
+                    <ToggleButton x:Uid="MoviePilotSubscriptionsPage_SubscriptionsTabButton" x:Name="SubscriptionsTabButton" Content="订阅" Style="{StaticResource EgPageTabStyle}"
+                        AutomationProperties.AutomationId="SubscriptionTabSubscriptions" Click="OnTabClicked" />
+                    <ToggleButton x:Uid="MoviePilotSubscriptionsPage_PopularTabButton" x:Name="PopularTabButton" Content="热门订阅" Style="{StaticResource EgPageTabStyle}"
+                        AutomationProperties.AutomationId="SubscriptionTabPopular" Click="OnTabClicked" />
+                    <ToggleButton x:Uid="MoviePilotSubscriptionsPage_HistoryTabButton" x:Name="HistoryTabButton" Content="历史" Style="{StaticResource EgPageTabStyle}"
+                        AutomationProperties.AutomationId="SubscriptionTabHistory" Click="OnTabClicked" />
+                </local:WrapRow>
+            </Grid>
         </Border>
 
         <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" ViewChanged="OnScrollerViewChanged">

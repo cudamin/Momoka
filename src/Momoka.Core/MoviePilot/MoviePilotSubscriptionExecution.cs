@@ -166,19 +166,30 @@ public static class MoviePilotExecutionText
     }
 
     /// <summary>展示词文案；等待继续只给本地时分，保持卡片状态紧凑。无展示词时为空串。</summary>
-    public static string LabelText(IMoviePilotExecutionStatus status, DateTimeOffset now) => Label(status, now) switch
+    public static string LabelText(IMoviePilotExecutionStatus status, DateTimeOffset now) => LabelText(status, now, null);
+
+    public static string LabelText(IMoviePilotExecutionStatus status, DateTimeOffset now, Func<string, string>? translate)
     {
-        MoviePilotExecutionLabel.Queued => "排队中",
-        MoviePilotExecutionLabel.Searching => "搜索中",
-        MoviePilotExecutionLabel.Waiting => ResumeAt(status, now)!.Value.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) + " 再搜",
-        MoviePilotExecutionLabel.Submitting => "添加下载",
-        MoviePilotExecutionLabel.Submitted => "已添加下载",
-        MoviePilotExecutionLabel.NoResult => "暂无资源",
-        MoviePilotExecutionLabel.Failed => "搜索失败",
-        MoviePilotExecutionLabel.Cancelling => "停止中",
-        MoviePilotExecutionLabel.Cancelled => "已停止",
-        _ => ""
-    };
+        var label = Label(status, now);
+        var key = label switch
+        {
+            MoviePilotExecutionLabel.Queued => "排队中",
+            MoviePilotExecutionLabel.Searching => "搜索中",
+            MoviePilotExecutionLabel.Waiting => "{0} 再搜",
+            MoviePilotExecutionLabel.Submitting => "添加下载",
+            MoviePilotExecutionLabel.Submitted => "已添加下载",
+            MoviePilotExecutionLabel.NoResult => "暂无资源",
+            MoviePilotExecutionLabel.Failed => "搜索失败",
+            MoviePilotExecutionLabel.Cancelling => "停止中",
+            MoviePilotExecutionLabel.Cancelled => "已停止",
+            _ => ""
+        };
+        if (key.Length == 0) return "";
+        var text = translate?.Invoke(key) ?? key;
+        return label == MoviePilotExecutionLabel.Waiting
+            ? string.Format(CultureInfo.InvariantCulture, text, ResumeAt(status, now)!.Value.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture))
+            : text;
+    }
 
     public static MoviePilotExecutionTone Tone(MoviePilotExecutionLabel label) => label switch
     {

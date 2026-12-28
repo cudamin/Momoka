@@ -37,6 +37,7 @@ internal sealed class SurfaceMotion
     private double _finalOffset;
     private int _generation;
     private bool _shown;
+    private bool _reduced;
 
     // 保持按钮命中区域不动时，只在内容上平移。透明度、离树与偏好始终归宿主管。
     internal FrameworkElement DriftTarget { get; }
@@ -73,7 +74,7 @@ internal sealed class SurfaceMotion
             return;
         }
 
-        var drift = HomeMotion.DriftFor(DriftTarget);
+        var drift = PrepareDrift(out var reduced);
         var opacity = _element.Opacity;
         if (!IsAnimating && opacity >= 1 && OffsetOf(drift) == 0)
         {
@@ -84,7 +85,7 @@ internal sealed class SurfaceMotion
         }
 
         _shown = true;
-        Play(opacity, 1, drift, OffsetOf(drift), 0, milliseconds, EasingMode.EaseOut, landed);
+        Play(opacity, 1, drift, OffsetOf(drift), 0, milliseconds, EasingMode.EaseOut, reduced, landed);
     }
 
     internal void Exit(int milliseconds = ExitMilliseconds, double offset = ExitOffset, Action? landed = null)
@@ -105,8 +106,14 @@ internal sealed class SurfaceMotion
         }
 
         _shown = false;
-        var drift = HomeMotion.DriftFor(DriftTarget);
-        Play(_element.Opacity, 0, drift, OffsetOf(drift), offset, milliseconds, EasingMode.EaseIn, landed);
+        var drift = PrepareDrift(out var reduced);
+        Play(_element.Opacity, 0, drift, OffsetOf(drift), offset, milliseconds, EasingMode.EaseIn, reduced, landed);
+    }
+
+    private TranslateTransform? PrepareDrift(out bool reduced)
+    {
+        reduced = HomeMotion.IsReduced;
+        return reduced ? null : HomeMotion.DriftFor(DriftTarget);
     }
 
     /// <summary>停掉动画，复位到「显示着」；待落定的回调作废。</summary>
@@ -124,13 +131,18 @@ internal sealed class SurfaceMotion
     }
 
     private void Play(double fromOpacity, double toOpacity, TranslateTransform? drift, double fromOffset, double toOffset,
-        int milliseconds, EasingMode mode, Action? landed)
+        int milliseconds, EasingMode mode, bool reduced, Action? landed)
     {
+        // 先行换档回调可以在完整档中途反向。Cancel 会抄回旧时钟的中帧，须在停表后再归零。
+        var clearOffset = reduced && (_finalOffset != 0 || (!_reduced && IsAnimating));
         Cancel();
+        if (clearOffset) Place(DriftTarget.RenderTransform as TranslateTransform, 0);
+        _reduced = reduced;
         var generation = _generation;
         _landed = landed;
         _finalOpacity = toOpacity;
-        _finalOffset = toOffset;
+        _finalOffset = drift is null ? 0 : toOffset;
+        if (_reduced) milliseconds = Math.Min(milliseconds, HomeMotion.ShortFadeMilliseconds);
 
         var ease = new CubicEase { EasingMode = mode };
         var board = new Storyboard();
@@ -189,7 +201,7 @@ internal sealed class SurfaceMotion
         var opacity = _element.Opacity;
         var drift = DriftTarget.RenderTransform as TranslateTransform;
         var offset = OffsetOf(drift);
-        board.Stop();
+        board.StopForCleanup(nameof(SurfaceMotion));
         _element.Opacity = opacity;
         Place(drift, offset);
     }
@@ -206,7 +218,7 @@ internal sealed class SurfaceMotion
 
     private void ApplyPreference()
     {
-        if (_board is not null && !HomeMotion.AnimationsEnabled) Finish();
+        if (_board is not null && (!_preferences.AnimationsEnabled || _reduced != HomeMotion.IsReduced)) Finish();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)

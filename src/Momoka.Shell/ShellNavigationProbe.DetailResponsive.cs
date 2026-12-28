@@ -239,14 +239,17 @@ internal sealed partial class ShellNavigationProbe
             RequireDetailBackdropFade(page);
             await SaveProbeScreenAsync($"detail-responsive-{page.ViewModel.ItemType}-height-{height}.png");
         }
+        TraceLibraryForeground("detail-before-maximize");
         if (!_window!.IsMaximized) _window.ToggleMaximize();
         await UntilAsync(() => _window.IsMaximized && page.ViewModel.StoreMode);
+        TraceLibraryForeground("detail-maximized");
         await LayoutAsync(page);
         RequireResponsiveBindings(page);
         RequireDetailBackdropFade(page);
         await SaveProbeScreenAsync($"detail-responsive-{page.ViewModel.ItemType}-maximized.png");
         _window.ToggleMaximize();
         await UntilAsync(() => !_window.IsMaximized && Math.Abs(page.ViewModel.PageWidth - 1080) < 1);
+        TraceLibraryForeground("detail-restored");
         await LayoutAsync(page);
         Require(page.ViewModel.StoreMode, "还原宽窗退出了商店版式");
         RequireResponsiveBindings(page);

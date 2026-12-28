@@ -116,6 +116,7 @@
 
     <!-- 输入、操作和分段选择。输入和媒体操作各自是可独立调整的一组。 -->
     <CornerRadius x:Key="EgSearchCornerRadius">10</CornerRadius>
+    <CornerRadius x:Key="EgEpisodeGroupCornerRadius">9</CornerRadius>
     <CornerRadius x:Key="EgMediaActionCornerRadius">16</CornerRadius>
     <CornerRadius x:Key="EgSmallActionCornerRadius">6</CornerRadius>
     <CornerRadius x:Key="EgChromeButtonCornerRadius">8</CornerRadius>
@@ -388,8 +389,8 @@
             <Ellipse Margin="2" Stroke="{TemplateBinding Foreground}" StrokeThickness="2" StrokeDashArray="2,2" />
         </Grid>
     </ControlTemplate>
-    <ControlTemplate x:Key="EgStillProgressBarTemplate" TargetType="ProgressBar">
-        <Grid x:Name="ProgressBarRoot" MaxHeight="4" VerticalAlignment="Center">
+    <ControlTemplate x:Key="EgStillProgressBarTemplate" TargetType="ContentControl">
+        <Grid x:Name="StillProgressBarRoot" MaxHeight="4" VerticalAlignment="Center">
             <Border Height="2" Background="{TemplateBinding Background}" CornerRadius="{StaticResource EgHairlineCornerRadius}" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4" MaxHeight="4">
                 <Border Width="4" CornerRadius="{StaticResource EgProgressCornerRadius}" Background="{TemplateBinding Foreground}" />
@@ -658,6 +659,23 @@
     <Style x:Key="EgCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource EgBodyStyle}">
         <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
         <Setter Property="Foreground" Value="{ThemeResource EgTextDimBrush}" />
+    </Style>
+
+    <!-- 执行状态压在媒体背景上。批次横幅仍使用普通页面的文字角色。 -->
+    <Style x:Key="EgMediaInfoStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource EgMediaInfoBrush}" />
+    </Style>
+    <Style x:Key="EgMediaAccentStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource EgMediaAccentBrush}" />
+    </Style>
+    <Style x:Key="EgMediaDangerStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource EgMediaDangerBrush}" />
+    </Style>
+    <Style x:Key="EgMediaWarningStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource EgMediaWarningBrush}" />
+    </Style>
+    <Style x:Key="EgMediaCaptionSecondaryStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource EgMediaCaptionSecondaryBrush}" />
     </Style>
 
     <!--
@@ -1039,15 +1057,17 @@
         <Setter Property="TextWrapping" Value="Wrap" />
         <Setter Property="Margin" Value="2,2,0,0" />
     </Style>
+    <!-- 文字框、日期和选择框读取所在表面的主题键。表单局部合入 FormInputs，
+         独立筛选面板沿用全局 ComboBoxBackground 和中性描边。 -->
     <Style x:Key="EgPanelTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource EgTextBoxStyle}">
-        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource TextControlBackground}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}" />
         <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
         <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
     </Style>
     <Style x:Key="EgPanelComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource EgComboBoxStyle}">
-        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource ComboBoxBackground}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}" />
         <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
         <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
         <Setter Property="MinWidth" Value="0" />
@@ -1055,8 +1075,8 @@
         <Setter Property="ItemContainerStyle" Value="{StaticResource EgSelectionItemStyle}" />
     </Style>
     <Style x:Key="EgPanelCalendarDatePickerStyle" TargetType="CalendarDatePicker" BasedOn="{StaticResource DefaultCalendarDatePicker}">
-        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource ComboBoxBackground}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}" />
         <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
         <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
         <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
@@ -1065,8 +1085,8 @@
     <!-- 时间、展开组、提示条和下拉按钮沿用平台类型模板，保留原生焦点及交互状态。 -->
     <Style x:Key="EgPanelTimePickerStyle" TargetType="TimePicker">
         <Setter Property="local:DialogControls.AlignTimeButton" Value="True" />
-        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource ComboBoxBackground}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}" />
         <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
         <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
         <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
@@ -1213,15 +1233,15 @@
         <Setter Property="Foreground" Value="{ThemeResource EgPanelDangerTextBrush}" />
     </Style>
     <Style x:Key="EgPanelPickerButtonStyle" TargetType="Button" BasedOn="{StaticResource EgPanelToolbarButtonStyle}">
-        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource ComboBoxBackground}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}" />
         <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
     </Style>
     <!-- 站点与规则组共用组合框的尺寸。原生 ToggleButton 保留键盘、焦点和 TogglePattern；
          展开状态用箭头旋转表示，跟随系统关闭动画时也能辨认。 -->
     <Style x:Key="EgPanelTogglePickerStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
-        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource ComboBoxBackground}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}" />
         <Setter Property="Foreground" Value="{ThemeResource ComboBoxForeground}" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
@@ -1254,8 +1274,8 @@
     <Style x:Key="EgPanelFacetButtonStyle" TargetType="DropDownButton" BasedOn="{StaticResource EgPanelDropDownButtonStyle}">
         <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
         <Setter Property="Padding" Value="10,4" />
-        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource ComboBoxBackground}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}" />
         <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
     </Style>
     <Style x:Key="EgPanelCardButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
@@ -1438,11 +1458,30 @@
         <Setter Property="Margin" Value="2,0,0,0" />
     </Style>
 
-    <!--
-      搜索框的输入层。原生文本框的上下内边距会让 40 DIP 搜索框里的文字偏上；模板保留（光标、清除键、输入法
-      和键盘都在里面），只把输入与占位文字居中。搜索页那一颗和「在 MoviePilot 搜索版本」窗口那一颗共用这一份
-      —— 两处的框必须一样高、字站在同一条线上，各写一份就迟早只改一处。
-    -->
+    <!-- 快捷键页的搜索框。输入区沿用平台模板，图标是否可点击由各入口决定。 -->
+    <x:Double x:Key="EgSearchMinHeight">36</x:Double>
+    <Style x:Key="EgSearchFieldStyle" TargetType="TextBox" BasedOn="{StaticResource EgTextBoxStyle}">
+        <Setter Property="MinHeight" Value="{StaticResource EgSearchMinHeight}" />
+        <Setter Property="MinWidth" Value="0" />
+    </Style>
+    <Style x:Key="EgSearchLeadingTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource AutoSuggestBoxTextBoxStyle}">
+        <Setter Property="Padding" Value="32,6,8,6" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
+    </Style>
+    <Style x:Key="EgSearchBoxStyle" TargetType="AutoSuggestBox" BasedOn="{StaticResource DefaultAutoSuggestBoxStyle}">
+        <Setter Property="MinHeight" Value="{StaticResource EgSearchMinHeight}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
+        <Setter Property="TextBoxStyle" Value="{StaticResource EgSearchLeadingTextBoxStyle}" />
+    </Style>
+    <Style x:Key="EgSearchGlyphStyle" TargetType="FontIcon">
+        <Setter Property="Glyph" Value="&#xE721;" />
+        <Setter Property="FontSize" Value="{StaticResource EgBodyFontSize}" />
+        <Setter Property="Foreground" Value="{ThemeResource EgTextDimBrush}" />
+        <Setter Property="Width" Value="32" />
+    </Style>
+
+    <!-- 保留原生右侧查询键的搜索入口不重复放左侧图标。输入和占位文字居中，站点选择在查询键左边。 -->
     <Style x:Key="EgSearchTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource AutoSuggestBoxTextBoxStyle}">
         <Setter Property="Padding" Value="10,0,6,0" />
     </Style>
@@ -1457,16 +1496,22 @@
       虚线框是「这儿本来该有张图、现在没有」：实线发丝框说的是「这是一张图」，虚线的意思是「这儿少一张」。
       ContentDialog 的描边比卡片上那根粗一档才看得出来，所以 DashStyle 用的是 3,2 而不是 1,1。
     -->
-    <Style x:Key="EgArtworkTileStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+    <!-- 图片与剧集组文字按钮共用布局、底色和描边，圆角分别由各自的样式提供。 -->
+    <Style x:Key="EgTileButtonBaseStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
         <Setter Property="Padding" Value="0" />
         <Setter Property="Background" Value="{ThemeResource EgSurfaceAltBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
         <Setter Property="BorderThickness" Value="{StaticResource EgHairline}" />
-        <Setter Property="CornerRadius" Value="{StaticResource EgPosterCornerRadius}" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="VerticalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style x:Key="EgArtworkTileStyle" TargetType="Button" BasedOn="{StaticResource EgTileButtonBaseStyle}">
+        <Setter Property="CornerRadius" Value="{StaticResource EgPosterCornerRadius}" />
+    </Style>
+    <Style x:Key="EgEpisodeGroupButtonStyle" TargetType="Button" BasedOn="{StaticResource EgTileButtonBaseStyle}">
+        <Setter Property="CornerRadius" Value="{StaticResource EgEpisodeGroupCornerRadius}" />
     </Style>
 
     <!-- 空格子里那颗加号：比图小一圈、比读数淡一档 —— 它是「这儿少一张」而不是「按我」。 -->

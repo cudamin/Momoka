@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Momoka.Diagnostics;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -26,7 +27,14 @@ public sealed class MoviePilotSubscriptionHistoryViewModel : IDisposable
     public bool NoticeOpen { get; private set; }
     public string Notice { get; private set; } = "";
     public bool HasMore => _hasMore;
-    public string CountText => _total is { } total ? UiText.Format("共 {0} 条历史", total) : Items.Count > 0 ? UiText.Format("已载入 {0} 条历史", Items.Count) : "";
+    public string CountText => _total switch
+    {
+        1 => UiText.Translate("共 1 条历史"),
+        { } total => UiText.Format("共 {0} 条历史", total),
+        null when Items.Count == 1 => UiText.Translate("已载入 1 条历史"),
+        null when Items.Count > 1 => UiText.Format("已载入 {0} 条历史", Items.Count),
+        _ => ""
+    };
     public bool Empty => IsReady && !Busy && !NoticeOpen && Items.Count == 0;
     // 第二页及后续请求失败时，保留已读内容，由「加载更多」续读。
     public bool CanRetry => NoticeOpen && !Busy && _page == 0 && Live;
@@ -121,7 +129,7 @@ public sealed class MoviePilotSubscriptionHistoryViewModel : IDisposable
         Busy = true; NoticeOpen = false; Notice = ""; RaiseChanged();
         try
         {
-            var accepted = await (_confirm?.Invoke("删除历史记录", UiText.Format("确定删除“{0}”的完成／归档历史记录吗？此操作不会取消当前订阅。", item.Title), "删除")
+            var accepted = await (_confirm?.Invoke("删除历史记录", UiText.Format("确定删除“{0}”的完成／归档历史记录吗？此操作不会取消当前订阅。", MoviePilotSubscriptionText.Title(item)), "删除")
                 ?? Task.FromResult(false));
             if (!accepted || !Current(service, token, generation)) return false;
             await service.DeleteSubscriptionHistoryAsync(item, token);

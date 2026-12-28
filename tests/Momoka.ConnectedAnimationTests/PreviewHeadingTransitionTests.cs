@@ -198,16 +198,18 @@ internal static class PreviewHeadingTransitionTests
         });
         Test("标题票据：等待时应用和系统关动画立即取消，后台系统通知回本Frame队列", () =>
         {
-            foreach (var cause in new[] { "app", "system", "system-posted" })
+            foreach (var cause in new[] { "app", "reduced", "system", "system-posted", "system-restored" })
             {
                 using var fixture = new Fixture();
                 fixture.Prepare();
                 fixture.Attach();
                 if (cause == "app") HomeMotion.Change(false);
+                else if (cause == "reduced") HomeMotion.Change(true, reduced: true);
                 else
                 {
-                    fixture.Frame.DispatcherQueue.HasThreadAccess = cause != "system-posted";
+                    fixture.Frame.DispatcherQueue.HasThreadAccess = cause == "system";
                     UISettings.Change(false);
+                    if (cause == "system-restored") UISettings.Change(true);
                     fixture.Frame.DispatcherQueue.Drain();
                 }
                 fixture.RequireDetached();
@@ -244,6 +246,21 @@ internal static class PreviewHeadingTransitionTests
             fixture.Prepare();
             Assert.Equal(count, DispatcherQueueTimer.Created.Count);
             Assert.False(fixture.Attach());
+        });
+        Test("精简档消耗旧标题，不排队、不强制布局、恢复完整也不重放", () =>
+        {
+            using var fixture = new Fixture();
+            var timers = DispatcherQueueTimer.Created.Count;
+            HomeMotion.Change(true, reduced: true);
+            fixture.Prepare();
+            Assert.Null(fixture.Source.PreviewHeading);
+            Assert.Equal(timers, DispatcherQueueTimer.Created.Count);
+            HomeMotion.Change(true);
+            Assert.False(fixture.Attach());
+            fixture.Mount();
+            fixture.Target.Load();
+            Assert.Equal(0, fixture.Target.ForcedLayouts);
+            Assert.Equal(0, fixture.StartCount);
         });
         Test("标题票据：来源详情Release不取消刚为另一目标准备的票", () =>
         {
@@ -329,7 +346,7 @@ internal static class PreviewHeadingTransitionTests
             });
         Test("真实标题飞行：关动画、离页和完成超时均恢复同一标题徽标并解除所有监听", () =>
         {
-            foreach (var cause in new[] { "app", "system", "system-posted", "release", "timeout", "unload" })
+            foreach (var cause in new[] { "app", "reduced", "system", "system-posted", "release", "timeout", "unload" })
             {
                 using var fixture = new Fixture();
                 fixture.Prepare();
@@ -343,6 +360,7 @@ internal static class PreviewHeadingTransitionTests
                 switch (cause)
                 {
                     case "app": HomeMotion.Change(false); break;
+                    case "reduced": HomeMotion.Change(true, reduced: true); break;
                     case "system": UISettings.Change(false); break;
                     case "system-posted":
                         fixture.Target.DispatcherQueue.HasThreadAccess = false;

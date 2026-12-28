@@ -98,7 +98,7 @@ internal sealed partial class ShellNavigationProbe
         using var vm = new MusicPlaybackViewModel(playback, fixture.Session, fixture.Images,
             new Momoka.Shell.Platform.UiDispatcher(DispatcherQueue.GetForCurrentThread()), fixture.SettingsService);
 
-        var originalMotion = HomeMotion.PreferenceEnabled;
+        using var originalMotion = new ProbeMotionScope();
         var shell = new ShellPage();
         shell.Attach(fixture.Services);
         // Use the real shell-owned bar/page and route their UIA actions through OpenMusicPage/CloseMusicPageCore.
@@ -385,7 +385,7 @@ internal sealed partial class ShellNavigationProbe
             finally
             {
                 _root.Children.Remove(shell);
-                HomeMotion.ApplyPreference(originalMotion);
+                originalMotion.Restore();
                 await WritePerformanceEvidenceAsync("music-motion.json", new
                 {
                     input = "actual MusicPlayerBar/MusicPlayerPage controls via ButtonAutomationPeer.Invoke and RangeValueProvider.SetValue",
@@ -401,7 +401,7 @@ internal sealed partial class ShellNavigationProbe
                     nativePlayback = false,
                     systemInput = false,
                     windowsAnimationPreferenceChanged = false,
-                    appPreferenceRestored = HomeMotion.PreferenceEnabled == originalMotion
+                    appPreferenceRestored = originalMotion.IsCurrent
                 });
             }
         }

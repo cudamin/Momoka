@@ -38,8 +38,8 @@
     {
       "path": "THIRD-PARTY-NOTICES.md",
       "source": "THIRD-PARTY-NOTICES.md",
-      "size": 23796,
-      "sha256": "cd3ef7f3ec5c808a41fc6d798b773b41093a62600c2fd9be2c973a375904a444"
+      "size": 24237,
+      "sha256": "eb59923c50a4dd86b33811d13cc188bfd4e8571e15d609aed5428d2e5a44a8ad"
     },
     {
       "path": "LICENSE.Apache-2.0.txt",
@@ -194,8 +194,8 @@
     {
       "path": "mpv-ui/scripts/uosc/elements/SkipButton.lua",
       "source": "assets/mpv-ui/scripts/uosc/elements/SkipButton.lua",
-      "size": 6608,
-      "sha256": "c3a1845b9fad4d6cf7e3ca0cd0be5b52a06bc4a45caef4ba14c2f8499bb3a538"
+      "size": 5613,
+      "sha256": "e1b7c20679fdd8c89fbd1f9a6c64815db8d159b2e6b4df62786299cd78c65b73"
     },
     {
       "path": "mpv-ui/scripts/uosc/elements/Speed.lua",
@@ -206,8 +206,8 @@
     {
       "path": "mpv-ui/scripts/uosc/elements/Timeline.lua",
       "source": "assets/mpv-ui/scripts/uosc/elements/Timeline.lua",
-      "size": 19708,
-      "sha256": "c47356a6a52d411fbaf9f2d6410c11eea1237f834bde8322d26780d19c52d79a"
+      "size": 23080,
+      "sha256": "c459925b0fe7144a6aa87292f827d83a8f98c44c79b9a299e25f73de9f965e98"
     },
     {
       "path": "mpv-ui/scripts/uosc/elements/TopBar.lua",
@@ -218,8 +218,8 @@
     {
       "path": "mpv-ui/scripts/uosc/elements/Volume.lua",
       "source": "assets/mpv-ui/scripts/uosc/elements/Volume.lua",
-      "size": 11033,
-      "sha256": "353ceee83e90c03d82513f50f3aec9d554537b458e1b50032f02e1f52cb6e297"
+      "size": 11527,
+      "sha256": "f9c78503ad402ab6369600b07b82101df8308b291a07f9231ded51900e92a3ca"
     },
     {
       "path": "mpv-ui/scripts/uosc/elements/WindowBorder.lua",
@@ -374,8 +374,8 @@
     {
       "path": "mpv-ui/scripts/uosc/main.lua",
       "source": "assets/mpv-ui/scripts/uosc/main.lua",
-      "size": 93561,
-      "sha256": "7193daf4dd263b83788a92ff2e5986c5cd96c4496fcd0717dfc9e71167f53f0a"
+      "size": 92814,
+      "sha256": "72683be97083a625717ef77147459d5cabf451895298a9b15519370570883674"
     },
     {
       "path": "mpv-ui/scripts/momoka_analysis.lua",

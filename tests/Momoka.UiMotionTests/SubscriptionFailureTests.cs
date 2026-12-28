@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -77,6 +78,206 @@ internal static class SubscriptionFailureTests
             finally { EndFixture(); }
         });
 
+        foreach (var partial in new[] { false, true })
+            foreach (var after in new[] { false, true })
+                Test($"图标回弹退订持续失败时不叠加监听，恢复后只接受当前回调，半挂载={partial}，退订后报错={after}", () =>
+                {
+                    Reset();
+                    var icon = Target();
+                    try
+                    {
+                        UISettings.ThrowOnRemove = !after;
+                        UISettings.ThrowAfterRemove = after;
+                        UISettings.ThrowAfterAdd = partial;
+                        Assert.Equal(!partial, GlyphPulse.Play(icon));
+                        var stale = UISettings.Created.Select(s => s.CapturePostedEvent()).ToArray();
+                        var completion = GlyphPulse.CurrentBoard(icon)?.CapturePostedCompletion();
+                        GlyphPulse.Stop(icon);
+                        UISettings.ThrowAfterAdd = false;
+                        for (var i = 0; i < 4; i++)
+                        {
+                            Assert.False(GlyphPulse.Play(icon));
+                            Assert.Equal(after ? 0 : 1, UISettings.Created.Sum(s => s.SubscriptionCount));
+                            Assert.Equal(0, icon.UnloadedSubscriptionCount);
+                            Assert.Equal(0, Storyboard.Count);
+                            Assert.Null(GlyphPulse.CurrentBoard(icon));
+                            AssertResting(icon);
+                        }
+                        UISettings.ThrowOnRemove = UISettings.ThrowAfterRemove = false;
+                        Assert.True(GlyphPulse.Play(icon));
+                        Assert.Equal(1, UISettings.Created.Sum(s => s.SubscriptionCount));
+                        icon.DispatcherQueue.HasThreadAccess = false;
+                        foreach (var old in stale) old();
+                        Assert.Equal(0, icon.DispatcherQueue.PendingCount);
+                        icon.DispatcherQueue.HasThreadAccess = true;
+                        completion?.Invoke();
+                        Storyboard.Advance(90);
+                        Assert.Equal(GlyphPulse.Peak, ((ScaleTransform)icon.RenderTransform!).ScaleX);
+                        UISettings.SetAnimationsEnabled(false);
+                        Assert.Equal(0, Storyboard.Count);
+                        Assert.Equal(0, UISettings.Created.Sum(s => s.SubscriptionCount));
+                        AssertResting(icon);
+                    }
+                    finally { EndFixture(); }
+                });
+
+        Test("图标回弹第一次停止时原生退订被拒，再次停止会重试且不再启动时钟", () =>
+        {
+            Reset();
+            var icon = Target();
+            try
+            {
+                Assert.True(GlyphPulse.Play(icon));
+                UISettings.ThrowOnRemove = true;
+                icon.RaiseUnload();
+                Assert.Equal(1, UISettings.Created.Sum(s => s.SubscriptionCount));
+                Assert.Equal(0, Storyboard.Count);
+                UISettings.ThrowOnRemove = false;
+                GlyphPulse.Stop(icon);
+                Assert.Equal(0, UISettings.Created.Sum(s => s.SubscriptionCount));
+                Assert.Equal(1, Storyboard.Begun.Count);
+                AssertResting(icon);
+            }
+            finally { EndFixture(); }
+        });
+
+        Test("图标回弹离树时先行处理器已重挂同一元素，上一轮离树回调不能结束新脉冲", () =>
+        {
+            Reset();
+            var icon = Target();
+            void Reload(object sender, RoutedEventArgs args)
+            {
+                icon.Unloaded -= Reload;
+                GlyphPulse.Stop(icon);
+                icon.RaiseLoaded();
+                Assert.True(GlyphPulse.Play(icon));
+            }
+            try
+            {
+                icon.Unloaded += Reload;
+                Assert.True(GlyphPulse.Play(icon));
+                var stale = GlyphPulse.CurrentBoard(icon)!.CapturePostedCompletion();
+                icon.RaiseUnload();
+                stale();
+                Assert.Equal(1, icon.UnloadedSubscriptionCount);
+                Assert.Equal(1, UISettings.Created.Sum(s => s.SubscriptionCount));
+                Storyboard.Advance(90);
+                Assert.Equal(GlyphPulse.Peak, ((ScaleTransform)icon.RenderTransform!).ScaleY);
+                Storyboard.Advance(90);
+                Assert.Equal(0, Storyboard.Count);
+                Assert.Equal(0, icon.UnloadedSubscriptionCount);
+                Assert.Equal(0, UISettings.Created.Sum(s => s.SubscriptionCount));
+                AssertResting(icon);
+            }
+            finally { EndFixture(); }
+        });
+
+        Test("图标回弹停止后，即使原生退订仍在失败，元素和已替换的缩放与时钟也可回收", () =>
+        {
+            Reset();
+            try
+            {
+                var visible = Target();
+                var (board, scale) = StopForCollection(visible);
+                var owner = DiscardIcon();
+                Assert.Equal(2, UISettings.Created.Sum(s => s.SubscriptionCount));
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                Assert.False(board.IsAlive, "观察者不得保留已停止的时钟");
+                Assert.False(scale.IsAlive, "观察者不得保留被替换的缩放");
+                Assert.False(owner.IsAlive, "失效回调不得保留离树元素");
+                GC.KeepAlive(visible);
+            }
+            finally { EndFixture(); }
+        });
+
+        foreach (var disposing in new[] { false, true })
+            Test($"图标回弹停止后宿主报错仍可重新使用，释放中={disposing}", () =>
+            {
+                Reset();
+                var icon = Target();
+                try
+                {
+                    Assert.True(GlyphPulse.Play(icon));
+                    var board = GlyphPulse.CurrentBoard(icon)!;
+                    var stale = board.CapturePostedCompletion();
+                    board.StopFailure = disposing ? new ObjectDisposedException("clock") : new System.Runtime.InteropServices.COMException();
+                    Storyboard.Advance(45);
+                    icon.RaiseUnload();
+                    Assert.Equal(0, Storyboard.Count);
+                    Assert.Equal(0, board.CompletionSubscriptionCount);
+                    Assert.Equal(0, icon.UnloadedSubscriptionCount);
+                    Assert.Equal(0, UISettings.Created.Sum(s => s.SubscriptionCount));
+                    AssertResting(icon);
+                    Assert.True(GlyphPulse.Play(icon));
+                    stale();
+                    Assert.Equal(1, Storyboard.Count);
+                    Storyboard.Advance(180);
+                    Assert.Equal(0, Storyboard.Count);
+                    AssertResting(icon);
+                }
+                finally { EndFixture(); }
+            });
+
+        foreach (var sameQueue in new[] { false, true })
+            Test($"图标回弹系统关闭并在分派前重开，未再次点击不应延续旧回弹，同队列={sameQueue}", () =>
+            {
+                Reset();
+                var icon = Target();
+                try
+                {
+                    Assert.True(GlyphPulse.Play(icon));
+                    Storyboard.Advance(45);
+                    icon.DispatcherQueue.HasThreadAccess = false;
+                    UISettings.SetAnimationsEnabled(false);
+                    icon.DispatcherQueue.HasThreadAccess = !sameQueue;
+                    UISettings.SetAnimationsEnabled(true);
+                    icon.DispatcherQueue.HasThreadAccess = true;
+                    icon.DispatcherQueue.DrainOne();
+                    Assert.Null(GlyphPulse.CurrentBoard(icon));
+                    icon.DispatcherQueue.Drain();
+                    AssertResting(icon);
+                    Assert.Equal(0, UISettings.Created.Sum(s => s.SubscriptionCount));
+                }
+                finally { EndFixture(); }
+            });
+
+        foreach (var pending in new[] { false, true })
+            Test($"图标回弹普通连点不重新注册，有旧通知时换代失败则静止并可恢复，排队={pending}", () =>
+            {
+                Reset();
+                var icon = Target();
+                try
+                {
+                    Assert.True(GlyphPulse.Play(icon));
+                    Storyboard.Advance(45);
+                    if (pending)
+                    {
+                        icon.DispatcherQueue.HasThreadAccess = false;
+                        UISettings.SetAnimationsEnabled(false);
+                        UISettings.SetAnimationsEnabled(true);
+                        icon.DispatcherQueue.HasThreadAccess = true;
+                    }
+                    UISettings.ThrowOnAdd = true;
+                    Assert.Equal(!pending, GlyphPulse.Play(icon));
+                    Assert.Equal(pending ? 0 : 1, Storyboard.Count);
+                    Assert.Equal(pending ? 0 : 1, UISettings.Created.Sum(s => s.SubscriptionCount));
+                    Assert.Equal(1, Storyboard.Begun.Count);
+                    UISettings.ThrowOnAdd = false;
+                    if (pending) Assert.True(GlyphPulse.Play(icon));
+                    icon.DispatcherQueue.Drain();
+                    Assert.Equal(1, Storyboard.Count);
+                    Storyboard.Advance(pending ? 90 : 45);
+                    Assert.Equal(GlyphPulse.Peak, ((ScaleTransform)icon.RenderTransform!).ScaleY);
+                    Storyboard.Advance(90);
+                    Assert.Equal(0, Storyboard.Count);
+                    Assert.Equal(0, UISettings.Created.Sum(s => s.SubscriptionCount));
+                    AssertResting(icon);
+                }
+                finally { EndFixture(); }
+            });
+
         foreach (var kind in new[] { "Home", "Surface", "Glyph" })
             foreach (var after in new[] { false, true })
             {
@@ -139,11 +340,33 @@ internal static class SubscriptionFailureTests
                         Assert.Equal(1d, target.Opacity);
                         AssertResting(target);
                         Assert.Equal(surface is null ? 0 : 1, landed);
-                        Assert.Equal(after ? 0 : 1, UISettings.Created.Sum(settings => settings.SubscriptionCount));
+                        // 首页、浮层和图标回弹都须在重新挂载前清理上次退订失败的旧回调。
+                        Assert.Equal(0, UISettings.Created.Sum(settings => settings.SubscriptionCount));
                     }
                     finally { EndFixture(); }
                 });
             }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference DiscardIcon()
+    {
+        var icon = Target();
+        StopForCollection(icon);
+        return new WeakReference(icon);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (WeakReference Board, WeakReference Scale) StopForCollection(FrameworkElement icon)
+    {
+        Assert.True(GlyphPulse.Play(icon));
+        var board = new WeakReference(GlyphPulse.CurrentBoard(icon));
+        var scale = new WeakReference(icon.RenderTransform);
+        UISettings.ThrowOnRemove = true;
+        icon.RaiseUnload();
+        icon.RenderTransform = new ScaleTransform();
+        Storyboard.Begun.Clear(); // 释放测试时钟的历史引用。
+        return (board, scale);
     }
 
     private static FrameworkElement Target() => new() { ActualWidth = 20, Height = 20 };

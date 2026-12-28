@@ -16,7 +16,7 @@ internal sealed partial class ShellNavigationProbe
         var page = new SignInPage();
         page.Attach(fixture.Services);
         var vm = page.ViewModel;
-        var motion = HomeMotion.PreferenceEnabled;
+        using var motion = new ProbeMotionScope();
         HomeMotion.ApplyPreference(false);
         _root.Children.Add(page);
         // 壳里这页跟着 ShellPage 那棵登记过的树翻深浅；探针把它直接挂在 _root 上，不登记的话浅色那一遍是
@@ -301,7 +301,7 @@ internal sealed partial class ShellNavigationProbe
             page.Detach();
             _root.Children.Remove(page);
             vm.Dispose();
-            HomeMotion.ApplyPreference(motion);
+            motion.Restore();
             ThemeHost.Apply(_options.Theme ?? "midnight");
             ResizeProbeClient(1420, 980);
         }

@@ -265,7 +265,7 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Add(frame);
         _root.Children.Add(sourceHost);
         var receipts = new List<PersonTransitionReceipt>();
-        var motion = HomeMotion.PreferenceEnabled;
+        using var motion = new ProbeMotionScope();
         Action? disconnect = null;
         try
         {
@@ -319,7 +319,7 @@ internal sealed partial class ShellNavigationProbe
             PersonTransition.Cancel(frame);
             ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent);
             _root.Children.Remove(sourceHost);
-            HomeMotion.ApplyPreference(motion);
+            motion.Restore();
         }
     }
 }

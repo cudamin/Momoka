@@ -18,6 +18,7 @@ internal sealed partial class BannerClockFixture
     private readonly BannerCycleClock _cycleClock = new();
     private readonly TimeSpan _dwell = HomeCarousel.Dwell;
     private bool _heroHover;
+    private readonly BannerViewportBoundary _bannerViewport = new();
     private readonly DispatcherQueueTimer _timer = new();
     private readonly Layer LayerA = new();
     private readonly Layer LayerB = new();
@@ -42,6 +43,7 @@ internal sealed partial class BannerClockFixture
     internal void Tick() => OnTick(_timer, EventArgs.Empty);
     internal void SetLoadingPlaceholder() => PictureShimmer.IsActive = true;
     internal void SetActive(bool value) { _active = value; SyncTimer(); }
+    internal void SetVisible(bool visible) { _bannerViewport.IsVisible = visible; UpdateCyclePause(); }
     internal void SetHeroHover(bool value) { _heroHover = value; UpdateCyclePause(); }
     internal void SetStore(bool value) { _layout = value ? CarouselLayout.Store : CarouselLayout.Full; UpdateCyclePause(); }
     private void StopMotions() { }
@@ -101,6 +103,12 @@ internal sealed class ShimmerBoundary
         }
     }
     internal int Stops { get; private set; }
+}
+
+// Real clipping and ancestor visibility are exercised separately by the shell probe.
+internal sealed class BannerViewportBoundary
+{
+    internal bool IsVisible { get; set; } = true;
 }
 
 internal sealed class BannerSlide(string id)

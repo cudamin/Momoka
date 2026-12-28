@@ -290,7 +290,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task StartupInputAsync()
     {
-        var motion = HomeMotion.PreferenceEnabled;
+        using var motion = new ProbeMotionScope();
         var savedTheme = ThemeHost.Current;
         using var fixture = await CreateFixture().SelectDefaultAsync();
         // 先消费恢复账号时随附的一次性目录，让本次启动确实需要读取目录。
@@ -413,7 +413,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             directory.TrySetCanceled();
-            HomeMotion.ApplyPreference(motion);
+            motion.Restore();
             Call(shell, "StopMoviePilotMonitoring");
             shell.Favorites.Dispose();
             RemoveProbeShell(shell);
@@ -446,7 +446,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task StartupSignInAsync()
     {
-        var motion = HomeMotion.PreferenceEnabled;
+        using var motion = new ProbeMotionScope();
         using var fixture = CreateFixture();
         var icon = new StartupIconView();
         icon.Source.UriSource = new Uri("ms-appx:///missing-startup-icon.png");
@@ -478,7 +478,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            HomeMotion.ApplyPreference(motion);
+            motion.Restore();
             Call(shell, "StopMoviePilotMonitoring");
             shell.Favorites.Dispose();
             shell.SignInRoot.Detach();

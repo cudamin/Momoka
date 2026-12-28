@@ -17,6 +17,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private bool _previewOpen;
 
     private FeedbackMotion? _motion;
+    private PosterPressWatch? _heldPress;
     private (bool Hovered, bool Pressed) _motionGoal;
     private MoviePilotSubscriptionCard? _observedCard;
     private MoviePilotSubscriptionCard? _requestedCard;
@@ -55,7 +56,6 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         {
             if (PreviewScrollWatch.IsConnected(this)) return;
             DetachCard();
-            ResetMotion();
         };
     }
 
@@ -65,6 +65,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         _requestedCard = null;
         ObserveCard(null);
         _hover.Detach();
+        ResetMotion();
     }
 
     public MoviePilotSubscriptionCard? Card
@@ -92,14 +93,14 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private static void OnCardChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var poster = (MoviePilotSubscriptionPoster)sender;
-        poster._requestedCard = null;
-        poster.ResetMotion();
-        // 移出树后，换卡可能早于 Unloaded 通知。不能凭上一次 Loaded 继续订阅或请求图片。
+        // 移出后 IsLoaded 可能先变，Unloaded 事件稍后才送达。换卡时不能沿用上一帧的 _live。
         if (!PreviewScrollWatch.IsConnected(poster))
         {
-            if (poster._live) poster.DetachCard();
+            poster.DetachCard();
             return;
         }
+        poster._requestedCard = null;
+        poster.ResetMotion();
         if (!poster._live)
         {
             poster._live = true;
@@ -120,6 +121,11 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private void OnCardUpdated(object? sender, PropertyChangedEventArgs args)
     {
         if (!_live || !ReferenceEquals(sender, _observedCard)) return;
+        if (!IsLoaded && !PreviewScrollWatch.IsConnected(this))
+        {
+            DetachCard();
+            return;
+        }
         // Update 的统一通知发生在新订阅快照赋值之后；清图和解码完成都不触发重试。
         if (string.IsNullOrEmpty(args.PropertyName))
         {
@@ -187,6 +193,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         _motionGoal = goal;
         var fromPress = PressMotion.ScaleX;
         var fromShade = HoverShade.Opacity;
+        _heldPress?.Stop();
         _motion?.Stop();
         var active = _hovered || _focused;
         var press = enabled && _hover.IsPressed ? 0.985 : 1;
@@ -195,7 +202,9 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         HoverShade.Opacity = shade;
         void Settle()
         {
-            if (!HomeMotion.AnimationsEnabled) PressMotion.ScaleX = PressMotion.ScaleY = 1;
+            if (_motion?.DisabledAtLanding == true || !HomeMotion.AnimationsEnabled) PressMotion.ScaleX = PressMotion.ScaleY = 1;
+            else if (_hover.IsPressed && _live && XamlRoot is not null)
+                (_heldPress ??= new PosterPressWatch(this, PressMotion)).Start();
         }
         if (snapOverlay) { Settle(); return; }
         var pressChanges = (float)fromPress != (float)press;
@@ -246,8 +255,13 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
             _previewHost = PreviewPopup.Create(XamlRoot, _preview, () => ClosePreview(immediately: true));
         }
 
-        PreviewPopup.Open(_previewHost, _preview!, XamlRoot.Content, Root, Art, card,
-            static (preview, subscription) => preview.ShowSubscription(subscription));
+        if (PreviewPopup.Open(_previewHost, _preview!, XamlRoot.Content, Root, Art, card,
+            static (preview, subscription) => preview.ShowSubscription(subscription)) is null)
+        {
+            _previewWatch?.Leave();
+            _hover.SuppressAndClosePreview();
+            return;
+        }
         _previewOpen = true;
         _hover.OnPreviewOpened();
 
@@ -276,6 +290,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
 
     private void ResetMotion()
     {
+        _heldPress?.Stop();
         _motion?.Stop();
         _hovered = _focused = false;
         SubscriptionMore.Visibility = Visibility.Collapsed;

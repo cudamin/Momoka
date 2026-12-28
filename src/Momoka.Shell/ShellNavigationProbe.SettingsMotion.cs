@@ -98,13 +98,15 @@ internal sealed partial class ShellNavigationProbe
                 ((IInvokeProvider)new ButtonAutomationPeer(add).GetPattern(PatternInterface.Invoke)).Invoke();
                 await UntilAsync(() => row.NewTerm.Length == 0);
                 Require(Stored().Count == 3, $"{label} 重复关键词被添加");
+                var beforeMove = HomeMotion.PreferenceLevel;
+                var beforeMoveGpu = HomeMotion.GpuPreferenceEnabled;
                 HomeMotion.ApplyPreference(false);
                 row.Rules.Move(0, 1);
                 await LayoutAsync(list);
                 Require(!page.HasPrioritySpring(list) && page.IsContentMotionSettled, $"{label} 关闭动画后仍在回弹");
                 Require(Descendants(list).OfType<FrameworkElement>().Where(element => element.Name == "PriorityRuleRoot")
                     .All(element => element.RenderTransform is TranslateTransform { Y: 0 }), $"{label} 关闭动画留下位移");
-                HomeMotion.ApplyPreference(true);
+                HomeMotion.ApplyPreference(beforeMove, beforeMoveGpu);
                 await SaveProbeScreenAsync($"settings-priority-{label}-{width}-screen.png");
                 var content = Descendants(list).OfType<Grid>().First(element => element.Name == "PriorityRuleRoot");
                 Require(content.ActualWidth <= list.ActualWidth + 1 && content.ActualWidth > 0, $"{label} 行超出列表宽度");
@@ -196,6 +198,8 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => page.IsContentMotionSettled);
             Require(HasRow("WebP 无损") && HasRow("WebP 质量"), "恢复 WebP 未恢复原偏好对应的行");
             lossless = SettingsControl<ToggleSwitch>(page, "WebP 无损");
+            var beforeBurst = HomeMotion.PreferenceLevel;
+            var beforeBurstGpu = HomeMotion.GpuPreferenceEnabled;
             Toggle(lossless);
             Toggle(lossless);
             Toggle(lossless);
@@ -205,7 +209,7 @@ internal sealed partial class ShellNavigationProbe
             Require(page.IsContentMotionSettled && !page.HasConditionalTransitions(rows), "快速切换或关闭动画没有清理动画");
             Require(VisualTreeHelper.GetParent(rows) is Border surface && double.IsNaN(surface.Height) && surface.Clip is null, "卡片没有恢复自适应高度或裁剪残留");
             Require(HasRow("WebP 质量") && mpv.ScreenshotWebpQuality == 73, "快速切换落在错误状态或丢失原值");
-            HomeMotion.ApplyPreference(true);
+            HomeMotion.ApplyPreference(beforeBurst, beforeBurstGpu);
             await LayoutSettingsAsync(page, "播放器");
             var custom = SettingsControl<ToggleSwitch>(page, "启用自定义 mpv.conf");
             Require(!HasRow("mpv.conf 路径"), "自定义配置关闭时仍有路径行");
@@ -286,14 +290,15 @@ internal sealed partial class ShellNavigationProbe
 
     private IDisposable MountMotionSettingsPage(SettingsPage page)
     {
-        var preference = HomeMotion.PreferenceEnabled;
-        HomeMotion.ApplyPreference(true);
-        return MountProbePage(page, restoreWindow: true, afterRemove: () => HomeMotion.ApplyPreference(preference));
+        var preference = HomeMotion.PreferenceLevel;
+        var gpu = HomeMotion.GpuPreferenceEnabled;
+        return MountProbePage(page, restoreWindow: true, afterRemove: () => HomeMotion.ApplyPreference(preference, gpu));
     }
 
-    private static SettingsPage CreateMotionSettingsPage(Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)
+    private static SettingsPage CreateMotionSettingsPage(Fixture fixture, MoviePilotClient moviePilot, AppPaths paths,
+        RowSaveCounter? counter = null)
     {
-        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
+        var page = CreateProbeSettingsPage(fixture, moviePilot, paths, counter);
         page.ViewModel.UseHeroCacheClear(((Media.DetailHeroCache)fixture.Services.GetService(typeof(Media.DetailHeroCache))!).Clear);
         return page;
     }
@@ -306,24 +311,30 @@ internal sealed partial class ShellNavigationProbe
         return page;
     }
 
-    private static SettingsPage CreateProbeSettingsPage(Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)
+    private static SettingsPage CreateProbeSettingsPage(Fixture fixture, MoviePilotClient moviePilot, AppPaths paths,
+        RowSaveCounter? counter = null)
     {
         var page = new SettingsPage();
-        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
+        if (counter is null) AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
+        else AttachObservedSettings(page.ViewModel, fixture, moviePilot, paths, counter, new RejectRowSecrets());
         return page;
     }
 
-    private static void AttachProbeSettings(SettingsViewModel viewModel, Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)
+    private static void AttachProbeSettings(SettingsViewModel viewModel, Fixture fixture, MoviePilotClient moviePilot, AppPaths paths) =>
+        AttachObservedSettings(viewModel, fixture, moviePilot, paths, fixture.SettingsService, null);
+
+    private static void AttachObservedSettings(SettingsViewModel viewModel, Fixture fixture, MoviePilotClient moviePilot,
+        AppPaths paths, ISettingsService settings, ISecretProtector? protector)
     {
         // 设置探针只读空的字体缓存，不扫描本机字体；字体扫描另有专项。
         var fonts = new FontLibrary();
         Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
-        viewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
+        viewModel.Attach(settings, new ShaderStaging(fixture.Settings), fonts, paths,
             fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask,
             _ => Task.CompletedTask, () => Task.CompletedTask,
             new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings),
             new MoviePilotCredentials(PassthroughSecretProtector.Instance), new UpdateClient(new RejectNetwork()),
-            fixture.Capabilities, fixture.Images);
+            fixture.Capabilities, fixture.Images, protector is null ? null : new SubtitleTranslationCredentials(protector), protector);
     }
 
 }

@@ -77,6 +77,37 @@ internal static class StoreTrailerPresenceTests
             Assert.Equal(0, fixture.Gone);
             Assert.Equal(0, Storyboard.Count);
         }));
+        Test("离树先行处理器重新挂载预告，旧通知不能提前收剧照或跳过新画面的淡入", () => With(fixture =>
+        {
+            var host = fixture.Host;
+            void Reload(object sender, RoutedEventArgs args)
+            {
+                host.Unloaded -= Reload;
+                fixture.Presence.Reset();
+                host.XamlRoot = new();
+                host.RaiseLoaded();
+                fixture.Presence.Reveal(() => fixture.Covered++);
+            }
+            host.Unloaded += Reload;
+            fixture.Presence.Reveal(() => fixture.Covered += 10);
+            var stale = Storyboard.Active.Single().CapturePostedCompletion();
+            Storyboard.Advance(55);
+            host.IsLoaded = false;
+            host.XamlRoot = null;
+            host.RaiseUnload();
+            stale();
+            Assert.True(fixture.Presence.Revealing);
+            Assert.Equal(1, host.UnloadedSubscriptionCount);
+            Storyboard.Advance(StoreTrailerPresence.RevealMilliseconds / 2);
+            Assert.True(host.Opacity is > 0 and < 1);
+            Assert.Equal(0, fixture.Covered);
+            Storyboard.Advance(StoreTrailerPresence.RevealMilliseconds);
+            Assert.Equal(1, fixture.Covered);
+            Assert.Equal(1d, host.Opacity);
+            Assert.Equal(0, host.UnloadedSubscriptionCount);
+            Assert.Equal(0, UISettings.Created.Sum(s => s.SubscriptionCount));
+            Assert.Equal(0, Storyboard.Count);
+        }));
         Test("重复的起播通知：淡入途中不重播，盖满时两次都报；已经盖满再来一次当场报", () => With(fixture =>
         {
             fixture.Presence.Reveal(() => fixture.Covered++);

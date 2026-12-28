@@ -1,3 +1,5 @@
+using Momoka.Configuration;
+
 // Only WinUI object boundaries are replaced; the brush ownership and notification logic is source-linked.
 namespace Microsoft.UI.Xaml
 {
@@ -114,7 +116,7 @@ namespace Momoka.Shell.Views
 {
     public static class HomeMotion
     {
-        public static bool Enabled { get; private set; }
-        public static void ApplyPreference(bool enabled) => Enabled = enabled;
+        public static (UiAnimationLevel Level, bool Gpu) Preference { get; private set; }
+        public static void ApplyPreference(UiAnimationLevel level, bool gpu) => Preference = (level, gpu);
     }
 }

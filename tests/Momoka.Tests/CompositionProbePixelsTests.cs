@@ -7,6 +7,145 @@ internal static class CompositionProbePixelsTests
 {
     public static void Register()
     {
+        Test("库确认只有取屏和关闭都完成后才可接受取消，未走回调或意外确认均失败", () =>
+        {
+            var capture = new ProbeCaptureGuard.LibraryConfirmation("system");
+            Assert.Throws<InvalidOperationException>(() => capture.RequireCancelledAfterCapture(false));
+            var order = new List<string>();
+            capture.ObserveAsync(() => { order.Add("实屏"); return Task.CompletedTask; },
+                () => { order.Add("关闭"); return Task.CompletedTask; }).GetAwaiter().GetResult();
+            Assert.True(order.SequenceEqual(new[] { "实屏", "关闭" }));
+            capture.RequireCancelledAfterCapture(false);
+            Assert.Throws<InvalidOperationException>(() => capture.RequireCancelledAfterCapture(true));
+        });
+        Test("库确认安全取消后仍保留失败原件，能区分控件、表面、遮挡与关闭", () =>
+        {
+            foreach (var stage in new[] { "显示", "布局", "控件", "表面", "实屏", "关闭", "双失败" })
+            {
+                var capture = new ProbeCaptureGuard.LibraryConfirmation("system") { Stage = stage == "双失败" ? "实屏" : stage };
+                var first = new InvalidOperationException("匿名边界失败");
+                var second = new InvalidOperationException("关闭失败");
+                var closes = 0;
+                Assert.Throws<InvalidOperationException>(() => capture.ObserveAsync(
+                    () => stage == "关闭" ? Task.CompletedTask : Task.FromException(first),
+                    () => { closes++; return stage is "关闭" or "双失败" ? Task.FromException(second) : Task.CompletedTask; })
+                    .GetAwaiter().GetResult());
+                Assert.Equal(1, closes);
+                // 产品入口把异常视为取消。外层仍须从同一个观察对象取回具体阶段和原异常。
+                Exception? observed = null;
+                try { capture.RequireCancelledAfterCapture(false); }
+                catch (Exception error) { observed = error; }
+                if (stage == "双失败")
+                {
+                    var errors = (observed as AggregateException)?.InnerExceptions;
+                    Assert.True(errors is { Count: 2 } && ReferenceEquals(first, errors[0].InnerException)
+                        && ReferenceEquals(second, errors[1].InnerException));
+                }
+                else
+                {
+                    Assert.True(observed is InvalidOperationException && observed.Message.Contains("system/" + stage, StringComparison.Ordinal)
+                        && ReferenceEquals(observed.InnerException, stage == "关闭" ? second : first));
+                }
+            }
+        });
+        Test("设计参数采样只在窗口和指针都成功读取后区分窗内外", () =>
+        {
+            var bounds = (-5, 2, 10, 20);
+            Assert.True(ProbeCaptureGuard.PointerInsideWindow(true, bounds, true, (-5, 2)));
+            Assert.True(ProbeCaptureGuard.PointerInsideWindow(true, bounds, true, (9, 19)));
+            foreach (var outside in new[] { (-6, 2), (-5, 1), (10, 2), (-5, 20) })
+                Assert.False(ProbeCaptureGuard.PointerInsideWindow(true, bounds, true, outside));
+            Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.PointerInsideWindow(false, bounds, true, (11, 0)));
+            Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.PointerInsideWindow(true, bounds, false, (11, 0)));
+            Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.PointerInsideWindow(true, (5, 2, 5, 20), true, (11, 0)));
+            Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.PointerInsideWindow(true, (-5, 3, 10, 2), true, (11, 0)));
+        });
+        Test("海报墙退出只允许唯一预览的轻关闭层，任意 Canvas、空父级和其他弹层都不能替代", () =>
+        {
+            var popup = new object();
+            var parent = new object();
+            var other = new object();
+            var layer = new object();
+            var preview = new object();
+            bool Owned(object[] open, object? logical, object? visual, object? previewParent, bool page = false, bool child = false,
+                object[]? children = null) => ProbeCaptureGuard.OwnsWallOverlay(popup, open, logical, visual, previewParent,
+                    page, child, layer, preview, children ?? []);
+            Assert.True(Owned([popup], null, null, layer, children: [preview]));
+            Assert.False(Owned([popup], null, null, layer, children: [other]));
+            Assert.False(Owned([popup], null, null, layer, children: [preview, other]));
+            Assert.False(Owned([popup], null, parent, parent, children: [other]));
+            Assert.True(Owned([popup], popup, null, null));
+            Assert.True(Owned([popup], null, popup, null));
+            Assert.True(Owned([popup], null, parent, parent));
+            Assert.False(Owned([popup], null, null, null));
+            Assert.False(Owned([popup], null, other, parent));
+            Assert.False(Owned([other], popup, parent, parent));
+            Assert.False(Owned([popup, other], popup, parent, parent));
+            Assert.False(Owned([], popup, parent, parent));
+            Assert.False(Owned([popup], popup, parent, parent, page: true));
+            Assert.False(Owned([popup], popup, parent, parent, child: true));
+        });
+        Test("海报墙文字命中必须保持完整对象顺序，关闭后不能再有轻关闭层", () =>
+        {
+            var text = new object();
+            var page = new object();
+            var overlay = new object();
+            var other = new object();
+            object[] original = [text, page];
+            bool Matches(object[] hits, object? layer = null) => ProbeCaptureGuard.WallExitHits(original, hits, text, layer);
+            Assert.True(Matches([text, page]));
+            Assert.True(Matches([overlay, text, page], overlay));
+            Assert.False(Matches([overlay, text, page]));
+            Assert.False(Matches([other, text, page], overlay));
+            Assert.False(Matches([overlay, text, other], overlay));
+            Assert.False(Matches([overlay, other, text, page], overlay));
+            Assert.False(Matches([text, page], overlay));
+            Assert.False(ProbeCaptureGuard.WallExitHits([], [], text, null));
+            Assert.False(ProbeCaptureGuard.WallExitHits([other, page], [other, page], text, null));
+        });
+        Test("流光按各自的候选位置取实屏像素，弹窗偏移和 125% 缩放只换算一次", () =>
+        {
+            ProbeCaptureGuard.ShimmerRegion[] cards = [new(4, 8, 40, 24), new(48, 8, 40, 24)];
+            var bytes = new byte[120 * 40 * 4];
+            int[] left = [15, 20, 25, 30, 35, 40, 45, 50, 55];
+            int[] right = [70, 75, 80, 85, 90, 95, 100, 105, 110];
+            for (var i = 0; i < left.Length; i++)
+            {
+                SetColor(bytes, 120, left[i], 12, 0x010203u + (uint)i);
+                SetColor(bytes, 120, right[i], 12, 0x204080u + (uint)i);
+            }
+            var before = ProbeCaptureGuard.ReadShimmerLines(bytes, 120, 40, 1.25, 4, -4, cards);
+            Assert.Equal(2, before.Length);
+            Assert.True(before[0].Columns.SequenceEqual(left) && before[1].Columns.SequenceEqual(right));
+            Assert.True(before.All(line => line.Y == 12));
+            Assert.True(before[0].Sums.SequenceEqual(Enumerable.Range(6, 9)));
+            Assert.True(before[1].Sums.SequenceEqual(Enumerable.Range(224, 9)));
+            // 只让第一格扫动。若第二格误读第一格，静止对照也会被计为变化。
+            foreach (var x in left) SetColor(bytes, 120, x, 12, 0xFFFFFFu);
+            var after = ProbeCaptureGuard.ReadShimmerLines(bytes, 120, 40, 1.25, 4, -4, cards);
+            Assert.True(after[0].Sums.All(sum => sum == 765));
+            Assert.True(after[1].Sums.SequenceEqual(before[1].Sums));
+        });
+        Test("流光允许相邻与换行，拒绝重复、交叠、裁切、非有限位置和不完整帧", () =>
+        {
+            var bytes = new byte[120 * 80 * 4];
+            var card = new ProbeCaptureGuard.ShimmerRegion(0, 0, 60, 40);
+            var valid = ProbeCaptureGuard.ReadShimmerLines(bytes, 120, 80, 1, 0, 0,
+                [card, card with { Left = 60 }, card with { Top = 40 }]);
+            Assert.True(valid[0].Columns.SequenceEqual(valid[2].Columns) && valid[0].Y == 10 && valid[2].Y == 50);
+            foreach (var invalid in new[]
+            {
+                card, card with { Left = 59 }, card with { Top = 39 }, card with { Left = 61 },
+                card with { Top = 41 }, card with { Left = -1, Top = 40 }, card with { Top = -1, Left = 60 },
+                card with { Left = 60, Width = 9 }, card with { Left = 60, Height = 3 },
+                card with { Left = double.NaN }, card with { Top = double.PositiveInfinity }
+            })
+                Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.ReadShimmerLines(bytes, 120, 80, 1, 0, 0, [card, invalid]));
+            foreach (var scale in new[] { double.NaN, double.PositiveInfinity, 0, -1 })
+                Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.ReadShimmerLines(bytes, 120, 80, scale, 0, 0, [card]));
+            Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.ReadShimmerLines(bytes, 120, 80, 1, 0, 0, []));
+            Assert.Throws<ArgumentException>(() => ProbeCaptureGuard.ReadShimmerLines(bytes[..^1], 120, 80, 1, 0, 0, [card]));
+        });
         Test("标题失焦后不能把仍是编辑底色的帧存作静止样本", () =>
         {
             foreach (var (editor, glass) in new[] { (0x16110Cu, 0x332B24u), (0xF6F3F1u, 0xECEAE8u) })
@@ -152,6 +291,19 @@ internal static class CompositionProbePixelsTests
                 for (var x = 0; x < 120; x++)
                     SetColor(bytes, 120, x, y, 0x0016110Cu);
             ProbeCaptureGuard.RequireFreshEdges(bytes, 120, 80, 0x0016110Cu);
+        });
+        Test("独占预览扣掉底排隐藏与片尾按钮后仍须新增亮字", () =>
+        {
+            // 实屏取样：none/short 悬停时底排按钮和倍速尺收起，总亮像素会下降；
+            // 扣掉片尾按钮净增量后，三场都保留 ≥24 个预览亮像素。
+            Assert.True(ProbeCaptureGuard.PreviewInkVisible(746, 1428, 722));
+            Assert.True(ProbeCaptureGuard.PreviewInkVisible(1004, 1686, 755));
+            Assert.True(ProbeCaptureGuard.PreviewInkVisible(918, 1600, 2916));
+            // 预览缺失、悬停无变化或按钮随悬停消失都不能通过。
+            Assert.False(ProbeCaptureGuard.PreviewInkVisible(746, 1428, 682));
+            Assert.False(ProbeCaptureGuard.PreviewInkVisible(1004, 1686, 682));
+            Assert.False(ProbeCaptureGuard.PreviewInkVisible(746, 1428, 1428));
+            Assert.False(ProbeCaptureGuard.PreviewInkVisible(746, 1428, 40));
         });
         Test("合成像素：BGRA转换保持RGB和COLORREF顺序", () =>
         {

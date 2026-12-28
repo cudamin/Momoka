@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using Momoka.Configuration;
 using Momoka.Emby;
+using Momoka.Shell.Localization;
 using Windows.System;
 
 namespace Momoka.Shell.Views;
@@ -27,13 +29,15 @@ public sealed partial class MetadataListEditor : UserControl
         bool people = false, bool studio = false)
     {
         _header = header;
+        var caption = UiText.Language == UiLanguages.English && lockedField == "Genres"
+            ? UiText.Translate("流派") : UiText.Translate(header);
         _people = people;
         _studio = studio;
         LockedField = lockedField;
-        HeaderText.Text = header;
-        AutomationProperties.SetName(Entries, header);
-        AutomationProperties.SetName(AddButton, $"添加{header}");
-        AutomationProperties.SetName(LockToggle, $"锁定{header}，阻止自动刷新覆盖");
+        HeaderText.Text = caption;
+        AutomationProperties.SetName(Entries, caption);
+        AutomationProperties.SetName(AddButton, UiText.Translate($"添加{header}"));
+        AutomationProperties.SetName(LockToggle, UiText.Format("锁定{0}，阻止自动刷新覆盖", caption));
         IsLocked = locked;
         OnLockChanged(LockToggle, new RoutedEventArgs());
         Rows.Clear();
@@ -46,7 +50,7 @@ public sealed partial class MetadataListEditor : UserControl
     {
         if (LockIcon is null) return;
         LockIcon.Glyph = IsLocked ? "\uE72E" : "\uE785";
-        ToolTipService.SetToolTip(LockToggle, IsLocked ? "已锁定，点击允许自动刷新" : "点击锁定，防止自动刷新覆盖");
+        ToolTipService.SetToolTip(LockToggle, UiText.Translate(IsLocked ? "已锁定，点击允许自动刷新" : "点击锁定，防止自动刷新覆盖"));
     }
 
     private void OnAdd(object sender, RoutedEventArgs e) => OpenDraft((FrameworkElement)sender, null);
@@ -58,7 +62,7 @@ public sealed partial class MetadataListEditor : UserControl
     private void OpenDraft(FrameworkElement anchor, MetadataEntry? row)
     {
         _editing = row;
-        DraftTitle.Text = $"{(row is null ? "添加" : "编辑")}{_header}";
+        DraftTitle.Text = UiText.Translate($"{(row is null ? "添加" : "编辑")}{_header}");
         EntryNameBox.Text = row?.Name ?? "";
         EntryRoleBox.Text = row?.Person?.Role ?? "";
         EntryTypeBox.Items.Clear();
@@ -83,7 +87,7 @@ public sealed partial class MetadataListEditor : UserControl
             : !_people && Rows.Any(row => !ReferenceEquals(row, _editing)
                 && row.Name.Equals(text, StringComparison.OrdinalIgnoreCase)) ? "此项已经存在" : null;
         ApplyEntryButton.IsEnabled = problem is null;
-        DraftProblem.Message = problem ?? "";
+        DraftProblem.Message = UiText.Translate(problem ?? "");
         DraftProblem.IsOpen = text.Length > 0 && problem is not null;
     }
 
@@ -153,14 +157,14 @@ public sealed partial class MetadataListEditor : UserControl
     }
     private static string PersonTypeName(string type) => type switch
     {
-        "Actor" => "演员",
-        "Director" => "导演",
-        "Writer" => "编剧",
-        "Producer" => "制片人",
-        "GuestStar" => "客串",
-        "Composer" => "作曲",
-        "Conductor" => "指挥",
-        "Lyricist" => "作词",
+        "Actor" => UiText.Translate("演员"),
+        "Director" => UiText.Translate("导演"),
+        "Writer" => UiText.Translate("编剧"),
+        "Producer" => UiText.Translate("制片人"),
+        "GuestStar" => UiText.Translate("客串"),
+        "Composer" => UiText.Translate("作曲"),
+        "Conductor" => UiText.Translate("指挥"),
+        "Lyricist" => UiText.Translate("作词"),
         _ => type
     };
 }

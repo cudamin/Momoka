@@ -19,6 +19,7 @@ public sealed partial class PlayerPage
     private bool _paintedNetwork;
     private double _paintedDuration;
     private bool _timelineHovering;
+    private double _chapterPeekX;
     private int _hoveredChapter = -1;
     private double _timelineStrength = 1;
     private readonly RectangleGeometry _cacheClip = new();
@@ -38,6 +39,12 @@ public sealed partial class PlayerPage
 
     private void WireTimelineArtwork()
     {
+        // 预览由纯文字变成图文时可能没有下一次 PointerMoved。按新尺寸重新贴齐原来的时刻。
+        ChapterPeek.SizeChanged += (_, args) =>
+        {
+            if (_timelineHovering && ChapterPeek.Visibility == Visibility.Visible) AlignChapterPeek(args.NewSize);
+        };
+        SkipButton.SizeChanged += (_, _) => RealignVisibleChapterPeek();
         SeekSlider.Foreground = _timelineInk;
         TimelineMaterial.Background = SpeedStrip.Background = _timelineFallback;
         PositionText.Foreground = DurationText.Foreground = _timelineInk;
@@ -54,6 +61,7 @@ public sealed partial class PlayerPage
 
     private void OnSeekTrackResized(object sender, SizeChangedEventArgs e)
     {
+        RealignVisibleChapterPeek();
         RenderChapterTicks();
         RenderTimelineLayers();
         RenderDanmakuHeat();
@@ -332,11 +340,7 @@ public sealed partial class PlayerPage
             ? _timelinePaper : _timelineInk;
         SeekHoverLine.Visibility = Visibility.Visible;
         SeekHoverLine.Margin = new Thickness(Math.Clamp(at - 0.5, 0, SeekTrack.ActualWidth - 1), 1, 0, 0);
-        if (ViewModel.PeekChapterAt(seconds))
-        {
-            PositionChapterPeek(at);
-            ChapterPeek.Visibility = Visibility.Visible;
-        }
+        if (ViewModel.PeekChapterAt(seconds)) PositionChapterPeek(at);
     }
 
     private void OnSeekTrackLeft(object sender, PointerRoutedEventArgs e)
@@ -354,13 +358,40 @@ public sealed partial class PlayerPage
 
     private void PositionChapterPeek(double trackX)
     {
-        ChapterPeek.Visibility = Visibility.Visible;
-        var origin = OriginIn(SeekTrack);
+        _chapterPeekX = trackX;
+        if (ChapterPeek.Visibility != Visibility.Visible) ChapterPeek.Visibility = Visibility.Visible;
         ChapterPeek.Measure(new Size(Math.Max(0, Root.ActualWidth - 16), double.PositiveInfinity));
-        var boxWidth = ChapterPeek.DesiredSize.Width;
-        var boxHeight = ChapterPeek.DesiredSize.Height;
-        ChapterPeekOffset.X = Math.Clamp(origin.X + trackX - boxWidth / 2, 8, Math.Max(8, Root.ActualWidth - boxWidth - 8));
-        ChapterPeekOffset.Y = Math.Max(8, origin.Y - boxHeight - 12);
+        AlignChapterPeek(ChapterPeek.DesiredSize);
+    }
+
+    private void RealignVisibleChapterPeek()
+    {
+        if (_timelineHovering && ChapterPeek.Visibility == Visibility.Visible)
+            AlignChapterPeek(new Size(ChapterPeek.ActualWidth, ChapterPeek.ActualHeight));
+    }
+
+    private void AlignChapterPeek(Size box)
+    {
+        var origin = OriginIn(SeekTrack);
+        var x = Math.Clamp(origin.X + _chapterPeekX - box.Width / 2, 8, Math.Max(8, Root.ActualWidth - box.Width - 8));
+        var y = Math.Max(8, origin.Y - box.Height - 12);
+        if (Attached && ViewModel.SkipOffered && SkipButton.ActualWidth > 0 && SkipButton.ActualHeight > 0)
+        {
+            // 先按右下对齐及 PlaceOverlays 已选定的边距让位，不必等按钮的下一次 Arrange。
+            var right = Root.ActualWidth - SkipButton.Margin.Right;
+            var bottom = Root.ActualHeight - SkipButton.Margin.Bottom;
+            var left = right - SkipButton.ActualWidth;
+            var top = bottom - SkipButton.ActualHeight;
+            if (x + box.Width > left - 8 && x < right + 8 && y + box.Height > top - 8 && y < bottom + 8)
+            {
+                var beside = left - box.Width - 8;
+                if (beside >= 8) x = beside;
+                // 极窄且矮时先让图片上缘被窗口裁切，保住下方时刻与提示，手势落点仍在原处。
+                else y = top - box.Height - 8;
+            }
+        }
+        ChapterPeekOffset.X = x;
+        ChapterPeekOffset.Y = y;
     }
 
     private void HideChapterPeek()

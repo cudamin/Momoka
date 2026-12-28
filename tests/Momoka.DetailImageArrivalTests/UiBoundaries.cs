@@ -52,10 +52,13 @@ namespace Microsoft.UI.Xaml
     public enum Visibility { Visible, Collapsed }
     public class UIElement : DependencyObject
     {
-        public Visibility Visibility { get; set; }
+        public static DependencyProperty VisibilityProperty { get; } = new("Visibility");
+        private Visibility _visibility;
+        public Visibility Visibility { get => _visibility; set { _visibility = value; Changed(VisibilityProperty); } }
         public DependencyObject? Parent { get; set; }
     }
     public sealed record EffectiveViewportChangedEventArgs(Windows.Foundation.Rect EffectiveViewport);
+    public sealed class SizeChangedEventArgs : EventArgs;
     public class DependencyObject
     {
         private readonly Dictionary<DependencyProperty, object> _values = [];
@@ -93,6 +96,14 @@ namespace Microsoft.UI.Xaml
         public event RoutedEventHandler? Loaded;
         public event RoutedEventHandler? Unloaded;
         public event Action<FrameworkElement, EffectiveViewportChangedEventArgs>? EffectiveViewportChanged;
+        public event Action<object, SizeChangedEventArgs>? SizeChanged;
+        public int SizeSubscriptions => SizeChanged?.GetInvocationList().Length ?? 0;
+        public void Resize(double width, double height)
+        {
+            ActualWidth = width;
+            ActualHeight = height;
+            SizeChanged?.Invoke(this, new());
+        }
         public void SetViewport(Windows.Foundation.Rect viewport) => EffectiveViewportChanged?.Invoke(this, new(viewport));
         public void Load() { IsLoaded = true; XamlRoot ??= new(); Loaded?.Invoke(this, new()); }
         public void Unload(bool phantom = false) { IsLoaded = false; if (!phantom) XamlRoot = null; Unloaded?.Invoke(this, new()); }
@@ -103,9 +114,32 @@ namespace Microsoft.UI.Xaml.Media
 {
     public static class CompositionTarget
     {
-        public static event EventHandler<object>? Rendering;
-        internal static int Subscriptions => Rendering?.GetInvocationList().Length ?? 0;
-        internal static void Tick() => Rendering?.Invoke(null, EventArgs.Empty);
+        private static event EventHandler<object>? Handlers;
+        internal static Action<string>? Registration { get; set; }
+        public static event EventHandler<object>? Rendering
+        {
+            add
+            {
+                Registration?.Invoke("add-before");
+                Handlers += value;
+                Registration?.Invoke("add-after");
+            }
+            remove
+            {
+                Registration?.Invoke("remove-before");
+                Handlers -= value;
+                Registration?.Invoke("remove-after");
+            }
+        }
+        internal static int Subscriptions => Handlers?.GetInvocationList().Length ?? 0;
+        internal static void Tick() => Handlers?.Invoke(null, EventArgs.Empty);
+        internal static Action CaptureTick()
+        {
+            var handlers = Handlers;
+            return () => handlers?.Invoke(null, EventArgs.Empty);
+        }
+        // 故障用例抛出后只清理系统替身，防止泄漏的回调干扰后续普通播放用例。
+        internal static void ResetAfterFailure() => Handlers = null;
     }
     public static class VisualTreeHelper
     {
@@ -113,6 +147,7 @@ namespace Microsoft.UI.Xaml.Media
             (element as Microsoft.UI.Xaml.UIElement)?.Parent;
     }
     public class ImageSource : Microsoft.UI.Xaml.DependencyObject;
+    public sealed class AcrylicBrush { public bool AlwaysUseFallback { get; set; } }
     public sealed class ImageBrush : Microsoft.UI.Xaml.DependencyObject
     {
         public static Microsoft.UI.Xaml.DependencyProperty ImageSourceProperty { get; } = new("ImageSource");
@@ -182,7 +217,22 @@ namespace Microsoft.UI.Xaml.Controls
 
     // 封面转场表面（2026-11-19 起详情页用它包住转场图片）：这一套只编译关联封面抢排，
     // 圆角表面本身是纯占位，生产控件由页面那一侧覆盖。
-    public sealed class Border : Microsoft.UI.Xaml.FrameworkElement { public object? Background { get; init; } }
+    public sealed class Button : Microsoft.UI.Xaml.FrameworkElement { public object? Background { get; set; } }
+    public sealed class Border : Microsoft.UI.Xaml.FrameworkElement
+    {
+        public object? Background { get; init; }
+        public List<double> Values { get; } = [];
+        public Exception? WriteFailure { get; set; }
+        public new double Opacity
+        {
+            get => base.Opacity;
+            set
+            {
+                if (WriteFailure is { } failure) throw failure;
+                Values.Add(base.Opacity = value);
+            }
+        }
+    }
     public sealed class Grid : Microsoft.UI.Xaml.FrameworkElement { public object? Background { get; init; } }
 
     public sealed class Image : Microsoft.UI.Xaml.FrameworkElement
@@ -252,9 +302,28 @@ namespace Momoka.Shell.Views
         internal static object? CurrentBoard(Microsoft.UI.Xaml.FrameworkElement element) => ReferenceEquals(element, Entering) ? element : null;
         internal static bool AnimationsEnabled => PreferenceEnabled && Windows.UI.ViewManagement.UISettings.Enabled;
         internal static bool PreferenceEnabled { get; set; } = true;
+        internal const int ShortFadeMilliseconds = 100;
+        internal static bool IsReduced { get; private set; }
+        internal static bool DecorativeAnimationsEnabled => AnimationsEnabled && !IsReduced;
+        internal static bool GpuPreferenceEnabled { get; private set; }
+        internal static void SetMotion(bool reduced, bool gpu)
+        {
+            var changedLevel = IsReduced != reduced;
+            IsReduced = reduced;
+            GpuPreferenceEnabled = gpu;
+            if (changedLevel) LevelChanged?.Invoke();
+            PreferenceChanged?.Invoke();
+        }
+        internal static event Action? LevelChanged;
         internal static event Action? PreferenceChanged;
-        internal static int Subscriptions => PreferenceChanged?.GetInvocationList().Length ?? 0;
-        internal static void Change(bool enabled) { PreferenceEnabled = enabled; PreferenceChanged?.Invoke(); }
+        internal static int Subscriptions => (LevelChanged?.GetInvocationList().Length ?? 0)
+            + (PreferenceChanged?.GetInvocationList().Length ?? 0);
+        internal static void Change(bool enabled)
+        {
+            PreferenceEnabled = enabled;
+            LevelChanged?.Invoke();
+            PreferenceChanged?.Invoke();
+        }
     }
     internal static class BrowsePresentation
     {

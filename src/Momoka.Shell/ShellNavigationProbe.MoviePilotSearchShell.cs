@@ -66,8 +66,8 @@ internal sealed partial class ShellNavigationProbe
                 "搜索框上方仍有「搜索 MoviePilot 资源」那行标题");
             Require(input.Header is null or "", "搜索框仍带着 Header 标题");
             // 框与搜索页同高、同一档圆角，不改变框内站点的空间。
-            Require(Math.Abs(input.MinHeight - 40) < 0.5 && input.CornerRadius == new CornerRadius(10),
-                $"搜索框不是 40 高、10 圆角的输入框：{input.MinHeight} / {input.CornerRadius}");
+            Require(Math.Abs(input.MinHeight - 36) < 0.5 && input.CornerRadius == new CornerRadius(10),
+                $"搜索框未使用最小高度 36、圆角 10 的共享样式：{input.MinHeight} / {input.CornerRadius}");
             RequireSearchRadius(input);
             // 站点入口住在框的模板里、放大镜左边 —— 不是框下另起一行。
             Require(ReferenceEquals(picker.Parent, VisualTreeHelper.GetParent(query)),
@@ -85,10 +85,12 @@ internal sealed partial class ShellNavigationProbe
                 var inputBox = Box(view, input);
                 var pickerBox = Box(view, picker);
                 var queryBox = Box(view, query);
-                Require(inputBox.Width > 200 && inputBox.Height >= 39,
+                Require(inputBox.Width > 200 && inputBox.Height >= 35,
                     $"{width} 宽时搜索框量出来的尺寸不对：{inputBox}");
                 Require(pickerBox.Left >= inputBox.Left && pickerBox.Right <= queryBox.Left
-                    && queryBox.Right <= inputBox.Right && pickerBox.Bottom <= inputBox.Bottom,
+                    && queryBox.Right <= inputBox.Right && pickerBox.Bottom <= inputBox.Bottom + 1
+                    && pickerBox.Top >= inputBox.Top - 1 && queryBox.Top >= inputBox.Top - 1 && queryBox.Bottom <= inputBox.Bottom + 1
+                    && queryBox.Width == 64 && queryBox.Height == 32 && query.IsTabStop,
                     $"{width} 宽时站点入口不在搜索框内、或压到了搜索按钮：picker={pickerBox}, query={queryBox}, input={inputBox}");
                 var layout = Get<Grid>(view, "VersionsLayout");
                 var formWidth = layout.ActualWidth - layout.Padding.Left - layout.Padding.Right;

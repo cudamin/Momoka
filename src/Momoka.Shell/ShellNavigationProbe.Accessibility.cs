@@ -14,7 +14,7 @@ internal sealed partial class ShellNavigationProbe
         var bytes = await FixtureImageAsync(640, 360);
         fixture.Transport.Reply = (request, _) => Task.FromResult(request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal)
             ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) } : FakeTransport.Standard(request));
-        var saved = HomeMotion.PreferenceEnabled;
+        using var saved = new ProbeMotionScope();
         var readings = new List<string>();
         var exit = new Button { Content = "焦点移出", VerticalAlignment = VerticalAlignment.Top };
         var panel = new StackPanel { Height = 880, Padding = new Thickness(12, 28, 12, 0) };
@@ -119,7 +119,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            HomeMotion.ApplyPreference(saved);
+            saved.Restore();
             _root.Children.Remove(scroll);
             _root.Children.Remove(exit);
             await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, "row-play.txt"), readings);

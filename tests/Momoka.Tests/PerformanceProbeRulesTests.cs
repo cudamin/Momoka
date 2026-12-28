@@ -1,4 +1,6 @@
+using Momoka.Configuration;
 using Momoka.Shell;
+using Momoka.Shell.Views;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -56,6 +58,75 @@ internal static class PerformanceProbeRulesTests
                 Assert.Throws<InvalidOperationException>(() => PerformanceProbeRules.Travel(observed, 2, 100, end));
             foreach (double[] positions in new double[][] { [], [0, 100], [0, 0, 0], [5, 100, 0], [0, double.NaN, 0], [0, -1, 0] })
                 Assert.Throws<InvalidOperationException>(() => PerformanceProbeRules.Travel(positions, 2, 100, 0));
+        });
+        Test("详情重挂：新外观计时器已启动且离树的计时器不可复活", () =>
+        {
+            Assert.True(PerformanceProbeRules.AppearanceWatchRestored(true, false, true));
+            Assert.False(PerformanceProbeRules.AppearanceWatchRestored(false, false, true));
+            Assert.False(PerformanceProbeRules.AppearanceWatchRestored(true, true, true));
+            Assert.False(PerformanceProbeRules.AppearanceWatchRestored(true, true, null));
+            Assert.False(PerformanceProbeRules.AppearanceWatchRestored(true, false, null));
+            Assert.False(PerformanceProbeRules.AppearanceWatchRestored(true, false, false));
+        });
+        Test("离树长时观察：只允许独立选中的固定工作量，常规回收批数不变", () =>
+        {
+            Assert.Equal(3, PerformanceProbeRules.LifetimeBatches(null, false));
+            Assert.Equal(3, PerformanceProbeRules.LifetimeBatches(null, true));
+            Assert.Equal(12, PerformanceProbeRules.LifetimeBatches("48", true));
+            Assert.Throws<ArgumentException>(() => PerformanceProbeRules.LifetimeBatches("48", false));
+            foreach (var invalid in new[] { "", " 48", "0", "12", "49", "all" })
+                Assert.Throws<ArgumentException>(() => PerformanceProbeRules.LifetimeBatches(invalid, true));
+        });
+        Test("匿名性能探针：缺省保留两项原值，独立覆盖，非法值零改动", () =>
+        {
+            foreach (var level in Enum.GetValues<UiAnimationLevel>())
+            {
+                foreach (var gpu in new[] { false, true })
+                {
+                    var ui = new UiSettings { AnimationLevel = level, GpuAnimationsEnabled = gpu };
+                    PerformanceProbeRules.ApplyMotionOverrides(ui, null, null);
+                    Assert.Equal(level, ui.AnimationLevel);
+                    Assert.Equal(gpu, ui.GpuAnimationsEnabled);
+                    PerformanceProbeRules.ApplyMotionOverrides(ui, null, gpu ? "0" : "1");
+                    Assert.Equal(level, ui.AnimationLevel);
+                    Assert.Equal(!gpu, ui.GpuAnimationsEnabled);
+                    foreach (var next in Enum.GetValues<UiAnimationLevel>())
+                    {
+                        PerformanceProbeRules.ApplyMotionOverrides(ui, next.ToString().ToLowerInvariant(), null);
+                        Assert.Equal(next, ui.AnimationLevel);
+                        Assert.Equal(!gpu, ui.GpuAnimationsEnabled);
+                    }
+                }
+            }
+            var original = new UiSettings { AnimationLevel = UiAnimationLevel.Reduced, GpuAnimationsEnabled = true };
+            foreach (var (level, gpu) in new[] { ("full", "-1"), ("wrong", "0"), ("", "0"), ("off", "true"), ("1", "1") })
+            {
+                Assert.Throws<ArgumentException>(() => PerformanceProbeRules.ApplyMotionOverrides(original, level, gpu));
+                Assert.Equal(UiAnimationLevel.Reduced, original.AnimationLevel);
+                Assert.True(original.GpuAnimationsEnabled);
+            }
+        });
+        Test("旅程动效路径：核对真实完成事件、方向和单次结算，不从 GPU 偏好推断", () =>
+        {
+            var started = new CardDetailTransitionReceipt("forward", true, false, false, ConnectedMotionReason.None, false, 4, 5);
+            var done = started with { Completed = true, Terminal = true };
+            string? Actual(string name, params CardDetailTransitionReceipt[] observations) =>
+                PerformanceProbeRules.ConnectedPath(name, observations, "idle", false);
+            Assert.Equal("ConnectedAnimation", Actual("large-detail", started, done));
+            Assert.Equal("ConnectedAnimation", Actual("small-return", done with { Direction = "return" }));
+            Assert.Equal("None", Actual("small-return"));
+            Assert.Equal("Incomplete", Actual("large-detail", started));
+            Assert.Equal("Incomplete", Actual("large-detail", done, done));
+            Assert.Equal("Incomplete", Actual("large-detail", started, started, done));
+            Assert.Equal("Incomplete", Actual("large-detail", started with { Completed = true }, done));
+            Assert.Equal("Incomplete", Actual("large-detail", started with { Started = false }, done));
+            Assert.Equal("Incomplete", Actual("large-detail", done with { TimedOut = true }));
+            Assert.Equal("Incomplete", Actual("small-return", done));
+            Assert.True(Actual("home-return") is null);
+            Assert.Equal("None", Actual("search-open"));
+            Assert.Equal("ConnectedAnimation", PerformanceProbeRules.ConnectedPath("search-open", [], "started", true));
+            Assert.Equal("Incomplete", PerformanceProbeRules.ConnectedPath("search-open", [], "started", false));
+            Assert.Equal("Incomplete", PerformanceProbeRules.ConnectedPath("search-open", [], "skipped", false));
         });
         Test("标题搜索：只备好动画或未收到原生完成事件不可计作落定，关闭与回退保留页面检查", () =>
         {

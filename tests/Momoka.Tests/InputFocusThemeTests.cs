@@ -116,11 +116,18 @@ internal static class InputFocusThemeTests
             }
         });
 
-        Test("输入底色：设置搜索保持窗口色，快捷键静止态使用官方控件面", () =>
+        Test("输入底色：两处设置搜索和快捷键录入使用官方控件面，搜索焦点线由主题控制", () =>
         {
             var settings = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "SettingsPage.xaml"));
-            Assert.Equal("{ThemeResource EgWindowBrush}", settings.Descendants().Single(element =>
-                element.Attribute(Xaml + "Name")?.Value == "SettingsSearchBox").Attribute("Background")?.Value);
+            foreach (var name in new[] { "SettingsSearchBox", "ShortcutSearchBox" })
+            {
+                var search = settings.Descendants().Single(element => element.Attribute(Xaml + "Name")?.Value == name);
+                Assert.Null(search.Attribute("Background"), name);
+                Assert.False(search.Descendants().Any(element => element.Attribute(Xaml + "Key")?.Value is
+                    "TextControlBorderThemeThicknessFocused" or "TextControlBackgroundFocused" or FocusKey), name);
+            }
+            foreach (var theme in Painted(Palette()))
+                Assert.Equal("1", theme.Elements().Single(e => e.Attribute(Xaml + "Key")?.Value == "TextControlBorderThemeThicknessFocused").Value);
             var shortcut = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShortcutCaptureBox.xaml"));
             Assert.Equal("{ThemeResource EgControlFillBrush}", shortcut.Descendants().Single(element =>
                 element.Attribute(Xaml + "Name")?.Value == "ComboBorder").Attribute("Background")?.Value);
@@ -147,10 +154,10 @@ internal static class InputFocusThemeTests
         {
             var player = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "PlayerPage.xaml"));
             var input = player.Descendants().Single(element => element.Attribute(Xaml + "Name")?.Value == "DanmakuInputBox");
-            Assert.Equal("{StaticResource PlayerGlassTopBrush}", input.Attribute("Background")?.Value);
+            Assert.Equal("{StaticResource PlayerDanmakuInputBrush}", input.Attribute("Background")?.Value);
             foreach (var dictionary in Painted(new XDocument(new XElement(input))))
                 foreach (var key in new[] { "TextControlBackgroundPointerOver", "TextControlBackgroundFocused" })
-                    Assert.Equal("PlayerGlassTopBrush", dictionary.Elements().Single(element =>
+                    Assert.Equal("PlayerDanmakuInputBrush", dictionary.Elements().Single(element =>
                         element.Attribute(Xaml + "Key")?.Value == key).Attribute("ResourceKey")?.Value);
             Assert.Equal(2, Painted(new XDocument(new XElement(input))).Count());
         });

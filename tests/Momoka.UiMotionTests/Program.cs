@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Momoka.Configuration;
 using Momoka.Shell.Views;
 using Windows.UI.ViewManagement;
 using static Momoka.Tests.TestHarness;
@@ -11,6 +12,179 @@ internal static class Program
 {
     private static int Main()
     {
+        foreach (var (name, duration, start) in new[] { ("日历新增安排", 160, -4d), ("遗漏集筛选摘要", 135, 4d) })
+            Test(name + "只动局部，连点从中帧接续，换档、离树和启动失败还原", () =>
+            {
+                Reset();
+                var section = new FrameworkElement();
+                void Reveal() => HomeMotion.RevealSection(section, duration, start);
+                void Settled()
+                {
+                    Assert.Null(HomeMotion.CurrentBoard(section));
+                    Assert.Equal(1d, section.Opacity);
+                    Assert.Equal(0d, Drift(section).Y);
+                    Assert.Equal(0, Storyboard.Count);
+                }
+                try
+                {
+                    Reveal();
+                    var first = HomeMotion.CurrentBoard(section)!;
+                    var stale = first.CapturePostedCompletion();
+                    Assert.Equal(2, first.Children.Count);
+                    Assert.Equal(.68, section.Opacity);
+                    Assert.Equal(start, Drift(section).Y);
+                    Storyboard.Advance(33);
+                    var opacity = section.Opacity;
+                    var y = Drift(section).Y;
+                    Assert.True(opacity is > .68 and < 1 && y / start is > 0 and < 1);
+                    Reveal();
+                    stale();
+                    Assert.Equal(1, Storyboard.Count);
+                    Assert.Equal(opacity, section.Opacity);
+                    Assert.Equal(y, Drift(section).Y);
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, false);
+                    Settled();
+                    Reveal();
+                    Assert.Equal(TimeSpan.FromMilliseconds(100), HomeMotion.CurrentBoard(section)!.Children.Single().Duration.TimeSpan);
+                    Storyboard.Advance(40);
+                    Assert.Equal(0d, Drift(section).Y);
+                    Assert.True(section.Opacity is > .68 and < 1);
+                    section.RaiseUnload();
+                    Settled();
+                    section.RaiseLoaded();
+                    HomeMotion.ApplyPreference(false);
+                    Reveal();
+                    Settled();
+                    HomeMotion.ApplyPreference(true);
+                    Storyboard.ThrowOnBegin = true;
+                    Reveal();
+                    Settled();
+                }
+                finally
+                {
+                    HomeMotion.Stop(section);
+                    Reset();
+                }
+            });
+        foreach (var horizontal in new[] { true, false })
+            Test($"精简浮层只淡入，反向连续，换档收尾一次，横向={horizontal}", () =>
+            {
+                Reset();
+                var panel = new FrameworkElement();
+                var motion = new SurfaceMotion(panel, horizontal);
+                var landed = 0;
+                try
+                {
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, false);
+                    motion.Enter(landed: () => landed += 10);
+                    var board = motion.CurrentBoard!;
+                    var stale = board.CapturePostedCompletion();
+                    Assert.Equal(TimeSpan.FromMilliseconds(100), board.Children.Single().Duration.TimeSpan);
+                    Assert.Null(panel.RenderTransform);
+                    Storyboard.Advance(36);
+                    var opacity = panel.Opacity;
+                    Assert.True(opacity is > 0 and < 1);
+                    motion.Exit(landed: () => landed++);
+                    Assert.Equal(opacity, panel.Opacity);
+                    var exit = motion.CurrentBoard!;
+                    var late = exit.CapturePostedCompletion();
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, true);
+                    Assert.True(ReferenceEquals(exit, motion.CurrentBoard));
+                    Storyboard.Advance(31);
+                    Assert.True(panel.Opacity > 0 && panel.Opacity < opacity);
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Full, true);
+                    stale();
+                    late();
+                    Assert.Equal(1, landed);
+                    Assert.Equal(0d, panel.Opacity);
+                    Assert.Equal(0, Storyboard.Count);
+                    motion.Enter(landed: () => landed++);
+                    Storyboard.Advance(23);
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, true);
+                    Assert.Equal(2, landed);
+                    Assert.Equal(1d, panel.Opacity);
+                    Assert.Equal(0, Storyboard.Count);
+                }
+                finally
+                {
+                    motion.Settle();
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
+                }
+            });
+        Test("精简暗罩从中帧折返，保留更短反馈，仅换 GPU 不终止常规时钟", () =>
+        {
+            Reset();
+            var shade = new FrameworkElement { Opacity = 0 };
+            var motion = new FeedbackMotion(shade);
+            try
+            {
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, false);
+                motion.FadeTo(.78, 150);
+                var board = motion.Current!;
+                Assert.Equal(TimeSpan.FromMilliseconds(100), board.Children.Single().Duration.TimeSpan);
+                Storyboard.Advance(34);
+                var opacity = shade.Opacity;
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, true);
+                Assert.True(ReferenceEquals(board, motion.Current));
+                motion.FadeTo(0, 60);
+                Assert.Equal(opacity, shade.Opacity);
+                Assert.Equal(TimeSpan.FromMilliseconds(60), motion.Current!.Children.Single().Duration.TimeSpan);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Off, true);
+                Assert.Equal(0d, shade.Opacity);
+                Assert.Null(motion.Current);
+            }
+            finally
+            {
+                motion.Stop();
+                HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
+            }
+        });
+        Test("上次完整离场留下的位移在精简重开前归零，另一轴保持原值", () =>
+        {
+            Reset();
+            var drift = new TranslateTransform { X = 27 };
+            var panel = new FrameworkElement { RenderTransform = drift };
+            var motion = new SurfaceMotion(panel);
+            try
+            {
+                motion.Settle();
+                motion.Exit();
+                Storyboard.Advance(200);
+                Assert.Equal(8d, drift.Y);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, false);
+                motion.Enter();
+                Assert.Equal(0d, drift.Y);
+                Assert.Equal(27d, drift.X);
+                Storyboard.Advance(100);
+                Assert.Equal(1d, panel.Opacity);
+            }
+            finally
+            {
+                motion.Settle();
+                HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
+            }
+        });
+        Test("图标确认回弹只在完整档运行，切到精简恢复图标原尺寸", () =>
+        {
+            Reset();
+            var icon = new FrameworkElement { ActualWidth = 20, Height = 20 };
+            try
+            {
+                Assert.True(GlyphPulse.Play(icon));
+                Storyboard.Advance(36);
+                var scale = (ScaleTransform)icon.RenderTransform!;
+                Assert.True(scale.ScaleX > 1);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, false);
+                Assert.Equal(1d, scale.ScaleX);
+                Assert.False(GlyphPulse.Play(icon));
+                Assert.Equal(0, Storyboard.Count);
+            }
+            finally
+            {
+                GlyphPulse.Stop(icon);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
+            }
+        });
         Test("暗罩折返沿用可见透明度，滚动、关闭动画和离树立即落定", () =>
         {
             foreach (var exit in new[] { "scroll", "unload", "app", "system", "complete" })
@@ -746,10 +920,13 @@ internal static class Program
         });
 
         HomeEntranceTests.Register();
+        MotionSettingsIntegrationTests.Register();
         VisibilityRevealTests.Register();
         SubscriptionFailureTests.Register();
+        SurfaceCleanupTests.Register();
         ShelfFocusTests.Register();
         ViewDebounceTests.Register();
+        CardPreviewMotionTests.Register();
         BannerPointerGlowTests.Register();
         SidebarMotionTests.Register();
         MusicBarMotionTests.Register();
@@ -760,6 +937,10 @@ internal static class Program
         LyricMotionTests.Register();
         StoreTrailerPresenceTests.Register();
         TransportMotionGlyphTests.Register();
+        DecorativeMotionTests.Register();
+        PosterPressTests.Register();
+        LibraryMotionTests.Register();
+        PageTabMotionTests.Register();
 
         var result = Run();
         Reset();

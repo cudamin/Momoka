@@ -11,17 +11,27 @@ internal static class HomeLibraryCoverStaticTests
         {
             var source = Read("src/Momoka.Shell/ShellNavigationProbe.HomeMoviePilotLibrary.cs");
             var check = Block(source, "Task HomeMoviePilotLibraryAsync()");
-            var width = Block(check, "foreach (var width in new[] { 1280, 760 })");
-            const string entries = "foreach (var entry in navigation)";
-            CheckOrder(width, "strip.FocusOn(home.ViewModel.LibraryShelf.Cards.Count - 1)", "await UntilAsync(",
-                "scroll.State == ScrollingInteractionState.Idle", "Math.Abs(scroll.HorizontalOffset - scroll.ScrollableWidth) < 1",
-                "var movieIndex = home.ViewModel.LibraryShelf.Cards.IndexOf(card)", "var fitsPair =", entries,
-                "strip.FocusOn(movieIndex)", "await UntilAsync(", "scroll.State == ScrollingInteractionState.Idle",
-                "scroll.ScrollableWidth == 0 || Math.Abs(scroll.HorizontalOffset - strip.Requested) < 1",
-                "CheckEntry(card);", "mp-library-{placement}-{width}-screen.png");
-            CheckOrder(Block(width, entries), "if (!fitsPair && ReferenceEquals(entry, card)) continue;", "CheckEntry(entry);");
-            CheckOrder(Block(width, "void CheckEntry(CardItem entry)"), "ReferenceEquals(poster.Card, entry)",
-                "Bounds(poster, strip)", "poster.ActualWidth > 0 && rect.Left >= -1 && rect.Right <= strip.ActualWidth + 1");
+            VerifySubscriptionBounds(check);
+            foreach (var step in new[] { "!fitsPair && ", "CheckEntry(entry);", "CheckEntry(card);",
+                "Math.Abs(scroll.HorizontalOffset - strip.Requested) < 1", "rect.Right <= strip.ActualWidth + 1" })
+                Assert.Throws<AssertionException>(() => VerifySubscriptionBounds(check.Replace(step, "", StringComparison.Ordinal)), step);
+
+            static void VerifySubscriptionBounds(string method)
+            {
+                var sizes = Block(method, "foreach (var width in new[] { 1280, 760 })");
+                // 宽窗须在同一帧检查两卡。窄窗先查末卡，再等待电影卡滚动落定后单独检查。
+                CheckOrder(sizes, "strip.FocusOn(home.ViewModel.LibraryShelf.Cards.Count - 1)",
+                    "await UntilAsync(", "scroll.State == ScrollingInteractionState.Idle",
+                    "Math.Abs(scroll.HorizontalOffset - scroll.ScrollableWidth) < 1",
+                    "var movieIndex = home.ViewModel.LibraryShelf.Cards.IndexOf(card)",
+                    "var fitsPair = scroll.ViewportWidth + 1 >= navigation.Sum(item => item.CardWidth) + strip.ItemSpacing",
+                    "foreach (var entry in navigation)", "if (!fitsPair && ReferenceEquals(entry, card)) continue;",
+                    "CheckEntry(entry);", "strip.FocusOn(movieIndex)", "await UntilAsync(",
+                    "scroll.State == ScrollingInteractionState.Idle", "Math.Abs(scroll.HorizontalOffset - strip.Requested) < 1",
+                    "CheckEntry(card);", "mp-library-{placement}-{width}-screen.png");
+                CheckOrder(Block(sizes, "void CheckEntry(CardItem entry)"), "ReferenceEquals(poster.Card, entry)",
+                    "Bounds(poster, strip)", "poster.ActualWidth > 0", "rect.Left >= -1", "rect.Right <= strip.ActualWidth + 1");
+            }
         });
         Test("主页媒体库悬停：覆盖封面共用绘制，换卡和收起释放监听", () =>
         {
@@ -93,7 +103,11 @@ internal static class HomeLibraryCoverStaticTests
             Assert.Contains("if (motion is not null) _ = new LibraryCoverMotion(cover, motion)", source);
             var motion = Read("src/Momoka.Shell/Views/LibraryCoverMotion.cs");
             Assert.Contains("MotionPreferenceWatch", motion);
-            Assert.Contains("EffectiveViewportChanged", motion);
+            Assert.Contains("new MotionViewport(owner, Refresh)", motion);
+            var viewport = Read("src/Momoka.Shell/Views/MotionViewport.cs");
+            Assert.Contains("EffectiveViewportChanged", viewport);
+            Assert.Contains("IsHostVisible: true", viewport);
+            Assert.Contains("HomeMotion.DecorativeAnimationsEnabled", motion);
             Assert.Contains("_preferences.AnimationsEnabled", motion);
             Assert.Contains("_preferences.Stop();", motion);
             Assert.Contains("_storyboard.Stop()", motion);

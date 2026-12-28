@@ -18,7 +18,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task MotionPageTransitionsAsync()
     {
-        var original = HomeMotion.PreferenceEnabled;
+        using var original = new ProbeMotionScope();
         var results = new List<object>();
         try
         {
@@ -107,7 +107,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            HomeMotion.ApplyPreference(original);
+            original.Restore();
             await WritePerformanceEvidenceAsync("motion-page-transitions.json", results);
         }
     }
@@ -172,7 +172,7 @@ internal sealed partial class ShellNavigationProbe
             frame.ContentTransitions.Clear();
         }, () => clock.Elapsed.TotalMilliseconds);
         var topMost = _window!.TopMost;
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         try
         {
             _window.TopMost = true;
@@ -333,7 +333,7 @@ internal sealed partial class ShellNavigationProbe
                 _root.Children.Remove(frame);
                 _root.Children.Remove(heartbeat);
                 _window.TopMost = topMost;
-                HomeMotion.ApplyPreference(preference);
+                preference.Restore();
             }
         }
 

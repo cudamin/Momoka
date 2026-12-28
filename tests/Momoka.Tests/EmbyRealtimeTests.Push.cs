@@ -23,6 +23,17 @@ internal static partial class EmbyRealtimeTests
             Assert.Equal("synthetic-token", handshake.Headers.Single(header => header.Key == "X-Plex-Token").Value);
             Assert.Equal("device", handshake.Headers.Single(header => header.Key == "X-Plex-Client-Identifier").Value);
         });
+        Test("Plex 实时：匿名收藏夹具不生成握手，同一来源带设备号可正常握手", () =>
+        {
+            var device = new DeviceIdentity(DeviceIdentity.ClientName, "offline-shell", "", "test");
+            var source = new EmbyConnection(new Uri("https://home-navigation-plex.invalid/media"),
+                "synthetic", "user", "user", "fixture", device)
+            { ServerKind = MediaServerKind.Plex };
+            var refused = Assert.Catch<ArgumentException>(() => EmbyRealtimeProtocol.Handshake(source));
+            Assert.Equal("deviceId", refused.ParamName);
+            var accepted = EmbyRealtimeProtocol.Handshake(source with { Device = device with { DeviceId = "offline-shell" } });
+            Assert.Equal("wss://home-navigation-plex.invalid/media/:/websockets/notifications", accepted.Url.AbsoluteUri);
+        });
         Test("Plex 实时：Watch 接收库创建完成删除及库更新，过滤播放进度和畸形消息，离页关闭", () =>
             VerifyPlexPushAsync().WaitAsync(TimeSpan.FromSeconds(12)).GetAwaiter().GetResult());
         Test("Jellyfin 实时：回应应用心跳、半周期续发、替换周期与取消收尾", () =>

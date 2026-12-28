@@ -755,19 +755,41 @@ internal static class Program
             f.Page.Scroll(120);
             Assert.True(ReferenceEquals(other, f.Page.XamlRoot.FocusedElement));
         });
-        foreach (var fallback in new[] { "源没有动画节点", "关闭动画" })
+        foreach (var fallback in new[] { "源没有动画节点", "关闭动画", "精简动画" })
             Test(fallback + "直接切换时焦点也交给横幅", () =>
             {
-                using var f = new Fixture();
+                using var f = new Fixture(move: fallback != "源没有动画节点");
                 if (fallback == "关闭动画") HomeMotion.ApplyPreference(false);
+                if (fallback == "精简动画") HomeMotion.ApplyPreference(true, reduced: true);
+                f.Page.StickyPlayButton.Parent = f.Page.StickyHeader;
+                var prepared = ConnectedAnimationService.Created.Count;
                 f.Page.ColumnPlayButton.Focus(FocusState.Keyboard);
                 f.Page.Scroll(120);
                 Assert.True(ReferenceEquals(f.Page.StickyPlayButton, f.Page.XamlRoot!.FocusedElement));
+                Assert.Equal(1, f.Page.StickyPlayButton.FocusCalls);
                 Assert.Equal(0d, f.Page.ColumnPlayButton.Opacity);
                 Assert.False(f.Page.ColumnPlayButton.IsTabStop);
                 f.Page.Scroll(108);
                 Assert.True(ReferenceEquals(f.Page.ColumnPlayButton, f.Page.XamlRoot.FocusedElement));
                 Assert.Equal(1d, f.Page.ColumnPlayButton.Opacity);
+                Assert.Equal(prepared, ConnectedAnimationService.Created.Count);
+            });
+        foreach (var release in new[] { false, true })
+            Test("吸顶按钮准备后强制布局期间" + (release ? "离页" : "精简") + "不启动旧动画", () =>
+            {
+                using var f = new Fixture(move: true);
+                f.Page.StickyHeader.DuringUpdateLayout = () =>
+                {
+                    if (release) f.Page.ReleaseHeader();
+                    else HomeMotion.ApplyPreference(true, reduced: true);
+                };
+                f.Page.Scroll(120);
+                var animation = ConnectedAnimationService.Created[^1];
+                Assert.Null(animation.Target);
+                Assert.Equal(1, animation.Cancels);
+                Assert.False(f.Page.PlayMoving);
+                Assert.Equal(release ? 1d : 0d, f.Page.ColumnPlayButton.Opacity);
+                Assert.Equal(release ? Visibility.Collapsed : Visibility.Visible, f.Page.StickyHeader.Visibility);
             });
         Test("目标测量失败也取消动画落定并移交不可见源焦点", () =>
         {
@@ -827,7 +849,7 @@ internal static class Program
                     Assert.Equal(returning ? 1d : 0d, f.Page.ColumnPlayButton.Opacity);
                     Assert.Equal(returning, f.Page.ColumnPlayButton.IsHitTestVisible);
                 });
-        foreach (var stop in new[] { "离页", "关应用动画", "关系统动画", "播放失效", "改尺寸" })
+        foreach (var stop in new[] { "离页", "关应用动画", "精简动画", "关系统动画", "播放失效", "改尺寸" })
             Test("移入期间" + stop + "取消旧动画并落定", () =>
             {
                 using var f = new Fixture(move: true);
@@ -838,6 +860,7 @@ internal static class Program
                 {
                     case "离页": f.Page.ReleaseHeader(); break;
                     case "关应用动画": HomeMotion.ApplyPreference(false); break;
+                    case "精简动画": HomeMotion.ApplyPreference(true, reduced: true); break;
                     case "关系统动画": UISettings.SetAnimationsEnabled(false); f.Drain(); break;
                     case "播放失效":
                         f.Page.ViewModel.PlayCommand.Allowed = false;
@@ -846,12 +869,77 @@ internal static class Program
                         break;
                     case "改尺寸": f.Page.Body.ActualWidth = 360; f.Page.UpdateHeader(); break;
                 }
+                Assert.False(f.Page.PlayMoving);
                 late();
                 Assert.False(f.Page.PlayMoving);
                 Assert.Equal(1, animation.Cancels);
                 Assert.Equal(stop is "离页" or "播放失效" ? 1d : 0d, f.Page.ColumnPlayButton.Opacity);
                 Assert.Equal(stop is "离页" or "播放失效" ? Visibility.Collapsed : Visibility.Visible, f.Page.StickyHeader.Visibility);
             });
+        foreach (var returning in new[] { false, true })
+            Test((returning ? "返回" : "移入") + "期间系统同轮关开只结束原交接，下次动作仍可播放", () =>
+            {
+                using var f = new Fixture(move: true);
+                f.Page.Scroll(120);
+                if (returning)
+                {
+                    ConnectedAnimationService.Created[^1].Complete();
+                    f.Page.Scroll(108);
+                }
+                var old = ConnectedAnimationService.Created[^1];
+                var late = old.LateComplete();
+                var timeout = f.Page.PlayTimeout!.LateTick();
+                UISettings.SetAnimationsEnabled(false);
+                UISettings.SetAnimationsEnabled(true);
+                f.Drain();
+                Assert.False(f.Page.PlayMoving);
+                Assert.False(f.Page.PlayTimeout.IsEnabled);
+                Assert.Equal(1, old.Cancels);
+                Assert.Equal(returning ? Visibility.Collapsed : Visibility.Visible, f.Page.StickyHeader.Visibility);
+                Assert.Equal(returning ? 1d : 0d, f.Page.ColumnPlayButton.Opacity);
+                Assert.Equal(returning, f.Page.ColumnPlayButton.IsHitTestVisible);
+                Assert.Equal(returning, f.Page.ColumnPlayButton.IsTabStop);
+                Assert.Equal(returning ? AccessibilityView.Content : AccessibilityView.Raw,
+                    AutomationProperties.GetAccessibilityView(f.Page.ColumnPlayButton));
+                Assert.Equal(AccessibilityView.Content, AutomationProperties.GetAccessibilityView(f.Page.StickyPlayButton));
+                f.Page.Scroll(returning ? 120 : 108);
+                late();
+                timeout();
+                Assert.True(f.Page.PlayMoving);
+                Assert.Equal(0, ConnectedAnimationService.Created[^1].Cancels);
+            });
+        Test("系统同轮关开清除悬浮栏残留位移，恢复后不重播", () =>
+        {
+            using var f = new Fixture();
+            f.Page.Scroll(120);
+            var visual = ElementCompositionPreview.GetElementVisual(f.Page.StickyHeader);
+            var shows = Implicit.StartedShows(f.Page.StickyHeader);
+            visual.Opacity = 0.5;
+            visual.Properties.InsertVector3("Translation", new(0, -12, 0));
+            UISettings.SetAnimationsEnabled(false);
+            UISettings.SetAnimationsEnabled(true);
+            f.Drain();
+            Assert.Equal(1d, visual.Opacity);
+            Assert.Equal(Vector3.Zero, visual.Properties.Translation);
+            Assert.Equal(shows, Implicit.StartedShows(f.Page.StickyHeader));
+            f.Page.Scroll(108);
+            Assert.Equal(1, Implicit.StartedHides(f.Page.StickyHeader));
+        });
+        Test("系统动画恢复后的反向交接不被迟到的关闭通知打断", () =>
+        {
+            using var f = new Fixture(move: true);
+            f.Page.Scroll(120);
+            UISettings.SetAnimationsEnabled(false);
+            UISettings.SetAnimationsEnabled(true);
+            f.Page.Scroll(108);
+            var current = ConnectedAnimationService.Created[^1];
+            f.Drain();
+            Assert.True(f.Page.PlayMoving);
+            Assert.Equal(0, current.Cancels);
+            current.Complete();
+            Assert.Equal(Visibility.Collapsed, f.Page.StickyHeader.Visibility);
+            Assert.Equal(1d, f.Page.ColumnPlayButton.Opacity);
+        });
         Test("切换宽窄主按钮不变，收回还原原属性并保持旧动作块不动", () =>
         {
             using var f = new Fixture(move: true);
@@ -871,7 +959,7 @@ internal static class Program
             Assert.Equal(0.7, f.Page.CompactPlayButton.Opacity);
             Assert.False(f.Page.CompactPlayButton.IsHitTestVisible);
         });
-        foreach (var stop in new[] { "离页", "关应用动画", "关系统动画", "播放失效", "改尺寸" })
+        foreach (var stop in new[] { "离页", "关应用动画", "精简动画", "关系统动画", "播放失效", "改尺寸" })
             Test("返回期间" + stop + "立即恢复正文并清旧快照父层", () =>
             {
                 using var f = new Fixture(move: true);
@@ -884,6 +972,7 @@ internal static class Program
                 {
                     case "离页": f.Page.ReleaseHeader(); break;
                     case "关应用动画": HomeMotion.ApplyPreference(false); break;
+                    case "精简动画": HomeMotion.ApplyPreference(true, reduced: true); break;
                     case "关系统动画": UISettings.SetAnimationsEnabled(false); f.Drain(); break;
                     case "播放失效":
                         f.Page.ViewModel.PlayCommand.Allowed = false;
@@ -892,6 +981,7 @@ internal static class Program
                         break;
                     case "改尺寸": f.Page.Body.ActualWidth = 360; f.Page.UpdateHeader(); break;
                 }
+                Assert.False(f.Page.PlayMoving);
                 late();
                 Assert.False(f.Page.PlayMoving);
                 Assert.Equal(1, returning.Cancels);

@@ -12,6 +12,7 @@ internal sealed class CoverHoverSession
     private readonly HoverScrollGate _scrollGate;
     private bool _detached;
     private CancellationTokenSource? _previewRead;
+    private long _previewReadVersion;
     private bool _scrollMaskShown;
     private Action? _finishExit;
 
@@ -236,7 +237,8 @@ internal sealed class CoverHoverSession
     /// <summary>补读只属于这一次静止。离开又回到同一张卡，旧回执也不能借用新一轮就绪。</summary>
     internal CancellationToken BeginPreviewRead()
     {
-        CancelPreviewRead();
+        var version = CancelPreviewRead();
+        if (version != _previewReadVersion) return new CancellationToken(canceled: true);
         _previewRead = new CancellationTokenSource();
         return _previewRead.Token;
     }
@@ -245,18 +247,24 @@ internal sealed class CoverHoverSession
     internal bool TryCompletePreviewRead(CancellationToken read)
     {
         if (_previewRead?.Token != read) return false;
+        var version = CancelPreviewRead();
+        if (version != _previewReadVersion) return false;
         var allowed = CanCommitPendingPreview();
-        CancelPreviewRead();
+        if (version != _previewReadVersion) return false; // 宿主复核命中期间也可能换卡或启动下一轮。
         if (!allowed) Dwell.Cancel();
         return allowed;
     }
 
-    private void CancelPreviewRead()
+    // Cancel 会同步运行注册回调。先摘掉旧请求，再用取消前的代次识别重入的按压、换卡或新补读。
+    // 即使重入的新请求已经完成、字段又为空，外层也不能再开窗或清掉下一轮就绪。
+    private long CancelPreviewRead()
     {
+        var version = ++_previewReadVersion;
         var read = _previewRead;
         _previewRead = null;
-        read?.Cancel();
-        read?.Dispose();
+        try { read?.Cancel(); }
+        finally { read?.Dispose(); }
+        return version;
     }
 
     /// <summary>到点与补读返回时均复核物理光标，不能依赖可能迟到的离开事件。</summary>

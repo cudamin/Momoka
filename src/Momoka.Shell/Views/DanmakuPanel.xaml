@@ -44,6 +44,9 @@
             </Border>
             <TextBlock x:Name="SessionMessage" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed" />
             <StackPanel x:Name="Matching" Spacing="12" Visibility="Collapsed">
+                <StackPanel.Resources>
+                    <ResourceDictionary Source="ms-appx:///Theme/TextInputs.xaml" />
+                </StackPanel.Resources>
                 <StackPanel x:Name="SourceModeSection" Spacing="4" Visibility="Collapsed">
                     <Grid ColumnSpacing="12" ColumnDefinitions="Auto,*">
                         <TextBlock x:Uid="DanmakuPanel_SourceModeLabel" Style="{StaticResource EgBodyStyle}" Text="弹幕来源" VerticalAlignment="Center" />
@@ -84,6 +87,10 @@
                     <!-- 季与集同行（季在前、集在后），首播日期单独下一行，年／月／日各一格，
                          旁边是自动填充按钮 —— 2026-12-12 用户令。日期默认留空，只有手输或点自动填充才参与搜索。 -->
                     <Grid x:Name="SeasonDateRow" ColumnSpacing="8" RowSpacing="4">
+                        <!-- 窄窗等分后每格可小于 64 DIP。原生框和内层边线都应跟随实际列宽。 -->
+                        <Grid.Resources>
+                            <x:Double x:Key="TextControlThemeMinWidth">0</x:Double>
+                        </Grid.Resources>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />

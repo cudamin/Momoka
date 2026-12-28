@@ -25,10 +25,6 @@
     <Page.Resources>
         <ResourceDictionary>
         <CollectionViewSource x:Name="CategoryGroupsSource" IsSourceGrouped="True" />
-        <Style x:Key="SettingsSearchTextBox" TargetType="TextBox" BasedOn="{StaticResource AutoSuggestBoxTextBoxStyle}">
-            <Setter Property="Padding" Value="32,6,8,6" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
-        </Style>
         <!-- 分组头：默认的 ListViewHeaderItem 会垫一层底、留一段内边距；多服务器折叠头要的是一行小标题。 -->
         <Style x:Key="SettingsGroupHeader" TargetType="ListViewHeaderItem">
             <Setter Property="Background" Value="Transparent" />
@@ -180,168 +176,9 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
-        <!--
-          QQ 式下拉的条目（2026-09-25「复刻 QQ 的选择框」）。框架默认的 ComboBoxItem 在选中项左边画一粒
-          药丸（Pill）；QQ 那张图是「圆角高亮 ＋ 选中项右侧一颗勾」，所以模板自己画：悬停/按下/选中沿用
-          框架自己的那组 ComboBoxItem* 画刷键（跟着主题走），Pill 换成右边的勾（E73E，强调色，读屏是
-          Raw —— 勾只是选中态的回声，条目本体已经念过一遍了）。
-
-          浮层本身的底色不在这里：Popup 树里解析不到页面资源，浮层底走 Palette.xaml 那支应用级的
-          ComboBoxDropDownBackground（亚克力）。闭合框的皮也没动 —— 要复刻的是弹出来的那张单子。
-          状态名单跟框架默认模板对齐（Normal / PointerOver / Pressed / Disabled ＋ Selected 四个变体），
-          少写一个状态的那一格就会停在错误的高亮上。
-        -->
-        <Style x:Key="EgComboItemStyle" TargetType="ComboBoxItem">
-            <Setter Property="Foreground" Value="{ThemeResource ComboBoxItemForeground}" />
-            <Setter Property="Background" Value="{ThemeResource ComboBoxItemBackground}" />
-            <Setter Property="Padding" Value="{ThemeResource ComboBoxItemThemePadding}" />
-            <Setter Property="MinHeight" Value="36" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="UseSystemFocusVisuals" Value="True" />
-            <Setter Property="FocusVisualMargin" Value="-3" />
-            <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ComboBoxItem">
-                        <!-- 外圈 6,2 的缩进：高亮是一颗不贴浮层边的圆角药丸，QQ 那张图就是这个站法。 -->
-                        <Grid
-                            x:Name="LayoutRoot"
-                            Margin="6,2"
-                            Background="{TemplateBinding Background}"
-                            Control.IsTemplateFocusTarget="True"
-                            CornerRadius="{TemplateBinding CornerRadius}"
-                            ColumnDefinitions="*,Auto">
-                            <ContentPresenter
-                                x:Name="ContentPresenter"
-                                Margin="{TemplateBinding Padding}"
-                                Content="{TemplateBinding Content}"
-                                ContentTemplate="{TemplateBinding ContentTemplate}"
-                                ContentTransitions="{TemplateBinding ContentTransitions}"
-                                Foreground="{TemplateBinding Foreground}"
-                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                VerticalAlignment="Center" />
-                            <TextBlock
-                                x:Name="CheckGlyph"
-                                Grid.Column="1"
-                                Margin="0,0,12,0"
-                                VerticalAlignment="Center"
-                                AutomationProperties.AccessibilityView="Raw"
-                                FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                FontSize="{StaticResource EgBodyFontSize}"
-                                Foreground="{ThemeResource EgAccentBrush}"
-                                Text="&#xE73E;"
-                                IsHitTestVisible="False"
-                                Opacity="0" />
-                            <VisualStateManager.VisualStateGroups>
-                                <VisualStateGroup x:Name="CommonStates">
-                                    <VisualState x:Name="Normal" />
-                                    <VisualState x:Name="PointerOver">
-                                        <Storyboard>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="LayoutRoot" Storyboard.TargetProperty="Background">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemBackgroundPointerOver}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemForegroundPointerOver}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                        </Storyboard>
-                                    </VisualState>
-                                    <VisualState x:Name="Pressed">
-                                        <Storyboard>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="LayoutRoot" Storyboard.TargetProperty="Background">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemBackgroundPressed}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemForegroundPressed}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                        </Storyboard>
-                                    </VisualState>
-                                    <VisualState x:Name="Disabled">
-                                        <Storyboard>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="LayoutRoot" Storyboard.TargetProperty="Background">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemBackgroundDisabled}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemForegroundDisabled}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                        </Storyboard>
-                                    </VisualState>
-                                    <VisualState x:Name="Selected">
-                                        <Storyboard>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Opacity">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="1" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="LayoutRoot" Storyboard.TargetProperty="Background">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemBackgroundSelected}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemForegroundSelected}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                        </Storyboard>
-                                    </VisualState>
-                                    <VisualState x:Name="SelectedUnfocused">
-                                        <Storyboard>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Opacity">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="1" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="LayoutRoot" Storyboard.TargetProperty="Background">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemBackgroundSelectedUnfocused}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemForegroundSelectedUnfocused}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                        </Storyboard>
-                                    </VisualState>
-                                    <VisualState x:Name="SelectedDisabled">
-                                        <Storyboard>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Opacity">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="1" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="LayoutRoot" Storyboard.TargetProperty="Background">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemBackgroundSelectedDisabled}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemForegroundSelectedDisabled}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                        </Storyboard>
-                                    </VisualState>
-                                    <VisualState x:Name="SelectedPointerOver">
-                                        <Storyboard>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Opacity">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="1" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="LayoutRoot" Storyboard.TargetProperty="Background">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemBackgroundSelectedPointerOver}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemForegroundSelectedPointerOver}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                        </Storyboard>
-                                    </VisualState>
-                                    <VisualState x:Name="SelectedPressed">
-                                        <Storyboard>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Opacity">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="1" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="LayoutRoot" Storyboard.TargetProperty="Background">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemBackgroundSelectedPressed}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ComboBoxItemForegroundSelectedPressed}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                        </Storyboard>
-                                    </VisualState>
-                                </VisualStateGroup>
-                            </VisualStateManager.VisualStateGroups>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- 本页所有下拉（选择行、字幕标题筛选那几颗小的、紧凑模式那颗分类框）都吃这一条：
-             闭合框和展开菜单外缘共用圆角，列表项仍使用自己的样式。 -->
+        <!-- 与表单共用原生条目。WinUI 管理左侧选中短线、焦点、禁用和键盘导航。 -->
         <Style TargetType="ComboBox" BasedOn="{StaticResource EgComboBoxStyle}">
-            <Setter Property="ItemContainerStyle" Value="{StaticResource EgComboItemStyle}" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource EgSelectionItemStyle}" />
         </Style>
 
         <!--
@@ -384,6 +221,7 @@
                 </StackPanel>
                 <ToggleSwitch x:Uid="SettingsPage_ToggleSwitch2"
                     AutomationProperties.Name="{x:Bind DisplayLabel}"
+                    AutomationProperties.HelpText="{x:Bind DisplayNote, Mode=OneWay}"
                     Grid.Column="1"
                     HorizontalAlignment="Left"
                     IsOn="{x:Bind IsOn, Mode=TwoWay}"
@@ -414,6 +252,7 @@
                         </StackPanel>
                         <ComboBox
                             AutomationProperties.Name="{x:Bind DisplayLabel}"
+                            AutomationProperties.HelpText="{x:Bind DisplayNote, Mode=OneWay}"
                             Grid.Column="1"
                             DisplayMemberPath="DisplayLabel"
                             HorizontalAlignment="Stretch"
@@ -1158,7 +997,7 @@
                                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                             FontSize="{StaticResource EgBodyFontSize}"
                                             Foreground="{ThemeResource EgTextFaintBrush}"
-                                            Glyph="{x:Bind HandleGlyph}"
+                                            Glyph="{x:Bind HandleGlyph, Mode=OneWay}"
                                             Height="40"
                                             VerticalAlignment="Top" />
                                     </Grid>
@@ -1505,8 +1344,7 @@
                     <AutoSuggestBox
                         x:Name="SettingsSearchBox"
                         x:Uid="SettingsSearchBox"
-                        Background="{ThemeResource EgWindowBrush}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="{StaticResource EgSearchCornerRadius}"
-                        TextBoxStyle="{StaticResource SettingsSearchTextBox}"
+                        Style="{StaticResource EgSearchBoxStyle}"
                         PlaceholderText="搜索设置项"
                         KeyboardAcceleratorPlacementMode="Hidden"
                         AutomationProperties.Name="搜索设置"
@@ -1522,8 +1360,7 @@
                             <KeyboardAccelerator Key="F" Invoked="CtrlF_Invoked" Modifiers="Control" />
                         </AutoSuggestBox.KeyboardAccelerators>
                         <AutoSuggestBox.Resources>
-                            <!-- 同一层原生圆角边框绘制窗口底色与中性焦点线，避免外层裁剪；四边统一1 DIP。 -->
-                            <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
+                            <ResourceDictionary Source="ms-appx:///Theme/TextInputs.xaml" />
                         </AutoSuggestBox.Resources>
                         <AutoSuggestBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:SettingsSearchResult">
@@ -1538,8 +1375,7 @@
                         HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" CornerRadius="{ThemeResource ControlCornerRadius}" IsTabStop="False"
                         Background="Transparent" BorderThickness="0" AutomationProperties.Name="搜索设置项"
                         Click="OnSettingsSearchClick">
-                        <FontIcon Glyph="&#xE721;" FontSize="{StaticResource EgBodyFontSize}"
-                            Foreground="{ThemeResource EgTextDimBrush}" />
+                        <FontIcon Style="{StaticResource EgSearchGlyphStyle}" />
                     </Button>
                 </Grid>
                 <TextBlock x:Uid="SettingsPage_SettingsSearchEmpty" x:Name="SettingsSearchEmpty" Grid.Row="1" Margin="4,0,4,12"
@@ -1558,7 +1394,12 @@
                     ItemsSource="{x:Bind ViewModel.Categories, Mode=OneWay}"
                     DisplayMemberPath="DisplayPickerLabel"
                     SelectedItem="{x:Bind ViewModel.SelectedEntry, Mode=TwoWay}"
-                    Visibility="Collapsed" />
+                    Visibility="Collapsed">
+                    <!-- 窄窗分类栏不在右侧卡片滚动区内。 -->
+                    <ComboBox.Resources>
+                        <ResourceDictionary Source="ms-appx:///Theme/FormInputs.xaml" />
+                    </ComboBox.Resources>
+                </ComboBox>
 
             <ListView
                 x:Name="CategoryNavigation"
@@ -1683,57 +1524,7 @@
                     VerticalScrollBarVisibility="Auto"
                     Visibility="{x:Bind ViewModel.CardsVisibility, Mode=OneWay}">
                     <ScrollViewer.Resources>
-                        <ResourceDictionary>
-                        <!--
-                          卡片里输入框与选择框的表面（2026-11-28 用户令「这些框也是官方用法吗？一起修一下」）。
-                          改成 WinUI 主题字典里那套官方控件面：ControlFillColorDefaultBrush 那一族是半透明面
-                          （深色 6% 白、浅色 70% 白），配 ControlStrokeColor* 的 7%/9% 白描边，压在卡片上与
-                          Mica 一起工作。项目原先在这块滚动区里只把 TextBox 的静止与悬停底色接到
-                          输入玻璃（亚克力）—— 亚克力只模糊窗口内的 XAML 内容、采不到窗口底材，铺在卡片上
-                          就是一块不透明的灰，和卡片「一点都不透」是同一个坑；那一条 2026-10-29 的输入玻璃令
-                          由本令覆盖，只在卡片区生效。
-                          左侧搜索框在这一层之外，仍按 2026-10-29 的意思保持 EgWindowBrush 原样；聚焦态
-                          不覆盖，点进去仍回全局的侧栏色（同一条令），停用的框也留全局窗口色，两者分得开。
-                        -->
-                        <ResourceDictionary.ThemeDictionaries>
-                            <ResourceDictionary x:Key="Dark">
-                                <StaticResource x:Key="TextControlBackground" ResourceKey="EgControlFillBrush" />
-                                <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="EgControlFillSecondaryBrush" />
-                                <StaticResource x:Key="TextControlBorderBrush" ResourceKey="EgControlStrokeBrush" />
-                                <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="EgControlStrokeSecondaryBrush" />
-                                <StaticResource x:Key="ComboBoxBackground" ResourceKey="EgControlFillBrush" />
-                                <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="EgControlFillSecondaryBrush" />
-                                <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="EgControlFillTertiaryBrush" />
-                                <StaticResource x:Key="ComboBoxBackgroundFocused" ResourceKey="EgControlFillBrush" />
-                                <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="EgControlFillBrush" />
-                                <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="EgControlFillDisabledBrush" />
-                            </ResourceDictionary>
-                            <ResourceDictionary x:Key="Light">
-                                <StaticResource x:Key="TextControlBackground" ResourceKey="EgControlFillBrush" />
-                                <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="EgControlFillSecondaryBrush" />
-                                <StaticResource x:Key="TextControlBorderBrush" ResourceKey="EgControlStrokeBrush" />
-                                <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="EgControlStrokeSecondaryBrush" />
-                                <StaticResource x:Key="ComboBoxBackground" ResourceKey="EgControlFillBrush" />
-                                <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="EgControlFillSecondaryBrush" />
-                                <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="EgControlFillTertiaryBrush" />
-                                <StaticResource x:Key="ComboBoxBackgroundFocused" ResourceKey="EgControlFillBrush" />
-                                <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="EgControlFillBrush" />
-                                <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="EgControlFillDisabledBrush" />
-                            </ResourceDictionary>
-                            <ResourceDictionary x:Key="HighContrast">
-                                <SolidColorBrush x:Key="TextControlBackground" Color="{ThemeResource SystemColorWindowColor}" />
-                                <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{ThemeResource SystemColorWindowColor}" />
-                                <SolidColorBrush x:Key="TextControlBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-                                <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{ThemeResource SystemColorWindowTextColor}" />
-                                <SolidColorBrush x:Key="ComboBoxBackground" Color="{ThemeResource SystemColorWindowColor}" />
-                                <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="{ThemeResource SystemColorWindowColor}" />
-                                <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="{ThemeResource SystemColorWindowColor}" />
-                                <SolidColorBrush x:Key="ComboBoxBackgroundFocused" Color="{ThemeResource SystemColorWindowColor}" />
-                                <SolidColorBrush x:Key="ComboBoxBackgroundUnfocused" Color="{ThemeResource SystemColorWindowColor}" />
-                                <SolidColorBrush x:Key="ComboBoxBackgroundDisabled" Color="{ThemeResource SystemColorWindowColor}" />
-                            </ResourceDictionary>
-                        </ResourceDictionary.ThemeDictionaries>
-                        </ResourceDictionary>
+                        <ResourceDictionary Source="ms-appx:///Theme/FormInputs.xaml" />
                     </ScrollViewer.Resources>
                     <!-- 右侧 20 DIP 是滚动条的独立槽位；卡片不伸进滚动指示器区域，上下与宿主二级页统一留白 12 DIP。 -->
                     <StackPanel x:Name="SettingsCardsContent" Margin="0,12,20,12">
@@ -1754,12 +1545,11 @@
                             <Grid>
                                 <AutoSuggestBox x:Uid="SettingsPage_ShortcutSearchBox" x:Name="ShortcutSearchBox"
                                     Loaded="OnShortcutSearchLoaded" Unloaded="OnShortcutSearchUnloaded"
-                                    PlaceholderText="搜索功能名称或当前按键" MinHeight="36" MinWidth="0"
-                                    CornerRadius="{StaticResource EgSearchCornerRadius}" TextBoxStyle="{StaticResource SettingsSearchTextBox}"
+                                    PlaceholderText="搜索功能名称或当前按键" Style="{StaticResource EgSearchBoxStyle}"
                                     AutomationProperties.Name="搜索快捷键"
                                     Text="{x:Bind ViewModel.ShortcutSearchQuery, Mode=TwoWay}" />
-                                <FontIcon Glyph="&#xE721;" FontSize="{StaticResource EgBodyFontSize}" Width="32"
-                                    HorizontalAlignment="Left" Foreground="{ThemeResource EgTextDimBrush}" IsHitTestVisible="False"
+                                <FontIcon Style="{StaticResource EgSearchGlyphStyle}"
+                                    HorizontalAlignment="Left" IsHitTestVisible="False"
                                     AutomationProperties.AccessibilityView="Raw" />
                             </Grid>
                             <ItemsControl x:Name="ShortcutFilters" x:Uid="SettingsPage_ShortcutFilters"
@@ -1813,36 +1603,42 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:SettingSection">
                                     <!-- 整组卡片保留，重复标题与选项分隔线取消。 -->
-                                    <StackPanel x:Name="SettingsSection" Spacing="0" Margin="0,0,0,16" Visibility="{x:Bind SectionVisibility, Mode=OneWay}">
-                                        <StackPanel.RenderTransform>
-                                            <TranslateTransform />
-                                        </StackPanel.RenderTransform>
-                                        <!-- 每张卡只写自己的标题（2026-11-28 用户令「去掉设置页面分区下面的说明」）。
-                                             分区说明不再上屏；那段文字仍留在 SettingSection.Description 里，
-                                             给设置搜索当索引用。 -->
-                                        <StackPanel Margin="8,0,0,12" Visibility="{x:Bind HeadingVisibility, Mode=OneWay}">
-                                            <TextBlock x:Name="SettingsSectionTitle"
-                                                Text="{x:Bind DisplayTitle, Mode=OneWay}" Style="{StaticResource EgSettingsSectionTitle}"
-                                                TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" />
+                                    <!-- 分组入场和前一张卡的补位各自拥有一层位移。隐藏分组不留边距。 -->
+                                    <Grid x:Name="SettingsSectionOffset" IsTabStop="False">
+                                        <StackPanel x:Name="SettingsSection" Spacing="0" Margin="0,0,0,16" Visibility="{x:Bind SectionVisibility, Mode=OneWay}">
+                                            <StackPanel.RenderTransform>
+                                                <TranslateTransform />
+                                            </StackPanel.RenderTransform>
+                                            <!-- 每张卡只写自己的标题（2026-11-28 用户令「去掉设置页面分区下面的说明」）。
+                                                 分区说明不再上屏；那段文字仍留在 SettingSection.Description 里，
+                                                 给设置搜索当索引用。 -->
+                                            <StackPanel Margin="8,0,0,12" Visibility="{x:Bind HeadingVisibility, Mode=OneWay}">
+                                                <TextBlock x:Name="SettingsSectionTitle"
+                                                    Text="{x:Bind DisplayTitle, Mode=OneWay}" Style="{StaticResource EgSettingsSectionTitle}"
+                                                    TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" />
+                                            </StackPanel>
+                                            <Border x:Name="SettingsSectionCard"
+                                                Background="{ThemeResource EgSettingsCardBrush}"
+                                                BorderBrush="{ThemeResource EgCardStrokeBrush}"
+                                                BorderThickness="{StaticResource EgCardBorderThickness}"
+                                                CornerRadius="{StaticResource EgCardCornerRadius}"
+                                                Padding="6">
+                                                <ItemsControl x:Name="SettingsRowsList" Tag="{x:Bind}" IsTabStop="False"
+                                                    Loaded="OnSettingsRowsLoaded" Unloaded="OnSettingsRowsUnloaded"
+                                                    ItemTemplateSelector="{StaticResource EgSettingRows}"
+                                                    ItemsSource="{x:Bind Rows}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <StackPanel Spacing="0" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                </ItemsControl>
+                                            </Border>
+                                            <!-- 零高，只在展开和收起期间承载裁切边缘的一小段圆角。 -->
+                                            <Canvas x:Name="SettingsCardEdge" Height="0" IsHitTestVisible="False" IsTabStop="False"
+                                                automation:AutomationProperties.AccessibilityView="Raw" />
                                         </StackPanel>
-                                        <Border x:Name="SettingsSectionCard"
-                                            Background="{ThemeResource EgSettingsCardBrush}"
-                                            BorderBrush="{ThemeResource EgCardStrokeBrush}"
-                                            BorderThickness="{StaticResource EgCardBorderThickness}"
-                                            CornerRadius="{StaticResource EgCardCornerRadius}"
-                                            Padding="6">
-                                            <ItemsControl x:Name="SettingsRowsList" Tag="{x:Bind}" IsTabStop="False"
-                                                Loaded="OnSettingsRowsLoaded" Unloaded="OnSettingsRowsUnloaded"
-                                                ItemTemplateSelector="{StaticResource EgSettingRows}"
-                                                ItemsSource="{x:Bind Rows}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <StackPanel Spacing="0" />
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                            </ItemsControl>
-                                        </Border>
-                                    </StackPanel>
+                                    </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

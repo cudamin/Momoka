@@ -1,150 +1,164 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Composition;
 using Windows.UI;
 
 namespace Momoka.Shell.Views;
 
-/// <summary>
-/// 「正在加载」那一块底板上扫过的一道光。见 <c>Shimmer.xaml</c> 顶上为什么不用 Storyboard。
-/// <para>
-/// 亮度只跟主题走一档：深色主题用低透明度的白，浅色主题换成更低透明度的黑 —— 白在黑底上是亮一道，
-/// 在浅灰底上什么也看不见。高光宽度是面板宽度的整份，起点和终点各留一整个面板宽，扫过去时两头都是
-/// 全透明的，看不出接缝。
-/// </para>
-/// <para>
-/// 关掉动画的路径有三条：<see cref="IsActive"/> 变假、系统或应用关了动画、控件离树。三条都只做一件事
-/// —— 把子视觉整个摘掉；占位底板还在，界面不会因为少了一道光而缺一块。
-/// </para>
-/// </summary>
+/// <summary>加载时仅在完整动效、宿主可见、占位与视口相交时画流光。静态底板由调用者保留。</summary>
 public sealed partial class Shimmer : UserControl
 {
-    /// <summary>这条光扫完一趟要多久。慢于一次指针悬停的反馈，快于「图怎么还不来」的等待感。</summary>
     private const int SweepMs = 1300;
 
     public static readonly DependencyProperty IsActiveProperty = DependencyProperty.Register(
         nameof(IsActive), typeof(bool), typeof(Shimmer), new PropertyMetadata(false, OnIsActiveChanged));
 
     private readonly MotionPreferenceWatch _motion;
+    private readonly MotionViewport _viewport;
     private SpriteVisual? _visual;
     private CompositionLinearGradientBrush? _brush;
+    private RectangleClip? _clip;
+    private Visual? _host;
+    private Vector2 _size;
+    private bool _failed;
 
     public Shimmer()
     {
-        _motion = new MotionPreferenceWatch(this, Start);
+        _motion = new MotionPreferenceWatch(this, Refresh);
+        _viewport = new MotionViewport(this, Refresh);
         InitializeComponent();
-        Loaded += OnLoaded;
-        Unloaded += OnUnloaded;
-        SizeChanged += OnSizeChanged;
     }
 
     public bool IsActive
     {
-        get => (bool)GetValue(IsActiveProperty);
+        get => (bool)GetValue(IsActiveProperty)!;
         set => SetValue(IsActiveProperty, value);
     }
 
-    // 变假时 Start 走「不该扫」那一支，连同两个开关的观察一起收掉。
-    private static void OnIsActiveChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) => ((Shimmer)d).Start();
+    private static void OnIsActiveChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args) =>
+        ((Shimmer)sender)._viewport.SetActive((bool)args.NewValue!);
 
-    private void OnLoaded(object sender, RoutedEventArgs e) => Start();
-
-    private void OnUnloaded(object sender, RoutedEventArgs e)
+    private void Refresh()
     {
-        // 横排复用可能在重新挂树后才送达上一轮的 Unloaded，且不会再补 Loaded。
-        if (XamlRoot is not null) return;
-        _motion.Stop();
-        Stop();
-    }
-
-    private void OnSizeChanged(object sender, SizeChangedEventArgs e) => Start();
-
-    /// <summary>
-    /// 上树、尺寸变化、IsActive 变化以及应用或系统动画开关变化都走这里重算。只有真在加载的占位才听两个
-    /// 开关：一屏几十张海报卡各挂一份系统订阅没有意义；关了动画时仍然在听，重新打开才能接着扫。
-    /// </summary>
-    private void Start()
-    {
-        if (XamlRoot is null || !IsActive)
+        if (!_viewport.IsVisible)
         {
+            _failed = false;
             _motion.Stop();
             Stop();
             return;
         }
 
+        if (_failed) return;
         _motion.Start();
-        if (!_motion.AnimationsEnabled)
+        if (!_motion.AnimationsEnabled || !HomeMotion.DecorativeAnimationsEnabled)
         {
             Stop();
             return;
         }
 
-        var width = (float)ActualWidth;
-        var height = (float)ActualHeight;
-        if (width <= 0 || height <= 0) return;
+        var size = new Vector2((float)ActualWidth, (float)ActualHeight);
+        if (_visual is not null && size == _size) return;
+        try
+        {
+            Start(size);
+            _size = size;
+        }
+        catch (Exception error) when (error is COMException or InvalidOperationException)
+        {
+            Fail(error);
+        }
+    }
 
-        var host = ElementCompositionPreview.GetElementVisual(this);
-        var compositor = host.Compositor;
-
+    private void Start(Vector2 size)
+    {
+        _host ??= ElementCompositionPreview.GetElementVisual(this);
+        var compositor = _host.Compositor;
         if (_visual is null)
         {
             _brush = compositor.CreateLinearGradientBrush();
-            _brush.StartPoint = new System.Numerics.Vector2(0f, 0.5f);
-            _brush.EndPoint = new System.Numerics.Vector2(1f, 0.5f);
+            _brush.StartPoint = new Vector2(0f, 0.5f);
+            _brush.EndPoint = new Vector2(1f, 0.5f);
             _brush.ColorStops.Add(compositor.CreateColorGradientStop(0f, Microsoft.UI.Colors.Transparent));
-            _brush.ColorStops.Add(compositor.CreateColorGradientStop(0.5f, Microsoft.UI.Colors.Transparent));
+            _brush.ColorStops.Add(compositor.CreateColorGradientStop(0.5f, Sheen));
             _brush.ColorStops.Add(compositor.CreateColorGradientStop(1f, Microsoft.UI.Colors.Transparent));
-
             _visual = compositor.CreateSpriteVisual();
             _visual.Brush = _brush;
+            _clip = compositor.CreateRectangleClip();
+            _host.Clip = _clip;
             ElementCompositionPreview.SetElementChildVisual(this, _visual);
+            ActualThemeChanged += OnThemeChanged;
         }
 
-        var radius = (float)Math.Min(CornerRadius.TopLeft, Math.Min(width, height) / 2);
-        var clip = compositor.CreateRectangleClip();
-
-        // CreateRectangleClip 的四条边默认全是 0：只填圆角不填边，裁出来是一块空区域，整层光都看不见。
-        clip.Left = 0;
-        clip.Top = 0;
-        clip.Right = width;
-        clip.Bottom = height;
-        clip.TopLeftRadius = clip.TopRightRadius = clip.BottomLeftRadius = clip.BottomRightRadius =
-            new System.Numerics.Vector2(radius, radius);
-        host.Clip = clip;
-
-        _visual.Size = new System.Numerics.Vector2(width, height);
-
-        // 高光横跨整块面板；中点停在中线上，两端各铺一层全透明。每次 Start 都重写颜色，
-        // 因为主题可能在页面存活期间被换掉。
-        var sheen = ActualTheme == ElementTheme.Light
-            ? Color.FromArgb(0x16, 0, 0, 0)
-            : Color.FromArgb(0x24, 255, 255, 255);
-        if (_brush is { ColorStops.Count: 3 }) _brush.ColorStops[1].Color = sheen;
+        var radius = (float)Math.Min(CornerRadius.TopLeft, Math.Min(size.X, size.Y) / 2);
+        var clip = _clip!;
+        clip.Right = size.X;
+        clip.Bottom = size.Y;
+        clip.TopLeftRadius = clip.TopRightRadius = clip.BottomLeftRadius = clip.BottomRightRadius = new Vector2(radius);
+        _visual.Size = size;
+        if (_size.X == size.X) return;
 
         using var easing = compositor.CreateLinearEasingFunction();
         using var sweep = compositor.CreateScalarKeyFrameAnimation();
-
-        // 高光在渐变的正中，所以子视觉的位移只要从 -半宽 走到 +半宽，光带正好从左边扫出、右边扫进；
-        // 走 -整宽到 +整宽 会让它有一半时间停在面板外面 —— 截图和肉眼都会当成「根本没动」。
-        sweep.InsertKeyFrame(0f, -width / 2, easing);
-        sweep.InsertKeyFrame(1f, width / 2, easing);
+        // 光带中心只走左右两端各半宽。高度、主题或 GPU 偏好变化不重启位移。
+        sweep.InsertKeyFrame(0f, -size.X / 2, easing);
+        sweep.InsertKeyFrame(1f, size.X / 2, easing);
         sweep.Duration = TimeSpan.FromMilliseconds(SweepMs);
         sweep.IterationBehavior = AnimationIterationBehavior.Forever;
-
-        // 先落初值再起动画：动画跑着的时候写同一个属性会把它停掉，下一趟就只剩一条静止的高光。
-        _visual.Offset = new System.Numerics.Vector3(-width / 2, 0, 0);
+        _visual.Offset = new Vector3(-size.X / 2, 0, 0);
         _visual.StartAnimation("Offset.X", sweep);
+    }
+
+    private Color Sheen => ActualTheme == ElementTheme.Light
+        ? Color.FromArgb(0x16, 0, 0, 0)
+        : Color.FromArgb(0x24, 255, 255, 255);
+
+    private void OnThemeChanged(FrameworkElement sender, object args)
+    {
+        if (_brush is null) return;
+        try { _brush.ColorStops[1].Color = Sheen; }
+        catch (Exception error) when (error is COMException or ObjectDisposedException) { Fail(error); }
+    }
+
+    private void Fail(Exception error)
+    {
+        // 合成器不可用时保留静态底板，本轮可见期间不随每次尺寸或主题变化重试。
+        _failed = true;
+        _motion.Stop();
+        Stop();
+        Momoka.Diagnostics.Log.Warn("动效", $"流光退回静态占位（{error.GetType().Name}）");
     }
 
     private void Stop()
     {
-        if (_visual is null) return;
-
-        _visual.StopAnimation("Offset.X");
-        ElementCompositionPreview.SetElementChildVisual(this, null);
-        _visual.Dispose();
-        _brush?.Dispose();
+        if (_host is not { } host) return;
+        var visual = _visual;
+        var brush = _brush;
+        var clip = _clip;
         _visual = null;
         _brush = null;
+        _clip = null;
+        _host = null;
+        _size = default;
 
-        if (IsLoaded) ElementCompositionPreview.GetElementVisual(this).Clip = null;
+        // 先交还本地状态。某次原生回收报错仍要执行其余步骤，同一批只记录第一次失败。
+        Exception? first = null;
+        try { ActualThemeChanged -= OnThemeChanged; }
+        catch (Exception error) when (error is COMException or ObjectDisposedException) { first = error; }
+        try { ElementCompositionPreview.SetElementChildVisual(this, null); }
+        catch (Exception error) when (error is COMException or InvalidOperationException) { first ??= error; }
+        try { host.Clip = null; }
+        catch (Exception error) when (error is COMException or InvalidOperationException) { first ??= error; }
+        try { visual?.StopAnimation("Offset.X"); }
+        catch (Exception error) when (error is COMException or InvalidOperationException) { first ??= error; }
+        Release(visual);
+        Release(brush);
+        Release(clip);
+        if (first is not null) Momoka.Diagnostics.Log.Warn("动效", $"流光收尾遇到宿主异常（{first.GetType().Name}）");
+
+        void Release(IDisposable? target)
+        {
+            try { target?.Dispose(); }
+            catch (Exception error) when (error is COMException or ObjectDisposedException) { first ??= error; }
+        }
     }
 }

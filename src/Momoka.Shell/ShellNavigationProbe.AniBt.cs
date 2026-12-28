@@ -14,6 +14,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.AniBt;
 using Momoka.Emby;
 using Momoka.MoviePilot;
+using Momoka.Shell.Interop;
 using Momoka.Shell.Platform;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
@@ -729,12 +730,14 @@ internal sealed partial class ShellNavigationProbe
             var format = Get<EgPicker>(panel, "AnimeFormatFilter");
             var year = Get<EgPicker>(panel, "AnimeYearFilter");
             var empty = Get<TextBlock>(panel, "NoFilteredResults");
-            var original = HomeMotion.PreferenceEnabled;
+            var requests = aniBt.Requests.Count;
+            using var original = new ProbeMotionScope();
             try
             {
+                await CheckFilterSurfacesAsync(format, Get<EgPicker>(panel, "AnimeStatusFilter"), year);
                 await PickFilterAsync(format, "剧场版");
                 await UntilAsync(() => panel.ViewModel.VisibleResults.Count == 1);
-                await WaitForFilterCloseAsync(format);
+                await CheckFilterLandingAsync(format, 1);
                 Require(panel.ViewModel.VisibleResults[0].Anime.Format == "MOVIE", "番剧格式筛选没有更新海报网格");
                 foreach (var enabled in new[] { true, false })
                 {
@@ -745,38 +748,161 @@ internal sealed partial class ShellNavigationProbe
                         await SampleLibraryMotionAsync("番剧组合筛选空态", empty, () => empty.Opacity);
                     else Require(VisibilityReveal.CurrentBoard(empty) is null, "关动画后番剧空态仍在动");
                     await UntilAsync(() => VisibilityReveal.CurrentBoard(empty) is null && empty.ActualHeight > 0);
-                    // 关闭内容动画时，空态可能先于原生下拉框落定。取完动画帧再等弹层交回焦点。
-                    await WaitForFilterCloseAsync(year);
-                    Require(empty.Opacity == 1 && empty.Visibility == Visibility.Visible
-                        && panel.ViewModel.NoFilteredResultsVisibility == Visibility.Visible
-                        && year.FocusState != FocusState.Unfocused && Equals(year.SelectedItem, "2026"),
-                        $"番剧筛选空态或年份选择异常，动画 {enabled}，透明度 {empty.Opacity}，可见性 {empty.Visibility}，焦点 {year.FocusState}");
-                    if (enabled) await SaveProbeScreenAsync("anibt-filter-empty-screen.png");
+                    await CheckFilterLandingAsync(year, 0);
+                    await SaveProbeScreenAsync(enabled ? "anibt-filter-empty-screen.png" : "anibt-filter-empty-off-screen.png");
                     await PickFilterAsync(year, "全部年份");
                     await UntilAsync(() => empty.Visibility == Visibility.Collapsed && panel.ViewModel.VisibleResults.Count == 1);
-                    await WaitForFilterCloseAsync(year);
+                    await CheckFilterLandingAsync(year, 1);
                 }
                 await PickFilterAsync(format, "全部格式");
                 await UntilAsync(() => panel.ViewModel.VisibleResults.Count == 2 && VisibilityReveal.CurrentBoard(empty) is null);
-                await WaitForFilterCloseAsync(format);
+                await CheckFilterLandingAsync(format, 2);
+                    Require(Equals(year.SelectedItem, "2026"), "番剧年份筛选未选中目标项");
                 await LayoutAsync(panel);
                 await SaveProbeScreenAsync("anibt-filter-restored-screen.png");
             }
-            finally { HomeMotion.ApplyPreference(original); }
+            finally { original.Restore(); }
+
+            async Task CheckFilterLandingAsync(EgPicker picker, int count)
+            {
+                // UIA 选中项时焦点可能还在原生弹层内。只等待弹层关闭和画面提交，不轮询或重设期望焦点。
+                var before = Snapshot();
+                await UntilAsync(() => !picker.IsDropDownOpen && picker.PopupPart?.IsOpen == false);
+                await WaitForDiagnosticsFrameAsync();
+                var after = Snapshot();
+                File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "anibt-filter-focus.txt"),
+                    $"{picker.Name} expected={count} motion={HomeMotion.AnimationsEnabled} before[{before}] settled[{after}]\n");
+                Require(picker.IsLoaded && picker.FocusState != FocusState.Unfocused && picker.XamlRoot is { } root
+                    && ReferenceEquals(FocusManager.GetFocusedElement(root), picker), $"筛选焦点没有留在 {picker.Name}：{after}");
+                var visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                Require(panel.ViewModel.VisibleResults.Count == count && panel.ViewModel.NoFilteredResultsVisibility == visibility
+                    && empty.Visibility == visibility && VisibilityReveal.CurrentBoard(empty) is null
+                    && (count != 0 || empty is { Opacity: 1, ActualHeight: > 0 }), $"番剧筛选没有落定：{after}");
+                Require(aniBt.Requests.Count == requests && moviePilot.MutationAttempts == 0 && fixture.Actions.Plays == 0
+                    && launcher.Urls.Count == 0, "本地筛选重新请求了 AniBT 或触发了写入、播放、外部导航");
+
+                string Snapshot()
+                {
+                    var focus = picker.XamlRoot is { } target ? FocusManager.GetFocusedElement(target) as FrameworkElement : null;
+                    return $"open={picker.IsDropDownOpen}/{picker.PopupPart?.IsOpen} loaded={picker.IsLoaded} "
+                        + $"focus={focus?.GetType().Name}/{focus?.Name}/{picker.FocusState} count={panel.ViewModel.VisibleResults.Count} "
+                        + $"empty={empty.Visibility}/{panel.ViewModel.NoFilteredResultsVisibility} board={VisibilityReveal.CurrentBoard(empty) is not null} "
+                        + $"opacity={empty.Opacity:0.###} height={empty.ActualHeight:0.#}";
+                }
+            }
         }
 
-        static async Task WaitForFilterCloseAsync(EgPicker picker)
+        async Task CheckFilterSurfacesAsync(params EgPicker[] filters)
         {
+            var restore = ThemeHost.Capture();
+            var requested = _root.RequestedTheme;
             try
             {
-                await UntilAsync(() => !picker.IsDropDownOpen && picker.PopupPart is { IsOpen: false }
-                    && picker.FocusState != FocusState.Unfocused);
+                foreach (var mode in NativePanelContrast ? new[] { "hc" } : new[] { "dark", "light", "fallback" })
+                {
+                    var light = mode == "light";
+                    ThemeHost.Apply(new Momoka.Configuration.UiSettings
+                    {
+                        AppearanceMode = light ? "light" : "dark", TransparencyEffects = mode != "fallback"
+                    });
+                    _root.RequestedTheme = light ? ElementTheme.Light : ElementTheme.Dark;
+                    await LayoutAsync(_root);
+                    foreach (var picker in filters)
+                    {
+                        Require(picker.IsLoaded && picker.IsEnabled && picker.ActualWidth > 0 && picker.Items.Count > 1
+                            && !picker.IsDropDownOpen, $"{picker.Name} 缺少可选项或未闭合");
+                        RequireAnimeFilterBrush(PanelPart<Border>(picker, "Background"), open: false);
+                    }
+                    await SaveProbeScreenAsync($"anibt-filter-{mode}-closed-screen.png");
+                    foreach (var picker in filters)
+                    {
+                        var selected = picker.SelectedItem ?? throw new InvalidOperationException($"{picker.Name} 缺少初始选择");
+                        Require(picker.Focus(FocusState.Keyboard), $"{picker.Name} 未收到焦点");
+                        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(picker);
+                        var dropdown = peer?.GetPattern(PatternInterface.ExpandCollapse) as IExpandCollapseProvider
+                            ?? throw new InvalidOperationException($"{picker.Name} 缺少原生展开入口");
+                        var popup = picker.PopupPart ?? throw new InvalidOperationException($"{picker.Name} 缺少原生弹层");
+                        var label = $"anibt-filter-{mode}-{picker.Name}";
+                        var lost = false;
+                        bool Front() => !lost && Native.GetForegroundWindow() == _window!.Handle;
+                        void Changed(bool focused) { if (!focused) lost = true; }
+                        Border? Surface() => popup.Child is Border { Name: "PopupBorder" } direct ? direct : popup.Child is { } root
+                            ? Descendants(root).OfType<Border>().SingleOrDefault(frame => frame.Name == "PopupBorder") : null;
+                        ComboBoxItem? SelectedRow() => picker.ContainerFromItem(selected) as ComboBoxItem;
+                        void Record(string stage)
+                        {
+                            var surface = Surface();
+                            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "anibt-filter-surface.txt"),
+                                $"{label} {stage} foreground={Front()} lost={lost} focus={picker.FocusState} "
+                                + $"loaded={picker.IsLoaded} same={ReferenceEquals(popup, picker.PopupPart)} "
+                                + $"open={picker.IsDropDownOpen}/{popup.IsOpen} tree={popup.ShouldConstrainToRootBounds} "
+                                + $"root={popup.Child?.GetType().Name} direct={surface is not null && ReferenceEquals(surface, popup.Child)} "
+                                + $"height={surface?.ActualHeight:0.#} row={SelectedRow()?.ActualHeight:0.#} "
+                                + $"brush={surface?.Background?.GetType().Name} selected={picker.SelectedIndex}{Environment.NewLine}");
+                        }
+                        var window = _window ?? throw new InvalidOperationException(label + " 缺少宿主");
+                        window.FocusChanged += Changed;
+                        try
+                        {
+                            Record("before");
+                            Require(Front(), label + " 展开前失去前台");
+                            dropdown.Expand();
+                            Record("expanded");
+                            // 模板根可能另有包装。等原生条目完成布局后，只在这颗 Popup 下查命名表面。
+                            await UntilAsync(() => !Front() || picker.IsDropDownOpen && popup.IsOpen
+                                && SelectedRow() is { IsLoaded: true, ActualHeight: > 0 });
+                            Require(Front() && ReferenceEquals(popup, picker.PopupPart) && popup.ShouldConstrainToRootBounds
+                                && popup.XamlRoot == picker.XamlRoot, label + " 失去前台或浮层脱离页面");
+                            var surface = Surface() ?? throw new InvalidOperationException(label + " 缺少原生 PopupBorder");
+                            Require(surface is { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 }
+                                && Descendants(surface).OfType<ComboBoxItem>().Any(row => ReferenceEquals(row, SelectedRow())),
+                                label + " 未显示所选原生行");
+                            RequireAnimeFilterBrush(surface, open: true);
+                            await SaveProbeScreenAsync(label + "-screen.png", popup);
+                            Require(Front() && picker.IsDropDownOpen && popup.IsOpen && ReferenceEquals(surface, Surface())
+                                && Equals(picker.SelectedItem, selected), label + " 取证时前台、选项或列表变化");
+                            RequireAnimeFilterBrush(surface, open: true);
+                            Record("captured");
+                        }
+                        finally
+                        {
+                            window.FocusChanged -= Changed;
+                            try { Record("leaving"); }
+                            finally { if (picker.IsDropDownOpen) dropdown.Collapse(); }
+                            GC.KeepAlive(peer);
+                        }
+                        await UntilAsync(() => !picker.IsDropDownOpen && !popup.IsOpen);
+                        Record("closed");
+                        Require(Front() && ReferenceEquals(popup, picker.PopupPart) && Equals(picker.SelectedItem, selected),
+                            label + " 取消展开后失焦、模板或选项改变");
+                    }
+                }
             }
-            catch (TimeoutException error)
+            finally
             {
-                throw new TimeoutException($"番剧筛选器 {picker.Name} 未关闭或未收回焦点，动画 {HomeMotion.AnimationsEnabled}，"
-                    + $"下拉 {picker.IsDropDownOpen}，弹层 {picker.PopupPart?.IsOpen}，焦点 {picker.FocusState}", error);
+                restore();
+                _root.RequestedTheme = requested;
+                await LayoutAsync(_root);
             }
+        }
+
+        static void RequireAnimeFilterBrush(Border frame, bool open)
+        {
+            if (NativePanelContrast)
+            {
+                Require(frame.Background is SolidColorBrush { Color.A: 255 } fill
+                    && frame.BorderBrush is SolidColorBrush { Color.A: 255 } edge && fill.Color != edge.Color,
+                    "高对比度番剧筛选需要清晰的系统色边线和底色");
+                return;
+            }
+            var colors = ThemeHost.Current.Colors;
+            var expected = ThemeHost.ToColor(open ? colors.SurfaceElevated : ThemeHost.Current.IsDark
+                ? colors.SurfaceHover : colors.SurfaceAlt);
+            Require(frame.Background is AcrylicBrush brush && brush.TintColor == expected && brush.FallbackColor == expected
+                && brush.AlwaysUseFallback == !ThemeHost.TransparencyEnabled,
+                $"番剧筛选框 {(open ? "展开" : "闭合")} 后失去原有玻璃或回退色");
+            Require(frame.BorderBrush is SolidColorBrush line && (line.Color == ThemeHost.ToColor(colors.Border)
+                || !open && line.Color == ThemeHost.ToColor(colors.BorderStrong)), "番剧筛选框边线错误");
         }
 
         static async Task PickFilterAsync(EgPicker picker, string option)

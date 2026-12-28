@@ -98,3 +98,14 @@ internal sealed partial class InspectCheckFixture
         return _report.CaseAsync(name, run, 1, section);
     }
 }
+
+// 封面前台诊断只写入匿名日志，不参与判定；夹具只满足实跑入口的编译边界。
+internal sealed partial class ShellNavigationProbe
+{
+    private bool _libraryTraceComplete = false;
+    private List<string>? _libraryForegroundTrace;
+    private int _libraryTraceCase;
+    private void DetachLibraryForegroundTrace() { }
+    private void FlushLibraryForegroundTrace() => _libraryForegroundTrace = null;
+    private void TraceLibraryForeground(string step) { }
+}

@@ -16,6 +16,26 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/prove.ps1 -Scenario se
 
 证据窗是**第二个窗口**：脚本取这个进程里除主窗之外面积最大的那扇。要指定卡片用程序自己的写法 `--show-settings 关于`，把它塞进 `-Exe` 那套参数不在脚本里，直接改场景表或先跑 `-Plan` 看参数。
 
+按[搜索框同屏核对](../../../../docs/开发与验证.md#搜索框同屏核对)让左侧「搜索设置项」与右侧「搜索快捷键」同屏。先移焦到分类，再分别看两边内框的普通、悬停、聚焦和清除。左侧定位设置，右侧即时筛选。保留对应主屏截图和通过项，键鼠与输入法另验。
+
+## 匿名动画操作与对照
+
+按[设置操作流程](../../momoka-verification/features/settings-search.md)在「界面 → 界面偏好」展开「UI 动画」下拉框，逐档核对搜索定位和键盘焦点。「封面文字对齐」始终紧接其后，各档均不显示 GPU 选项或说明。
+
+另跑 `motion-preferences`。探针在匿名夹具中分别预置 GPU 旧值开、关，每组都通过 UIA 选择精简、关闭、完整，核对六种组合的存档和截图。核对回执中的 `gpuSource`、`levelSource` 和 `gpuVisible`，区分匿名输入和实际下拉操作。用同一构建另起进程，按[开发与验证](../../../../docs/开发与验证.md)核对六组匿名快照和英文界面。
+
+`motion-rows` 要留展开、收起、快速反向时邻卡和焦点的主屏连续帧。`performance-rows` 另开计时轮，核对实际进入的轨道与回退原因。单张截图、保存值和执行路径都不能各自证明加速。
+
+单独按[主窗内设置](../../momoka-verification/features/settings-search.md#主窗内设置)从检查台运行 `InspectSettingsInlineHost`。两档主窗实拍覆盖 `ShellPage.Open` 之后的布局，建窗失败触发另验。独立窗侧栏操作见[键盘登录到设置](../../momoka-verification/features/library-search.md#键盘登录到设置)。
+
+按[设置下拉选择实屏](../../../../docs/开发与验证.md#设置下拉选择实屏)单跑 `selection-surfaces`，再独立核对 `InspectSelectionSurfaces`。检查 `selection-foreground.json` 和五组六态的主屏截图。蓝灰自定义背景先看「轮播图用什么媒体」展开前后，再看相邻「轮播图版式」和恢复后的选中项。保留旧版与候选的取色位置和原图。
+
+独立运行 `selection-hosts`，检查 `selection-hosts.json` 和逐组前台回执。按[设置双宿主实屏](../../../../docs/开发与验证.md#设置双宿主实屏)复核页内回退与独立设置窗各五组状态，连同展开期间换色与复原，共 44 张主屏图。`InspectSelectionHosts` 另跑，保留遮挡或前台失败。
+
+按[设置下拉键鼠选择](../../../../docs/开发与验证.md#设置下拉键鼠选择)独立点击 `InspectSelectionInput`。逐步核对 `selection-input.json` 和 8 对实屏，分清指针悬停、取消、焦点往返、键盘展开及持久提交。
+
+按[设置下拉纯键盘](../../../../docs/开发与验证.md#设置下拉纯键盘)单独点击 `InspectSelectionKeyboard`。核对 `selection-keyboard.json` 中的八次真实按键和每步主屏图。起点是程序聚焦的版式框，从版式框进入媒体框才开始验按键。
+
 ## Gotchas
 
 - **设置窗口的原生标题是空的**，所以 `tools/shot.ps1 -WindowTitle 设置` 找不到它。本工具不按标题找，按「同进程、非主窗、面积最大」找。

@@ -177,6 +177,10 @@ namespace Momoka.Shell.Views
     }
     internal static class HomeMotion
     {
+        internal static UiAnimationLevel PreferenceLevel { get; private set; } = UiAnimationLevel.Full;
+        internal static bool GpuPreferenceEnabled { get; private set; }
+        internal static void ApplyPreference(UiAnimationLevel level, bool gpu) =>
+            (PreferenceLevel, GpuPreferenceEnabled) = (level, gpu);
         internal static void Stop(SectionBoundary target) => target.Stops++;
     }
     public sealed partial class MusicLibraryPage

@@ -89,6 +89,9 @@ internal static class MoviePilotSubscriptionTests
             Assert.Equal("3分钟内", MoviePilotSubscriptionPresentation.Updated("2026-11-09T12:03:00+08:00", now));
             Assert.Equal("", MoviePilotSubscriptionPresentation.Updated("", now));
             Assert.Equal("", MoviePilotSubscriptionPresentation.Updated("invalid", now));
+            foreach (var minute in new[] { -35, 0, 35 })
+                Assert.Equal("348天前", MoviePilotSubscriptionPresentation.Updated(
+                    now.AddDays(-348).ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture), now.AddMinutes(minute)));
             Assert.Equal("100天前", MoviePilotSubscriptionPresentation.Updated(now.AddDays(-100).ToString("O"), now));
         });
         Test("MoviePilot 订阅封面：内嵌头像支持服务端 ico 类型并拒绝坏数据", () =>

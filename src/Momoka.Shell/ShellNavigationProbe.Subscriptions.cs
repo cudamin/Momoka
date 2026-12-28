@@ -193,7 +193,7 @@ internal sealed partial class ShellNavigationProbe
             poster.SetHovered(true);
             if (HomeMotion.AnimationsEnabled)
             {
-                var saved = HomeMotion.PreferenceEnabled;
+                using var saved = new ProbeMotionScope();
                 var feedback = Get<FeedbackMotion>(poster, "_motion");
                 var opening = feedback.Current ?? throw new InvalidOperationException("订阅遮罩未启动");
                 opening.Pause();
@@ -211,7 +211,7 @@ internal sealed partial class ShellNavigationProbe
                     poster.SetHovered(false);
                     Require(shade.Opacity == 0 && more.Visibility == Visibility.Collapsed, "无动画模式没有撤销遮罩");
                 }
-                finally { HomeMotion.ApplyPreference(saved); }
+                finally { saved.Restore(); }
                 poster.SetHovered(true);
             }
             // 另等正常悬停完成再量一次，不能只看刚开始时的封面尺寸。
@@ -340,7 +340,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task SubscriptionProgressToggleAsync()
     {
         var progress = new ProgressBar { Style = PanelToken<Style>("EgActivityBarStyle"), IsIndeterminate = true };
-        var saved = HomeMotion.PreferenceEnabled;
+        using var saved = new ProbeMotionScope();
         _root.Children.Add(progress);
         try
         {
@@ -351,18 +351,15 @@ internal sealed partial class ShellNavigationProbe
                 "同帧切换前订阅等待条未启用原生动画，或缺少静态模板");
             // 两次通知可能落在同一帧。单独验证原生控件，避免流光、封面和详情请求影响结果。
             HomeMotion.ApplyPreference(false);
-            Require(ReferenceEquals(progress.Template, still), "关闭动画未安装静态等待模板");
-            HomeMotion.ApplyPreference(saved);
+            Require(ReferenceEquals(progress.Template, original) && ProgressBarMatches(progress, true),
+                "关闭动画未安装静态等待标记或改变了原生模板");
+            saved.Restore();
             await LayoutAsync(progress);
-            Require(progress.IsIndeterminate && ReferenceEquals(original, progress.Template),
-                "快速切换动画后订阅等待条未恢复原模板");
+            Require(progress.IsIndeterminate && ReferenceEquals(original, progress.Template) && ProgressBarMatches(progress, false),
+                "快速切换动画后订阅等待条未恢复原动画与原生模板");
             RequireNativeProgressBar(progress, "subscription-toggle", waiting: true);
         }
-        finally
-        {
-            try { HomeMotion.ApplyPreference(saved); }
-            finally { _root.Children.Remove(progress); }
-        }
+        finally { _root.Children.Remove(progress); }
     }
 
     private async Task MoviePilotSubscriptionDetailAsync()
@@ -414,26 +411,29 @@ internal sealed partial class ShellNavigationProbe
                 "首次读取媒体详情时顶部进度或封面局部流光没有启动");
             Require(Get<Grid>(page, "DetailContent").Visibility == Visibility.Visible && !loadingPanel.IsHitTestVisible,
                 "加载时正文被隐藏，或顶部状态层拦截输入");
-            var motion = HomeMotion.PreferenceEnabled;
-            var nativeBar = loadingProgress.Template;
-            var stillBar = ProgressMotion.GetStillTemplate(loadingProgress);
-            Require(nativeBar is not null && stillBar is not null && !ReferenceEquals(nativeBar, stillBar),
-                "订阅加载条没有同时提供原生与减动效模板");
+            using var motion = new ProbeMotionScope();
+            var originalTemplate = loadingProgress.Template;
+            var stillTemplate = ProgressMotion.GetStillTemplate(loadingProgress);
+            var originalValue = loadingProgress.Value;
+            Require(stillTemplate is not null && originalTemplate is not null && !ReferenceEquals(originalTemplate, stillTemplate),
+                "订阅加载进度条缺少原生或静态模板");
+            // 两次偏好切换之间不得等待布局。进度条若未及时生成静态内容，恢复后的首轮布局会失败。
+            HomeMotion.ApplyPreference(false);
             try
             {
-                HomeMotion.ApplyPreference(false);
-                await LayoutAsync(page);
-                Require(loadingProgress.IsIndeterminate && ReferenceEquals(loadingProgress.Template, stillBar),
-                    "关闭动画后订阅加载条未换成静态等待标记");
                 Require(loadingShimmer.IsActive && ElementCompositionPreview.GetElementChildVisual(loadingShimmer) is null,
                     "关闭动画后封面流光仍在运行，或丢失加载状态");
+                Require(ReferenceEquals(loadingProgress.Template, originalTemplate) && ProgressBarMatches(loadingProgress, true)
+                    && loadingProgress.IsIndeterminate
+                    && loadingProgress.Value == originalValue && VisualTreeHelper.GetChildrenCount(loadingProgress) > 0,
+                    "关动画时进度条没有立即生成静态内容，或改变了等待语义");
             }
-            finally { HomeMotion.ApplyPreference(motion); }
+            finally { motion.Restore(); }
             await LayoutAsync(page);
-            Require(loadingProgress.IsIndeterminate && ReferenceEquals(loadingProgress.Template, nativeBar)
-                && loadingShimmer.IsActive && ElementCompositionPreview.GetElementChildVisual(loadingShimmer) is SpriteVisual,
-                "恢复动画后订阅加载条或封面流光没有恢复");
-            RequireNativeProgressBar(loadingProgress, "subscription-detail", waiting: true);
+            Require(ReferenceEquals(loadingProgress.Template, originalTemplate) && ProgressBarMatches(loadingProgress, false)
+                && loadingProgress.IsIndeterminate
+                && loadingProgress.Value == originalValue && ElementCompositionPreview.GetElementChildVisual(loadingShimmer) is SpriteVisual,
+                "同帧恢复动画后订阅加载进度或封面流光未还原");
             await SaveSettledFrameAsync(page, "mp-subscription-loading-1240.png");
             // 默认窗口 1422×800：图下沿正好在首屏底边，加载浮层必须仍然落在视口里。
             ResizeInspect(1422, 800);
@@ -1409,6 +1409,8 @@ internal sealed partial class ShellNavigationProbe
         internal string DetailFailure { get; set; } = "";
         internal bool FailSubscriptionRead { get; set; }
         internal bool FailHistoryRead { get; set; }
+        internal Func<HttpRequestMessage, HttpResponseMessage>? HistoryRead { get; init; }
+        internal string? SeriesHistoryName { get; init; }
         private bool _historyReadFailed;
         internal bool FailStatistics { get; set; }
         internal bool NoLibrary { get; set; }
@@ -1451,15 +1453,18 @@ internal sealed partial class ShellNavigationProbe
             }
             if (request.Method == HttpMethod.Get && path.StartsWith("/api/v1/subscribe/history/", StringComparison.Ordinal))
             {
+                if (HistoryRead is { } read) return read(request);
                 if (FailHistoryRead)
                 {
                     _historyReadFailed = true;
                     return new HttpResponseMessage(HttpStatusCode.BadRequest);
                 }
                 // 侧栏夹具在失败重试后进入空态，热门订阅夹具直接读取电影历史记录。
-                var records = !_historyReadFailed && path == "/api/v1/subscribe/history/" + Uri.EscapeDataString("电影")
-                    ? new[] { new { id = 42, name = "星际远航", type = "电影", media_source = "themoviedb", media_id = "42" } }
-                    : [];
+                object[] records = [];
+                if (!_historyReadFailed && path == "/api/v1/subscribe/history/" + Uri.EscapeDataString("电影"))
+                    records = [new { id = 42, name = "星际远航", type = "电影", media_source = "themoviedb", media_id = "42" }];
+                if (!_historyReadFailed && SeriesHistoryName is { } name && path == "/api/v1/subscribe/history/" + Uri.EscapeDataString("电视剧"))
+                    records = [new { id = 777, name, type = "电视剧", year = 2026, season = 0, media_source = "themoviedb", media_id = "42" }];
                 var history = Json(records);
                 history.Headers.Add("X-Total-Count", records.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 return history;

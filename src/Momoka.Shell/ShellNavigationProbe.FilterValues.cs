@@ -12,6 +12,7 @@ internal sealed partial class ShellNavigationProbe
         var restoreTheme = ThemeHost.Capture();
         var savedTransparency = ThemeHost.TransparencyEnabled;
         var panel = new FilterPanel();
+        ThemeHost.Register(panel);
         var holder = new Border { Child = panel, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var layoutReads = new List<string>();
         var requestedSize = "初始化";
@@ -25,7 +26,9 @@ internal sealed partial class ShellNavigationProbe
                     + $"/requested={value.Width:0.###}x{value.Height:0.###}/loaded={value.IsLoaded}"
                     + $"/visible={value.Visibility}/xamlRoot={value.XamlRoot is not null}";
             var popups = _root.XamlRoot is null ? 0 : VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Count;
-            layoutReads.Add($"{requestedSize}/{stage}: element={Geometry(element)}, root={Geometry(_root)}, "
+            var focus = FocusManager.GetFocusedElement(_root.XamlRoot) as FrameworkElement;
+            layoutReads.Add($"{requestedSize}/{stage}: theme={ThemeHost.Current.Id}/{panel.ActualTheme}, focus={focus?.GetType().Name}/{focus?.Name}, "
+                + $"element={Geometry(element)}, root={Geometry(_root)}, "
                 + $"holder={Geometry(holder)}, surface={Geometry(activeSurface)}, "
                 + $"flyout={activeFlyout?.IsOpen}, rowOpen={activeRow?.IsOpen}, popups={popups}");
         }
@@ -82,9 +85,17 @@ internal sealed partial class ShellNavigationProbe
                     activeSurface = surface;
                     async Task<(Popup, ScrollViewer, HyperlinkButton, CheckBox[])> OpenValuesAsync()
                     {
+                        // 旧 Popup 已退出才重开。UIA Invoke 不负责转移焦点，先让当前入口真正接手。
+                        await UntilAsync(() => !surface.IsLoaded && !flyout.IsOpen && !row.IsOpen && button.IsLoaded
+                            && button.ActualTheme == (ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light));
+                        Require(button.Focus(FocusState.Programmatic), "年份入口未能接收焦点");
+                        await WaitForDiagnosticsFrameAsync();
+                        Require(ReferenceEquals(FocusManager.GetFocusedElement(_root.XamlRoot), button), "打开年份列表前焦点已离开入口");
                         Invoke(button);
                         await UntilAsync(() => flyout.IsOpen && row.IsOpen && surface.IsLoaded);
                         await LayoutFilterAsync("展开表面", surface);
+                        Require(flyout.IsOpen && row.IsOpen && surface.IsLoaded && surface.ActualHeight > 0,
+                            $"{size.Width}/{ThemeHost.Current.Id} 年份列表在展开布局期间关闭，见 filter-values-layout-observations.txt");
                         var popup = PopupContaining(surface).Single();
                         var presenter = Descendants(popup.Child).OfType<FlyoutPresenter>().Single();
                         Require(Math.Abs(presenter.ActualWidth - button.ActualWidth) <= 2,

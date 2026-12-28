@@ -103,28 +103,36 @@ internal sealed partial class ShellNavigationProbe
         {
             await LayoutAsync(dialog);
             Get<TextBox>(dialog, "NameBox").Text = "保留飞牛草稿";
+            var editingAligned = await CaptureFnNasFieldAsync(dialog, "editing");
+            var editingWidth = Get<TextBox>(dialog, "NameBox").ActualWidth;
             MetadataInvoke(MetadataButton(dialog, "PrimaryButton"));
             await UntilAsync(() => calls == 1 && !Get<bool>(dialog, "_saving"));
             Require(!shown.IsCompleted && !dialog.Changed && dialog.IsPrimaryButtonEnabled
                 && Get<InfoBar>(dialog, "Problem").IsOpen && Get<TextBox>(dialog, "NameBox").Text == "保留飞牛草稿"
                 && original.ToJsonString() == originalText, "飞牛失败未保留草稿、反馈、原始字段或重试入口");
-            await SaveProbeScreenAsync("fnnas-metadata-failed-screen.png", PopupContaining(dialog));
+            var failedAligned = await CaptureFnNasFieldAsync(dialog, "failed");
+            var failedWidth = Get<TextBox>(dialog, "NameBox").ActualWidth;
             MetadataInvoke(MetadataButton(dialog, "PrimaryButton"));
             await UntilAsync(() => calls == 2 && Get<bool>(dialog, "_saving"));
             MetadataInvoke(MetadataButton(dialog, "CloseButton"));
             dialog.Hide();
             await SettleAsync();
             Require(!shown.IsCompleted && !dialog.IsPrimaryButtonEnabled, "飞牛写入仍在飞时关闭或允许重复保存");
-            await SaveProbeScreenAsync("fnnas-metadata-pending-screen.png", PopupContaining(dialog));
+            var pendingAligned = await CaptureFnNasFieldAsync(dialog, "pending");
+            var pendingWidth = Get<TextBox>(dialog, "NameBox").ActualWidth;
             pending.TrySetResult(true);
             await shown;
             Require(dialog.Changed && dialog.Edit.Name == "保留飞牛草稿" && calls == 2, "飞牛确认后未关闭或错误发布草稿");
+            Require(editingWidth > 0 && Math.Abs(failedWidth - editingWidth) <= 1 && Math.Abs(pendingWidth - editingWidth) <= 1,
+                $"飞牛提示条开合改变名称框宽度 {editingWidth}/{failedWidth}/{pendingWidth}");
+            Require(editingAligned && failedAligned && pendingAligned,
+                $"飞牛名称框清除键偏离末端或无法命中，编辑 {editingAligned}、报错 {failedAligned}、重试 {pendingAligned}");
         }
         finally
         {
             pending.TrySetResult(false);
             await UntilAsync(() => !Get<bool>(dialog, "_saving"));
-            dialog.Hide();
+            if (!shown.IsCompleted) dialog.Hide();
             await shown;
         }
     }

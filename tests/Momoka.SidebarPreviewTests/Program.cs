@@ -1,8 +1,10 @@
 using System.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Interop;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 using Momoka.Shell.Views;
 using Microsoft.UI.Input;
@@ -18,6 +20,54 @@ internal static partial class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
         Console.WriteLine("实际LibraryPreview完整partial与PosterHoverDwell；时间/指针/UI/播放为惰性边界，HTTP仅内存匿名响应");
+        TestAsync("预览详情、播放提示与空状态跟随语言，不翻译片名和库名", async () =>
+        {
+            var previous = UiText.Language;
+            try
+            {
+                foreach (var locale in new[] { UiLanguages.Chinese, UiLanguages.English })
+                {
+                    UiText.Language = locale;
+                    var english = locale == UiLanguages.English;
+                    using var f = new AnonymousFixture();
+                    const string title = "播放 {0} · 星河";
+                    var s = f.Shell;
+                    var anchor = f.Anchors.Movies;
+                    anchor.Content = "搜索";
+                    f.Http.Items["movies"][0].Name = title;
+                    await s.Show(anchor);
+                    Assert.Equal("搜索", s.LibraryPreviewTitle.Text);
+                    Assert.Equal(english ? "Library preview: 搜索" : "媒体库预览：搜索", s.LibraryPreviewPanel.AutomationName);
+                    var open = OpenButtons(s.LibraryPreviewCovers).First();
+                    var play = PlayButtons(s.LibraryPreviewCovers).First();
+                    Assert.Equal(english ? $"View details for {title}" : $"查看{title}详情", open.AutomationName);
+                    Assert.Equal(english ? $"Play: {title}" : $"播放：{title}", play.AutomationName);
+                    Assert.Equal(play.AutomationName, play.Tooltip as string);
+                    var card = s.SubscriptionCover(new()
+                    {
+                        Id = 1, Data = default, Media = new() { Title = title, Type = "电视剧", Season = 3, Year = 2026 }
+                    });
+                    var caption = card.Children.OfType<TextBlock>().Single();
+                    var expected = title + (english ? " (2026) · Season 3" : " (2026) · 第 3 季");
+                    Assert.Equal(expected, caption.Text);
+                    Assert.Equal(expected, caption.Tooltip as string);
+                    Assert.Equal((english ? "Open subscription: " : "打开订阅：") + expected,
+                        card.Children.OfType<Button>().Single().AutomationName);
+                    var special = s.SubscriptionCover(new()
+                    {
+                        Id = 2, Data = default, Media = new() { Title = "搜索", Type = "电视剧", Season = 0 }
+                    });
+                    Assert.Equal(english ? "搜索 · Season 0" : "搜索 · 第 0 季", special.Children.OfType<TextBlock>().Single().Text);
+                    s.HideNow();
+                    f.Http.Items["series"] = [];
+                    await s.Show(f.Anchors.Series);
+                    Assert.Equal(english ? "No covers to preview in this library yet" : "这个库里还没有可预览的封面", s.LibraryPreviewEmpty.Text);
+                    Assert.Equal(0, s.Played.Count);
+                    Assert.Equal(0, s.Opened.Count);
+                }
+            }
+            finally { UiText.Language = previous; }
+        });
         RegisterInputTests();
         RegisterPlacementTests();
         RegisterArtworkTests();
@@ -537,6 +587,27 @@ internal static partial class Program
                     Assert.False(picture.WatchingArrival);
                     Assert.Null(picture.Source);
                 });
+        TestAsync("订阅预览只请求绝对 HTTP 海报地址，传给图片代理前保留 URI 规范化", async () =>
+        {
+            using var f = new AnonymousFixture();
+            await f.Shell.Show(f.Anchors.Movies);
+            var requested = new List<string>();
+            foreach (var address in new string?[]
+            {
+                null, "", "/poster", "file:///poster.png", "data:image/png;base64,QQ==",
+                "HTTPS://FIXTURE.invalid/a b.png", "http://fixture.invalid/poster"
+            })
+            {
+                var picture = new Image();
+                await f.Shell.LoadSubscription(picture, new FontIcon(), address, (url, _) =>
+                {
+                    requested.Add(url);
+                    return Task.FromResult(new byte[] { 1 });
+                });
+                Assert.Equal(address?.StartsWith("http", StringComparison.OrdinalIgnoreCase) == true, picture.Source is not null);
+            }
+            Assert.True(requested.SequenceEqual(new[] { "https://fixture.invalid/a%20b.png", "http://fixture.invalid/poster" }));
+        });
         TestAsync("订阅预览关闭后返回的字节不进入解码，也不启动淡入", async () =>
         {
             using var f = new AnonymousFixture(); var s = f.Shell;
@@ -811,7 +882,7 @@ internal static partial class Program
     {
         Test("图标栏实屏探针仅在允许鼠标的分区通过真实停驻、晚图、悬停和移出验收", () =>
         {
-            Assert.Contains("SidebarPreviewPointerAsync, 45, section: ShellProbeSections.Library, requiresPointer: true)",
+            Assert.Contains("SidebarPreviewPointerAsync, 45, section: ShellProbeSections.SidebarPointer, requiresPointer: true)",
                 ReadSource("ShellNavigationProbe.cs"));
             var source = ReadSource("ShellNavigationProbe.Sidebar.cs");
             var pointer = Between(source, "    private async Task CheckSidebarPreviewPointerAsync(",
@@ -823,6 +894,20 @@ internal static partial class Program
             Assert.Contains("VisualTreeHelper.FindElementsInHostCoordinates(", pointer);
             Assert.Contains("await CheckDelayedArtworkAsync(", pointer);
             Assert.Contains("HoldPreviewInput", pointer);
+            var capture = ReadSource("ShellNavigationProbe.cs");
+            var tips = Between(capture, "    private void CloseToolTipsAndParkPointer()", "    private static bool IsFocusVisualPopup(");
+            var close = tips.IndexOf("tip.IsOpen = false;", StringComparison.Ordinal);
+            var hold = tips.IndexOf("if (_heldCapturePointer is { } held)", StringComparison.Ordinal);
+            var park = tips.IndexOf("pointer.Park(", StringComparison.Ordinal);
+            Assert.True(close >= 0 && close < hold && hold < park);
+            Assert.Contains("held.CheckPosition()", tips[hold..park]);
+            Assert.Contains("return;", tips[hold..park]);
+            var acquire = pointer.IndexOf("_heldCapturePointer = pointer;", StringComparison.Ordinal);
+            var late = pointer.IndexOf("await CheckDelayedArtworkAsync(", StringComparison.Ordinal);
+            var release = pointer.IndexOf("_heldCapturePointer = null;", StringComparison.Ordinal);
+            Assert.True(acquire >= 0 && acquire < late && late < release);
+            Assert.Contains("finally", pointer[late..release]);
+            Assert.Contains("pointer.Dispose()", pointer[release..]);
             Assert.Contains("pointer.Owns(", pointer);
             var delivery = ReadSource("ShellNavigationProbe.EpisodeSearch.cs");
             Assert.Contains("verifyHost?.Invoke()", delivery);

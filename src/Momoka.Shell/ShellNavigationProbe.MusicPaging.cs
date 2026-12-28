@@ -40,7 +40,7 @@ internal sealed partial class ShellNavigationProbe
             return response;
         };
 
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         var frame = AddProbeFrame();
         var samples = new List<object>();
         try
@@ -186,7 +186,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             release.TrySetResult(true);
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent, clearBackStack: true);
         }
     }

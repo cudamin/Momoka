@@ -1,4 +1,4 @@
--- Momoka 修改（2026-10-07）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
+-- Momoka 修改（2026-10-07、2026-12-28）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 local Element = require('elements/Element')
 
 ---@class Timeline : Element
@@ -175,6 +175,70 @@ function Timeline:on_global_mouse_move()
 			self:set_from_cursor()
 		end
 	end
+end
+
+-- 无空格的长标题在 uosc 默认断词后仍可能超宽。只对越界的跳过预览按字符换行，保留原章节数据。
+local function fit_preview_chapter(chapter, width, count)
+	if not chapter or (chapter.title_wrapped_width <= width and chapter.title_lines <= count) then return chapter end
+	local opts = {size = 1, bold = true}
+	local ellipsis = text_width('…', opts)
+	local lines, start, used = {}, 1, 0
+	for pos, char in utf8_iter(chapter.title) do
+		local advance = text_width(char, opts)
+		local last = #lines + 1 >= count
+		if char == '\n' or used + advance > width - (last and ellipsis or 0) then
+			lines[#lines + 1] = chapter.title:sub(start, pos - 1) .. (last and '…' or '')
+			if last then break end
+			start = char == '\n' and pos + 1 or pos
+			used = 0
+		end
+		if char ~= '\n' then used = used + advance end
+	end
+	if #lines < count then lines[#lines + 1] = chapter.title:sub(start) end
+	local title = table.concat(lines, '\n')
+	return {title_wrapped = ass_escape(title), title_lines = #lines, title_wrapped_width = text_width(title, opts)}
+end
+
+-- MOMOKA[skip-button] 2026-12-28：只避让预览组，指针竖线、章节命中与实际跳转时间留在原位。
+local function place_preview(anchor, opts, chapter, border)
+	local button = Elements.skip_button
+	if not button or not button.caption then return border, chapter end
+
+	-- 对应 ass:tooltip 的行高、边距与内边距；预览时间、可选缩略图与章名共用一个中心。
+	local gap = round(8 * state.scale)
+	local margin = opts.margin + Elements:v('window_border', 'size', 0)
+	local size, padding = opts.size, round(opts.size / 6) * 2
+	local bottom, left = anchor.ay - opts.offset, button.ax - gap
+	local max_width, max_height = display.width - margin * 2, button.ay - gap - margin
+	if max_height < (size + padding) * 2 + opts.margin then
+		max_width, max_height = left - margin, bottom - margin
+	end
+	local count = math.max(1, math.floor((max_height - size - padding * 2 - opts.margin) / size))
+	chapter = fit_preview_chapter(chapter, (max_width - round(size / 3) * 2) / size, count)
+	local width = math.max(opts.width_overwrite, chapter and chapter.title_wrapped_width * size or 0) + round(size / 3) * 2
+	local height = size + padding + (chapter and opts.margin + chapter.title_lines * size + padding or 0)
+	if border then
+		local w = math.max(width, thumbnail.width + border * 2)
+		local h = height + opts.margin + thumbnail.height + border * 2
+		if w <= display.width - margin * 2 and h <= bottom - margin
+			and (w <= left - margin or h <= button.ay - gap - margin) then
+			width, height = w, h
+		else
+			-- 缩略图放不下时沿用 clear_thumbnail，仍保留时刻与章名。
+			border = nil
+		end
+	end
+	if bottom - height >= button.by + gap then return border, chapter end
+	local half = width / 2
+	local center = clamp(margin + half, (anchor.ax + anchor.bx) / 2, display.width - margin - half)
+	if center + half > left and center - half < button.bx + gap then
+		if width <= left - margin then
+			anchor.ax, anchor.bx = left - half, left - half
+		else
+			anchor.ay, opts.responsive = button.ay - gap + opts.offset, false
+		end
+	end
+	return border, chapter
 end
 
 function Timeline:render()
@@ -465,20 +529,28 @@ function Timeline:render()
 		}
 		local hovered_time_human = format_time(hovered_seconds, state.duration)
 		opts.width_overwrite = timestamp_width(hovered_time_human, opts)
+
+		local chapter
+		if config.opacity.chapters > 0 and #state.chapters > 0 then
+			local _, current = itable_find(state.chapters, function(c) return hovered_seconds >= c.time end,
+				#state.chapters, 1)
+			if current and not current.is_end_only then chapter = current end
+		end
+		local border
+		if not thumbnail.disabled and (not self.pressed or self.pressed.distance < 5)
+			and thumbnail.width > 0 and thumbnail.height > 0 then
+			border = math.ceil(math.max(2, state.radius / 2) * state.scale)
+		end
+		border, chapter = place_preview(tooltip_anchor, opts, chapter, border)
 		tooltip_anchor = ass:tooltip(tooltip_anchor, hovered_time_human, opts)
 
 		-- Thumbnail
-		if not thumbnail.disabled
-			and (not self.pressed or self.pressed.distance < 5)
-			and thumbnail.width ~= 0
-			and thumbnail.height ~= 0
-		then
-			local border = math.ceil(math.max(2, state.radius / 2) * state.scale)
+		if border then
 			local thumb_x_margin, thumb_y_margin = border + tooltip_gap + bax, border + tooltip_gap
 			local thumb_width, thumb_height = thumbnail.width, thumbnail.height
 			local thumb_x = round(clamp(
 				thumb_x_margin,
-				cursor_x - thumb_width / 2,
+				(tooltip_anchor.ax + tooltip_anchor.bx - thumb_width) / 2,
 				display.width - thumb_width - thumb_x_margin
 			))
 			local thumb_y = round(tooltip_anchor.ay - thumb_y_margin - thumb_height)
@@ -499,20 +571,16 @@ function Timeline:render()
 		end
 
 		-- Chapter title
-		if config.opacity.chapters > 0 and #state.chapters > 0 then
-			local _, chapter = itable_find(state.chapters, function(c) return hovered_seconds >= c.time end,
-				#state.chapters, 1)
-			if chapter and not chapter.is_end_only then
-				ass:tooltip(tooltip_anchor, chapter.title_wrapped, {
-					size = self.font_size,
-					offset = tooltip_gap,
-					responsive = false,
-					bold = true,
-					width_overwrite = chapter.title_wrapped_width * self.font_size,
-					lines = chapter.title_lines,
-					margin = tooltip_gap,
-				})
-			end
+		if chapter then
+			ass:tooltip(tooltip_anchor, chapter.title_wrapped, {
+				size = self.font_size,
+				offset = tooltip_gap,
+				responsive = false,
+				bold = true,
+				width_overwrite = chapter.title_wrapped_width * self.font_size,
+				lines = chapter.title_lines,
+				margin = tooltip_gap,
+			})
 		end
 	end
 

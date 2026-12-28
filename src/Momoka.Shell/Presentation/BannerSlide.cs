@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Diagnostics;
 using Momoka.Emby;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 using Momoka.Shell.Views;
 
@@ -180,14 +181,14 @@ public sealed class BannerSlide : INotifyPropertyChanged
     public string Synopsis => HomeCarousel.Synopsis(Item);
 
     /// <summary>「继续播放 12:34」 on a half-watched item, which is most of what this band holds.</summary>
-    public string PlayText => ItemDetail.PlayText(Item);
+    public string PlayText => DetailLabels.Play(Item);
 
     public Visibility CaptionVisibility => Show(Caption.Length > 0);
 
     public Visibility SynopsisVisibility => Show(Synopsis.Length > 0);
 
     /// <summary>What a reader who cannot see the band is told it is: 「打开 命运石之门」.</summary>
-    public string OpenTip => $"打开 {Title}";
+    public string OpenTip => UiText.Format("打开 {0}", Title);
 
     public BitmapImage? Picture
     {

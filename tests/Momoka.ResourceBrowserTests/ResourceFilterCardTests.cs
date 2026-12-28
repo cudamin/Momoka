@@ -410,6 +410,53 @@ internal static class ResourceFilterCardTests
                 Assert.Contains("Mode=TwoWay", toggle.Attribute("IsChecked")?.Value);
             }
         });
+        Test("资源筛选：综合与快捷选项用小圆角和柔和控件底，保留原生选中态与高对比度边线", () =>
+        {
+            var styles = Load(sourceRoot, "MoviePilotResourceFilterStyles.xaml");
+            var option = Keyed(styles, "ResourceFilterOptionStyle");
+            var setters = option.Elements().ToDictionary(node => (string)node.Attribute("Property")!, node => (string?)node.Attribute("Value"));
+            Assert.Equal("{StaticResource EgSmallSurfaceCornerRadius}", setters.GetValueOrDefault("CornerRadius"));
+            Assert.Equal("{ThemeResource ControlFillColorQuarternaryBrush}", setters.GetValueOrDefault("Background"));
+            Assert.Equal("{ThemeResource EgCardStrokeBrush}", setters.GetValueOrDefault("BorderBrush"));
+            Assert.Equal("{StaticResource EgPickerRowHeight}", setters.GetValueOrDefault("MinHeight"));
+            Assert.Equal("92", setters.GetValueOrDefault("MinWidth"));
+            Assert.Equal("5,5", setters.GetValueOrDefault("Padding"));
+            Assert.False(setters.ContainsKey("Width") || setters.ContainsKey("Template") || setters.ContainsKey("Foreground"));
+        });
+        Test("资源筛选：季集与长标签居中换行，勾号出现与收起均保留双侧间距", () =>
+        {
+            var styles = Load(sourceRoot, "MoviePilotResourceFilterStyles.xaml");
+            var picker = Load(sourceRoot, "MoviePilotResourceFacetPicker.xaml");
+            var dialog = Load(sourceRoot, "MoviePilotResourceFilterDialog.xaml");
+            foreach (var toggle in new[] { Named(picker, "SelectChoice"), Named(dialog, "SelectChoice"),
+                Named(dialog, "SeededFilter"), Named(dialog, "HitAndRunFilter") })
+            {
+                Assert.Equal("{StaticResource ResourceFilterOptionStyle}", (string?)toggle.Attribute("Style"));
+                var content = toggle.Elements().Single();
+                Assert.Equal("Grid", content.Name.LocalName);
+                var label = content.Elements().Single(node => node.Name.LocalName == "TextBlock");
+                var check = content.Elements().Single(node => node.Name.LocalName == "FontIcon");
+                Assert.Equal("{StaticResource ResourceFilterLabelStyle}", (string?)label.Attribute("Style"));
+                Assert.Equal("Wrap", (string?)label.Attribute("TextWrapping"));
+                Assert.Equal("{StaticResource ResourceFilterCheckStyle}", (string?)check.Attribute("Style"));
+                Assert.Contains("Mode=OneWay", (string?)check.Attribute("Visibility"));
+                Assert.False(content.Descendants().Attributes().Any(a => a.Name.LocalName is "Foreground" or "Margin" or "Width" or "MaxLines"));
+            }
+            var labelStyle = Keyed(styles, "ResourceFilterLabelStyle");
+            var checkStyle = Keyed(styles, "ResourceFilterCheckStyle");
+            Assert.Equal("15,0", Setting(labelStyle, "Margin"));
+            Assert.Equal("Center", Setting(labelStyle, "TextAlignment"));
+            Assert.Equal("True", Setting(labelStyle, "theme:InterfaceTypography.Enabled"));
+            Assert.Equal("{StaticResource EgEyebrowFontSize}", Setting(checkStyle, "FontSize"));
+            Assert.Equal("False", Setting(checkStyle, "IsTextScaleFactorEnabled"));
+            Assert.Equal("Left", Setting(checkStyle, "HorizontalAlignment"));
+            Assert.Equal("Center", Setting(checkStyle, "VerticalAlignment"));
+            foreach (var style in new[] { labelStyle, checkStyle })
+                Assert.False(style.Elements().Any(node => (string?)node.Attribute("Property") == "Foreground"));
+
+            static string? Setting(XElement style, string property) => (string?)style.Elements().SingleOrDefault(node =>
+                (string?)node.Attribute("Property") == property)?.Attribute("Value");
+        });
         foreach (var (file, buttonName, style) in new[]
         {
             ("MoviePilotResourceBrowser.xaml", "FilterExpander", "EgPanelToolbarButtonStyle"),
@@ -515,6 +562,23 @@ internal static class ResourceFilterCardTests
                     Assert.True(names.Contains(line[prefix.Length..]), "旧句柄消失：" + line);
             }
         });
+        Test("资源快捷筛选：浮层按内容收窄，长标签保留换行宽度和滚动安全带", () =>
+        {
+            var picker = Load(sourceRoot, "MoviePilotResourceFacetPicker.xaml");
+            var flyout = Named(picker, "ChoicesFlyout");
+            var body = flyout.Elements().Single(node => node.Name.LocalName == "StackPanel");
+            var items = Named(body, "FacetChoices");
+            var scroll = items.Parent!;
+            Assert.Equal("ScrollViewer", scroll.Name.LocalName);
+            Assert.Equal("280", (string?)body.Attribute("MaxWidth"));
+            Assert.Equal("{StaticResource EgScrollBarLane}", (string?)scroll.Attribute("Padding"));
+            Assert.Equal("Auto", (string?)scroll.Attribute("VerticalScrollBarVisibility"));
+            var wrap = items.Descendants().Single(node => node.Name.LocalName == "WrapRow");
+            Assert.Equal("8", (string?)wrap.Attribute("Spacing"));
+            foreach (var element in new[] { body, scroll, items, wrap })
+                Assert.False(element.Attributes().Any(a => a.Name.LocalName is "Width" or "MinWidth"),
+                    $"{element.Name.LocalName} 固定宽度会在两列短集号右侧留下整块空白");
+        });
         Test("资源筛选：快捷下拉和综合筛选的选项在各自弹出树内共用选中、悬停、按下配色", () =>
         {
             const string styles = "MoviePilotResourceFilterStyles.xaml";
@@ -574,6 +638,12 @@ internal static class ResourceFilterCardTests
                 foreach (var surface in new[] { c.Surface, c.SurfaceAlt })
                 {
                     Assert.True(ThemeColor.Contrast(danger, surface) >= 4.5, $"{theme.Id} 清除或清除全部文字过淡");
+                    // WinUI 2.7.0 ControlFillColorQuarternaryBrush。浅色快捷浮层为白底，白色控件面会与它合并。
+                    var rest = ThemeColor.Parse(theme.IsDark ? "#0FFFFFFF" : "#C2F3F3F3");
+                    var choice = surface.Mix(rest, rest.A / 255d);
+                    Assert.False(surface.Equals(choice), $"{theme.Id} 未选项与承载面同色");
+                    Assert.False(c.SurfaceHover.Equals(choice) || c.AccentSoft.Equals(choice), $"{theme.Id} 未选项和悬停或选中同色");
+                    Assert.True(ThemeColor.Contrast(c.Text, choice) >= 4.5, $"{theme.Id} 未选项文字过淡");
                     var selected = surface.Mix(c.AccentMuted, c.AccentMuted.A / 255d);
                     Assert.True(ThemeColor.Contrast(c.Text, selected) >= 4.5, $"{theme.Id} 选项按下文字过淡");
                 }
@@ -944,6 +1014,37 @@ internal static class ResourceFilterCardTests
             vm.SetResults([Row(item with { Title = "A Very Long Release Name S01 2026 NF WEB-DL HEVC 2160p" })]);
             Assert.Equal(large + 60, Height(94, 30, 26, 23));
             Assert.Equal(compact + 42, Height(94, 21, 18, 16));
+        });
+        Test("360×880 的六条短资源保留全部快捷项并露出三张完整卡片", () =>
+        {
+            var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
+            var toolbar = Named(xml, "FilterToolbar");
+            var badge = Named(toolbar, "ResultCountBadge");
+            var padding = badge.Attribute("Padding")!.Value.Split(',').Select(System.Xml.XmlConvert.ToDouble).ToArray();
+            var layout = Named(xml, "ResourceList").Descendants().Single(node => node.Name.LocalName == "UniformGridLayout");
+            // search-persistent-resources，100% 缩放。图标和六项计数合宽 69，余下为排序、站点、季、分辨率和筛选。
+            (double Width, double Height)[] boxes = [(69 + padding[0] + padding[2], (double)badge.Attribute("MinHeight")!),
+                (110, 32), (84, 32), (72, 32), (96, 32), (84, 32)];
+            WrapPlan Plan(int width) => WrapLayout.Place(boxes, width - 68, (double)toolbar.Attribute("Spacing")!,
+                (double)toolbar.Attribute("RowSpacing")!);
+            var vm = new MoviePilotResourceBrowserViewModel();
+            vm.SetResults(Enumerable.Range(1, 6).Select(i => Row(new MoviePilotResource
+            {
+                Title = $"离线资源 S01E{i:00} 1080p WEB-DL",
+                SiteName = "站点甲",
+                Seeders = 12,
+                Size = 2147483648,
+                Resolution = "1080p",
+                Seasons = [1],
+                Episodes = [i],
+                TorrentInfo = JsonSerializer.SerializeToElement(new { title = "fixture" })
+            })).ToArray());
+            var narrow = Plan(360);
+            // 扣去系统栏、搜索区、结果标题、外边距和滚动器留白，工具栏与卡片共用 661 DIP。
+            var needed = narrow.Height + 3 * RowHeight(vm) + 2 * (double)layout.Attribute("MinRowSpacing")!;
+            Assert.True(needed <= 661, $"工具栏 {narrow.Rows} 行，三张完整短卡合计需要 {needed} DIP，超过 661 DIP");
+            Assert.Equal(2, narrow.Rows);
+            Assert.Equal(1, Plan(1040).Rows);
         });
         Test("短资源用紧凑网格，补齐详情后留足空间，筛选和排序不反复改行高", () =>
         {

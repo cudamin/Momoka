@@ -29,7 +29,7 @@ internal static class SidebarMotionContractTests
             Assert.Contains("new MotionPreferenceWatch(this, SyncSidebarSettingsIcon)", source);
             Assert.Contains("_sidebarMotion.Start();", source);
             Assert.Contains("_sidebarMotion?.Stop();", source);
-            Assert.Contains("_sidebarMotion?.AnimationsEnabled == true", source);
+            Assert.Contains("_sidebarMotion?.AnimationsEnabled == true && HomeMotion.DecorativeAnimationsEnabled", source);
             Assert.Contains("SidebarSettingsIcon.Source", source);
             var hookup = File.ReadAllText(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "ShellPage.Sidebar.cs"));
             Assert.Contains("AttachSidebarMotion();", hookup);

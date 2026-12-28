@@ -61,6 +61,41 @@ internal static class LyricMotionTests
             Assert.Null(LyricMotion.CurrentBoard(line));
         });
 
+        Test("离树先行处理器复用同一歌词行，旧离树和完成通知不能让新一句跳到终值", () =>
+        {
+            Reset();
+            var line = Line(Lit);
+            void Reload(object sender, RoutedEventArgs args)
+            {
+                line.Unloaded -= Reload;
+                LyricMotion.Stop(line);
+                line.XamlRoot = new();
+                line.RaiseLoaded();
+                line.Opacity = Dim;
+                LyricMotion.Fade(line, Lit, Dim);
+            }
+            line.Unloaded += Reload;
+            LyricMotion.Fade(line, Dim, Lit);
+            var old = LyricMotion.CurrentBoard(line)!;
+            var stale = old.CapturePostedCompletion();
+            Storyboard.Advance(55);
+            line.IsLoaded = false;
+            line.XamlRoot = null;
+            line.RaiseUnload();
+            stale();
+            Assert.Equal(0, old.CompletionSubscriptionCount);
+            Assert.Equal(1, line.UnloadedSubscriptionCount);
+            Assert.Equal(1, Storyboard.Count);
+            Assert.Equal(Lit, line.Opacity);
+            Storyboard.Advance(LyricMotion.FadeMilliseconds / 2);
+            Assert.True(line.Opacity is > Dim and < Lit);
+            Storyboard.Advance(LyricMotion.FadeMilliseconds);
+            Assert.Equal(Dim, line.Opacity);
+            Assert.Equal(0, line.UnloadedSubscriptionCount);
+            Assert.Equal(0, UISettings.Created.Sum(s => s.SubscriptionCount));
+            Assert.Equal(0, Storyboard.Count);
+        });
+
         Test("过渡途中再换句，从屏上此刻的值接上", () =>
         {
             Reset();

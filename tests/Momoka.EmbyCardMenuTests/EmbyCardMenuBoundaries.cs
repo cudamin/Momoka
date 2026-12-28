@@ -137,6 +137,7 @@ namespace Microsoft.UI.Xaml.Controls
         public FontIcon? Icon { get; set; }
         public List<MenuFlyoutItemBase> Items { get; } = [];
     }
+    public sealed class Button : FrameworkElement;
     public sealed class MenuFlyout
     {
         public Style? MenuFlyoutPresenterStyle { get; set; }
@@ -161,6 +162,12 @@ namespace Microsoft.UI.Xaml.Controls
             OpenForFixture = true;
             ShownForFixture?.Invoke(this);
             Opened?.Invoke(this, EventArgs.Empty);
+        }
+        public bool UsedMenuAnchor { get; private set; }
+        public void ShowAtMenuAnchor(FrameworkElement owner)
+        {
+            UsedMenuAnchor = true;
+            ShowAt(owner);
         }
         public void ShowAt(FrameworkElement owner, Controls.Primitives.FlyoutShowOptions options)
         {

@@ -13,7 +13,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task ExactResourceAdaptiveAsync()
     {
         var language = UiText.Language;
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         var topMost = _window!.TopMost;
         var log = Path.Combine(_options.Paths.LogDirectory, "search-exact-adaptive.txt");
         var failures = new List<string>();
@@ -256,7 +256,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             UiLanguage.Initialize(language);
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             _window.TopMost = topMost;
         }
         Require(failures.Count == 0, "标题、按钮、推荐警告或结果被挤占：" + string.Join("，", failures));

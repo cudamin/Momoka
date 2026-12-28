@@ -68,7 +68,7 @@
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="vm:MoviePilotEpisodeGroupRow">
                                 <Button x:Name="PickEpisodeGroup" Width="{StaticResource EpisodeGroupCardWidth}" Padding="0" Command="{x:Bind SwitchCommand}"
-                                    Style="{StaticResource EgArtworkTileStyle}" AutomationProperties.Name="{x:Bind SwitchName}">
+                                    Style="{StaticResource EgEpisodeGroupButtonStyle}" AutomationProperties.Name="{x:Bind SwitchName}">
                                     <Grid MinHeight="44">
                                         <Border x:Name="EpisodeGroupSelection" Background="{ThemeResource EgPanelAccentSurfaceBrush}" CornerRadius="{StaticResource EgListRowCornerRadius}" IsHitTestVisible="False" Visibility="{x:Bind CurrentVisibility}" />
                                         <StackPanel Orientation="Horizontal" Padding="10,7" Spacing="8">

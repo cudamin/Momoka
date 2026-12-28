@@ -23,7 +23,11 @@ public sealed partial class MoviePilotMediaEpisodeRow(MoviePilotMediaEpisode epi
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Meta))]
     public partial bool? Exists { get; set; } = exists;
-    public string Meta => string.Join(" · ", new[] { Episode.AirDate, Episode.Vote is > 0 ? $"★ {Episode.Vote:0.0}" : "", Exists switch { true => "已入库", false => "缺失", _ => "入库状态未知" } }.Where(value => value.Length > 0));
+    public string Meta => string.Join(" · ", new[]
+    {
+        Episode.AirDate, Episode.Vote is > 0 ? $"★ {Episode.Vote:0.0}" : "",
+        UiText.Translate(Exists switch { true => "已入库", false => "缺失", _ => "入库状态未知" })
+    }.Where(value => value.Length > 0));
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ArtworkVisibility))]
     public partial BitmapImage? Artwork { get; set; }
@@ -38,7 +42,8 @@ public sealed partial class MoviePilotMediaSeasonRow(MoviePilotMediaSeason seaso
     public MoviePilotMediaSeason Season { get; } = season;
     public MoviePilotSubscription? Subscription { get; } = subscription;
     public bool IsMovie { get; init; }
-    public string Title => IsMovie ? Season.Name : Season.Label;
+    public string Title => IsMovie ? Season.Name : Season.Number == 0
+        ? UiText.Translate("第 0 季 · 特别篇") : UiText.Format("第 {0} 季", Season.Number);
     public string PickerTitle => IsMovie ? Season.Name : Season.PickerLabel;
     public string AirDateText => DateOnly.TryParseExact(Season.AirDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
         System.Globalization.DateTimeStyles.None, out var date) ? $"首播于 {date:yyyy年M月d日}" : Season.AirDate.Length > 0 ? "首播于 " + Season.AirDate : "";
@@ -47,17 +52,29 @@ public sealed partial class MoviePilotMediaSeasonRow(MoviePilotMediaSeason seaso
     public Visibility AirDateVisibility => AirDateText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility RatingVisibility => RatingText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string Summary => (IsMovie ? "电影" : $"{Season.EpisodeCount} 集") + (Season.AirDate.Length > 0 ? $" · 首播于 {Season.AirDate}" : "") + (Season.Vote is > 0 ? $" · ★ {Season.Vote:0.0}" : "");
-    public string EpisodeCountLabel => $"{Season.EpisodeCount} 集";
+    public string EpisodeCountLabel => Season.EpisodeCount == 1 ? UiText.Translate("1 集") : UiText.Format("{0} 集", Season.EpisodeCount);
     public string SeasonMeta => string.Join(" · ", new[] { Season.AirDate.Length > 0 ? $"首播于 {Season.AirDate}" : "", Season.Vote is > 0 ? $"★ {Season.Vote:0.0}" : "" }.Where(value => value.Length > 0));
     public Visibility SeasonMetaVisibility => SeasonMeta.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string SubscribeLabel => CurrentSubscription is null ? "未订阅" : "已订阅 · " + MoviePilotSubscriptionPlan.ModeLabel(MoviePilotSubscriptionPlan.Mode(CurrentSubscription));
+    public string SubscribeLabel => CurrentSubscription is null ? UiText.Translate("未订阅")
+        : UiText.Format("已订阅 · {0}", UiText.Translate(MoviePilotSubscriptionPlan.ModeLabel(MoviePilotSubscriptionPlan.Mode(CurrentSubscription))));
     public Visibility SubscriptionVisibility => CurrentSubscription is null ? Visibility.Collapsed : Visibility.Visible;
     public string HeartGlyph => CurrentSubscription is null ? "\uEB51" : "\uEB52";
     public ObservableCollection<MoviePilotMediaEpisodeRow> Episodes { get; } = [];
     [ObservableProperty] public partial BitmapImage? Poster { get; set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HeaderStatus), nameof(StatusBrush))]
-    public partial string Status { get; set; } = "入库状态未知";
+    [NotifyPropertyChangedFor(nameof(Status), nameof(HeaderStatus), nameof(StatusBrush))]
+    internal partial int? InLibraryCount { get; set; }
+
+    // 选季与画刷仍读原状态。详情只翻固定状态和计数模板，不从展示文字反推入库数。
+    public string Status => LibraryState(null);
+    private string LibraryState(Func<string, string>? translate)
+    {
+        string Text(string key) => translate?.Invoke(key) ?? key;
+        if (InLibraryCount is not { } count) return Text("入库状态未知");
+        if (count == 0) return Text("缺失");
+        if (count >= Season.EpisodeCount && Season.EpisodeCount > 0) return Text("已入库");
+        return string.Format(System.Globalization.CultureInfo.CurrentCulture, Text("部分入库 · {0} / {1} 集"), count, Season.EpisodeCount);
+    }
 
     /// <summary>缺失／部分入库／已入库分别用错误、警告和强调色；状态未知用暗字。</summary>
     public Brush? StatusBrush => Status switch
@@ -104,12 +121,12 @@ public sealed partial class MoviePilotMediaSeasonRow(MoviePilotMediaSeason seaso
     public Visibility MediaEpisodesVisibility => Files is null ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MediaEpisodeNoticeVisibility => Files is null && EpisodeNotice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     // 订阅按自己的目标范围统计；只在季标题显示一次，加载和失败提示也沿用同一来源。
-    public string HeaderStatus => Files is null ? Status : FilesSummary;
+    public string HeaderStatus => Files is null ? LibraryState(UiText.Translate) : FilesSummary;
     public string HeaderRemainder => Files?.FileRemainder ?? "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EpisodeNoticeVisibility), nameof(MediaEpisodeNoticeVisibility))]
-    public partial string EpisodeNotice { get; set; } = "展开后加载剧集";
+    public partial string EpisodeNotice { get; set; } = UiText.Translate("展开后加载剧集");
     public Visibility EpisodeNoticeVisibility => EpisodeNotice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     [ObservableProperty] public partial bool Expanded { get; set; }
     [ObservableProperty] public partial bool Selected { get; set; } = subscription is not null;
@@ -702,12 +719,12 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             SetHeading(detail.Media, detail.Genres);
             Rating = detail.Vote is > 0 and <= 10 ? $"★ {detail.Vote:0.0} / 10" : "";
             Facts.Clear();
-            foreach (var fact in detail.Facts)
+            foreach (var fact in detail.DisplayFacts(UiText.Translate))
             {
                 // 主编号已与来源放在资料标题旁。保留不同来源的辅助编号。
                 if (fact.Value == detail.Media.MediaId && (detail.Media.MediaSource, fact.Label) is
                     ("themoviedb", "ID") or ("douban", "豆瓣 ID")) continue;
-                Facts.Add(fact);
+                Facts.Add(fact with { Label = UiText.Translate(fact.Label) });
             }
             Links.Clear(); foreach (var link in detail.Links) Links.Add(link);
             if (_subscriptions is null || !detail.SupportsSeasons) UpdateSubscribeButton();
@@ -855,7 +872,8 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     {
         var options = groups.ToArray();
         Groups.Clear();
-        foreach (var group in options) Groups.Add(new(group, group.Id == GroupId, () => Live && !Submitting && !Submitted, SelectGroupAsync));
+        foreach (var group in options)
+            Groups.Add(new(group, group.Id == GroupId, () => Live && !Submitting && !Submitted, SelectGroupAsync) { ForPicker = _picker });
         GroupSummary = MoviePilotEpisodeGroups.Current(options, GroupId);
         OnPropertyChanged(nameof(GroupsVisibility));
     }
@@ -942,7 +960,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             _existing = null; _libraryStatesKnown = false;
             foreach (var row in rows)
             {
-                row.Status = "入库状态未知";
+                row.InLibraryCount = null;
                 foreach (var episode in row.Episodes) episode.Exists = null;
             }
             if (rows.Count > 0) SeasonNotice = "入库状态暂不可用；仍可浏览季集，选择模式后提交。";
@@ -955,7 +973,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         foreach (var row in rows)
         {
             var count = existing.GetValueOrDefault(row.Season.Number)?.Count ?? 0;
-            row.Status = count == 0 ? "缺失" : count >= row.Season.EpisodeCount && row.Season.EpisodeCount > 0 ? "已入库" : $"部分入库 · {count} / {row.Season.EpisodeCount} 集";
+            row.InLibraryCount = count;
             foreach (var episode in row.Episodes) episode.Exists = existing.GetValueOrDefault(row.Season.Number)?.Contains(episode.Episode.Number) == true;
             // 网页端按入库状态给新订阅预选模式：整季都在库里时默认全集洗版，否则用公开默认配置。
             if (_picker && row.CurrentSubscription is null && !row.ModeTouched)
@@ -1010,7 +1028,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         if (row.Files is not null || !Live || _service is null || Detail is null || !Seasons.Contains(row) || row.Episodes.Count > 0 || !_loadingEpisodes.Add(row)) return;
         var group = GroupId;
         var token = _lifetime!.Token;
-        row.EpisodeNotice = "正在读取剧集…";
+        row.EpisodeNotice = UiText.Translate("正在读取剧集…");
         try
         {
             var episodes = await _service.MediaEpisodesAsync(Detail, group, row.Season.Number, token);
@@ -1022,10 +1040,10 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
                 row.Episodes.Add(item);
                 _ = LoadEpisodeImageAsync(row, item, _seasonImages?.Token ?? token);
             }
-            row.EpisodeNotice = episodes.Count == 0 ? "暂无剧集信息" : "";
+            row.EpisodeNotice = episodes.Count == 0 ? UiText.Translate("暂无剧集信息") : "";
         }
         catch (OperationCanceledException) { }
-        catch (Exception) { if (Live && Seasons.Contains(row)) row.EpisodeNotice = "读取失败，收起后重新展开可重试。"; }
+        catch (Exception) { if (Live && Seasons.Contains(row)) row.EpisodeNotice = UiText.Translate("读取失败，收起后重新展开可重试。"); }
         finally { _loadingEpisodes.Remove(row); }
     }
 

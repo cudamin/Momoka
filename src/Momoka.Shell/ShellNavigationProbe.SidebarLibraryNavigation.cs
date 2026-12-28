@@ -59,7 +59,8 @@ internal sealed partial class ShellNavigationProbe
                 : FakeTransport.Standard(request);
         };
 
-        var preference = HomeMotion.PreferenceEnabled;
+        var preference = HomeMotion.PreferenceLevel;
+        var gpu = HomeMotion.GpuPreferenceEnabled;
         var shell = AddProbeShell(fixture);
         var sink = new BrowseTimingSink();
         string? firstRun = null;
@@ -381,7 +382,7 @@ internal sealed partial class ShellNavigationProbe
                 releaseFirst.TrySetResult(true);
                 foreach (var poster in posters) poster.Release.TrySetResult(true);
                 NavigationTiming.Stop();
-                HomeMotion.ApplyPreference(preference);
+                HomeMotion.ApplyPreference(preference, gpu);
             }
         }
 
@@ -395,7 +396,7 @@ internal sealed partial class ShellNavigationProbe
         bool HasExpectedShimmerVisual(Shimmer shimmer)
         {
             var visual = ElementCompositionPreview.GetElementChildVisual(shimmer);
-            return animationsEnabled ? visual is SpriteVisual { Size.X: > 0, Size.Y: > 0 } : visual is null;
+            return HomeMotion.DecorativeAnimationsEnabled ? visual is SpriteVisual { Size.X: > 0, Size.Y: > 0 } : visual is null;
         }
     }
 
@@ -457,14 +458,15 @@ internal sealed partial class ShellNavigationProbe
                 reverse.SeekAlignedToLastTick(TimeSpan.Zero);
                 await UntilAsync(() => Math.Abs(hover.Opacity - middle) < .001);
                 Require(!hover.IsHitTestVisible, "收起中仍命中透明的海报操作层");
-                var saved = HomeMotion.PreferenceEnabled;
+                var saved = HomeMotion.PreferenceLevel;
+                var savedGpu = HomeMotion.GpuPreferenceEnabled;
                 try
                 {
                     HomeMotion.ApplyPreference(false);
                     Require(!Moving() && hover.Visibility == Visibility.Collapsed && hover.Opacity == 0,
                         "关动画后遮罩未立即落到收起态");
                 }
-                finally { HomeMotion.ApplyPreference(saved); }
+                finally { HomeMotion.ApplyPreference(saved, savedGpu); }
             }
             else watch.Leave();
             await UntilAsync(() => !Moving() && hover.Visibility == Visibility.Collapsed && !hover.IsHitTestVisible);
@@ -502,7 +504,8 @@ internal sealed partial class ShellNavigationProbe
                 var leaving = motion.Current;
                 watch.Enter();
                 Require(ReferenceEquals(leaving, motion.Current) && !hover.IsHitTestVisible, "悬停夺走了离场时钟");
-                var saved = HomeMotion.PreferenceEnabled;
+                var saved = HomeMotion.PreferenceLevel;
+                var savedGpu = HomeMotion.GpuPreferenceEnabled;
                 try
                 {
                     HomeMotion.ApplyPreference(false);
@@ -513,7 +516,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     watch.Leave();
                     repeated.Dispose();
-                    HomeMotion.ApplyPreference(saved);
+                    HomeMotion.ApplyPreference(saved, savedGpu);
                 }
                 Require(Get<Grid>(poster, "Root").Opacity == 1 && lift.ScaleX == 1 && lift.TranslateY == 0,
                     "移除后容器没有恢复初始姿态");

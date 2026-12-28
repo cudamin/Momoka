@@ -286,10 +286,10 @@ namespace Momoka.Shell.Views
 {
     internal static class HomeMotion
     {
-        internal static event Action? PreferenceChanged;
+        internal static event Action? LevelChanged;
         internal static void Stop(Microsoft.UI.Xaml.FrameworkElement element) { }
         internal static void Reveal(Microsoft.UI.Xaml.FrameworkElement element) { }
-        internal static void Raise() => PreferenceChanged?.Invoke();
+        internal static void Raise() => LevelChanged?.Invoke();
     }
     internal static class ConfirmDialog { internal static object For(object page) => new(); }
     internal static class SettingsFile
@@ -304,7 +304,8 @@ namespace Momoka.Shell.Views
         internal Microsoft.UI.Xaml.Controls.CollectionViewSource CategoryGroupsSource { get; } = new();
         private void InitializeComponent() { }
         private void ObserveCategoryGroups() { }
-        private void ApplySettingsMotionPreference() { }
+        internal int MotionUpdates { get; private set; }
+        private void ApplySettingsMotionPreference() => MotionUpdates++;
         private void SyncControlColumnWidth() { }
         private void QueueSettingsEntrance() { }
         private void StopSettingsEntrance() { }

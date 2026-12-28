@@ -139,8 +139,10 @@ internal sealed class ResumeRemoval(FrameworkElement viewport, IList<CardItem> c
         try
         {
             view.RenderTransform = drift;
-            Add(board, drift, nameof(TranslateTransform.X), x);
-            Add(board, drift, nameof(TranslateTransform.Y), y);
+            // 横向货架或纵向列表只为真正移动的轴创建轨道。保留原始位移，避免第一帧跳动。
+            var duration = HomeMotion.IsReduced ? HomeMotion.ShortFadeMilliseconds : 190;
+            if (x != 0) board.AddDouble(drift, nameof(TranslateTransform.X), x, 0, duration);
+            if (y != 0) board.AddDouble(drift, nameof(TranslateTransform.Y), y, 0, duration);
             board.Begin();
         }
         catch (Exception) { Stop(); } // 平台拒绝启动时保留集合已提交的位置。
@@ -160,19 +162,5 @@ internal sealed class ResumeRemoval(FrameworkElement viewport, IList<CardItem> c
             if (previous == DependencyProperty.UnsetValue) view.ClearValue(UIElement.RenderTransformProperty);
             else view.SetValue(UIElement.RenderTransformProperty, previous);
         }
-    }
-
-    private static void Add(Storyboard board, DependencyObject target, string property, double from)
-    {
-        var motion = new DoubleAnimation
-        {
-            From = from,
-            To = 0,
-            Duration = new Duration(TimeSpan.FromMilliseconds(190)),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        };
-        Storyboard.SetTarget(motion, target);
-        Storyboard.SetTargetProperty(motion, property);
-        board.Children.Add(motion);
     }
 }

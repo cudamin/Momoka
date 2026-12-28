@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Momoka.MoviePilot;
+using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -17,8 +18,21 @@ public sealed partial class MoviePilotEpisodeGroupRow(
     : ObservableObject
 {
     public MoviePilotEpisodeGroup Group { get; } = group;
-    public string Label => Group.Label;
-    public string Summary => Group.Summary;
+    internal bool ForPicker { get; init; }
+    public string Label => !ForPicker && Group.IsDefault && Group.Label == "默认" ? UiText.Translate("默认") : Group.Label;
+    // 详情卡片每排三列，计数用紧凑格式。名称和分组编号始终来自原始选项。
+    public string Summary => (Group.SeasonCount, Group.EpisodeCount) switch
+    {
+        (<= 0, <= 0) => "",
+        (<= 0, 1) => UiText.Translate("1 集"),
+        (<= 0, var episodes) => UiText.Format("{0} 集", episodes),
+        (1, <= 0) => UiText.Translate("1 季"),
+        (var seasons, <= 0) => UiText.Format("{0} 季", seasons),
+        (1, 1) => UiText.Translate("1 季 · 1 集"),
+        (1, var episodes) => UiText.Format("1 季 · {0} 集", episodes),
+        (var seasons, 1) => UiText.Format("{0} 季 · 1 集", seasons),
+        (var seasons, var episodes) => UiText.Format("{0} 季 · {1} 集", seasons, episodes)
+    };
     public string PickerSummary => Group.IsDefault ? $"{Group.SeasonCount} 季" : Group.Summary;
     public string PickerGlyph => Group.IsDefault ? "\uE81E" : "\uE8B7";
 
@@ -32,9 +46,10 @@ public sealed partial class MoviePilotEpisodeGroupRow(
     public Visibility CurrentVisibility => IsCurrent ? Visibility.Visible : Visibility.Collapsed;
 
     public bool CanSwitch => !IsCurrent && canSwitch();
-    public string SwitchName => (IsCurrent ? "当前剧集组 · " : "切换到剧集组 · ") + Label;
-    public string SwitchHelp => IsCurrent ? "正在浏览这一组"
-        : "查看这一剧集组的季和集；提交订阅时使用所选剧集组";
+    public string SwitchName => ForPicker ? (IsCurrent ? "当前剧集组 · " : "切换到剧集组 · ") + Label
+        : UiText.Format(IsCurrent ? "当前剧集组 · {0}" : "切换到剧集组 · {0}", Label);
+    public string SwitchHelp => UiText.Translate(IsCurrent ? "正在浏览这一组"
+        : "查看这一剧集组的季和集；提交订阅时使用所选剧集组");
 
     internal void Refresh()
     {

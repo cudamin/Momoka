@@ -27,7 +27,7 @@ internal sealed partial class ShellNavigationProbe
 
         var frame = new Frame();
         _root.Children.Add(frame);
-        var previousPreference = HomeMotion.PreferenceEnabled;
+        using var previousPreference = new ProbeMotionScope();
         HomeMotion.ApplyPreference(true);
         try
         {
@@ -210,7 +210,7 @@ internal sealed partial class ShellNavigationProbe
         {
             (frame.Content as IShellContent)?.Release();
             _root.Children.Remove(frame);
-            HomeMotion.ApplyPreference(previousPreference);
+            previousPreference.Restore();
             ResizeProbeClient(1420, 980);
         }
     }

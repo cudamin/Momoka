@@ -25,6 +25,20 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Equal("OnMediaNoticeActionClick", (string?)media.Attribute("Click"));
             Assert.Equal("{x:Bind MediaViewModel.NoticeActionVisibility, Mode=OneWay}", (string?)media.Attribute("Visibility"));
         });
+        Test("双语详情在宽窄窗检查实际组卡、季行和所有资料，保留原文并拒绝截断", () =>
+        {
+            var probe = Source("ShellNavigationProbe.BrowseAccessibility.cs");
+            var start = probe.IndexOf("async Task CheckDetailAsync(", StringComparison.Ordinal);
+            var end = probe.IndexOf("async Task SidebarAsync(", StringComparison.Ordinal);
+            Assert.True(start > 0 && end > start);
+            var detail = probe[start..end];
+            foreach (var item in new[] { "1200, 480", "EpisodeGroups", "GroupCounts", "MediaSeasonList", "SeasonHeaderStatus", "header.Children.OfType<StackPanel>().Single()",
+                "SubscribeMediaSeason", "MediaFacts", "TryGetElement(", "IsTextTrimmed", "Bounds(", "CheckButton(",
+                "4 seasons · 110 eps", "Production companies", "The Long Journey", "1,234 votes", "剧情", "富士电视台", "CaptureAsync(" })
+                Assert.Contains(item, detail);
+            Assert.DoesNotContain("GetOrCreateElement", detail);
+            Assert.DoesNotContain("UiText.Translate(", detail);
+        });
         Test("无图季列表：两张资料表按当前字段完成排版后才检查列数和拍屏", () =>
         {
             var probe = Source("ShellNavigationProbe.CompactSeasons.cs");

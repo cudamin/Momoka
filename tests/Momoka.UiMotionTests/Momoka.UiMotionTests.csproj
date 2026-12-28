@@ -11,6 +11,10 @@
         <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
         <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\StoryboardTracks.cs" Link="Production\StoryboardTracks.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\LibraryMotion.cs" Link="Production\LibraryMotion.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\PageTabMotion.cs" Link="Production\PageTabMotion.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\ResumeRemoval.cs" Link="Production\ResumeRemoval.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\FocusWatch.cs" Link="Production\FocusWatch.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\PlayerPoseDriver.cs" Link="Production\PlayerPoseDriver.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\FeedbackMotion.cs" Link="Production\FeedbackMotion.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\ViewDebounce.cs" Link="Production\ViewDebounce.cs" />
@@ -18,6 +22,8 @@
         <Compile Include="..\..\src\Momoka.Shell\Views\VisibilityReveal.cs" Link="Production\VisibilityReveal.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\GlyphPulse.cs" Link="Production\GlyphPulse.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\HomeMotion.cs" Link="Production\HomeMotion.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\ShellPrefs.cs" Link="Production\ShellPrefs.cs" />
+        <Compile Include="..\Momoka.Tests\FixtureDirectory.cs" Link="FixtureDirectory.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\BannerPointerGlow.cs" Link="Production\BannerPointerGlow.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\ShellPage.SidebarMotion.cs" Link="Production\ShellPage.SidebarMotion.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\MotionPreferenceWatch.cs" Link="Production\MotionPreferenceWatch.cs" />
@@ -26,6 +32,11 @@
         <Compile Include="..\..\src\Momoka.Shell\Views\LyricMotion.cs" Link="Production\LyricMotion.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\StoreTrailerPresence.cs" Link="Production\StoreTrailerPresence.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\TransportGlyphShape.cs" Link="Production\TransportGlyphShape.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\Shimmer.xaml.cs" Link="Production\Shimmer.xaml.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\LibraryCoverMotion.cs" Link="Production\LibraryCoverMotion.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\MotionViewport.cs" Link="Production\MotionViewport.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\MorphingStateGlyph.cs" Link="Production\MorphingStateGlyph.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\StoryboardCleanup.cs" Link="Production\StoryboardCleanup.cs" />
     </ItemGroup>
     <UsingTask TaskName="ExtractShelfFocus" TaskFactory="RoslynCodeTaskFactory"
                AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
@@ -102,6 +113,80 @@
                                Output="$(IntermediateOutputPath)MusicBarMotion.g.cs" />
         <ItemGroup>
             <Compile Include="$(IntermediateOutputPath)MusicBarMotion.g.cs" />
+        </ItemGroup>
+    </Target>
+    <!-- 原样编译普通及订阅封面的指针、落定与回收方法。缺失或重名时直接失败。 -->
+    <ItemGroup>
+        <Compile Include="..\..\src\Momoka.Shell\Views\PosterPressWatch.cs" Link="Production\PosterPressWatch.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\PosterHoverDwell.cs" Link="Production\PosterHoverDwell.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\HoverScrollGate.cs" Link="Production\HoverScrollGate.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\ICoverHoverHost.cs" Link="Production\ICoverHoverHost.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\CoverHoverSession.cs" Link="Production\CoverHoverSession.cs" />
+        <Compile Include="..\Momoka.SidebarPreviewTests\MemoryCoverHoverHost.cs" Link="MemoryCoverHoverHost.cs" />
+    </ItemGroup>
+    <UsingTask TaskName="ExtractPosterPress" TaskFactory="RoslynCodeTaskFactory"
+               AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+        <ParameterGroup>
+            <Views ParameterType="System.String" Required="true" />
+            <Output ParameterType="System.String" Required="true" />
+        </ParameterGroup>
+        <Task>
+            <Using Namespace="System" />
+            <Using Namespace="System.IO" />
+            <Using Namespace="System.Text" />
+            <Code Type="Fragment" Language="cs"><![CDATA[
+                Func<string, string, string, string> block = (source, first, last) =>
+                {
+                    var start = source.IndexOf(first, StringComparison.Ordinal);
+                    if (start < 0 || start != source.LastIndexOf(first, StringComparison.Ordinal))
+                        throw new InvalidOperationException("Missing or ambiguous poster source: " + first);
+                    var end = source.IndexOf(last, start + first.Length, StringComparison.Ordinal);
+                    if (end < 0) throw new InvalidOperationException("Missing poster source end: " + last);
+                    return source.Substring(start, end - start);
+                };
+                var card = File.ReadAllText(Path.Combine(Views, "PosterCard.xaml.cs")).Replace("\r\n", "\n");
+                var episode = File.ReadAllText(Path.Combine(Views, "EpisodeRow.xaml.cs")).Replace("\r\n", "\n");
+                var tile = File.ReadAllText(Path.Combine(Views, "MoviePilotSubscriptionPoster.xaml.cs")).Replace("\r\n", "\n");
+                var preview = File.ReadAllText(Path.Combine(Views, "CardPreview.xaml.cs")).Replace("\r\n", "\n");
+                var popup = File.ReadAllText(Path.Combine(Views, "PreviewPopupSupport.cs")).Replace("\r\n", "\n");
+                var text = "// Extracted at build time. Do not edit.\n#nullable enable\n" +
+                    "using Microsoft.UI.Xaml.Media;\nusing Microsoft.UI.Xaml.Media.Animation;\nnamespace Momoka.Shell.Views;\n" +
+                    "using Microsoft.UI.Xaml.Controls.Primitives;\nusing Momoka.Infrastructure;\nusing Windows.Foundation;\n" +
+                    "internal static class PreviewPopup\n{\n" +
+                    block(popup, "    internal static (double Width, double Height)", "    internal static void Close(") + "}\n" +
+                    "internal sealed partial class CardPreview\n{\n" +
+                    block(preview, "    private const int EnterMs", "    private const double PanelPadding") +
+                    block(preview, "    private ViewDebounce? _completion;", "    private RectangleClip? _clip;") +
+                    block(preview, "    private Action? _exitCompleted;", "    private CardItem? _card;") +
+                    block(preview, "    private bool _running;", "    private readonly AnimatedPoster") +
+                    block(preview, "    private void OnLoaded(", "    internal FrameworkElement PlayAnchor") +
+                    block(preview, "    internal void SetSubscriptionPoster(", "    private bool UsesLibraryPresentation") +
+                    block(preview, "    internal void PlayEnter()", "    /// <summary>设置页改了预告片") +
+                    block(preview, "    private void OnMotionPreferenceChanged()", "    private void Morph(") +
+                    block(preview, "    private void OnPlayClicked(", "    private static Visibility Shown(") + "}\n" +
+                    "internal sealed partial class PosterCard\n{\n" +
+                    block(card, "    private FeedbackMotion? _motion;", "    private readonly ImageArrivalFade") +
+                    block(card, "    private void AnimateCard()", "    /// <summary>\n    /// 删除确认") +
+                    block(card, "    internal FocusWatch.RemovalHold BeginRemoval()", "    private void OnPointerPressed(") +
+                    block(card, "    private void OnPointerPressed(", "    /// <summary>") + "}\n" +
+                    "internal sealed partial class EpisodeRow\n{\n" +
+                    block(episode, "    private FeedbackMotion? _removalMotion;", "    private FeedbackMotion? _playMotion;") + "}\n" +
+                    "internal sealed partial class MoviePilotSubscriptionPoster\n{\n" +
+                    block(tile, "    private FeedbackMotion? _motion;", "    private MoviePilotSubscriptionCard?") +
+                    block(tile, "    private const double HoverShadeOpacity", "    public MoviePilotSubscriptionPoster()") +
+                    block(tile, "    private void OnPressed(", "    /// <summary>") +
+                    block(tile, "    private void ResetMotion()", "\n}") + "\n}\n";
+                Directory.CreateDirectory(Path.GetDirectoryName(Output));
+                if (!File.Exists(Output) || File.ReadAllText(Output) != text)
+                    File.WriteAllText(Output, text, new UTF8Encoding(false));
+            ]]></Code>
+        </Task>
+    </UsingTask>
+    <Target Name="GeneratePosterPress" BeforeTargets="CoreCompile">
+        <ExtractPosterPress Views="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views"
+                            Output="$(IntermediateOutputPath)PosterPress.g.cs" />
+        <ItemGroup>
+            <Compile Include="$(IntermediateOutputPath)PosterPress.g.cs" />
         </ItemGroup>
     </Target>
 </Project>

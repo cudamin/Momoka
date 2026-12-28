@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Momoka.Configuration;
+using Momoka.Shell.Localization;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -36,6 +38,74 @@ internal static class DialogChromeTests
 
     public static void Register()
     {
+        Test("编辑资料和识别的错误提示关闭时收起，保存状态不占正文空行", () =>
+        {
+            foreach (var view in new[] { "EmbyMetadataDialog", "MetadataDialog", "FnNasMetadataDialog",
+                "FnNasPersonEditDialog", "IdentifyDialog" })
+                Assert.Equal("{x:Bind Problem.IsOpen, Mode=OneWay}", (string?)Control(view, "Problem").Attribute("Visibility"), view);
+
+            var scroll = Control("EmbyMetadataDialog", "EditorScroll");
+            Assert.True(scroll.Parent!.Attribute("RowSpacing") is null, "状态收起后仍在标题和正文之间保留整行空隙");
+            Assert.Equal("{StaticResource EgScrollBarLane}", (string?)scroll.Attribute("Padding"));
+            foreach (var status in new[] { "Problem", "SavingProgress" })
+            {
+                var control = Control("EmbyMetadataDialog", status);
+                Row(control, 0, "Auto,*");
+                Assert.Equal("0,0,0,12", (string?)control.Attribute("Margin"));
+            }
+        });
+
+        Test("飞牛人物和元数据短草稿与失败提示共用同一正文宽度计算", () =>
+        {
+            foreach (var view in new[] { "FnNasPersonEditDialog", "FnNasMetadataDialog" })
+            {
+                var body = Control(view, "FormBody");
+                Assert.Equal("OnDialogSizeChanged", (string?)body.Parent!.Attribute("SizeChanged"));
+                Assert.True(body.Elements().Any(e => (string?)e.Attribute(Xaml + "Name") == "NameBox"));
+                Assert.True(body.Elements().Any(e => (string?)e.Attribute(Xaml + "Name") == "Problem"));
+                var code = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", view + ".xaml.cs"));
+                Assert.Contains("FormBody.Width = DialogFormLayout.BodyWidth(args.NewSize.Width,", code);
+            }
+        });
+
+        Test("Jellyfin 元数据卷到末尾保存时，错误和进度固定在滚动区上方", () =>
+        {
+            var scroll = Control("MetadataDialog", "EditorScroll");
+            Row(scroll, 1, "Auto,*");
+            Assert.Equal("{StaticResource EgScrollBarLane}", (string?)scroll.Attribute("Padding"));
+            foreach (var name in new[] { "Problem", "SavingProgress" })
+            {
+                var status = Control("MetadataDialog", name);
+                Row(status, 0, "Auto,*");
+                Assert.Equal("0,0,0,12", (string?)status.Attribute("Margin"));
+                Assert.False(status.Ancestors().Any(node => node.Name.LocalName == "ScrollViewer"));
+            }
+            Assert.Equal("OnDialogSizeChanged", (string?)scroll.Ancestors().Last().Attribute("SizeChanged"));
+            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.ReviewEditors.cs"));
+            Assert.Contains("CheckStatus(prompt)", probe);
+            Assert.Contains("CheckStatus(progress)", probe);
+            Assert.Contains("!message.IsTextTrimmed", probe);
+            Assert.Contains("Math.Abs(title.ActualWidth - originalWidth)", probe);
+        });
+
+        Test("元数据说明随字段成组换行，路径和刷新说明沿用表单提示", () =>
+        {
+            const string hint = "{StaticResource EgPanelHintStyle}";
+            foreach (var name in new[] { "DateCreatedBox", "CustomRatingBox", "LanguageBox", "CountryBox" })
+            {
+                var field = Control("EmbyMetadataDialog", name);
+                var group = name == "DateCreatedBox" ? field.Parent!.Parent! : field.Parent!;
+                Assert.Equal("{StaticResource EgSpaceXS}", (string?)group.Attribute("Spacing"), name);
+                var note = group.Elements().Last();
+                Assert.Equal(hint, (string?)note.Attribute("Style"), name);
+                Assert.True(note.Attribute("Margin") is null, name + " 的负边距会使说明依赖外层间距");
+            }
+            Assert.Equal(hint, (string?)Control("EmbyMetadataDialog", "ItemPathText").Attribute("Style"));
+            Assert.Equal(hint, (string?)Control("IdentifyDialog", "PathText").Attribute("Style"));
+            Assert.Equal(3, Control("RefreshMetadataDialog", "ModeBox").Ancestors().Last().Descendants()
+                .Count(e => (string?)e.Attribute("Style") == hint));
+        });
+
         Test("媒体资料窗保留等分输入框、操作列和列表的伸缩空间", () =>
         {
             Row(Control("CoverDialog", "ArtworkScroll"), 2, "Auto,Auto,*");
@@ -50,6 +120,80 @@ internal static class DialogChromeTests
             Row(Control("MissingEpisodesDialog", "List"), 1, "Auto,*");
             Column(Control("MissingEpisodesDialog", "Summary"), 0, "*,Auto");
             Column(Control("MissingEpisodesDialog", "SearchMissingSources").Parent!, 1, "Auto,*");
+        });
+
+        Test("单集编号行由实际可用宽度决定列数，跨过断点和切换类型后复测两格", () =>
+        {
+            var row = Control("EmbyMetadataDialog", "IndexRow");
+            Assert.Equal("Grid", row.Name.LocalName);
+            Assert.Equal("{StaticResource EgSpaceM}", (string?)row.Attribute("ColumnSpacing"));
+            Assert.Equal("OnIndexSizeChanged", (string?)row.Attribute("SizeChanged"));
+            Column(Control("EmbyMetadataDialog", "ParentIndexBox"), 0, "*,*");
+            Column(Control("EmbyMetadataDialog", "IndexBox"), 1, "*,*");
+            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.Metadata.cs"));
+            Assert.Contains("(491, false), (492, true), (493, true), (491, false)", probe);
+            Assert.Contains("episodeNumber.ActualWidth - indices.ActualWidth", probe);
+            Assert.Contains("season.TransformToVisual(row)", probe);
+            Assert.Contains("episode.TransformToVisual(row)", probe);
+        });
+
+        Test("动态外部标识符没有链接时收回整列和列间距", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var editor = File.ReadAllText(Path.Combine(shell, "Views", "EmbyMetadataDialog.xaml.cs"));
+            Assert.Contains("ColumnSpacing = (double)Application.Current.Resources[\"EgSpaceS\"]", editor);
+            Assert.Contains("Grid.SetColumnSpan(box, hasLink ? 1 : 2)", editor);
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.Metadata.cs"));
+            Assert.Contains("await CheckMetadataLinkWidthAsync(dialog)", probe);
+            Assert.DoesNotContain("new TextBoxAutomationPeer(box).GetPattern(PatternInterface.Value)", probe);
+            Assert.Contains("box.SelectedText = original", probe);
+            Assert.Contains("Math.Abs(box.ActualWidth - row.ActualWidth)", probe);
+            Assert.Contains("Math.Abs(box.ActualWidth - width)", probe);
+        });
+
+        Test("元数据编辑保留本地化字段标题和原始提供方名称，锁名及校验提示跟随语言", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var editor = File.ReadAllText(Path.Combine(views, "EmbyMetadataDialog.xaml.cs"));
+            Assert.Contains("{Title} — {name}", editor);
+            Assert.Contains("ParentIndexBox.Header : _episodeHeader", editor);
+            Assert.Contains("UiText.Format(\"{0} 标识符\", provider)", editor);
+            Assert.Contains("AutomationProperties.SetName(box, header)", editor);
+            Assert.Contains("Content = selected, Tag = selected", editor);
+            const string provider = "标题 {0} · Original";
+            var language = UiText.Language;
+            try
+            {
+                foreach (var locale in new[] { UiLanguages.English, UiLanguages.Chinese })
+                {
+                    UiText.Language = locale;
+                    var english = locale == UiLanguages.English;
+                    Assert.Equal(provider + (english ? " ID" : " 标识符"), UiText.Format("{0} 标识符", provider));
+                    Assert.Equal(english ? "Lock Title to prevent automatic updates" : "锁定标题，阻止自动刷新覆盖",
+                        UiText.Format("锁定{0}，阻止自动刷新覆盖", UiText.Translate("标题")));
+                    Assert.Equal(english ? "Type" : "类型", UiText.Translate("类型"));
+                    Assert.Equal(english ? "Genres" : "流派", UiText.Translate("流派"));
+                    Assert.Equal(english ? "Edit person" : "编辑人物", UiText.Translate("编辑人物"));
+                    Assert.Equal(english ? "Enter a name." : "名称不能为空", UiText.Translate("名称不能为空"));
+                    Assert.Equal(english ? "This entry already exists." : "此项已经存在", UiText.Translate("此项已经存在"));
+                }
+            }
+            finally { UiText.Language = language; }
+        });
+
+        Test("元数据探针分别加载中英文真实字段、核对右侧按钮和大字并恢复语言", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.Metadata.cs"));
+            Assert.Contains("ForMetadataLanguagesAsync(MetadataLayoutInLanguageAsync)", probe);
+            Assert.Contains("ForMetadataLanguagesAsync(MetadataSaveInLanguageAsync)", probe);
+            Assert.Contains("Localization.UiLanguage.Initialize(locale)", probe);
+            Assert.Contains("finally { Localization.UiLanguage.Initialize(saved); }", probe);
+            Assert.Contains("await LayoutMetadataWidthsAsync(large: true)", probe);
+            Assert.Contains("await CheckMetadataLabelsAsync(dialog, scroll", probe);
+            Assert.Contains("!label.IsTextTrimmed", probe);
+            Assert.Contains("Near(gap, 8) && Near(offset, 0)", probe);
+            Assert.Contains("Math.Abs(scroll.VerticalOffset - scroll.ScrollableHeight) <= 1", probe);
+            Assert.Contains("{MetadataPrefix}-empty-title-screen.png", probe);
         });
 
         Test("字幕、弹幕和输入面板保留按钮、滑杆和颜色数值格", () =>

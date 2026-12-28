@@ -50,7 +50,7 @@ function New-ProbeRunPlan([Collections.IDictionary]$Options) {
     # 不参与开发调度的请求仍可共享相同运行，例如显式指定主屏或开启严格判定。
     $independent = $Options['NoCoalesce'] -or $Options['Baseline'] -or $Options['UpdateBaseline'] -or
         $selected.Count -eq $allSections.Count -or (Get-Item Env:MOMOKA_PROBE_*) -or
-        ($selected -match '^(performance(?:-journey|-scroll|-lifetime)?|motion|micro-motion|settings-scroll)$')
+        ($selected -match '^(performance(?:-journey|-scroll|-lifetime|-rows|-posters|-volume)?|motion-volume|motion-rows|motion-posters|motion-preferences|library-return|filter-return|preview-layout|design-tokens|more-forms|selection-surfaces|selection-hosts|poster-press|sidebar-pointer|wall-pointer|chapter-pointer|motion|micro-motion|settings-scroll)$')
     $priority = -not ($independent -or $fixedPair -or $Options['SingleScreen'] -or $Options.ContainsKey('Screen') -or
         $Options['Strict'] -or ($selected -match '^(playback|library-paging)$'))
     $dispatch = $priority -and -not $unsupported.Count -and (Test-ProbeDispatchBuild $target) -and (Get-ProbeDisplayCount) -gt 1

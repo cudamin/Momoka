@@ -96,6 +96,82 @@ internal static class BannerCycleClockTests
 
     private static void RegisterProductionWiring(Action<string, Action> test)
     {
+        test("banner/offscreen/suspend-both-progress-painters-and-resume-remainder", () =>
+        {
+            var banner = CreateStoreBanner();
+            banner.SetStore(false);
+            banner.SetNow(1_250);
+            banner.Tick();
+            banner.SetNow(1_400);
+            banner.SetVisible(false);
+            var starts = banner.Starts;
+            var stops = banner.Stops;
+            banner.SetNow(121_400);
+            banner.SetVisible(false);
+            Check(!banner.Running && banner.Paused && starts == banner.Starts && stops == banner.Stops,
+                "clipping must stop deliveries once, including for a full-width banner");
+            banner.Tick();
+            Equal(0, banner.Advances, "queued off-screen tick cannot change the slide");
+            EqualProgress(.175, banner.PaintedProgress, "pie must retain elapsed time including the last partial tick");
+            EqualProgress(.175, banner.Progress, "linear progress must agree with pie");
+            banner.SetVisible(true);
+            banner.SetVisible(true);
+            Check(banner.Running && !banner.Paused && banner.Starts == starts + 1, "only one resume");
+            banner.SetNow(127_999);
+            banner.Tick();
+            Equal(0, banner.Advances, "still one millisecond left on this slide");
+            banner.SetNow(128_000);
+            banner.Tick();
+            Equal(1, banner.Advances, "resume only the remaining 6.6 seconds");
+        });
+        test("banner/offscreen/hero-exit-and-layout-switch-cannot-release-clipping", () =>
+        {
+            var banner = CreateStoreBanner();
+            banner.SetNow(2_000);
+            banner.SetHeroHover(true);
+            banner.SetVisible(false);
+            banner.SetNow(10_000);
+            banner.SetHeroHover(false);
+            banner.SetStore(false);
+            banner.Tick();
+            Check(!banner.Running && banner.Paused && banner.Advances == 0, "still outside viewport");
+            banner.SetStore(true);
+            banner.SetHeroHover(true);
+            banner.SetVisible(true);
+            Check(!banner.Running && banner.Paused, "resuming the viewport cannot override the store hero hover");
+            banner.SetNow(30_000);
+            banner.SetHeroHover(false);
+            EqualProgress(.25, banner.Progress, "overlapping pauses counted twice");
+            banner.SetNow(36_000);
+            banner.Tick();
+            Equal(1, banner.Advances, "resume only after both reasons clear");
+        });
+        test("banner/offscreen/replaced-slide-waits-for-visibility-and-stays-single", () =>
+        {
+            var banner = CreateStoreBanner();
+            banner.SetVisible(false);
+            banner.SetNow(16_000);
+            banner.Apply([new BannerSlide("third"), new BannerSlide("fourth")]);
+            banner.SetNow(80_000);
+            banner.Tick();
+            Check(banner.Paused && !banner.Running && banner.Advances == 0, "new cycle defeated an outstanding pause");
+            EqualProgress(0, banner.Progress, "replacement consumed time in the background");
+            banner.SetVisible(true);
+            banner.SetNow(87_999);
+            banner.Tick();
+            Equal(0, banner.Advances, "new slide is owed a complete visible dwell");
+            banner.SetNow(88_000);
+            banner.Tick();
+            Equal(1, banner.Advances, "one visible dwell");
+            banner.SetVisible(false);
+            banner.Apply([new BannerSlide("fourth")]);
+            banner.SetVisible(true);
+            Check(!banner.Running, "resuming a single slide starts no timer");
+            banner.SetVisible(false);
+            banner.SetActive(false);
+            banner.SetVisible(true);
+            Check(!banner.Running, "resuming after unload starts no timer");
+        });
         test("banner/actual-cycle-store-hover-pauses-and-resumes-the-existing-remainder", () =>
         {
             var banner = CreateStoreBanner();

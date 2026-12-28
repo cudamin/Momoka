@@ -27,6 +27,7 @@ internal sealed class ImageArrivalFade : IDisposable
     private MotionPreferenceWatch? _preferences;
     private bool _disposed;
     private bool _suppressed;
+    private bool _reduced;
 
     internal ImageArrivalFade(Image image)
         : this(image, null)
@@ -112,7 +113,8 @@ internal sealed class ImageArrivalFade : IDisposable
         }
         SetOpacity(0);
         var board = new Storyboard();
-        board.AddDouble(_host, "Opacity", 0, _finalOpacity, DurationMs);
+        _reduced = HomeMotion.IsReduced;
+        board.AddDouble(_host, "Opacity", 0, _finalOpacity, _reduced ? HomeMotion.ShortFadeMilliseconds : DurationMs);
         _board = board;
         _completed = (_, _) =>
         {
@@ -173,7 +175,7 @@ internal sealed class ImageArrivalFade : IDisposable
 
     private void ApplyPreference()
     {
-        if (!_disposed && _preferences?.AnimationsEnabled != true) Stop();
+        if (!_disposed && (_preferences?.AnimationsEnabled != true || _reduced != HomeMotion.IsReduced)) Stop();
     }
 
     public void Dispose()

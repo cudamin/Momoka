@@ -10,6 +10,7 @@
     PrimaryButtonText="保存"
     CloseButtonText="取消"
     DefaultButton="Primary"
+    SizeChanged="OnDialogSizeChanged"
     PrimaryButtonClick="OnSave">
 
     <ContentDialog.Resources>
@@ -21,8 +22,8 @@
         </ResourceDictionary>
     </ContentDialog.Resources>
 
-    <StackPanel Spacing="{StaticResource EgSpaceM}">
-        <InfoBar x:Name="Problem" IsClosable="False" IsOpen="False" Severity="Error" />
+    <StackPanel x:Name="FormBody" Spacing="{StaticResource EgSpaceM}">
+        <InfoBar x:Name="Problem" Visibility="{x:Bind Problem.IsOpen, Mode=OneWay}" IsClosable="False" IsOpen="False" Severity="Error" />
         <TextBox x:Name="NameBox" Header="名称" />
         <TextBox x:Name="BiographyBox" Header="简介" AcceptsReturn="True" Height="160" TextWrapping="Wrap" />
         <CheckBox x:Name="OfficialBox" Content="官方人物" />

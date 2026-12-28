@@ -380,6 +380,7 @@ internal sealed partial class ShellNavigationProbe
             Get<ComboBox>(panel, "MatchModeBox").SelectedIndex = 0;
             await LayoutAsync(panel);
             RequireSearchRadius(Get<TextBox>(panel, "TitleBox"));
+            RequirePanelText(Get<TextBox>(panel, "TitleBox"), NativePanelContrast);
             await DanmakuPanelTmdbSearchAsync(panel, vm, transport, width);
             Require(!fixture.Settings.Danmaku.ShowInput && !vm.DanmakuInputVisible, "合并模式默认应隐藏发送栏");
             vm.ChangeDanmakuPreferences(settings => settings.ShowInput = true);
@@ -616,6 +617,19 @@ internal sealed partial class ShellNavigationProbe
             $"单集自动填充没有取所属剧首播日期：{yearBox.Text}-{monthBox.Text}-{dayBox.Text}");
         Require(seasonBox.Visibility == Visibility.Visible, "播放电视剧时季输入框仍被电影规则收起");
         await LayoutAsync(panel);
+        RequireSearchRadius(customTitle);
+        RequirePanelText(customTitle, NativePanelContrast);
+        var dateGrid = Get<Grid>(panel, "SeasonDateRow");
+        foreach (var field in new[] { seasonBox, customEpisode, yearBox, monthBox, dayBox })
+        {
+            var column = Grid.GetColumn(field);
+            var slot = dateGrid.ColumnDefinitions[column].ActualWidth;
+            var face = PanelPart<Border>(field, "BorderElement");
+            var area = Bounds(face, field);
+            RequirePanelText(field, NativePanelContrast);
+            Require(PanelVisible(field) && field.ActualWidth <= slot + 1 && area.Left >= -1 && area.Right <= slot + 1
+                && Math.Abs(area.Width - slot) <= 1, $"{width} {field.Name} 模板边角越出列宽：{area} / {slot}");
+        }
         await SaveProbeScreenAsync($"player-danmaku-episode-{width}-screen.png");
         libraries.SelectedItem = officialTab;
         Require(mode.SelectedIndex == 0 && tmdbRow.Visibility == Visibility.Collapsed,

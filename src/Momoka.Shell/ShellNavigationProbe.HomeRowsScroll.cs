@@ -108,6 +108,7 @@ internal sealed partial class ShellNavigationProbe
             }
             var samples = new List<object>();
             var gaps = new List<string>();
+            var lastRow = new HashSet<Shimmer>();
             var bottom = strips[last];
             var height = scroller.ScrollableHeight;
             var viewportWidth = scroller.ViewportWidth;
@@ -144,7 +145,9 @@ internal sealed partial class ShellNavigationProbe
                             if (card.Card?.Item.Id?.Contains("-latest-", StringComparison.Ordinal) != true) return;
                             var shimmer = Descendants(card).OfType<Shimmer>().Single();
                             var visual = ElementCompositionPreview.GetElementChildVisual(shimmer);
-                            if (shimmer.IsActive && VisibleArea(shimmer, home) > 0 && (HomeMotion.AnimationsEnabled
+                            if (fraction == 1 && ReferenceEquals(strip, bottom) && shimmer.IsActive && VisibleArea(shimmer, home) > 0)
+                                lastRow.Add(shimmer);
+                            if (shimmer.IsActive && VisibleArea(shimmer, home) > 0 && (HomeMotion.DecorativeAnimationsEnabled
                                 ? visual is SpriteVisual { Size.X: > 0, Size.Y: > 0 } : visual is null)) pending++;
                             else gaps.Add($"{fraction} 等图时缺少流光占位，等待 {card.Card.ImagePending}，有图 {card.Card.Poster is not null}，"
                                 + $"激活 {shimmer.IsActive}，加载 {shimmer.IsLoaded}，面积 {VisibleArea(shimmer, home):0}，视觉 {visual is not null}");
@@ -159,6 +162,12 @@ internal sealed partial class ShellNavigationProbe
                     if (samples.Count == 5) firstPass = prepared;
                 }
                 repeatPrepared = prepared - firstPass;
+                // 末排先在视口里真实显示，返回顶端后区分离屏与已回收。两种情形均不得残留子视觉。
+                var offscreen = lastRow.Where(shimmer => shimmer.XamlRoot is null || VisibleArea(shimmer, home) == 0).ToArray();
+                var retained = offscreen.Count(shimmer => shimmer.XamlRoot is not null && shimmer.IsActive);
+                var stillRunning = offscreen.Count(shimmer => ElementCompositionPreview.GetElementChildVisual(shimmer) is not null);
+                if (offscreen.Length == 0 || stillRunning != 0)
+                    gaps.Add($"回顶后末排离屏或回收 {offscreen.Length} 张，仍有流光 {stillRunning} 张");
                 await WritePerformanceEvidenceAsync("aggregate-home-scroll.json", new
                 {
                     viewportWidth,
@@ -168,7 +177,11 @@ internal sealed partial class ShellNavigationProbe
                     repeatPrepared,
                     headerUpdates,
                     forcedLayouts = home.ForcedLayouts - layouts,
-                    HomeMotion.AnimationsEnabled
+                    HomeMotion.AnimationsEnabled,
+                    HomeMotion.DecorativeAnimationsEnabled,
+                    offscreen = offscreen.Length,
+                    retained,
+                    stillRunning
                 });
                 await ScrollProbeAsync(scroller, height);
                 Require(VisibleArea(bottom, home) > 0, "最后一排货架滚到底后仍不在屏上");

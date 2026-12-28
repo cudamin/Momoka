@@ -123,13 +123,21 @@ internal static class SettingsHiddenLifetimeTests
         runtime.Invoke(accent, "BeginEdit");
         runtime.Set(accent, "Color", "#112233");
         Assert.True(runtime.Get<bool>(accent, "IsEditing"));
+        var updates = page.MotionUpdates;
+        HomeMotion.Raise();
+        Assert.Equal(updates + 1, page.MotionUpdates);
         Hide(window, path);
+        HomeMotion.Raise();
+        Assert.Equal(updates + 1, page.MotionUpdates);
         Assert.False(runtime.Get<bool>(accent, "IsEditing"));
         Assert.Equal(saved.Light!.Accent, runtime.Get<string>(accent, "Color"));
 
         dark = true;
         window.Show(new SettingsRequest(fixture.Services));
         context.Await(page.RefreshForFixture());
+        updates = page.MotionUpdates;
+        HomeMotion.Raise();
+        Assert.Equal(updates + 1, page.MotionUpdates);
         Assert.Equal("界面", page.ViewModel.SelectedCategory);
         Assert.True(ReferenceEquals(advanced, runtime.List(fixture.Vm, "Sections")[^1]));
         Assert.Equal("Visible", runtime.Get<object>(advanced, "HeadingVisibility").ToString());

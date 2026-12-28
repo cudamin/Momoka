@@ -33,13 +33,19 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <TextBlock x:Name="SeasonTips" Style="{StaticResource EgPanelHintStyle}" Text="修改季/集号后会按新编号重新刮削" />
-                <Border x:Name="EpisodeTabs" Grid.Row="1" Style="{StaticResource EgPageTabTrackStyle}" HorizontalAlignment="Left">
-                    <views:WrapRow Spacing="0" RowSpacing="4">
-                        <ToggleButton x:Name="AllTab" Content="全部文件" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
-                        <ToggleButton x:Name="UnknownTab" Content="未知集" Visibility="Collapsed" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
-                        <ToggleButton x:Name="VersionsTab" Content="多版本" Visibility="Collapsed" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
-                        <ToggleButton x:Name="MarkedTab" Content="待删除" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
-                    </views:WrapRow>
+                <Border x:Name="EpisodeTabs" views:PageTabMotion.IsEnabled="True" Grid.Row="1" Style="{StaticResource EgPageTabTrackStyle}" HorizontalAlignment="Left">
+                    <Grid>
+                        <Canvas IsHitTestVisible="False">
+                            <Border x:Name="SectionPill" IsHitTestVisible="False" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5"
+                                Background="{ThemeResource EgPageTabSelectedBackground}" CornerRadius="{StaticResource EgSegmentedItemCornerRadius}" />
+                        </Canvas>
+                        <views:WrapRow Spacing="0" RowSpacing="4">
+                            <ToggleButton x:Name="AllTab" Content="全部文件" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
+                            <ToggleButton x:Name="UnknownTab" Content="未知集" Visibility="Collapsed" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
+                            <ToggleButton x:Name="VersionsTab" Content="多版本" Visibility="Collapsed" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
+                            <ToggleButton x:Name="MarkedTab" Content="待删除" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
+                        </views:WrapRow>
+                    </Grid>
                 </Border>
                 <ScrollViewer x:Name="GroupScroll" Grid.Row="2" Visibility="Collapsed" Padding="{StaticResource EgScrollBarLane}">
                     <views:WrapRow x:Name="GroupBar" Spacing="6" RowSpacing="6" />

@@ -94,8 +94,8 @@ public sealed partial class SettingsPage : Page, IShellContent
         Loaded += (_, _) =>
         {
             if (!_activity.IsCurrent(_activityToken)) return;
-            HomeMotion.PreferenceChanged -= ApplySettingsMotionPreference;
-            HomeMotion.PreferenceChanged += ApplySettingsMotionPreference;
+            HomeMotion.LevelChanged -= ApplySettingsMotionPreference;
+            HomeMotion.LevelChanged += ApplySettingsMotionPreference;
             ApplySettingsMotionPreference();
             ShellPrefs.DanmakuChanged -= ViewModel.OnDanmakuPreferencesChanged;
             ShellPrefs.DanmakuChanged += ViewModel.OnDanmakuPreferencesChanged;
@@ -105,7 +105,7 @@ public sealed partial class SettingsPage : Page, IShellContent
         Unloaded += (_, _) =>
         {
             if (XamlRoot is not null) return;
-            HomeMotion.PreferenceChanged -= ApplySettingsMotionPreference;
+            HomeMotion.LevelChanged -= ApplySettingsMotionPreference;
             ShellPrefs.DanmakuChanged -= ViewModel.OnDanmakuPreferencesChanged;
             StopSettingsEntrance();
             DetachSettingsContentMotion();
@@ -165,8 +165,8 @@ public sealed partial class SettingsPage : Page, IShellContent
     }
 
     /// <summary>
-    /// 点空白处把焦点从输入框挪走。输入框聚焦时底色是侧边栏色（见 SettingsScroll.Resources 里
-    /// TextControl* 那两条），而卡片、标题、空白都不是可聚焦的东西 —— 不接这一下，WinUI 就不会替我们
+    /// 点空白处把焦点从输入框挪走。聚焦时使用窗口底色，失焦后恢复 FormInputs.xaml 的控件面。
+    /// 卡片、标题、空白都不可聚焦，不接这一下，WinUI 就不会替我们
     /// 换焦点，那块色会一直留着（用户 2026-10-29：「点完输入框之后点再周围没反应不会自动恢复」）。
     /// <para>
     /// 落点用卡片这一列的滚动区：它可见、可聚焦，又不画焦点框；试过零尺寸的透明按钮，焦点会在
@@ -530,8 +530,8 @@ public sealed partial class SettingsPage : Page, IShellContent
         _request = request;
         ViewModel.UseHomeLibraryDirectory(request.ReadLibraryDirectory);
         // Hide 后 XAML 仍可保持 Loaded；重开不能只等另一次 Loaded 才恢复动效偏好通知。
-        HomeMotion.PreferenceChanged -= ApplySettingsMotionPreference;
-        HomeMotion.PreferenceChanged += ApplySettingsMotionPreference;
+        HomeMotion.LevelChanged -= ApplySettingsMotionPreference;
+        HomeMotion.LevelChanged += ApplySettingsMotionPreference;
         ApplySettingsMotionPreference();
 
         if (!built)
@@ -911,7 +911,7 @@ public sealed partial class SettingsPage : Page, IShellContent
         ViewModel.Cancel();
         StopSourceMonitoring();
         StopSettingsSaveState();
-        HomeMotion.PreferenceChanged -= ApplySettingsMotionPreference;
+        HomeMotion.LevelChanged -= ApplySettingsMotionPreference;
         StopMoviePilotMonitoring();
         StopSettingsEntrance();
         StopSettingsContentMotion();

@@ -14,8 +14,140 @@ internal readonly record struct MotionMarkerRegion(int Left, int Top, int Right,
 
 internal sealed record MotionRouteFailure(string Route, string ExceptionType, string Message);
 
+internal readonly record struct VolumeScreenReading(double Fraction, double Residual, double AudibleError, double MutedError,
+    double AudibleInk, double MutedInk, int Contrast)
+{
+    // 投影仅表示实屏图形在两张静态端点之间的位置，不当成动画时钟或依赖属性。
+    internal bool Intermediate => Fraction is > .06 and < .94 && Residual < .45;
+    // 两端相反方向的高对比区域各自归一，防止只有来源淡出时投影经过中间值。
+    internal bool Intact => Contrast >= 48 && Fraction is >= -.06 and <= 1.06 && Residual < .45
+        && AudibleInk + MutedInk is >= .65 and <= 1.35;
+    internal bool Mixed => Intermediate && Intact && AudibleInk >= .08 && MutedInk >= .08;
+    internal bool CanTurn(bool reverse) => Mixed && (!reverse || Fraction >= .30);
+    internal bool Near(bool muted) => (muted ? MutedError : AudibleError) <= .035;
+}
+
+// 仅在实屏轮切换旧保存值。切换前后的同一驱动必须保持活动，完整档还要继续收到渲染帧。
+internal readonly record struct VolumePreferenceControl(bool Before, bool After, bool SameDriver, bool SameLevel,
+    int BeforeCount, int AfterCount, long BeforeSettledAt, long AfterSettledAt)
+{
+    internal bool Continued(bool saved, string path, int finalCount) =>
+        Before == saved && After == !saved && SameDriver && SameLevel && BeforeSettledAt == 0 && AfterSettledAt == 0
+        && BeforeCount == AfterCount && (path switch
+        {
+            "Rendering" => BeforeCount > 0 && finalCount > AfterCount,
+            "Storyboard" => BeforeCount == 0 && finalCount == 0,
+            _ => false
+        });
+}
+
 internal static class MotionProbeEvidence
 {
+    internal static VolumeScreenReading VolumeFrame(byte[] audible, byte[] muted, byte[] current)
+    {
+        if (audible.Length == 0 || audible.Length % 4 != 0 || audible.Length != muted.Length || audible.Length != current.Length)
+            throw new ArgumentException("静音实屏裁切尺寸不一致");
+        // 只用 BGRA 的三个颜色分量。屏幕 DC 的第四分量不参与判断。
+        double dot = 0, full = 0, distance = 0, remaining = 0;
+        double audibleInk = 0, mutedInk = 0, audibleSpan = 0, mutedSpan = 0;
+        var contrast = 0;
+        for (var index = 0; index < current.Length; index++)
+        {
+            if (index % 4 == 3) continue;
+            var edge = muted[index] - audible[index];
+            var value = current[index] - audible[index];
+            // 同一通道相对裁切左上背景的对比度，不把有色背景本身算成前景。
+            contrast = Math.Max(contrast, Math.Abs(current[index] - current[index % 4]));
+            if (edge < -96)
+            {
+                audibleInk += edge * (edge - value);
+                audibleSpan += edge * edge;
+            }
+            else if (edge > 96)
+            {
+                mutedInk += edge * value;
+                mutedSpan += edge * edge;
+            }
+            dot += value * edge;
+            full += edge * edge;
+            distance += value * value;
+            remaining += (edge - value) * (edge - value);
+        }
+        if (full < 3 * 8 * 48 * 48 || audibleSpan < 3 * 8 * 96 * 96 || mutedSpan < 3 * 8 * 96 * 96)
+            throw new InvalidOperationException("有声与静音的实屏端点不可区分");
+        var fraction = dot / full;
+        return new(fraction, Math.Sqrt(Math.Max(0, distance / full - fraction * fraction)),
+            Math.Sqrt(distance / full), Math.Sqrt(remaining / full), audibleInk / audibleSpan, mutedInk / mutedSpan, contrast);
+    }
+
+    internal static bool HasVolumeReturn(IReadOnlyList<(long At, long End, VolumeScreenReading Shape)> frames,
+        long request, long applied)
+    {
+        if (request <= 0 || applied < request || !frames.Any(x => x.End <= request && x.Shape.Mixed)
+            || frames.Any(x => x.End < x.At || !x.Shape.Intact || x.Shape.Fraction >= .965))
+            return false;
+        // 横跨 UIA 请求或回报的图不能作可信的峰值或回程。先见峰值，再见明确回落的双图形。
+        var peak = frames.Where(x => x.End <= request || x.At >= applied).MaxBy(x => x.Shape.Fraction);
+        return peak.Shape.Mixed && frames.Any(x => x.At >= applied && x.At >= peak.End
+            && x.Shape.Mixed && x.Shape.Fraction < peak.Shape.Fraction - .015);
+    }
+
+    internal static bool VolumeRunMatches(string expected, string path, string? fallback, int renderingCount,
+        bool started, long start, long command, long feedback, long applied, long settled, long observed) =>
+        path is "Rendering" or "Storyboard" or "Static"
+        && expected == path && fallback is null && started == (expected != "Static")
+        && (path == "Rendering" ? renderingCount > 0 : renderingCount == 0)
+        && start > 0 && start <= command && command <= feedback && feedback <= applied && applied <= observed
+        && feedback <= settled && settled <= observed && (!started || applied <= settled);
+
+    // 仅统计控件内比同进程空闲帧新增的前景。原生条要有一段连续颜色，静态三点要留出两个间隔。
+    internal static (int LongestRun, bool ThreeDots, int MaxDelta, bool Visible) ProgressInk(byte[] idle, byte[] busy,
+        int width, int height, MotionMarkerRegion area, double scale, bool still, byte red, byte green, byte blue)
+    {
+        if (width <= 0 || height <= 0 || (long)width * height * 4 != idle.Length || busy.Length != idle.Length
+            || !double.IsFinite(scale) || scale <= 0 || area.Left < 0 || area.Right < area.Left || area.Right >= width
+            || area.Top < 0 || area.Bottom < area.Top || area.Bottom >= height)
+            throw new ArgumentException("进度条帧尺寸或取样区域无效");
+        var center = (area.Left + area.Right + 1) * 0.5;
+        var best = 0;
+        var delta = 0;
+        var dots = false;
+        for (var y = area.Top; y <= area.Bottom; y++)
+        {
+            var run = 0;
+            var left = 0;
+            var middle = 0;
+            var right = 0;
+            var gap = false;
+            for (var x = area.Left; x <= area.Right; x++)
+            {
+                var i = (y * width + x) * 4;
+                var change = Math.Max(Math.Abs(busy[i] - idle[i]),
+                    Math.Max(Math.Abs(busy[i + 1] - idle[i + 1]), Math.Abs(busy[i + 2] - idle[i + 2])));
+                delta = Math.Max(delta, change);
+                if (busy[i + 3] < 192 || Math.Abs(busy[i] - blue) > 40 || Math.Abs(busy[i + 1] - green) > 40
+                    || Math.Abs(busy[i + 2] - red) > 40 || idle[i + 3] >= 64 && change < 48)
+                {
+                    run = 0;
+                    continue;
+                }
+                best = Math.Max(best, ++run);
+                // EgStillProgressBarTemplate 每点宽 4 DIP，间距 4 DIP。只认同一行的三个中心。
+                var offset = (x + 0.5 - center) / scale;
+                if (Math.Abs(offset + 8) <= 2) left++;
+                if (Math.Abs(offset) <= 2) middle++;
+                if (Math.Abs(offset - 8) <= 2) right++;
+                if (Math.Abs(Math.Abs(offset) - 4) <= 0.6) gap = true;
+            }
+            dots |= !gap && Math.Min(left, Math.Min(middle, right)) >= Math.Max(2, Math.Floor(2 * scale));
+        }
+        return (best, dots, delta, still ? dots && best < 8 * scale : !dots && best >= 8 * scale);
+    }
+
+    internal static bool HasMarkerPair(IReadOnlyList<MotionMarkerFrame> samples) =>
+        samples.Count >= 2 && samples[^2].AtMs >= 0 && samples[^1].AtMs > samples[^2].AtMs
+        && double.IsFinite(samples[^1].AtMs) && SamePresentation(samples[^2], samples[^1]);
+
     internal static MotionMarkerRegion RepositionArea(MotionMarkerFrame first, double step, int width, int height)
     {
         if (!first.Stable || !first.Visible || !double.IsFinite(step) || step <= 0 || first.Top < step

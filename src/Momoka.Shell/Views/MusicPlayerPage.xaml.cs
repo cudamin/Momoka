@@ -125,7 +125,7 @@ public sealed partial class MusicPlayerPage : UserControl
         _window = window;
         Bindings.Update();
         _lastTrackIdentity = ViewModel.CurrentKey;
-        _artworkCrossfade = new MusicArtworkCrossfade(CoverImage, FormerCover, CoverFrame, () => ViewModel.CurrentKey);
+        _artworkCrossfade = new MusicArtworkCrossfade(CoverImage, FormerCover, this, () => ViewModel.CurrentKey);
         _ambientCrossfade = new MusicArtworkCrossfade(Ambient, FormerAmbient, this, () => ViewModel.CurrentKey, ambient: true);
         _artworkTransition = new MusicArtworkTransition();
         _attached = true;
@@ -191,7 +191,6 @@ public sealed partial class MusicPlayerPage : UserControl
         _artworkTransition?.Cancel();
         _artworkCrossfade?.Dispose();
         _ambientCrossfade?.Dispose();
-        HomeMotion.Stop(TrackTitle);
     }
 
     private void EndFeedback()
@@ -200,7 +199,9 @@ public sealed partial class MusicPlayerPage : UserControl
         EndLyricFeedback();
         ++_favoriteVisit;
         GlyphPulse.Stop(FavoriteIcon);
+        _artworkCrossfade?.Cancel();
         _ambientCrossfade?.Cancel();
+        HomeMotion.Stop(TrackTitle);
         CardArtwork.SetRealized(Ambient, false);
     }
 
@@ -275,11 +276,12 @@ public sealed partial class MusicPlayerPage : UserControl
                 ++_favoriteVisit;
                 GlyphPulse.Stop(FavoriteIcon);
                 _artworkTransition?.Cancel();
-                if (CardArtwork.IsRealized(Ambient))
+                var showing = _motion?.IsShown == true && Visibility == Visibility.Visible && IsLoaded;
+                if (showing && CardArtwork.IsRealized(Ambient))
                     _ambientCrossfade?.TrackChanged(_lastTrackIdentity, ViewModel.CurrentKey);
-                _artworkCrossfade?.TrackChanged(_lastTrackIdentity, ViewModel.CurrentKey);
+                if (showing) _artworkCrossfade?.TrackChanged(_lastTrackIdentity, ViewModel.CurrentKey);
                 _lastTrackIdentity = ViewModel.CurrentKey;
-                if (!string.IsNullOrEmpty(ViewModel.CurrentKey) && Visibility == Visibility.Visible)
+                if (showing && !string.IsNullOrEmpty(ViewModel.CurrentKey))
                     HomeMotion.Reveal(TrackTitle, delay: 0, durationMs: MusicArtworkCrossfade.DurationMilliseconds, distance: 6);
                 break;
             case nameof(MusicPlaybackViewModel.AmbientArtwork):

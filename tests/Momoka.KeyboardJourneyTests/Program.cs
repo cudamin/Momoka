@@ -10,6 +10,206 @@ internal static class Program
 {
     private static int Main()
     {
+        Test("设置下拉纯键盘只接受首个 Tab 实际转到媒体框和空格展开，混入鼠标、悬停或错向均无效", () =>
+        {
+            var good = new SelectionInputWitness(keyboardOnly: true);
+            foreach (var (action, key, shift) in new[]
+            {
+                ("entry-tab", "tab", false), ("entry-space", "space", false), ("escape", "escape", false),
+                ("reverse", "tab", true), ("tab", "tab", false), ("space", "space", false),
+                ("down", "down", false), ("enter", "enter", false)
+            })
+            {
+                Assert.Equal(action, good.Expected);
+                good.Key(key, shift, false, false, true);
+                good.Confirm(true);
+                Assert.False(good.Invalid);
+            }
+            Assert.Equal(8, good.Total);
+            Assert.True(good.Complete);
+            foreach (var bad in new Action<SelectionInputWitness>[]
+            {
+                w => w.Press(8, true), w => w.Hover(true), w => w.Key("tab", true, false, false, true),
+                w => w.Key("space", false, false, false, true), w => w.Key("tab", false, false, true, true),
+                w => w.Key("tab", false, false, false, false),
+                w => { w.Key("tab", false, false, false, true); w.Confirm(true); w.Hover(true); },
+                w => { w.Key("tab", false, false, false, true); w.Confirm(true); w.Key("enter", false, false, false, true); }
+            })
+            {
+                var invalid = new SelectionInputWitness(keyboardOnly: true);
+                bad(invalid);
+                Assert.True(invalid.Invalid);
+                Assert.False(invalid.Complete);
+            }
+        });
+        Test("设置下拉键鼠须同指按放、实际悬停、取消、逆向与正向转焦、重开和确认", () =>
+        {
+            static SelectionInputWitness Opened()
+            {
+                var witness = new SelectionInputWitness();
+                witness.Press(42, true);
+                witness.Release(42, true);
+                witness.Confirm(true);
+                witness.Hover(true);
+                witness.Confirm(true);
+                Assert.False(witness.Invalid);
+                Assert.Equal("escape", witness.Expected);
+                return witness;
+            }
+            var good = Opened();
+            foreach (var (key, shift) in new[]
+            {
+                ("escape", false), ("tab", true), ("tab", false), ("space", false), ("down", false), ("enter", false)
+            })
+            {
+                good.Key(key, shift, false, false, true);
+                Assert.True(good.Seen);
+                good.Confirm(true);
+            }
+            Assert.True(good.Complete);
+            Assert.Equal(8, good.Steps);
+            foreach (var bad in new Action<SelectionInputWitness>[]
+            {
+                w => w.Release(42, true), w => w.Press(42, false), w => w.Confirm(true), w => w.Hover(true),
+                w => { w.Press(42, true); w.Release(43, true); }, w => { w.Press(42, true); w.Press(42, true); },
+                w => { w.Press(42, true); w.Release(42, true); w.Confirm(true); w.Hover(false); }
+            })
+            {
+                var witness = new SelectionInputWitness();
+                bad(witness);
+                Assert.True(witness.Invalid);
+                Assert.False(witness.Complete);
+            }
+            foreach (var bad in new Action<SelectionInputWitness>[]
+            {
+                w => w.Key("escape", true, false, false, true), w => w.Key("escape", false, true, false, true),
+                w => w.Key("escape", false, false, true, true), w => w.Key("escape", false, false, false, false),
+                w => w.Key("enter", false, false, false, true), w => w.Reject(),
+                w => { w.Key("escape", false, false, false, true); w.Confirm(false); },
+                w => { w.Key("escape", false, false, false, true); w.Key("escape", false, false, false, true); },
+                w => { w.Key("escape", false, false, false, true); w.Confirm(true); w.Key("tab", false, false, false, true); }
+            })
+            {
+                var witness = Opened();
+                bad(witness);
+                witness.Confirm(true);
+                Assert.True(witness.Invalid);
+                Assert.False(witness.Complete);
+            }
+        });
+        Test("更多表单键鼠只接受一次真实按放、正确方向与目标、清空后撤销再清空、遮罩按下取消", () =>
+        {
+            static MoreFormsInputWitness Title()
+            {
+                var witness = new MoreFormsInputWitness();
+                witness.TitlePress(4, true);
+                witness.TitleRelease(4, true);
+                witness.Confirm(true);
+                Assert.False(witness.Invalid);
+                Assert.Equal("tab", witness.Expected);
+                return witness;
+            }
+            static MoreFormsInputWitness Edited()
+            {
+                var witness = Title();
+                foreach (var (key, shift, control) in new[]
+                {
+                    ("tab", false, false), ("tab", true, false), ("a", false, true), ("back", false, false),
+                    ("z", false, true), ("a", false, true), ("back", false, false)
+                })
+                {
+                    witness.Key(key, shift, control, false, false, true);
+                    witness.Confirm(true);
+                    Assert.False(witness.Invalid);
+                    Assert.False(witness.Complete);
+                }
+                Assert.Equal("outside", witness.Expected);
+                return witness;
+            }
+            var good = Edited();
+            good.Backdrop(true, true, true, true);
+            Assert.False(good.Complete);
+            good.Confirm(true);
+            Assert.True(good.Complete);
+            Assert.Equal(9, good.Steps);
+            good.Reject();
+            Assert.False(good.Complete);
+            var missing = new MoreFormsInputWitness();
+            missing.Confirm(true);
+            Assert.True(missing.Invalid);
+            var broken = new MoreFormsInputWitness();
+            broken.TitlePress(4, true);
+            broken.TitleRelease(8, true);
+            Assert.True(broken.Invalid);
+            var early = Title();
+            early.Backdrop(true, true, true, true);
+            Assert.True(early.Invalid);
+            foreach (var (key, shift, control, alt, repeat, target) in new[]
+            {
+                ("tab", true, false, false, false, true), ("tab", false, true, false, false, true),
+                ("tab", false, false, true, false, true), ("tab", false, false, false, true, true),
+                ("tab", false, false, false, false, false), ("z", false, true, false, false, true)
+            })
+            {
+                var bad = Title();
+                bad.Key(key, shift, control, alt, repeat, target);
+                Assert.True(bad.Invalid);
+            }
+            var extra = Title();
+            extra.Key("tab", false, false, false, false, true);
+            extra.Key("tab", false, false, false, false, true);
+            Assert.True(extra.Invalid);
+            foreach (var (mouse, outside, handled, front, outcome) in new[]
+            {
+                (false, true, true, true, true), (true, false, true, true, true), (true, true, false, true, true),
+                (true, true, true, false, true), (true, true, true, true, false)
+            })
+            {
+                var bad = Edited();
+                bad.Backdrop(mouse, outside, handled, front);
+                bad.Confirm(outcome);
+                Assert.True(bad.Invalid);
+                Assert.False(bad.Complete);
+            }
+        });
+        Test("匿名筛选键鼠交替只认同一鼠标的一次按放或目标上的一次首按", () =>
+        {
+            var mouse = new FilterInputWitness();
+            Assert.False(mouse.Complete(keyboard: false));
+            mouse.Press(7);
+            Assert.False(mouse.Complete(keyboard: false));
+            mouse.Release(7);
+            Assert.True(mouse.Complete(keyboard: false));
+            Assert.False(mouse.Complete(keyboard: true));
+            mouse.Press(7);
+            Assert.False(mouse.Complete(keyboard: false));
+            var other = new FilterInputWitness();
+            other.Press(2);
+            other.Release(3);
+            Assert.False(other.Complete(keyboard: false));
+            var reversed = new FilterInputWitness();
+            reversed.Release(1);
+            reversed.Press(1);
+            Assert.False(reversed.Complete(keyboard: false));
+            var key = new FilterInputWitness();
+            key.Key(onTarget: true, repeated: false);
+            Assert.True(key.Complete(keyboard: true));
+            Assert.False(key.Complete(keyboard: false));
+            key.Key(onTarget: true, repeated: false);
+            Assert.False(key.Complete(keyboard: true));
+            foreach (var (focused, repeated) in new[] { (false, false), (false, true), (true, true) })
+            {
+                var invalid = new FilterInputWitness();
+                invalid.Key(focused, repeated);
+                Assert.False(invalid.Complete(keyboard: true));
+            }
+            var mixed = new FilterInputWitness();
+            mixed.Press(4);
+            mixed.Release(4);
+            mixed.Key(onTarget: true, repeated: false);
+            Assert.False(mixed.Complete(keyboard: true));
+            Assert.False(mixed.Complete(keyboard: false));
+        });
         Test("从搜索继续仅供手动：播种身份与前六步明确单列，后半仍须真实输入", () =>
         {
             KeyboardJourneyProbeRules.RequireResumeMode(false, false);
@@ -30,7 +230,8 @@ internal static class Program
             Assert.Contains("await fixture.Session.SignInAsync", source);
             Assert.Contains("await Stage(\"search-ready\"", source);
             Assert.Contains("KeyboardJourneyProbeRules.RequireFinal", source);
-            Assert.Contains("if (minimumKeys > 0) KeyboardJourneyProbeRules.RequireKeyProgress(before, keys);", source);
+            Assert.Contains("KeyboardJourneyProbeRules.RequireKeyProgress(before, keys);", source);
+            Assert.DoesNotContain("minimumKeys", source);
         });
         Test("从结果继续仅播种匿名查询，真实后半按键与回执明确范围", () =>
         {
@@ -94,6 +295,16 @@ internal static class Program
             Assert.Contains("KeyboardJourneyProbeRules.RequireName(inputPeer.GetName(), peer.GetName());", probe);
             Assert.Contains("box.Name == \"TextBox\"", probe);
         });
+        Test("窄窗键盘搜索入口拒绝分界宽度、隐藏按钮和重复入口", () =>
+        {
+            KeyboardJourneyProbeRules.RequireSearchEntry(660, true, false);
+            KeyboardJourneyProbeRules.RequireSearchEntry(699.5, true, false);
+            Reject(() => KeyboardJourneyProbeRules.RequireSearchEntry(700, true, false));
+            Reject(() => KeyboardJourneyProbeRules.RequireSearchEntry(1280, false, true));
+            Reject(() => KeyboardJourneyProbeRules.RequireSearchEntry(660, false, false));
+            Reject(() => KeyboardJourneyProbeRules.RequireSearchEntry(660, true, true));
+            Reject(() => KeyboardJourneyProbeRules.RequireSearchEntry(double.NaN, true, false));
+        });
         Test("手动键盘提示：12步中文动作与5分钟时限，普通模式仍60秒", () =>
         {
             Assert.Equal(300_000, KeyboardJourneyProbeRules.ManualStageMilliseconds);
@@ -129,7 +340,12 @@ internal static class Program
             Assert.Contains("Grid.SetRow(shell, 1);", journey);
             Assert.Contains("cancelled.Token.ThrowIfCancellationRequested();", journey);
             Assert.Contains("Task.Delay(50, cancelled.Token)", journey);
-            Assert.Contains("settingsWitnessHost?.RemoveHandler", journey);
+            var cleanup = journey[journey.IndexOf("async Task Stage(", StringComparison.Ordinal)..];
+            Assert.Contains("FrameworkElement host = settingsStage ? shell.SettingsRoot", cleanup);
+            Assert.Contains("stageKeys = null;", cleanup);
+            Assert.Contains("else host.RemoveHandler(UIElement.PreviewKeyDownEvent, witness);", cleanup);
+            Assert.Contains("system.SystemKeyDown -= SystemKey;", cleanup);
+            Assert.Contains("settingsTabWitnessHost?.RemoveHandler(UIElement.PreviewKeyDownEvent, settingsTabWitness);", journey);
             Assert.Contains("InspectKeyboardJourneyManual", inspect);
             Assert.Contains("KeyboardJourneyAsync(manual: true)", inspect);
             Assert.Contains("inspectKeyboardStarted.TrySetResult();", inspect);
@@ -194,6 +410,42 @@ internal static class Program
             var settings = source.IndexOf("settingsPromptHost.Children.Add(settingsPrompt.Surface);", StringComparison.Ordinal);
             Assert.True(settings >= 0);
         });
+        Test("快捷键焦点诊断区分错误起点、移动拒绝、延后到达和到达后移走，不记录控件内容", () =>
+        {
+            var origin = new object();
+            const string marker = "private-tab-test-1edb6c8f";
+            var target = new string(marker.ToCharArray());
+            var other = new string(marker.ToCharArray());
+            Assert.False(ReferenceEquals(target, other));
+            var direct = ShortcutTabObservation.Observe(origin, target, origin, true, target, target);
+            Assert.Equal("direct", direct.Outcome);
+            Assert.Equal("wrong-origin", ShortcutTabObservation.Observe(origin, target, null, true, target, target).Outcome);
+            Assert.Equal("refused", ShortcutTabObservation.Observe(origin, target, origin, false, target, target).Outcome);
+            Assert.Equal("delayed", ShortcutTabObservation.Observe(origin, target, origin, true, null, target).Outcome);
+            var displaced = ShortcutTabObservation.Observe(origin, target, origin, true, target, other);
+            Assert.Equal("displaced", displaced.Outcome);
+            Assert.True(displaced.ImmediateExpected && !displaced.SettledExpected);
+            var missed = ShortcutTabObservation.Observe(origin, target, origin, true, other, other);
+            Assert.Equal("missed", missed.Outcome);
+            Assert.False(missed.ImmediateExpected || missed.SettledExpected);
+            Assert.DoesNotContain(marker, JsonSerializer.Serialize(new[] { direct, displaced, missed }));
+        });
+        Test("快捷键探针按步保留移动前后、窗口激活和指针来源，单次移动及终态身份断言不可替代", () =>
+        {
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) directory = directory.Parent;
+            Assert.NotNull(directory);
+            var source = File.ReadAllText(Path.Combine(directory!.FullName, "src/Momoka.Shell/ShellNavigationProbe.Shortcuts.cs"));
+            var tab = source[source.IndexOf("async Task CheckTabOrderAsync(", StringComparison.Ordinal)..source.IndexOf("async Task FilterAsync(string title)", StringComparison.Ordinal)];
+            foreach (var step in new[] { "settingsWindow.Activated += Activated", "windowRoot.GettingFocus += Getting",
+                "AddHandler(UIElement.PointerPressedEvent, pressed, true)", "ShortcutTabObservation.Observe(origin, expected, before, moved, immediate, actual)",
+                "Require(moved && ReferenceEquals(actual, expected)", "settingsWindow.Activated -= Activated", "windowRoot.GettingFocus -= Getting",
+                "RemoveHandler(UIElement.PointerPressedEvent, pressed)", "WritePerformanceEvidenceAsync(" }) Assert.Contains(step, tab);
+            Assert.Equal(2, tab.Split("TryMoveFocus(", StringSplitOptions.None).Length);
+            Assert.Equal(2, tab.Split(".Focus(", StringSplitOptions.None).Length);
+            Assert.DoesNotContain(".Activate()", tab);
+            Assert.DoesNotContain(".Text", tab);
+        });
         Test("设置Tab验收只接受正Tab离开搜索后ShiftTab返回，任意两个键不能通过", () =>
         {
             var sequence = new KeyboardSettingsTabSequence();
@@ -206,6 +458,17 @@ internal static class Program
             sequence.Observe(true, true, false, false, false, false, true);
             Assert.True(sequence.Complete);
             Assert.Equal(2, sequence.Steps);
+        });
+        Test("页内设置紧随主窗标题，拒绝重叠及多留独立窗标题行", () =>
+        {
+            KeyboardJourneyProbeRules.RequireInlineLayout(48, 48, 56, 56, 688, 760, 32);
+            KeyboardJourneyProbeRules.RequireInlineLayout(48, 48, 64, 162, 582, 760, 32);
+            Reject(() => KeyboardJourneyProbeRules.RequireInlineLayout(32, 32, 56, 56, 688, 760, 32));
+            Reject(() => KeyboardJourneyProbeRules.RequireInlineLayout(48, 80, 88, 88, 600, 760, 32));
+            Reject(() => KeyboardJourneyProbeRules.RequireInlineLayout(48, 48, 32, 56, 688, 760, 32));
+            Reject(() => KeyboardJourneyProbeRules.RequireInlineLayout(48, 48, 56, 47, 730, 760, 32));
+            Reject(() => KeyboardJourneyProbeRules.RequireInlineLayout(48, 48, 56, 56, 0, 760, 32));
+            Reject(() => KeyboardJourneyProbeRules.RequireInlineLayout(48, 48, 56, double.NaN, 688, 760, 32));
         });
         Test("设置Tab验收拒逆序、未离焦、重复Tab、CtrlAlt组合与非搜索起点", () =>
         {
@@ -241,19 +504,98 @@ internal static class Program
             Assert.Contains("settingsTabWitnessHost.RemoveHandler", source);
             Assert.Contains("settingsTabSequence = settingsTabs?.Steps", source);
             Assert.Contains("settingsTabKeys = settingsTabObservations.ToArray()", source);
-            Assert.Contains("() => tabSequence.Complete && IsWithin(settingsSearch), minimumKeys: 2", source);
+            Assert.Contains("() => tabSequence.Complete && IsWithin(settingsSearch)", source);
+            Assert.Contains("Native.GetForegroundWindow() != settingsWindow.Handle || !IsWithin(settings)", source);
         });
-        Test("键盘流程菜单按键独立挂Flyout分支并在finally解绑，来源仍要求按键增量", () =>
+        Test("键盘流程按阶段只观察目标分支，系统键不接管消息，离开时解绑", () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);
             while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) directory = directory.Parent;
             Assert.NotNull(directory);
             var source = File.ReadAllText(Path.Combine(directory!.FullName, "src/Momoka.Shell/ShellNavigationProbe.KeyboardJourney.cs"));
-            Assert.Contains("accountMenuBody.AddHandler(UIElement.PreviewKeyDownEvent, witness, handledEventsToo: true);", source);
-            Assert.Contains("accountMenuBody.RemoveHandler(UIElement.PreviewKeyDownEvent, witness);", source);
-            var start = source.IndexOf("await Stage(\"source-ready\"", StringComparison.Ordinal);
-            var end = source.IndexOf("Require(!accountMenu.IsOpen", start, StringComparison.Ordinal);
-            Assert.False(source[start..end].Contains("minimumKeys: 0", StringComparison.Ordinal));
+            var start = source.IndexOf("async Task Stage(", StringComparison.Ordinal);
+            var end = source.IndexOf("void WriteStage(", start, StringComparison.Ordinal);
+            var stage = source[start..end];
+            Assert.Contains("stage == \"source-ready\" ? accountMenuBody : shell", stage);
+            Assert.Contains("host.AddHandler(UIElement.PreviewKeyDownEvent, witness, handledEventsToo: true);", stage);
+            Assert.Contains("InputKeyboardSource.GetForIsland(root!.ContentIsland)", stage);
+            Assert.Contains("system.SystemKeyDown += SystemKey;", stage);
+            Assert.Contains("ReferenceEquals(stageKeys, observed)", stage);
+            Assert.Contains("Native.GetForegroundWindow(), focused", stage);
+            Assert.Contains("observed.Complete && ready()", stage);
+            var cleanup = stage[stage.IndexOf("finally", StringComparison.Ordinal)..];
+            Assert.Contains("stageKeys = null;", cleanup);
+            Assert.Contains("system.SystemKeyDown -= SystemKey;", cleanup);
+            Assert.Contains("host.RemoveHandler(UIElement.PreviewKeyDownEvent, witness);", cleanup);
+            Assert.DoesNotContain(".Handled =", stage);
+            Assert.DoesNotContain("minimumKeys", source);
+            Assert.DoesNotContain("lastKey = args.Key.ToString()", source);
+            Assert.DoesNotContain(KeyboardJourneyProbeServer.Password, source);
+            Assert.Contains("input = stage == \"password-ready\" ?", source);
+            Assert.Contains("keyWindow = keyWindow.ToInt64()", source);
+            Assert.Contains("stageKeys = stageKeys?.Count", source);
+            Assert.Contains("stageKeyValid = stageKeys?.Complete", source);
+            Assert.Contains("Require(ExpectedResult(searchPage)", source);
+            Assert.Contains("ExpectedResult(restoredSearch)", source);
+            Assert.DoesNotContain("restoredSearch.ViewModel.Cards.All(", source);
+        });
+        Test("搜索与返回都要求唯一的原影片和第二来源，空表和错片不能冒充", () =>
+        {
+            const string host = "keyboard-b.invalid";
+            const string movie = KeyboardJourneyProbeServer.MovieId;
+            Assert.True(KeyboardJourneyProbeRules.ExpectedResult(1, movie, host));
+            Assert.False(KeyboardJourneyProbeRules.ExpectedResult(0, null, null));
+            Assert.False(KeyboardJourneyProbeRules.ExpectedResult(0, movie, host));
+            Assert.False(KeyboardJourneyProbeRules.ExpectedResult(2, movie, host));
+            Assert.False(KeyboardJourneyProbeRules.ExpectedResult(1, "other", host));
+            Assert.False(KeyboardJourneyProbeRules.ExpectedResult(1, movie, "keyboard-a.invalid"));
+            Assert.False(KeyboardJourneyProbeRules.ExpectedResult(1, movie, null));
+        });
+        Test("键盘阶段拒绝错键、重复、错误修饰与其他窗口，不计普通输入", () =>
+        {
+            foreach (var stage in new[] { "address-ready", "username-ready", "password-ready", "account-ready", "source-ready",
+                "search-entry-ready", "search-ready", "result-ready", "settings-entry-ready", "settings-close-ready", "back-ready" })
+            {
+                var key = stage switch { "settings-close-ready" => "F4", "back-ready" => "Left", _ => "Enter" };
+                var alt = key != "Enter";
+                var valid = new KeyboardJourneyPresses(stage, 1);
+                Assert.False(valid.Complete);
+                Assert.False(valid.Observe("A", 1, 1, true, false, true, false, false));
+                Assert.Equal(0, valid.Count);
+                Assert.True(valid.Observe(key, 1, 1, true, false, false, alt, false));
+                Assert.True(valid.Complete);
+                Assert.False(valid.Observe(key, 1, 1, true, false, false, alt, false));
+                Assert.False(valid.Complete);
+                foreach (var (input, source, front, focus, shift, ctrl, menu, repeat) in new[]
+                {
+                    ("Tab", 1, 1, true, false, false, alt, false), (key, 2, 1, true, false, false, alt, false),
+                    (key, 1, 2, true, false, false, alt, false), (key, 1, 1, false, false, false, alt, false),
+                    (key, 1, 1, true, true, false, alt, false), (key, 1, 1, true, false, true, alt, false),
+                    (key, 1, 1, true, false, false, !alt, false), (key, 1, 1, true, false, false, alt, true)
+                })
+                {
+                    var invalid = new KeyboardJourneyPresses(stage, 1);
+                    Assert.False(invalid.Observe(input, source, front, focus, shift, ctrl, menu, repeat));
+                    Assert.False(invalid.Observe(key, 1, 1, true, false, false, alt, false));
+                    Assert.True(invalid.Invalid);
+                    Assert.False(invalid.Complete);
+                }
+            }
+            var unknown = new KeyboardJourneyPresses("other", 1);
+            Assert.False(unknown.Observe("Enter", 1, 1, true, false, false, false, false));
+            var missing = new KeyboardJourneyPresses("address-ready", 0);
+            Assert.False(missing.Observe("Enter", 0, 0, true, false, false, false, false));
+        });
+        Test("设置窗口先Tab再Shift+Tab，单键和逆序均不能完成", () =>
+        {
+            var valid = new KeyboardJourneyPresses("settings-ready", 2);
+            Assert.True(valid.Observe("Tab", 2, 2, true, false, false, false, false));
+            Assert.False(valid.Complete);
+            Assert.True(valid.Observe("Tab", 2, 2, true, true, false, false, false));
+            Assert.True(valid.Complete);
+            var reversed = new KeyboardJourneyPresses("settings-ready", 2);
+            Assert.False(reversed.Observe("Tab", 2, 2, true, true, false, false, false));
+            Assert.False(reversed.Complete);
         });
         Test("键盘来源阶段等待自己的账号菜单关闭，不把别的提示气泡算成账号浮层", () =>
         {
@@ -262,6 +604,121 @@ internal static class Program
             Assert.False(KeyboardJourneyProbeRules.SourceReady(true, true, false, true));
             Assert.False(KeyboardJourneyProbeRules.SourceReady(false, true, false, false));
             Assert.False(KeyboardJourneyProbeRules.SourceReady(true, false, false, false));
+        });
+        Test("同名影片不能互换，键盘打开的条目必须贯穿锚点、请求和异步载入", () =>
+        {
+            var film = new EmbyItem { Id = "return-79", Name = "匿名影片 80" };
+            var twin = new EmbyItem { Id = "return-78", Name = film.Name };
+            Assert.Equal(film.Name, twin.Name);
+            var target = "a:" + film.Id;
+            var detail = new LibraryDetailIdentity(target, target);
+            Assert.True(detail.FromKeyboard(target, target, (target, true)));
+            Assert.False(detail.FromKeyboard(target, target, (target, false)));
+            Assert.False(detail.FromKeyboard(target, target, null));
+            Assert.False(detail.FromKeyboard(target, null, (target, true)));
+            Assert.False(new LibraryDetailIdentity("", "").Matches(""));
+            foreach (var other in new[] { "a:" + twin.Id, "b:" + film.Id, film.Id, "" })
+            {
+                Assert.False(detail.FromKeyboard(target, other, (target, true)));
+                Assert.False(detail.FromKeyboard(target, target, (other, true)));
+                Assert.False(new LibraryDetailIdentity(other, target).FromKeyboard(target, target, (target, true)));
+                Assert.False(new LibraryDetailIdentity(target, other).FromKeyboard(target, target, (target, true)));
+                Assert.False(new LibraryDetailIdentity(other, other).Matches(target));
+            }
+            Assert.False(new LibraryDetailIdentity(null, target).Matches(target));
+            Assert.False(new LibraryDetailIdentity(target, null).Matches(target));
+        });
+        Test("片库详情首键复用滚动和返回流程，按键前后不程序移焦", () =>
+        {
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) directory = directory.Parent;
+            Assert.NotNull(directory);
+            var root = directory!.FullName;
+            var source = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.LibraryReturn.cs"));
+            var inspect = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.Inspect.cs"));
+            Assert.Contains("AddCheck(\"InspectLibraryDetailKeyboard\"", inspect);
+            Assert.Contains("input = \"programmatic\", physicalTab = false", source);
+            Assert.Contains("RunLibraryReturnAsync(viaDisplay: false, direction, run)", source);
+            Assert.Contains("RunLibraryReturnAsync(viaDisplay: true, direction, run)", source);
+            var start = source.IndexOf("async Task ObserveLibraryDetailTabAsync(", StringComparison.Ordinal);
+            var end = source.IndexOf("async Task RunLibraryReturnAsync(", start, StringComparison.Ordinal);
+            var check = source[start..end];
+            foreach (var expected in new[] { "LibraryDetailKeyboardInstruction", "Get<ScrollView>(page, \"Body\")",
+                "Get<Button>(shell, \"AccountButton\")", "Get<Button>(page, \"ColumnWatchedButton\")", "Native.GetForegroundWindow() == window.Handle",
+                "FocusState.Keyboard", "Native.ShiftHeld", "Native.CtrlHeld", "Native.AltHeld", "args.KeyStatus.WasKeyDown",
+                "args.OriginalSource", "Current() && fromBody && On(body)", "args.InputDevice == FocusInputDeviceKind.Keyboard",
+                "args.Direction == direction", "ReferenceEquals(args.OldFocusedElement, body)", "ReferenceEquals(args.NewFocusedElement, expected)",
+                "Capture(\"entry\")", "Capture(\"settled\")", "-tab-screen.png", "Capture(\"after\")", "beforeShot && record.Complete(Current() && On(expected))",
+                "window.FocusChanged -= Activated;", "shell.GettingFocus -= Getting;", "shell.RemoveHandler(UIElement.PreviewKeyDownEvent, key);" })
+                Assert.Contains(expected, check);
+            foreach (var invalid in new[] { ".Focus(", "TryMoveFocus(", "Invoke(", "SendInput", "args.Handled =", "IsTabStop =" })
+                Assert.DoesNotContain(invalid, check);
+            var enter = source.IndexOf("new ItemContainerAutomationPeer(container).Invoke();", end, StringComparison.Ordinal);
+            var observe = source.IndexOf("await ObserveLibraryDetailTabAsync(", enter, StringComparison.Ordinal);
+            var back = source.IndexOf("Invoke(back);", observe, StringComparison.Ordinal);
+            Assert.True(enter > end && observe > enter && back > observe);
+            Assert.Contains("ReadLibraryDetail(page).Matches(identity)", check);
+            Assert.Contains("(page.NavigationRequest as DetailRequest)?.Item.IdentityKey, page.CurrentItem?.IdentityKey", source);
+            Assert.Contains("other.Title == card.Title", source[..enter]);
+            Assert.Contains("visibleLead == leadIdentity", source[..enter]);
+            Assert.Contains("targetIdentity == identity && (!targetVisible || visibleTarget == identity)", source[..enter]);
+            var resize = source.IndexOf("if (width != 1280) ResizeProbeClient(width, 800)", enter, StringComparison.Ordinal);
+            Assert.True(enter < resize && resize < observe);
+            Assert.Contains("detailAtEntry.FromKeyboard(identity, history.AnchorIdentityKey, history.OpenedCard)", source[enter..resize]);
+            Assert.Contains("ReadLibraryDetail(detailPage).Matches(identity)", source[resize..observe]);
+            Assert.Contains("detailBeforeBack.Matches(identity)", source[observe..back]);
+            Assert.Contains("returnedIdentity != identity || focusedIdentity != identity || currentIdentity != identity", source[back..]);
+            Assert.Contains("if (!focused || current != index)", source[back..]);
+            Assert.Contains("Require(actions.Plays == 0", source[back..]);
+        });
+        Test("详情首次 Tab 与 Shift+Tab 拒绝 Pointer、错目标、重复、旧事件和跨窗口焦点", () =>
+        {
+            foreach (var reverse in new[] { false, true })
+            {
+                var valid = new LibraryDetailFirstTab(reverse);
+                Assert.False(valid.Complete(true));
+                valid.Press(true, reverse, false, false, false, true);
+                Assert.False(valid.Complete(true));
+                valid.Move(true, true, true, true);
+                Assert.True(valid.Complete(true));
+                Assert.False(valid.Complete(false));
+                valid.Invalidate();
+                Assert.False(valid.Complete(true));
+                foreach (var (tab, shift, control, alt, repeated, body) in new[]
+                {
+                    (false, reverse, false, false, false, true), (true, !reverse, false, false, false, true),
+                    (true, reverse, true, false, false, true), (true, reverse, false, true, false, true),
+                    (true, reverse, false, false, true, true), (true, reverse, false, false, false, false)
+                })
+                {
+                    var invalid = new LibraryDetailFirstTab(reverse);
+                    invalid.Press(tab, shift, control, alt, repeated, body);
+                    invalid.Move(true, true, true, true);
+                    Assert.False(invalid.Complete(true));
+                }
+                foreach (var (keyboard, direction, fromBody, target) in new[]
+                    { (false, true, true, true), (true, false, true, true), (true, true, false, true), (true, true, true, false) })
+                {
+                    var invalid = new LibraryDetailFirstTab(reverse);
+                    invalid.Press(true, reverse, false, false, false, true);
+                    invalid.Move(keyboard, direction, fromBody, target);
+                    Assert.False(invalid.Complete(true));
+                }
+                var early = new LibraryDetailFirstTab(reverse);
+                early.Move(true, true, true, true);
+                early.Press(true, reverse, false, false, false, true);
+                Assert.False(early.Complete(true));
+                var doubleKey = new LibraryDetailFirstTab(reverse);
+                doubleKey.Press(true, reverse, false, false, false, true);
+                doubleKey.Press(true, reverse, false, false, false, true);
+                doubleKey.Move(true, true, true, true);
+                Assert.False(doubleKey.Complete(true));
+                var doubleMove = new LibraryDetailFirstTab(reverse);
+                doubleMove.Press(true, reverse, false, false, false, true);
+                doubleMove.Move(true, true, true, true);
+                doubleMove.Move(true, true, true, true);
+                Assert.False(doubleMove.Complete(true));
+            }
         });
         InfoTableProbeTests.Register();
         InfoGeometryTraceTests.Register();
@@ -330,6 +787,19 @@ internal static class Program
             try { using var response = await server.ReplyAsync(new(HttpMethod.Get, KeyboardJourneyProbeServer.Address + "/Items"), canceled.Token); throw new AssertionException("取消仍执行"); }
             catch (OperationCanceledException) { }
         }));
+        Test("独立设置窗允许并排和上下布局，拒绝标题侵入、越界和未布局", () =>
+        {
+            Assert.Contains("侧栏设置项", KeyboardJourneyProbeRules.ManualInstruction("settings-entry-ready"));
+            KeyboardJourneyProbeRules.RequireSettingsLayout(32, 32, 40, 40, 760, 32, 704);
+            KeyboardJourneyProbeRules.RequireSettingsLayout(32, 32, 48, 152, 760, 32, 592);
+            Reject(() => KeyboardJourneyProbeRules.RequireSettingsLayout(0, 32, 40, 40, 760, 32, 704));
+            Reject(() => KeyboardJourneyProbeRules.RequireSettingsLayout(32, 0, 40, 40, 760, 32, 704));
+            Reject(() => KeyboardJourneyProbeRules.RequireSettingsLayout(32, 32, 22, 40, 760, 32, 704));
+            Reject(() => KeyboardJourneyProbeRules.RequireSettingsLayout(32, 32, 40, 24, 760, 32, 704));
+            Reject(() => KeyboardJourneyProbeRules.RequireSettingsLayout(32, 32, 40, 40, 760, 0, 704));
+            Reject(() => KeyboardJourneyProbeRules.RequireSettingsLayout(32, 32, 40, 40, 760, 32, 730));
+            Reject(() => KeyboardJourneyProbeRules.RequireSettingsLayout(32, 32, double.NaN, 40, 760, 32, 704));
+        });
         Test("键盘流程读数拒绝虚假输入、缺失焦点/名称/角色和错误字段名", () =>
         {
             KeyboardJourneyProbeRules.RequireFocus("服务器地址", "Edit", true);

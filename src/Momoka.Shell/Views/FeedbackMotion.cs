@@ -8,13 +8,18 @@ internal sealed class FeedbackMotion
 {
     private readonly FrameworkElement _owner;
     private readonly MotionPreferenceWatch _preferences;
+    private bool _reduced;
+    private int _generation;
+    private RoutedEventHandler? _unloaded;
+    private EventHandler<object>? _completed;
     private Action? _landed;
+    internal bool DisabledAtLanding { get; private set; }
     internal Storyboard? Current { get; private set; }
 
     internal FeedbackMotion(FrameworkElement owner)
     {
         _owner = owner;
-        _preferences = new MotionPreferenceWatch(owner, Finish);
+        _preferences = new MotionPreferenceWatch(owner, ApplyPreference);
     }
 
     /// <summary>在停止旧时钟前取可见值。只写最终透明度，离树与关闭动画时直接露出该值。</summary>
@@ -25,7 +30,7 @@ internal sealed class FeedbackMotion
         _owner.Opacity = opacity;
         if (duration <= 0 || (float)from == (float)opacity || !_owner.IsLoaded || !HomeMotion.AnimationsEnabled) return;
         var board = new Storyboard();
-        board.AddDouble(_owner, "Opacity", from, opacity, duration);
+        board.AddDouble(_owner, "Opacity", from, opacity, HomeMotion.IsReduced ? Math.Min(duration, HomeMotion.ShortFadeMilliseconds) : duration);
         Play(board);
     }
 
@@ -35,22 +40,32 @@ internal sealed class FeedbackMotion
         Stop();
         if (!_owner.IsLoaded || !HomeMotion.AnimationsEnabled)
         {
-            landed?.Invoke();
+            Land(landed, !HomeMotion.AnimationsEnabled);
             return;
         }
+        _reduced = HomeMotion.IsReduced;
         _preferences.Start();
         if (!_preferences.AnimationsEnabled)
         {
             _preferences.Stop();
-            landed?.Invoke();
+            Land(landed, disabled: true);
             return;
         }
         Current = board;
         _landed = landed;
-        _owner.Unloaded += OnUnloaded;
-        board.Completed += OnCompleted;
+        // 离树的先行处理器可能同步重挂，甚至复用同一个故事板。旧通知只收它所属的那一次。
+        var generation = _generation;
+        void FinishCurrent(object? sender, object args)
+        {
+            if (generation == _generation) Finish();
+        }
+        _unloaded = FinishCurrent;
+        _completed = FinishCurrent;
+        _owner.Unloaded += _unloaded;
+        board.Completed += _completed;
         try { board.Begin(); }
-        catch (Exception) { Finish(); } // 窗口正在关闭时仍须释放等待离场的调用者。
+        // 只处理当前时钟启动失败。同步收尾已换代时，业务回调的异常应传给调用者。
+        catch (Exception) when (generation == _generation) { Finish(); }
     }
 
     internal void Stop()
@@ -58,22 +73,35 @@ internal sealed class FeedbackMotion
         if (Current is not { } board) return;
         Current = null;
         _landed = null;
-        _owner.Unloaded -= OnUnloaded;
+        _generation++;
+        _owner.Unloaded -= _unloaded;
+        _unloaded = null;
         _preferences.Stop();
-        board.Completed -= OnCompleted;
-        board.Stop();
+        board.Completed -= _completed;
+        _completed = null;
+        board.StopForCleanup(nameof(FeedbackMotion));
     }
 
-    private void Finish()
+    private void Finish(bool disabled = false)
     {
         var landed = _landed;
         Stop();
-        landed?.Invoke();
+        Land(landed, disabled);
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs args) => Finish();
-    private void OnCompleted(object? sender, object args)
+    // 关闭可能已经排队，此刻的全局偏好又已开启。只在本次回调内保留原因，允许回调同步启动下一次动作。
+    private void Land(Action? landed, bool disabled)
     {
-        if (ReferenceEquals(Current, sender)) Finish();
+        if (landed is null) return;
+        var previous = DisabledAtLanding;
+        DisabledAtLanding = disabled;
+        try { landed(); }
+        finally { DisabledAtLanding = previous; }
+    }
+
+    private void ApplyPreference()
+    {
+        var disabled = !_preferences.AnimationsEnabled;
+        if (disabled || _reduced != HomeMotion.IsReduced) Finish(disabled);
     }
 }

@@ -703,8 +703,8 @@
                             </Button>
 
                             <!-- 封面上的悬停遮罩（2026-11-08「集页面鼠标移到左上角的封面的时候要显示遮罩」）：
-                                 媒体库海报卡悬停时那一层同一支画刷（EgScrimBrush，PosterCard 的 HoverShade），
-                                 不透明度也照它 —— 0.78，代码在 DetailPage.CoverPlay.cs。
+                                 集页的暗罩不承载文字或图标，保留 EgScrimBrush。悬停不透明度和海报卡相同，
+                                 由 DetailPage.CoverPlay.cs 设为 0.78。
                                  只画在集页上（CoverShadeVisibility）：那一页的封面点得动（进这部剧的页面），
                                  而封面按钮自己的指针态垫在图的底下，屏上等于没有反应。电影、剧两页的封面另有
                                  播放键浮出来，季页那张既点不动也没有键。
@@ -1111,12 +1111,14 @@
                                         Visibility="{x:Bind ViewModel.SourceVisibility, Mode=OneWay}"
                                         ColumnDefinitions="Auto,*">
                                         <TextBlock
+                                            x:Name="ColumnSourceLabel"
                                             x:Uid="DetailPage_TextBlock2"
                                             Style="{StaticResource EgOnScrimBodyStyle}"
                                             VerticalAlignment="Center"
                                             Foreground="{StaticResource EgOnScrimBrush}" />
                                         <local:EgPicker
                                             x:Name="ColumnSourcePicker"
+                                            AutomationProperties.Name="{x:Bind ColumnSourceLabel.Text, Mode=OneWay}"
                                             FontSize="{StaticResource EgBodyFontSize}"
                                             Grid.Column="1"
                                             HorizontalAlignment="Left"
@@ -1135,12 +1137,14 @@
                                         Visibility="{x:Bind ViewModel.AudioVisibility, Mode=OneWay}"
                                         ColumnDefinitions="Auto,*">
                                         <TextBlock
+                                            x:Name="ColumnAudioLabel"
                                             x:Uid="DetailPage_TextBlock3"
                                             Style="{StaticResource EgOnScrimBodyStyle}"
                                             VerticalAlignment="Center"
                                             Foreground="{StaticResource EgOnScrimBrush}" />
                                         <local:EgPicker
                                             x:Name="ColumnAudioPicker"
+                                            AutomationProperties.Name="{x:Bind ColumnAudioLabel.Text, Mode=OneWay}"
                                             FontSize="{StaticResource EgBodyFontSize}"
                                             Grid.Column="1"
                                             HorizontalAlignment="Left"
@@ -1168,12 +1172,14 @@
                                         Visibility="{x:Bind ViewModel.SubtitleVisibility, Mode=OneWay}"
                                         ColumnDefinitions="Auto,*">
                                         <TextBlock
+                                            x:Name="ColumnSubtitleLabel"
                                             x:Uid="DetailPage_TextBlock4"
                                             Style="{StaticResource EgOnScrimBodyStyle}"
                                             VerticalAlignment="Center"
                                             Foreground="{StaticResource EgOnScrimBrush}" />
                                         <local:EgPicker
                                             x:Name="ColumnSubtitlePicker"
+                                            AutomationProperties.Name="{x:Bind ColumnSubtitleLabel.Text, Mode=OneWay}"
                                             FontSize="{StaticResource EgBodyFontSize}"
                                             Grid.Column="1"
                                             HorizontalAlignment="Left"
@@ -1640,6 +1646,7 @@
                             <local:WrapRow RowSpacing="10" Spacing="14">
                                 <local:EgPicker
                                     x:Name="SourcePicker"
+                                    AutomationProperties.Name="{x:Bind SourceLabel.Text, Mode=OneWay}"
                                     FontSize="{StaticResource EgBodyFontSize}"
                                     DisplayMemberPath="Text"
                                     ItemsSource="{x:Bind ViewModel.Sources, Mode=OneWay}"
@@ -1647,24 +1654,34 @@
                                     SelectedItem="{x:Bind ViewModel.SelectedSource, Mode=TwoWay}"
                                     Visibility="{x:Bind ViewModel.SourceVisibility, Mode=OneWay}">
                                     <local:EgPicker.Header>
-                                        <TextBlock x:Uid="DetailPage_TextBlock2" Style="{StaticResource EgOnScrimBodyStyle}" Foreground="{StaticResource EgOnScrimBrush}" />
+                                        <TextBlock x:Name="SourceLabel" x:Uid="DetailPage_TextBlock2" Style="{StaticResource EgOnScrimBodyStyle}" Foreground="{StaticResource EgOnScrimBrush}" />
                                     </local:EgPicker.Header>
                                 </local:EgPicker>
+                                <StackPanel
+                                    Orientation="Horizontal"
+                                    Spacing="10"
+                                    MinHeight="{StaticResource EgPickerRowHeight}"
+                                    Visibility="{x:Bind ViewModel.CompactAudioTextVisibility, Mode=OneWay}">
+                                    <TextBlock x:Uid="DetailPage_TextBlock3" VerticalAlignment="Center" Style="{StaticResource EgOnScrimBodyStyle}" Foreground="{StaticResource EgOnScrimBrush}" />
+                                    <TextBlock x:Name="CompactAudioText" VerticalAlignment="Center" Style="{StaticResource EgOnScrimBodyStyle}" Foreground="{StaticResource EgOnScrimBrush}" Text="{x:Bind ViewModel.AudioText, Mode=OneWay}" />
+                                </StackPanel>
                                 <local:EgPicker
                                     x:Name="AudioPicker"
+                                    AutomationProperties.Name="{x:Bind AudioLabel.Text, Mode=OneWay}"
                                     FontSize="{StaticResource EgBodyFontSize}"
                                     ItemTemplate="{StaticResource TrackPickerRowTemplate}"
                                     ItemsSource="{x:Bind ViewModel.AudioTracks, Mode=OneWay}"
                                     MinWidth="200"
                                     SelectedItem="{x:Bind ViewModel.SelectedAudio, Mode=TwoWay}"
                                     SelectionTextMemberPath="Text"
-                                    Visibility="{x:Bind ViewModel.AudioVisibility, Mode=OneWay}">
+                                    Visibility="{x:Bind ViewModel.CompactAudioPickerVisibility, Mode=OneWay}">
                                     <local:EgPicker.Header>
-                                        <TextBlock x:Uid="DetailPage_TextBlock3" Style="{StaticResource EgOnScrimBodyStyle}" Foreground="{StaticResource EgOnScrimBrush}" />
+                                        <TextBlock x:Name="AudioLabel" x:Uid="DetailPage_TextBlock3" Style="{StaticResource EgOnScrimBodyStyle}" Foreground="{StaticResource EgOnScrimBrush}" />
                                     </local:EgPicker.Header>
                                 </local:EgPicker>
                                 <local:EgPicker
                                     x:Name="SubtitlePicker"
+                                    AutomationProperties.Name="{x:Bind SubtitleLabel.Text, Mode=OneWay}"
                                     FontSize="{StaticResource EgBodyFontSize}"
                                     ItemTemplate="{StaticResource TrackPickerRowTemplate}"
                                     ItemsSource="{x:Bind ViewModel.SubtitleTracks, Mode=OneWay}"
@@ -1673,7 +1690,7 @@
                                     SelectionTextMemberPath="Text"
                                     Visibility="{x:Bind ViewModel.SubtitleVisibility, Mode=OneWay}">
                                     <local:EgPicker.Header>
-                                        <TextBlock x:Uid="DetailPage_TextBlock4" Style="{StaticResource EgOnScrimBodyStyle}" Foreground="{StaticResource EgOnScrimBrush}" />
+                                        <TextBlock x:Name="SubtitleLabel" x:Uid="DetailPage_TextBlock4" Style="{StaticResource EgOnScrimBodyStyle}" Foreground="{StaticResource EgOnScrimBrush}" />
                                     </local:EgPicker.Header>
                                 </local:EgPicker>
                             </local:WrapRow>

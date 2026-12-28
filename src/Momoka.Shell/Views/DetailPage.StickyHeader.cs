@@ -52,7 +52,7 @@ public sealed partial class DetailPage
         ViewModel.PropertyChanged += OnHeaderStateChanged;
         ViewModel.PlayCommand.CanExecuteChanged += OnHeaderPlayChanged;
         LayoutUpdated += OnHeaderLayoutUpdated;
-        HomeMotion.PreferenceChanged += OnHeaderMotionChanged;
+        HomeMotion.LevelChanged += OnHeaderMotionChanged;
         _headerSystemSettings.AnimationsEnabledChanged += OnHeaderSystemMotionChanged;
         SyncHeaderMotion();
         QueueStickyHeader();
@@ -66,7 +66,7 @@ public sealed partial class DetailPage
         ViewModel.PropertyChanged -= OnHeaderStateChanged;
         ViewModel.PlayCommand.CanExecuteChanged -= OnHeaderPlayChanged;
         LayoutUpdated -= OnHeaderLayoutUpdated;
-        HomeMotion.PreferenceChanged -= OnHeaderMotionChanged;
+        HomeMotion.LevelChanged -= OnHeaderMotionChanged;
         _headerSystemSettings.AnimationsEnabledChanged -= OnHeaderSystemMotionChanged;
         ResetStickyHeader();
     }
@@ -178,17 +178,18 @@ public sealed partial class DetailPage
     {
         if (_headerShown) return;
         ClearHeaderPlayMove();
+        var generation = _headerPlayGeneration;
         var anchor = HeaderAnchor;
         var move = PrepareHeaderPlayMove(anchor);
         _headerShown = true;
-        SyncHeaderMotion();
-        if (move is not null)
+        if (move is not null || !HomeMotion.ConnectedAnimationsEnabled)
         {
-            // 关联按钮的落点不能跟随父卡片的Translation继续移动。
+            // 关联按钮的落点不能跟随父卡片移动。静态切换也要等横幅可见后才交接焦点。
             ClearHeaderMotion();
         }
-        else if (HeaderAnimationsEnabled)
+        else
         {
+            SyncHeaderMotion();
             var visual = ElementCompositionPreview.GetElementVisual(StickyHeader);
             // 仅首次入场播起点；已在隐式退场中的反转由Composition接续当前帧。
             // 隐式动画结束保留目标值，下一次显示无需重置到From。
@@ -202,7 +203,7 @@ public sealed partial class DetailPage
         StickyHeader.IsHitTestVisible = true;
         StickyHeader.Visibility = Visibility.Visible;
         if (move is not null) StickyHeader.UpdateLayout();
-        BeginHeaderPlayMove(move, anchor, returning: false);
+        BeginHeaderPlayMove(move, anchor, generation, returning: false);
     }
 
     private void HideStickyHeader(Button anchor, bool immediate)
@@ -210,6 +211,7 @@ public sealed partial class DetailPage
         if (!_headerShown && !immediate) return;
         _headerShown = false;
         ClearHeaderPlayMove();
+        var generation = _headerPlayGeneration;
         var move = immediate ? null : PrepareHeaderPlayMove(StickyPlayButton);
         if (XamlRoot is { } root && ReferenceEquals(FocusManager.GetFocusedElement(root), StickyPlayButton)
             && ReferenceEquals(anchor.XamlRoot, root)
@@ -219,33 +221,36 @@ public sealed partial class DetailPage
         if (move is not null)
         {
             ClearHeaderMotion();
-            BeginHeaderPlayMove(move, anchor, returning: true);
+            BeginHeaderPlayMove(move, anchor, generation, returning: true);
             return;
         }
         if (immediate) ClearHeaderMotion();
         StickyHeader.Visibility = Visibility.Collapsed;
     }
 
-    private bool HeaderAnimationsEnabled => HomeMotion.PreferenceEnabled && _headerSystemSettings.AnimationsEnabled;
-
     private void OnHeaderMotionChanged() => SyncHeaderMotion();
 
     private void OnHeaderSystemMotionChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args)
     {
-        var lifetime = _headerLifetime;
+        var lifetime = Volatile.Read(ref _headerLifetime);
+        var generation = Volatile.Read(ref _headerPlayGeneration);
+        var disabled = !sender.AnimationsEnabled;
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (_headerActive && lifetime == _headerLifetime) SyncHeaderMotion();
+            if (!_headerActive || lifetime != _headerLifetime) return;
+            // 同轮重新开启也要结束关闭时的交接，恢复后新发起的动作不受这次关闭影响。
+            SyncHeaderMotion(settle: disabled && generation == _headerPlayGeneration);
         });
     }
 
-    private void SyncHeaderMotion()
+    private void SyncHeaderMotion(bool settle = false)
     {
-        if (!_headerActive || !HeaderAnimationsEnabled)
+        var enabled = _headerActive && HomeMotion.ConnectedAnimationsEnabled;
+        if (!enabled || settle)
         {
             SettleHeaderPlayPosition();
             ClearHeaderMotion();
-            return;
+            if (!enabled) return;
         }
         if (_headerPlayAnimation is not null) return;
 

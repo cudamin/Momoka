@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -34,6 +35,10 @@ internal sealed partial class ShellNavigationProbe
         var title = Get<TextBlock>(page, "TrackTitle");
         var lyrics = Get<ListView>(page, "LyricsList");
         var systemContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+        var sampleLevels = Environment.GetEnvironmentVariable("MOMOKA_PROBE_MUSIC_ART") == "1";
+        if (sampleLevels) Require(!systemContrast && !DualScreenProbe.IsPaired && _options.ProbeSections is { Count: 1 } selected
+            && selected.Contains(Momoka.Infrastructure.ShellProbeSections.MicroMotion),
+            "切歌三档对照需要非高对比度、单屏独选的微动效分区");
 
         async Task MoveAsync(int index)
         {
@@ -98,6 +103,7 @@ internal sealed partial class ShellNavigationProbe
             Require(Landed(), "关动画切歌仍保留上一曲氛围图");
             await SaveReturnFrameAsync(shell, "music-ambient-disabled-render.png");
             HomeMotion.ApplyPreference(true);
+            if (sampleLevels) await CheckTrackArtworkAsync();
         }
 
         // 在系统读取边界模拟高对比度，不改变 Windows 本身的主题或无障碍设置。
@@ -132,6 +138,104 @@ internal sealed partial class ShellNavigationProbe
         await UntilAsync(() => page.Visibility == Visibility.Collapsed && !page.IsArtworkConnected);
         Require(current.Source is null && Landed(), "收起播放页后仍保留过渡图");
         trace.Add(new { step = "ambient-collapse-released", vm.CurrentKey });
+
+        // 已经走过 2、3 两首的延迟到图和禁用动画路径。复用同一匿名队列和真实按钮。
+        async Task CheckTrackArtworkAsync()
+        {
+            var bar = shell.MusicBarHost;
+            var issues = new List<string>();
+            var gpu = HomeMotion.GpuPreferenceEnabled;
+            var saved = HomeMotion.PreferenceLevel;
+            var counter = 0;
+            var hidden = 0;
+            var registration = bar.FormerArtwork.RegisterPropertyChangedCallback(Image.SourceProperty, (_, _) =>
+            {
+                if (bar.Visibility == Visibility.Collapsed && bar.FormerArtwork.Source is not null) hidden++;
+            });
+            try
+            {
+                foreach (var (level, switchTo, index, expectedCover, expectedAmbient) in new[]
+                {
+                    (UiAnimationLevel.Full, UiAnimationLevel.Reduced, 2, 220, 500),
+                    (UiAnimationLevel.Reduced, UiAnimationLevel.Full, 3, 100, 0),
+                    (UiAnimationLevel.Off, UiAnimationLevel.Off, 2, 0, 0),
+                    (UiAnimationLevel.Reduced, UiAnimationLevel.Reduced, 3, 100, 0)
+                })
+                {
+                    HomeMotion.ApplyPreference(level, gpu);
+                    await UntilAsync(() => page.FormerArtwork.Source is null && page.CoverFade is null
+                        && page.ArtworkImage.Source is not null && Landed() && Showing(vm.QueueIndex));
+                    var before = hidden;
+                    var oldCover = page.ArtworkImage.Source;
+                    var label = (++counter).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    Require(vm.QueueIndex == (index == 2 ? 3 : 2) && bar.Visibility == Visibility.Collapsed
+                        && page.Visibility == Visibility.Visible && HomeMotion.EffectiveLevel == level,
+                        "切歌对照未处于目标播放页、曲目或档位");
+                    Storyboard? cover = null;
+                    Storyboard? ambient = null;
+                    var frames = 0;
+                    void Collect(object? sender, object args)
+                    {
+                        if (vm.CurrentKey != tracks[index].IdentityKey) return;
+                        frames++;
+                        if (cover is null && page.CoverFade is { } c) { cover = c; c.Pause(); }
+                        if (ambient is null && page.AmbientFade is { } a) { ambient = a; a.Pause(); }
+                    }
+                    CompositionTarget.Rendering += Collect;
+                    try
+                    {
+                        await MoveAsync(index);
+                        await UntilAsync(() => Showing(index) && page.ArtworkImage.Source is not null
+                            && !ReferenceEquals(oldCover, page.ArtworkImage.Source) && frames >= 2);
+                        await WaitForDiagnosticsFrameAsync();
+                        var coverMs = DurationOf(cover);
+                        var ambientMs = DurationOf(ambient);
+                        if (coverMs > 0) cover!.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(coverMs / 2));
+                        if (ambientMs > 0) ambient!.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ambientMs / 2));
+                        await WaitForDiagnosticsFrameAsync();
+                        var imageValid = cover is null ? page.FormerArtwork.Source is null
+                            : ReferenceEquals(page.FormerArtwork.Source, oldCover) && page.FormerArtwork.Opacity is > 0 and < 1;
+                        var reading = new
+                        {
+                            step = "music-art-level", label, level = level.ToString(), next = switchTo.ToString(), index, gpu,
+                            frames, coverMs, ambientMs, imageValid, hiddenCrossfades = hidden - before,
+                            former = page.FormerArtwork.Opacity, formerAmbient = former.Opacity,
+                            vm.HasLyrics, title.Text, page.IsArtworkConnected, next.IsEnabled
+                        };
+                        trace.Add(reading);
+                        await SaveProbeScreenAsync($"music-art-{label}-middle-screen.png");
+                        HomeMotion.ApplyPreference(switchTo, gpu);
+                        var settled = Landed() && page.CoverFade is null && page.FormerArtwork.Source is null;
+                        trace.Add(new { step = "music-art-change", label, settled });
+                        if (switchTo != level && !settled) issues.Add(label + " 换档后旧动画仍在运行");
+                        if (coverMs != expectedCover || ambientMs != expectedAmbient || !imageValid || before != hidden)
+                            issues.Add(label + " 封面、背景时长或隐藏底栏动效不符");
+                    }
+                    finally
+                    {
+                        CompositionTarget.Rendering -= Collect;
+                        if (cover is not null && ReferenceEquals(cover, page.CoverFade)) cover.Resume();
+                        if (ambient is not null && ReferenceEquals(ambient, page.AmbientFade)) ambient.Resume();
+                    }
+                    await UntilAsync(() => Landed() && page.FormerArtwork.Source is null && page.CoverFade is null);
+                    Require(Showing(index) && title.Text == tracks[index].Name && lyrics.Visibility == Visibility.Visible
+                        && next.IsEnabled && next.IsHitTestVisible && HomeMotion.GpuPreferenceEnabled == gpu,
+                        "切歌改变了背景归属、歌词、按钮或 GPU 偏好");
+                    await SaveProbeScreenAsync($"music-art-{label}-end-screen.png");
+                }
+            }
+            finally
+            {
+                bar.FormerArtwork.UnregisterPropertyChangedCallback(Image.SourceProperty, registration);
+                HomeMotion.ApplyPreference(saved, gpu);
+            }
+            trace.Add(new { step = "music-art-summary", issues });
+            Require(issues.Count == 0, string.Join(" / ", issues));
+
+            static double DurationOf(Storyboard? board) => board is null ? 0
+                : board.Children.Count == 1 && board.Children[0] is DoubleAnimation animation
+                    ? animation.Duration.TimeSpan.TotalMilliseconds : -1;
+        }
 
         async Task RequireFallbackAsync(string reason)
         {

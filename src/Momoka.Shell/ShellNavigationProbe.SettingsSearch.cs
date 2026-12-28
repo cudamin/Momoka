@@ -29,7 +29,7 @@ internal sealed partial class ShellNavigationProbe
         var paths = CreateProbePaths("settings-search-layout");
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
         var theme = ThemeHost.Current.Id;
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         HomeMotion.ApplyPreference(false);
         var settingsWindow = SettingsWindow.CreateCaptionedWindow(page);
         _shortcutProbeWindows.Add(settingsWindow);
@@ -180,7 +180,7 @@ internal sealed partial class ShellNavigationProbe
             settingsWindow.AppWindow.Hide();
             settingsWindow.Content = null;
             ThemeHost.Apply(theme);
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             ResizeInspect(1420, 980);
         }
 

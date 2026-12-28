@@ -138,7 +138,7 @@ namespace Microsoft.UI.Xaml
         public bool Focus(FocusState state)
         {
             FocusCalls++;
-            if (!FocusAccepted || XamlRoot is null) return false;
+            if (!FocusAccepted || XamlRoot is null || Parent?.Visibility == Visibility.Collapsed) return false;
             FocusState = state;
             XamlRoot.FocusedElement = this;
             return true;
@@ -170,7 +170,8 @@ namespace Microsoft.UI.Xaml
         public void RaiseLoaded() { IsLoaded = true; _loaded?.Invoke(this, new()); }
         public void RaiseUnloaded() { IsLoaded = false; _unloaded?.Invoke(this, new()); }
         public void RaiseLayout() => _layoutUpdated?.Invoke(this, new());
-        public void UpdateLayout() { }
+        public Action? DuringUpdateLayout { get; set; }
+        public void UpdateLayout() => DuringUpdateLayout?.Invoke();
         public Microsoft.UI.Xaml.Media.GeneralTransform TransformToVisual(UIElement target)
         {
             TransformCalls++;
@@ -443,12 +444,15 @@ namespace Momoka.Shell.Views
     {
         private static Action? _changed;
         public static bool AnimationsEnabled => PreferenceEnabled && Windows.UI.ViewManagement.UISettings.Enabled;
+        public static bool ConnectedAnimationsEnabled => AnimationsEnabled && !_reduced;
+        private static bool _reduced;
         public static bool PreferenceEnabled { get; private set; } = true;
         public static int Subscriptions => _changed?.GetInvocationList().Length ?? 0;
-        public static event Action? PreferenceChanged { add => _changed += value; remove => _changed -= value; }
-        public static void ApplyPreference(bool enabled)
+        public static event Action? LevelChanged { add => _changed += value; remove => _changed -= value; }
+        public static void ApplyPreference(bool enabled, bool reduced = false)
         {
             PreferenceEnabled = enabled;
+            _reduced = reduced;
             _changed?.Invoke();
         }
     }

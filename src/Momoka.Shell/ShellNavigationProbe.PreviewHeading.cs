@@ -28,7 +28,7 @@ internal sealed partial class ShellNavigationProbe
             path => path.EndsWith("/Images/Logo", StringComparison.Ordinal) ? logoBytes : posterBytes, "标题交接探针拒绝写入");
         var frame = new Frame { CacheSize = 2 };
         _root.Children.Add(frame);
-        var savedMotion = HomeMotion.PreferenceEnabled;
+        using var savedMotion = new ProbeMotionScope();
         DetailPage? target = null;
         PosterCard? source = null;
         Storyboard? board = null;
@@ -210,7 +210,7 @@ internal sealed partial class ShellNavigationProbe
             target?.StopPreviewHeadingMotion();
             if (source is not null) Call(source, "SuppressHoverDwell");
             RemoveProbeFrame(frame);
-            HomeMotion.ApplyPreference(savedMotion);
+            savedMotion.Restore();
         }
 
         void FreezeLoaded(object sender, RoutedEventArgs args)

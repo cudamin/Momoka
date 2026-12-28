@@ -32,6 +32,14 @@ internal sealed partial class ShellNavigationProbe
         {
             _window.TopMost = true;
             var input = Descendants(search).OfType<TextBox>().Single();
+            Require(input.Focus(FocusState.Keyboard), "剧资源搜索无法取得键盘焦点");
+            await LayoutAsync(picker);
+            var focusedFrame = Descendants(input).OfType<Border>().Single(border => border.Name == "BorderElement");
+            var submitSearch = Descendants(input).OfType<Button>().Single(button => button.Name == "QueryButton");
+            Require(ReferenceEquals(FocusManager.GetFocusedElement(picker.XamlRoot), input)
+                && search.MinHeight == PanelRowHeight && search.MinWidth == 0 && Math.Abs(focusedFrame.ActualHeight - PanelRowHeight) < 1
+                && input.Padding == new Thickness(10, 0, 6, 0) && PanelVisible(submitSearch) && submitSearch.IsEnabled,
+                "剧资源搜索的焦点、输入高度、文字留白或提交键异常");
             var searchPeer = FrameworkElementAutomationPeer.CreatePeerForElement(search);
             Require(searchPeer is AutoSuggestBoxAutomationPeer && searchPeer.GetAutomationId() == "ResourceSearch",
                 "新搜索栏没有实际UIA句柄或原生查询能力");
@@ -51,6 +59,13 @@ internal sealed partial class ShellNavigationProbe
             Require(vm.SelectedCount == 1 && original.Where(row => row.History.Id != 2).All(row => !row.Selected),
                 "搜索没有保留当前匹配选择，或筛掉的资源仍授权整理");
             await SaveProbeScreenAsync("mp-series-search-filtered-screen.png", PopupContaining(picker));
+            var clearSearch = Descendants(input).OfType<Button>().Single(button => button.Name == "DeleteButton");
+            Require(PanelVisible(clearSearch) && clearSearch.IsEnabled, "剧资源搜索缺少原生清除键");
+            new ButtonAutomationPeer(clearSearch).Invoke();
+            await UntilAsync(() => vm.Rows.Count == 6 && vm.SearchText.Length == 0 && search.Text.Length == 0);
+            await LayoutAsync(picker);
+            Require(ReferenceEquals(FocusManager.GetFocusedElement(picker.XamlRoot), input) && !PanelVisible(clearSearch),
+                "清空剧资源筛选后未保留编辑焦点或清除键未收起");
             await EnterAsync("");
             await UntilAsync(() => vm.Rows.Count == 6);
             Require(vm.SelectedCount == 1 && ReferenceEquals(original[1], vm.Rows[1]),
@@ -169,9 +184,34 @@ internal sealed partial class ShellNavigationProbe
                 Require(search.ActualWidth > 120 && list.ActualWidth > 180 && list.ActualHeight > 100, "窄窗搜索或清单被工具栏挤没");
                 var bounds = search.TransformToVisual(panel).TransformBounds(new Windows.Foundation.Rect(0, 0, search.ActualWidth, search.ActualHeight));
                 Require(Math.Abs(bounds.X) < 1 && Math.Abs(bounds.Right - panel.ActualWidth) < 1, "搜索栏未铺满工具栏宽度");
-                var searchFrame = Descendants(input).OfType<Border>().Single(border => border.Name == "BorderElement");
+                var editor = Descendants(search).OfType<TextBox>().Single();
+                var searchFrame = Descendants(editor).OfType<Border>().Single(border => border.Name == "BorderElement");
                 Require(searchFrame.BorderThickness != default && Math.Abs(searchFrame.ActualHeight - PanelRowHeight) < 1,
                     $"搜索栏描边或高度不正确：{searchFrame.ActualHeight} DIP");
+                Require(editor.Focus(FocusState.Keyboard), $"{width} 剧资源搜索不能键盘聚焦");
+                editor.Text = "*S01E0?*.mkv E02";
+                await UntilAsync(() => vm.Rows.Count == 1 && vm.Rows[0].History.Id == 2 && vm.SearchText == editor.Text);
+                await LayoutAsync(picker);
+                var erase = Descendants(editor).OfType<Button>().Single(item => item.Name == "DeleteButton");
+                var submit = Descendants(editor).OfType<Button>().Single(item => item.Name == "QueryButton");
+                var eraseArea = Bounds(erase, editor);
+                var submitArea = Bounds(submit, editor);
+                Require(ReferenceEquals(FocusManager.GetFocusedElement(picker.XamlRoot), editor)
+                    && PanelVisible(erase) && erase.IsEnabled && PanelVisible(submit) && submit.IsEnabled
+                    && eraseArea.Left > editor.Padding.Left && eraseArea.Right <= submitArea.Left + 1
+                    && submitArea.Right <= editor.ActualWidth + 1 && Math.Min(eraseArea.Top, submitArea.Top) >= -1
+                    && Math.Max(eraseArea.Bottom, submitArea.Bottom) <= editor.ActualHeight + 1,
+                    $"{width} 剧资源搜索失焦或清除与提交相撞：{eraseArea} / {submitArea}");
+                await SaveProbeScreenAsync($"mp-series-search-{width}-screen.png", PopupContaining(picker));
+                new ButtonAutomationPeer(submit).Invoke();
+                await LayoutAsync(picker);
+                Require(vm.Rows.Count == 1 && vm.Rows[0].History.Id == 2 && PanelVisible(erase),
+                    $"{width} 剧资源查询键改变筛选结果或遮蔽清除键");
+                new ButtonAutomationPeer(erase).Invoke();
+                await UntilAsync(() => vm.Rows.Count == 6 && editor.Text.Length == 0 && !PanelVisible(erase));
+                Require(ReferenceEquals(FocusManager.GetFocusedElement(picker.XamlRoot), editor) && PanelVisible(submit)
+                    && server.Queries.Count == historyReads && server.Writes == 0 && server.PreviewIds.Length == 0,
+                    $"{width} 清空后失焦、丢失查询入口或意外请求服务");
                 var selection = Get<Button>(picker, "ToggleResourceSelection");
                 var toolbarTop = selection.TransformToVisual(panel).TransformPoint(default).Y;
                 foreach (var name in toolbarButtons)

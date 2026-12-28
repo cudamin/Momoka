@@ -10,8 +10,41 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    // 匿名播放页不走 EnterPlayer。沿用正式播放的标题栏接管，否则框架三键会叠在画面上。
+    private IDisposable UsePlayerProbeTitleBar([System.Runtime.CompilerServices.CallerMemberName] string scenario = "")
+    {
+        var window = _window ?? throw new InvalidOperationException("播放控件取景缺少窗口");
+        var previous = window.PlaybackTitleBar;
+        var before = window.TitleBarMetrics;
+        var trace = Path.Combine(_options.Paths.LogDirectory, "player-title-frame.txt");
+        try
+        {
+            window.PlaybackTitleBar = true;
+            var current = window.TitleBarMetrics;
+            File.AppendAllText(trace, $"{scenario} before={previous}/{before} playback={window.PlaybackTitleBar}/{current}\n");
+            Require(window.UsesCustomTitleBar && window.PlaybackTitleBar && current is (0, 0),
+                $"{scenario} 框架标题栏仍覆盖播放控件，高度/右侧留白 {current}");
+            return new ProbePageScope(Restore);
+        }
+        catch
+        {
+            window.PlaybackTitleBar = previous;
+            throw;
+        }
+
+        void Restore()
+        {
+            window.PlaybackTitleBar = previous;
+            var restored = window.TitleBarMetrics;
+            File.AppendAllText(trace, $"{scenario} restored={window.PlaybackTitleBar}/{restored}\n");
+            Require(window.PlaybackTitleBar == previous && restored == before,
+                $"{scenario} 没有还原原标题栏，高度/右侧留白 {before} → {restored}");
+        }
+    }
+
     private async Task PlayerTransportAsync()
     {
+        using var playerTitle = UsePlayerProbeTitleBar();
         using var fixture = CreateFixture();
         fixture.Settings.Mpv.Pipeline = VideoPipelineKind.Integrated;
         fixture.Settings.Danmaku.Enabled = true;
@@ -31,7 +64,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             ResizeProbeClient(1100, 760);
-            page.ShowChromeForShot(null);
+            page.ShowChromeForShot(null, sampleMinimize: false);
             await LayoutAsync(page);
             var result = page.ProbeTransportLayout();
             Require(result.Ok, result.Detail);

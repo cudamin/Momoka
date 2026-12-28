@@ -56,7 +56,7 @@ internal sealed partial class ShellNavigationProbe
         var busy = false;
         MoviePilotJourneySession? moviePilotJourney = null;
         using var settingsMoviePilot = new MoviePilotClient(new RejectNetwork());
-        var animationPreference = HomeMotion.PreferenceEnabled;
+        using var animationPreference = new ProbeMotionScope();
         void Add(string id, string label, Func<Task> action, bool keepJourney = false)
         {
             var button = new Button { Content = label };
@@ -107,7 +107,28 @@ internal sealed partial class ShellNavigationProbe
             return Task.CompletedTask;
         });
         Add("InspectSettingsOpening", "聚合设置开窗", () => SettingsOpeningAsync(inspect: true));
+        AddCheck("InspectSettingsInlineHost", "主窗内设置布局与返回", InlineSettingsHostAsync, ShellProbeSections.Settings);
         AddCheck("InspectSettingsSearchLayout", "设置搜索、无标题分隔线与滚动条避让", SettingsSearchLayoutAsync, ShellProbeSections.Settings, 60);
+        AddCheck("InspectMoreFormsReference", "更多表单与设置实屏", InspectMoreFormsReferenceAsync, ShellProbeSections.MoreForms, timeoutSeconds: 240);
+        AddCheck("InspectSelectionSurfaces", "设置下拉选择实屏", InspectSelectionSurfacesAsync, ShellProbeSections.SelectionSurfaces, timeoutSeconds: 240);
+        AddCheck("InspectSelectionHosts", "设置双宿主实屏", InspectSelectionHostsAsync, ShellProbeSections.SelectionHosts, timeoutSeconds: 240);
+        AddCheck("InspectSelectionInput", "设置下拉键鼠选择", async () =>
+        {
+            inspectKeyboardStarted.TrySetResult();
+            await InspectSelectionInputAsync();
+        }, ShellProbeSections.SelectionSurfaces, timeoutSeconds: 900);
+        AddCheck("InspectSelectionKeyboard", "设置下拉纯键盘", async () =>
+        {
+            inspectKeyboardStarted.TrySetResult();
+            await InspectSelectionInputAsync(keyboardOnly: true);
+        }, ShellProbeSections.SelectionSurfaces, timeoutSeconds: 900);
+        AddCheck("InspectMoreFormsInput", "更多表单键鼠取消", async () =>
+        {
+            inspectKeyboardStarted.TrySetResult();
+            await InspectMoreFormsInputAsync();
+        }, ShellProbeSections.MoreForms, timeoutSeconds: 900);
+        AddCheck("InspectDanmakuInput", "极窄播放与弹幕输入", InspectDanmakuInputAsync, ShellProbeSections.Playback, timeoutSeconds: 420);
+        AddCheck("InspectFilterInput", "筛选键鼠往返", () => FilterJourneyAsync(manual: true), timeoutSeconds: 420);
         AddCheck("InspectLibraryCache", "媒体库缓存往返", PerformanceLibraryCacheAsync);
         AddCheck("InspectLibraryCollections", "合集移除与权限", LibraryCollectionsAsync);
         AddCheck("InspectJellyfinUpload", "Jellyfin字幕上传", JellyfinUploadAsync);
@@ -120,6 +141,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectMusicPageVolume", "音乐播放页音量用户流程", MusicPageVolumeAsync, ShellProbeSections.Music, timeoutSeconds: 105);
         AddCheck("InspectMusicModes", "音乐随机与自然换曲流程", MusicModesAsync, ShellProbeSections.Music, timeoutSeconds: 60);
         AddCheck("InspectMusicPagingFailure", "音乐分页定位失败反例", () => MusicPagingAsync(failEntryLocator: true), ShellProbeSections.Music);
+        AddCheck("InspectPreviewKeyboard", "预览首个 Tab 与 Shift+Tab", PreviewKeyboardAsync, ShellProbeSections.PreviewLayout);
         AddCheck("InspectKeyboardJourney", "登录到设置的真实键盘流程", () => KeyboardJourneyAsync(), ShellProbeSections.Shell, timeoutSeconds: 900);
         AddCheck("InspectKeyboardJourneyManual", "手动完成键盘验收（屏内提示）", async () =>
         {
@@ -148,6 +170,11 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectLibraryDiscoverySearch", "搜索人物合集和列表", LibraryDiscoverySearchAsync);
         AddCheck("InspectLibraryDiscoveryPeople", "Plex人物与题材", LibraryDiscoveryPeopleAsync);
         AddCheck("InspectLibraryDiscoveryFilters", "Plex筛选排序和字母", LibraryDiscoveryFiltersAsync);
+        AddCheck("InspectLibraryDetailKeyboard", "片库详情首个 Tab 与 Shift+Tab", async () =>
+        {
+            inspectKeyboardStarted.TrySetResult();
+            await LibraryDetailKeyboardAsync();
+        }, ShellProbeSections.LibraryReturn, timeoutSeconds: 900);
         AddCheck("InspectDeepReturn", "媒体库深返回锚点", PerformanceDeepLibraryReturnAsync);
         AddCheck("InspectDetailScrollPerformance", "详情竖滚帧节奏", PerformanceDetailScrollAsync, ShellProbeSections.Performance, timeoutSeconds: 60);
         AddCheck("InspectLongSeries", "长剧季跳与首尾焦点", PerformanceLongSeriesAsync, ShellProbeSections.Performance, timeoutSeconds: 90);
@@ -430,7 +457,7 @@ internal sealed partial class ShellNavigationProbe
         subscriptionCovers?.Release();
         if (frame.Content is IShellContent page) page.Release();
         _root.Children.Remove(layout);
-        HomeMotion.ApplyPreference(animationPreference);
+        animationPreference.Restore();
 
         void AddCheck(string id, string label, Func<Task> check, string section = ShellProbeSections.Library, int timeoutSeconds = 180) => Add(id, label, async () =>
         {

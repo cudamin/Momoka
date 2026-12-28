@@ -407,7 +407,7 @@ Check("增强中的底色跟随主题目标变化", () =>
     }
     finally { target.Color = previousTarget; }
 });
-Check("外观通知不重新查询主页且导入默认通知全部", () =>
+Check("界面动画和外观单项通知不重新查询主页，导入、重置同步档位和 GPU 偏好并通知全部", () =>
 {
     var home = 0;
     var appearance = 0;
@@ -421,6 +421,17 @@ Check("外观通知不重新查询主页且导入默认通知全部", () =>
     ShellPrefs.DetailLayoutChanged += Layout;
     try
     {
+        foreach (var level in Enum.GetValues<UiAnimationLevel>())
+            foreach (var gpu in new[] { false, true })
+            {
+                ui.AnimationLevel = level;
+                ui.GpuAnimationsEnabled = gpu;
+                ShellPrefs.ApplyMotion(ui);
+                if (HomeMotion.Preference != (level, gpu)) throw new InvalidOperationException("动画偏好通知不完整");
+                Equal(0, home);
+                Equal(0, appearance);
+                Equal(0, layout);
+            }
         ShellPrefs.ApplyAppearance(ui);
         Equal(0, home);
         Equal(1, appearance);
@@ -428,11 +439,18 @@ Check("外观通知不重新查询主页且导入默认通知全部", () =>
         ShellPrefs.ApplyDetailLayout(ui);
         Equal(0, home);
         Equal(1, layout);
+        ui.AnimationLevel = UiAnimationLevel.Reduced;
+        ui.GpuAnimationsEnabled = true;
         ShellPrefs.Apply(ui);
         Equal(1, home);
         Equal(2, appearance);
         Equal(2, layout);
-        if (!HomeMotion.Enabled) throw new InvalidOperationException("导入后的动画开关没有恢复");
+        if (HomeMotion.Preference != (UiAnimationLevel.Reduced, true)) throw new InvalidOperationException("导入未传递档位和 GPU 偏好");
+        ShellPrefs.Apply(new UiSettings());
+        Equal(2, home);
+        Equal(3, appearance);
+        Equal(3, layout);
+        if (HomeMotion.Preference != (UiAnimationLevel.Full, false)) throw new InvalidOperationException("全局重置未传递当前兼容状态");
     }
     finally
     {

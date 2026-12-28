@@ -70,6 +70,24 @@ internal static class LibraryControlsUnifyTests
             {
                 var track = Named(View(view), name);
                 Assert.Equal("{StaticResource EgPageTabTrackStyle}", track.Attribute("Style")?.Value, view);
+                XNamespace views = "using:Momoka.Shell.Views";
+                Assert.Equal(count == 0 ? null : "True", track.Attribute(views + "PageTabMotion.IsEnabled")?.Value, view);
+                var grid = track.Elements().Single();
+                Assert.Equal("Grid", grid.Name.LocalName, view);
+                var layers = grid.Elements().ToArray();
+                Assert.Equal(2, layers.Length, view);
+                Assert.Equal("Canvas", layers[0].Name.LocalName, view);
+                Assert.Equal("False", layers[0].Attribute("IsHitTestVisible")?.Value, view);
+                var pill = layers[0].Elements().Single();
+                Assert.Equal("Border", pill.Name.LocalName, view);
+                Assert.Equal("SectionPill", pill.Attribute(Xaml + "Name")?.Value, view);
+                Assert.Equal("False", pill.Attribute("IsHitTestVisible")?.Value, view);
+                Assert.Equal("Collapsed", pill.Attribute("Visibility")?.Value, view);
+                Assert.Equal("0.5,0.5", pill.Attribute("RenderTransformOrigin")?.Value, view);
+                Assert.Equal("{ThemeResource EgPageTabSelectedBackground}", pill.Attribute("Background")?.Value, view);
+                Assert.Equal("{StaticResource EgSegmentedItemCornerRadius}", pill.Attribute("CornerRadius")?.Value, view);
+                Assert.Equal(views + "WrapRow", layers[1].Name, view);
+                Assert.Equal(count, layers[1].Elements().Count(), view);
                 var buttons = track.Descendants().Where(element => element.Name.LocalName == "ToggleButton").ToArray();
                 Assert.Equal(count, buttons.Length, view);
                 foreach (var button in buttons) Assert.Equal("{StaticResource EgPageTabStyle}", button.Attribute("Style")?.Value, view);
