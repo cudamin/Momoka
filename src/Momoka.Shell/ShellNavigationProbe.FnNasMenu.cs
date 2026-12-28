@@ -394,7 +394,7 @@ internal sealed partial class ShellNavigationProbe
         {
             await LayoutAsync(dialog);
             var list = Get<ListView>(dialog, "FileList");
-            var marked = Get<RadioButton>(dialog, "MarkedTab");
+            var marked = Get<ToggleButton>(dialog, "MarkedTab");
             var confirm = Get<Button>(dialog, "ConfirmRemoveOnly");
             var problem = Get<InfoBar>(dialog, "Problem");
             var first = (Grid)list.Items[0];

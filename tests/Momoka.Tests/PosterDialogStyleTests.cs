@@ -1361,12 +1361,90 @@ internal static class PosterDialogStyleTests
             Assert.Contains("marked.IsChecked == true && all.IsChecked == false", flow);
         });
 
+        Test("飞牛确认层：首帧完全挡住下层操作，截屏时未选与已选页签均需禁用文字", () =>
+        {
+            var style = Resource(Theme("Styles"), "EgPageTabStyle");
+            foreach (var state in new[] { "Disabled", "CheckedDisabled" })
+            {
+                var body = Named(style, state);
+                var label = body.Descendants().Single(node => (string?)node.Attribute("Target") == "TabLabel.Foreground");
+                Assert.Equal("{ThemeResource EgTextFaintBrush}", (string?)label.Attribute("Value"));
+            }
+            var probe = Probe("PosterDialogs");
+            var flow = probe.Split("private async Task CheckEpisodeTabsAsync(")[1].Split("private async Task CheckEpisodeGroupsAsync(")[0];
+            var focus = flow.IndexOf("await RequireConfirmationFocus(dialog, list)", StringComparison.Ordinal);
+            var commit = flow.IndexOf("await rendered.Task.WaitAsync(", StringComparison.Ordinal);
+            var check = flow.IndexOf("before = RequireEpisodeTabs(dialog, tag, enabled: false, selected: tab)", StringComparison.Ordinal);
+            var shot = flow.IndexOf("await SaveProbeScreenAsync($\"fn-tab-confirm-", StringComparison.Ordinal);
+            Assert.True(focus >= 0 && focus < commit && commit < shot && shot < check);
+            var subscribe = flow.IndexOf("CompositionTarget.Rendered += OnRendered", StringComparison.Ordinal);
+            Assert.True(subscribe >= 0 && subscribe < flow.IndexOf("ClickDialogPrimary(dialog)", StringComparison.Ordinal));
+            Assert.Contains("RequireEpisodeTabs(dialog, tag, enabled: false, selected: tab)", flow);
+            Assert.Contains("CompositionTarget.Rendered -= OnRendered", flow);
+            Assert.Contains("fn-tab-frames.txt", flow);
+            Assert.Contains("!item.IsEnabled && item.IsChecked == (item == tab)", flow);
+            Assert.Contains("Read(\"focus\")", flow);
+            Assert.Contains("Read(\"rendered\")", flow);
+            Assert.Contains("Read(\"captured\")", flow);
+            Assert.DoesNotContain("VisualStateManager.GoToState", flow);
+            RequireFullFrame(flow);
+            foreach (var missing in new[] { "!panelFrameStarted", "PanelVisible(cover)", "Read(\"partial\")", "CompositionTarget.Rendering -= OnRendering",
+                "RequireEpisodeCover(\"rendered\")", "RequireEpisodeCover(\"captured\")", "fn-tab-cover.txt", "cover.Background is SolidColorBrush",
+                "box.Right <= cover.ActualWidth", "FindElementsInHostCoordinates", "Inside(hit, cover)", "peer.IsEnabled()", "toggle.ToggleState" })
+                Assert.Throws<AssertionException>(() => RequireFullFrame(flow.Replace(missing, "", StringComparison.Ordinal)));
+
+            static void RequireFullFrame(string body)
+            {
+                var click = body.IndexOf("ClickDialogPrimary(dialog)", StringComparison.Ordinal);
+                var subscribe = body.IndexOf("CompositionTarget.Rendering += OnRendering", StringComparison.Ordinal);
+                Assert.True(subscribe >= 0 && subscribe < click);
+                Assert.Contains("CompositionTarget.Rendering -= OnRendering", body);
+                var rendering = body.Split("void OnRendering(")[1].Split("void OnRendered(")[0];
+                Assert.Contains("!PanelVisible(cover)", rendering);
+                Assert.Contains("Read(\"rendering\")", rendering);
+                Assert.Contains("panelFrameStarted = true", rendering);
+                var rendered = body.Split("void OnRendered(")[1].Split("CompositionTarget.Rendering +=")[0];
+                var early = rendered.IndexOf("if (!panelFrameStarted)", StringComparison.Ordinal);
+                var partial = rendered.IndexOf("Read(\"partial\")", StringComparison.Ordinal);
+                var complete = rendered.IndexOf("Read(\"rendered\")", StringComparison.Ordinal);
+                Assert.True(early >= 0 && early < partial && partial < complete);
+                Assert.Contains("return;", rendered[partial..complete]);
+                Assert.Contains("RequireEpisodeCover(\"rendered\")", rendered[complete..]);
+                Assert.Contains("RequireEpisodeCover(\"captured\")", body);
+                Assert.Contains("fn-tab-cover.txt", body);
+                Assert.Contains("cover.Background is SolidColorBrush", body);
+                Assert.Contains("fill.Color.A == 255 && fill.Opacity == 1", body);
+                Assert.Contains("box.Left >= 0 && box.Top >= 0 && box.Right <= cover.ActualWidth && box.Bottom <= cover.ActualHeight", body);
+                Assert.Contains("VisualTreeHelper.FindElementsInHostCoordinates", body);
+                Assert.Contains("Inside(hit, cover)", body);
+                Assert.Contains("!peer.IsEnabled()", body);
+                Assert.Contains("toggle.ToggleState == (item == tab ? ToggleState.On : ToggleState.Off)", body);
+                Assert.DoesNotContain("Task.Delay", body);
+                Assert.DoesNotContain("UntilAsync(() => EpisodeTabFace", body);
+            }
+
+            var validation = probe.Split("private static string RequireEpisodeTabs(")[1].Split("private async Task CheckEpisodeTabsAsync(")[0];
+            Assert.Contains("tab.IsEnabled == enabled && tab.IsChecked == (tab == selected)", validation);
+            Assert.Contains("state == expectedState && actual == expected", validation);
+            Assert.Contains("tab == selected ? \"CheckedDisabled\" : \"Disabled\"", validation);
+            Assert.Contains("PanelToken<Brush>(\"EgTextFaintBrush\")", validation);
+        });
+
         Test("飞牛剧集页签沿用统一页签外观，移出失败直接显示待删除项和撤销入口", () =>
         {
             var page = XElement.Load(Shell("Views", "FnNasManageEpisodesDialog.xaml"));
             var tabs = page.Descendants().Where(e => ((string?)e.Attribute(X + "Name"))?.EndsWith("Tab", StringComparison.Ordinal) == true).ToArray();
             Assert.Equal(4, tabs.Length);
-            foreach (var tab in tabs) CheckTab(tab);
+            foreach (var tab in tabs)
+            {
+                CheckTab(tab);
+                var sample = new XElement("Grid", new XElement(tab));
+                CheckView("FnNasManageEpisodesDialog.xaml", sample);
+                Assert.Throws<AssertionException>(() => CheckView("OtherDialog.xaml", sample));
+                sample.Elements().Single().SetAttributeValue("Style", "{StaticResource EgPanelLockStyle}");
+                Assert.Throws<AssertionException>(() => CheckView("FnNasManageEpisodesDialog.xaml", sample));
+                CheckView("OtherDialog.xaml", sample);
+            }
             var broken = new XElement(tabs[0]) { Name = "Button" };
             Assert.Throws<AssertionException>(() => CheckTab(broken));
             Assert.False(page.Descendants().Any(e => (string?)e.Attribute(X + "Name") == "SeasonTitle"), "标题已经包含季名");
@@ -1380,6 +1458,30 @@ internal static class PosterDialogStyleTests
                 Assert.Equal("ToggleButton", tab.Name.LocalName);
                 Assert.Equal("{StaticResource EgPageTabStyle}", (string?)tab.Attribute("Style"));
                 Assert.Equal("OnTabChanged", (string?)tab.Attribute("Click"));
+            }
+        });
+
+        Test("飞牛删除重试按当前页签类型取控件，移出成功后仅重试改号", () =>
+        {
+            var page = XElement.Load(Shell("Views", "FnNasManageEpisodesDialog.xaml"));
+            var type = Named(page, "MarkedTab").Name.LocalName;
+            var menu = Probe("FnNasMenu");
+            Check(menu);
+            Assert.Throws<AssertionException>(() => Check(menu.Replace($"Get<{type}>(dialog, \"MarkedTab\")", "Get<RadioButton>(dialog, \"MarkedTab\")", StringComparison.Ordinal)));
+            Assert.Throws<AssertionException>(() => Check(menu.Replace("False/m2", "True/m2", StringComparison.Ordinal)));
+            Assert.Throws<AssertionException>(() => Check(menu.Replace("bodies[0] == bodies[1]", "true", StringComparison.Ordinal)));
+
+            void Check(string source)
+            {
+                Assert.Contains($"Get<{type}>(manageDialog, \"MarkedTab\")", source);
+                Assert.Contains("移出并删除文件", source);
+                Assert.Contains("\\\"delete_file\\\":1,\\\"media_guids\\\":[\\\"m2\\\"]", source);
+                var retry = source.Split("private async Task CheckEpisodeRetryAsync()")[1];
+                Assert.Contains($"Get<{type}>(dialog, \"MarkedTab\")", retry);
+                Assert.Contains("Get<Button>(dialog, \"ConfirmRemoveOnly\")", retry);
+                Assert.Contains("!marked.IsEnabled && !list.IsEnabled && !dialog.IsPrimaryButtonEnabled", retry);
+                Assert.Contains("state.Find(\"m2\") is null && state.PendingDeletion().Count == 0", retry);
+                Assert.Contains("removals.SequenceEqual([\"False/m2\"]) && bodies.Count == 2 && bodies[0] == bodies[1]", retry);
             }
         });
 
@@ -1695,6 +1797,9 @@ internal static class PosterDialogStyleTests
         Test("前端一致性手册中的弹窗角色可在对应字典或视图中找到", () =>
         {
             var guide = File.ReadAllText(Shell("..", "..", "docs", "前端一致性.md"));
+            Assert.Contains("飞牛库封面使用 `RadioButton`", guide);
+            Assert.Contains("飞牛剧集页签使用统一的 `EgPageTabStyle`", guide);
+            Assert.False(guide.Contains("飞牛库封面和剧集页签保留 RadioButton", StringComparison.Ordinal));
             foreach (var role in new[] { "ToggleSwitchFillOn", "ToggleSwitchStrokeOn", "ToggleSwitchKnobFillOn", "RadioChoiceState",
                 "EgCaptionStyle", "EgSubheadStyle", "跟随外观设置缩放", "EgPosterDialogStyle", "DialogBounds.TitleBarGap",
                 "ContentDialogMaxWidth", "宽度上限只交给模板内的表面" })
@@ -2029,6 +2134,7 @@ internal static class PosterDialogStyleTests
                         "SelectChoice" or "SeededFilter" or "HitAndRunFilter" => "ResourceFilterOptionStyle",
                         "SelectSite" => "SiteCardToggleStyle",
                         "SubscriptionSitesInput" or "FilterGroupsInput" => "EgPanelTogglePickerStyle",
+                        "AllTab" or "UnknownTab" or "VersionsTab" or "MarkedTab" when view == "FnNasManageEpisodesDialog" => "EgPageTabStyle",
                         _ => "EgPanelLockStyle"
                     };
                     Assert.Equal("{StaticResource " + toggle + "}", style, id);
