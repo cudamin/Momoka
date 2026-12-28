@@ -243,6 +243,62 @@ internal static class MotionWiringTests
             Assert.Contains("focus.FocusState != FocusState.Unfocused", path);
             Assert.Contains("fixture.Actions.Plays == 0", path);
         });
+        Test("动画偏好从当前窗口的内容根开始双向 Tab 遍历，逐步核对真实焦点", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.SettingsAnimation.cs"));
+            var route = Between(probe, "Control[] stops =", "预期 {AutomationProperties.GetName(target)}");
+            Assert.Contains("FocusNavigationDirection.Next, FocusNavigationDirection.Previous", route);
+            Assert.Contains("new FindNextElementOptions { SearchRoot = page.XamlRoot.Content }", route);
+            Assert.Contains("FocusManager.TryMoveFocus(direction, navigation);", route);
+            Assert.Contains("FocusManager.GetFocusedElement(page.XamlRoot)", route);
+            Assert.Contains("ReferenceEquals(focused, target)", route);
+            Assert.DoesNotContain("target.Focus(", route);
+        });
+        Test("英文重启同步原生资源，两种兼容值分别验证四条中途切档与旧回调", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.SettingsAnimation.cs"));
+            Assert.Contains("UiLanguage.Initialize(UiLanguages.English);", probe);
+            Assert.Contains("UiLanguage.Initialize(language);", probe);
+            Assert.Contains("category == \"Settings category\"", probe);
+            var interrupt = Between(probe, "private async Task InterruptAnimationPreferencesAsync", "private async Task ReopenAnimationSettingsAsync");
+            var cases = Between(interrupt, "foreach (var gpu in new[] { true, false })", "Require(changes == 14");
+            Assert.Contains("SeedAnimationCompatibility(fixture, gpu);", cases);
+            Assert.Contains("await InterruptAsync(full, gpu, reduced);", cases);
+            Assert.Contains("await InterruptAsync(reduced, gpu, off);", cases);
+            Assert.Contains("await InterruptAsync(full, gpu, off);", cases);
+            Assert.Contains("await InterruptAsync(reduced, gpu, full);", cases);
+            Assert.Contains("await SelectAnimationLevelAsync(before.Combo, to, InFlightAsync, CheckAtInput);", interrupt);
+            Assert.Contains("ReferenceEquals(board, observedBoard)", interrupt);
+            Assert.Contains("input >= start && end >= input && end <= stopped", interrupt);
+            Assert.Contains("receipt.IsFadingIn(start, input, from == reduced, observedMs, elapsed)", interrupt);
+            Assert.Contains("Stopwatch.GetElapsedTime(stopped, checkedAt).TotalMilliseconds >= 160", interrupt);
+            Assert.Contains("SettingsRowsProbeExecution.Read(motion) == settled && !motion.IsAnimating && changes == count + 1", interrupt);
+            Assert.Contains("ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), current.Combo)", interrupt);
+            Assert.Contains("saved.AnimationLevel == to && saved.GpuAnimationsEnabled == gpu", interrupt);
+            Assert.Contains("!disabled.IsAnimating && receipt.Validate(began, Stopwatch.GetTimestamp(), 1, true, false, false)", interrupt);
+        });
+        Test("设置下拉跨帧保留父对象，选择前重验容器，实窗另验关闭和完整回收", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.SettingsAnimation.cs"));
+            Assert.Contains("await VerifyAnimationSelectionLifetimeAsync(page, fixture);", source);
+            var lifetime = Between(source, "private async Task VerifyAnimationSelectionLifetimeAsync", "private static async Task<(ItemsControl Rows,");
+            Assert.Equal(3, lifetime.Split("CheckUnchanged();", StringSplitOptions.None).Length);
+            Assert.Contains("ReferenceEquals(error, failure)", lifetime);
+            Assert.Contains("main == Stamp(paths.SettingsFile) && backup == Stamp(paths.SettingsBackupFile)", lifetime);
+            Assert.Contains("saves == 0 && changes == 0 && shellChanges == 0", lifetime);
+            Assert.Contains("saves == 2 && changes == 2 && shellChanges == 0", lifetime);
+            Assert.Contains("service.SaveStateChanged -= Saved;", lifetime);
+            var selection = Between(source, "private static async Task ChooseAnimationProbeItemAsync", "private static async Task VerifyAnimationControlsAsync");
+            Assert.Contains("new ComboBoxItemDataAutomationPeer(chosen, owner)", selection);
+            Assert.Contains("ReferenceEquals(combo.ContainerFromItem(chosen), target)", selection);
+            Assert.Contains("ReferenceEquals(combo.ItemFromContainer(target), chosen)", selection);
+            Assert.Contains("ReferenceEquals(peer.ItemsControlAutomationPeer?.Owner, combo)", selection);
+            var afterWait = selection.Split("await beforeSelect();", StringSplitOptions.None)[1];
+            Assert.Contains("if (!combo.IsDropDownOpen) throw", afterWait);
+            Assert.Contains("checkAtInput?.Invoke();\n            selection.Select();", afterWait.ReplaceLineEndings("\n"));
+            Assert.Equal(2, selection.Split("selection.Select();", StringSplitOptions.None).Length);
+            Assert.Contains("GC.KeepAlive(owner);", afterWait.Split("selection.Select();", StringSplitOptions.None)[1]);
+        });
         Test("元数据锁每次使用当前控件的自动化模式，截图前后折返都要保持状态和焦点", () =>
         {
             var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");

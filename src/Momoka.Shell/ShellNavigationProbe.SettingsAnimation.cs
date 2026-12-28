@@ -38,6 +38,7 @@ internal sealed partial class ShellNavigationProbe
                 BeginSettingsFixtureVisit(page);
                 await LayoutAtClientSizeAsync(page, 1100, 760);
                 await RunAnimationMatrixAsync(page, fixture);
+                await VerifyAnimationSelectionLifetimeAsync(page, fixture);
                 await InterruptAnimationPreferencesAsync(page, fixture);
                 motions = [.. Get<Dictionary<ItemsControl, SettingsRowsMotion>>(page, "_rowMotions").Values];
                 Require(motions.Length > 0 && WatchCount(page) == 1 && motions.All(m => WatchCount(m) == 1),
@@ -194,6 +195,95 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    // 在计时和中断场景之外令下拉跨一次完整回收，验证只要目标仍有效就能选择。
+    private async Task VerifyAnimationSelectionLifetimeAsync(SettingsPage page, Fixture fixture)
+    {
+        var controls = await ShowAnimationControlsAsync(page);
+        var combo = controls.Combo;
+        var settings = fixture.Settings.Ui;
+        var service = fixture.SettingsService;
+        var paths = fixture.Services.GetRequiredService<AppPaths>();
+        var gpu = settings.GpuAnimationsEnabled;
+        var original = combo.SelectedItem;
+        var saves = 0;
+        var changes = 0;
+        var shellChanges = 0;
+        void Saved(object? sender, EventArgs args) => saves++;
+        void Changed() => changes++;
+        void Applied(UiSettings _) => shellChanges++;
+        var main = Stamp(paths.SettingsFile);
+        var backup = Stamp(paths.SettingsBackupFile);
+        service.SaveStateChanged += Saved;
+        HomeMotion.PreferenceChanged += Changed;
+        ShellPrefs.Changed += Applied;
+        try
+        {
+            var dismissed = false;
+            try
+            {
+                await SelectAnimationLevelAsync(combo, UiAnimationLevel.Off, async () =>
+                {
+                    var dropdown = (IExpandCollapseProvider)new ComboBoxAutomationPeer(combo).GetPattern(PatternInterface.ExpandCollapse);
+                    dropdown.Collapse();
+                    await UntilAsync(() => !combo.IsDropDownOpen);
+                });
+            }
+            catch (OperationCanceledException) when (!combo.IsDropDownOpen)
+            {
+                dismissed = true;
+            }
+            Require(dismissed, "下拉关闭后仍尝试选择");
+            CheckUnchanged();
+            var cancelled = new { saves, changes, shellChanges, main, backup };
+
+            // 验收条件本身出错时也须原样上抛，不能借关闭下拉吞掉错误或写入档位。
+            var failure = new InvalidOperationException("匿名输入校验失败");
+            var propagated = false;
+            try
+            {
+                await SelectAnimationLevelAsync(combo, UiAnimationLevel.Off, checkAtInput: () => throw failure);
+            }
+            catch (InvalidOperationException error) when (ReferenceEquals(error, failure))
+            {
+                propagated = true;
+            }
+            Require(propagated && !combo.IsDropDownOpen, "输入错误未传出或下拉仍展开");
+            CheckUnchanged();
+            var rejected = new { saves, changes, shellChanges, main = Stamp(paths.SettingsFile), backup = Stamp(paths.SettingsBackupFile) };
+
+            var before = GC.CollectionCount(2);
+            await SelectAnimationLevelAsync(combo, UiAnimationLevel.Reduced, () => Task.Run(() =>
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }));
+            var after = GC.CollectionCount(2);
+            Require(after > before && combo.SelectedItem is SettingChoice { Label: "精简" }
+                && settings.AnimationLevel == UiAnimationLevel.Reduced && !service.HasUnsavedChanges
+                && saves == 1 && changes == 1 && shellChanges == 0, "回收后没有选中精简档或写盘失败");
+            await SelectAnimationLevelAsync(combo, UiAnimationLevel.Full);
+            await LayoutSettingsAsync(page);
+            Require(settings.AnimationLevel == UiAnimationLevel.Full && settings.GpuAnimationsEnabled == gpu
+                && !service.HasUnsavedChanges && saves == 2 && changes == 2 && shellChanges == 0, "回收后没能切回完整档");
+            await WritePerformanceEvidenceAsync("motion-preferences-selection.json", new
+            {
+                dismissed, cancelled, propagated, rejected, before, after, gpu, saves, changes, shellChanges
+            });
+        }
+        finally
+        {
+            service.SaveStateChanged -= Saved;
+            HomeMotion.PreferenceChanged -= Changed;
+            ShellPrefs.Changed -= Applied;
+        }
+
+        void CheckUnchanged() => Require(ReferenceEquals(combo.SelectedItem, original) && settings.AnimationLevel == UiAnimationLevel.Full
+            && settings.GpuAnimationsEnabled == gpu && !service.HasUnsavedChanges && saves == 0 && changes == 0 && shellChanges == 0
+            && main == Stamp(paths.SettingsFile) && backup == Stamp(paths.SettingsBackupFile), "拒绝的选择改变了设置、文件或通知");
+
+        static string Stamp(string path) => $"{File.GetLastWriteTimeUtc(path).Ticks}-{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)))}";
+    }
+
     // 从同一设置页用「右上角显示」恢复「详情页自动播放」这一行，得到可中断的真实淡入。
     // 两次选择都经当前下拉的无障碍入口，不调用底层动画或写行集合。
     private static async Task<(ItemsControl Rows, SettingsRowsMotion Motion, long Start)> StartDependentRowAsync(SettingsPage page)
@@ -274,14 +364,17 @@ internal sealed partial class ShellNavigationProbe
             Require(ui.AnimationLevel == from && ui.GpuAnimationsEnabled == gpu && !HasGpuEntry(before), stage + " 起始档位不符");
             var (rows, motion, start) = await StartDependentRowAsync(page);
             var surface = (Border)VisualTreeHelper.GetParent(rows);
-            await SelectAnimationLevelAsync(before.Combo, to, InFlightAsync);
+            Storyboard? observedBoard = null;
+            long observedAt = 0, input = 0;
+            double observedMs = 0;
+            await SelectAnimationLevelAsync(before.Combo, to, InFlightAsync, CheckAtInput);
             var stopped = Stopwatch.GetTimestamp();
             var settled = SettingsRowsProbeExecution.Read(motion);
             var end = settled.LastEndedAt;
             if (to == off) Require(HomeMotion.EffectiveLevel == off && !HomeMotion.AnimationsEnabled,
                 stage + " 关闭后仍允许动画");
             Require(!motion.IsAnimating && surface.Clip is null && double.IsNaN(surface.Height)
-                && Get<SettingsRowsFades>(motion, "_fades").Count == 0 && end >= start && end <= stopped,
+                && Get<SettingsRowsFades>(motion, "_fades").Count == 0 && input >= start && end >= input && end <= stopped,
                 stage + " 未清理原动画与裁切");
             Require(changes == count + 1 && ui.AnimationLevel == to && ui.GpuAnimationsEnabled == gpu
                 && HomeMotion.PreferenceLevel == to && HomeMotion.GpuPreferenceEnabled == gpu && !fixture.SettingsService.HasUnsavedChanges,
@@ -313,20 +406,29 @@ internal sealed partial class ShellNavigationProbe
             {
                 while (motion.IsAnimating && Stopwatch.GetElapsedTime(start).TotalSeconds < 3)
                 {
-                    if (Get<Storyboard?>(motion, "_board") is { } board && board.GetCurrentTime().TotalMilliseconds is >= 28 and var observedMs)
+                    if (Get<Storyboard?>(motion, "_board") is { } board && board.GetCurrentTime().TotalMilliseconds is >= 28 and var current)
                     {
-                        var observedAt = Stopwatch.GetTimestamp();
-                        var receipt = SettingsRowsProbeExecution.Read(motion);
-                        var elapsed = board.GetCurrentTime().TotalMilliseconds;
-                        var input = Stopwatch.GetTimestamp();
-                        steps.Add(new { stage, start, observedAt, observedMs, input, elapsed, receipt });
-                        Require(receipt.IsFadingIn(start, input, from == reduced, observedMs, elapsed),
-                            stage + " 未捕获新行的实际淡入中间帧");
+                        observedBoard = board;
+                        observedAt = Stopwatch.GetTimestamp();
+                        observedMs = current;
                         return;
                     }
                     await Task.Delay(4);
                 }
                 throw new InvalidOperationException(stage + " 选择到达前行动画未起播或已结束");
+            }
+
+            void CheckAtInput()
+            {
+                var board = Get<Storyboard?>(motion, "_board");
+                Require(motion.IsAnimating && board is not null && ReferenceEquals(board, observedBoard),
+                    stage + " 动画在选择到达前已被替换或结束");
+                var receipt = SettingsRowsProbeExecution.Read(motion);
+                var elapsed = board!.GetCurrentTime().TotalMilliseconds;
+                input = Stopwatch.GetTimestamp();
+                steps.Add(new { stage, start, observedAt, observedMs, input, elapsed, receipt });
+                Require(receipt.IsFadingIn(start, input, from == reduced, observedMs, elapsed),
+                    stage + " 未捕获新行的实际淡入中间帧");
             }
         }
     }
@@ -471,34 +573,50 @@ internal sealed partial class ShellNavigationProbe
         return controls;
     }
 
-    private static Task SelectAnimationLevelAsync(ComboBox combo, UiAnimationLevel level, Func<Task>? beforeSelect = null) =>
+    private static Task SelectAnimationLevelAsync(ComboBox combo, UiAnimationLevel level, Func<Task>? beforeSelect = null,
+        Action? checkAtInput = null) =>
         ChooseAnimationProbeItemAsync(combo, level switch
         {
             UiAnimationLevel.Off => "关闭",
             UiAnimationLevel.Reduced => "精简",
             UiAnimationLevel.Full => "完整",
             _ => throw new ArgumentOutOfRangeException(nameof(level))
-        }, beforeSelect);
+        }, beforeSelect, checkAtInput);
 
-    private static async Task ChooseAnimationProbeItemAsync(ComboBox combo, string label, Func<Task>? beforeSelect = null)
+    private static async Task ChooseAnimationProbeItemAsync(ComboBox combo, string label, Func<Task>? beforeSelect = null,
+        Action? checkAtInput = null)
     {
-        IExpandCollapseProvider Dropdown() => new ComboBoxAutomationPeer(combo)
-            .GetPattern(PatternInterface.ExpandCollapse) as IExpandCollapseProvider
+        var root = combo.XamlRoot;
+        var owner = new ComboBoxAutomationPeer(combo);
+        var dropdown = owner.GetPattern(PatternInterface.ExpandCollapse) as IExpandCollapseProvider
             ?? throw new InvalidOperationException("设置下拉没有可展开的无障碍入口");
         var chosen = combo.Items.OfType<SettingChoice>().Single(choice => choice.Label == label);
         Require(combo.Focus(FocusState.Keyboard), label + " 所在下拉无法接收键盘焦点");
-        Dropdown().Expand();
+        dropdown.Expand();
         try
         {
             await UntilAsync(() => combo.IsDropDownOpen && combo.ContainerFromItem(chosen) is ComboBoxItem { IsLoaded: true, ActualHeight: > 0 });
-            var peer = new ComboBoxItemDataAutomationPeer(chosen, new ComboBoxAutomationPeer(combo));
+            var target = (ComboBoxItem)combo.ContainerFromItem(chosen);
+            var peer = new ComboBoxItemDataAutomationPeer(chosen, owner);
             var selection = peer.GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider
                 ?? throw new InvalidOperationException(label + " 没有可选择项");
             if (beforeSelect is not null) await beforeSelect();
+            if (!combo.IsDropDownOpen) throw new OperationCanceledException(label + " 所在下拉已关闭");
+            Require(root is not null && combo.XamlRoot == root && combo.IsLoaded && combo.IsEnabled
+                && target.XamlRoot == root && target.IsLoaded && target.IsEnabled && target.ActualHeight > 0
+                && ReferenceEquals(combo.ContainerFromItem(chosen), target) && ReferenceEquals(combo.ItemFromContainer(target), chosen)
+                && ReferenceEquals(peer.Item, chosen) && ReferenceEquals(peer.ItemsControlAutomationPeer?.Owner, combo),
+                label + " 所在下拉、选项容器或自动化对象已失效");
+            checkAtInput?.Invoke();
             selection.Select();
             await UntilAsync(() => ReferenceEquals(combo.SelectedItem, chosen));
         }
-        finally { if (combo.IsDropDownOpen) Dropdown().Collapse(); }
+        finally
+        {
+            // 数据项只弱引用父自动化对象。跨帧等待后仍须用同一父对象完成这一次选择。
+            GC.KeepAlive(owner);
+            if (combo.IsDropDownOpen) dropdown.Collapse();
+        }
     }
 
     private static async Task VerifyAnimationControlsAsync(SettingsPage page, AnimationControls controls,
