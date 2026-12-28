@@ -139,6 +139,20 @@ internal static class PlayerInteractionTests
             Assert.Equal("{StaticResource PlayerInkBrush}", (string?)Named("CloseGlyph").Attribute("Foreground"));
         });
 
+        TestHarness.Test("集成播放器版本与剧集菜单共同维持播放控件和快捷键归属", () =>
+        {
+            var views = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views");
+            var page = File.ReadAllText(Path.Combine(views, "PlayerPage.xaml.cs"));
+            var start = page.IndexOf("foreach (var flyout in new FlyoutBase[]", StringComparison.Ordinal);
+            Assert.True(start >= 0);
+            var entries = page[start..page.IndexOf('}', start)];
+            foreach (var menu in new[] { "EpisodeMenu", "VersionMenu", "AudioMenu", "SubtitleMenu", "SpeedWheelFlyout" })
+                Assert.Equal(1, entries.Split([' ', ',', '{']).Count(token => token == menu), menu);
+            var handlers = page[start..page.IndexOf("\n        }", start, StringComparison.Ordinal)];
+            Assert.Contains("flyout.Opened += (_, _) => Hold(true, ChromeHold.Menu);", handlers);
+            Assert.Contains("flyout.Closed += (_, _) => Hold(false, ChromeHold.Menu);", handlers);
+        });
+
         TestHarness.Test("自检媒体库视图：只轮巡 Emby 的七种，不掺入 Jellyfin 专属布局", () =>
         {
             var root = RepositoryRoot();
