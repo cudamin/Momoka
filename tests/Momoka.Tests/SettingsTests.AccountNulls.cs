@@ -254,18 +254,44 @@ internal static partial class SettingsTests
                 var backup = R007Document(R007Settings("backup"));
                 File.WriteAllText(store.Paths.SettingsFile, main);
                 File.WriteAllText(store.Paths.SettingsBackupFile, backup);
+                AppSettings loaded;
                 using (var held = new FileStream(store.Paths.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
-                    var loaded = store.Load();
+                    loaded = store.Load();
                     AssertR007ReadDependencies(loaded, protector);
                     AssertR007RecoveredBackup(loaded, protector);
                     Assert.Equal(backup, File.ReadAllText(store.Paths.SettingsBackupFile));
                 }
 
-                Assert.Equal(main, File.ReadAllText(store.Paths.SettingsFile), "读/隔离失败都不能清空原文件");
+                loaded.Playback.SeekForwardSeconds = 17;
+                Assert.Throws<IOException>(() => store.Save(loaded));
+                store.RegisterDeferredChange();
+                Assert.False(store.TrySaveSnapshot(store.CapturePendingSave(loaded)!));
+                Assert.Throws<IOException>(() => store.Save(loaded));
+                Assert.True(store.HasUnsavedChanges);
+                Assert.Equal(backup, File.ReadAllText(store.Paths.SettingsBackupFile));
+                Assert.Equal(main, File.ReadAllText(store.Paths.SettingsFile), "解锁后也不能把回退值写回主文件");
                 Assert.Equal(0, Directory.GetFiles(store.Paths.Root, "*.corrupt-*").Length);
                 var reloaded = store.Load();
                 AssertR007ReadDependencies(reloaded, protector);
+                Assert.Equal("device-main", reloaded.DeviceId);
+                store.Save(reloaded);
+                Assert.False(store.HasUnsavedChanges);
+                Assert.Equal(main, File.ReadAllText(store.Paths.SettingsBackupFile));
+            }));
+
+        Test("存储：唯一的恢复副本暂被锁住时不能用默认值覆盖", () =>
+            WithR007Store((store, _) =>
+            {
+                var backup = R007Document(R007Settings("backup"));
+                File.WriteAllText(store.Paths.SettingsBackupFile, backup);
+                AppSettings fallback;
+                using (File.Open(store.Paths.SettingsBackupFile, FileMode.Open, FileAccess.Read, FileShare.None))
+                    fallback = store.Load();
+                Assert.Throws<IOException>(() => store.Save(fallback));
+                Assert.False(File.Exists(store.Paths.SettingsFile));
+                Assert.Equal(backup, File.ReadAllText(store.Paths.SettingsBackupFile));
+                Assert.Equal("device-backup", store.Load().DeviceId);
             }));
     }
 

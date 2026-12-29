@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -21,6 +22,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
     private long _editVersion;
     private long _savedVersion;
     private bool _hasUnsavedChanges;
+    private bool _recoveryReadBlocked;
 
     /// <summary>包括会话直接保存的失败；所有页面读取同一份状态，而非各自记最后一次保存。</summary>
     public bool HasUnsavedChanges
@@ -55,6 +57,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         lock (_gate)
         {
             LegacyCredentialRecoveryPending = false;
+            _recoveryReadBlocked = false;
             _legacyRecovery.Clear();
             return LoadSettings();
         }
@@ -62,44 +65,20 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
 
     private AppSettings LoadSettings()
     {
-        if (File.Exists(Paths.SettingsFile))
+        if (TryRead(Paths.SettingsFile, out var settings, out var mainVersion))
         {
-            var mainVersion = ReadSchemaVersion(Paths.SettingsFile);
-            if (mainVersion is { } futureVersion && futureVersion > AppSettings.CurrentSchemaVersion)
+            mainVersion ??= 1;
+            var backupVersion = ReadSchemaVersion(Paths.SettingsBackupFile);
+            if (backupVersion is { } newerVersion
+                && newerVersion > mainVersion
+                && newerVersion <= AppSettings.CurrentSchemaVersion
+                && TryRead(Paths.SettingsBackupFile, out var newerBackup))
             {
-                Log.Warn(Category, $"主设置文件版本 {futureVersion} 高于当前版本 {AppSettings.CurrentSchemaVersion}，保留原文件并尝试备份");
-                return LoadRecovery();
+                Log.Warn(Category, $"主设置版本 {mainVersion} 低于备份版本 {newerVersion}，使用较新的备份恢复");
+                return newerBackup;
             }
 
-            if (TryRead(Paths.SettingsFile, out var settings))
-            {
-                mainVersion ??= 1;
-                var backupVersion = ReadSchemaVersion(Paths.SettingsBackupFile);
-                if (backupVersion is { } newerVersion
-                    && newerVersion > mainVersion
-                    && newerVersion <= AppSettings.CurrentSchemaVersion
-                    && TryRead(Paths.SettingsBackupFile, out var newerBackup))
-                {
-                    Log.Warn(Category, $"主设置版本 {mainVersion} 低于备份版本 {newerVersion}，使用较新的备份恢复");
-                    return newerBackup;
-                }
-
-                return settings;
-            }
-
-            if (LegacyCredentialRecoveryPending)
-            {
-                Log.Warn(Category, "已保留旧版主设置文件，尝试读取本机恢复备份");
-            }
-            else
-            {
-                Log.Warn(Category, "主设置文件无法解析，尝试读取备份");
-                Quarantine(Paths.SettingsFile);
-            }
-        }
-        else
-        {
-            Log.Info(Category, $"未找到 {Paths.SettingsFile}，尝试读取备份");
+            return settings;
         }
 
         // 主文件缺失也走恢复路径：上次启动可能刚隔离坏文件，还没来得及重新保存就退出了。
@@ -108,10 +87,10 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
 
     private AppSettings LoadRecovery()
     {
-        if (File.Exists(Paths.SettingsBackupFile) && TryRead(Paths.SettingsBackupFile, out var fromBackup))
+        if (TryRead(Paths.SettingsBackupFile, out var fromBackup))
             return fromBackup;
 
-        if (File.Exists(Paths.SettingsLegacyRecoveryFile) && TryRead(Paths.SettingsLegacyRecoveryFile, out var legacyRecovery))
+        if (TryRead(Paths.SettingsLegacyRecoveryFile, out var legacyRecovery))
         {
             Log.Warn(Category, "本机恢复备份不可用，已读取旧版设置的加密恢复副本");
             return legacyRecovery;
@@ -226,6 +205,8 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
     {
         // Saving a fallback from this run would replace the original even if protection now works.
         if (LegacyCredentialRecoveryPending) throw new LegacySettingsProtectionException();
+        // 解锁不代表内存中的回退值已经追上原件。只有重新加载才能解除保护。
+        if (_recoveryReadBlocked) throw new IOException("启动时无法读取原设置，已暂停保存。请确认文件可读后重启应用。");
         var document = snapshot.Document.Deserialize<AppSettings>(SettingsSerializer.ReadOptions)
             ?? throw new InvalidDataException("无法创建设置保存快照");
         var mainVersion = ReadSchemaVersion(Paths.SettingsFile);
@@ -367,15 +348,18 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         }
     }
 
-    private bool TryRead(string path, out AppSettings settings)
+    private bool TryRead(string path, [NotNullWhen(true)] out AppSettings? settings) => TryRead(path, out settings, out _);
+
+    private bool TryRead(string path, [NotNullWhen(true)] out AppSettings? settings, out int? version)
     {
+        version = null;
         try
         {
             var json = File.ReadAllText(path);
             using var document = SettingsMigration.ParseDocument(json);
             if (document.RootElement.ValueKind != JsonValueKind.Object)
                 throw new InvalidDataException("设置文件必须是 JSON 对象");
-            var version = SettingsMigration.ReadSchemaVersion(document.RootElement);
+            version = SettingsMigration.ReadSchemaVersion(document.RootElement);
             EnsureNoNewerSchema(version, AppSettings.CurrentSchemaVersion);
             settings = SettingsMigration.FromStartupDocument(document.RootElement, version, protector);
             if (version is null or < 2)
@@ -386,8 +370,14 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         {
             LegacyCredentialRecoveryPending = true;
             Log.Warn(Category, error.Message);
-            settings = SettingsMigration.NewDefaults();
-            return false;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            if (error is not (FileNotFoundException or DirectoryNotFoundException))
+            {
+                _recoveryReadBlocked = true;
+                Log.Warn(Category, "设置文件暂不可读，保留原件并暂停保存", error);
+            }
         }
         // Deliberately every exception, not the three that used to be listed here (JSON, IO,
         // permissions). This class promises Load never throws, and the promise is what keeps the app
@@ -402,9 +392,12 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         catch (Exception error)
         {
             Log.Warn(Category, $"读取 {path} 失败", error);
-            settings = SettingsMigration.NewDefaults();
-            return false;
+            if (path == Paths.SettingsFile && version is not > AppSettings.CurrentSchemaVersion)
+                Quarantine(path);
         }
+
+        settings = null;
+        return false;
     }
 
     private static void Quarantine(string path)
