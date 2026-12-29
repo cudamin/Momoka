@@ -67,7 +67,6 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
     {
         if (TryRead(Paths.SettingsFile, out var settings, out var mainVersion))
         {
-            mainVersion ??= 1;
             var backupVersion = ReadSchemaVersion(Paths.SettingsBackupFile);
             if (backupVersion is { } newerVersion
                 && newerVersion > mainVersion
@@ -280,7 +279,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
             if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
             var version = SettingsMigration.ReadSchemaVersion(document.RootElement);
             EnsureNoNewerSchema(version, savingVersion);
-            if (version is >= 2) return null;
+            if (version != 1) return null;
             var fingerprint = Fingerprint(json);
             if (_legacyRecovery.TryGetValue(path, out var cached) && cached.Fingerprint == fingerprint)
                 return cached.ProtectedJson;
@@ -362,7 +361,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
             version = SettingsMigration.ReadSchemaVersion(document.RootElement);
             EnsureNoNewerSchema(version, AppSettings.CurrentSchemaVersion);
             settings = SettingsMigration.FromStartupDocument(document.RootElement, version, protector);
-            if (version is null or < 2)
+            if (version == 1)
                 _legacyRecovery[path] = new(Fingerprint(json), JsonSerializer.Serialize(settings, SettingsSerializer.WriteOptions));
             return true;
         }
@@ -404,8 +403,8 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
     {
         try
         {
-            var target = $"{path}.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}";
-            File.Move(path, target, overwrite: true);
+            var target = $"{path}.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}";
+            File.Move(path, target);
             Log.Warn(Category, $"已将损坏的设置文件保留为 {target}");
         }
         catch (Exception error)

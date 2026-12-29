@@ -156,16 +156,19 @@ internal static partial class SettingsTests
             Assert.Equal("backup-account", fixture.Store.Load().LastAccountId);
         });
 
-        Test("严格读取：正式版本字段决定格式，大小写兼容不经过旧凭据保护器", () =>
+        Test("严格读取：版本字段大小写兼容且不经过旧凭据保护器", () =>
         {
             using var fixture = new LegacyCredentialFixture(grouped: true);
             fixture.Secrets.Failure = _ => throw new InvalidOperationException("当前格式不应重新加密");
             var json = $$"""
-                {"schemaVersion":1,"SchemaVersion":{{AppSettings.CurrentSchemaVersion}},"DeviceId":"strict-fixture"}
+                {"schemaVersion":{{AppSettings.CurrentSchemaVersion}},"DeviceId":"strict-fixture","Ui":{"CarouselSeconds":9} }
                 """;
             File.WriteAllText(fixture.Paths.SettingsFile, json);
             Assert.Equal("strict-fixture", fixture.Store.LoadStrict().DeviceId);
             Assert.Equal("strict-fixture", fixture.Store.ReadBackup(fixture.Paths.SettingsFile).DeviceId);
+            File.WriteAllText(fixture.Paths.SettingsFile, """{"schemaVersion":1,"SchemaVersion":28,"Ui":{"CarouselSeconds":9}}""");
+            Assert.Throws<InvalidDataException>(() => fixture.Store.LoadStrict());
+            Assert.Throws<InvalidDataException>(() => fixture.Store.ReadBackup(fixture.Paths.SettingsFile));
             File.WriteAllText(fixture.Paths.SettingsFile, fixture.Document);
             Assert.Throws<InvalidDataException>(() => fixture.Store.LoadStrict());
             Assert.Throws<InvalidDataException>(() => fixture.Store.ReadBackup(fixture.Paths.SettingsFile));

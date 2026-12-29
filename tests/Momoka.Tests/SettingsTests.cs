@@ -196,6 +196,7 @@ internal static partial class SettingsTests
         RegisterVault();
         RegisterStore();
         SettingsSaveSnapshotTests.Register();
+        RegisterSchemaRecovery();
         RegisterAccountNulls();
         RegisterMoviePilotNulls();
         RegisterDirectoryRecovery();

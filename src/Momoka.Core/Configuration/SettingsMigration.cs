@@ -18,7 +18,8 @@ public static class SettingsMigration
         if (string.IsNullOrWhiteSpace(json)) return NewDefaults();
         using var document = ParseDocument(json);
         var root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object) return NewDefaults();
+        if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().All(p => IsEmptySection(p.Value)))
+            return NewDefaults();
         return FromStartupDocument(root, ReadSchemaVersion(root), protector);
     }
 
@@ -30,7 +31,7 @@ public static class SettingsMigration
 
     internal static AppSettings FromStartupDocument(JsonElement root, int? storedVersion, ISecretProtector protector)
     {
-        var version = storedVersion ?? 1;
+        var version = storedVersion ?? throw new InvalidDataException("无法确定设置文件版本");
         var settings = version >= 2 ? ReadForStartup(root) : ReadLegacy(root, protector);
         Repair(settings);
         return Migrate(root, version, settings);
@@ -61,19 +62,18 @@ public static class SettingsMigration
         // 本机整理已从主线退役；旧 LocalMedia 段仅存档往返，不解释配置、解密令牌或操作媒体目录。
 
         // 与 ReadOptions 一致，字段名忽略大小写。只在尚无新字段的存档中迁移，重置后不能复活旧色板。
-        if (root.EnumerateObject().LastOrDefault(p => p.Name.Equals("Ui", StringComparison.OrdinalIgnoreCase)).Value is
-            { ValueKind: JsonValueKind.Object } ui)
+        if (TryField(root, "Ui", out var ui) && ui.ValueKind == JsonValueKind.Object)
         {
-            bool Has(string name) => ui.EnumerateObject().Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            bool Has(string name) => TryField(ui, name, out _);
             var legacy = Theming.UiThemes.Resolve(settings.Ui.Theme);
             if (!Has(nameof(UiSettings.AppearanceMode)) && legacy.FollowsSystem)
                 settings.Ui.AppearanceMode = Theming.UiThemes.ModeSystem;
             if (!Has(nameof(UiSettings.Appearance))) settings.Ui.Appearance = UiAppearance.FromLegacy(legacy);
         }
 
-        if (root.TryGetProperty("Video", out var videoSection) && videoSection.ValueKind == JsonValueKind.Object
-            && !videoSection.TryGetProperty("DeinterlaceMode", out _)
-            && videoSection.TryGetProperty("Deinterlace", out var deinterlace))
+        if (TryField(root, "Video", out var videoSection) && videoSection.ValueKind == JsonValueKind.Object
+            && !TryField(videoSection, "DeinterlaceMode", out _)
+            && TryField(videoSection, "Deinterlace", out var deinterlace))
             settings.Video.DeinterlaceMode = deinterlace.ValueKind == JsonValueKind.True ? "yes" : "no";
 
         // v2 stored the track languages as two typed-in priority strings. v3 keeps the subtitle
@@ -119,9 +119,9 @@ public static class SettingsMigration
         //
         // 两个方向都抄，不只是「关」那一个：装机默认 2026-09-05 从「开」改成了「关」，所以一份 v6 文件里明明
         // 开着的着色器要是不照抄过来，就会被那个新默认悄悄关掉 —— 而那个开关当年是他打开的。
-        if (version < 7 && root.TryGetProperty("Shaders", out var shaders)
+        if (version < 7 && TryField(root, "Shaders", out var shaders)
             && shaders.ValueKind == JsonValueKind.Object
-            && shaders.TryGetProperty("ApplyToAllVideos", out var applyToAll)
+            && TryField(shaders, "ApplyToAllVideos", out var applyToAll)
             && applyToAll.ValueKind is JsonValueKind.True or JsonValueKind.False)
         {
             settings.Shaders.Enabled = applyToAll.ValueKind is JsonValueKind.True;
@@ -209,7 +209,7 @@ public static class SettingsMigration
             // SubtitleBold directly. The field is read from the raw document because a pre-v13 file that had
             // 加粗=on deserialized it into SubtitleBold already, and this must override that to off.
             var priorBold = version >= 13
-                && root.TryGetProperty("Playback", out var priorPlayback)
+                && TryField(root, "Playback", out var priorPlayback)
                 && priorPlayback.ValueKind == JsonValueKind.Object
                 && (ReadBool(priorPlayback, "SubtitleBold") ?? false);
             settings.Playback.SubtitleBold = priorBold;
@@ -238,7 +238,7 @@ public static class SettingsMigration
         // current model no longer has a property for), so it is read from the raw document: 粗 (≥ 550, the
         // old 粗 step) becomes 加粗=on, everything else off. A pre-v18 file has no SubtitleFontWeight; its
         // 加粗 was already decided by the v18 step above, so this leaves SubtitleBold as it stands.
-        if (version < 20 && root.TryGetProperty("Playback", out var weightHolder)
+        if (version < 20 && TryField(root, "Playback", out var weightHolder)
             && weightHolder.ValueKind == JsonValueKind.Object
             && ReadInt(weightHolder, "SubtitleFontWeight") is { } storedWeight)
         {
@@ -256,7 +256,7 @@ public static class SettingsMigration
         // 用户当年手调过的前向上限，照抄到两组 —— 他选的那个量级原样保留，只是从此内网、外网各能单独调。
         // 0 是「没填过」（那一行的出厂值），不是选择：留 0 等于让两组落到装机默认 256MB／30 秒，与任何新键
         // 一样走属性的初始值，这里不用写一行。旧键本身已从 VideoSettings 上删掉，反序列化时无声忽略。
-        if (version < 29 && root.TryGetProperty("Video", out var legacyVideo) && legacyVideo.ValueKind == JsonValueKind.Object
+        if (version < 29 && TryField(root, "Video", out var legacyVideo) && legacyVideo.ValueKind == JsonValueKind.Object
             && ReadInt(legacyVideo, "NetworkCacheMegabytes") is { } legacyCache && legacyCache > 0)
         {
             var megabytes = BufferSettings.ClampMegabytes(legacyCache);
@@ -268,7 +268,7 @@ public static class SettingsMigration
         // 用户令），含义也跟着反过来：旧键 true＝允许第一下直接切，新键 true＝拦下第一下。旧键已从模型里删掉，
         // 只能从原始文档读；写着的每一档都按相反值搬过来，否则当初特意打开旧开关的人会在升级后被切回默认。
         // 旧文件没有这个键（装机默认）时新属性保持 true —— 与旧默认行为相同，这里不用写一行。
-        if (version < 30 && root.TryGetProperty("Playback", out var clickPlayback)
+        if (version < 30 && TryField(root, "Playback", out var clickPlayback)
             && clickPlayback.ValueKind == JsonValueKind.Object
             && ReadBool(clickPlayback, "ActivationClickTogglesPlayback") is { } toggledDirectly)
         {
@@ -287,7 +287,7 @@ public static class SettingsMigration
     private static void UpgradeAudioLanguage(AppSettings settings, JsonElement root)
     {
         if (settings.Playback.AudioLanguages.Count > 0) return;
-        if (!root.TryGetProperty("Playback", out var playback) || playback.ValueKind != JsonValueKind.Object) return;
+        if (!TryField(root, "Playback", out var playback) || playback.ValueKind != JsonValueKind.Object) return;
         if ((ReadInt(playback, "AudioTrack") ?? 0) != 1) return;
 
         if (ReadString(playback, "AudioLanguage") is { Length: > 0 } language)
@@ -743,7 +743,7 @@ public static class SettingsMigration
         }
 
         static bool HasValidAnimationLevel(JsonElement root, string section) =>
-            root.TryGetProperty(section, out var ui) && ui.ValueKind == JsonValueKind.Object
+            TryField(root, section, out var ui) && ui.ValueKind == JsonValueKind.Object
             && ui.EnumerateObject().Any(field => field.Name.Equals(nameof(UiSettings.AnimationLevel), StringComparison.OrdinalIgnoreCase)
                 && field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetInt32(out var level)
                 && Enum.IsDefined((UiAnimationLevel)level));
@@ -761,7 +761,7 @@ public static class SettingsMigration
     /// </summary>
     private static void UpgradeTrackLanguages(AppSettings settings, JsonElement root)
     {
-        if (!root.TryGetProperty("Playback", out var playback) || playback.ValueKind != JsonValueKind.Object) return;
+        if (!TryField(root, "Playback", out var playback) || playback.ValueKind != JsonValueKind.Object) return;
 
         var subtitles = Tokens(ReadString(playback, "SubtitleLanguagePriority"));
         if (subtitles.Count == 0) subtitles = Tokens(ReadString(playback, "PreferredSubtitleLanguage"));
@@ -806,7 +806,7 @@ public static class SettingsMigration
         Fill(value => playback.SubtitleShadowOffset = value, playback.SubtitleShadowOffset, "0.5");
         if (playback.SubtitleFontSize == 0) playback.SubtitleFontSize = 50;
 
-        if (!root.TryGetProperty("Playback", out var stored) || stored.ValueKind != JsonValueKind.Object) return;
+        if (!TryField(root, "Playback", out var stored) || stored.ValueKind != JsonValueKind.Object) return;
 
         // 加粗 is no longer a field here: from v18 the 字重 is decided in the version step, where a pre-v13
         // file (this legacy path is one) always lands on 常规 — the same end state v13 forced 加粗 to.
@@ -926,7 +926,7 @@ public static class SettingsMigration
         // v1's MpvConfigPath / InputConfigPath are deliberately dropped: the client no longer reads
         // either file, so carrying the paths forward would only preserve a setting nothing consults.
 
-        if (root.TryGetProperty("Servers", out var servers) && servers.ValueKind == JsonValueKind.Array && servers.GetArrayLength() > 0)
+        if (TryField(root, "Servers", out var servers) && servers.ValueKind == JsonValueKind.Array && servers.GetArrayLength() > 0)
         {
             foreach (var element in servers.EnumerateArray())
             {
@@ -970,7 +970,7 @@ public static class SettingsMigration
 
         if (ReadString(element, "Id") is { Length: > 0 } id) server.Id = id;
 
-        if (!element.TryGetProperty("Accounts", out var accounts) || accounts.ValueKind != JsonValueKind.Array)
+        if (!TryField(element, "Accounts", out var accounts) || accounts.ValueKind != JsonValueKind.Array)
             return server;
 
         foreach (var item in accounts.EnumerateArray())
@@ -1010,29 +1010,60 @@ public static class SettingsMigration
     internal static int? ReadSchemaVersion(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object) return null;
-        if (root.TryGetProperty("SchemaVersion", out var canonical))
-            return canonical.ValueKind == JsonValueKind.Number && canonical.TryGetInt32(out var number) ? number : null;
-
+        int? version = null;
+        var invalid = false;
         foreach (var property in root.EnumerateObject())
         {
-            if (property.Name.Equals("SchemaVersion", StringComparison.OrdinalIgnoreCase)
-                && property.Value.ValueKind == JsonValueKind.Number
-                && property.Value.TryGetInt32(out var version))
-                return version;
+            if (!property.Name.Equals(nameof(AppSettings.SchemaVersion), StringComparison.OrdinalIgnoreCase)) continue;
+            if (property.Value.ValueKind != JsonValueKind.Number || !property.Value.TryGetInt32(out var number) || number < 1)
+            {
+                invalid = true;
+                continue;
+            }
+            // 任一新版本声明都必须触发防覆盖，即使另有同名旧值或错型值。
+            if (number > AppSettings.CurrentSchemaVersion) return number;
+            if (version.HasValue && version != number) invalid = true;
+            version = number;
         }
-        return null;
+        if (invalid) return null;
+        if (version is >= 2) return version;
+
+        // 只有旧式扁平字段或旧服务器列表可以省略版本。现代文档不能按 v1 丢弃整组偏好。
+        if (root.EnumerateObject().Any(p => ModernSections.Contains(p.Name) && !IsEmptySection(p.Value))) return null;
+        return version ?? (TryField(root, "ServerUrl", out _) || TryField(root, "MpvPath", out _)
+            || TryField(root, "Username", out _) || TryField(root, "Servers", out _) ? 1 : null);
+    }
+
+    private static bool IsEmptySection(JsonElement value) => value.ValueKind == JsonValueKind.Null
+        || value.ValueKind == JsonValueKind.Object && !value.EnumerateObject().Any();
+
+    private static readonly HashSet<string> ModernSections = new(StringComparer.OrdinalIgnoreCase)
+    {
+        nameof(AppSettings.DeviceId), nameof(AppSettings.Mpv), nameof(AppSettings.Playback), nameof(AppSettings.Video),
+        nameof(AppSettings.Buffer), nameof(AppSettings.Audio), nameof(AppSettings.Shaders), nameof(AppSettings.Ui),
+        nameof(AppSettings.Trailer), nameof(AppSettings.Network), nameof(AppSettings.Shortcuts), nameof(AppSettings.Danmaku),
+        nameof(AppSettings.SubtitleTranslation), nameof(AppSettings.MoviePilot), nameof(AppSettings.AggregateMode), "LocalMedia"
+    };
+
+    // 与反序列化一致，大小写不敏感，最后一个同名属性生效。版本号另行检查冲突。
+    private static bool TryField(JsonElement element, string name, out JsonElement value)
+    {
+        value = default;
+        foreach (var property in element.EnumerateObject())
+            if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) value = property.Value;
+        return value.ValueKind != JsonValueKind.Undefined;
     }
 
     private static string? ReadString(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        TryField(element, name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static int? ReadInt(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
+        TryField(element, name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
             ? number
             : null;
 
     private static bool? ReadBool(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
+        TryField(element, name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
             ? value.GetBoolean()
             : null;
 }
