@@ -295,7 +295,7 @@ internal static class ConnectedProbeSourceTests
             Assert.True(stop >= 0 && flush > stop && dispose > flush && read > dispose,
                 "必须先停止计时、刷新并关闭写入句柄，再打开文件检查运行回执");
         });
-        Test("长季导航在布局提交期间观察两帧且保留原截止", () =>
+        Test("长季导航在布局提交期间观察两帧且保留等待上限", () =>
         {
             var root = RepositoryRoot();
             var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.LongSeries.cs"));
@@ -316,7 +316,8 @@ internal static class ConnectedProbeSourceTests
             Assert.True(elapsed > layout && capture > elapsed, "等待时长不能包含失败截图耗时");
             var diagnostics = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.Diagnostics.cs"));
             Assert.Contains("frames >= 2", diagnostics);
-            Assert.Contains("ready.Task.WaitAsync(TimeSpan.FromSeconds(2))", diagnostics);
+            // 两帧等待只用于画面落定；整机被外部任务占满时单帧可超一秒，上限放到 8 秒仍能识别卡死的界面线程。
+            Assert.Contains("ready.Task.WaitAsync(TimeSpan.FromSeconds(8))", diagnostics);
         });
         Test("飞牛匹配关闭探针等待可见状态并保存失败画面", () =>
         {

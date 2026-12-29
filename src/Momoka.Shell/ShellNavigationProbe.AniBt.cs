@@ -757,7 +757,9 @@ internal sealed partial class ShellNavigationProbe
                 await PickFilterAsync(format, "全部格式");
                 await UntilAsync(() => panel.ViewModel.VisibleResults.Count == 2 && VisibilityReveal.CurrentBoard(empty) is null);
                 await CheckFilterLandingAsync(format, 2);
-                Require(Equals(year.SelectedItem, "2026"), "番剧年份筛选未选中目标项");
+                Require(Equals(year.SelectedItem, "全部年份") && panel.ViewModel.SelectedYear == "全部年份"
+                    && Equals(format.SelectedItem, "全部格式") && panel.ViewModel.SelectedFormat == "全部格式",
+                    $"番剧筛选未恢复全部年份与全部格式：year={year.SelectedItem}/{panel.ViewModel.SelectedYear} format={format.SelectedItem}/{panel.ViewModel.SelectedFormat}");
                 await LayoutAsync(panel);
                 await SaveProbeScreenAsync("anibt-filter-restored-screen.png");
             }

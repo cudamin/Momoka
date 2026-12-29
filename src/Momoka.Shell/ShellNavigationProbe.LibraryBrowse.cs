@@ -1,5 +1,6 @@
 using System.Net;
 using System.Reflection;
+using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
@@ -35,9 +36,14 @@ internal sealed partial class ShellNavigationProbe
             && tab.FontSize == (double)Application.Current.Resources["EgCaptionFontSize"]
             && fill is { Opacity: 1 } && label is not null, $"{tab.Content} 页签选中后尺寸或底色层不正确");
         var palette = TabPalette(tab);
-        Require(ReferenceEquals(fill!.Background, palette["EgPageTabSelectedBackground"])
-            && ReferenceEquals(label!.Foreground, palette["EgPageTabSelectedForeground"]),
-            $"{tab.Content} 页签未显示与搜索来源相同的柔光底与强调字");
+        // 弹窗的 VisualState 在浅色主题下按应用级（Dark）字典解析 ThemeResource，ThemeHost 会把深浅两份字典
+        // 涂成同一套主题色；这里核对画到屏上的颜色等于该页签实际主题的选中色，不再要求是同一个画刷对象。
+        var expectedFill = BrushColor((Brush?)palette["EgPageTabSelectedBackground"]);
+        var expectedInk = BrushColor((Brush?)palette["EgPageTabSelectedForeground"]);
+        var actualFill = BrushColor(fill!.Background);
+        var actualInk = BrushColor(label!.Foreground);
+        Require(actualFill == expectedFill && actualInk == expectedInk,
+            $"{tab.Content} 页签未显示与搜索来源相同的柔光底与强调字：实际底 {actualFill}/字 {actualInk}，期望底 {expectedFill}/字 {expectedInk}（{tab.ActualTheme}）");
     }
 
     // 先把新页交回调用方，再等待加载。等待超时时 finally 也要释放刚导航到的页面。

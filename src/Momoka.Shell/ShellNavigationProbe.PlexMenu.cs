@@ -66,10 +66,11 @@ internal sealed partial class ShellNavigationProbe
         var frame = Get<Frame>(shell, "ContentFrame");
         frame.Content = panel;
         ResizeProbeClient(1400, 900);
-        _window!.TopMost = true;
+        var originalTopMost = _window!.TopMost;
         _root.Children.Add(shell);
         try
         {
+            _window.TopMost = true;
             await LayoutAsync(shell);
             await UntilAsync(() => new[] { moviePoster, seriesPoster, libraryPoster, smartPoster }
                 .All(poster => poster.IsLoaded && poster.ActualWidth > 0 && poster.ActualHeight > 0));
@@ -341,6 +342,7 @@ internal sealed partial class ShellNavigationProbe
             Get<DispatcherTimer>(shell, "_toast").Stop();
             frame.Content = null;
             _root.Children.Remove(shell);
+            _window.TopMost = originalTopMost;
         }
 
         async Task<MenuFlyoutItem[]> OpenMenuAsync(PosterCard poster)
@@ -464,10 +466,11 @@ internal sealed partial class ShellNavigationProbe
         var frame = Get<Frame>(shell, "ContentFrame");
         frame.Content = new StackPanel { Margin = new Thickness(36, 70, 36, 0), Children = { PosterHost(poster) } };
         ResizeProbeClient(760, 900);
-        _window!.TopMost = true;
+        var originalTopMost = _window!.TopMost;
         _root.Children.Add(shell);
         try
         {
+            _window.TopMost = true;
             await LayoutAsync(shell);
             await UntilAsync(() => poster.IsLoaded && poster.ActualWidth > 0 && poster.ActualHeight > 0);
             await FocusPosterActionsAsync(poster);
@@ -492,6 +495,7 @@ internal sealed partial class ShellNavigationProbe
             Get<DispatcherTimer>(shell, "_toast").Stop();
             frame.Content = null;
             _root.Children.Remove(shell);
+            _window.TopMost = originalTopMost;
         }
     }
 

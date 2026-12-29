@@ -210,6 +210,8 @@ internal sealed partial class ShellNavigationProbe
             var key = HomeLayout.LibraryKey(shell.LibraryViews.Single());
             var item = Get<NavigationView>(shell, "Sidebar").MenuItems.OfType<NavigationViewItem>().Single(i => Equals(i.Tag, key));
             Require(item.IsLoaded && item.IsEnabled && item.ActualWidth > 0, "侧栏媒体库入口不可用");
+            // 首页入场淡入未收完就切库会被当成中断过渡（更短的淡入且没有历史位移）；先等它落定再量切库。
+            await UntilAsync(() => Board() is null && frame.Opacity == 1 && frame.IsHitTestVisible);
             await ChangeAsync("library", () => SelectSidebarItem(item), true);
             await ChangeAsync("back", Back, false);
             await ChangeAsync("forward", Forward, true);

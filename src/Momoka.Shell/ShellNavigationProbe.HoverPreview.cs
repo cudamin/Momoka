@@ -584,6 +584,9 @@ internal sealed partial class ShellNavigationProbe
         HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, gpu);
         Require(closed == 1 && panel.Visibility == Visibility.Collapsed && !Get<bool>(preview, "_running"),
             "完整档收起时换精简未立即交接");
+        // 刚启动的收回弹簧在同一拍里被停掉并写回 Progress；先让这一拍提交，再测精简重开，
+        // 避免合成器把停止瞬间冻结的旧进度盖回精简档写入的展开端。
+        await LayoutAsync(preview);
         preview.PlayEnter();
         var enter = Get<Storyboard>(preview, "_panelFade");
         Require(Get<ViewDebounce?>(preview, "_completion") is null && Track(enter).From == 0 && Track(enter).To == 1,

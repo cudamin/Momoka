@@ -166,6 +166,8 @@ internal sealed partial class ShellNavigationProbe
         static bool KeepsNoItemTransitions(ListView list) => list.ItemContainerTransitions is { Count: 0 };
     }
 
+    // 只等画面落定，不是帧率断言。整机被外部任务占满时单帧可拖到一两秒，2 秒上限会把环境卡顿误报成功能失败；
+    // 8 秒仍能识别真正卡死的界面线程。
     private static async Task WaitForDiagnosticsFrameAsync()
     {
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -175,7 +177,7 @@ internal sealed partial class ShellNavigationProbe
             if (++frames >= 2) ready.TrySetResult();
         }
         CompositionTarget.Rendering += OnRendering;
-        try { await ready.Task.WaitAsync(TimeSpan.FromSeconds(2)); }
+        try { await ready.Task.WaitAsync(TimeSpan.FromSeconds(8)); }
         finally { CompositionTarget.Rendering -= OnRendering; }
     }
 

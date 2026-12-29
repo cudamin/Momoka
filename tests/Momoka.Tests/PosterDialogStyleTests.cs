@@ -398,6 +398,66 @@ internal static class PosterDialogStyleTests
             Assert.Contains("await WaitForDiagnosticsFrameAsync();", controls[..clear]);
         });
 
+        Test("Plex 菜单探针在收尾恢复窗口置顶状态", () =>
+        {
+            var plex = Probe("PlexMenu");
+            foreach (var flow in new[] { "PlexMenuFullFlowAsync", "PlexMenuReadOnlyFlowAsync" })
+            {
+                var start = plex.IndexOf("private async Task " + flow, StringComparison.Ordinal);
+                Assert.True(start >= 0, flow);
+                var rest = plex[start..];
+                var next = rest.IndexOf("private async Task ", 1, StringComparison.Ordinal);
+                var body = next > 0 ? rest[..next] : rest;
+                var save = body.IndexOf("var originalTopMost = _window!.TopMost;", StringComparison.Ordinal);
+                var enter = body.IndexOf("_window.TopMost = true;", StringComparison.Ordinal);
+                var restore = body.IndexOf("_window.TopMost = originalTopMost;", StringComparison.Ordinal);
+                var finallyIndex = body.LastIndexOf("finally", StringComparison.Ordinal);
+                Assert.True(save >= 0 && enter > save && restore > enter && restore > finallyIndex,
+                    flow + " 没有在 finally 里恢复原窗口置顶状态");
+            }
+            Assert.Equal(2, plex.Split("_window.TopMost = true;").Length - 1);
+            Assert.Equal(2, plex.Split("_window.TopMost = originalTopMost;").Length - 1);
+        });
+
+        Test("番剧筛选探针在恢复全部格式后核对年份回到全部年份", () =>
+        {
+            var anibt = Probe("AniBt");
+            Assert.Contains("Equals(year.SelectedItem, \"全部年份\") && panel.ViewModel.SelectedYear == \"全部年份\"", anibt);
+            Assert.Contains("Equals(format.SelectedItem, \"全部格式\") && panel.ViewModel.SelectedFormat == \"全部格式\"", anibt);
+            Assert.DoesNotContain("Equals(year.SelectedItem, \"2026\")", anibt);
+        });
+
+        Test("快捷键搜索宽窄两档探针限时覆盖实测总时长", () =>
+        {
+            var probe = File.ReadAllText(Shell("ShellNavigationProbe.cs"));
+            Assert.Contains("() => SettingsShortcutSearchAsync(1100), 180, section: ShellProbeSections.Shortcuts", probe);
+            Assert.Contains("() => SettingsShortcutSearchAsync(760), 180, section: ShellProbeSections.Shortcuts", probe);
+        });
+
+        Test("悬停预览、历史过渡与设置重按的探针在合成器提交后再取样", () =>
+        {
+            var hover = Probe("HoverPreview");
+            var handoff = hover.IndexOf("完整档收起时换精简未立即交接", StringComparison.Ordinal);
+            var settle = hover.IndexOf("await LayoutAsync(preview);", handoff, StringComparison.Ordinal);
+            var reenter = hover.IndexOf("preview.PlayEnter();", handoff, StringComparison.Ordinal);
+            Assert.True(handoff >= 0 && settle > handoff && reenter > settle, "精简重开前没有让上一拍停止弹簧落定");
+            var steps = Probe("MotionSteps");
+            var click = steps.IndexOf("await ChangeAsync(\"library\", () => SelectSidebarItem(item), true);", StringComparison.Ordinal);
+            var wait = steps.IndexOf("await UntilAsync(() => Board() is null && frame.Opacity == 1 && frame.IsHitTestVisible);", StringComparison.Ordinal);
+            Assert.True(click >= 0 && wait >= 0 && wait < click, "切库前没有等首页入场过渡落定");
+            var opening = Probe("SettingsOpening");
+            Assert.Contains("await UntilAsync(() => SettingsWindowIsInFront(window), 120)", opening);
+        });
+
+        Test("探针的帧等待、千片滚动与视图往返时限留出整机卡顿余量", () =>
+        {
+            Assert.Contains("await ready.Task.WaitAsync(TimeSpan.FromSeconds(8));", File.ReadAllText(Shell("ShellNavigationProbe.Diagnostics.cs")));
+            Assert.Contains("await done.Task.WaitAsync(TimeSpan.FromSeconds(30));", File.ReadAllText(Shell("ShellNavigationProbe.MotionBrowse.cs")));
+            var registration = File.ReadAllText(Shell("ShellNavigationProbe.cs"));
+            Assert.Contains("PerformanceMotionBrowseAsync, 120,", registration);
+            Assert.Contains("LibraryViewSwitchAsync, 180, section: paging", registration);
+        });
+
         Test("危险按钮读取模板四态前景，媒体管理范围与透明链接按各自底色取色", () =>
         {
             var probe = File.ReadAllText(Shell("ShellNavigationProbe.DialogControls.cs"));
@@ -1645,7 +1705,7 @@ internal static class PosterDialogStyleTests
         Test("视图往返保留完整选择、焦点、离页后读回和只读断言，整项时限覆盖全部往返", () =>
         {
             var registration = File.ReadAllText(Shell("ShellNavigationProbe.cs"));
-            Assert.Contains("LibraryViewSwitchAsync, 120, section: paging", registration);
+            Assert.Contains("LibraryViewSwitchAsync, 180, section: paging", registration);
             var source = File.ReadAllText(Shell("ShellNavigationProbe.LibraryViewSwitch.cs"));
             foreach (var key in new[] { "CheckReading(phase + \"拍屏后\", next)", "if (!selectionOk)", "if (!onItem)",
                 "restored.ViewModel.View == LibraryView.List", "fixture.Actions.Plays == 0", "Require(failures.Count == 0", "library-view-switch.json" })

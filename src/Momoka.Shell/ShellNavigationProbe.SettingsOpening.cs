@@ -94,7 +94,9 @@ internal sealed partial class ShellNavigationProbe
             window.Show(new SettingsRequest(services, "界面"));
             await LayoutAsync(page);
             await WaitForDiagnosticsFrameAsync();
-            Require(SettingsWindowIsInFront(window), "主窗口在前时再按设置，设置窗口没有回到主窗口前面");
+            // 主窗口激活与设置窗置前的系统通知先后不保证与调用同序；给短暂落定时间，但仍然必须自己回到最前。
+            try { await UntilAsync(() => SettingsWindowIsInFront(window), 120); }
+            catch (TimeoutException) { Require(false, "主窗口在前时再按设置，设置窗口没有回到主窗口前面"); }
             timing.Add($"重按设置回到最前 {watch.ElapsedMilliseconds} ms");
 
             // 2026-11-15 用户再报「点完设置自动跑到主窗口后面」：Show 跑在主窗口那颗设置按钮的 Click 里，

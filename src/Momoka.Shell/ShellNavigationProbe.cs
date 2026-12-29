@@ -438,8 +438,9 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("关闭 MoviePilot 后仍可调整 AniBT 开关", SettingsMoviePilotAniBtAsync, 45, section: ShellProbeSections.Settings);
             await CaseAsync("全站输入框五主题中性焦点与窄窗", InputFocusControlsAsync, 90, section: ShellProbeSections.Search);
             await CaseAsync("字幕实时翻译的服务显隐、密钥及宽窄布局", SettingsTranslationAsync, 90, section: ShellProbeSections.Settings);
-            await CaseAsync("快捷键搜索、改绑、空态与恢复（宽窗）", () => SettingsShortcutSearchAsync(1100), 60, section: ShellProbeSections.Shortcuts);
-            await CaseAsync("快捷键搜索、改绑、空态与恢复（窄窗）", () => SettingsShortcutSearchAsync(760), 60, section: ShellProbeSections.Shortcuts);
+            // 两档都要建独立设置窗、跑三主题对比并逐张拍屏：2026-12-29 实测宽窗约 73 秒、窄窗约 85 秒，均完整通过，180 秒留足余量。
+            await CaseAsync("快捷键搜索、改绑、空态与恢复（宽窗）", () => SettingsShortcutSearchAsync(1100), 180, section: ShellProbeSections.Shortcuts);
+            await CaseAsync("快捷键搜索、改绑、空态与恢复（窄窗）", () => SettingsShortcutSearchAsync(760), 180, section: ShellProbeSections.Shortcuts);
             await CaseAsync("新增快捷键命令、失败回执与队列隔离", PlayerAdditionalShortcutsAsync, 30, section: ShellProbeSections.Shortcuts);
             await CaseAsync("弹弹play 设置、凭据、显隐、快捷键与关于（宽窗）", () => SettingsDanmakuAsync(1100), 60, section: ShellProbeSections.Settings);
             // 长期无信号：窄窗这一档在台账里连续多轮记为既有超时；宽窗仍照常进全量。
@@ -527,10 +528,12 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("对话框构造自检路径", DialogConstructionAsync, section: ShellProbeSections.Shell);
             await CaseAsync("启动空白期拦截搜索，首屏后首次搜索可用", StartupInputAsync, 30, section: ShellProbeSections.Shell);
             await CaseAsync("无账号关动画启动后登录表单可输入", StartupSignInAsync, 15, section: ShellProbeSections.Shell);
-            await CaseAsync("性能：千条匿名影片往返滚动与首帧反馈", PerformanceMotionBrowseAsync, 60,
+            // 四轮各收 240 个真实帧间隔并记录证据；机器被外部任务拖慢时单轮可达十几秒，外层时限留足四轮余量。
+            await CaseAsync("性能：千条匿名影片往返滚动与首帧反馈", PerformanceMotionBrowseAsync, 120,
                 _options.ProbeSections?.Contains(ShellProbeSections.LibraryPaging) == true ? ShellProbeSections.LibraryPaging : ShellProbeSections.Performance);
             // 逐页滚动、多选、七次拍屏、视图往返与重进读回的总时限。每步仍分别等待真实布局与焦点。
-            await CaseAsync("媒体库视图往返保留阅读位置、选择与焦点", LibraryViewSwitchAsync, 120, section: paging);
+            // 千片库上二十余次真实动效往返在 170Hz 正常机器约需一至两分钟，整机被外部任务拖慢时 120 秒不够跑完。
+            await CaseAsync("媒体库视图往返保留阅读位置、选择与焦点", LibraryViewSwitchAsync, 180, section: paging);
             await CaseAsync("性能：匿名导航阶段计时、顺序与隐私边界", PerformanceNavigationTimingAsync, 60, section: ShellProbeSections.Performance);
             // 先量七次禁用页面缓存的切库，再构造四种后端的长列表和大量实屏截图。
             await CaseAsync("性能：侧栏切库即时淡入、先首帧及拒绝迟到列表", PerformanceSidebarLibraryNavigationAsync, 30, section: ShellProbeSections.Performance);

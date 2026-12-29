@@ -131,7 +131,9 @@ internal sealed partial class ShellNavigationProbe
                 }
                 CompositionTarget.Rendered += Rendered;
                 CompositionTarget.Rendering += Render;
-                try { await done.Task.WaitAsync(TimeSpan.FromSeconds(12)); }
+                // 每轮 240 个真实帧间隔只是如实记账，不在这里判帧率；整机被外部任务拖慢时单轮可到十几秒，
+                // 给 30 秒避免把环境卡顿记成超时，真正的卡死仍会超时并由外层时限兜底。
+                try { await done.Task.WaitAsync(TimeSpan.FromSeconds(30)); }
                 finally
                 {
                     CompositionTarget.Rendering -= Render;
