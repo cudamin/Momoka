@@ -24,7 +24,7 @@ internal sealed partial class ShellNavigationProbe
         if (_options.ProbeSections is { Count: 1 } tabs && tabs.Contains(ShellProbeSections.PageTabs))
             await CaseAsync("音乐底栏展开与收起、两处音量面板只读核对（禁播）", MusicIdleSurfacesAsync, 30, ShellProbeSections.PageTabs);
         await CaseAsync("音乐播放页随机退出单曲循环与自然换曲", MusicModesAsync, 60, section);
-        await CaseAsync("音乐播放详情页标题栏隐藏导航开关并将返回换为主页", MusicPlayerTitleBarAsync, 60, section);
+        await CaseAsync("音乐播放页全窗口：浏览与系统标题栏收起，自带收起/最小化/最大化/关闭四键", MusicPlayerTitleBarAsync, 60, section);
         await CaseAsync("音乐媒体库与底部亚克力播放栏", MusicAsync, 120, section);
     }
 
@@ -552,7 +552,8 @@ internal sealed partial class ShellNavigationProbe
         var failures = new List<string>();
         try
         {
-            // 先在建树前应用浅色，再从原有的深色入口验证页面打开期间的实时切换。
+            // 固定 Dark 的整窗播放页不随外观切换；浅色与深色都从正常音乐库入口进页，确认两档主题下
+            // 浏览标题栏都被收起、页顶四键与版面都完整。
             await MusicTitleVisitAsync(ElementTheme.Light, failures);
             await MusicTitleVisitAsync(ElementTheme.Dark, failures);
             Require(failures.Count == 0, string.Join(Environment.NewLine, failures));
@@ -595,11 +596,13 @@ internal sealed partial class ShellNavigationProbe
         using var vm = new MusicPlaybackViewModel(playback, fixture.Session, fixture.Images, fixture.Dispatcher, fixture.SettingsService);
         var shell = AddSidebarShell(fixture, forwardTitleStrip: true);
         var musicPlayer = Get<MusicPlayerPage>(shell, "MusicPlayer");
-        var backButton = Get<Button>(shell, "BackButton");
-        var navToggle = Get<Button>(shell, "NavToggleButton");
-        var homeButton = Get<Button>(shell, "HomeButton");
-        var appTitle = Get<TextBlock>(shell, "AppTitleLabel");
+        var chrome = Get<Grid>(shell, "Chrome");
+        var content = Get<Grid>(shell, "ContentHost");
         var collapseButton = Get<Button>(musicPlayer, "CollapseButton");
+        var minimizeButton = Get<Button>(musicPlayer, "MinimizeButton");
+        var maximizeButton = Get<Button>(musicPlayer, "MaximizeButton");
+        var closeButton = Get<Button>(musicPlayer, "CloseButton");
+        var windowBar = Get<Grid>(musicPlayer, "WindowBar");
         try
         {
             HomeMotion.ApplyPreference(false);
@@ -609,15 +612,10 @@ internal sealed partial class ShellNavigationProbe
             Call(shell, "AttachMusic");
             await LayoutAtClientSizeAsync(shell, 1240, 820);
             await EnterSidebarAsync(shell);
-
             var musicKey = HomeLayout.LibraryKey(shell.LibraryViews.Single(view => view.Id == "music"));
             shell.GoTo(musicKey);
             await UntilAsync(() => shell.Pages.Content is MusicLibraryPage musicLib && musicLib.ViewModel.IsReady);
             await LayoutAsync(shell);
-            Require(backButton.Visibility == Visibility.Visible
-                && navToggle.Visibility == Visibility.Visible
-                && homeButton.Visibility == Visibility.Collapsed,
-                $"进入音乐库前标题栏初始状态不对：back={backButton.Visibility} nav={navToggle.Visibility} home={homeButton.Visibility}");
 
             vm.Title = track.Name;
             vm.Subtitle = MusicCatalog.Subtitle(track);
@@ -627,35 +625,57 @@ internal sealed partial class ShellNavigationProbe
             vm.Visible = true;
             vm.Paused = true;
             await LayoutAsync(shell);
+            Require(chrome.Visibility == Visibility.Visible, "进入音乐库时浏览标题栏应先可见");
 
             Call(shell, "OpenMusicPage");
             await UntilAsync(() => musicPlayer.Visibility == Visibility.Visible);
             await LayoutAsync(shell);
-            Require(navToggle.Visibility == Visibility.Collapsed, "音乐播放详情页标题栏未隐藏打开导航按钮");
-            Require(backButton.Visibility == Visibility.Collapsed, "音乐播放详情页标题栏未隐藏返回按钮");
-            Require(homeButton.Visibility == Visibility.Visible && homeButton.IsEnabled, "音乐播放详情页标题栏未显示可用主页按钮");
-            Require(homeButton.Content is Viewbox { Width: 20, Height: 20 }, "音乐播放详情页标题栏主页按钮字形未与返回键保持 20");
-            Require(appTitle.Visibility == Visibility.Visible, "音乐播放详情页标题栏应用名异常消失");
-            var search = Get<AutoSuggestBox>(shell, "TitleSearchBox");
-            var chrome = Get<Grid>(shell, "Chrome");
-            var account = Get<Grid>(shell, "AccountCluster");
-            await CaptureAsync(light ? "music-player-titlebar-light-first" : "music-player-titlebar", expected);
+
+            // 整窗覆盖：浏览标题栏和宿主系统标题栏同时收起；音乐页占满整个客户区，不能只是贴在旧标题栏下面。
+            Require(chrome.Visibility == Visibility.Collapsed, "整窗音乐播放页未收起浏览标题栏 Chrome");
+            Require(content.Visibility == Visibility.Collapsed, "整窗音乐播放页未收起内容区");
+            Require(_window?.PlaybackTitleBar == true, "整窗音乐播放页未接管系统标题栏（PlaybackTitleBar 未收起）");
+            Require(musicPlayer.ActualWidth + 0.5 >= shell.ActualWidth && musicPlayer.ActualHeight + 0.5 >= shell.ActualHeight,
+                $"音乐播放页没有盖满客户区：page={musicPlayer.ActualWidth:0.#}x{musicPlayer.ActualHeight:0.#} shell={shell.ActualWidth:0.#}x{shell.ActualHeight:0.#}");
+            Require(windowBar.ActualWidth > 0 && windowBar.ActualHeight >= 64, "页顶窗口条未占位");
+
+            // 页顶只留收起播放页、最小化、最大化/还原、关闭四颗；原来的全屏显示键与系统三键都不在这张页上。
+            var top = musicPlayer.Content as FrameworkElement;
+            Require(top is not null && top.FindName("FullscreenButton") is null, "音乐播放页仍保留了全屏显示按钮");
+            foreach (var (name, button) in new[] { ("收起播放页", collapseButton), ("最小化", minimizeButton), ("最大化", maximizeButton), ("关闭", closeButton) })
+            {
+                Require(button.Visibility == Visibility.Visible && button.IsEnabled && button.ActualWidth > 0 && button.ActualHeight > 0,
+                    $"页顶 {name} 按键不可用：{button.Visibility}/{button.IsEnabled}/{button.ActualWidth:0.#}x{button.ActualHeight:0.#}");
+                Require(button.IsTabStop, $"页顶 {name} 按键不在 Tab 序列");
+            }
+            Require(minimizeButton.ActualWidth is >= 35 and <= 36 && maximizeButton.ActualHeight is >= 35 and <= 36,
+                "窗口三键不是与视频播放页相同的 35×35 档");
+            double X(FrameworkElement element) => element.TransformToVisual(musicPlayer).TransformPoint(default).X;
+            Require(X(minimizeButton) < X(maximizeButton) && X(maximizeButton) < X(closeButton),
+                $"页顶窗口按键未按系统顺序从左到右排列：最小化 {X(minimizeButton):0.#} 最大化 {X(maximizeButton):0.#} 关闭 {X(closeButton):0.#}");
+            Require(X(collapseButton) + collapseButton.ActualWidth <= X(minimizeButton) - 1,
+                "收起播放页与窗口三键没有分居页顶左右两侧 / 或互相重叠");
+
+            await CaptureAsync(light ? "music-player-fullwindow-light" : "music-player-fullwindow", expected);
             if (!light)
             {
                 ThemeHost.Apply(new UiSettings { AppearanceMode = UiThemes.ModeLight });
-                await CaptureAsync("music-player-titlebar-light-live", ElementTheme.Light);
+                await CaptureAsync("music-player-fullwindow-light-live", ElementTheme.Light);
                 await LayoutAtClientSizeAsync(shell, 760, 820);
-                await CaptureAsync("music-player-titlebar-light-narrow", ElementTheme.Light);
+                await CaptureAsync("music-player-fullwindow-narrow", ElementTheme.Light);
                 await LayoutAtClientSizeAsync(shell, 1240, 820);
                 ThemeHost.Apply(new UiSettings { AppearanceMode = UiThemes.ModeDark });
-                await CaptureAsync("music-player-titlebar-dark-restored", ElementTheme.Dark);
+                await CaptureAsync("music-player-fullwindow-dark-restored", ElementTheme.Dark);
             }
 
             async Task CaptureAsync(string name, ElementTheme theme)
             {
                 await LayoutAsync(shell);
                 await SaveMusicLayoutAsync(name);
-                Require(search.Visibility == Visibility.Visible, $"{name} 标题栏搜索框缺失");
+                Require(chrome.Visibility == Visibility.Collapsed && _window?.PlaybackTitleBar == true,
+                    $"{name} 整窗播放期间浏览或系统标题栏仍露出来");
+                Require(musicPlayer.ActualWidth + 0.5 >= shell.ActualWidth && musicPlayer.ActualHeight + 0.5 >= shell.ActualHeight,
+                    $"{name} 音乐播放页未覆盖整个客户区");
                 var title = Get<TextBlock>(musicPlayer, "TrackTitle");
                 var subtitle = Get<TextBlock>(musicPlayer, "TrackSubtitle");
                 Require(title.Text == track.Name && !string.IsNullOrWhiteSpace(subtitle.Text), "缺少匿名曲目文字");
@@ -666,19 +686,13 @@ internal sealed partial class ShellNavigationProbe
                 using var reader = Windows.Storage.Streams.DataReader.FromBuffer(buffer);
                 reader.ReadBytes(pixels);
                 var scale = shell.XamlRoot.RasterizationScale;
-                // 取文字内部的亮暗分布，避开搜索框轮廓、放大镜和收藏按钮。
-                var hint = Read(search, 12, 6);
                 var song = Read(title, 1, 1);
                 var artist = Read(subtitle, 1, 1);
-                var line = $"{name} hint={hint:F2} title={song:F2} subtitle={artist:F2} scale={scale} hc={NativePanelContrast} "
-                    + $"expected={theme} shell={shell.ActualTheme} search={search.ActualTheme} requested={search.RequestedTheme} "
-                    + $"chrome={chrome.RequestedTheme} account={account.RequestedTheme} plays={fixture.Actions.Plays}";
-                await File.AppendAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "music-title-contrast.txt"), line + Environment.NewLine);
-                if (shell.RequestedTheme != theme
-                    || (!NativePanelContrast && (shell.ActualTheme != theme || search.ActualTheme != theme))
-                    || chrome.RequestedTheme != ElementTheme.Dark || account.RequestedTheme != ElementTheme.Dark
-                    || fixture.Actions.Plays != 0 || hint < 4.5 || song < 3 || artist < 4.5)
-                    failures.Add(line);
+                var line = $"{name} title={song:F2} subtitle={artist:F2} scale={scale} hc={NativePanelContrast} "
+                    + $"expected={theme} shell={shell.ActualTheme} chrome={chrome.Visibility} playbackTitleBar={_window?.PlaybackTitleBar} "
+                    + $"page={musicPlayer.ActualWidth:0.#}x{musicPlayer.ActualHeight:0.#} shell={shell.ActualWidth:0.#}x{shell.ActualHeight:0.#} plays={fixture.Actions.Plays}";
+                await File.AppendAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "music-fullwindow.txt"), line + Environment.NewLine);
+                if (fixture.Actions.Plays != 0 || song < 3 || artist < 4.5) failures.Add(line);
 
                 double Read(FrameworkElement node, double left, double top)
                 {
@@ -702,42 +716,54 @@ internal sealed partial class ShellNavigationProbe
                 }
             }
 
-            ((IInvokeProvider)new ButtonAutomationPeer(collapseButton).GetPattern(PatternInterface.Invoke)).Invoke();
+            static void InvokeButton(Button button) =>
+                ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+
+            // 最大化/还原走同一条生产链：按一下切到最大化并换还原字形，再按一下回到窗口档。
+            var originalMaximize = AutomationProperties.GetName(maximizeButton);
+            InvokeButton(maximizeButton);
+            await UntilAsync(() => _window?.IsMaximized == true);
+            await LayoutAsync(shell);
+            Require(Get<FontIcon>(musicPlayer, "MaximizeGlyph").Glyph == "\uE923"
+                && AutomationProperties.GetName(maximizeButton) == "还原",
+                "最大化后没有换还原字形或还原名称");
+            InvokeButton(maximizeButton);
+            await UntilAsync(() => _window?.IsMaximized == false);
+            await LayoutAsync(shell);
+            Require(Get<FontIcon>(musicPlayer, "MaximizeGlyph").Glyph == "\uE922"
+                && AutomationProperties.GetName(maximizeButton) == originalMaximize,
+                "还原后没有回到最大化字形或名称");
+
+            // 最小化走窗口自身：先拿真实 HostWindow.IsIconic，再恢复，不把音乐页收起。
+            InvokeButton(minimizeButton);
+            await UntilAsync(() => Interop.Native.IsIconic(_window!.Handle));
+            Require(musicPlayer.Visibility == Visibility.Visible && chrome.Visibility == Visibility.Collapsed,
+                "最小化后音乐页被误收起，或浏览标题栏提前恢复");
+            _window!.Activate();
+            await LayoutAsync(shell);
+
+            // 「收起播放页」只回播放栏，不关窗口：页消失，标题栏和系统标题栏都恢复。
+            InvokeButton(collapseButton);
             await UntilAsync(() => musicPlayer.Visibility == Visibility.Collapsed);
             await LayoutAsync(shell);
-            Require(chrome.RequestedTheme == ElementTheme.Default && account.RequestedTheme == ElementTheme.Default
-                && (NativePanelContrast || search.ActualTheme == expected), "收起后标题栏或搜索框主题未恢复");
+            Require(chrome.Visibility == Visibility.Visible && _window?.PlaybackTitleBar == false,
+                $"收起播放页后浏览标题栏或系统标题栏未恢复：chrome={chrome.Visibility} playback={_window?.PlaybackTitleBar}");
+            Require(Interop.Native.IsWindowVisible(_window!.Handle) && !Interop.Native.IsIconic(_window.Handle),
+                "收起播放页把窗口关掉或最小化了");
             await SaveMusicLayoutAsync(light ? "music-player-collapse-light" : "music-player-collapse-dark");
-            Require(backButton.Visibility == Visibility.Visible
-                && navToggle.Visibility == Visibility.Visible
-                && homeButton.Visibility == Visibility.Collapsed,
-                $"收起音乐播放详情页后标题栏未恢复：back={backButton.Visibility} nav={navToggle.Visibility} home={homeButton.Visibility}");
 
+            // 再次打开仍能盖满；关闭键真按会关掉探针共用的宿主窗口，所以「关闭」只核对它在屏、
+            // 有正式 UIA 调用语义，真正关窗由主应用里正常退出覆盖，不能在这个共用窗口里真按。
             Call(shell, "OpenMusicPage");
             await UntilAsync(() => musicPlayer.Visibility == Visibility.Visible);
             await LayoutAsync(shell);
-            ((IInvokeProvider)new ButtonAutomationPeer(homeButton).GetPattern(PatternInterface.Invoke)).Invoke();
-            await UntilAsync(() => musicPlayer.Visibility == Visibility.Collapsed && shell.Pages.Content is HomePage);
-            await LayoutAsync(shell);
-            Require(navToggle.Visibility == Visibility.Visible
-                && backButton.Visibility == Visibility.Collapsed
-                && homeButton.Visibility == Visibility.Collapsed,
-                $"从音乐播放详情页点主页返回主页后标题栏不对：back={backButton.Visibility} nav={navToggle.Visibility} home={homeButton.Visibility}");
-
-            Call(shell, "OpenMusicPage");
-            await UntilAsync(() => musicPlayer.Visibility == Visibility.Visible);
-            await LayoutAsync(shell);
-            Require(navToggle.Visibility == Visibility.Collapsed
-                && backButton.Visibility == Visibility.Collapsed
-                && homeButton.Visibility == Visibility.Visible
-                && homeButton.IsEnabled,
-                $"从主页打开音乐播放详情页后标题栏不对：back={backButton.Visibility} nav={navToggle.Visibility} home={homeButton.Visibility}/{homeButton.IsEnabled}");
-            ((IInvokeProvider)new ButtonAutomationPeer(homeButton).GetPattern(PatternInterface.Invoke)).Invoke();
-            await UntilAsync(() => musicPlayer.Visibility == Visibility.Collapsed && shell.Pages.Content is HomePage);
-            await LayoutAsync(shell);
-            Require(navToggle.Visibility == Visibility.Visible
-                && homeButton.Visibility == Visibility.Collapsed,
-                $"主页直开播放页再点主页收起后标题栏未恢复：nav={navToggle.Visibility} home={homeButton.Visibility}");
+            var closePeer = new ButtonAutomationPeer(closeButton);
+            Require(closePeer.GetPattern(PatternInterface.Invoke) is IInvokeProvider
+                && !string.IsNullOrWhiteSpace(closePeer.GetName()),
+                "关闭键缺少正式 UIA 调用语义或名称");
+            Require(chrome.Visibility == Visibility.Collapsed && _window?.PlaybackTitleBar == true
+                && musicPlayer.ActualWidth + 0.5 >= shell.ActualWidth && musicPlayer.ActualHeight + 0.5 >= shell.ActualHeight,
+                "再次打开后没有恢复整窗状态");
         }
         finally
         {

@@ -121,7 +121,9 @@ internal static class MusicLyricsTests
             Assert.True(MusicPlayerLayout.ShowsLyrics(860, 320));
             Assert.False(MusicPlayerLayout.ShowsLyrics(859, 320));
             Assert.False(MusicPlayerLayout.ShowsLyrics(860, 319));
-            Assert.Equal(552, MusicPlayerLayout.StageHeight(740));
+            // 整窗播放页不再让 48 DIP 给标题栏，页顶/底各 20、页头 64、页脚 56 之外才是舞台。
+            Assert.Equal(580, MusicPlayerLayout.StageHeight(740));
+            Assert.Equal(0, MusicPlayerLayout.StageHeight(100));
             Assert.Equal(320, MusicPlayerLayout.CoverSize(1024, 552, 110));
             Assert.Equal(MusicPlayerLayout.MaxCover, MusicPlayerLayout.CoverSize(2560, 1812, 64));
             Assert.Equal(190, MusicPlayerLayout.CoverSize(360, 400, 110));

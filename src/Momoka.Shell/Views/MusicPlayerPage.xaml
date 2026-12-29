@@ -3,7 +3,9 @@
   左栏从封面排到播放控制，右栏显示歌词，循环在更多菜单中，播放队列固定在右下角。
 
   固定 Dark 与播放器同一档：这是压在媒体上的沉浸表面，浅色主题下也让封面颜色自己说话。
-  入口在底部播放栏的封面与歌名上；收起键与 Escape 回到播放栏，窗口本身的最小化/关闭仍归标题栏。
+  入口在底部播放栏的封面与歌名上；整页盖满窗口客户区，浏览标题栏与系统标题栏在这里收起，
+  页顶自带收起播放页、最小化、最大化/还原、关闭四颗键。收起键与 Escape 回到播放栏，
+  关闭键交给 HostWindow 正常退出，与「收起播放页」各管一件事。
 -->
 <UserControl
     x:Class="Momoka.Shell.Views.MusicPlayerPage"
@@ -80,6 +82,23 @@
             <Setter Property="FontSize" Value="{StaticResource EgHeaderFontSize}" />
         </Style>
 
+        <!-- 窗口命令（最小化、最大化/还原、关闭）：沿用视频播放页右上角那排 35 见方无底色按键、
+             13.125 字形与 35×35 格，和 Windows 自己的三颗命令保持同一手感。悬停时最小化与最大化
+             浮一层浅白（关闭用系统红），其余三态由 DefaultButtonStyle 提供。 -->
+        <Style x:Key="MusicWindowGlyphStyle" TargetType="FontIcon">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons,Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="13.125" />
+        </Style>
+        <Style x:Key="MusicWindowButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Width" Value="35" />
+            <Setter Property="Height" Value="35" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgPlayerControlCornerRadius}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{ThemeResource EgMediaCaptionForegroundBrush}" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+        </Style>
         <Style x:Key="MusicPageGlassButtonStyle" TargetType="Button" BasedOn="{StaticResource EgIconButtonStyle}">
             <Setter Property="Width" Value="44" />
             <Setter Property="Height" Value="44" />
@@ -137,9 +156,16 @@
         <Border Background="{ThemeResource MusicPageGlassBrush}" />
         <Border Background="{ThemeResource MusicPageScrimBrush}" />
 
-        <Grid Padding="28,48,28,20" RowDefinitions="64,*,56">
+        <!-- 整页贴着窗口客户区排：页顶从客户区顶边下 20 DIP 开始，不再给浏览标题栏留 48 DIP 的空白。
+             顶部一行的空白处由页自己拖窗（见 MusicPlayerPage.xaml.cs 的 WindowBar 指针处理）。 -->
+        <Grid Padding="28,20,28,20" RowDefinitions="64,*,56">
 
-            <Grid Grid.Row="0">
+            <Grid x:Name="WindowBar" Grid.Row="0" Background="Transparent"
+                  PointerPressed="OnWindowBarPointerPressed"
+                  PointerMoved="OnWindowBarPointerMoved"
+                  PointerReleased="OnWindowBarPointerReleased"
+                  PointerCaptureLost="OnWindowBarPointerCaptureLost"
+                  PointerCanceled="OnWindowBarPointerCanceled">
                 <Button x:Uid="MusicPlayerPage_CollapseButton"
                     x:Name="CollapseButton"
                     HorizontalAlignment="Left"
@@ -150,16 +176,57 @@
                     ToolTipService.ToolTip="收起播放页（Esc）">
                     <PathIcon Data="{x:Bind Icons.Collapse, Mode=OneTime}" />
                 </Button>
-                <Button x:Uid="MusicPlayerPage_FullscreenButton"
-                    x:Name="FullscreenButton"
+                <StackPanel x:Name="WindowButtons"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Center"
-                    AutomationProperties.Name="全屏显示"
-                    Click="OnFullscreen"
-                    Style="{StaticResource MusicPageGlassButtonStyle}"
-                    ToolTipService.ToolTip="全屏显示">
-                    <PathIcon x:Name="FullscreenIcon" />
-                </Button>
+                    Orientation="Horizontal"
+                    Spacing="5">
+                    <Button x:Name="MinimizeButton"
+                        AutomationProperties.Name="{x:Bind local:MusicPlayerPage.WindowButtonLabel('最小化'), Mode=OneTime}"
+                        Click="OnMinimizeWindow"
+                        Style="{StaticResource MusicWindowButtonStyle}"
+                        ToolTipService.ToolTip="{x:Bind local:MusicPlayerPage.WindowButtonLabel('最小化'), Mode=OneTime}">
+                        <FontIcon x:Name="MinimizeGlyph" Glyph="&#xE921;" Style="{StaticResource MusicWindowGlyphStyle}" />
+                    </Button>
+                    <Button x:Name="MaximizeButton"
+                        AutomationProperties.Name="{x:Bind local:MusicPlayerPage.WindowButtonLabel('最大化'), Mode=OneTime}"
+                        Click="OnToggleMaximizeWindow"
+                        Style="{StaticResource MusicWindowButtonStyle}"
+                        ToolTipService.ToolTip="{x:Bind local:MusicPlayerPage.WindowButtonLabel('最大化'), Mode=OneTime}">
+                        <FontIcon x:Name="MaximizeGlyph" Glyph="&#xE922;" Style="{StaticResource MusicWindowGlyphStyle}" />
+                    </Button>
+                    <Button x:Name="CloseButton"
+                        AutomationProperties.Name="{x:Bind local:MusicPlayerPage.WindowButtonLabel('关闭窗口'), Mode=OneTime}"
+                        Click="OnCloseWindow"
+                        Style="{StaticResource MusicWindowButtonStyle}"
+                        ToolTipService.ToolTip="{x:Bind local:MusicPlayerPage.WindowButtonLabel('关闭窗口'), Mode=OneTime}">
+                        <Button.Resources>
+                            <ResourceDictionary>
+                                <ResourceDictionary.ThemeDictionaries>
+                                    <ResourceDictionary x:Key="Dark">
+                                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FFC42B1C" />
+                                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#FFB02719" />
+                                        <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFFFF" />
+                                        <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFFFFFFF" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="Light">
+                                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FFC42B1C" />
+                                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#FFB02719" />
+                                        <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFFFF" />
+                                        <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFFFFFFF" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="HighContrast">
+                                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+                                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />
+                                        <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                                        <SolidColorBrush x:Key="ButtonForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                                    </ResourceDictionary>
+                                </ResourceDictionary.ThemeDictionaries>
+                            </ResourceDictionary>
+                        </Button.Resources>
+                        <FontIcon x:Name="CloseGlyph" Glyph="&#xE8BB;" Style="{StaticResource MusicWindowGlyphStyle}" />
+                    </Button>
+                </StackPanel>
             </Grid>
 
             <Grid x:Name="Stage" Grid.Row="1" MaxWidth="1120" HorizontalAlignment="Center" ColumnDefinitions="Auto,0,Auto">

@@ -50,10 +50,10 @@ public sealed partial class ShellPage
     {
         if (_services is null || _music is null || !_music.Visible || _musicPageOpen) return;
         _musicPageOpen = true;
-        // 标题栏还留在页面上方，浅色主题的深墨压在封面暗底上读不出，所以打开期间把这一排和账号切成深色；
-        // 收起时恢复跟随主题（ElementTheme.Default）。播放栏同时收起，它的控制已在页面里。
-        Chrome.RequestedTheme = ElementTheme.Dark;
-        AccountCluster.RequestedTheme = ElementTheme.Dark;
+        // 整窗播放页自带窗口四键：浏览标题栏（含账号、搜索、系统三键所在的那条）和宿主系统标题栏一起收起。
+        // 先收起 Chrome 再同步，侧栏与账号簇不会留一个可点的空洞在整页下面。
+        Chrome.Visibility = Visibility.Collapsed;
+        _window?.PlaybackTitleBar = true;
         _sidebarTitleLayoutPending = true;
         SyncChrome();
         var artworkPrepared = MusicPlayer.PrepareArtworkTransition(MusicBar, returning: false);
@@ -72,13 +72,13 @@ public sealed partial class ShellPage
         var artworkPrepared = MusicPlayer.PrepareArtworkTransition(MusicBar, returning: true);
         _musicPageOpen = false;
         MusicPlayer.Close();
-        Chrome.RequestedTheme = ElementTheme.Default;
-        AccountCluster.RequestedTheme = ElementTheme.Default;
         // 与 ShowPlayer 同一条恢复口径：令牌可能在整页播放期间失效，那时回来的是登录卡而不是浏览页。
         // 但如果这次收起是让位给视频（播放器已上屏），内容区必须继续收起：那块 XAML 会画在 mpv 子窗口
-        // 该透出来的区域上，ShowPlayer 特意把它藏起来。
+        // 该透出来的区域上，ShowPlayer 特意把它藏起来；标题栏此时也已由 ShowPlayer 接管，不能抢回来。
         if (Player.Visibility != Visibility.Visible)
         {
+            Chrome.Visibility = Visibility.Visible;
+            _window?.PlaybackTitleBar = false;
             if (_session is { IsSignedIn: true }) ContentHost.Visibility = Visibility.Visible;
             else SignIn.Visibility = Visibility.Visible;
             _sidebarTitleLayoutPending = true;

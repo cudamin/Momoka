@@ -3397,12 +3397,6 @@
   <data name="MusicPlayerPage_CollapseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>收起播放页（Esc）</value>
   </data>
-  <data name="MusicPlayerPage_FullscreenButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>全屏显示</value>
-  </data>
-  <data name="MusicPlayerPage_FullscreenButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>全屏显示</value>
-  </data>
   <data name="MusicPlayerPage_MoreButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>更多操作</value>
   </data>

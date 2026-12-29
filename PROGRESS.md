@@ -7,6 +7,13 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-29 音乐播放页改为全窗口并接管窗口四键（工作树 8715/Momoka）
+
+- 用户要求把音乐播放页改成全窗口、去掉标题栏和全屏显示按钮，页顶只留收起播放页、最小化、最大化/还原、关闭。入口仍在底部播放栏封面与歌名，收起键与 Escape 只回播放栏，关闭键走 `HostWindow.Close` 正常关窗。
+- 实现：`MusicPlayerPage` 页顶加可拖动 `WindowBar` 与窗口三键，删除 `FullscreenButton`／`FullscreenIcon` 与全屏逻辑，最大化状态随 `HostWindow.GeometryChanged` 切换 E922／E923；`ShellPage.Music.cs` 打开时收起浏览标题栏 `Chrome` 并置 `HostWindow.PlaybackTitleBar = true`，收起时仅在没有视频占屏时恢复；`ShellPage.xaml` 音乐页 ZIndex 9→19，`MusicPlayerLayout.StageHeight` 由减 188 改为减 160。窗口键读屏名与提示走 `UiText` 动态词典，新增「最大化／最小化／还原／关闭窗口」，关闭键用「关闭窗口」避开开关语义的「关闭 = Off」。
+- 验证（当前最终差异）：`Momoka.Shell` Release/x64 `MomokaProbes=false` 0 警告 0 错误；`Momoka.Tests` 分组 `MusicTests MusicLyricsTests ToolbarIconTests KeyboardFocusNavigationTests UiLanguageTests MusicPlaybackTests` 81/81；`Momoka.PageContractTests` 768/768；`py tools/check-docs.py` 233 文件 0 断链；`tools/check-diff.ps1` 20 个变更路径通过；`check-agent-docs.py`、`check-doc-commands.ps1` 与 `check-main-tree-policy.py --self-test` 通过。`dotnet publish` 带探针件（`artifacts/probe-publish/win-x64`）后主屏 `probe-gate.ps1 -Section music-layout -CopyScreenshots -SingleScreen` 4/4 通过（报告 `artifacts/probes/20261230-000914-music-layout-486b7ebc/summary.json`），截图确认无浏览/系统标题栏、页顶仅四键、页面铺满客户区。探针在共享宿主上真实按了最大化/还原与最小化；关闭键真按会关掉共用宿主，只核对 UIA Invoke 语义与名称，真实关窗留给主程序验收。
+- 未做／边界：未生成快捷方式（用户改令不用快捷方式），未推送远端；缺工作树根 `libmpv-2.dll`，`tools/publish.ps1 -WithProbes -NoArchive` 按预期受阻，未走正式发布与闸门 3。基于本地 `master` `0635709e`。
+
 # 2026-12-28 浏览定位、三档动画与播放控件（分支开发记录）
 
 - `9e7f/Momoka` 的 `codex/ui-motion-9e7f`。截至 `0771c4dd`，相对 `f8b22cc5` 已有 82 个提交。待交付批次第 332 条，已合入本地 `master`，待统一验收。以下路径相对 `artifacts/ui-9e7f/`，开发构建含各自的工作区差异。

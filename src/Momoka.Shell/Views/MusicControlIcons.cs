@@ -61,7 +61,4 @@ public sealed class MusicControlIcons
     public Geometry More => Draw("M4.5 10A1.5 1.5 0 1 1 1.5 10A1.5 1.5 0 1 1 4.5 10Z " +
         "M11.5 10A1.5 1.5 0 1 1 8.5 10A1.5 1.5 0 1 1 11.5 10Z M18.5 10A1.5 1.5 0 1 1 15.5 10A1.5 1.5 0 1 1 18.5 10Z");
     public Geometry Collapse => Draw("M1.5 7.5L3 6L10 12.4L17 6L18.5 7.5L10 15.2Z");
-    public Geometry Fullscreen(bool exit) => Draw(exit
-        ? "M1 6H6V1H8V8H1Z M12 1H14V6H19V8H12Z M1 12H8V19H6V14H1Z M12 12H19V14H14V19H12Z"
-        : "M2 2H8V4H4V8H2Z M12 2H18V8H16V4H12Z M2 12H4V16H8V18H2Z M16 12H18V18H12V16H16Z");
 }

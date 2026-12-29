@@ -4,6 +4,8 @@ using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Music;
+using Microsoft.UI.Input;
+using Momoka.Shell.Interop;
 using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Windowing;
@@ -13,8 +15,10 @@ using Windows.UI.ViewManagement;
 namespace Momoka.Shell.Views;
 
 /// <summary>
-/// 全屏音乐播放页。外壳把它当一个浮层：开合、焦点和播放栏的收起由 <see cref="ShellPage"/> 决定，
+/// 整窗音乐播放页。外壳把它当一个浮层：开合、焦点和播放栏的收起由 <see cref="ShellPage"/> 决定，
 /// 页面自己只画当前这一首、把用户的操作转给 <see cref="MusicPlaybackViewModel"/>。
+/// 打开期间浏览标题栏与系统标题栏都收起，页顶的 WindowBar 承担拖窗和窗口四键
+/// （收起播放页、最小化、最大化/还原、关闭）；关闭键交给 <see cref="HostWindow.Close"/> 正常收尾。
 /// </summary>
 public sealed partial class MusicPlayerPage : UserControl
 {
@@ -23,7 +27,7 @@ public sealed partial class MusicPlayerPage : UserControl
     private HostWindow? _window;
     private SurfaceMotion? _motion;
     private bool _attached;
-    private bool _enteredFull;
+    private Pointer? _dragPointer;
     private long _lyricsPauseUntil;
     private MusicLyricLine? _litLyric;
     private MusicArtworkCrossfade? _artworkCrossfade;
@@ -130,9 +134,11 @@ public sealed partial class MusicPlayerPage : UserControl
         _artworkTransition = new MusicArtworkTransition();
         _attached = true;
 
+        _window.GeometryChanged += OnWindowGeometryChanged;
         AttachSeekInput();
         ViewModel.PropertyChanged += OnViewModelChanged;
         ApplyLayout();
+        UpdateWindowChrome();
     }
 
     /// <summary>
@@ -158,7 +164,7 @@ public sealed partial class MusicPlayerPage : UserControl
         _litLyric = ViewModel.ActiveLyric;
         WatchSurfaceAppearance();
         ApplyLayout();
-        UpdateFullscreenChrome();
+        UpdateWindowChrome();
         DispatcherQueue.TryEnqueue(() =>
         {
             if (!_attached || _motion?.IsShown != true || !IsLoaded) return;
@@ -172,9 +178,6 @@ public sealed partial class MusicPlayerPage : UserControl
         if (Visibility != Visibility.Visible) return;
         EndInput();
         EndFeedback();
-        // 从播放页进的全屏，收起时还给窗口化；进页前本来就全屏的不动。
-        if (_enteredFull && _window is { Fullscreen: true }) _window.Fullscreen = false;
-        _enteredFull = false;
         _motion ??= new SurfaceMotion(this);
         _motion.Exit(landed: () => Visibility = Visibility.Collapsed);
     }
@@ -183,6 +186,8 @@ public sealed partial class MusicPlayerPage : UserControl
     {
         if (!_attached) return;
         _attached = false;
+        if (_window is not null) _window.GeometryChanged -= OnWindowGeometryChanged;
+        EndWindowDrag();
         ViewModel.PropertyChanged -= OnViewModelChanged;
         EndInput();
         EndFeedback();
@@ -223,13 +228,18 @@ public sealed partial class MusicPlayerPage : UserControl
 
     public static string FavoriteLabel(bool value) => MusicPlayerBar.FavoriteLabel(value);
     public static string RepeatMenuLabel(string label) => UiText.Format("循环：{0}", UiText.Translate(label));
+
+    /// <summary>页顶三颗窗口命令的读屏名与悬停提示，随界面语言切换；最大化/还原的实时换档走 UpdateWindowChrome。</summary>
+    public static string WindowButtonLabel(string label) => UiText.Translate(label);
     public static string QueueDuration(long? ticks) => TimeFormat.Clock(ticks);
 
     private void OnPageSizeChanged(object sender, SizeChangedEventArgs args)
     {
         ApplyLayout();
-        UpdateFullscreenChrome();
+        UpdateWindowChrome();
     }
+
+    private void OnWindowGeometryChanged() => UpdateWindowChrome();
 
     private void OnStageSizeChanged(object sender, SizeChangedEventArgs args) => ApplyLayout();
 
@@ -362,13 +372,17 @@ public sealed partial class MusicPlayerPage : UserControl
         if (Environment.TickCount64 >= _lyricsPauseUntil) ScrollToActive(force: true);
     }
 
-    private void UpdateFullscreenChrome()
+    /// <summary>
+    /// 右上角那一颗的真实状态：最大化时显示还原图标（E923），否则显示最大化（E922）。名称与提示
+    /// 同步换档，读屏和鼠标悬停问的是同一句话；窗口被系统最大化、贴靠或拉回时由 GeometryChanged 更新。
+    /// </summary>
+    private void UpdateWindowChrome()
     {
-        var fullscreen = _window?.Fullscreen == true;
-        FullscreenIcon.Data = Icons.Fullscreen(fullscreen);
-        var label = UiText.Translate(fullscreen ? "退出全屏" : "全屏显示");
-        AutomationProperties.SetName(FullscreenButton, label);
-        ToolTipService.SetToolTip(FullscreenButton, label);
+        var maximized = _window?.IsMaximized == true;
+        MaximizeGlyph.Glyph = maximized ? "\uE923" : "\uE922";
+        var label = UiText.Translate(maximized ? "还原" : "最大化");
+        AutomationProperties.SetName(MaximizeButton, label);
+        ToolTipService.SetToolTip(MaximizeButton, label);
     }
 
     private void OnCollapse(object sender, RoutedEventArgs args)
@@ -383,13 +397,68 @@ public sealed partial class MusicPlayerPage : UserControl
         CollapseRequested?.Invoke();
     }
 
-    private void OnFullscreen(object sender, RoutedEventArgs args)
+    // ---- 页顶窗口条：最小化、最大化/还原、关闭与拖动 ------------------------------------
+    // 音乐页打开时 HostWindow.PlaybackTitleBar 把整条顶栏交还给 XAML（系统三键不再画，也不响应），
+    // 所以这四颗窗口键由页面自己摆；空白处也由页面拖动窗口。拖窗的按下/移动/松手沿用 PlayerPage
+    // 那套屏幕坐标方案：窗口跟手时局部坐标不会变，松手后窗口才落在指针上。按钮上的按下会先被
+    // Button 自己接走，不会冒泡到 WindowBar。
+
+    private void OnMinimizeWindow(object sender, RoutedEventArgs args)
+    {
+        if (AcceptsInput) _window?.Minimize();
+    }
+
+    private void OnToggleMaximizeWindow(object sender, RoutedEventArgs args)
     {
         if (!AcceptsInput || _window is null) return;
-        _window.Fullscreen = !_window.Fullscreen;
-        _enteredFull = _window.Fullscreen;
-        UpdateFullscreenChrome();
-        ApplyLayout();
+        _window.ToggleMaximize();
+        UpdateWindowChrome();
+    }
+
+    private void OnCloseWindow(object sender, RoutedEventArgs args) => _window?.Close();
+
+    private void OnWindowBarPointerPressed(object sender, PointerRoutedEventArgs args)
+    {
+        if (!AcceptsInput || _window?.PlaybackTitleBar != true) return;
+        var point = args.GetCurrentPoint(WindowBar);
+        if (point.PointerDeviceType != PointerDeviceType.Mouse || !point.Properties.IsLeftButtonPressed) return;
+        if (!Native.GetCursorPos(out var grab) || !_window.BeginDrag(grab)) return;
+        _dragPointer = WindowBar.CapturePointer(args.Pointer) ? args.Pointer : null;
+        args.Handled = true;
+    }
+
+    private void OnWindowBarPointerMoved(object sender, PointerRoutedEventArgs args)
+    {
+        if (_window?.Dragging != true) return;
+        if (!Native.LeftButtonDown())
+        {
+            EndWindowDrag();
+            return;
+        }
+        if (Native.GetCursorPos(out var cursor)) _window.DragTo(cursor);
+        args.Handled = true;
+    }
+
+    private void OnWindowBarPointerReleased(object sender, PointerRoutedEventArgs args)
+    {
+        if (_window?.Dragging != true) return;
+        EndWindowDrag();
+        args.Handled = true;
+    }
+
+    private void OnWindowBarPointerCaptureLost(object sender, PointerRoutedEventArgs args) => EndWindowDrag();
+
+    private void OnWindowBarPointerCanceled(object sender, PointerRoutedEventArgs args) => EndWindowDrag();
+
+    private void EndWindowDrag()
+    {
+        if (_window is null) return;
+        _window.EndDrag();
+        if (_dragPointer is { } pointer)
+        {
+            _dragPointer = null;
+            WindowBar.ReleasePointerCapture(pointer);
+        }
     }
 
     private async void OnPrevious(object sender, RoutedEventArgs args) { if (AcceptsInput) await ViewModel.PreviousAsync(); }

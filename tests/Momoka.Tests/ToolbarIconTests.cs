@@ -330,27 +330,63 @@ internal static class ToolbarIconTests
             Assert.True(Bound("FormatLabel").Attribute("Foreground") is null);
             Assert.Equal("{ThemeResource EgSurfaceAltBrush}", Bound("FormatLabel").Parent?.Attribute("Background")?.Value);
         });
-        TestHarness.Test("音乐播放详情页标题栏：隐藏打开导航按钮，返回按钮更换为主页按钮", () =>
+        TestHarness.Test("音乐播放页全窗口：浏览与系统标题栏收起，页顶只留收起/最小化/最大化/关闭", () =>
         {
-            var sidebar = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.Sidebar.cs"));
-            Assert.Contains("NavToggleButton.Visibility = shown && !_musicPageOpen ? Visibility.Visible : Visibility.Collapsed;", sidebar);
-            Assert.Contains("HomeButton.Visibility = (shown && !_musicPageOpen) || signIn ? Visibility.Collapsed : Visibility.Visible;", sidebar);
-            Assert.Contains("if (!SidebarPaneShown || _musicPageOpen) return;", sidebar);
-
-            var titleActions = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.TitleActions.cs"));
-            Assert.Contains("BackButton.Visibility = !_musicPageOpen && ContentHost.Visibility == Visibility.Visible", titleActions);
-            Assert.Contains("(_musicPageOpen && button == HomeButton) ? 20 : 28", titleActions);
-
-            var shell = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
-            Assert.Contains("var homeEnabled = _session?.IsSignedIn == true && (_musicPageOpen || _current != \"home\" || _librariesFailed);", shell);
-            Assert.Contains("if (_musicPageOpen && !_librariesFailed && _current == \"home\")", shell);
-
             var music = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.Music.cs"));
-            Assert.Contains("SyncChrome();", music);
+            var open = music[music.IndexOf("    private void OpenMusicPage()", StringComparison.Ordinal)..music.IndexOf("    private void CloseMusicPage()", StringComparison.Ordinal)];
+            Assert.Contains("Chrome.Visibility = Visibility.Collapsed;", open);
+            Assert.Contains("_window?.PlaybackTitleBar = true;", open);
+            var close = music[music.IndexOf("    private void CloseMusicPageCore(bool focusBar)", StringComparison.Ordinal)..music.IndexOf("    /// <summary>\n    /// 播放页已经盖满", StringComparison.Ordinal)];
+            Assert.Contains("Chrome.Visibility = Visibility.Visible;", close);
+            Assert.Contains("_window?.PlaybackTitleBar = false;", close);
+            Assert.Contains("Player.Visibility != Visibility.Visible", close);
+
+            var shell = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml"));
+            Assert.Contains("<local:MusicPlayerPage x:Name=\"MusicPlayer\" Canvas.ZIndex=\"19\"", shell);
+
+            var page = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MusicPlayerPage.xaml"));
+            var names = page.Descendants().Select(element => (string?)element.Attribute(Xaml + "Name")).Where(name => name is not null).ToHashSet();
+            foreach (var name in new[] { "WindowBar", "CollapseButton", "MinimizeButton", "MaximizeButton", "CloseButton" })
+                Assert.True(names.Contains(name), "页顶缺少 " + name);
+            Assert.False(names.Contains("FullscreenButton"), "全屏显示按钮已退役");
+            Assert.False(names.Contains("FullscreenIcon"), "全屏图标已退役");
+            var windowButtons = page.Descendants().Single(element => (string?)element.Attribute(Xaml + "Name") == "WindowButtons");
+            Assert.Equal("MinimizeButton,MaximizeButton,CloseButton",
+                string.Join(',', windowButtons.Elements().Select(element => (string?)element.Attribute(Xaml + "Name"))));
+            var buttons = new[] { "MinimizeButton", "MaximizeButton", "CloseButton" }
+                .Select(name => page.Descendants().Single(element => (string?)element.Attribute(Xaml + "Name") == name)).ToArray();
+            foreach (var button in buttons)
+                Assert.Equal("{StaticResource MusicWindowButtonStyle}", (string?)button.Attribute("Style"));
+            Assert.Equal("\uE921", buttons[0].Descendants().Single(element => element.Name.LocalName == "FontIcon").Attribute("Glyph")?.Value);
+            Assert.Equal("\uE922", page.Descendants().Single(element => (string?)element.Attribute(Xaml + "Name") == "MaximizeGlyph").Attribute("Glyph")?.Value);
+            Assert.Equal("\uE8BB", page.Descendants().Single(element => (string?)element.Attribute(Xaml + "Name") == "CloseGlyph").Attribute("Glyph")?.Value);
+            foreach (var (button, key) in buttons.Zip(new[] { "最小化", "最大化", "关闭窗口" }))
+            {
+                var expected = "{x:Bind local:MusicPlayerPage.WindowButtonLabel('" + key + "'), Mode=OneTime}";
+                Assert.Equal(expected, (string?)button.Attribute("AutomationProperties.Name"));
+                Assert.Equal(expected, (string?)button.Attribute("ToolTipService.ToolTip"));
+            }
+            Assert.False(File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MusicPlayerPage.xaml"))
+                .Contains("WindowButtonLabel('关闭')", StringComparison.Ordinal),
+                "关闭窗口键误用了开关语义的「关闭」（英文会显示成 Off）");
+            var pageLabels = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MusicPlayerPage.xaml.cs"));
+            Assert.Contains("public static string WindowButtonLabel(string label) => UiText.Translate(label);", pageLabels);
+
+            var icons = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MusicControlIcons.cs"));
+            Assert.DoesNotContain("Fullscreen", icons);
+            var pageCode = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MusicPlayerPage.xaml.cs"));
+            Assert.DoesNotContain("UpdateFullscreenChrome", pageCode);
+            Assert.DoesNotContain("OnFullscreen", pageCode);
+            Assert.Contains("_window.ToggleMaximize();", pageCode);
+            Assert.Contains("_window?.Minimize();", pageCode);
+            Assert.Contains("_window?.Close();", pageCode);
+            Assert.Contains("_window.GeometryChanged += OnWindowGeometryChanged;", pageCode);
+            Assert.Contains("UpdateWindowChrome();", pageCode);
 
             var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.Music.cs"));
             Assert.Contains("MusicPlayerTitleBarAsync", probe);
-            Assert.Contains("new ButtonAutomationPeer(homeButton)", probe);
+            Assert.Contains("music-player-fullwindow", probe);
+            Assert.DoesNotContain("new ButtonAutomationPeer(homeButton)", probe);
         });
     }
 

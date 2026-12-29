@@ -781,7 +781,7 @@ internal static class MotionWiringTests
             Assert.Contains("LyricMotion.Fade(LyricText(_litLyric), MusicLyricLine.DimOpacity, _litLyric.ActiveOpacity);", lighting);
             Assert.Contains("LyricsList.ContainerFromItem(line) is ListViewItem item ? LyricTextIn(item)", source);
             Assert.Contains("ContentTemplateRoot as TextBlock ?? item.FindDescendant<TextBlock>()", source);
-            var scroll = Between(source, "    private void ScrollToActive(bool force = false)", "    private void UpdateFullscreenChrome()");
+            var scroll = Between(source, "    private void ScrollToActive(bool force = false)", "    /// <summary>\n    /// 右上角那一颗的真实状态");
             Assert.Contains("if (!LyricMotion.Glide(LyricsList.FindDescendant<ScrollViewer>(), LyricsList.ContainerFromItem(line) as FrameworkElement, force))", scroll);
             Assert.Contains("LyricsList.ScrollIntoView(line, ScrollIntoViewAlignment.Leading);", scroll);
 

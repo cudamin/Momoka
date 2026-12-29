@@ -173,7 +173,15 @@ internal static class UiLanguageTests
                 Assert.Equal("Remove", UiText.Translate("移除"));
                 Assert.Equal("Inactive window: clicking the video cannot play / pause",
                     UiText.Translate("非前台窗口无法点击画面播放/暂停"));
+                // 整窗音乐播放页的窗口键：关闭键走独立的「关闭窗口」，不能撞上开关语义的「关闭 = Off」。
+                Assert.Equal("Minimize", UiText.Translate("最小化"));
+                Assert.Equal("Maximize", UiText.Translate("最大化"));
+                Assert.Equal("Restore", UiText.Translate("还原"));
+                Assert.Equal("Close window", UiText.Translate("关闭窗口"));
+                Assert.Equal("Off", UiText.Translate("关闭"));
                 UiText.Language = UiLanguages.Chinese;
+                Assert.Equal("关闭", UiText.Translate("关闭"));
+                Assert.Equal("关闭窗口", UiText.Translate("关闭窗口"));
                 Assert.Equal("管理待播项…", UiText.Translate("管理待播项…"));
             }
             finally { UiText.Language = original; }

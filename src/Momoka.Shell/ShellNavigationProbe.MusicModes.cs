@@ -134,13 +134,15 @@ internal sealed partial class ShellNavigationProbe
                 var art = Get<Border>(page, "CoverFrame");
                 var credits = Get<StackPanel>(page, "Credits");
                 var lyrics = Get<Grid>(page, "LyricsHost");
+                // 整窗播放页不再给 48 DIP 标题栏让位：封面从 20 顶边距 + 64 页头之下开始。
                 Require(art.ActualWidth > 0 && art.ActualWidth == art.ActualHeight
-                    && art.TransformToVisual(page).TransformPoint(new()).Y >= 112 - 1
+                    && art.TransformToVisual(page).TransformPoint(new()).Y >= 84 - 1
                     && art.TransformToVisual(credits).TransformPoint(new()).Y + art.ActualHeight <= 1
                     && credits.TransformToVisual(controls).TransformPoint(new()).Y + credits.ActualHeight <= 1
                     && Math.Abs(seek.ActualWidth - column.ActualWidth) <= 1,
                     $"{width}×{height} 封面或歌名与上下操作区重叠");
-                Require((lyrics.Visibility == Visibility.Visible) == (width >= 860 && height >= 508),
+                // 舞台高度由 MusicPlayerLayout.StageHeight 算：整窗减去页顶/底 20、页头 64、页脚 56。
+                Require((lyrics.Visibility == Visibility.Visible) == (width >= 860 && MusicPlayerLayout.StageHeight(height) >= 320),
                     $"{width}×{height} 歌词栏断点不符：{lyrics.Visibility}，舞台高度 {Get<Grid>(page, "Stage").ActualHeight}");
                 var right = 0d;
                 foreach (var id in new[] { "ShuffleButton", "PreviousButton", "PlayButton", "NextButton", "VolumeButton" })

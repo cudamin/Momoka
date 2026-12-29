@@ -794,10 +794,10 @@
 
         <local:SignInPage x:Name="SignIn" />
 
-        <!-- 全屏音乐播放页：压在内容区、侧栏和底部播放栏之上，但留在标题栏那排按钮之下（ZIndex 9 < Chrome 10）。
-             这样用户仍能从标题栏回主页/搜索，窗口的最小化与关闭也照旧；页面自己的收起键只负责回播放栏。
-             标题栏与账号那一颗在页面打开时切成深色主题，见 ShellPage.Music.cs。 -->
-        <local:MusicPlayerPage x:Name="MusicPlayer" Canvas.ZIndex="9" Visibility="Collapsed" />
+        <!-- 全窗音乐播放页：盖满整个窗口客户区（ZIndex 19，高于内容、播放栏与已收起的 Chrome，低于视频播放器 20）。
+             打开期间 ShellPage.Music.cs 同时收起浏览标题栏 Chrome 并让 HostWindow 收起系统标题栏（PlaybackTitleBar），
+             所以这张页上只看得见页顶自带的四颗键：收起播放页、最小化、最大化/还原、关闭。 -->
+        <local:MusicPlayerPage x:Name="MusicPlayer" Canvas.ZIndex="19" Visibility="Collapsed" />
 
         <local:MusicPlayerBar x:Name="MusicBar" Canvas.ZIndex="12" Visibility="Collapsed"
             VerticalAlignment="Bottom" Margin="20,0,20,16" MaxWidth="1120" />

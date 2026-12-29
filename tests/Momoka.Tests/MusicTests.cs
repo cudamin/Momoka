@@ -366,10 +366,31 @@ internal static class MusicTests
             var names = page.Descendants().Select(element => (string?)element.Attribute(x + "Name")).ToHashSet();
             foreach (var name in new[]
             {
-                "CollapseButton", "FullscreenButton", "CoverFrame", "SeekSlider", "PlayButton", "PreviousButton",
+                "WindowBar", "CollapseButton", "MinimizeButton", "MaximizeButton", "CloseButton",
+                "MinimizeGlyph", "MaximizeGlyph", "CloseGlyph",
+                "CoverFrame", "SeekSlider", "PlayButton", "PreviousButton",
                 "NextButton", "ShuffleButton", "FavoriteButton", "VolumeButton", "QueueButton", "LyricsList"
             })
                 Assert.True(names.Contains(name), name);
+            foreach (var removed in new[] { "FullscreenButton", "FullscreenIcon" })
+                Assert.False(names.Contains(removed), "音乐播放页不应再保留 " + removed + "（全屏显示按钮已去掉）");
+            var windowBar = page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "WindowBar");
+            Assert.Equal("Transparent", (string?)windowBar.Attribute("Background"));
+            foreach (var handler in new[]
+            {
+                ("OnWindowBarPointerPressed", "PointerPressed"), ("OnWindowBarPointerMoved", "PointerMoved"),
+                ("OnWindowBarPointerReleased", "PointerReleased"), ("OnWindowBarPointerCaptureLost", "PointerCaptureLost"),
+                ("OnWindowBarPointerCanceled", "PointerCanceled")
+            })
+                Assert.Equal(handler.Item1, (string?)windowBar.Attribute(handler.Item2));
+            var content = page.Descendants().Single(element => element.Name.LocalName == "Grid"
+                && (string?)element.Attribute("RowDefinitions") == "64,*,56");
+            Assert.Equal("28,20,28,20", (string?)content.Attribute("Padding"));
+            Assert.False(page.Descendants().Any(element => (string?)element.Attribute("Click") == "OnFullscreen"),
+                "音乐播放页仍挂着全屏点击事件");
+            var windowButtons = page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "WindowButtons");
+            Assert.Equal("MinimizeButton,MaximizeButton,CloseButton",
+                string.Join(',', windowButtons.Elements().Select(element => (string?)element.Attribute(x + "Name"))));
 
             var bar = XDocument.Load(Path.Combine(Path.GetDirectoryName(pagePath)!, "MusicPlayerBar.xaml"));
             foreach (var view in new[] { page, bar })
@@ -421,14 +442,33 @@ internal static class MusicTests
             Assert.Contains("model.BeginScrub()", gesture);
             Assert.Contains("drag.Model.EndScrubAsync(drag.Owner, _slider.Value)", gesture);
             Assert.True(code.Contains("ScrollIntoView", StringComparison.Ordinal), "歌词没有随播放滚动");
-            Assert.True(code.Contains("Fullscreen = !_window.Fullscreen", StringComparison.Ordinal), "全屏键没有接窗口");
             Assert.True(code.Contains("Environment.TickCount64", StringComparison.Ordinal), "用户滚动后没有暂停自动跟随");
 
+            // 全屏按钮退役后，页顶四键必须走真实的窗口入口；关闭键走 HostWindow.Close，不能拿收起事件顶替。
+            Assert.False(code.Contains("_enteredFull", StringComparison.Ordinal), "音乐播放页还留着旧的进入全屏状态");
+            Assert.False(code.Contains("Fullscreen = !_window.Fullscreen", StringComparison.Ordinal), "音乐播放页还会切窗口全屏");
+            Assert.Contains("_window?.Minimize();", code);
+            Assert.Contains("_window.ToggleMaximize();", code);
+            Assert.Contains("_window?.Close();", code);
+            Assert.Contains("_window?.PlaybackTitleBar != true", code);
+            Assert.Contains("_window.BeginDrag(grab)", code);
+            Assert.Contains("_window.DragTo(cursor)", code);
+            Assert.Contains("_window.GeometryChanged += OnWindowGeometryChanged;", code);
+            Assert.Contains("_window.GeometryChanged -= OnWindowGeometryChanged;", code);
+            Assert.Contains("MaximizeGlyph.Glyph = maximized ? \"\\uE923\" : \"\\uE922\";", code);
+            Assert.Contains("UiText.Translate(maximized ? \"还原\" : \"最大化\")", code);
+
             var shell = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "ShellPage.xaml"));
-            Assert.True(shell.Contains("<local:MusicPlayerPage x:Name=\"MusicPlayer\"", StringComparison.Ordinal), "外壳没有挂播放页");
+            Assert.True(shell.Contains("<local:MusicPlayerPage x:Name=\"MusicPlayer\" Canvas.ZIndex=\"19\"", StringComparison.Ordinal),
+                "外壳没有把音乐页挂到全窗层（ZIndex 19）");
+            Assert.False(shell.Contains("但留在标题栏那排按钮之下", StringComparison.Ordinal), "外壳还在注释里保留旧的标题栏之下方案");
             var shellMusic = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "ShellPage.Music.cs"));
             Assert.True(shellMusic.Contains("ExpandRequested += OpenMusicPage", StringComparison.Ordinal), "播放栏入口没有接线");
             Assert.True(shellMusic.Contains("CloseMusicPageCore(focusBar: false)", StringComparison.Ordinal), "导航时没有收起播放页");
+            Assert.True(shellMusic.Contains("Chrome.Visibility = Visibility.Collapsed;", StringComparison.Ordinal), "打开整窗音乐页时没有收起浏览标题栏");
+            Assert.True(shellMusic.Contains("_window?.PlaybackTitleBar = true;", StringComparison.Ordinal), "打开整窗音乐页时没有收起系统标题栏");
+            Assert.True(shellMusic.Contains("Chrome.Visibility = Visibility.Visible;", StringComparison.Ordinal), "收起音乐页时没有恢复浏览标题栏");
+            Assert.True(shellMusic.Contains("_window?.PlaybackTitleBar = false;", StringComparison.Ordinal), "收起音乐页时没有恢复系统标题栏");
             Assert.True(shellMusic.Contains("Player.Visibility != Visibility.Visible", StringComparison.Ordinal),
                 "收起播放页时没有给视频播放让位（内容区会在 mpv 子窗口上重画）");
         });

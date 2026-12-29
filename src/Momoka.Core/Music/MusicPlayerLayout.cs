@@ -15,8 +15,11 @@ public static class MusicPlayerLayout
     public const double GapMin = 48;
     public const double GapMax = 64;
 
-    /// <summary>窗口里这一段还剩多少高：标题栏 48、页头 64、页脚 56、下边距 20 之外的部分。</summary>
-    public static double StageHeight(double windowHeight) => Math.Max(0, windowHeight - 188);
+    /// <summary>
+    /// 窗口里这一段还剩多少高：整窗播放页没有浏览标题栏，页顶与页底各留 20，页头 64、页脚 56
+    /// 之外的部分（合计 160）。
+    /// </summary>
+    public static double StageHeight(double windowHeight) => Math.Max(0, windowHeight - 160);
 
     public static bool ShowsLyrics(double width, double height) =>
         width >= LyricsWideFloor && height >= LyricsHeightFloor;

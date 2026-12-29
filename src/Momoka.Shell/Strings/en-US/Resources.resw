@@ -3376,12 +3376,6 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MusicPlayerPage_CollapseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Collapse player (Esc)</value>
   </data>
-  <data name="MusicPlayerPage_FullscreenButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Fullscreen</value>
-  </data>
-  <data name="MusicPlayerPage_FullscreenButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Fullscreen</value>
-  </data>
   <data name="MusicPlayerPage_MoreButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>More actions</value>
   </data>
