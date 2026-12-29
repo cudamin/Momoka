@@ -186,6 +186,8 @@ namespace Momoka.Shell.Views
     }
     internal sealed class TestBanner : FrameworkElement
     {
+        internal double Dwell { get; private set; }
+        internal void ApplyDwell(double seconds) => Dwell = seconds;
         internal FrameworkElement InfoBlock { get; } = new() { RenderTransform = new TranslateTransform(), TestTop = 100 };
         internal double LibraryOverlayRightInset { get; set; } = 36;
         internal double LibraryOverlayBottomInset { get; set; }
@@ -230,6 +232,9 @@ namespace Momoka.Shell.Views
     internal static class ShellPrefs
     {
         internal static event Action? Changed;
+        internal static event Action<Momoka.Configuration.UiSettings>? CarouselDwellChanged;
+        internal static int CarouselDwellSubscribers => CarouselDwellChanged?.GetInvocationList().Length ?? 0;
+        internal static void NotifyDwell(Momoka.Configuration.UiSettings ui) => CarouselDwellChanged?.Invoke(ui);
         internal static event Action<Momoka.Configuration.UiSettings>? HomeLibraryEntriesChanged;
         internal static event Action<Momoka.Configuration.UiSettings>? HomeLibraryCoverChanged;
         internal static event Action<Momoka.Configuration.UiSettings>? HomeDragPagingChanged;
@@ -362,6 +367,7 @@ namespace Momoka.Shell.Views
         internal void ReplaceLate(HomeFoldMotion motion) => _foldLate = motion;
         internal void SetFlowIndex(int index) => _homeLibraryFlowIndex = index;
         private void OnShellPrefsChanged() { }
+        internal void UseCarouselDwellPreferences() => ShellPrefs.CarouselDwellChanged += OnCarouselDwellChanged;
         private void OnHomeLibraryEntriesChanged(Momoka.Configuration.UiSettings ui) { }
         internal void UseHomeLibraryCoverPreferences() => ShellPrefs.HomeLibraryCoverChanged += OnHomeLibraryCoverChanged;
         private void OnHomeLibraryCoverChanged(Momoka.Configuration.UiSettings ui) { }

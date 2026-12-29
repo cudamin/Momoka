@@ -151,6 +151,40 @@ internal static class SettingsPageStateTests
 
                 string Label(object row) => fixture.Get<string>(row, "Label");
             });
+        TestHarness.Test("改变图片预算和轮换时间只通知各自的订阅者，完整应用仍通知两者", () =>
+        {
+            var service = new FakeSettings();
+            var ui = service.Settings.Ui;
+            ui.ShowHomeBanner = true;
+            using var vm = (IDisposable)fixture.NewViewModel();
+            fixture.Attach(vm, service, fixture.NewLauncher());
+            var reloads = 0;
+            using var full = fixture.SubscribeShellPreference("Changed", _ => reloads++);
+            object Row(string section, string label) => ((IEnumerable)fixture.Invoke(vm, section)!).Cast<object>()
+                .SelectMany(card => fixture.List(card, "Rows").Cast<object>())
+                .Single(row => fixture.Get<string>(row, "Label") == label);
+            var budget = Row("AboutSections", "图片缓存上限（MB）");
+            var seconds = Row("HomeSections", "封面轮换秒数");
+            fixture.Set(budget, "Value", 513d);
+            fixture.Set(seconds, "Value", 11d);
+            Console.WriteLine($"两次设置修改触发主页全量更新通知 {reloads} 次");
+            Assert.Equal(0, reloads);
+            Assert.Equal(513, ui.ImageCacheMegabytes);
+            Assert.Equal(11d, ui.CarouselSeconds);
+            var limits = new List<int>();
+            var times = new List<double>();
+            using var cache = fixture.SubscribeShellPreference("ImageBudgetChanged", changed => limits.Add(changed.ImageCacheMegabytes));
+            using var dwell = fixture.SubscribeShellPreference("CarouselDwellChanged", changed => times.Add(changed.CarouselSeconds));
+            fixture.Set(budget, "Value", 514d);
+            fixture.Set(seconds, "Value", 12d);
+            Assert.True(limits.SequenceEqual([514]) && times.SequenceEqual([12d]));
+            Assert.Equal(0, reloads);
+            Assert.Equal(4, service.TrySaveCalls);
+            fixture.ApplyShellPreferences(ui);
+            Assert.Equal(1, reloads);
+            Assert.True(limits.SequenceEqual([514, 514]) && times.SequenceEqual([12d, 12d]));
+        });
+
         TestHarness.Test("R06-009 轮播关闭收起从属行，开启原位恢复偏好", () =>
         {
             var settings = new FakeSettings();
@@ -1602,6 +1636,9 @@ internal static class SettingsPageStateTests
             type.GetField("_settings", Members)!.SetValue(home, settings);
             return home;
         }
+        public void ApplyShellPreferences(UiSettings ui) => _shell.GetType("Momoka.Shell.ShellPrefs", throwOnError: true)!
+            .GetMethod("Apply")!.Invoke(null, [ui]);
+
         public IDisposable SubscribeShellPreference(string name, Action<UiSettings> handler)
         {
             var preference = _shell.GetType("Momoka.Shell.ShellPrefs", throwOnError: true)!.GetEvent(name)!;

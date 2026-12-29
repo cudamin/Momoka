@@ -1406,6 +1406,8 @@ public sealed partial class HomePage : Page, IShellContent
         // 版面（拖拽出来的次序、勾掉的那几排）改完当场生效：设置页在另一个窗口里，它改完喊一声，这一页重排。
         ShellPrefs.Changed -= OnShellPrefsChanged;
         ShellPrefs.Changed += OnShellPrefsChanged;
+        ShellPrefs.CarouselDwellChanged -= OnCarouselDwellChanged;
+        ShellPrefs.CarouselDwellChanged += OnCarouselDwellChanged;
         ShellPrefs.HomeLibraryEntriesChanged -= OnHomeLibraryEntriesChanged;
         ShellPrefs.HomeLibraryEntriesChanged += OnHomeLibraryEntriesChanged;
         ShellPrefs.HomeLibraryCoverChanged -= OnHomeLibraryCoverChanged;
@@ -1462,6 +1464,7 @@ public sealed partial class HomePage : Page, IShellContent
         _homeSettings = null;
         Subscriptions.Release();
         ShellPrefs.Changed -= OnShellPrefsChanged;
+        ShellPrefs.CarouselDwellChanged -= OnCarouselDwellChanged;
         ShellPrefs.HomeLibraryEntriesChanged -= OnHomeLibraryEntriesChanged;
         ShellPrefs.HomeLibraryCoverChanged -= OnHomeLibraryCoverChanged;
         ShellPrefs.HomeDragPagingChanged -= OnHomeDragPagingChanged;
@@ -1480,8 +1483,7 @@ public sealed partial class HomePage : Page, IShellContent
     }
 
     /// <summary>
-    /// 设置里主页那一组改了（拖拽排序、勾选、轮播的来源媒体张数秒数），照新的重排一遍 —— 轮播那几行
-    /// 写完也喊的是这一声：来源和张数随 <see cref="HomeViewModel.ApplyLayoutAsync"/> 重新取，秒数走
+    /// 主页栏目、轮播来源和张数随 <see cref="HomeViewModel.ApplyLayoutAsync"/> 重新取，秒数单独走
     /// <see cref="HomeBanner.ApplyDwell"/> 当场换钟。卡片尺寸那几个数不在这一句里 —— 它们是
     /// <see cref="HomeViewModel.Attach"/> 时的快照，下次开这一页才换（见那一段说明）。
     /// <para>
@@ -1493,7 +1495,6 @@ public sealed partial class HomePage : Page, IShellContent
     private void OnShellPrefsChanged(Configuration.UiSettings ui)
     {
         if (_released) return;
-        Banner.ApplyDwell(ui.CarouselSeconds);
         // 「轮播图版式」（2026-11-16）和秒数一样当场生效：换档后列宽变了，轮播上的媒体库视口也要重摆一次。
         Banner.ApplyLayout(ui.CarouselLayout);
         // 外圈圆角跟着版式走（商店版式不剪，见 SyncBannerCorners）。
@@ -1501,6 +1502,11 @@ public sealed partial class HomePage : Page, IShellContent
         RefreshHomeRows();
         UpdateLibraryOverlay();
         _ = ViewModel.ApplyLayoutAsync();
+    }
+
+    private void OnCarouselDwellChanged(Configuration.UiSettings ui)
+    {
+        if (!_released) Banner.ApplyDwell(ui.CarouselSeconds);
     }
 
     private void OnHomeLibraryEntriesChanged(Configuration.UiSettings ui)

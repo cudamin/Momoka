@@ -779,7 +779,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             value => Settings.Ui.ImageCacheMegabytes = value,
             UiText.Format("海报和剧照在磁盘上最多占多少，装机是 {0} MB。这一行是填进去的，不是用箭头拨的；填小了当场就会把最久没看过的那些删到新上限以下。",
                 Emby.ImageCachePolicy.DefaultMegabytes),
-            after: () => ShellPrefs.Apply(Settings.Ui));
+            after: () => ShellPrefs.ApplyImageBudget(Settings.Ui));
         fileRows.Add(ImageBudget);
 
         // 「把恢复默认设置移动到关于中，在关于中新增配置文件备份和恢复配置的功能」（用户令 2026-09-24）。三行都是

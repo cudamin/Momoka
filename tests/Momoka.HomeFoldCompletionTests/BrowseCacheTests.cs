@@ -18,8 +18,15 @@ internal static class BrowseCacheTests
             home.RaiseUnloaded();
             Check(frame.Watchers == 0 && shelves.ItemsSource == home.HomeRows, "active reparenting cleared the page");
             home.UseEmbyRealtimePreferences();
+            home.UseCarouselDwellPreferences();
+            Check(ShellPrefs.CarouselDwellSubscribers == 1, "missing carousel timer subscription");
+            ShellPrefs.NotifyDwell(new() { CarouselSeconds = 12 });
+            Check(home.Banner.Dwell == 12, "live banner timer did not change");
             Check(ShellPrefs.EmbyRealtimeSubscribers == 1, "missing realtime settings subscription");
             home.Release();
+            Check(ShellPrefs.CarouselDwellSubscribers == 0, "carousel timer retained a released page");
+            ShellPrefs.NotifyDwell(new() { CarouselSeconds = 7 });
+            Check(home.Banner.Dwell == 12, "released banner timer changed");
             Check(ShellPrefs.EmbyRealtimeSubscribers == 0, "realtime settings retained a released page");
             home.RaiseUnloaded();
             home.RaiseUnloaded();

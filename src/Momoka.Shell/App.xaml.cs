@@ -168,10 +168,8 @@ public partial class App : Application
             // already uses. Subscribed here rather than in a page because this is where the store is:
             // App outlives every page, so there is nothing to unsubscribe.
             //
-            // A prune only when the budget really changed. ShellPrefs carries the whole UiSettings, so this fires
-            // for a theme swatch and a sidebar toggle too, and a directory walk plus file deletes is not
-            // something 「the user pressed a different switch」 should cost.
-            ShellPrefs.Changed += changed =>
+            // 导入与重置也会推送预算，只有实际变化才需要重新扫描。
+            ShellPrefs.ImageBudgetChanged += changed =>
             {
                 if (images.Retarget(ImageCachePolicy.BudgetBytes(changed.ImageCacheMegabytes)))
                     images.PruneInBackground();

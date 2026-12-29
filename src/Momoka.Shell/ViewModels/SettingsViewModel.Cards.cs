@@ -675,7 +675,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                 value =>
                 {
                     ui.CarouselSeconds = value;
-                    ShellPrefs.Apply(ui);
+                    ShellPrefs.ApplyCarouselDwell(ui);
                 },
                 "一张封面站多少秒再换下一张，指针停在带上的时候不计时"),
         };

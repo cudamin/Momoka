@@ -27,6 +27,13 @@ public static class ShellPrefs
     /// <summary>界面那一组设置改了。参数是改完之后的那一份。</summary>
     public static event Action<UiSettings>? Changed;
 
+    // 调整磁盘预算和轮换时间都不改变主页的查询条件。
+    public static event Action<UiSettings>? ImageBudgetChanged;
+    public static event Action<UiSettings>? CarouselDwellChanged;
+
+    public static void ApplyImageBudget(UiSettings ui) => ImageBudgetChanged?.Invoke(ui);
+    public static void ApplyCarouselDwell(UiSettings ui) => CarouselDwellChanged?.Invoke(ui);
+
     /// <summary>主页只重排已读到的媒体库入口，保留轮播和其它货架。</summary>
     public static event Action<UiSettings>? HomeLibraryEntriesChanged;
 
@@ -147,6 +154,8 @@ public static class ShellPrefs
         ApplyDetailCast(ui);
         NotifyHomeLibraryCover(ui);
         ApplyHomeDragPaging(ui);
+        ApplyImageBudget(ui);
+        ApplyCarouselDwell(ui);
         Changed?.Invoke(ui);
     }
 }
