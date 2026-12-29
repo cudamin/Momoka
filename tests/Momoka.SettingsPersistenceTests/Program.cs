@@ -157,7 +157,12 @@ internal static class Program
                 var env = new LocalEnvironment(_root);
                 using (env.Lock()) Assert.False(env.Service.TrySave());
                 if (recovery) env.Service.ExportPreferences(Path.Combine(env.Paths.Root, "preferences.json"));
-                else Assert.Throws<Exception>(() => env.Service.ExportPreferences(Path.Combine(env.Paths.Root, "missing", "preferences.json")));
+                else
+                {
+                    var missing = Path.Combine(env.Paths.Root, "missing");
+                    Assert.Throws<DirectoryNotFoundException>(() => env.Service.ExportPreferences(Path.Combine(missing, "preferences.json")));
+                    Assert.False(Directory.Exists(missing));
+                }
                 Assert.True(env.Service.HasUnsavedChanges);
                 return Task.CompletedTask;
             });

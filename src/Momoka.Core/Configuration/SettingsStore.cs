@@ -110,22 +110,53 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
     /// <summary>
     /// 把偏好设置导出成一个备份文件：只含偏好，不含身份和凭据（服务器、账号、令牌、设备 id 都不写；见
     /// <see cref="SettingsPreferences"/>），所以这个文件可以安全带到别的机器。写的是普通的 settings.json 形状，
-    /// 自己也读得回来、也能手看。落点是用户选的，不走 <see cref="Save"/> 那条原子写 ＋ 备份主文件的路。
+    /// 自己也读得回来、也能手看。单独原子替换导出目标，绝不轮换本机设置和恢复副本。
     /// </summary>
     public void SaveBackup(string path, AppSettings settings)
     {
+        var target = Path.GetFullPath(path);
+        var normalized = BackupComparisonPath(target);
+        if (new[] { Paths.SettingsFile, Paths.SettingsBackupFile, Paths.SettingsLegacyRecoveryFile }
+            .Any(local => normalized.Equals(BackupComparisonPath(local), StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("请选择本机设置和恢复文件之外的备份位置");
+        // 只写用户选定的现有目录，不能让原子写入器重建已被移走的目录。
+        if (!Directory.Exists(Path.GetDirectoryName(target))) throw new DirectoryNotFoundException("备份目录不存在");
+
         var document = SettingsPreferences.ToBackupDocument(settings);
         document.SchemaVersion = AppSettings.CurrentSchemaVersion;
 
         var json = JsonSerializer.Serialize(document, SettingsSerializer.WriteOptions);
-        File.WriteAllText(path, json, new UTF8Encoding(false));
+        AtomicFile.WriteAllText(target, json, SettingsEncoding);
+    }
+
+    // 保存框可以经目录联接到达设置目录。逐级还原父目录，也保护暂时还不存在的恢复文件。
+    private static string BackupComparisonPath(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            path = path.TrimEnd(' ', '.');
+            if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) path = @"\\" + path[8..];
+            else if (path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal))
+                path = path[4..];
+            // 普通 Win32 路径会展开已存在的短文件名。
+            path = Path.GetFullPath(path);
+        }
+        var suffix = Path.GetFileName(path);
+        for (var parent = Directory.GetParent(path); parent is not null; parent = parent.Parent)
+        {
+            if (parent.Exists && parent.Attributes.HasFlag(FileAttributes.ReparsePoint)
+                && parent.ResolveLinkTarget(returnFinalTarget: true) is { } target)
+                return Path.Combine(target.FullName, suffix);
+            suffix = Path.Combine(parent.Name, suffix);
+        }
+        return path;
     }
 
     /// <summary>
     /// 严格读取偏好备份。与 <see cref="LoadStrict"/> 一样，输入无效时抛出异常，原文件保持不变。
     /// </summary>
     public AppSettings ReadBackup(string path) => SettingsMigration.FromStrictJson(
-        File.ReadAllText(path), "这个文件不是有效的 Momoka 配置备份");
+        File.ReadAllText(path), "这个文件不是有效的 Momoka 配置备份", requirePreferences: true);
 
     internal long PendingVersion
     {

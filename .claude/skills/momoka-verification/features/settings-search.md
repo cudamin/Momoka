@@ -84,6 +84,9 @@ Preconditions:
 
 ## Gotchas
 
+- **匿名恢复和导出。** 运行 `settings` 分区，核对[设置探针](../../../../src/Momoka.Shell/ShellNavigationProbe.Settings.cs)的四张主屏图。占用匿名主文件时，`settings-read-blocked-screen.png` 应提示暂停保存和重启。关于页的 `settings-backup-error-screen.png` 应显示固定写入提示，`settings-restore-invalid-screen.png` 应拒绝无偏好文件，`settings-restore-confirm-screen.png` 应说明缺项使用默认值且默认取消。文件选择器用匿名委托替代，另在隔离环境手动核对原生选择框。勿选用实际设置文件做覆盖测试。
+- **持久化与通知。** 用 [SettingsTests](../../../../tests/Momoka.Tests/SettingsTests.SchemaRecovery.cs) 核对版号冲突、旧字段和无偏好文件，用 [设置页夹具](../../../../tests/Momoka.Tests/SettingsPageStateTests.cs) 核对导出失败后重试、恢复取消零写入及图片预算和轮换秒数的独立通知。通知次数只说明是否触发整页刷新入口。
+
 - `InspectSettingsOpening` 拒绝联网，没有模拟发布数据。验证更新横幅时，先结束检查台，再按[版本更新横幅](../../../../docs/开发与验证.md#版本更新横幅)单独运行 `shell` 分区。匿名更新源先返回正式版，再返回预发布版。核对启动提示等待已有警告关闭，关闭自动检查后仍能在独立设置窗口手动检查，隐藏窗口后旧链接消失，迟到的结果不会覆盖新提示。模拟浏览器记录目标地址，实际浏览器启动和文件下载另验。
 - [正式分支](../../../../src/Momoka.Shell/Views/ShellPage.xaml.cs)在 `ShowSettings` 中仅当 `SettingsWindow.TryCreate` 返回空且无可用独立窗时才进入上述回退。该检查未触发真实建窗失败，也不验证 `Show` 失败。`--probe-shell inspect` 不与 `--probe-section` 合用，单跑 `settings` 分区不执行此检查。
 

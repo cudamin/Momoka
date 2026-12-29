@@ -1319,10 +1319,16 @@ internal static class SettingsPageStateTests
         var prompts = new List<string>();
         string? selected = null;
         // 文件框和确认框是此处唯一的交互替身。同步返回保证行命令结束时能读到拒绝或取消的最终状态。
-        Func<string, Task<string?>> save = _ => Task.FromResult(selected);
-        Func<Task<string?>> open = () => Task.FromResult(selected);
-        Func<string, string, string, Task<bool>> cancel = (title, _, _) =>
+        Func<string, Task<string?>> save = _ => selected switch
         {
+            "cancel" => Task.FromCanceled<string?>(new CancellationToken(true)),
+            "error" => Task.FromException<string?>(new IOException(export)),
+            _ => Task.FromResult(selected)
+        };
+        Func<Task<string?>> open = () => Task.FromResult(selected);
+        Func<string, string, string, Task<bool>> cancel = (title, message, _) =>
+        {
+            if (title == "恢复配置") Assert.Contains("备份中缺少的偏好将使用默认值", message);
             prompts.Add(title);
             return Task.FromResult(false);
         };
@@ -1337,6 +1343,20 @@ internal static class SettingsPageStateTests
         Run("恢复配置");
         Assert.False(fixture.Get<bool>(vm, "NoticeOpen"));
         Assert.False(File.Exists(export));
+        selected = "cancel";
+        Run("备份配置文件");
+        Assert.False(fixture.Get<bool>(vm, "NoticeOpen"));
+        foreach (var failed in new[] { "error", paths.SettingsFile })
+        {
+            selected = failed;
+            fixture.Invoke(vm, "DismissNotice");
+            Run("备份配置文件");
+            Assert.True(fixture.Get<bool>(vm, "NoticeOpen"), "文件选择和写入失败都应有提示");
+            Assert.Equal("备份配置文件失败", fixture.Get<string>(vm, "NoticeTitle"));
+            Assert.Equal("Error", fixture.Get<object>(vm, "NoticeSeverity").ToString());
+            Assert.DoesNotContain(paths.Root, fixture.Get<string>(vm, "NoticeMessage"));
+            Assert.Equal(service.Settings.DeviceId, store.LoadStrict().DeviceId);
+        }
         selected = export;
         Run("备份配置文件");
         var exported = service.ReadBackup(export).Ui;
@@ -1352,6 +1372,12 @@ internal static class SettingsPageStateTests
         var main = Snapshot(paths.SettingsFile);
         var recovery = Snapshot(paths.SettingsBackupFile);
         selected = invalid;
+        File.WriteAllText(invalid, """{"SchemaVersion":28,"Other":true}""");
+        fixture.Invoke(vm, "DismissNotice");
+        Run("恢复配置");
+        Assert.Equal(0, prompts.Count);
+        Assert.Equal("这个文件不是有效的配置备份", fixture.Get<string>(vm, "NoticeTitle"));
+        Unchanged("不含偏好");
         foreach (var bom in new[] { false, true })
             foreach (var fields in new[]
             {

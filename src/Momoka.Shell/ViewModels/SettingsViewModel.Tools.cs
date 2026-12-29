@@ -95,7 +95,7 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     /// <summary>同 <see cref="RestoreDialogTitle"/>。</summary>
     internal const string RestoreDialogMessage =
-        "会用备份文件里的偏好设置覆盖当前的播放、字幕、画质、音频、快捷键、主题、界面等设置，这一步不能撤销。\n\n"
+        "将使用备份覆盖当前的播放、字幕、画质、音频、快捷键、主题、界面等设置。备份中缺少的偏好将使用默认值。此操作无法撤销。\n\n"
         + "服务器和账号不会动（不会退出登录），窗口位置和大小、各媒体库的排序筛选视图、播放器音量也都保留。";
 
     /// <summary>
@@ -141,17 +141,17 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         if (_settings is null || _saveFile is null) return;
 
-        var path = await _saveFile.Invoke($"Momoka-偏好设置-{DateTime.Now:yyyyMMdd-HHmmss}.json").ConfigureAwait(true);
-        if (path is null) return;
-
         try
         {
+            var path = await _saveFile.Invoke($"Momoka-偏好设置-{DateTime.Now:yyyyMMdd-HHmmss}.json").ConfigureAwait(true);
+            if (path is null) return;
             _settings.ExportPreferences(path);
             Notify(null, UiText.Format("偏好设置已备份到：{0}", path), InfoBarSeverity.Success);
         }
-        catch (Exception error)
+        catch (OperationCanceledException) { return; }
+        catch (Exception)
         {
-            Report(UiText.Translate("备份配置文件失败"), error);
+            Notify(UiText.Translate("备份配置文件失败"), UiText.Translate("无法写入所选文件，请检查目标位置后重试。"), InfoBarSeverity.Error);
         }
     }
 

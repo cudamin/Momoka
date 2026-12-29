@@ -1,5 +1,6 @@
 using Momoka.Configuration;
 using Momoka.Infrastructure;
+using Momoka.Playback;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -8,6 +9,40 @@ internal static partial class SettingsTests
 {
     private static void RegisterSchemaRecovery()
     {
+        Test("导入：拒绝只有版本、身份、窗口记录或无关字段的文件，仍接受部分旧偏好", () =>
+        {
+            using var temp = new FixtureDirectory();
+            var paths = new AppPaths(temp.FullName);
+            var store = new SettingsStore(paths, Protector);
+            var file = Path.Combine(paths.Root, "preferences.json");
+            foreach (var json in new[]
+            {
+                """{"SchemaVersion":28}""", """{"SchemaVersion":30,"unrelated":true}""",
+                """{"SchemaVersion":30,"Ui":{},"Audio":{"Volume":67}}""",
+                """{"SchemaVersion":30,"Playback":{"unrelated":1},"Ui":{"WindowWidth":900}}""",
+                """{"SchemaVersion":30,"DeviceId":"sample","Servers":[],"MoviePilot":{"Enabled":true}}""",
+                """{"SchemaVersion":30,"Video":{"TemporaryWindowsHdr":true,"NetworkCacheMegabytes":512}}""",
+                """{"SchemaVersion":30,"Danmaku":{"Enabled":true},"SubtitleTranslation":{"Enabled":true}}""",
+                """{"SchemaVersion":30,"Ui":{"Theme":"dark","theme":null}}""",
+                """{"SchemaVersion":30,"Ui":{"Appearance":{"Shared":{"Other":1}}}}""",
+                """{"SchemaVersion":30,"Playback":{"SeekForwardSeconds":43},"playback":null}"""
+            })
+            {
+                File.WriteAllText(file, json);
+                Assert.Throws<InvalidDataException>(() => store.ReadBackup(file), json);
+                Assert.Equal(json, File.ReadAllText(file));
+                Assert.False(File.Exists(paths.SettingsFile));
+            }
+            File.WriteAllText(file, """{"schemaVersion":28,"video":{"networkCacheMegabytes":512}}""");
+            Assert.Equal(512, store.ReadBackup(file).Buffer.LanMegabytes);
+            File.WriteAllText(file, """{"SchemaVersion":30,"playback":{"seekForwardSeconds":43}}""");
+            Assert.Equal(43, store.ReadBackup(file).Playback.SeekForwardSeconds);
+            File.WriteAllText(file, """{"SchemaVersion":2,"Playback":{"PreferForcedSubtitles":true}}""");
+            Assert.Equal(SubtitleMode.ForcedOnly, store.ReadBackup(file).Playback.SubtitleMode);
+            File.WriteAllText(file, """{"SchemaVersion":30,"MoviePilot":{"CalendarEnabled":true}}""");
+            Assert.True(store.ReadBackup(file).MoviePilot.CalendarEnabled);
+        });
+
         Test("迁移：现代文档缺版本或版本损坏时保留原件并恢复备份", () =>
         {
             foreach (var field in new[] { "", "\"SchemaVersion\":\"30\",", "\"SchemaVersion\":0,", "\"SchemaVersion\":null," })

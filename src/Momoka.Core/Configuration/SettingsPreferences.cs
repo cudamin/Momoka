@@ -56,15 +56,6 @@ public static class SettingsPreferences
         // SchemaVersion 默认就是当前版本；写下当前版本，读回来时按同一套迁移管线走。
         var document = new AppSettings();
         CopyInto(document, settings);
-        // 翻译密钥、端点、模型、区域和启用开关属于本机连接，不进入可分享的偏好备份。
-        var translation = document.SubtitleTranslation;
-        document.SubtitleTranslation = new SubtitleTranslationSettings
-        {
-            SourceLanguage = translation.SourceLanguage,
-            TargetLanguage = translation.TargetLanguage,
-            FontSize = translation.FontSize,
-            Position = translation.Position
-        };
         return document;
     }
 
@@ -89,74 +80,41 @@ public static class SettingsPreferences
         Overwrite(destination.Network, source.Network);
         Overwrite(destination.Shortcuts, source.Shortcuts);
 
-        // 只恢复语言和译文外观，不把另一台机器的连接/密钥/开关覆盖过来。
-        destination.SubtitleTranslation.SourceLanguage = source.SubtitleTranslation.SourceLanguage;
-        destination.SubtitleTranslation.TargetLanguage = source.SubtitleTranslation.TargetLanguage;
-        destination.SubtitleTranslation.FontSize = source.SubtitleTranslation.FontSize;
-        destination.SubtitleTranslation.Position = source.SubtitleTranslation.Position;
-
-        // 弹幕外观属于偏好；总启用开关、来源模式、danmu_api 地址与加密令牌属于本机连接，绝不导出，
-        // 也不被恢复配置覆盖。应用凭据 2026-10-27 起一律由内置端点下发，设置里已经没有 AppId／密钥字段。
-        var danmaku = destination.Danmaku;
-        var danmakuEnabled = danmaku.Enabled;
-        var danmakuSource = danmaku.Source;
-        var danmakuBaseUrl = danmaku.DanmuApiBaseUrl;
-        var danmakuToken = danmaku.ProtectedDanmuApiToken;
-        Overwrite(danmaku, source.Danmaku);
-        danmaku.Enabled = danmakuEnabled;
-        danmaku.Source = danmakuSource;
-        danmaku.DanmuApiBaseUrl = danmakuBaseUrl;
-        danmaku.ProtectedDanmuApiToken = danmakuToken;
-
-        // 音量不是设置页上的一行，是播放器上次被留在哪儿（见 AudioSettings.Volume）—— 留目的地自己的那一份。
-        var volume = destination.Audio.Volume;
+        Overwrite(destination.SubtitleTranslation, source.SubtitleTranslation);
+        Overwrite(destination.Danmaku, source.Danmaku);
         Overwrite(destination.Audio, source.Audio);
-        destination.Audio.Volume = volume;
-
-        // 「界面」混着两类：主题、图片缓存上限、主页版面、轮播那几项都是设置页上的行，
-        // 从 source 抄；下面这几项是程序替他记的，设置页上一行都没有，留目的地自己的。
-        var ui = destination.Ui;
-        var (left, top, width, height, maximized) =
-            (ui.WindowLeft, ui.WindowTop, ui.WindowWidth, ui.WindowHeight, ui.WindowMaximized);
-        var lastLibraryId = ui.LastLibraryId;
-        var musicPlaybackShuffle = ui.MusicPlaybackShuffle;
-        var (sort, filters, views, display) = (ui.Sort, ui.Filters, ui.Views, ui.Display);
-        var plexFilters = ui.PlexFilters;
-        var (homeIdentity, homeHistory) = (ui.HomeRowsIdentity, ui.HomeRowsByIdentity);
-        var recentSearches = ui.RecentSearches;
-
-        Overwrite(ui, source.Ui);
+        Overwrite(destination.MoviePilot, source.MoviePilot);
+        Overwrite(destination.Ui, source.Ui);
         // 公开属性读取的是兼容旧开关后的档位。备份、恢复与全局重置还要保留“未选择过”。
-        ui.CopyAnimationPreferencesFrom(source.Ui);
+        destination.Ui.CopyAnimationPreferencesFrom(source.Ui);
+    }
 
-        ui.WindowLeft = left;
-        ui.WindowTop = top;
-        ui.WindowWidth = width;
-        ui.WindowHeight = height;
-        ui.WindowMaximized = maximized;
-        ui.LastLibraryId = lastLibraryId;
-        ui.MusicPlaybackShuffle = musicPlaybackShuffle;
-        ui.Sort = sort;
-        ui.Filters = filters;
-        ui.PlexFilters = plexFilters;
-        ui.Views = views;
-        ui.Display = display;
-        ui.HomeRowsIdentity = homeIdentity;
-        ui.HomeRowsByIdentity = homeHistory;
-        ui.RecentSearches = recentSearches;
-
-        // 日历入口与启动后台刷新都是界面偏好。MoviePilot 共用同一配置对象的账号、连接开关和凭据仍属于本机。
-        destination.MoviePilot.CalendarEnabled = source.MoviePilot.CalendarEnabled;
-        destination.MoviePilot.CalendarRefreshOnStartup = source.MoviePilot.CalendarRefreshOnStartup;
-
-        // LegacyLocalMediaArchive 仅供共用设置文件往返，不能导出、覆盖或恢复默认。
-        // 身份（DeviceId、Servers、LastServerId、LastAccountId）留在目的地。AppSettings 本身不走整组覆盖，
-        // 新增的身份字段也不会进入偏好备份。
-        // （通知的 Webhook 地址原来也在这里豁免；2026-09-25 通知改走 Emby 服务器，那组设置整个退役了。）
+    // 复制偏好和识别备份使用同一份分区。只有已知组可以提供偏好，身份、旧存档和连接不能触发恢复。
+    internal static bool IsPreference(Type group, string field)
+    {
+        if (group == typeof(SubtitleTranslationSettings))
+            return field is nameof(SubtitleTranslationSettings.SourceLanguage) or nameof(SubtitleTranslationSettings.TargetLanguage)
+                or nameof(SubtitleTranslationSettings.FontSize) or nameof(SubtitleTranslationSettings.Position);
+        if (group == typeof(MoviePilotSettings))
+            return field is nameof(MoviePilotSettings.CalendarEnabled) or nameof(MoviePilotSettings.CalendarRefreshOnStartup);
+        if (group == typeof(DanmakuSettings))
+            return field is not (nameof(DanmakuSettings.Enabled) or nameof(DanmakuSettings.Source)
+                or nameof(DanmakuSettings.DanmuApiBaseUrl) or nameof(DanmakuSettings.ProtectedDanmuApiToken));
+        if (group == typeof(UiSettings))
+            return field is not (nameof(UiSettings.WindowLeft) or nameof(UiSettings.WindowTop) or nameof(UiSettings.WindowWidth)
+                or nameof(UiSettings.WindowHeight) or nameof(UiSettings.WindowMaximized) or nameof(UiSettings.LastLibraryId)
+                or nameof(UiSettings.MusicPlaybackShuffle) or nameof(UiSettings.Sort) or nameof(UiSettings.Filters)
+                or nameof(UiSettings.PlexFilters) or nameof(UiSettings.Views) or nameof(UiSettings.Display)
+                or nameof(UiSettings.HomeRowsIdentity) or nameof(UiSettings.HomeRowsByIdentity) or nameof(UiSettings.RecentSearches));
+        if (group == typeof(AudioSettings)) return field != nameof(AudioSettings.Volume);
+        if (group == typeof(VideoSettings)) return field != nameof(VideoSettings.TemporaryWindowsHdr);
+        return group == typeof(MpvSettings) || group == typeof(PlaybackSettings) || group == typeof(BufferSettings)
+            || group == typeof(ShaderAutomationSettings) || group == typeof(TrailerSettings) || group == typeof(NetworkSettings)
+            || group == typeof(ShortcutSettings);
     }
 
     /// <summary>
-    /// 把 <paramref name="source"/> 上每一个可读可写的公开实例属性抄到 <paramref name="destination"/>。
+    /// 把 <paramref name="source"/> 上可读可写的公开偏好属性抄到 <paramref name="destination"/>。
     /// 抄值而不换对象，理由见类注释；列表和字典这类引用直接交过去 —— 恢复默认／恢复配置里 source 是抄完就扔的，
     /// 目的地从此独占那份；导出那条 source 是活着的设置，但导出只把结果读一遍就扔，不改它。
     /// <para>
@@ -169,7 +127,7 @@ public static class SettingsPreferences
         if (ReferenceEquals(destination, source)) return;
         foreach (var property in typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
-            if (property is { CanRead: true, CanWrite: true })
+            if (property is { CanRead: true, CanWrite: true } && IsPreference(typeof(T), property.Name))
                 property.SetValue(destination, property.GetValue(source));
         }
     }

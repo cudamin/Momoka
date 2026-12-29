@@ -2,27 +2,21 @@ using Microsoft.UI;
 using Momoka.Diagnostics;
 using Momoka.Shell.ViewModels;
 using Windows.Storage.Pickers;
+using FileSavePicker = Microsoft.Windows.Storage.Pickers.FileSavePicker;
 
 namespace Momoka.Shell.Views;
 
 /// <summary>
 /// 「备份配置文件」「恢复配置」那两颗按钮背后的文件框：一个存、一个开，以及拿回来的那个路径。
 /// <para>
-/// 单独一个类的理由和 <see cref="ArtworkFile"/> 一样 —— WinUI 3 桌面版的文件框（<see cref="FileSavePicker"/> /
-/// <see cref="FileOpenPicker"/>）必须先 <c>InitializeWithWindow.Initialize(picker, hwnd)</c> 才弹得出来，句柄从
-/// 弹框那张页面的 <see cref="XamlRoot"/> 上问。视图模型手上只有「存到哪 / 从哪读」这件事，摆得出文件框的只有
-/// 页面，所以这里把两个委托交给它（同 <see cref="ConfirmDialog"/> 把确认框交给页面那一手）。
-/// </para>
-/// <para>
-/// 拿不到句柄（窗口还没画出来、根已经摘掉）就返回 null 并写一行日志 —— 症状是「点了没反应」，比弹一句看不懂
-/// 的错好，而调用方本来就把 null 当成「用户按了取消」。
+/// 保存框只返回路径，交给设置存储检查目标并原子写入。打开框沿用窗口句柄初始化。
 /// </para>
 /// </summary>
 internal static class SettingsFile
 {
     private const string Category = "设置";
 
-    /// <summary>存文件框：给一个默认文件名，回来的是用户选的落点；取消或弹不出来都是 null。</summary>
+    /// <summary>存文件框：取消返回 null，无法打开时由命令显示失败提示。</summary>
     internal static SettingsViewModel.SaveFileRequest SaveFor(FrameworkElement owner) =>
         suggestedName => SaveAsync(owner, suggestedName);
 
@@ -32,18 +26,10 @@ internal static class SettingsFile
 
     private static async Task<string?> SaveAsync(FrameworkElement owner, string suggestedName)
     {
-        if (HandleOf(owner) is not { } handle)
-        {
-            Log.Warn(Category, "拿不到这个页面所在的窗口，保存文件框弹不出来");
-            return null;
-        }
-
-        var picker = new FileSavePicker { SuggestedFileName = suggestedName };
-        // 至少要有一种文件类型，不然 PickSaveFileAsync 直接抛。
+        if (owner.XamlRoot?.ContentIslandEnvironment.AppWindowId is not { Value: not 0 } windowId)
+            throw new InvalidOperationException("无法确定保存窗口");
+        var picker = new FileSavePicker(windowId) { SuggestedFileName = suggestedName, DefaultFileExtension = ".json" };
         picker.FileTypeChoices.Add("Momoka 配置", new List<string> { ".json" });
-
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
-
         var file = await picker.PickSaveFileAsync();
         return file?.Path is { Length: > 0 } path ? path : null;
     }

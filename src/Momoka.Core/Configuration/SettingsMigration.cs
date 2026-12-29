@@ -38,7 +38,7 @@ public static class SettingsMigration
     }
 
     /// <summary>自检和偏好导入只接受支持的已保存格式，不尝试迁移旧明文或修复错型字段。</summary>
-    internal static AppSettings FromStrictJson(string json, string invalidFormatMessage)
+    internal static AppSettings FromStrictJson(string json, string invalidFormatMessage, bool requirePreferences = false)
     {
         using var document = ParseDocument(json);
         var root = document.RootElement;
@@ -48,9 +48,52 @@ public static class SettingsMigration
         var settings = DeserializeCurrent(root);
         // Repair 会清除值为 null 的快捷键，并为缺失的 Ui 节补默认值。
         if (settings.Shortcuts?.Bindings is { } bindings) ShortcutCatalog.ValidateStoredBindings(bindings);
+        if (requirePreferences && !HasPreferences(root, version)) throw new InvalidDataException(invalidFormatMessage);
         Repair(settings);
         UiAppearance.ValidateStored(settings.Ui);
         return Migrate(root, version, settings);
+    }
+
+    // 必须检查原始字段。反序列化后缺失的组已经带有装机值，单凭对象无法分辨空文档和完整的默认偏好。
+    private static bool HasPreferences(JsonElement root, int version)
+    {
+        var options = SettingsSerializer.ReadOptions;
+        foreach (var section in options.GetTypeInfo(typeof(AppSettings)).Properties)
+        {
+            if (!TryField(root, section.Name, out var group) || group.ValueKind != JsonValueKind.Object) continue;
+            foreach (var field in options.GetTypeInfo(section.PropertyType).Properties)
+            {
+                if (field.Set is not null && SettingsPreferences.IsPreference(section.PropertyType, field.Name)
+                    && HasValue(group, field)) return true;
+            }
+
+            // 已退役的字段只在对应版本仍能迁移时有效。
+            if (section.Name == nameof(AppSettings.Video)
+                && (ReadBool(group, "Deinterlace").HasValue
+                    || version < 29 && ReadInt(group, "NetworkCacheMegabytes") > 0)) return true;
+            if (section.Name == nameof(AppSettings.Shaders) && version < 7 && ReadBool(group, "ApplyToAllVideos").HasValue) return true;
+            if (section.Name == nameof(AppSettings.Playback)
+                && (version < 30 && ReadBool(group, "ActivationClickTogglesPlayback").HasValue
+                    || version is >= 13 and < 18 && ReadBool(group, "SubtitleBold").HasValue
+                    || version < 10 && ReadInt(group, "AudioTrack") == 1 && ReadString(group, "AudioLanguage") is { Length: > 0 }
+                    || version < 4 && ReadString(group, "SubtitleFontPath") is { Length: > 0 }
+                    || version < 3 && (ReadBool(group, "PreferForcedSubtitles") == true
+                        || Tokens(ReadString(group, "SubtitleLanguagePriority")).Count > 0
+                        || Tokens(ReadString(group, "PreferredSubtitleLanguage")).Count > 0
+                        || Tokens(ReadString(group, "PreferredAudioLanguage")).Count > 0
+                        || Tokens(ReadString(group, "AudioLanguagePriority")).Count > 0))) return true;
+        }
+        return false;
+
+        // 外观一类嵌套配置也要有已知字段。空列表或空快捷键字典则可表示主动清空。
+        bool HasValue(JsonElement parent, System.Text.Json.Serialization.Metadata.JsonPropertyInfo field)
+        {
+            if (!TryField(parent, field.Name, out var value) || value.ValueKind == JsonValueKind.Null) return false;
+            if (value.ValueKind != JsonValueKind.Object) return true;
+            var type = options.GetTypeInfo(field.PropertyType);
+            return type.Kind != System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object
+                || type.Properties.Any(child => child.Set is not null && HasValue(value, child));
+        }
     }
 
     private static AppSettings Migrate(JsonElement root, int version, AppSettings settings)

@@ -377,6 +377,17 @@ internal static class DevelopmentStructureTests
             var overview = File.ReadAllText(Path.Combine(docs, "架构总览.md"));
             Assert.Contains("SettingsViewModel.Categories.cs", overview);
             Assert.Contains("[SettingsMigration.FromStrictJson](../src/Momoka.Core/Configuration/SettingsMigration.cs)", overview);
+            Assert.Contains("至少一项可恢复偏好", overview);
+            Assert.Contains("本机主文件、常规备份和旧版恢复副本", overview);
+            Assert.Contains("ShellPrefs.CarouselDwellChanged", overview);
+            var settingsGuide = File.ReadAllText(Path.Combine(Root(), ".claude", "skills", "momoka-verification", "features", "settings-search.md"));
+            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.Settings.cs"));
+            foreach (var scenario in new[] { "read-blocked", "backup-error", "restore-invalid", "restore-confirm" })
+            {
+                var capture = $"settings-{scenario}-screen.png";
+                Assert.Contains(capture, settingsGuide);
+                Assert.Contains(capture, probe);
+            }
             Assert.Contains("[媒体卡菜单](../src/Momoka.Core/Emby/ItemMenu.cs)", overview);
             Assert.Contains("[MoviePilotService.SearchRequest](../src/Momoka.Core/MoviePilot/MoviePilotService.cs)", overview);
             Assert.Contains("[字幕搜索](../src/Momoka.Core/MoviePilot/MoviePilotSubtitle.cs)", overview);

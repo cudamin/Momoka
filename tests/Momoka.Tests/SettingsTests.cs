@@ -2511,6 +2511,62 @@ internal static partial class SettingsTests
             }
         });
 
+        Test("备份：拒绝覆盖主文件与两份恢复副本，普通导出写败保旧且能重试", () =>
+        {
+            using var temp = new FixtureDirectory();
+            var paths = new AppPaths(temp.FullName);
+            var store = new SettingsStore(paths, Protector);
+            var settings = R007Settings(Guid.NewGuid().ToString("N"));
+            foreach (var path in new[] { paths.SettingsFile, paths.SettingsBackupFile, paths.SettingsLegacyRecoveryFile })
+            {
+                var alias = Path.Combine(paths.Root, ".", Path.GetFileName(path).ToUpperInvariant());
+                Assert.Throws<InvalidDataException>(() => store.SaveBackup(alias, settings));
+                Assert.False(File.Exists(path));
+                File.WriteAllText(path, "original");
+                Assert.Throws<InvalidDataException>(() => store.SaveBackup(path, settings));
+                Assert.Equal("original", File.ReadAllText(path));
+            }
+            var file = Path.Combine(paths.Root, "preferences.json");
+            File.WriteAllText(file, "previous");
+            using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                var failure = Assert.Catch<Exception>(() => store.SaveBackup(file, settings));
+                Assert.True(failure is IOException or UnauthorizedAccessException);
+            }
+            Assert.Equal("previous", File.ReadAllText(file));
+            Assert.Equal(0, Directory.GetFiles(paths.Root, "*.tmp").Length);
+            using (var reader = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                store.SaveBackup(file, settings);
+                using var prior = new StreamReader(reader);
+                Assert.Equal("previous", prior.ReadToEnd(), "旧读取者应看到替换前的完整文档");
+            }
+            Assert.DoesNotContain(settings.Servers[0].Accounts[1].ProtectedAccessToken, File.ReadAllText(file));
+            Assert.DoesNotContain(settings.DeviceId, File.ReadAllText(file));
+            Assert.Equal(settings.Playback.SeekForwardSeconds, store.ReadBackup(file).Playback.SeekForwardSeconds);
+        });
+
+        if (OperatingSystem.IsWindows()) Test("备份：通过目录联接也不能覆盖本机配置，外部同名文件仍可用", () =>
+        {
+            using var temp = new FixtureDirectory();
+            var paths = new AppPaths(Path.Combine(temp.FullName, "local"));
+            Directory.CreateDirectory(paths.Root);
+            var store = new SettingsStore(paths, Protector);
+            var settings = SettingsMigration.NewDefaults();
+            File.WriteAllText(paths.SettingsFile, "original");
+            LogProbeArtifactsTests.WithJunction(Path.Combine(temp.FullName, "alias"), paths.Root, link =>
+            {
+                var alias = new AppPaths(link);
+                Assert.Throws<InvalidDataException>(() => store.SaveBackup(alias.SettingsFile, settings));
+                Assert.Throws<InvalidDataException>(() => store.SaveBackup(alias.SettingsBackupFile, settings));
+                Assert.Equal("original", File.ReadAllText(paths.SettingsFile));
+                Assert.False(File.Exists(paths.SettingsBackupFile));
+                var external = Path.Combine(temp.FullName, "settings.json");
+                store.SaveBackup(external, settings);
+                Assert.Equal(settings.Ui.CarouselSeconds, store.ReadBackup(external).Ui.CarouselSeconds);
+            });
+        });
+
         Test("备份：导出的文件不含服务器、账号和令牌", () =>
         {
             using (var temp = new FixtureDirectory())
@@ -2646,7 +2702,8 @@ internal static partial class SettingsTests
             {
                 var store = new SettingsStore(new AppPaths(dir.FullName), Protector);
                 var backup = Path.Combine(dir.FullName, "old-shortcuts.json");
-                File.WriteAllText(backup, """{"SchemaVersion": 28}""");
+                File.WriteAllText(backup, """{"SchemaVersion":28,"Playback":{"SeekForwardSeconds":17}}""");
+                Assert.Equal(17, store.ReadBackup(backup).Playback.SeekForwardSeconds);
                 Assert.Equal(0, store.ReadBackup(backup).Shortcuts.Bindings.Count);
 
                 File.WriteAllText(backup, """

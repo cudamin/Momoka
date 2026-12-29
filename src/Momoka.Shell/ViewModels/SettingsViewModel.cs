@@ -526,7 +526,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// </summary>
     private bool _restoring;
 
-    /// <summary>存文件框：给一个建议文件名，回来的是用户选的落点（取消或弹不出来是 null）。见 <see cref="Views.SettingsFile"/>。</summary>
+    /// <summary>存文件框：取消返回 null，打开失败由备份命令处理。见 <see cref="Views.SettingsFile"/>。</summary>
     internal delegate Task<string?> SaveFileRequest(string suggestedName);
 
     /// <summary>开文件框：回来的是用户挑的那个文件的路径（取消或弹不出来是 null）。见 <see cref="Views.SettingsFile"/>。</summary>

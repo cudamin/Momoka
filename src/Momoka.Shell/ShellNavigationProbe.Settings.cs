@@ -176,6 +176,50 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(page);
                 await Task.Delay(100);
                 await SaveProbeScreenAsync($"settings-about-cache-{width}-screen.png");
+                if (width == 1100)
+                {
+                    Button ActionButton(string label)
+                    {
+                        var row = aboutRows.OfType<SettingFactRow>().Single(item => item.Label == label);
+                        return Descendants(page).OfType<Button>().Single(item => item.Command == row.RunCommand);
+                    }
+                    var file = Path.Combine(paths.Root, "restore.json");
+                    page.ViewModel.UseFilePickers(_ => Task.FromException<string?>(new IOException("picker-fixture")),
+                        () => Task.FromResult<string?>(file));
+                    Invoke(ActionButton("备份配置文件"));
+                    await UntilAsync(() => page.ViewModel.NoticeOpen && page.ViewModel.NoticeTitle == "备份配置文件失败");
+                    Require(page.ViewModel.NoticeSeverity == InfoBarSeverity.Error
+                        && page.ViewModel.NoticeMessage == "无法写入所选文件，请检查目标位置后重试。", "备份失败提示不正确");
+                    await LayoutAsync(page);
+                    await Task.Delay(250);
+                    await SaveProbeScreenAsync("settings-backup-error-screen.png");
+                    page.ViewModel.DismissNotice();
+
+                    File.WriteAllText(file, """{"SchemaVersion":28,"Other":true}""");
+                    Invoke(ActionButton("恢复配置"));
+                    await UntilAsync(() => page.ViewModel.NoticeOpen && page.ViewModel.NoticeTitle == "这个文件不是有效的配置备份");
+                    await Task.Delay(300);
+                    await SaveProbeScreenAsync("settings-restore-invalid-screen.png");
+                    page.ViewModel.DismissNotice();
+
+                    File.WriteAllText(file, """{"SchemaVersion":28,"Playback":{"SeekForwardSeconds":43}}""");
+                    ContentDialog? Open() => VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot)
+                        .SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>()
+                        .SingleOrDefault(dialog => dialog.Title is "恢复配置");
+                    Invoke(ActionButton("恢复配置"));
+                    await UntilAsync(() => Open() is { IsLoaded: true });
+                    var dialog = Open()!;
+                    try
+                    {
+                        Require(dialog.Content is string message && message.Contains("缺少的偏好将使用默认值", StringComparison.Ordinal)
+                            && dialog.DefaultButton == ContentDialogButton.Close, "恢复确认未说明缺项处理或默认按钮不安全");
+                        await Task.Delay(350);
+                        await SaveProbeScreenAsync("settings-restore-confirm-screen.png");
+                        Invoke((Button)DialogDismiss.TemplatePart(dialog, "CloseButton")!);
+                        await UntilAsync(() => Open() is null && !Get<bool>(page.ViewModel, "_restoring"));
+                    }
+                    finally { if (ReferenceEquals(dialog, Open())) dialog.Hide(); }
+                }
                 scroll.ChangeView(0, 0, null, disableAnimation: true);
                 await LayoutAsync(page);
 
