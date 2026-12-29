@@ -155,6 +155,37 @@ internal static class DecorativeMotionTests
             scene.AssertRunning(true);
         });
 
+        Test("流光激活晚于视口事件时按窗口内位置先出光，迟到视口事件再接管裁剪", () =>
+        {
+            using var scene = new Scene(false);
+            var shimmer = (Shimmer)scene.Owner;
+            shimmer.IsActive = false;
+            scene.AssertRunning(false);
+            // 重新激活后框架不再补发视口事件：位置仍在窗口内就必须立刻出光。
+            shimmer.IsActive = true;
+            scene.AssertRunning(true);
+            shimmer.MoveViewport(Outside);
+            scene.AssertRunning(false);
+            shimmer.MoveViewport(Inside);
+            scene.AssertRunning(true);
+        });
+
+        Test("流光在窗口外位不出光，回挂到窗口内不依赖新视口事件即可恢复", () =>
+        {
+            using var scene = new Scene(false);
+            var shimmer = (Shimmer)scene.Owner;
+            shimmer.IsActive = false;
+            shimmer.LayoutY = 2000;
+            shimmer.IsActive = true;
+            scene.AssertRunning(false);
+            shimmer.LayoutY = 40;
+            shimmer.RaiseLoaded();
+            scene.AssertRunning(true);
+            shimmer.LayoutY = -500;
+            shimmer.RaiseLoaded();
+            scene.AssertRunning(false);
+        });
+
         Test("动画收尾只记录失效宿主的类型，不写异常内容，不吞其他程序错误", () =>
         {
             var sink = new RingBufferLogSink();
@@ -510,7 +541,12 @@ internal static class DecorativeMotionTests
                 LibraryCoverMotion.Animate(board, Owner, nameof(Owner.Opacity), .48, .88, 4);
                 _ = new LibraryCoverMotion(Owner, board);
             }
-            else ((Shimmer)Owner).IsActive = true;
+            else
+            {
+                // 真实布局先给控件尺寸再激活；激活时按窗口内位置兜底出光，不能拿占位替身的默认尺寸起动画。
+                Owner.Resize(160, 100);
+                ((Shimmer)Owner).IsActive = true;
+            }
             Owner.Resize(160, 100);
             Owner.MoveViewport(Inside);
             Owner.RaiseLoaded();

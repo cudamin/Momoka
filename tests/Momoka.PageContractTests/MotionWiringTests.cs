@@ -555,7 +555,11 @@ internal static class MotionWiringTests
             Assert.Contains("if (!_motion.AnimationsEnabled || !HomeMotion.DecorativeAnimationsEnabled)", source);
             Assert.False(source.Contains("HomeMotion.PreferenceChanged", StringComparison.Ordinal), "流光不能只挂应用开关");
             var viewport = File.ReadAllText(Path.Combine(views, "MotionViewport.cs"));
-            Assert.Contains("if (_owner.XamlRoot is null) _viewport = default;", viewport);
+            Assert.Contains("if (_owner.XamlRoot is null)", viewport);
+            Assert.Contains("_viewport = default;", viewport);
+            Assert.Contains("_viewportKnown = false;", viewport);
+            Assert.Contains("TransformToVisual(null).TransformBounds", viewport);
+            Assert.Contains("_viewportKnown ? InViewport() : InWindow(root!)", viewport);
             Assert.Contains("Refresh(remounted: true)", viewport);
             Assert.Contains("remounted && root is not null", viewport);
             Assert.Contains("_owner.EffectiveViewportChanged -= OnViewportChanged", viewport);

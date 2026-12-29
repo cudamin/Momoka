@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
@@ -12,6 +13,7 @@ internal sealed class MotionViewport
     private readonly List<(UIElement Element, long Token)> _visibility = [];
     private XamlRoot? _root;
     private Rect _viewport;
+    private bool _viewportKnown;
     private bool _active;
 
     internal MotionViewport(FrameworkElement owner, Action changed)
@@ -40,16 +42,26 @@ internal sealed class MotionViewport
             _owner.SizeChanged -= OnSizeChanged;
             _owner.EffectiveViewportChanged -= OnViewportChanged;
             _viewport = default;
+            _viewportKnown = false;
         }
         Refresh();
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs args) => Refresh(remounted: true);
+    private void OnLoaded(object sender, RoutedEventArgs args)
+    {
+        // 挂载或回收后重挂时旧宿主上的视口位置不可再用；在首个新视口事件到齐前按窗口范围判断。
+        _viewportKnown = false;
+        Refresh(remounted: true);
+    }
 
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
         // 复用池可能先重挂再送达上一代的 Unloaded，此时没有下一次 Loaded 可以补救。
-        if (_owner.XamlRoot is null) _viewport = default;
+        if (_owner.XamlRoot is null)
+        {
+            _viewport = default;
+            _viewportKnown = false;
+        }
         Refresh(remounted: true);
     }
 
@@ -58,6 +70,7 @@ internal sealed class MotionViewport
     private void OnViewportChanged(FrameworkElement sender, EffectiveViewportChangedEventArgs args)
     {
         _viewport = args.EffectiveViewport;
+        _viewportKnown = true;
         Refresh();
     }
 
@@ -65,13 +78,40 @@ internal sealed class MotionViewport
 
     private void OnVisibilityChanged(DependencyObject sender, DependencyProperty property) => RefreshVisibility();
 
+    private bool InViewport()
+    {
+        var viewport = _viewport;
+        var width = _owner.ActualWidth;
+        var height = _owner.ActualHeight;
+        return viewport.Width > 0 && viewport.Height > 0 && width > 0 && height > 0
+            && viewport.X < width && viewport.Y < height
+            && viewport.X + viewport.Width > 0 && viewport.Y + viewport.Height > 0;
+    }
+
+    // 订阅晚于首次布局、或回收后在原处重挂时，EffectiveViewportChanged 未必会再来一次。
+    // 视口未知期间用相对窗口的位置兜底：已经在树里且落进窗口的占位立即出光，真正的裁剪以视口事件为准。
+    private bool InWindow(XamlRoot root)
+    {
+        try
+        {
+            var bounds = _owner.TransformToVisual(null).TransformBounds(new Rect(0, 0, _owner.ActualWidth, _owner.ActualHeight));
+            var size = root.Size;
+            return bounds.Width > 0 && bounds.Height > 0
+                && bounds.X < size.Width && bounds.Y < size.Height
+                && bounds.X + bounds.Width > 0 && bounds.Y + bounds.Height > 0;
+        }
+        catch (Exception error) when (error is COMException or InvalidOperationException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
     private void Refresh(bool resized = false, bool remounted = false)
     {
-        var intersects = _active && _owner.IsLoaded && _viewport.Width > 0 && _viewport.Height > 0
-            && _owner.ActualWidth > 0 && _owner.ActualHeight > 0
-            && _viewport.X < _owner.ActualWidth && _viewport.Y < _owner.ActualHeight
-            && _viewport.Right > 0 && _viewport.Bottom > 0;
-        var root = intersects ? _owner.XamlRoot : null;
+        var root = _owner.XamlRoot;
+        var intersects = _active && root is not null && _owner.ActualWidth > 0 && _owner.ActualHeight > 0
+            && (_viewportKnown ? InViewport() : InWindow(root!));
+        if (!intersects) root = null;
         // 回收后即便在同一窗口、同一位置也有可能换了父层。仅在挂载或换窗口时重绑，滚动不遍历祖先。
         var rebind = !ReferenceEquals(root, _root) || remounted && root is not null;
         if (!rebind && !resized) return;

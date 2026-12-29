@@ -18,6 +18,7 @@ namespace Microsoft.UI.Xaml
     public sealed partial class XamlRoot
     {
         public bool IsHostVisible { get; private set; } = true;
+        public Size Size { get; set; } = new(1280, 800);
         public event TypedEventHandler<XamlRoot, XamlRootChangedEventArgs>? Changed;
         public int Listeners => Changed?.GetInvocationList().Length ?? 0;
         public void Show(bool value)
