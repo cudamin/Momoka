@@ -388,6 +388,7 @@ internal static class DevelopmentStructureTests
                 Assert.Contains(capture, settingsGuide);
                 Assert.Contains(capture, probe);
             }
+            Assert.Contains("await SaveProbeScreenAsync(\"settings-restore-confirm-screen.png\", PopupContaining(dialog));", probe);
             Assert.Contains("[媒体卡菜单](../src/Momoka.Core/Emby/ItemMenu.cs)", overview);
             Assert.Contains("[MoviePilotService.SearchRequest](../src/Momoka.Core/MoviePilot/MoviePilotService.cs)", overview);
             Assert.Contains("[字幕搜索](../src/Momoka.Core/MoviePilot/MoviePilotSubtitle.cs)", overview);

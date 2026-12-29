@@ -214,7 +214,7 @@ internal sealed partial class ShellNavigationProbe
                         Require(dialog.Content is string message && message.Contains("缺少的偏好将使用默认值", StringComparison.Ordinal)
                             && dialog.DefaultButton == ContentDialogButton.Close, "恢复确认未说明缺项处理或默认按钮不安全");
                         await Task.Delay(350);
-                        await SaveProbeScreenAsync("settings-restore-confirm-screen.png");
+                        await SaveProbeScreenAsync("settings-restore-confirm-screen.png", PopupContaining(dialog));
                         Invoke((Button)DialogDismiss.TemplatePart(dialog, "CloseButton")!);
                         await UntilAsync(() => Open() is null && !Get<bool>(page.ViewModel, "_restoring"));
                     }
