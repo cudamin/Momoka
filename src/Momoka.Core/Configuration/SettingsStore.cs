@@ -22,7 +22,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
     private long _editVersion;
     private long _savedVersion;
     private bool _hasUnsavedChanges;
-    private bool _recoveryReadBlocked;
+    internal bool RecoveryReadBlocked { get; private set; }
 
     /// <summary>包括会话直接保存的失败；所有页面读取同一份状态，而非各自记最后一次保存。</summary>
     public bool HasUnsavedChanges
@@ -57,7 +57,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         lock (_gate)
         {
             LegacyCredentialRecoveryPending = false;
-            _recoveryReadBlocked = false;
+            RecoveryReadBlocked = false;
             _legacyRecovery.Clear();
             return LoadSettings();
         }
@@ -205,7 +205,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         // Saving a fallback from this run would replace the original even if protection now works.
         if (LegacyCredentialRecoveryPending) throw new LegacySettingsProtectionException();
         // 解锁不代表内存中的回退值已经追上原件。只有重新加载才能解除保护。
-        if (_recoveryReadBlocked) throw new IOException("启动时无法读取原设置，已暂停保存。请确认文件可读后重启应用。");
+        if (RecoveryReadBlocked) throw new IOException("启动时无法读取原设置，已暂停保存。请确认文件可读后重启应用。");
         var document = snapshot.Document.Deserialize<AppSettings>(SettingsSerializer.ReadOptions)
             ?? throw new InvalidDataException("无法创建设置保存快照");
         var mainVersion = ReadSchemaVersion(Paths.SettingsFile);
@@ -374,7 +374,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         {
             if (error is not (FileNotFoundException or DirectoryNotFoundException))
             {
-                _recoveryReadBlocked = true;
+                RecoveryReadBlocked = true;
                 Log.Warn(Category, "设置文件暂不可读，保留原件并暂停保存", error);
             }
         }
@@ -399,7 +399,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         return false;
     }
 
-    private static void Quarantine(string path)
+    private void Quarantine(string path)
     {
         try
         {
@@ -409,7 +409,8 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         }
         catch (Exception error)
         {
-            Log.Warn(Category, "无法保留损坏的设置文件", error);
+            RecoveryReadBlocked = true;
+            Log.Warn(Category, "无法隔离损坏的设置文件，已暂停保存", error);
         }
     }
 

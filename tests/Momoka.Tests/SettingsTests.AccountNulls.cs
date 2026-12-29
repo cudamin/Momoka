@@ -264,6 +264,7 @@ internal static partial class SettingsTests
                 }
 
                 loaded.Playback.SeekForwardSeconds = 17;
+                Assert.True(store.RecoveryReadBlocked);
                 Assert.Throws<IOException>(() => store.Save(loaded));
                 store.RegisterDeferredChange();
                 Assert.False(store.TrySaveSnapshot(store.CapturePendingSave(loaded)!));
@@ -275,9 +276,24 @@ internal static partial class SettingsTests
                 var reloaded = store.Load();
                 AssertR007ReadDependencies(reloaded, protector);
                 Assert.Equal("device-main", reloaded.DeviceId);
+                Assert.False(store.RecoveryReadBlocked);
                 store.Save(reloaded);
                 Assert.False(store.HasUnsavedChanges);
                 Assert.Equal(main, File.ReadAllText(store.Paths.SettingsBackupFile));
+            }));
+
+        Test("存储：损坏主文件因占用未能隔离时保留原件并暂停回写", () =>
+            WithR007Store((store, _) =>
+            {
+                File.WriteAllText(store.Paths.SettingsFile, "{");
+                AppSettings fallback;
+                using (File.Open(store.Paths.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    fallback = store.Load();
+                Assert.True(store.RecoveryReadBlocked);
+                Assert.Throws<IOException>(() => store.Save(fallback));
+                Assert.Equal("{", File.ReadAllText(store.Paths.SettingsFile));
+                store.Save(store.Load());
+                Assert.False(store.RecoveryReadBlocked);
             }));
 
         Test("存储：唯一的恢复副本暂被锁住时不能用默认值覆盖", () =>

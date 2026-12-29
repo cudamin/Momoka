@@ -96,6 +96,7 @@ public sealed class AppPaths
     /// </summary>
     public string WebViewDirectory => Path.Combine(Root, "webview2");
 
+    /// <summary>自检和探针需要所有输出目录。普通启动由各功能独立准备，允许单项失败。</summary>
     public void EnsureCreated()
     {
         Directory.CreateDirectory(Root);
@@ -122,9 +123,8 @@ public sealed class AppPaths
     /// <para>
     /// Raw copying is gated on <see cref="SettingsFile"/> being absent. Normal startup first uses
     /// <see cref="SettingsStore.PrepareStartupData"/> to preserve a readable current backup; this low-level
-    /// copier does not decide whether a settings document is valid. Rather than testing the root itself:
-    /// <see cref="EnsureCreated"/> runs while logging starts up, so by the time anything reads
-    /// settings the new directory already exists. Copies rather than moves, so rolling back to the
+    /// copier does not decide whether a settings document is valid. A previous launch may have created
+    /// the log directory without saving settings. Copies rather than moves, so rolling back to the
     /// old build is still possible, and never throws — a failed migration must not stop startup.
     /// Source and destination must be separate directory trees. Links are skipped during optional
     /// data copying, and a linked root, ancestor or source settings file is ineligible.

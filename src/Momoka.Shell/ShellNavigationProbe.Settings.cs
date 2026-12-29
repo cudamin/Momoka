@@ -23,6 +23,42 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private async Task SettingsDirectoryRecoveryAsync()
+    {
+        // 在真正的 UI 线程构建组合根。目录被同名普通文件占用时，设置和图片服务仍应可用。
+        var blocked = new AppPaths(Path.Combine(_options.Paths.Root, "settings-optional-directories"));
+        Directory.CreateDirectory(Path.Combine(blocked.Root, "cache"));
+        var occupied = new[] { blocked.LogDirectory, blocked.ShaderCacheDirectory, blocked.ImageCacheDirectory, blocked.ScreenshotDirectory };
+        foreach (var path in occupied) File.WriteAllText(path, "occupied");
+        using (var services = Composition.ShellServices.Build(blocked))
+        {
+            _ = services.GetRequiredService<EmbyImageStore>();
+            Require(services.GetRequiredService<ISettingsService>().TrySave() && File.Exists(blocked.SettingsFile)
+                && occupied.All(path => File.ReadAllText(path) == "occupied"), "可选目录故障导致设置保存失败或原件被覆盖");
+        }
+
+        var store = new SettingsStore(blocked, PassthroughSecretProtector.Instance);
+        using (File.Open(blocked.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.None)) _ = store.Load();
+        var shell = new ShellPage();
+        _root.Children.Add(shell);
+        try
+        {
+            await LayoutAsync(shell);
+            App.NotifySettingsRecovery(shell, store);
+            var toast = Get<InfoBar>(shell, "Toast");
+            await UntilAsync(() => shell.NoticeShown && toast.ActualHeight > 0);
+            Require(toast.Severity == InfoBarSeverity.Warning && toast.Message.Contains("本次暂停保存", StringComparison.Ordinal),
+                "读取受阻没有提示暂停保存");
+            await Task.Delay(300);
+            await SaveProbeScreenAsync("settings-read-blocked-screen.png");
+        }
+        finally
+        {
+            shell.DismissNotice();
+            _root.Children.Remove(shell);
+        }
+    }
+
     /// <summary>
     /// 这些夹具直接挂 SettingsPage，并刻意不走会解析播放服务、监听真实导航属主的 OnNavigatedTo。
     /// Attach/Reload 只准备 VM，不会开启页面活动期；这里补齐真实导航的活动期与动效偏好接线。

@@ -45,7 +45,12 @@ internal static class ShellServices
     /// </summary>
     internal static ServiceProvider Build(AppPaths paths, bool selfCheck = false)
     {
-        paths.EnsureCreated();
+        // 日志、图片与截图由各自的使用方准备，某一处不可写不能阻止其他服务启动。
+        try { Directory.CreateDirectory(paths.ShaderCacheDirectory); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Momoka.Diagnostics.Log.Warn("app", "无法创建着色器缓存目录", error);
+        }
 
         var services = new ServiceCollection();
 

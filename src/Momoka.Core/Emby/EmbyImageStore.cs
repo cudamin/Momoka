@@ -55,7 +55,12 @@ public sealed class EmbyImageStore
         // 写死一个 400 —— 写死两处，改了设置页那一处就会有人以为默认值也跟着变了。
         _maxBytes = maxBytes > 0 ? maxBytes : ImageCachePolicy.BudgetBytes(ImageCachePolicy.DefaultMegabytes);
 
-        Directory.CreateDirectory(directory);
+        try { Directory.CreateDirectory(directory); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // 图片下载仍能使用，后续写缓存时 AtomicFile 会再次尝试创建目录。
+            Log.Warn(Category, "暂时无法创建图片缓存目录", error);
+        }
     }
 
     public const string Primary = "Primary";

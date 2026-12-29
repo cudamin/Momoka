@@ -218,7 +218,7 @@ internal static class Program
 
         try
         {
-            paths.EnsureCreated();
+            // 文件日志只依赖自己的目录，截图或缓存目录不可写不应关闭磁盘日志。
             Log.UseSink(new CompositeLogSink(new FileLogSink(paths.LogDirectory), _logBuffer));
         }
         catch (Exception)

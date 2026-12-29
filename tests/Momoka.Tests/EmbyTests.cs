@@ -1988,6 +1988,17 @@ internal static class EmbyTests
     /// </summary>
     private static void RegisterImageCache()
     {
+        Test("启动：图片缓存目录不可用仍能创建图片服务，保留原文件", () =>
+        {
+            using var temp = new FixtureDirectory();
+            var directory = Path.Combine(temp.FullName, "images");
+            File.WriteAllText(directory, "occupied");
+            using var session = Session();
+            var images = new EmbyImageStore(session, directory, 512);
+            Assert.Equal(512L, images.MaxBytes);
+            Assert.Equal("occupied", File.ReadAllText(directory));
+        });
+
         Test("图片缓存：统计文件数与总大小", () =>
         {
             using (var temp = new FixtureDirectory())

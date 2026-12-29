@@ -239,15 +239,24 @@ public partial class App : Application
         }
     }
 
-    private async Task StartAsync(ShellPage shell)
+    internal static void NotifySettingsRecovery(ShellPage shell, SettingsStore? store)
     {
-        await shell.StartAsync().ConfigureAwait(true);
-
-        if (_container?.GetRequiredService<SettingsStore>().LegacyCredentialRecoveryPending == true)
+        if (store?.LegacyCredentialRecoveryPending == true)
         {
             shell.Notify(UiText.Translate("无法加密旧版账号凭据，已保留原设置，本次暂停保存。请检查 Windows 用户环境后重启 Momoka。"),
                 InfoBarSeverity.Warning);
         }
+        else if (store?.RecoveryReadBlocked == true)
+        {
+            shell.Notify(UiText.Translate("无法读取或保留原设置，本次暂停保存。请检查文件占用和权限后重启 Momoka。"),
+                InfoBarSeverity.Warning);
+        }
+    }
+
+    private async Task StartAsync(ShellPage shell)
+    {
+        await shell.StartAsync().ConfigureAwait(true);
+        NotifySettingsRecovery(shell, _container?.GetRequiredService<SettingsStore>());
 
         // 「开启应用后自动检查有没有新版本」：开关在设置 → 关于，关着时外壳那一趟什么都不做（见
         // ShellPage.CheckForUpdatesAsync —— 「关掉就不再联网检查」落地的地方就是那里）。不 await：一趟网络请求
