@@ -115,18 +115,8 @@ class VerificationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             verify.check_receipt('music', rows)
 
-    def test_extras_reject_stale_playback(self):
-        rows = []
-        for kind in ('Emby', 'Jellyfin'):
-            common = dict(Kind=kind, RealNetwork=0, RealPlayback=0)
-            rows.extend(dict(common, Width=w, Options=['幕后制作 · 幕后花絮', '删减片段 · 删减片段'],
-                             StartTicks=0, ExactStart=True, ParentPassed=False, QueuePassed=False) for w in (760, 1280))
-            rows.append(dict(common, PlaybackCalls=2, EmptyHidden=True, Restored=True, RetryRecovered=True,
-                             StaleRejected=True, LateRejected=True))
-        verify.check_receipt('extras', rows)
-        rows[-1]['LateRejected'] = False
-        with self.assertRaises(RuntimeError):
-            verify.check_receipt('extras', rows)
+    def test_removed_extras_entry_is_not_a_verify_case(self):
+        self.assertNotIn('extras', verify.CASES)
 
 
 if __name__ == '__main__':

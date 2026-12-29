@@ -33,7 +33,6 @@ internal static partial class DetailActionReadinessTests
             var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(dll);
             RegisterShapeTests(assembly, root);
             RegisterTrailerTests(assembly, root);
-            RegisterExtraTests(assembly, root);
             RegisterBangumiRatingTests(assembly, root);
 
             Test("详情夹具释放后收回本轮图片目录", () =>

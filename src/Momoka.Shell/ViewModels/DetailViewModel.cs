@@ -612,7 +612,7 @@ public sealed partial class DetailViewModel : PageViewModel
             return;
         }
 
-        var token = BeginLoad(_ => { ResetTrailers(); ResetExtras(); ResetBangumiRating(); });
+        var token = BeginLoad(_ => { ResetTrailers(); ResetBangumiRating(); });
         NavigationTiming.Mark("load-begin");
 
         try
@@ -643,7 +643,6 @@ public sealed partial class DetailViewModel : PageViewModel
             // finished before the page calls itself loaded. Started after Apply, which clears the shelf
             // it fills.
             var similar = LoadSimilarAsync(detail, token);
-            var extras = LoadExtrasAvailabilityAsync();
 
             NavigationTiming.Mark("branch-begin");
             switch (detail.Type)
@@ -675,7 +674,6 @@ public sealed partial class DetailViewModel : PageViewModel
             NavigationTiming.Mark("similar-wait-begin");
             await similar.ConfigureAwait(true);
             NavigationTiming.Mark("similar-wait-end");
-            await extras.ConfigureAwait(true);
 
             NavigationTiming.Mark("end-load-begin");
             EndLoad(token);
@@ -769,7 +767,7 @@ public sealed partial class DetailViewModel : PageViewModel
     private void AnnounceAffordances()
     {
         AnnounceTrailerLayout();
-        AnnounceLayout(nameof(ExtraVisibility), nameof(FavoriteActionVisibility), nameof(CanOpenGenre));
+        AnnounceLayout(nameof(FavoriteActionVisibility), nameof(CanOpenGenre));
         ToggleFavoriteCommand.NotifyCanExecuteChanged();
     }
 
@@ -873,7 +871,6 @@ public sealed partial class DetailViewModel : PageViewModel
         _actionsReady = false;
         DetachBangumiRating();
         ResetTrailers();
-        ResetExtras();
         _versionLoad?.Cancel();
         _lifetime++;
         base.Cancel();

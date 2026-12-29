@@ -19,7 +19,6 @@ EXE = BIN / 'Momoka.exe'
 ARGS = ['--probe-shell', 'inspect', '--screen=-2']
 CASES = {
     'collections': ('InspectLibraryCollections', '合集移除与权限', 'collections'),
-    'extras': ('InspectDetailExtras', '详情花絮特典验证', 'detail-extras'),
     'music': ('InspectMusicPaging', '音乐墙分页与重试', 'music-paging'),
 }
 
@@ -84,25 +83,13 @@ def check_receipt(feature, rows):
                     f'分页尾项或重试次数不符 {key}')
         require(not expected, f'缺少分页 {expected}')
         return
+    require(feature == 'collections', f'未知功能 {feature}')
     for kind in ('Emby', 'Jellyfin'):
-        if feature == 'collections':
-            row, = [r for r in rows if r['Product'] == kind]
-            route = 'POST /media/emby/Collections/set/Items/Delete' if kind == 'Emby' else 'DELETE /media/Collections/set/Items'
-            require(len(rows) == 2 and row['Writes'] == [route + '?Ids=collection-first']
-                    and row['Reads'] >= 2 and row['RemainingMembers'] == ['collection-second']
-                    and row['MediaCount'] == 2 and row['Plays'] == 0, f'{kind} 移除关系回执异常')
-        else:
-            group = [r for r in rows if r['Kind'] == kind]
-            require(len(rows) == 6 and len(group) == 3 and all(
-                r['RealNetwork'] == r['RealPlayback'] == 0 for r in group), f'{kind} 花絮边界异常')
-            for width in (1280, 760):
-                choice, = [r for r in group if r.get('Width') == width]
-                require(choice['StartTicks'] == 0 and choice['ExactStart'] is True
-                        and choice['Options'] == ['幕后制作 · 幕后花絮', '删减片段 · 删减片段']
-                        and not choice['ParentPassed'] and not choice['QueuePassed'], '花絮选择或起点异常')
-            outcome, = [r for r in group if 'Width' not in r]
-            require(outcome['PlaybackCalls'] == 2 and all(outcome[k] is True for k in (
-                'EmptyHidden', 'Restored', 'RetryRecovered', 'StaleRejected', 'LateRejected')), '花絮恢复异常')
+        row, = [r for r in rows if r['Product'] == kind]
+        route = 'POST /media/emby/Collections/set/Items/Delete' if kind == 'Emby' else 'DELETE /media/Collections/set/Items'
+        require(len(rows) == 2 and row['Writes'] == [route + '?Ids=collection-first']
+                and row['Reads'] >= 2 and row['RemainingMembers'] == ['collection-second']
+                and row['MediaCount'] == 2 and row['Plays'] == 0, f'{kind} 移除关系回执异常')
 
 
 def verify_files(logs, feature, pid):
@@ -118,9 +105,6 @@ def verify_files(logs, feature, pid):
         'collections': [f'collections-{k}-{s}' for k in ('Emby', 'Jellyfin')
                         for s in ('1100-menu', '760-menu', 'denied', 'removed')],
         'music': ['music-paging-Albums-160-1280', 'music-paging-Artists-81-600', 'music-paging-Playlists-160-760'],
-        'extras': [f'detail-extras-{s}' for k in ('Emby', 'Jellyfin') for s in
-                   (f'{k}-1280', f'{k}-760', f'menu-{k}-1280', f'menu-{k}-760', f'failed-{k}', f'empty-{k}')]
-                  + [f'detail-extras-empty-episode-{mode}-{w}' for mode in (True, False) for w in (1280, 760)],
     }[feature]
     for name in names:
         path = logs / f'{name}-screen.png'

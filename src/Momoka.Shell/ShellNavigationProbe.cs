@@ -301,7 +301,6 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("字幕无确认回执、只读恢复与关闭（匿名UIA）", SubtitleDownloadReceiptAsync, 45, section: ShellProbeSections.Metadata);
             await CaseAsync("飞牛字幕版本、权限、取消及未知回执（匿名宽窄控件）", FnNasSubtitlesAsync, 120, section: ShellProbeSections.FnNasSubtitles);
             await CaseAsync("电影与电视剧网页分类、工具栏、作用域及主题", LibraryBrowseAsync, 120, section: TabSection(ShellProbeSections.Library));
-            await CaseAsync("Emby与Jellyfin花絮特典、空态恢复与零起点（匿名UIA）", DetailExtrasAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("Emby与Jellyfin合集菜单权限、移除和恢复（匿名UIA）", LibraryCollectionsAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("媒体库多选、权限恢复、取消剩余与逐项结果（匿名UIA）", LibraryBatchAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("Jellyfin 媒体库标签、排序、筛选、布局与建议", JellyfinLibraryAsync, 90, section: paging);

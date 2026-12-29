@@ -61,11 +61,6 @@ internal sealed partial class ShellNavigationProbe
                 ? Picture(path.Contains("/Images/Backdrop", StringComparison.Ordinal) ? backdrop : picture)
                 : path.EndsWith("/Items/show", StringComparison.Ordinal) ? Json(series)
                 : path.EndsWith("/Items/ep-a", StringComparison.Ordinal) ? Json(episode)
-                : path.EndsWith("/SpecialFeatures", StringComparison.Ordinal) ? Json(new[] { new EmbyItem
-                {
-                    Id = "material-extra", Name = "离线幕后花絮", Type = EmbyItemType.Video,
-                    MediaType = "Video", ExtraType = "BehindTheScenes"
-                } })
                 : path.EndsWith("/Episodes", StringComparison.Ordinal) ? Json(new { Items = new[] { episode } })
                 : path.EndsWith("/Notifications/Types", StringComparison.Ordinal) ? Json(new[] {
                     new NotificationCategoryInfo { Id = "playback", Name = "播放", Events = [
@@ -208,23 +203,22 @@ internal sealed partial class ShellNavigationProbe
                         {
                             await ScrollProbeAsync(Get<ScrollView>(detail, "Body"), 0);
                             var play = Get<Button>(detail, "ColumnPlayButton");
-                            var extras = Get<Button>(detail, "ColumnExtrasButton");
                             var icons = new[] { Get<Button>(detail, "ColumnWatchedButton"),
                                 Get<Button>(detail, "ColumnFavoriteButton"), Get<Button>(detail, "ColumnMoreButton") };
                             var toggle = Get<ToggleSwitch>(detail, "StoreContinueSwitch");
-                            Control[] actions = [play, .. icons, extras, toggle];
+                            Control[] actions = [play, .. icons, toggle];
                             await WaitForLayoutAsync(() => detail.ViewModel.StoreMode
                                 && ReferenceEquals(play.Parent, Get<Grid>(detail, "StorePlaySlot"))
                                 && Get<Grid>(detail, "StoreCoverActions").Children.OfType<Button>().SequenceEqual(icons)
-                                && ReferenceEquals(extras.Parent, Get<WrapRow>(detail, "ColumnActionRow"))
                                 && ReferenceEquals(Get<ShelfHead>(detail, "EpisodeHead").Trailing, Get<StackPanel>(detail, "StoreContinueEntry"))
                                 && actions.All(control => control.Visibility == Visibility.Visible && control.ActualWidth > 0)
                                 && detail.ViewModel.CoverPlayVisibility == Visibility.Visible,
-                                $"详情操作排未在时限内出现：主题{theme.Id}、宽{width}、花絮{detail.ViewModel.ExtraVisibility}");
+                                $"详情操作排未在时限内出现：主题{theme.Id}、宽{width}");
+                            Require(detail.FindName("ColumnExtrasButton") is null && detail.FindName("CompactExtrasButton") is null,
+                                "详情页仍保留花絮与特典按钮");
                             RequireStoreCoverActionAppearance(detail);
                             RequireAccentSurface([play]);
-                            RequireFixedSurface([extras]);
-                            await CheckRestoredActionAsync(extras);
+                            await CheckRestoredActionAsync(icons[0], restHidden: true);
                             await CheckStoreContinueAsync(detail, reads);
                             await ScrollProbeAsync(Get<ScrollView>(detail, "Body"), 0);
                             var cover = detail.ProbeCoverPlay();
@@ -249,9 +243,9 @@ internal sealed partial class ShellNavigationProbe
                                 .Where(picker => picker.Visibility == Visibility.Visible
                                     && ((FrameworkElement)picker.Parent).Visibility == Visibility.Visible).ToArray();
                             Require(visiblePickers.Length == 3, "详情材质夹具没有显示版本、音频和字幕");
-                            // 花絮和选择框应当同色但画刷独立，主播放键单独核对强调面。
+                            // 图标键和选择框应当同色但画刷独立，主播放键单独核对强调面。
                             foreach (var picker in visiblePickers)
-                                await CheckPickerBackgroundAsync(picker, extras);
+                                await CheckPickerBackgroundAsync(picker, icons[0]);
                             var openPicker = visiblePickers[0];
                             try
                             {
@@ -346,7 +340,7 @@ internal sealed partial class ShellNavigationProbe
                                     foreach (var picker in episodePickers)
                                     {
                                         Require(picker.Visibility == Visibility.Visible, picker.Name + " 未在集页显示");
-                                        await CheckPickerBackgroundAsync(picker, extras);
+                                        await CheckPickerBackgroundAsync(picker, icons[0]);
                                     }
                                     await SaveProbeScreenAsync($"detail-column-selectors-{theme.Id}-screen.png");
                                 }
@@ -787,8 +781,7 @@ internal sealed partial class ShellNavigationProbe
                         && VisualStateManager.GoToState(picker, state, false), "按钮或选择框缺少状态：" + state);
                     await LayoutAsync(picker);
                     var key = "ComboBoxBackground" + (state == "Normal" ? "" : state);
-                    var buttonFill = Descendants(reference).OfType<ContentPresenter>()
-                        .First(presenter => presenter.Name == "ContentPresenter").Background;
+                    var buttonFill = reference.Resources["ButtonBackground" + (state == "Normal" ? "" : state)] as Brush;
                     var ownedFill = picker.Resources[key] as Brush;
                     Brush?[] shared = [.. keys.Select(key => dark[key] as Brush),
                         Application.Current.Resources["ButtonBackground"] as Brush,
@@ -821,12 +814,12 @@ internal sealed partial class ShellNavigationProbe
             _ => throw new ArgumentOutOfRangeException(nameof(state))
         };
 
-        async Task CheckRestoredActionAsync(Button control)
+        async Task CheckRestoredActionAsync(Button control, bool restHidden = false)
         {
             control.ApplyTemplate();
             var handle = AutomationProperties.GetAutomationId(control);
             if (string.IsNullOrEmpty(handle)) handle = control.Name;
-            var states = new[] { "Normal", "PointerOver", "Pressed" };
+            var states = restHidden ? new[] { "PointerOver", "Pressed" } : new[] { "Normal", "PointerOver", "Pressed" };
             var surface = ((SolidColorBrush)Application.Current.Resources["EgStoreControlBrush"]).Color;
             try
             {
@@ -837,7 +830,7 @@ internal sealed partial class ShellNavigationProbe
                     var fill = (AcrylicBrush)Fill()!;
                     Require(fill.FallbackColor == surface
                         && Math.Abs(fill.Opacity - FixedOpacity(states[index])) < 0.001,
-                        "详情花絮按钮三态未使用商店固定面色");
+                        $"商店操作按钮 {handle}/{states[index]} 未使用商店固定面色");
                     Require(!keys.Any(key => ReferenceEquals(fill, dark[key])), "详情操作按钮仍接共享玻璃");
                     reads.Add($"{ThemeHost.Current.Id}/{handle}/{states[index]}: 固定面色 {fill.FallbackColor}，浓度 {fill.Opacity}");
                 }

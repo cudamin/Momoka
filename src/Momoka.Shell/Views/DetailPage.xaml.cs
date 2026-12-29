@@ -118,7 +118,6 @@ public sealed partial class DetailPage : Page, IShellContent
         // 2026-12-21 沉浸模式退役，原 Showcase 通知订阅随之移除；视图模型与这一页同寿，挂着不用退订。
         ViewModel.PropertyChanged += OnBackdropImageChanged;
         ViewModel.PropertyChanged += OnTrailerStateChanged;
-        ViewModel.PropertyChanged += OnExtraStateChanged;
         ViewModel.StateConfirmed += OnStateConfirmed;
 
         // 那一栏撑满封面之后，多出来的那一截走各行之间的间距（LayoutHeroColumn）。文字变短、宽度变大时
@@ -1838,7 +1837,6 @@ public sealed partial class DetailPage : Page, IShellContent
         CardDetailTransition.Release(this);
         StopPreviewHeadingMotion();
         _trailerMenu?.Hide();
-        _extraMenu?.Hide();
         StopArtworkArrival();
         StopAppearance();
         StopCardLayout();

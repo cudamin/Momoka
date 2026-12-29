@@ -415,7 +415,6 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectStoreTrailer", "商店预告实帧与独立控制", StoreTrailerAsync);
         AddCheck("InspectLocalStoreTrailer", "商店本地预告实帧与独立控制", () => CheckStoreTrailerAsync(includeWeb: false), timeoutSeconds: 60);
         AddCheck("InspectDetailTrailers", "详情预告片验证", DetailTrailersAsync);
-        AddCheck("InspectDetailExtras", "详情花絮特典验证", DetailExtrasAsync);
         AddCheck("InspectDetailStickyHeader", "详情滚动悬浮卡片", DetailStickyHeaderAsync);
         AddCheck("InspectPlayerQueue", "播放画面队列选择", PlayerQueueAsync);
         AddCheck("InspectDanmakuHeat", "弹幕热力加载、实屏与悬停", DanmakuHeatAsync, ShellProbeSections.Playback, timeoutSeconds: 60);

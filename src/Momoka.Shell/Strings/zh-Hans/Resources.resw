@@ -1288,9 +1288,6 @@
   <data name="DetailPage_StoreTrailerClose.Label" xml:space="preserve">
     <value>关闭预告</value>
   </data>
-  <data name="DetailPage_ColumnExtrasButton.Content" xml:space="preserve">
-    <value>花絮与特典</value>
-  </data>
   <data name="DetailPage_Localization1.Text" xml:space="preserve">
     <value>连播</value>
   </data>
@@ -1311,9 +1308,6 @@
   </data>
   <data name="DetailPage_MoreButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>更多</value>
-  </data>
-  <data name="DetailPage_CompactExtrasButton.Content" xml:space="preserve">
-    <value>花絮与特典</value>
   </data>
   <data name="DetailPage_InfoHead.Title" xml:space="preserve">
     <value>其他信息</value>

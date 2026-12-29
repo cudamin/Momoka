@@ -105,7 +105,6 @@
     <Compile Remove="ShellNavigationProbe.EpisodeDeleteAcceptance.cs" />
     <Compile Remove="ShellNavigationProbe.EpisodeHandoff.cs" />
     <Compile Remove="ShellNavigationProbe.EpisodeSearch.cs" />
-    <Compile Remove="ShellNavigationProbe.Extras.cs" />
     <Compile Remove="ShellNavigationProbe.Favorites.cs" />
     <Compile Remove="ShellNavigationProbe.FilterValues.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasContinueRemoval.cs" />

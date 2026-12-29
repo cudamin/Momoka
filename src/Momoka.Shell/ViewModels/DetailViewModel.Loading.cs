@@ -213,9 +213,7 @@ public sealed partial class DetailViewModel : PageViewModel
 
         _actionsReady = true;
         _trailersReady = true;
-        _extrasReady = true;
         AnnounceTrailerLayout();
-        OnPropertyChanged(nameof(ExtraVisibility));
         NotifyActionAvailability();
         NavigationTiming.Mark("actions-ready");
     }

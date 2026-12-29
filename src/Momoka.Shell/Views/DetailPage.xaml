@@ -1205,13 +1205,14 @@
                                  和微软商店条目页一样，标题块底下依次是简介、文件选项、操作按钮。同一个实例只换父级，
                                  绑定、事件和焦点都不动。2026-11-16 用户令：播放、已看、收藏、更多四颗全搬到片名
                                  下面那行日期下方（StoreActionBlock），连播仍在集列表卡片右上角
-                                 （DetailPage.Store.cs 的 PlaceStoreActionButtons）；这一排只留花絮与特典和断点进度。
+                                 （DetailPage.Store.cs 的 PlaceStoreActionButtons）；断点进度仍在收起的进度行里。
+                                 2026-12-29 用户令「去掉花絮与特典按钮」：详情宽窄两个版式都不再有这颗入口。
                                  从前那颗「从头开始」不再单独占一颗键：它并进「更多」菜单，
                                  只在有断点、原先那颗会露头的同一判据下出现（RestartVisibility）。
                                  2026-11-19 用户令「把沉浸模式中的预告片按钮收进更多按钮中」：预告片也不再单独
                                  占一颗键，并进同一张「更多」菜单（DetailPage.xaml.cs 的 OnMoreClicked）；
                                  判据仍是 TrailerButtonVisibility，没有资源或商店模式时那一行不出现。
-                                 六颗键同一批命令；AutomationId 前缀 Column，和紧凑版式那份（Compact*）
+                                 五颗键同一批命令；AutomationId 前缀 Column，和紧凑版式那份（Compact*）
                                  同一个规矩 —— 一个 id 只说一颗键。 -->
                             <StackPanel
                                 x:Name="ColumnActions"
@@ -1246,13 +1247,6 @@
                                             <TextBlock Text="{x:Bind ViewModel.PlayText, Mode=OneWay}" />
                                         </StackPanel>
                                     </Button>
-
-                                    <Button x:Uid="DetailPage_ColumnExtrasButton"
-                                        x:Name="ColumnExtrasButton"
-                                        Content="花絮与特典"
-                                        Click="OnExtrasClick"
-                                        Style="{StaticResource EgPillButtonStyle}"
-                                        Visibility="{x:Bind ViewModel.ExtraVisibility, Mode=OneWay}" />
 
                                     <!-- 连播 —— 「集页面加一个连播按钮」（2026-09-12）。开的是设置里那同一档
                                          「自动播放下一集」（一集放完自动接下一集，播放器 ⚙ 菜单和设置页写的
@@ -1754,13 +1748,6 @@
                                         <TextBlock Text="{x:Bind ViewModel.PlayText, Mode=OneWay}" />
                                     </StackPanel>
                                 </Button>
-
-                                <Button x:Uid="DetailPage_CompactExtrasButton"
-                                    x:Name="CompactExtrasButton"
-                                    Content="花絮与特典"
-                                    Click="OnExtrasClick"
-                                    Style="{StaticResource EgPillButtonStyle}"
-                                    Visibility="{x:Bind ViewModel.ExtraVisibility, Mode=OneWay}" />
 
                                 <!-- 连播，和宽版式那两颗同一个开关同一句话；紧凑版式这颗也是**勾上只换图标色**
                                      （2026-10-11 起：底按回不带勾的三档，字钉在浅墨上，勾上那支墨只落在图标上；

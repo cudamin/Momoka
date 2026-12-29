@@ -1,6 +1,6 @@
 ---
 name: verify-momoka
-description: "在当前工作树离线验证 Momoka 的 WinUI 3 桌面交互。用户要求实跑合集移除、详情花絮选择或音乐分页重试，或需要匿名 UIA 操作、主屏截图与副作用回执时使用。"
+description: "在当前工作树离线验证 Momoka 的 WinUI 3 桌面交互。用户要求实跑合集移除或音乐分页重试，或需要匿名 UIA 操作、主屏截图与副作用回执时使用。"
 ---
 
 # Momoka 匿名桌面操作验证
@@ -41,7 +41,6 @@ py -X utf8 .claude/skills/verify-momoka/scripts/verify.py doctor
 | 用户行为 | 在树根执行 |
 | --- | --- |
 | [从合集中移除一部影片](features/collections.md) | `py -X utf8 .claude/skills/verify-momoka/scripts/verify.py collections` |
-| [选择花絮与特典](features/extras.md) | `py -X utf8 .claude/skills/verify-momoka/scripts/verify.py extras` |
 | [音乐墙加载更多与重试](features/music.md) | `py -X utf8 .claude/skills/verify-momoka/scripts/verify.py music` |
 
 [驱动脚本](scripts/verify.py)通过 `winapp ui list-windows` 复核 PID 和 HWND，按 AutomationId 执行 `wait-for` 与 `invoke --action invoke`。[检查台](../../../src/Momoka.Shell/ShellNavigationProbe.Inspect.cs)准备起始页，实际控件通过 WinUI 自动化调用。仅在服务与播放边界使用替身。不要用内部赋值、测试接口、坐标或点击海报代替待验操作。要证明物理输入、登录、选择分类等未走过的入口，单独取证。真实播放和写入遵守[授权分档](../../../docs/rules/验证与交付.md#播放相关改动的验证三档)。

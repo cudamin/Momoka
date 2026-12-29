@@ -457,7 +457,7 @@ internal static class AcrylicControlsTests
         });
 
         foreach (var name in new[] { "ColumnActions", "CompactBlock" })
-            Test($"详情操作：{name} 六颗键共用灰色背景和平台模板", () =>
+            Test($"详情操作：{name} 五颗键共用灰色背景和平台模板", () =>
             {
                 var page = Read("Views/DetailPage.xaml");
                 var actions = Named(page, name).Elements().First(element => element.Name.LocalName == "WrapRow");
@@ -465,12 +465,11 @@ internal static class AcrylicControlsTests
                     name + " 仍带局部材质字典");
                 var buttons = actions.Elements().Where(element => element.Name.LocalName is "Button" or "ToggleButton").ToArray();
                 // 2026-11-14「把从头开始按钮折叠进更多按钮」之后少一颗，2026-11-19「把沉浸模式中的预告片按钮收进
-                // 更多按钮中」再少一颗，现在六颗：播放、花絮、连播、已看、收藏、更多；花絮的显隐由能力给，
-                // 不占固定名额。
-                Assert.Equal(6, buttons.Length, name + " 的动作范围变了（包含花絮与更多入口）");
-                var extras = buttons.Single(button => ((string?)button.Attribute(X + "Name"))?.EndsWith("ExtrasButton", StringComparison.Ordinal) == true);
-                Assert.Equal("OnExtrasClick", (string?)extras.Attribute("Click"));
-                Assert.Equal("{x:Bind ViewModel.ExtraVisibility, Mode=OneWay}", (string?)extras.Attribute("Visibility"));
+                // 更多按钮中」再少一颗，2026-12-29「去掉花絮与特典按钮」又少一颗，现在五颗：播放、连播、已看、收藏、更多。
+                Assert.Equal(5, buttons.Length, name + " 的动作范围变了（包含连播与更多入口）");
+                Assert.False(buttons.Any(button =>
+                    ((string?)button.Attribute(X + "Name"))?.EndsWith("ExtrasButton", StringComparison.Ordinal) == true),
+                    name + " 仍保留花絮与特典按钮");
                 foreach (var button in buttons)
                 {
                     var type = button.Name.LocalName;
@@ -1024,24 +1023,25 @@ internal static class AcrylicControlsTests
             Assert.Contains("foreach (var width in new[] { 1280, 760 })", source);
             Assert.Contains("CheckRoles(theme);", source);
             Assert.Contains("detail.ViewModel.PlayTarget?.HasResumePosition == true", source);
-            Assert.Contains("Control[] actions = [play, .. icons, extras, toggle]", source);
+            Assert.Contains("Control[] actions = [play, .. icons, toggle]", source);
             Assert.Contains("actions.All(control => control.Visibility == Visibility.Visible && control.ActualWidth > 0)", source);
             Assert.Contains("Get<Grid>(detail, \"StorePlaySlot\")", source);
             Assert.Contains("Get<Grid>(detail, \"StoreCoverActions\").Children.OfType<Button>().SequenceEqual(icons)", source);
-            Assert.Contains("Get<Button>(detail, \"ColumnExtrasButton\")", source);
+            Assert.Contains("detail.FindName(\"ColumnExtrasButton\") is null && detail.FindName(\"CompactExtrasButton\") is null", source);
+            Assert.DoesNotContain("Get<Button>(detail, \"ColumnExtrasButton\")", source);
             Assert.Contains("Get<ToggleSwitch>(detail, \"StoreContinueSwitch\")", source);
             Assert.Contains("RequireStoreCoverActionAppearance(detail);", source);
             Assert.Contains("RequireAccentSurface([play]);", source);
             Assert.Contains("await CheckStoreContinueAsync(detail, reads);", source);
-            Assert.Contains("await CheckRestoredActionAsync(extras);", source);
+            Assert.Contains("await CheckRestoredActionAsync(icons[0], restHidden: true);", source);
             Assert.Contains("ControlBackgroundBrushes.FixedHover", source);
-            Assert.Contains("await CheckPickerBackgroundAsync(picker, extras);", source);
+            Assert.Contains("await CheckPickerBackgroundAsync(picker, icons[0]);", source);
             Assert.DoesNotContain("\"ColumnActions\" : \"CompactBlock\"", source);
             Assert.DoesNotContain("\"CompactContinueButton\"", source);
             Assert.Contains("series.MediaType = \"Video\";", source);
-            Assert.Contains("path.EndsWith(\"/SpecialFeatures\", StringComparison.Ordinal)", source);
-            Assert.Contains("Id = \"material-extra\"", source);
-            Assert.Contains("ExtraType = \"BehindTheScenes\"", source);
+            Assert.DoesNotContain("/SpecialFeatures", source);
+            Assert.DoesNotContain("material-extra", source);
+            Assert.DoesNotContain("BehindTheScenes", source);
             Assert.Contains("await ResizeResponsiveAsync(detail, width, 700);", source);
             Assert.Contains("await WaitDetailPageSizeAsync(detail, width, \"详情材料检查\");", source);
             Assert.Contains("详情操作排未在时限内出现", source);

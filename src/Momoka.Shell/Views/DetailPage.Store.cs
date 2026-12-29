@@ -215,7 +215,7 @@ public sealed partial class DetailPage
     /// （<c>StoreContinueSwitch</c>，2026-11-16 用户令），沉浸档的药丸留在操作排里。
     /// <para>
     /// 搬的是同一批实例，绑定、命令、焦点不重接；退出商店模式时
-    /// 按「播放、预告、花絮、连播、已看、收藏、更多」的原次序放回 <c>ColumnActionRow</c>，开关回到排尾收起。
+    /// 按「播放、连播、已看、收藏、更多」的原次序放回 <c>ColumnActionRow</c>，开关回到排尾收起。
     /// 已看那颗键收成图标：文字组的显隐由 <see cref="ViewModels.DetailViewModel.ColumnWatchedLabelsVisibility"/>
     /// 收起。三颗图标与下方音频/字幕选择框共用同一支固定面色和小圆角（2026-11-16 用户令），
     /// 底色仍由 <see cref="ControlBackgroundBrushes"/> 种进控件局部资源的 ButtonBackground* 承担。

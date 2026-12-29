@@ -62,7 +62,7 @@ internal static partial class DetailActionReadinessTests
             Await(f.Load());
             const string trailer = "TrailerVisibility,TailMinHeight,TrailerButtonVisibility";
             var initial = string.Join(",", notices);
-            Assert.Contains(trailer + ",ExtraVisibility,FavoriteActionVisibility,CanOpenGenre", initial);
+            Assert.Contains(trailer + ",FavoriteActionVisibility,CanOpenGenre", initial);
             Assert.Contains("CardLayout,EpisodeVisibility,InfoVisibility,SeasonShelfVisibility,CastVisibility,SimilarVisibility", initial);
             Assert.Contains("EpisodeListVisibility,EpisodeStripVisibility,CanPickEpisodeSeason", initial);
             Assert.Contains("ColumnActionsVisibility,WideProgressVisibility,ColumnPickersVisibility,VideoLineVisibility,ColumnVideoVisibility,PickersVisibility", initial);
