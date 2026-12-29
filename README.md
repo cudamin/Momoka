@@ -3,7 +3,7 @@
 <img src="assets/readme/banner.jpg" alt="Momoka · Windows 媒体客户端" width="100%">
 
 **原生 WinUI 3 + libmpv 打造的 Windows 媒体客户端**
-一站式连接 **Emby · Jellyfin · 飞牛影视**，并接入 **MoviePilot** 管理订阅、下载与整理。
+一站式连接 **Emby · Jellyfin · 飞牛影视**。
 
 [English](README_EN.md) · [微软商店](https://apps.microsoft.com/detail/9nqjl7k0h8x0?hl=zh-CN&gl=CN) · [GitHub Releases](https://github.com/cudamin/Momoka/releases) · [问题反馈](https://github.com/cudamin/Momoka/issues) · [社区讨论](https://github.com/cudamin/Momoka/discussions) · [Telegram](https://t.me/Ebizuka_Tomo) · [QQ群](https://qm.qq.com/q/vXph3vMyFW)
 
