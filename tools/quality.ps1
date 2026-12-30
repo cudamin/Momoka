@@ -128,6 +128,26 @@ try {
         }
     }
 
+    Invoke-Step '前端页面家族（库列表、订阅详情与海报共享角色）' {
+        $log = Join-Path $evidence 'frontend-families.log'
+        $savedEa = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & py (Join-Path $root 'tools/check-frontend-families.py') --root $root *> $log
+            $familyCode = $LASTEXITCODE
+            if ($familyCode -eq 0) {
+                & py (Join-Path $root 'tools/test_frontend_families.py') *>> $log
+                $familyCode = $LASTEXITCODE
+            }
+        } finally { $ErrorActionPreference = $savedEa }
+        if ($familyCode -ne 0) {
+            $LASTEXITCODE = $familyCode
+            Get-Content -LiteralPath $log -Tail 20 | ForEach-Object { Write-Output $_ }
+            throw "前端页面家族检查失败，日志 $log"
+        }
+        $LASTEXITCODE = 0
+    }
+
     Invoke-Step '项目规则与路由自测（分层政策及反例）' {
         $log = Join-Path $evidence 'main-tree-policy.log'
         $savedEa = $ErrorActionPreference

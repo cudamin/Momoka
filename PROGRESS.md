@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 订阅库前端页面家族防漏检查
+
+- 结果：新增 `tools/check-frontend-families.py`，把普通库／音乐库／订阅库页签、普通详情／订阅详情标题及封面、普通海报／订阅海报外框收为五个可比较的共享角色。缺省属性、属性元素与消费作用域的局部资源遮蔽都检查；共享样式自然传递时不要求触碰页面，片名行数和内容布局保留职责差异。XAML 引用自动展开订阅库详情海报墙、订阅墙、热门、历史与下级控件。
+- 接入：质量入口及 Windows CI 同时执行检查器与反例回归，检查失败传递非零退出码；现行命令和证据边界写回开发手册及前端一致性现有段落。只改验证工具、接线与说明，无产品界面变化，不构建或发布应用。
+- 本树验收：`tools/check-frontend-families.py` 五角色零问题；`tools/test_frontend_families.py` 15/15，通过当前接线、单边漏改、单页覆盖、属性元素、局部／合入字典遮蔽、间接主题资源、无关资源不误报、新子页自动展开、缺文件、损坏／歧义节点、字典循环和路径越界、CLI 成功及非零失败。报告在本树 `artifacts/frontend-family-coverage/guard.log` 与 `tests.log`。本机 `py` 无已安装解释器，使用 Codex 捆绑 Python 执行同一源码；未安装依赖。
+- 文档、Agent 清单、脚本语法、文档命令、变更格式与项目规则反例检查通过；逐项输出留本树 `artifacts/frontend-family-coverage/`。上述只证明工具与指定共享角色接线，未做 UI 截图或运行画面验收。
+- 分支 `fix/frontend-family-coverage`，工作树 `.claude/worktrees/frontend-family-coverage`，基于 `a7701fb0`；提交见该分支 HEAD。尚未合入 master，未推送；保留主树原有本机文件。
+
 # 2026-12-29 音乐播放页改为全窗口并接管窗口四键（工作树 8715/Momoka）
 
 - 用户要求把音乐播放页改成全窗口、去掉标题栏和全屏显示按钮，页顶只留收起播放页、最小化、最大化/还原、关闭。入口仍在底部播放栏封面与歌名，收起键与 Escape 只回播放栏，关闭键走 `HostWindow.Close` 正常关窗。
