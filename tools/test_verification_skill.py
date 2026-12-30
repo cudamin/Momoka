@@ -456,6 +456,40 @@ def subscription_prepared_candidate_doc_issues(documents: dict[str, str]) -> lis
     return issues
 
 
+def subscription_retained_candidate_doc_issues(documents: dict[str, str]) -> list[str]:
+    """Keep the retained-pool candidate's failure separate from earlier evidence."""
+    issues = []
+    for name, content in documents.items():
+        if name == "progress":
+            content = content.partition(
+                "# 2026-12-30 MoviePilot 主页与订阅库封面连续性补验")[2].partition("\n# ")[0]
+        elif name == "batches":
+            content = content.partition("### 335.")[2].partition("#### 首次范围历史")[0]
+        section = content.partition("6a35ad5e 双池候选失败")[2].partition("- 早期 dev")[0].replace("`", "")
+        if name == "recipe":
+            requirements = (
+                (r"43/44[^\n]*失败 1、退出 1[^\n]*候选连续性仍未验证", "retained candidate remains unverified"),
+                (r"147 帧、37 个中段、0 空白[^\n]*(?<![\d.])13\.7144 ms[^\n]*passed[^\n]*106 帧、36 个中段、0 空白[^\n]*(?<![\d.])240\.8382 ms[^\n]*未验证", "retained candidate sampled results"),
+                (r"仅 5 态[^\n]*主页后 3 态未执行[^\n]*双池[^\n]*不能证明根因已消除[^\n]*25 ms[^\n]*不变", "retained candidate evidence limits"),
+            )
+        else:
+            requirements = (
+                (r"6a35ad5e4cee13ff7b5ea4ddd009260e56d8eb5d[^\n]*干净[^\n]*continuity-candidate-hashes-6a35ad5e\.json", "retained candidate identity"),
+                (r"shell-probe-20261230-064321399-30828[^\n]*自然退出[^\n]*43/44[^\n]*失败 1、退出 1[^\n]*hostFailure=false[^\n]*screenFailure=false[^\n]*continuity-candidate-6a35ad5e/summary\.json", "retained candidate final partition failure"),
+                (r"订阅库稳定 Full[^\n]*147 帧、37 个中段、0 空白[^\n]*(?<![\d.])13\.7144 ms[^\n]*passed[^\n]*主页稳定 Full[^\n]*106 帧、36 个中段、0 空白[^\n]*(?<![\d.])240\.8382 ms[^\n]*capture-gap-exceeds-limit[^\n]*未验证", "retained candidate sampled results"),
+                (r"5 份回执[^\n]*订阅库四态与主页稳定 Full[^\n]*主页后 3 态[^\n]*未执行[^\n]*不能记为候选 8 态通过", "retained candidate partial execution"),
+                (r"索引 63[^\n]*(?<![\d.])240\.8308 ms[^\n]*CopyMs[^\n]*(?<![\d.])239\.7479 ms[^\n]*GC[^\n]*1/1/1[^\n]*同窗[^\n]*不能确定唯一根因", "retained candidate cause boundary"),
+                (r"慢捕获与下一起点大间隔[^\n]*同一事件[^\n]*已发布帧[^\n]*低于 256[^\n]*未见已发布回退分配帧[^\n]*不能仅凭帧数推断绝对分配次数", "retained candidate allocation evidence limits"),
+                (r"双池[^\n]*已经生效[^\n]*仍失败[^\n]*不能证明根因已消除[^\n]*25 ms[^\n]*全帧[^\n]*不变", "retained candidate evidence limits"),
+                (r"continuity-candidate-6a35ad5e-raw/[^\n]*archive-receipt\.json[^\n]*continuity-diagnosis\.json[^\n]*SHA256 一致[^\n]*0 可疑值", "retained candidate raw evidence provenance"),
+                (r"普通候选 Doctor/prove 未执行[^\n]*快捷方式未刷新[^\n]*不能借用早期普通启动[^\n]*335 条仍开放", "retained candidate delivery boundary"),
+            )
+        for pattern, issue in requirements:
+            if not re.search(pattern, section):
+                issues.append(name + " " + issue)
+    return issues
+
+
 class VerificationSkillTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -1036,6 +1070,63 @@ class VerificationSkillTests(unittest.TestCase):
                     mutated = dict(documents)
                     mutated[name] = content.replace(original, replacement)
                     self.assertIn(name + " " + issue, subscription_prepared_candidate_doc_issues(mutated))
+
+    def test_subscription_retained_candidate_preserves_failure_and_evidence_limits(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        self.assertEqual(subscription_retained_candidate_doc_issues(documents), [])
+
+    def test_subscription_retained_candidate_rejects_overclaims_and_changed_measurements(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        shared_mutations = (
+            ("13.7144 ms", "113.7144 ms", "retained candidate sampled results"),
+            ("240.8382 ms", "24.8382 ms", "retained candidate sampled results"),
+            ("106 帧、36 个中段、0 空白", "106 帧、36 个中段、1 空白", "retained candidate sampled results"),
+            ("不能证明根因已消除", "已经证明根因已消除", "retained candidate evidence limits"),
+        )
+        history_mutations = (
+            ("6a35ad5e4cee13ff7b5ea4ddd009260e56d8eb5d", "old-commit", "retained candidate identity"),
+            ("shell-probe-20261230-064321399-30828", "old-run", "retained candidate final partition failure"),
+            ("43/44", "44/44", "retained candidate final partition failure"),
+            ("失败 1、退出 1", "失败 0、退出 0", "retained candidate final partition failure"),
+            ("hostFailure=false", "hostFailure=true", "retained candidate final partition failure"),
+            ("5 份回执", "8 份回执", "retained candidate partial execution"),
+            ("主页后 3 态因断言中止而未执行", "主页后 3 态已经通过", "retained candidate partial execution"),
+            ("不能记为候选 8 态通过", "可以记为候选 8 态通过", "retained candidate partial execution"),
+            ("索引 63", "索引 64", "retained candidate cause boundary"),
+            ("240.8308 ms", "24.8308 ms", "retained candidate cause boundary"),
+            ("239.7479 ms", "23.7479 ms", "retained candidate cause boundary"),
+            ("不能确定唯一根因", "已经确定唯一根因", "retained candidate cause boundary"),
+            ("同一事件", "两个独立事件", "retained candidate allocation evidence limits"),
+            ("未见已发布回退分配帧", "已证明回退分配", "retained candidate allocation evidence limits"),
+            ("不能仅凭帧数推断绝对分配次数", "可以仅凭帧数推断绝对分配次数", "retained candidate allocation evidence limits"),
+            ("SHA256 一致", "SHA256 未核对", "retained candidate raw evidence provenance"),
+            ("0 可疑值", "1 可疑值", "retained candidate raw evidence provenance"),
+            ("普通候选 Doctor/prove 未执行", "普通候选 Doctor/prove 通过", "retained candidate delivery boundary"),
+            ("快捷方式未刷新", "快捷方式已刷新", "retained candidate delivery boundary"),
+            ("不能借用早期普通启动", "可以借用早期普通启动", "retained candidate delivery boundary"),
+            ("335 条仍开放", "335 条已关闭", "retained candidate delivery boundary"),
+        )
+        recipe_mutations = (
+            ("43/44", "44/44", "retained candidate remains unverified"),
+            ("候选连续性仍未验证", "候选连续性已经通过", "retained candidate remains unverified"),
+            ("仅 5 态", "全部 8 态", "retained candidate evidence limits"),
+            ("主页后 3 态未执行", "主页后 3 态通过", "retained candidate evidence limits"),
+        )
+        for name, content in documents.items():
+            for original, replacement, issue in shared_mutations + (recipe_mutations if name == "recipe" else history_mutations):
+                with self.subTest(name=name, original=original):
+                    self.assertIn(original, content, "mutation no longer applies")
+                    mutated = dict(documents)
+                    mutated[name] = content.replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_retained_candidate_doc_issues(mutated))
 
     def test_subscription_guidance_distinguishes_files_account_and_playback(self) -> None:
         detail = read(ROOT / "docs/MoviePilot订阅.md")
