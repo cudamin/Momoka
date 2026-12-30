@@ -1241,8 +1241,8 @@ public sealed partial class PlayerPage
         FadeStrip(TitleStrip, titleShown ? _chrome.TitleStrength : 0);
         FadeStrip(TransportRow, state.Bar && !_timelineHovering ? _chrome.BarStrength : 0);
         GrowTimeline(state.Bar ? _chrome.BarStrength : 0);
-        FadeRail(state.Rail && RailRoom() ? _chrome.RailStrength : 0);
-
+        FadeRail(state.Rail && !menuOpen && RailRoom() ? _chrome.RailStrength : 0);
+        Rail.Visibility = menuOpen ? Visibility.Collapsed : Visibility.Visible;
         // 左上角那三块玻璃的浓度也在这里重推一遍：深度是拿指针的 Y 除以**画面高度**得来的，
         // 窗口一换尺寸，同一个 Y 就是另一档；而那类变化（全屏、最大化、拖边）不一定经过一次指针读数。
         // 指针每动一次的那一档归 NotePointer —— 那一处是主路，这一处是兜底。
@@ -1292,7 +1292,7 @@ public sealed partial class PlayerPage
     /// have become a question about timing.
     /// </para>
     /// <para>
-    /// The rail therefore stays in the tree at zero opacity instead of collapsing, since a collapse would
+    /// Outside menus the rail stays in the tree at zero opacity instead of collapsing, since a collapse would
     /// cut the fade off at its first frame. What has to be turned off with it is hit testing: an invisible
     /// rail that still answered <see cref="Covers"/> would swallow clicks on the picture behind it and stop
     /// 「点击画面暂停」 working along the right edge. Layout is unaffected either way — the rail is aligned
@@ -1759,7 +1759,7 @@ public sealed partial class PlayerPage
     {
         None = 0,
 
-        /// <summary>控制条菜单打开时保留底栏和音量条，Render 单独收起顶部控件。
+        /// <summary>控制条菜单打开时保留底栏，Render 收起顶部控件和音量条。
         /// 右键画面菜单不在此列（2026-10-07 起它走 <see cref="HoldPictureMenu"/> 把控件收下去，而不是钉住），
         /// 但键盘兜底那道闸照样给它让路（读 <see cref="ChromeReveal.PictureMenuOpen"/>）。</summary>
         Menu = 1,
