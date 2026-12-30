@@ -10,6 +10,7 @@ internal static class Program
         Console.WriteLine("MoviePilot 搜索订阅设置：实际 Core/完整 VM/Toolkit/对话代码；匿名内存 HTTP；禁止账号、网络、窗口、播放");
         var cases = new List<(string Name, Func<Task> Run)>();
         SubscribeSettingsTests.Register(cases);
+        PosterCardLoadingTests.Register(cases);
         var failed = 0;
         foreach (var (name, run) in cases)
         {

@@ -1,7 +1,11 @@
 using System.Runtime.InteropServices.WindowsRuntime;
+using Microsoft.UI.Composition;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
+using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
+using Windows.Graphics.Imaging;
 
 namespace Momoka.Shell;
 
@@ -9,6 +13,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task MoviePilotPopularPosterAsync()
     {
+        await CheckPopularLoadingAsync();
         using var posters = new SearchPosterServer(await LibraryCoverFixtureAsync(1));
         using var server = new SubscriptionProbeServer { PopularPosterUrl = posters.Url };
         using var service = SubscriptionService(server).Service;
@@ -87,6 +92,148 @@ internal sealed partial class ShellNavigationProbe
             Require(server.Writes.Count == 0, "热门订阅封面打开详情产生了写入");
         }
         await CheckHistoryPagingAsync();
+    }
+
+    private async Task CheckPopularLoadingAsync()
+    {
+        var png = await LibraryCoverFixtureAsync(1);
+        using var posters = new SearchPosterServer(png, hold: true);
+        using var failed = new SearchPosterServer(png, fail: true);
+        using var late = new SearchPosterServer(png, hold: true);
+        using var server = new SubscriptionProbeServer { PopularPosterUrl = posters.Url };
+        using var service = SubscriptionService(server).Service;
+        Require(await service.RefreshAvailabilityAsync(), "热门流光匿名连接失败");
+        using var motion = new ProbeMotionScope();
+        var samples = new List<object>();
+        var page = new MoviePilotSubscriptionsPage();
+        using var mounted = MountProbePage(page);
+        try
+        {
+            HomeMotion.ApplyPreference(UiAnimationLevel.Full, HomeMotion.GpuPreferenceEnabled);
+            page.Attach(new MoviePilotSubscriptionsRequest(service, HomeLayout.MoviePilotMovies, _ => { }));
+            await LayoutAsync(page);
+            SelectTab("PopularTabButton");
+            var popular = Get<MoviePilotSubscriptionPopularView>(page, "Popular");
+            await posters.Requested.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await UntilAsync(() => popular.ViewModel.Items is [{ ImagePending: true }]);
+            await LayoutAsync(popular);
+            await UntilAsync(() => HomeMotion.CurrentBoard(popular) is null);
+            var card = popular.ViewModel.Items.Single();
+            var shimmer = LoadingShimmer(card);
+            var foundation = (Grid)VisualTreeHelper.GetParent(shimmer);
+            Require(shimmer.IsActive && card.Poster is { PixelWidth: 0 } && foundation.Background is not null
+                && VisibleArea(shimmer, popular) > 0, "热门封面等待中没有保留可见占位与流光绑定");
+            await WaitForDiagnosticsFrameAsync();
+            Require(HasExpectedVisual(shimmer), "热门封面等待中没有遵循系统动效许可创建流光");
+            await CaptureSweepAsync("full", HomeMotion.DecorativeAnimationsEnabled);
+            foreach (var level in new[] { UiAnimationLevel.Reduced, UiAnimationLevel.Off })
+            {
+                HomeMotion.ApplyPreference(level, HomeMotion.GpuPreferenceEnabled);
+                await WaitForDiagnosticsFrameAsync();
+                Require(shimmer.IsActive && card.ImagePending && foundation.Background is not null
+                    && VisibleArea(shimmer, popular) > 0 && ElementCompositionPreview.GetElementChildVisual(shimmer) is null,
+                    $"热门封面 {level} 档丢失静态占位或仍在流光");
+            }
+            await CaptureSweepAsync("off", false);
+            HomeMotion.ApplyPreference(UiAnimationLevel.Full, HomeMotion.GpuPreferenceEnabled);
+            await WaitForDiagnosticsFrameAsync();
+            Require(HasExpectedVisual(shimmer), "重新启用完整动画后热门流光没有恢复");
+            posters.Release.TrySetResult(true);
+            await UntilAsync(() => card is { ImagePending: false, Poster.PixelWidth: > 0 } && !shimmer.IsActive
+                && ElementCompositionPreview.GetElementChildVisual(shimmer) is null);
+            samples.Add(new { phase = "opened", card.ImagePending, shimmer.IsActive, card.Poster!.PixelWidth });
+
+            SelectTab("HistoryTabButton");
+            server.PopularPosterUrl = failed.Url;
+            SelectTab("PopularTabButton");
+            await failed.Requested.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await UntilAsync(() => popular.ViewModel.Items is [{ ImagePending: false, GlyphVisibility: Visibility.Visible }]);
+            await LayoutAsync(popular);
+            var broken = popular.ViewModel.Items.Single();
+            var brokenShimmer = LoadingShimmer(broken);
+            Require(!brokenShimmer.IsActive && ElementCompositionPreview.GetElementChildVisual(brokenShimmer) is null
+                && broken.PosterVisibility == Visibility.Collapsed, "热门图片失败后仍流光或没有缺图回退");
+            samples.Add(new { phase = "failed", broken.ImagePending, brokenShimmer.IsActive, glyph = broken.GlyphVisibility.ToString() });
+
+            SelectTab("HistoryTabButton");
+            server.PopularPosterUrl = "relative-poster.png";
+            SelectTab("PopularTabButton");
+            await UntilAsync(() => popular.ViewModel.Items is [{ Poster: null }]);
+            await LayoutAsync(popular);
+            var missing = popular.ViewModel.Items.Single();
+            var missingShimmer = LoadingShimmer(missing);
+            Require(!missing.ImagePending && !missingShimmer.IsActive && missing.GlyphVisibility == Visibility.Visible
+                && ElementCompositionPreview.GetElementChildVisual(missingShimmer) is null, "无有效海报地址仍显示无限流光");
+            samples.Add(new { phase = "missing", missing.ImagePending, missingShimmer.IsActive });
+
+            SelectTab("HistoryTabButton");
+            server.PopularPosterUrl = late.Url;
+            SelectTab("PopularTabButton");
+            await late.Requested.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await UntilAsync(() => popular.ViewModel.Items is [{ ImagePending: true }]);
+            await LayoutAsync(popular);
+            var released = popular.ViewModel.Items.Single();
+            var releasedShimmer = LoadingShimmer(released);
+            Require(releasedShimmer.IsActive, "离页前挂起的热门封面没有等待状态");
+            SelectTab("HistoryTabButton");
+            await UntilAsync(() => !released.ImagePending && !releasedShimmer.IsActive
+                && ElementCompositionPreview.GetElementChildVisual(releasedShimmer) is null);
+            late.Release.TrySetResult(true);
+            await Task.Delay(150);
+            Require(released.Poster is null && !released.ImagePending && popular.ViewModel.Items.Count == 0
+                && !releasedShimmer.IsActive && ElementCompositionPreview.GetElementChildVisual(releasedShimmer) is null,
+                "切标签释放后的迟到图片复活了热门封面或流光");
+            Require(server.Writes.Count == 0, "热门加载态检查产生了写入");
+            samples.Add(new { phase = "released", released.ImagePending, releasedShimmer.IsActive, writes = server.Writes.Count });
+
+            Shimmer LoadingShimmer(MoviePilotPopularCard item)
+            {
+                var cover = Descendants(popular).OfType<Button>().Single(button => button.Name == "OpenCard" && ReferenceEquals(button.Tag, item));
+                return Descendants(VisualTreeHelper.GetParent(cover)).OfType<Shimmer>().Single();
+            }
+
+            async Task CaptureSweepAsync(string phase, bool moving)
+            {
+                var root = _root.XamlRoot;
+                var scale = root.RasterizationScale;
+                var box = Bounds(shimmer, _root);
+                ProbeCaptureGuard.ShimmerRegion[] regions = [new(box.Left, box.Top, box.Width, box.Height)];
+                Require(Interop.Native.GetClientRect(_window!.Handle, out var client), "无法读取热门流光客户区");
+                async Task<ProbeCaptureGuard.ShimmerLine> ScanAsync(string suffix)
+                {
+                    Require(card.ImagePending && shimmer.IsActive && ReferenceEquals(shimmer.XamlRoot, root)
+                        && root.RasterizationScale == scale && Bounds(shimmer, _root) == box, "热门流光采样时卡片、位置或缩放变化");
+                    var name = $"mp-popular-loading-{phase}-{suffix}-screen.png";
+                    await SaveProbeScreenAsync(name);
+                    using var stream = File.OpenRead(Path.Combine(_options.Paths.LogDirectory, name)).AsRandomAccessStream();
+                    var decoder = await BitmapDecoder.CreateAsync(BitmapDecoder.PngDecoderId, stream);
+                    Require(decoder.PixelWidth == client.Width && decoder.PixelHeight == client.Height, "热门流光实屏尺寸变化");
+                    var pixels = (await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore,
+                        new BitmapTransform(), ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage)).DetachPixelData();
+                    return ProbeCaptureGuard.ReadShimmerLines(pixels, client.Width, client.Height, scale, 0, 0, regions).Single();
+                }
+                var first = await ScanAsync("first");
+                var second = await ScanAsync("second");
+                if (moving) await Task.Delay(470);
+                var third = moving ? await ScanAsync("third") : second;
+                var changed = first.Sums.Zip(second.Sums, third.Sums).Count(value =>
+                    Math.Abs(value.First - value.Second) >= 9 || Math.Abs(value.First - value.Third) >= 9);
+                samples.Add(new { phase, moving, changed, region = regions[0], scale, first = first.Sums, second = second.Sums, third = third.Sums });
+                Require(moving ? changed >= 3 : changed == 0, $"热门封面 {phase} 实屏变化 {changed}/9，预期扫动={moving}");
+            }
+        }
+        finally
+        {
+            posters.Release.TrySetResult(true);
+            late.Release.TrySetResult(true);
+            await WritePerformanceEvidenceAsync("mp-popular-loading-shimmer.json", samples);
+        }
+
+        void SelectTab(string name) => ((IToggleProvider)new ToggleButtonAutomationPeer(Get<ToggleButton>(page, name))
+            .GetPattern(PatternInterface.Toggle)).Toggle();
+        static bool HasExpectedVisual(Shimmer shimmer) => HomeMotion.DecorativeAnimationsEnabled
+            ? ElementCompositionPreview.GetElementChildVisual(shimmer) is SpriteVisual { Size.X: > 0, Size.Y: > 0 }
+            : ElementCompositionPreview.GetElementChildVisual(shimmer) is null;
     }
 
     // 30 条恰好是一页。只给本例的内存服务加分页，不改首败重试空态和中英单行夹具。

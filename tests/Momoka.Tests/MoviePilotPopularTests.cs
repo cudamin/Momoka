@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Xml.Linq;
 using Momoka.Configuration;
 using Momoka.MoviePilot;
 using static Momoka.Tests.TestHarness;
@@ -14,6 +15,23 @@ internal static class MoviePilotPopularTests
 {
     internal static void Register()
     {
+        Test("热门订阅封面：流光跟随加载状态并位于封面按钮上方", () =>
+        {
+            var root = FindRoot();
+            var view = XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Views/MoviePilotSubscriptionPopularView.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var template = view.Descendants().Single(element => (string?)element.Attribute(x + "Key") == "PopularCardTemplate");
+            var shimmer = template.Descendants().Single(element => element.Name.LocalName == "Shimmer");
+            var cover = template.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "OpenCard");
+            Assert.True(ReferenceEquals(cover.Parent, shimmer.Parent), "流光必须留在同一张封面内");
+            Assert.True(cover.ElementsAfterSelf().Contains(shimmer), "按钮底色不能盖住流光");
+            Assert.Equal("{x:Bind ImagePending, Mode=OneWay}", (string?)shimmer.Attribute("IsActive"));
+            Assert.Equal("{StaticResource EgPosterCornerRadius}", (string?)shimmer.Attribute("CornerRadius"));
+            var guide = File.ReadAllText(Path.Combine(root, "docs/前端一致性.md"));
+            Assert.Contains("热门订阅封面加载", guide);
+            Assert.Contains("MoviePilotPosterCard.ImagePending", guide);
+        });
+
         Test("热门订阅查询：默认按热度、全部风格、评分不限", () =>
         {
             var query = new MoviePilotPopularFilter().Query("电影", 1, 30);
@@ -141,6 +159,13 @@ internal static class MoviePilotPopularTests
     {
         using var document = JsonDocument.Parse(text);
         return document.RootElement.Clone();
+    }
+
+    private static string FindRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            if (File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) return directory.FullName;
+        throw new DirectoryNotFoundException("未找到当前 Momoka 工作树");
     }
 
     /// <summary>一台配好地址账号密码、启用了的 MoviePilot 连接服务，接在给定的假传输层上。</summary>

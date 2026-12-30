@@ -7,6 +7,16 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 热门订阅封面加载流光（独立工作树，待验收）
+
+- 用户指出热门订阅页没有流光。工作树 `.claude/worktrees/popular-shimmer`，分支 `fix/popular-shimmer`，起点 `a7701fb0d902382a9691207b03addcddaeca7852`；本条记录本次加载流光变更，对应[待交付批次](docs/待交付批次.md)第 335 条，仍待最终整合验收。
+- `MoviePilotPosterCard` 按封面实际加载状态驱动共享 Shimmer；有效 URL 才进入等待，先订阅图片完成事件再设置地址，成功、失败、缺图和离页释放均收尾，迟到事件不复活旧卡片。Full 档且系统允许时扫光，Reduced／Off 或系统禁用动画时保留静态占位。
+- 新增 12 项加载生命周期回归先在旧源码失败，修复后 `Momoka.MoviePilotSubscribeSettingsTests` 115/115；覆盖热门与共享搜索卡片的成功、失败、无效地址、释放迟到和缓存同步事件。日志见 `artifacts/popular-shimmer/tests-before.txt`、`Momoka.MoviePilotSubscribeSettingsTests-final.txt`。
+- 匿名原生探针通过正式 `PopularTabButton` 的 UIA Toggle 进入热门订阅，在回环图片响应挂起时检查可见占位、Full 流光及 Reduced／Off 静态；再检查图片成功、404、缺图和离页后的迟到响应，服务写入须为零。实屏扫描与状态记录入口为 `mp-popular-loading-shimmer.json` 及 `mp-popular-loading-*-screen.png`，该入口的组合树实测见下文，中间版未另跑 UI。
+- 第一提交的独立验收：在 `artifacts/popular-shimmer/loading-validation/source` 从上述起点的 HEAD 归档，仅应用加载补丁，不借用组合树的 bin/obj。SDK 10.0.400 下 Shell Release/x64 构建 0 警告、0 错误；订阅专项 Release 构建通过并实际运行 115/115（新增 12 项和既有 103 项），主测试 Release 构建通过，`--group MoviePilotPopularTests` 9/9，均 0 失败、0 跳过。命令、来源摘要与日志见 `artifacts/popular-shimmer/loading-validation/COMMANDS.md`、`test-steps.json`、`summary.json`。
+- 组合树运行证据（与第一提交独立离线验收分开）：本轮最终组合代码的 `moviepilot` 主屏探针 43/43，报告 `artifacts/probes/20261230-102118-moviepilot-e6a1a416/summary.json`；加载采样 Full 9/9 列变化，Off 0/9，成功／失败／缺图／离页迟到均收尾且零写入。原记录副本见 `artifacts/popular-shimmer/loading-validation/combined-tree-evidence/mp-popular-loading-shimmer.json`。此运行包含后续代码，不称第一提交中间版独立 UI 验收；该中间版本轮未启动 UI、未发布或刷新快捷方式。
+- 本条仍待最终整合验收与合并，真实服务器、物理键鼠、读屏和跨 DPI 未验。
+
 # 2026-12-29 音乐播放页改为全窗口并接管窗口四键（工作树 8715/Momoka）
 
 - 用户要求把音乐播放页改成全窗口、去掉标题栏和全屏显示按钮，页顶只留收起播放页、最小化、最大化/还原、关闭。入口仍在底部播放栏封面与歌名，收起键与 Escape 只回播放栏，关闭键走 `HostWindow.Close` 正常关窗。
