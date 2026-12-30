@@ -521,6 +521,43 @@ def subscription_deferred_images_doc_issues(documents: dict[str, str]) -> list[s
     return issues
 
 
+def subscription_deferred_candidate_runs_doc_issues(documents: dict[str, str]) -> list[str]:
+    """Prevent separate occluded candidate runs from being combined into a pass."""
+    issues = []
+    for name, content in documents.items():
+        section = content.partition("be52b2fb 双候选两轮实屏")[2].partition("- 早期 dev")[0].partition("\n## Gotchas")[0].replace("`", "")
+        requirements = (
+            (r"首轮[^\n]*42/44[^\n]*失败 2、退出 1[^\n]*PID376[^\n]*连续进入详情[^\n]*媒体管理", "first candidate run failure"),
+            (r"复跑[^\n]*43/44[^\n]*失败 1、退出 1[^\n]*PID31476[^\n]*936,519[^\n]*连续性仍未验证", "retry candidate run failure"),
+            (r"unobstructed[^\n]*仅是目录名[^\n]*不能证明无遮挡[^\n]*两轮不能互补为通过", "directory and cross-run evidence limits"),
+            (r"首轮仅 wall 稳定 Full 不完整[^\n]*prepared/retained/reused=true[^\n]*opened=1[^\n]*唯一 Started/Completed[^\n]*5 帧[^\n]*无 continuity JSON 与 final[^\n]*其余 7 态未执行", "first run partial lifecycle only"),
+            (r"复跑 wall 稳定 Full[^\n]*160 帧、38 中段、0 空白[^\n]*(?<![\d.])12\.2419 ms[^\n]*(?<![\d.])12\.2552 ms[^\n]*passed[^\n]*唯一 continuity JSON", "retry wall full measurements"),
+            (r"复跑 wall arriving 仅失败收口[^\n]*缺 arrival flags/DetailReads/writes/sampled[^\n]*其后 6 态未执行[^\n]*25 ms、ROI 与全帧判定不变", "retry remaining coverage limits"),
+            (r"arriving 失败在 final 截图 GuardVisible[^\n]*不是 source[^\n]*screenFailure=false 不等于逐项像素通过", "retry precise failure stage"),
+            (r"热门流光 Full/Off 与普通导航通过[^\n]*不能代替主页／订阅库连续性通过", "popular loading and navigation scope"),
+            (r"截至前两轮结束时，[^\n]*候选未推广、快捷方式未刷新[^\n]*普通 prove 待验[^\n]*335 条仍开放[^\n]*未合并、未推送", "candidate delivery remains blocked"),
+            (r"用户明确叫停自动验收[^\n]*仅用户手验[^\n]*不再运行探针、Doctor/prove、构建或 UI", "manual acceptance stop boundary"),
+            (r"热门订阅动画\.lnk 已交付[^\n]*be52 普通候选[^\n]*Target/WorkingDirectory/Icon 与 DLL SHA256 匹配[^\n]*manual-shortcut-receipt\.json", "manual shortcut identity"),
+            (r"最后队列运行 PID9656[^\n]*42/44[^\n]*失败 2、退出 1[^\n]*2026-12-30 16:34:56 自然结束[^\n]*未杀进程", "last queued run natural exit"),
+            (r"订阅首屏季统计[^\n]*Chrome PID29704 遮挡[^\n]*无图季恢复 Timeout[^\n]*未完成完整交付", "last queued run remaining failures"),
+            (r"连续转场在 shell-probe\.json 标记 Passed=true[^\n]*未继续完整审查[^\n]*不作为完整交付通过", "last queued transfer report boundary"),
+            (r"手验结果尚未回传[^\n]*335 条仍开放[^\n]*未合并、未推送", "manual result remains pending"),
+        )
+        if name != "recipe":
+            requirements += (
+                (r"be52b2fba54cb9164a3be2615561cec308edb66b[^\n]*干净工作区[^\n]*各 546 文件[^\n]*仅 Momoka\.dll 不同[^\n]*candidate-pair-receipt\.json", "candidate pair identity"),
+                (r"shell-probe-20261230-075157637-23064[^\n]*hostFailure=false[^\n]*screenFailure=false[^\n]*20261230-160021-moviepilot-84ff6356/summary\.json", "first run provenance"),
+                (r"shell-probe-20261230-080653473-24460[^\n]*535406 ms[^\n]*hostFailure=false[^\n]*screenFailure=false[^\n]*continuity-candidate-be52b2fb-unobstructed/summary\.json", "retry provenance"),
+                (r"-ReportDirectory[^\n]*默认归档[^\n]*-ArchiveDirectory[^\n]*后续归档参数", "archive argument correction"),
+                (r"普通 Doctor 5/5[^\n]*ordinary-doctor\.log[^\n]*只读检查[^\n]*不代表普通启动通过", "doctor is not runtime acceptance"),
+                (r"PID376 自然退出[^\n]*2026-12-30 16:05:13[^\n]*新 mpv PID31476[^\n]*只查旧 PID 漏查[^\n]*不能推断进程归属或产品原因", "retry obstruction and attribution limits"),
+            )
+        for pattern, issue in requirements:
+            if not re.search(pattern, section):
+                issues.append(name + " " + issue)
+    return issues
+
+
 class VerificationSkillTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -1223,6 +1260,85 @@ class VerificationSkillTests(unittest.TestCase):
                     mutated = dict(documents)
                     mutated[name] = content.replace(original, replacement)
                     self.assertIn(name + " " + issue, subscription_deferred_images_doc_issues(mutated))
+
+    def test_subscription_deferred_candidate_runs_keep_failures_and_distinct_coverage(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        self.assertEqual(subscription_deferred_candidate_runs_doc_issues(documents), [])
+
+    def test_subscription_deferred_candidate_runs_reject_cross_run_green_and_false_scope(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        shared_mutations = (
+            ("42/44", "44/44", "first candidate run failure"),
+            ("失败 2、退出 1", "失败 0、退出 0", "first candidate run failure"),
+            ("PID376", "PID0", "first candidate run failure"),
+            ("43/44", "44/44", "retry candidate run failure"),
+            ("PID31476", "PID0", "retry candidate run failure"),
+            ("936,519", "0,0", "retry candidate run failure"),
+            ("连续性仍未验证", "连续性已经通过", "retry candidate run failure"),
+            ("仅是目录名", "就是运行结论", "directory and cross-run evidence limits"),
+            ("不能证明无遮挡", "已经证明无遮挡", "directory and cross-run evidence limits"),
+            ("两轮不能互补为通过", "两轮互补后通过", "directory and cross-run evidence limits"),
+            ("prepared/retained/reused=true", "prepared=false", "first run partial lifecycle only"),
+            ("opened=1", "opened=2", "first run partial lifecycle only"),
+            ("唯一 Started/Completed", "两次 Started", "first run partial lifecycle only"),
+            ("5 帧", "50 帧", "first run partial lifecycle only"),
+            ("无 continuity JSON 与 final", "continuity 与 final 均完整", "first run partial lifecycle only"),
+            ("其余 7 态未执行", "其余 7 态已通过", "first run partial lifecycle only"),
+            ("160 帧、38 中段、0 空白", "160 帧、38 中段、1 空白", "retry wall full measurements"),
+            ("12.2419 ms", "112.2419 ms", "retry wall full measurements"),
+            ("12.2552 ms", "112.2552 ms", "retry wall full measurements"),
+            ("唯一 continuity JSON", "两入口 continuity JSON", "retry wall full measurements"),
+            ("缺 arrival flags/DetailReads/writes/sampled", "arrival flags/DetailReads/writes/sampled 全部已验", "retry remaining coverage limits"),
+            ("其后 6 态未执行", "其后 6 态已通过", "retry remaining coverage limits"),
+            ("25 ms、ROI 与全帧判定不变", "放宽门槛并筛帧", "retry remaining coverage limits"),
+            ("arriving 失败在 final 截图 GuardVisible", "arriving 失败在 source 截图", "retry precise failure stage"),
+            ("screenFailure=false 不等于逐项像素通过", "screenFailure=false 即全部截图通过", "retry precise failure stage"),
+            ("不能代替主页／订阅库连续性通过", "可以代替主页／订阅库连续性通过", "popular loading and navigation scope"),
+            ("候选未推广、快捷方式未刷新", "候选已推广、快捷方式已刷新", "candidate delivery remains blocked"),
+            ("截至前两轮结束时，", "当前，", "candidate delivery remains blocked"),
+            ("普通 prove 待验", "普通 prove 通过", "candidate delivery remains blocked"),
+            ("335 条仍开放", "335 条已关闭", "candidate delivery remains blocked"),
+            ("用户明确叫停自动验收", "用户授权继续自动验收", "manual acceptance stop boundary"),
+            ("仅用户手验", "继续代理自动验收", "manual acceptance stop boundary"),
+            ("Target/WorkingDirectory/Icon 与 DLL SHA256 匹配", "仅凭文件名推断一致", "manual shortcut identity"),
+            ("最后队列运行 PID9656", "最后队列运行 PID0", "last queued run natural exit"),
+            ("2026-12-30 16:34:56 自然结束", "被强制终止", "last queued run natural exit"),
+            ("Chrome PID29704 遮挡", "无任何遮挡", "last queued run remaining failures"),
+            ("无图季恢复 Timeout", "无图季恢复通过", "last queued run remaining failures"),
+            ("连续转场在 shell-probe.json 标记 Passed=true", "连续转场没有任何报告", "last queued transfer report boundary"),
+            ("不作为完整交付通过", "作为完整交付通过", "last queued transfer report boundary"),
+            ("手验结果尚未回传", "用户手验已经通过", "manual result remains pending"),
+        )
+        detailed_mutations = (
+            ("各 546 文件", "各 545 文件", "candidate pair identity"),
+            ("仅 Momoka.dll 不同", "所有文件相同", "candidate pair identity"),
+            ("shell-probe-20261230-075157637-23064", "old-run", "first run provenance"),
+            ("20261230-160021-moviepilot-84ff6356/summary.json", "missing/summary.json", "first run provenance"),
+            ("shell-probe-20261230-080653473-24460", "old-run", "retry provenance"),
+            ("535406 ms", "535406 s", "retry provenance"),
+            ("hostFailure=false", "hostFailure=true", "retry provenance"),
+            ("-ReportDirectory", "-ArchiveDirectory", "archive argument correction"),
+            ("普通 Doctor 5/5", "普通 Doctor 未执行", "doctor is not runtime acceptance"),
+            ("不代表普通启动通过", "代表普通启动通过", "doctor is not runtime acceptance"),
+            ("2026-12-30 16:05:13", "2026-12-30 16:15:13", "retry obstruction and attribution limits"),
+            ("只查旧 PID 漏查", "已完整检查全部窗口", "retry obstruction and attribution limits"),
+            ("不能推断进程归属或产品原因", "已确定产品原因", "retry obstruction and attribution limits"),
+        )
+        for name, content in documents.items():
+            for original, replacement, issue in shared_mutations + (() if name == "recipe" else detailed_mutations):
+                with self.subTest(name=name, original=original):
+                    self.assertTrue(original in content, "mutation no longer applies: " + original)
+                    mutated = dict(documents)
+                    mutated[name] = content.replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_deferred_candidate_runs_doc_issues(mutated))
 
     def test_subscription_guidance_distinguishes_files_account_and_playback(self) -> None:
         detail = read(ROOT / "docs/MoviePilot订阅.md")

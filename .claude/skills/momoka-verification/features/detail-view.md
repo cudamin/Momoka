@@ -78,6 +78,12 @@ if ($LASTEXITCODE -ne 0) { throw 'MoviePilot 分区验证失败。' }
 
 延后编码仍在原位取证：marker 在八态前只生成一次，source/final 在原位 guard/capture，flight 保留原帧；两入口采完或失败退出后，最终 JSON 和所有 PNG 独立尝试，原错误保留。额外 14×1280×850×4 = 60,928,000 B = 58.10546875 MiB 仅全窗保留像素估算，不含双池、flight 额外帧、对象头、编码器与解码图，不是总量或实测私有内存。25 ms、ROI 与全帧判定不变；减少主动编码干扰仅是候选调整，未确定 GC 根因。新候选仍待验，第 335 条仍开放，未合并、未推送。
 
+be52b2fb 双候选两轮实屏：首轮主屏 42/44，失败 2、退出 1，mpv PID376 遮挡连续进入详情与媒体管理；复跑主屏 43/44，失败 1、退出 1，mpv PID31476、point=936,519 遮挡，连续性仍未验证。unobstructed 仅是目录名，不能证明无遮挡；两轮不能互补为通过。首轮仅 wall 稳定 Full 不完整，prepared/retained/reused=true、opened=1、唯一 Started/Completed，保留 5 帧，无 continuity JSON 与 final，其余 7 态未执行。
+
+复跑 wall 稳定 Full 为 160 帧、38 中段、0 空白，最大单次捕获 12.2419 ms、最大间隔 12.2552 ms，passed，为唯一 continuity JSON。复跑 wall arriving 仅失败收口，缺 arrival flags/DetailReads/writes/sampled，其后 6 态未执行；25 ms、ROI 与全帧判定不变。arriving 失败在 final 截图 GuardVisible，不是 source；screenFailure=false 不等于逐项像素通过。热门流光 Full/Off 与普通导航通过，不能代替主页／订阅库连续性通过。截至前两轮结束时，候选未推广、快捷方式未刷新，普通 prove 待验，第 335 条仍开放，未合并、未推送。实际归档、候选身份和两轮独立审查见 [PROGRESS](../../../../PROGRESS.md)。
+
+2026-12-30 用户明确叫停自动验收，改为仅用户手验，不再运行探针、Doctor/prove、构建或 UI。桌面热门订阅动画.lnk 已交付，指向同 be52 普通候选，Target/WorkingDirectory/Icon 与 DLL SHA256 匹配，回执 `artifacts/motion-deferred-images/manual-shortcut-receipt.json`；这是独立手验入口，不是候选推广。最后队列运行 PID9656 为 42/44，失败 2、退出 1，2026-12-30 16:34:56 自然结束，未杀进程；两红为订阅首屏季统计的 Chrome PID29704 遮挡、无图季恢复 Timeout，未完成完整交付。连续转场在 shell-probe.json 标记 Passed=true，未继续完整审查，不作为完整交付通过。此前失败均保留，手验结果尚未回传，第 335 条仍开放，未合并、未推送。
+
 ## Gotchas
 
 - 「MP 订阅操作」从搜索页开始。「MP 订阅详情」直接打开详情，收起检查台其他按钮并保留「结束检查」。两者的媒体库都没有可播放条目。使用 `moviepilot-subscription-detail` 匿名分区检查封面在左，右侧徽标与封面顶边对齐，首个可播集与电影主键分别指向匹配目标，取消选季不触发刷新。主次操作保持在同一行，统计失败仅提供只读重试。另用 `moviepilot` 分区核对零入库和字幕结果。不要将程序内探针记为人工输入或真实播放。
