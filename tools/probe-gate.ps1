@@ -216,6 +216,19 @@ function Get-ArchivedScreenLine([string]$Directory) {
     return $line.Matches[0].Groups[1].Value
 }
 
+function Test-ProbeScreenRequest([string]$Request, [string]$Actual) {
+    $observed = [regex]::Match($Actual,
+        '^主窗口开在第 (?<index>[1-9]\d*) 块屏幕（共 (?<count>[1-9]\d*) 块，(?<role>主屏|非主屏)）(?:，.*)?$')
+    if (-not $observed.Success -or [int]$observed.Groups['index'].Value -gt [int]$observed.Groups['count'].Value) {
+        return $false
+    }
+    if ($Request -ceq '主屏（--screen=-2，按 Windows 的 IsPrimary 认）') {
+        return $observed.Groups['role'].Value -ceq '主屏'
+    }
+    $enumerated = [regex]::Match($Request, '^枚举第 (?<index>[1-9]) 块（--screen=\k<index>）$')
+    return $enumerated.Success -and $enumerated.Groups['index'].Value -ceq $observed.Groups['index'].Value
+}
+
 function Invoke-Analysis($Evidence, [string]$Label, $OriginalRun, [string]$ScreenActual) {
     $RunDirectory = $Evidence.Directory
     $Selected = $Evidence.Sections
@@ -231,11 +244,10 @@ function Invoke-Analysis($Evidence, [string]$Label, $OriginalRun, [string]$Scree
     $hostCheckFailed = ($failed | ForEach-Object { $_.Name }) -contains '探针宿主'
     $hostFailure = $OriginalRun -and ($hostExitCode -notin @(0, 1) -or $hostCheckFailed -or
         ($hostExitCode -eq 0 -and $failed.Count -gt 0) -or ($hostExitCode -eq 1 -and $failed.Count -eq 0))
-    $screenFailure = $OriginalRun -and (-not $screenNote -or $ScreenActual -notmatch
-        '^主窗口开在第 [1-9]\d* 块屏幕（共 [1-9]\d* 块，主屏）(?:，.*)?$')
+    $screenFailure = $OriginalRun -and -not (Test-ProbeScreenRequest $screenNote $ScreenActual)
     $evidenceFailure = if (-not $OriginalRun) { '缺少带宿主退出码的原始运行回执，归档仅供排查。' }
         elseif ($hostFailure) { "宿主退出码 $hostExitCode 或宿主失败记录与完整用例结果不符。" }
-        elseif ($screenFailure) { '原运行缺少主屏取证记录或实际位于非主屏。' }
+        elseif ($screenFailure) { '原运行缺少有效选屏记录，或实际屏幕与原请求不符。' }
 
     $baselineState = $null
     if ($Baseline) {
@@ -579,7 +591,7 @@ if ($Mode -eq 'selftest') {
         return $archive
     }
     function Invoke-RunCase([string]$Name, [string]$Directory, [int]$HostExitCode, [int]$ExpectedExit,
-        [string]$FixtureBaseline = '', [string]$FixtureSection = 'shell') {
+        [string]$FixtureBaseline = '', [string]$FixtureSection = 'shell', [string]$FixtureScreen = $primaryNote) {
         $savedArchive = $script:ArchiveDirectory
         $savedBaseline = $script:Baseline
         try {
@@ -588,7 +600,7 @@ if ($Mode -eq 'selftest') {
             $code = Invoke-RunAnalysis @{
                 Directory = $Directory
                 ExitCode = $HostExitCode
-                Screen = $primaryNote
+                Screen = $FixtureScreen
                 ProcessId = 1234
                 Executable = (Join-Path $testRoot 'fixture.exe')
                 ExecutableSha256 = ('A' * 64)
@@ -760,9 +772,25 @@ if ($Mode -eq 'selftest') {
     $archive = Invoke-ProbeCase 'analyze-on-non-primary' @('-Mode', 'analyze', '-ReportDirectory', $wrongScreenRun, '-Section', 'shell') 1
     $summary = Read-Summary $archive
     Check ($summary.screenActual -eq $otherScreen -and $summary.screenFailure -and
-        $summary.verdict -eq 'fail') '副屏证据在归档重判中被放行或丢失。'
+        $summary.verdict -eq 'fail') '主屏请求的副屏证据在归档重判中被放行或丢失。'
     $noScreen = Write-Report 'no-screen' @('甲','乙') @($true,$true) ''
     $null = Invoke-RunCase 'run-no-screen' $noScreen 0 1
+    $enumeratedNote = '枚举第 1 块（--screen=1）'
+    $enumeratedRun = Invoke-RunCase 'run-enumerated-secondary' $wrongScreen 0 0 -FixtureScreen $enumeratedNote
+    $archive = Invoke-ProbeCase 'analyze-enumerated-secondary' @('-Mode', 'analyze', '-ReportDirectory', $enumeratedRun,
+        '-Section', 'shell', '-Screen', '2') 0
+    $summary = Read-Summary $archive
+    Check ($summary.screen -ceq $enumeratedNote -and $summary.originalRun.screen -ceq $enumeratedNote -and
+        $summary.screenActual -ceq $otherScreen -and -not $summary.screenFailure -and
+        $summary.verdict -eq 'pass') '归档重判须继承原枚举选屏请求，不能采用本次 CLI 屏幕。'
+    $null = Invoke-ProbeCase 'reanalyze-enumerated-secondary' @('-Mode', 'analyze', '-ReportDirectory', $archive,
+        '-Section', 'shell', '-Screen', '0') 0
+    $mismatchedRun = Invoke-RunCase 'run-enumerated-wrong-screen' $green 0 1 -FixtureScreen $enumeratedNote
+    $null = Invoke-ProbeCase 'analyze-enumerated-wrong-screen' @('-Mode', 'analyze', '-ReportDirectory', $mismatchedRun,
+        '-Section', 'shell', '-Screen', '2') 1
+    $null = Invoke-RunCase 'run-enumerated-no-screen' $noScreen 0 1 -FixtureScreen $enumeratedNote
+    $null = Invoke-RunCase 'run-enumerated-primary' $green 0 0 -FixtureScreen '枚举第 2 块（--screen=2）'
+    $null = Invoke-RunCase 'run-enumerated-inconsistent-request' $wrongScreen 0 1 -FixtureScreen '枚举第 1 块（--screen=2）'
 
     $legacy = Join-Path $testRoot 'legacy'
     [IO.Directory]::CreateDirectory($legacy) | Out-Null
@@ -1092,6 +1120,11 @@ if ($Mode -eq 'selftest') {
         $guide.Contains('shaders,plex-state') -and $guide.Contains('无需让行')) '缺少副屏接单资格与分区冲突示例。'
     Check ($glossary.Contains('## 探针证据快照') -and $guide.Contains('../GLOSSARY.md#探针证据快照') -and
         $guide.Contains('reportSha256') -and $guide.Contains('scopeSha256')) '缺少探针证据快照或重判摘要说明。'
+    foreach ($term in @('显式 `-Screen 1..9`', '实际序号与原请求严格相同', '错屏或缺记录仍拒绝',
+        '继承原运行回执的选屏请求', '副屏结果只覆盖实际执行范围', '页面自身的主屏、遮挡、屏外和输入守卫保持不变')) {
+        Check ($guide.Contains($term)) "缺少单屏选屏核对或证据边界说明：$term"
+    }
+    $cases.Add([pscustomobject]@{ name = 'documented-enumerated-screen-request'; passed = $true })
     foreach ($term in @('-DualScreen', 'tools/test-dual-screen.ps1', 'overlapMs', 'tools/test-probe-dispatch.ps1',
         'probe-secondary.json', 'probe-dispatch-secondary', 'tools/test-probe-order.ps1', '两次', '副屏可接收', '已分配副屏',
         '未发执行许可', '相同副屏请求合并执行', '-Before', '-SplitFirst', '副屏继续接单', 'excludingInitialQueueMs') + $foregroundSections + $renderSections) {
