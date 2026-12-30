@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
@@ -13,6 +14,9 @@ internal sealed partial class ShellNavigationProbe
     {
         using var motion = new ProbeMotionScope();
         var evidence = new List<object>();
+        var imageWrites = new MotionImageWrites();
+        var failures = new List<ExceptionDispatchInfo>();
+        byte[] png = [];
         MotionFrameBuffers? wallBuffers = null;
         MotionFrameBuffers? homeBuffers = null;
         MotionCaptureRegion? captureRegion = null;
@@ -25,6 +29,7 @@ internal sealed partial class ShellNavigationProbe
             // 禁止在两个入口之间再次分配整池或复用旧帧，避免测量工具本身制造LOH回收压力。
             wallBuffers = new MotionFrameBuffers(captureRegion.Area.Right - captureRegion.Area.Left + 1, captureRegion.Area.Bottom - captureRegion.Area.Top + 1, 256);
             homeBuffers = new MotionFrameBuffers(captureRegion.Area.Right - captureRegion.Area.Left + 1, captureRegion.Area.Bottom - captureRegion.Area.Top + 1, 256);
+            png = await CoverMarkedImageAsync(260, 375);
             foreach (var home in new[] { false, true })
             {
                 await CheckAsync(home, UiAnimationLevel.Full, hasPoster: true);
@@ -33,20 +38,37 @@ internal sealed partial class ShellNavigationProbe
                 await CheckAsync(home, UiAnimationLevel.Full, hasPoster: false);
             }
         }
+        catch (Exception error) { RememberFailure(error); }
         finally
         {
-            try { await WritePerformanceEvidenceAsync("mp-subscription-shell-connected.json", evidence); }
+            try
+            {
+                try { await WritePerformanceEvidenceAsync("mp-subscription-shell-connected.json", evidence); }
+                catch (Exception error) { RememberFailure(error); }
+                finally
+                {
+                    try { await imageWrites.FlushAsync(); }
+                    catch (Exception error) { RememberFailure(error); }
+                }
+            }
             finally
             {
                 GC.KeepAlive(wallBuffers);
                 GC.KeepAlive(homeBuffers);
             }
         }
+        if (failures.Count == 1) failures[0].Throw();
+        if (failures.Count > 1) throw new AggregateException("订阅封面验收或证据保存失败", failures.Select(failure => failure.SourceException));
+
+        void RememberFailure(Exception error)
+        {
+            if (!failures.Any(failure => ReferenceEquals(failure.SourceException, error)))
+                failures.Add(ExceptionDispatchInfo.Capture(error));
+        }
 
         async Task CheckAsync(bool homeEntry, UiAnimationLevel level, bool hasPoster, bool arriving = false)
         {
             var prefix = $"mp-{(homeEntry ? "home" : "wall")}-shell-{(arriving ? "arriving" : hasPoster ? level.ToString().ToLowerInvariant() : "missing")}";
-            var png = await CoverMarkedImageAsync(260, 375);
             const string posterUrl = "https://poster.invalid/1.png";
             using var server = new SubscriptionProbeServer { Poster = png };
             var sourceGate = Pending<bool>();
@@ -91,6 +113,7 @@ internal sealed partial class ShellNavigationProbe
             var topMost = window.TopMost;
             var connected = false;
             var recorded = false;
+            var flightImagesRetained = false;
             var arrivalRunningAtClick = false;
             var arrivalStoppedByPreparation = false;
             PosterContinuityBounds sourceBounds = default;
@@ -151,7 +174,7 @@ internal sealed partial class ShellNavigationProbe
                     && HomeMotion.CurrentBoard(sourcePage) is null);
                 window.TopMost = true;
                 await WaitForDiagnosticsFrameAsync();
-                if (!arriving) await SaveProbeScreenAsync(prefix + "-source-screen.png");
+                if (!arriving) await SaveProbeScreenAsync(prefix + "-source-screen.png", deferred: imageWrites);
                 if (arriving)
                 {
                     await UntilAsync(() => !HoverScrollGate.ScrollingRecently()
@@ -240,11 +263,10 @@ internal sealed partial class ShellNavigationProbe
                         timings = pixels.Select(sample => sample.Timing),
                         captures = pixels.Select(sample => new { sample.Timing, sample.Bounds, sample.Diagnostic })
                     });
-                    foreach (var index in Enumerable.Range(0, pixels.Count).Where(index => index % 6 == 0 || index == pixels.Count - 1))
-                        await pixels[index].Frame.SaveAsync(Path.Combine(_options.Paths.LogDirectory, $"{prefix}-flight-{index:000}-screen.png"));
+                    RetainFlightImages();
                     Require(decision.Outcome == "passed", $"订阅封面连续实屏验收 {decision.Outcome}: {decision.Reason}");
                 }
-                await SaveProbeScreenAsync(prefix + "-final-screen.png");
+                await SaveProbeScreenAsync(prefix + "-final-screen.png", deferred: imageWrites);
                 evidence.Add(new
                 {
                     prefix,
@@ -266,25 +288,54 @@ internal sealed partial class ShellNavigationProbe
                 });
                 recorded = true;
             }
+            catch (Exception error) { RememberFailure(error); }
             finally
             {
                 sourceGate.TrySetResult(true);
                 imageGate.TrySetResult(true);
-                stopping.Cancel();
+                try { stopping.Cancel(); }
+                catch (Exception error) { RememberFailure(error); }
                 try { if (sampler is not null) await sampler; }
+                catch (Exception error) { RememberFailure(error); }
                 finally
                 {
-                    if (!recorded) evidence.Add(new { prefix, prepared, sourceRetainedAfterNavigation, reusedImmediately, opened, receipts });
-                    detach?.Invoke();
-                    frame.Navigating -= Navigating;
-                    MoviePilotPosterTransition.Cancel(frame);
-                    Call(shell, "ReleaseContent");
-                    (sourcePage as IShellContent)?.Release();
-                    frame.Content = null;
-                    frame.BackStack.Clear();
-                    Get<DispatcherTimer>(shell, "_toast").Stop();
-                    _root.Children.Remove(shell);
-                    window.TopMost = topMost;
+                    try { RetainFlightImages(); }
+                    catch (Exception error) { RememberFailure(error); }
+                    finally
+                    {
+                        try
+                        {
+                            if (!recorded) evidence.Add(new { prefix, prepared, sourceRetainedAfterNavigation, reusedImmediately, opened, receipts });
+                            detach?.Invoke();
+                            frame.Navigating -= Navigating;
+                            MoviePilotPosterTransition.Cancel(frame);
+                            Call(shell, "ReleaseContent");
+                            (sourcePage as IShellContent)?.Release();
+                            frame.Content = null;
+                            frame.BackStack.Clear();
+                            Get<DispatcherTimer>(shell, "_toast").Stop();
+                            _root.Children.Remove(shell);
+                        }
+                        catch (Exception error) { RememberFailure(error); }
+                        finally
+                        {
+                            try { window.TopMost = topMost; }
+                            catch (Exception error) { RememberFailure(error); }
+                        }
+                    }
+                }
+            }
+            if (failures.Count > 0) failures[0].Throw();
+
+            void RetainFlightImages()
+            {
+                if (flightImagesRetained || sampler is null) return;
+                flightImagesRetained = true;
+                foreach (var index in Enumerable.Range(0, pixels.Count).Where(index => index % 6 == 0 || index == pixels.Count - 1))
+                {
+                    var retained = pixels[index].Frame;
+                    var path = Path.Combine(_options.Paths.LogDirectory, $"{prefix}-flight-{index:000}-screen.png");
+                    imageWrites.Add(() => retained.SaveAsync(path));
                 }
             }
         }

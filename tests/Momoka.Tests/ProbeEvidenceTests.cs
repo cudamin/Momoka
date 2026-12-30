@@ -15,6 +15,51 @@ internal static class ProbeEvidenceTests
             Assert.Equal(hash, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(root!.FullName, path)))),
                 "建后源码发生变化，拒绝旧探针回归产物：" + path);
         ShellNavigationProbe.RegisterDeleteReturnTests();
+        foreach (var mode in Enumerable.Range(0, 8))
+            Test($"订阅证据收口：主检查、JSON、PNG失败组合{mode}保留原异常并完成全部输出与保活", () => Run(async () =>
+            {
+                var boundary = new SubscriptionEvidenceState
+                {
+                    WorkFailure = (mode & 1) != 0 ? new InvalidOperationException("fixture-continuity-failure") : null,
+                    JsonFailure = (mode & 2) != 0 ? new IOException("fixture-json-failure") : null,
+                    PngFailure = (mode & 4) != 0 ? new IOException("fixture-png-failure") : null
+                };
+                var expected = new[] { boundary.WorkFailure, boundary.JsonFailure, boundary.PngFailure }
+                    .OfType<Exception>().ToArray();
+
+                var caught = await Failure(() => SubscriptionEvidenceCaller.RunAsync(boundary));
+
+                Assert.Equal("work,json,json-end,flush,flush-end,wall,home", string.Join(',', boundary.Events),
+                    "主检查或JSON失败也须刷新PNG，并在刷新结束后保留两入口的像素引用");
+                Assert.Equal("mp-subscription-shell-connected.json", boundary.JsonFile);
+                Assert.True(ReferenceEquals(boundary.Evidence, boundary.JsonEvidence), "JSON须使用原证据列表");
+                if (expected.Length == 0) Assert.Null(caught);
+                else if (expected.Length == 1)
+                {
+                    Assert.True(ReferenceEquals(expected[0], caught), "单个失败不能替换异常实例或套壳");
+                    Assert.Contains((mode & 1) != 0 ? nameof(SubscriptionEvidenceState.WorkAsync)
+                        : (mode & 2) != 0 ? nameof(SubscriptionEvidenceState.WriteJsonAsync)
+                        : nameof(SubscriptionEvidenceState.FlushAsync), caught!.StackTrace, "原失败边界堆栈须保留");
+                }
+                else
+                {
+                    Assert.True(caught is AggregateException, "多个失败必须全部回传");
+                    var actual = ((AggregateException)caught!).InnerExceptions;
+                    Assert.Equal(expected.Length, actual.Count);
+                    for (var index = 0; index < expected.Length; index++)
+                        Assert.True(ReferenceEquals(expected[index], actual[index]), "主检查、JSON、PNG失败须按原顺序保留原实例");
+                }
+            }));
+        Test("订阅证据收口：重复上抛同一异常仅保留一次且仍刷新PNG和保活", () => Run(async () =>
+        {
+            var failure = new OperationCanceledException("fixture-same-cancelled-operation");
+            var boundary = new SubscriptionEvidenceState { WorkFailure = failure, JsonFailure = failure, PngFailure = failure };
+
+            var caught = await Failure(() => SubscriptionEvidenceCaller.RunAsync(boundary));
+
+            Assert.True(ReferenceEquals(failure, caught), "同一原异常不得重复聚合");
+            Assert.Equal("work,json,json-end,flush,flush-end,wall,home", string.Join(',', boundary.Events));
+        }));
         Test("采屏归属：仅显式允许本窗的同进程WinUI弹窗", () =>
         {
             var state = NewState();
@@ -324,6 +369,56 @@ internal static class ProbeEvidenceTests
     }
 }
 
+internal sealed class SubscriptionEvidenceState
+{
+    internal List<object> Evidence { get; } = [new object()];
+    internal object WallBuffers { get; } = new();
+    internal object HomeBuffers { get; } = new();
+    internal List<string> Events { get; } = [];
+    internal Exception? WorkFailure { get; init; }
+    internal Exception? JsonFailure { get; init; }
+    internal Exception? PngFailure { get; init; }
+    internal string? JsonFile { get; private set; }
+    internal object? JsonEvidence { get; private set; }
+
+    internal async Task WorkAsync()
+    {
+        Events.Add("work");
+        await Task.Yield();
+        if (WorkFailure is { } failure) throw failure;
+    }
+
+    internal async Task WriteJsonAsync(string file, object evidence)
+    {
+        Events.Add("json");
+        JsonFile = file;
+        JsonEvidence = evidence;
+        try
+        {
+            await Task.Yield();
+            if (JsonFailure is { } failure) throw failure;
+        }
+        finally { Events.Add("json-end"); }
+    }
+
+    internal async Task FlushAsync()
+    {
+        Events.Add("flush");
+        try
+        {
+            await Task.Yield();
+            if (PngFailure is { } failure) throw failure;
+        }
+        finally { Events.Add("flush-end"); }
+    }
+
+    internal void KeepAlive(object retained)
+    {
+        Assert.True(ReferenceEquals(WallBuffers, retained) || ReferenceEquals(HomeBuffers, retained), "不能丢掉原始像素引用");
+        Events.Add(ReferenceEquals(WallBuffers, retained) ? "wall" : "home");
+    }
+}
+
 internal readonly record struct ProbeEvidenceFrame(int Width, int Height, byte[] Bytes)
 {
     internal int OriginX { get; init; } = 1000;
@@ -373,6 +468,7 @@ internal sealed class ProbeEvidenceState
     internal List<string> Log { get; } = [];
     internal Queue<ProbeEvidenceFrame> Frames { get; } = new();
     internal byte[]? EncodedBytes { get; private set; }
+    internal List<(byte[] Bytes, string File)> Encodes { get; } = [];
     internal Exception? CaptureFailure { get; set; }
     internal Exception? EncodeFailure { get; set; }
     internal int Activations;
@@ -407,6 +503,7 @@ internal sealed class ProbeEvidenceState
 
     internal Task Encode(byte[] bytes, string file)
     {
+        Encodes.Add((bytes, file));
         if (EncodeFailure is { } error) return Task.FromException(error);
         EncodedBytes = bytes;
         return Task.CompletedTask;

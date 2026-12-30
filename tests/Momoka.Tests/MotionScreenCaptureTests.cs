@@ -8,6 +8,146 @@ internal static class MotionScreenCaptureTests
 {
     internal static void Register()
     {
+        Test("延后PNG：原位完成归属守卫和捕获，页面变化后仍保存原帧与原路径", () =>
+        {
+            var state = NewState();
+            state.ClientWidth = 3;
+            state.ClientHeight = 2;
+            state.Owner = ProbeEvidenceState.Popup;
+            var bytes = Enumerable.Repeat((byte)37, 24).ToArray();
+            state.Frames.Enqueue(new(3, 2, bytes));
+            var deferred = new MotionImageWrites();
+            const string file = "anonymous-source-screen.png";
+
+            CompositionPlaybackProbe.SaveScreenAsync(state.Window, file, validateEdges: false,
+                allowOwnedPopups: true, deferred: deferred).GetAwaiter().GetResult();
+
+            Assert.Equal(4, state.OwnerQueries.Count, "归属检查须在调用处完成，不能推迟到写盘时");
+            Assert.Equal((1000, 200, 3, 2), state.ScreenCopies.Single());
+            Assert.Equal(0, state.Encodes.Count, "排队不能提前创建或运行PNG编码任务");
+            Assert.Null(state.EncodedBytes);
+            var later = Enumerable.Repeat((byte)91, 24).ToArray();
+            state.Frames.Enqueue(new(2, 3, later));
+            state.PopupOwner = ProbeEvidenceState.Foreign;
+            state.ClientRectReadSucceeds = false;
+            state.OriginReadSucceeds = false;
+            state.CaptureFailure = new IOException("the source page has left");
+            state.CurrentOriginX = 9000;
+            state.ClientWidth = 2;
+            state.ClientHeight = 3;
+
+            deferred.FlushAsync().GetAwaiter().GetResult();
+
+            var encoded = state.Encodes.Single();
+            Assert.True(ReferenceEquals(bytes, encoded.Bytes), "编码必须保留同次捕获的原始数组");
+            Assert.Equal(file, encoded.File);
+            Assert.True(ReferenceEquals(bytes, state.EncodedBytes));
+            Assert.Equal(4, state.OwnerQueries.Count, "写盘不能重新检查已离开的页面");
+            Assert.Equal(1, state.ScreenCopies.Count, "写盘不能事后重采一张替代原帧");
+            Assert.Equal(1, state.Frames.Count, "后续页面的帧不能被消费");
+            Assert.True(ReferenceEquals(later, state.Frames.Peek().Bytes));
+        });
+        Test("延后PNG：未传队列的既有整窗截图仍立即捕获并编码", () =>
+        {
+            var state = NewState();
+            state.ClientWidth = 3;
+            state.ClientHeight = 2;
+            var bytes = Enumerable.Repeat((byte)53, 24).ToArray();
+            state.Frames.Enqueue(new(3, 2, bytes));
+            const string file = "anonymous-immediate-screen.png";
+
+            CompositionPlaybackProbe.SaveScreenAsync(state.Window, file, validateEdges: false).GetAwaiter().GetResult();
+
+            Assert.Equal(4, state.OwnerQueries.Count);
+            Assert.Equal((1000, 200, 3, 2), state.ScreenCopies.Single());
+            var encoded = state.Encodes.Single();
+            Assert.True(ReferenceEquals(bytes, encoded.Bytes));
+            Assert.True(ReferenceEquals(bytes, state.EncodedBytes));
+            Assert.Equal(file, encoded.File);
+        });
+        Test("延后PNG：守卫、几何读取、复制或边沿校验失败均不排入伪证据", () =>
+        {
+            foreach (var mode in new[] { "occluded", "client", "copy", "edges" })
+            {
+                var state = NewState();
+                state.ClientWidth = state.ClientHeight = 64;
+                var bytes = Enumerable.Repeat((byte)255, 64 * 64 * 4).ToArray();
+                if (mode == "edges")
+                    for (var y = 0; y < 64; y++)
+                        for (var x = 60; x < 64; x++)
+                        {
+                            var offset = (y * 64 + x) * 4;
+                            bytes[offset] = 0x16;
+                            bytes[offset + 1] = 0x11;
+                            bytes[offset + 2] = 0x0C;
+                        }
+                state.Frames.Enqueue(new(64, 64, bytes));
+                var copyFailure = new IOException("actual deferred capture failed");
+                if (mode == "occluded") state.Owner = ProbeEvidenceState.Foreign;
+                if (mode == "client") state.ClientRectReadSucceeds = false;
+                if (mode == "copy") state.CaptureFailure = copyFailure;
+                var deferred = new MotionImageWrites();
+
+                var failure = Assert.Catch<Exception>(() => CompositionPlaybackProbe.SaveScreenAsync(state.Window,
+                    "anonymous-rejected-screen.png", validateEdges: mode == "edges", deferred: deferred).GetAwaiter().GetResult());
+
+                if (mode == "copy") Assert.True(ReferenceEquals(copyFailure, failure));
+                else Assert.True(failure is InvalidOperationException, mode);
+                Assert.Equal(mode is "copy" or "edges" ? 1 : 0, state.ScreenCopies.Count, mode);
+                Assert.Equal(mode == "client" ? 0 : mode == "occluded" ? 1 : 4, state.OwnerQueries.Count, mode);
+                Assert.Equal(0, state.Encodes.Count, mode);
+                var captures = state.ScreenCopies.Count;
+                var guards = state.OwnerQueries.Count;
+                state.Owner = ProbeEvidenceState.Own;
+                state.ClientRectReadSucceeds = true;
+                state.CaptureFailure = null;
+
+                deferred.FlushAsync().GetAwaiter().GetResult();
+
+                Assert.Equal(0, state.Encodes.Count, "失败捕获不能留下稍后写出的证据：" + mode);
+                Assert.Null(state.EncodedBytes);
+                Assert.Equal(captures, state.ScreenCopies.Count);
+                Assert.Equal(guards, state.OwnerQueries.Count);
+            }
+        });
+        Test("延后PNG：多个页面快照仅在Flush时按原像素与路径逐项编码", () =>
+        {
+            var state = NewState();
+            var deferred = new MotionImageWrites();
+            var retained = new List<(byte[] Bytes, string File)>();
+            foreach (var (width, height) in new[] { (3, 2), (2, 4), (4, 3) })
+            {
+                state.ClientWidth = width;
+                state.ClientHeight = height;
+                state.CurrentOriginX += 10;
+                var bytes = Enumerable.Repeat((byte)(retained.Count + 1), width * height * 4).ToArray();
+                var file = $"anonymous-batch-{retained.Count}-screen.png";
+                state.Frames.Enqueue(new(width, height, bytes));
+                retained.Add((bytes, file));
+
+                CompositionPlaybackProbe.SaveScreenAsync(state.Window, file, validateEdges: false,
+                    deferred: deferred).GetAwaiter().GetResult();
+
+                Assert.Equal(retained.Count, state.ScreenCopies.Count);
+                Assert.Equal((state.CurrentOriginX, 200, width, height), state.ScreenCopies[^1]);
+                Assert.Equal(retained.Count * 4, state.OwnerQueries.Count);
+                Assert.Equal(0, state.Encodes.Count, "全部采样完成前不允许编码");
+            }
+            state.Owner = ProbeEvidenceState.Foreign;
+            state.ClientRectReadSucceeds = false;
+            state.CaptureFailure = new IOException("all captured pages have left");
+
+            deferred.FlushAsync().GetAwaiter().GetResult();
+
+            Assert.Equal(retained.Count, state.Encodes.Count);
+            for (var index = 0; index < retained.Count; index++)
+            {
+                Assert.Equal(retained[index].File, state.Encodes[index].File);
+                Assert.True(ReferenceEquals(retained[index].Bytes, state.Encodes[index].Bytes), "不能把多张图片都写成最后一帧");
+            }
+            Assert.Equal(retained.Count, state.ScreenCopies.Count);
+            Assert.Equal(retained.Count * 4, state.OwnerQueries.Count);
+        });
         Test("动效帧缓冲：预分配帧互不覆盖，耗尽后仍逐帧保留完整像素", () =>
         {
             var take = BufferTake(NewBuffers(3, 2, 2));

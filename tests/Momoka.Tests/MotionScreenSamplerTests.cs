@@ -8,6 +8,143 @@ internal static class MotionScreenSamplerTests
 {
     internal static void Register()
     {
+        Test("动效截图延后写入：入队不执行，刷新按原顺序保存且成功后不重复", () =>
+        {
+            var writes = new MotionImageWrites();
+            var saved = new List<int>();
+            for (var index = 0; index < 3; index++)
+            {
+                var retained = index;
+                writes.Add(() => { saved.Add(retained); return Task.CompletedTask; });
+            }
+            Assert.Equal(0, saved.Count, "保留截图不能提前开始PNG写入");
+            var flush = writes.FlushAsync();
+            flush.GetAwaiter().GetResult();
+            Assert.Equal("0,1,2", string.Join(',', saved));
+            Assert.True(ReferenceEquals(flush, writes.FlushAsync()), "成功刷新也必须返回原任务，不能重新保存截图");
+            Assert.Equal(3, saved.Count);
+        });
+        Test("动效截图延后写入：异步保存逐项等待，前项完成前不开始下一项", () =>
+        {
+            var writes = new MotionImageWrites();
+            var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var secondEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var firstRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var secondRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var saved = new List<string>();
+            writes.Add(async () =>
+            {
+                saved.Add("first-start");
+                firstEntered.TrySetResult();
+                await firstRelease.Task;
+                saved.Add("first-end");
+            });
+            writes.Add(async () =>
+            {
+                saved.Add("second-start");
+                secondEntered.TrySetResult();
+                await secondRelease.Task;
+                saved.Add("second-end");
+            });
+            writes.Add(() => { saved.Add("third"); return Task.CompletedTask; });
+            var flush = writes.FlushAsync();
+            try
+            {
+                firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+                Assert.False(flush.IsCompleted);
+                Assert.False(secondEntered.Task.IsCompleted, "首张截图仍未写完就开始了下一张");
+                Assert.Equal("first-start", string.Join(',', saved));
+                Assert.True(ReferenceEquals(flush, writes.FlushAsync()), "刷新进行中也必须共享同一任务");
+                firstRelease.TrySetResult();
+                secondEntered.Task.WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+                Assert.False(flush.IsCompleted);
+                Assert.Equal("first-start,first-end,second-start", string.Join(',', saved));
+            }
+            finally
+            {
+                firstRelease.TrySetResult();
+                secondRelease.TrySetResult();
+            }
+            flush.WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+            Assert.Equal("first-start,first-end,second-start,second-end,third", string.Join(',', saved));
+        });
+        Test("动效截图延后写入：中途同步抛错仍保存之后的全部截图并报告失败", () =>
+        {
+            var writes = new MotionImageWrites();
+            var saved = new List<int>();
+            var failure = new IOException("fixture-middle-image-write");
+            writes.Add(() => { saved.Add(1); return Task.CompletedTask; });
+            writes.Add(() => { saved.Add(2); throw failure; });
+            writes.Add(() => { saved.Add(3); return Task.CompletedTask; });
+            var caught = Assert.Catch<Exception>(() => writes.FlushAsync().GetAwaiter().GetResult());
+            Assert.Equal("1,2,3", string.Join(',', saved), "单张编码失败不能丢掉后续已捕获像素");
+            Assert.True(ReferenceEquals(failure, caught) || caught is AggregateException aggregate
+                && aggregate.InnerExceptions.Count == 1 && ReferenceEquals(failure, aggregate.InnerExceptions[0]),
+                "保存失败必须保留原异常实例");
+        });
+        Test("动效截图延后写入：多项失败完整聚合原实例，重复刷新不重试", () =>
+        {
+            var writes = new MotionImageWrites();
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var saved = new List<int>();
+            var firstFailure = new IOException("fixture-first-image-write");
+            var secondFailure = new InvalidOperationException("fixture-second-image-write");
+            writes.Add(async () =>
+            {
+                saved.Add(1);
+                firstEntered.TrySetResult();
+                await release.Task;
+                throw firstFailure;
+            });
+            writes.Add(() => { saved.Add(2); return Task.FromException(secondFailure); });
+            writes.Add(() => { saved.Add(3); return Task.CompletedTask; });
+            var flush = writes.FlushAsync();
+            try
+            {
+                firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+                Assert.True(ReferenceEquals(flush, writes.FlushAsync()));
+                Assert.False(flush.IsCompleted);
+            }
+            finally { release.TrySetResult(); }
+            var caught = Assert.Catch<AggregateException>(() => flush.WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult());
+            Assert.Equal(2, caught.InnerExceptions.Count);
+            Assert.True(ReferenceEquals(firstFailure, caught.InnerExceptions[0]));
+            Assert.True(ReferenceEquals(secondFailure, caught.InnerExceptions[1]));
+            Assert.Equal("1,2,3", string.Join(',', saved));
+            var repeated = writes.FlushAsync();
+            Assert.True(ReferenceEquals(flush, repeated));
+            Assert.True(ReferenceEquals(caught, Assert.Catch<AggregateException>(() => repeated.GetAwaiter().GetResult())));
+            Assert.Equal("1,2,3", string.Join(',', saved), "失败刷新再次等待时不能重试任何截图");
+        });
+        Test("动效截图延后写入：空队列也能刷新，刷新开始后及完成后拒绝追加", () =>
+        {
+            var empty = new MotionImageWrites();
+            var completed = empty.FlushAsync();
+            completed.GetAwaiter().GetResult();
+            Assert.True(ReferenceEquals(completed, empty.FlushAsync()));
+            Assert.Throws<InvalidOperationException>(() => empty.Add(() => Task.CompletedTask));
+            var writes = new MotionImageWrites();
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var lateWrites = 0;
+            writes.Add(async () =>
+            {
+                entered.TrySetResult();
+                await release.Task;
+            });
+            var flush = writes.FlushAsync();
+            try
+            {
+                entered.Task.WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+                Assert.Throws<InvalidOperationException>(() => writes.Add(() => { lateWrites++; return Task.CompletedTask; }));
+                Assert.Equal(0, lateWrites);
+            }
+            finally { release.TrySetResult(); }
+            flush.WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+            Assert.Throws<InvalidOperationException>(() => writes.Add(() => { lateWrites++; return Task.CompletedTask; }));
+            Assert.Equal(0, lateWrites);
+        });
         Test("动效采样等待实测布局后仍覆盖整段时长，保留冷启动耗时且缺失标记有界退出", () =>
         {
             foreach (var mode in new[] { "即刻", "晚布局", "无布局" })

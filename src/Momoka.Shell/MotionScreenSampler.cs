@@ -5,6 +5,46 @@ internal readonly record struct MotionCaptureTiming(int Index, double StartMs, d
 
 internal sealed record MotionCaptureRegion(MotionMarkerRegion Area, double MeasuredAtMs);
 
+/// <summary>保留原位捕获的像素，整段采样结束后再编码；失败仍保存余下证据。</summary>
+internal sealed class MotionImageWrites
+{
+    private readonly List<Func<Task>> _writes = [];
+    private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _flushing;
+
+    // 由拥有本轮页面的UI流程串行入队与封口；只保存工厂，不提前启动编码任务。
+    internal void Add(Func<Task> write)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        if (_flushing) throw new InvalidOperationException("动效截图已开始保存，不能继续追加");
+        _writes.Add(write);
+    }
+
+    internal Task FlushAsync()
+    {
+        if (!_flushing)
+        {
+            _flushing = true;
+            _ = FlushCoreAsync();
+        }
+        return _completion.Task;
+    }
+
+    private async Task FlushCoreAsync()
+    {
+        var failures = new List<Exception>();
+        try
+        {
+            foreach (var write in _writes)
+                try { await write(); }
+                catch (Exception error) { failures.Add(error); }
+        }
+        finally { _writes.Clear(); }
+        if (failures.Count == 0) _completion.SetResult();
+        else _completion.SetException(new AggregateException("动效截图保存失败", failures));
+    }
+}
+
 /// <summary>采样前预备独立像素帧；128MiB仅限制预分配，耗尽后继续分配并保留每一帧，不能截断证据。</summary>
 internal sealed class MotionFrameBuffers
 {

@@ -38,6 +38,17 @@
 - 6a35ad5e 连续性：订阅库稳定 Full 为 147 帧、37 个中段、0 空白，最大间隔 13.7144 ms，判定 passed；主页稳定 Full 为 106 帧、36 个中段、0 空白，最大间隔 240.8382 ms，判定 `unverified: capture-gap-exceeds-limit`，仍未验证。仅 5 份回执，覆盖订阅库四态与主页稳定 Full；主页后 3 态因断言中止而未执行，不能记为候选 8 态通过。
 - 6a35ad5e 诊断边界：主页索引 63 单次捕获 240.8308 ms、`CopyMs` 239.7479 ms、GC 差值 1/1/1 同窗，不能确定唯一根因；慢捕获与下一起点大间隔属于同一事件。已发布帧数 106 低于 256，未见已发布回退分配帧；未发布的在途取消捕获也可能取用缓冲，不能仅凭帧数推断绝对分配次数。双池预备与强保留已经生效后仍失败，不能证明根因已消除；25 ms、全帧判定与 ROI 不变，后续因果诊断另行记录。
 - 6a35ad5e 原始三份 JSON 在 `artifacts/popular-shimmer/continuity-candidate-6a35ad5e-raw/`，回执 `archive-receipt.json` 与分析 `continuity-diagnosis.json` 均保留，来源／归档 SHA256 一致，扫描 0 可疑值；早期分析写有仍在运行，仅覆盖当时原始连续性数据，最终整分区结论取本轮 summary。普通候选 Doctor/prove 未执行，快捷方式未刷新，不能借用早期普通启动结果代表本候选；第 335 条仍开放。
+- 延后 PNG 诊断与候选调整：以下诊断与探针编码调整单列，原正式候选的失败记录继续保留。
+- PID31136 GC 诊断运行 `shell-probe-20261230-065824846-31136` 最终 41/44、三项失败，退出 1，`hostFailure=false`、`screenFailure=false`；GC 跟踪开销存在，正式候选 43/44 历史不变。诊断报告 `artifacts/popular-shimmer/continuity-candidate-6a35ad5e-gc-diagnostic/summary.json`，跟踪与原始数据在 `artifacts/popular-shimmer/continuity-candidate-6a35ad5e-gc-trace/`，诊断不能替代正式验收。
+- PID31136 三红边界：连接动画采屏期间窗口移动，143 帧中 36 帧 invalid，home 未执行；菜单取屏前已关闭；管理截图有 Chrome PID29704 遮挡，均未查明调用者或产品归因。连接动画在订阅库稳定 Full 即中止，不能记为双入口或八态已验。
+- GC 跟踪为 60 秒、17 次 GC、0 丢事件，含 Induced NonConcurrent gen2 两次、InducedNotForced Background gen2 一次，无 PMFullGC；这些事件不能识别托管或原生调用者。采帧内的三代计数差值均为 0，且跟踪与采样没有共同事件标记，只能按 UTC 与文件元数据粗略关联，不能把它们改写为同一次停顿的因果证明。
+- 延后编码接线：marker 在八态前只生成一次；source/final 在原位 guard/capture，保留当时归属、几何和像素，flight 保留原帧；每六帧及末帧的展示选择与完整判定原帧均不变。两入口采完或失败退出后，最终 JSON 和所有 PNG 独立尝试；原错误保留，采样、清理或编码的追加错误不能覆盖先前错误。
+- 新增保留开销：14×1280×850×4 = 60,928,000 B = 58.10546875 MiB，仅全窗保留像素估算，不含双池、flight 额外帧、对象头、编码器与解码图，不是总量或实测私有内存。14 张按两入口各 3 张非 arriving 源图与 4 张最终图计算，其他对象与进程开销另计。
+- 25 ms、ROI 与全帧判定不变；减少主动编码干扰仅是候选调整，未确定 GC 根因。新候选仍待验，第 335 条仍开放，未合并、未推送；普通候选启动与快捷方式核对仍待本轮候选实证。
+- 延后 PNG 离线行为红测 87 项、80 过、7 败、0 跳过，日志 `artifacts/motion-deferred-images/red-behavior-tests-corrected.log`；修后定向 106/106，失败 0、跳过 0，日志 `artifacts/motion-deferred-images/green-tests.log`，不能代表新候选实屏通过。7 项红行为覆盖入队不执行、串行等待、失败后继续、原异常聚合与不重试、封口拒绝追加，以及两项原位捕获后延后编码。
+- 首次红测编译有 18 个错误，日志 `artifacts/motion-deferred-images/red-build.log`；首次测试组名错误保留在 `artifacts/motion-deferred-images/red-behavior-tests.log`，均不计行为失败。修正组名后的红测编译与修后主测编译均 0 警告、0 错误，日志为同目录 `red-behavior-build.log`、`green-build.log`；106/106 为加入最终九项错误收口回归前的历史结果。
+- 延后 PNG 最终三组 115/115，失败 0、跳过 0，日志 `artifacts/motion-deferred-images/final-tests.log`；Tests 编译 0 警告、0 错误，日志 `artifacts/motion-deferred-images/final-tests-build.log`。Shell 编译 0 警告、0 错误，耗时 5:56.00，日志 `artifacts/motion-deferred-images/shell-build.log`；架构 17/17，失败 0、跳过 0，日志 `artifacts/motion-deferred-images/architecture.log`。这些定向检查不代表全量主测或新候选原生通过。
+- 页面契约首轮 587/774，失败 187、跳过 0，失败涉及匿名夹具回收站权限，日志 `artifacts/motion-deferred-images/page-contract.log`；该次 run 构建输出含 NU1900，不能称整轮零警告。提权运行同套件／同产物 774/774，失败 0、跳过 0，日志 `artifacts/motion-deferred-images/page-contract-elevated.log`，首失败保留；首轮经 dotnet run，提权轮直接运行同一 DLL，命令不同。主树政策自测 1060 个拒绝反例、exit 0，日志 `artifacts/motion-deferred-images/policy.log`。
 - 早期 dev 结果历史：首轮 43/44，探针服务接线已修；第二轮 42/44，连续性检查器将原生 Gravity 弧线误拒，且采屏有大间隙，因此当时连续性仍记未验证；另一取消后重新订阅用例被 Chrome 遮挡，不能算当轮实屏通过。原始失败保留，不以本次八态通过改写旧结果。
 - v5 原生补验：主屏 MoviePilot 分区 43/44，唯一红项为正式 Shell 的封面连续进入详情，判定 `unverified: invalid-or-unstable-capture`，连续性仍未验证；归档 `artifacts/popular-shimmer/continuity-debug-v5/summary.json`。161 帧原始数据中首 3 帧与约 305 ms 开始的索引 43 帧均为 `Stable=false`；旧原始数据未保留逐帧 before/after 与像素几何诊断，不能定位不稳定原因，也不能把提前拒绝时的 `MaxGapMs=0` 解释为零间隔。
 - v6 诊断补验：每帧保存 `MotionCaptureBounds`、before/after 客户区与实际像素原始几何，`captures` 连同时间与诊断完整输出；`Evaluate` 仍使用全帧、不筛选，25 ms 门槛不变。v6 原生结果按历史保留于下项；诊断扩展本身不能代替原生连续性通过，v7 开发件实屏结果见上项。
@@ -55,6 +66,8 @@
 - f70af261 候选失败与缓冲文档补验：新增两项直接状态／反例测试，覆盖 76 个候选及缓冲拒绝反例，另扩展 4 个配方反例；完整验证技能测试 80/80，失败 0、跳过 0。两轮候选、缓冲行为与 Shell 实证的更新前红测及更新后绿测保留在 `artifacts/popular-shimmer/continuity-candidate-failure-docs/`；当前候选连续性仍未验证，文档检查不构成交付通过。
 - 40afb276 候选失败与双池寿命文档补验：新增两项状态／反例测试，覆盖本轮 102 个拒绝反例；完整验证技能测试 82/82，失败 0、跳过 0。更新前红测与更新后绿测位于 `artifacts/popular-shimmer/continuity-prepared-candidate-docs/`；断言限定本轮失败段，保留 f70 两轮历史、5 态执行边界、双池预算成本、旧错误缺少阶段与新诊断非根因的边界，不能代表后续候选通过。
 - 6a35ad5e 候选失败文档补验：新增两项状态／反例测试，覆盖本轮 58 个拒绝反例；完整验证技能测试 84/84，失败 0、跳过 0。更新前红测、更新后绿测及文档／测试源码 SHA256 绑定回执位于 `artifacts/popular-shimmer/continuity-candidate-6a35ad5e-docs/`，只证明本轮记录准确，不能代表候选连续性或统一交付通过。
+- 延后 PNG 文档补验：新增两项状态／反例测试，覆盖本轮 104 个拒绝反例；完整验证技能测试 86/86，失败 0、跳过 0。旧说明红测 2 项、85 个失败子项，最终离线检查补录前再红测 2 项、9 个失败子项，页面重试命令边界更正前再红测 2 项、3 个失败子项，日志与更新后绿测位于 `artifacts/motion-deferred-images/docs/`；这些检查只验证记录及证据边界，不代表新候选通过。
+- 延后 PNG 文档检查：链接 233 文件、Agent 文档 82 文件、3 文档中 1 个命令块均为 0 问题，4 文件行尾与空白检查、`git diff --check`、默认及本轮三文档凭据检查均通过；实际退出码见同目录 `check-exits.json`，文档／测试源码绑定与检查汇总见 `source-bindings.json`、`summary.json`。
 - 证据边界：`d414b63a` 及其原生回执、首尾截图、候选和启动数字属于历史，不能代表本轮正式 Shell 连续性通过；下方完整保留历史记录。采样连续只说明已捕获帧中未观察到缺图，不代表穷尽 DWM 呈现帧或自然帧率。
 - 状态：工作树 `.claude/worktrees/popular-shimmer`，分支 `fix/popular-shimmer`，未合并、未推送，第 335 条仍开放；本轮开发件八态及主屏整分区已验，最终候选与统一交付仍待完成。
 

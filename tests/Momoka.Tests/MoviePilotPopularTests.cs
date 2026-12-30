@@ -218,6 +218,68 @@ internal static class MoviePilotPopularTests
             Assert.DoesNotContain("MoviePilotPosterTransition.Prepare(", source, "真实入口探针不能直接准备票据代替点击");
         });
 
+        Test("订阅封面连续性探针：八态共用匿名图且原位采屏后统一延后编码", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(FindRoot(), "src/Momoka.Shell/ShellNavigationProbe.SubscriptionConnected.cs"));
+            var queue = source.IndexOf("var imageWrites = new MotionImageWrites();", StringComparison.Ordinal);
+            var marker = source.IndexOf("png = await CoverMarkedImageAsync(260, 375);", StringComparison.Ordinal);
+            var scenarios = source.IndexOf("foreach (var home in new[] { false, true })", StringComparison.Ordinal);
+            var check = source.IndexOf("async Task CheckAsync(", StringComparison.Ordinal);
+            var flush = source.IndexOf("await imageWrites.FlushAsync();", StringComparison.Ordinal);
+            Assert.True(queue >= 0 && marker > queue && scenarios > marker && flush > scenarios && check > flush,
+                "两入口八态之前只生成一次匿名图，全部场景退出之后才能刷新截图队列");
+            Assert.Equal(1, source.Split("CoverMarkedImageAsync(260, 375)").Length - 1);
+            Assert.Equal(1, source.Split("imageWrites.FlushAsync()").Length - 1);
+            var scenes = source[check..];
+            Assert.Contains("new SubscriptionProbeServer { Poster = png }", scenes);
+            Assert.Contains("if (!arriving) await SaveProbeScreenAsync(prefix + \"-source-screen.png\", deferred: imageWrites);", scenes);
+            Assert.Contains("await SaveProbeScreenAsync(prefix + \"-final-screen.png\", deferred: imageWrites);", scenes);
+            Assert.DoesNotContain("CompositionPlaybackProbe.SaveScreenAsync", scenes, "原位采屏仍须经过统一弹层、主屏和岛尺寸守卫");
+            Assert.DoesNotContain("await retained.SaveAsync", scenes);
+            Assert.DoesNotContain("await pixels[index].Frame.SaveAsync", scenes);
+            Assert.DoesNotContain("FlushAsync", scenes, "八态内部不能刷新PNG写入");
+            var retain = scenes.IndexOf("void RetainFlightImages()", StringComparison.Ordinal);
+            Assert.True(retain >= 0);
+            var retained = scenes[retain..];
+            Assert.Contains("if (flightImagesRetained || sampler is null) return;", retained);
+            Assert.Contains("index % 6 == 0 || index == pixels.Count - 1", retained, "展示图片沿用原每六帧及末帧选择");
+            Assert.Contains("var retained = pixels[index].Frame;", retained);
+            Assert.Contains("$\"{prefix}-flight-{index:000}-screen.png\"", retained);
+            Assert.Contains("imageWrites.Add(() => retained.SaveAsync(path));", retained, "队列须持有已捕获的原帧，不能在写入时重新采屏");
+        });
+
+        Test("订阅封面连续性探针：停止采样后保留失败截图并独立尝试JSON和全部PNG", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(FindRoot(), "src/Momoka.Shell/ShellNavigationProbe.SubscriptionConnected.cs"));
+            var check = source.IndexOf("async Task CheckAsync(", StringComparison.Ordinal);
+            Assert.True(check >= 0);
+            var outer = source[..check];
+            var json = outer.IndexOf("await WritePerformanceEvidenceAsync(\"mp-subscription-shell-connected.json\", evidence);", StringComparison.Ordinal);
+            var flush = outer.IndexOf("await imageWrites.FlushAsync();", StringComparison.Ordinal);
+            var heldWall = outer.IndexOf("GC.KeepAlive(wallBuffers);", StringComparison.Ordinal);
+            var heldHome = outer.IndexOf("GC.KeepAlive(homeBuffers);", StringComparison.Ordinal);
+            Assert.True(json >= 0 && flush > json && heldWall > flush && heldHome > heldWall);
+            Assert.Contains("catch (Exception error) { RememberFailure(error); }", outer[..json], "原检查失败须先保留，再进入最终证据写出");
+            Assert.Contains("finally", outer[json..flush], "JSON失败也要尝试已保留截图的全部写入");
+            Assert.Contains("catch (Exception error) { RememberFailure(error); }", outer[json..flush]);
+            Assert.Contains("finally", outer[flush..heldWall], "PNG失败仍须强保留两个独立像素池到退出");
+            Assert.Contains("if (failures.Count == 1) failures[0].Throw();", outer, "单个原异常须保留实例和原始堆栈");
+            Assert.Contains("failures.Select(failure => failure.SourceException)", outer, "多错误按记录顺序聚合，原检查失败须为首项");
+            Assert.Contains("ReferenceEquals(failure.SourceException, error)", outer, "重复等待同一采样失败不能重复收录原异常");
+            Assert.Contains("failures.Add(ExceptionDispatchInfo.Capture(error));", outer);
+            var scenes = source[check..];
+            var caught = scenes.IndexOf("catch (Exception error) { RememberFailure(error); }", StringComparison.Ordinal);
+            var cancel = scenes.IndexOf("try { stopping.Cancel(); }", StringComparison.Ordinal);
+            var stopped = scenes.IndexOf("try { if (sampler is not null) await sampler; }", StringComparison.Ordinal);
+            var retained = scenes.IndexOf("try { RetainFlightImages(); }", stopped, StringComparison.Ordinal);
+            var release = scenes.IndexOf("Call(shell, \"ReleaseContent\");", retained, StringComparison.Ordinal);
+            var rethrow = scenes.IndexOf("if (failures.Count > 0) failures[0].Throw();", release, StringComparison.Ordinal);
+            Assert.True(caught >= 0 && cancel > caught && stopped > cancel && retained > stopped && release > retained && rethrow > release,
+                "先保留主错误，取消并等待采样退出，再保留已捕获原帧及释放页面，最后回传主错误");
+            Assert.Contains("catch (Exception error) { RememberFailure(error); }", scenes[stopped..retained],
+                "停止等待中的采样失败不得覆盖先前的连续性错误或阻断保留截图");
+        });
+
         Test("订阅封面连续性探针：逐帧保留原始采屏边界且全帧使用25ms门槛", () =>
         {
             var root = FindRoot();
@@ -229,7 +291,7 @@ internal static class MoviePilotPopularTests
                 "原始时间、像素、边界和诊断必须成组保留，不能事后重建采屏位置");
             var readings = source.IndexOf("var readings = pixels.Select(sample => ReadSubscriptionMarker(", StringComparison.Ordinal);
             Assert.True(readings >= 0, "缺少全部原始采样的标记读数");
-            var screenshots = source.IndexOf("foreach (var index in Enumerable.Range(0, pixels.Count)", readings, StringComparison.Ordinal);
+            var screenshots = source.IndexOf("RetainFlightImages();", readings, StringComparison.Ordinal);
             Assert.True(screenshots > readings, "完整采样须先判断和写诊断，再抽取展示截图");
             var diagnostic = source[readings..screenshots];
             var compact = string.Concat(diagnostic.Where(character => !char.IsWhiteSpace(character)));

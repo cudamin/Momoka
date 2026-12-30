@@ -490,6 +490,37 @@ def subscription_retained_candidate_doc_issues(documents: dict[str, str]) -> lis
     return issues
 
 
+def subscription_deferred_images_doc_issues(documents: dict[str, str]) -> list[str]:
+    """Keep diagnostic failures and deferred encoding separate from acceptance."""
+    issues = []
+    shared = (
+        (r"PID31136 GC 诊断[^\n]*41/44[^\n]*三项失败[^\n]*跟踪开销[^\n]*正式候选 43/44 历史不变", "diagnostic and acceptance separation"),
+        (r"连接动画[^\n]*窗口移动[^\n]*143 帧中 36 帧 invalid[^\n]*home 未执行[^\n]*菜单[^\n]*取屏前已关闭[^\n]*管理[^\n]*Chrome PID29704 遮挡[^\n]*均未查明调用者或产品归因", "three diagnostic failure limits"),
+        (r"60 秒[^\n]*17 次 GC[^\n]*0 丢事件[^\n]*Induced NonConcurrent gen2 两次[^\n]*InducedNotForced Background gen2 一次[^\n]*无 PMFullGC[^\n]*不能识别托管或原生调用者", "gc observations are not attribution"),
+        (r"marker[^\n]*八态前只生成一次[^\n]*source/final[^\n]*原位 guard/capture[^\n]*flight[^\n]*保留原帧", "capture before deferred encoding"),
+        (r"两入口采完或失败退出后[^\n]*最终 JSON 和所有 PNG 独立尝试[^\n]*原错误保留", "independent evidence writes and original error"),
+        (r"14×1280×850×4 = 60,928,000 B = 58\.10546875 MiB[^\n]*仅全窗保留像素估算[^\n]*不含双池、flight 额外帧、对象头、编码器与解码图[^\n]*不是总量或实测私有内存", "incremental retained pixel budget"),
+        (r"25 ms、ROI 与全帧判定不变[^\n]*减少主动编码干扰仅是候选调整[^\n]*未确定 GC 根因", "unchanged criteria and causal uncertainty"),
+        (r"新候选仍待验[^\n]*335 条仍开放[^\n]*未合并、未推送", "deferred candidate remains pending"),
+    )
+    for name, content in documents.items():
+        section = content.partition("延后 PNG 诊断与候选调整")[2].partition("- 早期 dev")[0].partition("\n## Gotchas")[0].replace("`", "")
+        requirements = shared
+        if name != "recipe":
+            requirements += (
+                (r"continuity-candidate-6a35ad5e-gc-diagnostic/summary\.json[^\n]*continuity-candidate-6a35ad5e-gc-trace/[^\n]*诊断不能替代正式验收", "diagnostic evidence provenance"),
+                (r"行为红测 87 项、80 过、7 败、0 跳过[^\n]*red-behavior-tests-corrected\.log[^\n]*修后定向 106/106[^\n]*失败 0、跳过 0[^\n]*green-tests\.log[^\n]*不能代表新候选实屏通过", "offline behavior evidence boundary"),
+                (r"首次红测编译[^\n]*18 个错误[^\n]*red-build\.log[^\n]*首次测试组名错误[^\n]*red-behavior-tests\.log[^\n]*均不计行为失败", "initial setup failures retained"),
+                (r"最终三组 115/115[^\n]*失败 0、跳过 0[^\n]*final-tests\.log[^\n]*Tests 编译 0 警告、0 错误[^\n]*final-tests-build\.log", "final offline validation scope"),
+                (r"Shell 编译 0 警告、0 错误[^\n]*5:56\.00[^\n]*shell-build\.log[^\n]*架构 17/17[^\n]*architecture\.log", "current shell and architecture evidence"),
+                (r"页面契约首轮 587/774[^\n]*失败 187[^\n]*回收站权限[^\n]*page-contract\.log[^\n]*NU1900[^\n]*提权运行同套件／同产物 774/774[^\n]*page-contract-elevated\.log[^\n]*首失败保留", "page contract permission retry boundary"),
+            )
+        for pattern, issue in requirements:
+            if not re.search(pattern, section):
+                issues.append(name + " " + issue)
+    return issues
+
+
 class VerificationSkillTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -1127,6 +1158,71 @@ class VerificationSkillTests(unittest.TestCase):
                     mutated = dict(documents)
                     mutated[name] = content.replace(original, replacement)
                     self.assertIn(name + " " + issue, subscription_retained_candidate_doc_issues(mutated))
+
+    def test_subscription_deferred_images_preserve_diagnostics_and_pending_status(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        self.assertEqual(subscription_deferred_images_doc_issues(documents), [])
+
+    def test_subscription_deferred_images_reject_overclaims_and_lost_failure_evidence(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        shared_mutations = (
+            ("41/44", "44/44", "diagnostic and acceptance separation"),
+            ("正式候选 43/44 历史不变", "正式候选历史改为通过", "diagnostic and acceptance separation"),
+            ("143 帧中 36 帧 invalid", "143 帧中 0 帧 invalid", "three diagnostic failure limits"),
+            ("home 未执行", "home 已通过", "three diagnostic failure limits"),
+            ("取屏前已关闭", "取屏时仍打开", "three diagnostic failure limits"),
+            ("Chrome PID29704 遮挡", "没有遮挡", "three diagnostic failure limits"),
+            ("均未查明调用者或产品归因", "均已确定为产品缺陷", "three diagnostic failure limits"),
+            ("17 次 GC", "18 次 GC", "gc observations are not attribution"),
+            ("0 丢事件", "1 丢事件", "gc observations are not attribution"),
+            ("无 PMFullGC", "已证明 PMFullGC", "gc observations are not attribution"),
+            ("不能识别托管或原生调用者", "已识别产品调用者", "gc observations are not attribution"),
+            ("八态前只生成一次", "每态重新生成", "capture before deferred encoding"),
+            ("原位 guard/capture", "延后 guard/capture", "capture before deferred encoding"),
+            ("保留原帧", "重新抓取帧", "capture before deferred encoding"),
+            ("两入口采完或失败退出后", "每态采样前", "independent evidence writes and original error"),
+            ("最终 JSON 和所有 PNG 独立尝试", "JSON 失败就跳过 PNG", "independent evidence writes and original error"),
+            ("原错误保留", "覆盖原错误", "independent evidence writes and original error"),
+            ("60,928,000 B", "6,092,800 B", "incremental retained pixel budget"),
+            ("58.10546875 MiB", "5.810546875 MiB", "incremental retained pixel budget"),
+            ("仅全窗保留像素估算", "程序总内存实测", "incremental retained pixel budget"),
+            ("不是总量或实测私有内存", "就是总量与实测私有内存", "incremental retained pixel budget"),
+            ("25 ms、ROI 与全帧判定不变", "放宽为 250 ms 并筛帧", "unchanged criteria and causal uncertainty"),
+            ("未确定 GC 根因", "已确定 GC 根因", "unchanged criteria and causal uncertainty"),
+            ("新候选仍待验", "新候选已经通过", "deferred candidate remains pending"),
+            ("335 条仍开放", "335 条已销账", "deferred candidate remains pending"),
+            ("未合并、未推送", "已合并、已推送", "deferred candidate remains pending"),
+        )
+        historical_mutations = (
+            ("诊断不能替代正式验收", "诊断可以替代正式验收", "diagnostic evidence provenance"),
+            ("87 项、80 过、7 败、0 跳过", "87 项全部通过", "offline behavior evidence boundary"),
+            ("106/106", "107/107", "offline behavior evidence boundary"),
+            ("不能代表新候选实屏通过", "代表新候选实屏通过", "offline behavior evidence boundary"),
+            ("18 个错误", "0 个错误", "initial setup failures retained"),
+            ("均不计行为失败", "均算作行为回归失败", "initial setup failures retained"),
+            ("最终三组 115/115", "最终全量 115/115", "final offline validation scope"),
+            ("Tests 编译 0 警告、0 错误", "Tests 编译尚未验证", "final offline validation scope"),
+            ("5:56.00", "0:56.00", "current shell and architecture evidence"),
+            ("架构 17/17", "架构未执行", "current shell and architecture evidence"),
+            ("页面契约首轮 587/774", "页面契约首轮 774/774", "page contract permission retry boundary"),
+            ("提权运行同套件／同产物", "提权同命令", "page contract permission retry boundary"),
+            ("首失败保留", "首失败删除", "page contract permission retry boundary"),
+        )
+        for name, content in documents.items():
+            for original, replacement, issue in shared_mutations + (() if name == "recipe" else historical_mutations):
+                with self.subTest(name=name, original=original):
+                    self.assertTrue(original in content, "mutation no longer applies: " + original)
+                    mutated = dict(documents)
+                    mutated[name] = content.replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_deferred_images_doc_issues(mutated))
 
     def test_subscription_guidance_distinguishes_files_account_and_playback(self) -> None:
         detail = read(ROOT / "docs/MoviePilot订阅.md")
