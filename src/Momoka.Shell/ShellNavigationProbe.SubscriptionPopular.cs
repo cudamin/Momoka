@@ -153,7 +153,7 @@ internal sealed partial class ShellNavigationProbe
         await CheckQueryAsync(7, "电视剧", "count", "10759");
         await UsePopularMenuAsync(popular, "Genre", "PopularGenre10759", "PopularGenre10768");
         await CheckQueryAsync(8, "电视剧", "count", "10768");
-        await UsePopularMenuAsync(popular, "Genre", "PopularGenre10768", null, browseToTop: true);
+        await UsePopularMenuAsync(popular, "Genre", "PopularGenre10768", null, "mp-popular-series-reopened-screen.png", browseToTop: true);
         await UsePopularMenuAsync(popular, "Genre", "PopularGenre10768", null, "mp-popular-series-selected-screen.png");
         Require(server.PopularReads == 8, "重新查看末尾风格触发了额外查询");
         RequirePopularToolbar(popular);
@@ -210,11 +210,19 @@ internal sealed partial class ShellNavigationProbe
         var selected = entries.Single(entry => entry.IsChecked);
         Require(selected.AutomationId == current && selected.Label == AutomationProperties.GetItemStatus(button)
             && chevron.Glyph == "\uE70E", field + " 菜单勾选和按钮不一致");
-        if (screenshot is not null) await SaveProbeScreenAsync(screenshot, OpenMenuPopup());
-        Require(list.ContainerFromItem(selected) is ListViewItem row && Bounds(row, list).Top >= -1
+        // 弹层完成布局后，列表可能仍在为本次打开的勾选行生成容器并滚动。
+        bool CurrentChoiceVisible() => menu.IsOpen && list.ContainerFromItem(selected) is ListViewItem { IsLoaded: true } row
+            && row.ActualHeight > 0 && Bounds(row, list).Top >= -1
             && Bounds(row, list).Bottom <= list.ActualHeight + 1
-            && Descendants(row).OfType<FontIcon>().Any(icon => icon.Visibility == Visibility.Visible),
-            $"{field} 菜单未显示当前选项的勾选：{selected.Label}");
+            && Descendants(row).OfType<FontIcon>().Any(icon => icon.Visibility == Visibility.Visible);
+        try { await UntilAsync(CurrentChoiceVisible); }
+        catch (TimeoutException error)
+        {
+            if (menu.IsOpen && screenshot is not null) await SaveProbeScreenAsync(screenshot, OpenMenuPopup());
+            throw new TimeoutException($"{field} 菜单未显示当前选项的勾选：{selected.Label}", error);
+        }
+        if (screenshot is not null) await SaveProbeScreenAsync(screenshot, OpenMenuPopup());
+        Require(CurrentChoiceVisible(), $"{field} 菜单勾选行离开了视口：{selected.Label}");
         if (browseToTop)
         {
             // 模拟查看列表开头后取消。下次打开时只能由产品把当前项带回视口。

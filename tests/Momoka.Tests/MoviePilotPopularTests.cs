@@ -87,6 +87,17 @@ internal static class MoviePilotPopularTests
             Assert.Equal("OnChoiceClick", (string?)list.Attribute("ItemClick"));
         });
 
+        Test("热门订阅风格探针：勾选行可见后才取证，两次重开都保留截图", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(FindRoot(), "src/Momoka.Shell/ShellNavigationProbe.SubscriptionPopular.cs"));
+            var ready = probe.IndexOf("await UntilAsync(CurrentChoiceVisible)", StringComparison.Ordinal);
+            var capture = probe.LastIndexOf("await SaveProbeScreenAsync(screenshot, OpenMenuPopup())", StringComparison.Ordinal);
+            var verify = probe.IndexOf("Require(CurrentChoiceVisible()", StringComparison.Ordinal);
+            Assert.True(ready >= 0 && ready < capture && capture < verify, "先等实际状态，截图后复查");
+            Assert.Contains("mp-popular-series-reopened-screen.png", probe);
+            Assert.Contains("mp-popular-series-selected-screen.png", probe);
+        });
+
         Test("热门订阅封面：保留流光与普通打开，不准备详情关联票据", () =>
         {
             var root = FindRoot();
