@@ -2085,7 +2085,7 @@ class VerificationSkillTests(unittest.TestCase):
         roles = read(ROOT / "docs/前端一致性.md")
         self.assertRegex(roles, r"ShortcutSearchBox.*SettingsSearchBox.*Theme/Styles\.xaml.*EgSearchBoxStyle"
                                 r".*EgSearchLeadingTextBoxStyle.*EgSearchGlyphStyle.*36 DIP.*EgSearchCornerRadius"
-                                r".*32,6,8,6.*E721.*32 DIP.*EgBodyFontSize.*EgTextDimBrush")
+                                r".*32,0,8,0.*VerticalContentAlignment=Center.*E721.*32 DIP.*EgBodyFontSize.*EgTextDimBrush")
         self.assertRegex(roles, r"左栏.*Theme/TextInputs\.xaml.*SettingsScroll.*FormInputs\.xaml.*EgWindowColor"
                                 r".*EgBorderStrongColor.*1 DIP.*高对比度.*可点击.*跳过 Tab.*Raw.*关闭命中.*#搜索框同屏核对")
         guide = read(ROOT / "docs/开发与验证.md")
