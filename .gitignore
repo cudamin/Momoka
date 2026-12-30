@@ -36,6 +36,8 @@ shell.png
 .workbuddy/
 .workbuddy-ai/
 .zcode/
+# ZCode 的忽略规则文件，属工具私有配置而非项目源码
+.zcodeignore
 # AI coding-tool session data is local user state, not project source.
 .opencode/
 # Codex 的本机 MCP 配置（写着开发机绝对路径，如 xamlmcp.exe），属本机状态而非项目源码
