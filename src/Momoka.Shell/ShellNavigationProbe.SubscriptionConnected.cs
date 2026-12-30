@@ -30,9 +30,11 @@ internal sealed partial class ShellNavigationProbe
             wallBuffers = new MotionFrameBuffers(captureRegion.Area.Right - captureRegion.Area.Left + 1, captureRegion.Area.Bottom - captureRegion.Area.Top + 1, 256);
             homeBuffers = new MotionFrameBuffers(captureRegion.Area.Right - captureRegion.Area.Left + 1, captureRegion.Area.Bottom - captureRegion.Area.Top + 1, 256);
             png = await CoverMarkedImageAsync(260, 375);
+            // 先连续采集两个入口，避免在主页采屏前额外保留三轮夹具的整窗截图。
+            foreach (var home in new[] { false, true })
+                await CheckAsync(home, UiAnimationLevel.Full, hasPoster: true);
             foreach (var home in new[] { false, true })
             {
-                await CheckAsync(home, UiAnimationLevel.Full, hasPoster: true);
                 await CheckAsync(home, UiAnimationLevel.Full, hasPoster: true, arriving: true);
                 await CheckAsync(home, UiAnimationLevel.Off, hasPoster: true);
                 await CheckAsync(home, UiAnimationLevel.Full, hasPoster: false);

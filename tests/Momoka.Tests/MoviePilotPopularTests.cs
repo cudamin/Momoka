@@ -273,6 +273,11 @@ internal static class MoviePilotPopularTests
             var flush = source.IndexOf("await imageWrites.FlushAsync();", StringComparison.Ordinal);
             Assert.True(queue >= 0 && marker > queue && scenarios > marker && flush > scenarios && check > flush,
                 "两入口八态之前只生成一次匿名图，全部场景退出之后才能刷新截图队列");
+            var passes = source[scenarios..flush].Split("foreach (var home in new[] { false, true })");
+            Assert.Equal(3, passes.Length, "先连续采集两个入口，再运行其余六个场景，避免中间堆积整窗截图");
+            Assert.Equal(1, passes[1].Split("await CheckAsync(").Length - 1);
+            Assert.Contains("await CheckAsync(home, UiAnimationLevel.Full, hasPoster: true);", passes[1]);
+            Assert.Equal(3, passes[2].Split("await CheckAsync(").Length - 1);
             Assert.Equal(1, source.Split("CoverMarkedImageAsync(260, 375)").Length - 1);
             Assert.Equal(1, source.Split("imageWrites.FlushAsync()").Length - 1);
             var scenes = source[check..];
