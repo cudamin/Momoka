@@ -5,6 +5,7 @@ using Momoka.Diagnostics;
 using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Shell.Interop;
+using Momoka.Shell.ViewModels;
 using static Momoka.Infrastructure.StartupArgs;
 
 namespace Momoka.Shell;
@@ -173,6 +174,7 @@ internal static class StandalonePlaybackProbe
                 token, "独占播放器已载入匿名长章");
             await Task.Delay(2600, token); // 和短章同样等临时消息消退，不把它计作预览。
             await CheckSkipPreviewAsync(handle, window, "long", token);
+            await CheckBitrateAsync(handle, window, token);
             await CloseWindowAsync(handle, window, token);
             await handle.DisposeAsync();
             await handle.NativeShutdownCompletion.WaitAsync(TimeSpan.FromSeconds(8), token);
@@ -289,6 +291,56 @@ internal static class StandalonePlaybackProbe
             }
             Log.Info("独占播放本地探针", message);
         }
+        async Task CheckBitrateAsync(LibMpvHandle player, IntPtr window, CancellationToken token)
+        {
+            var messages = new System.Collections.Concurrent.ConcurrentQueue<(string Key, string Value)>();
+            void Capture(string key, string value)
+            {
+                if (key is VideoWindowContract.Bitrates or VideoWindowContract.BitrateIndex) messages.Enqueue((key, value));
+            }
+            BitrateRow[] rows = [new(Localization.UiText.Translate("原画直放"), true, null),
+                .. Momoka.Media.VideoQuality.ForSource(1080, 1920, 8_000_000).Select(q => new BitrateRow(q.Label, false, q))];
+            var snapshot = new VideoMenuSnapshot<BitrateRow>(rows);
+            player.HostMessageReceived += Capture;
+            try
+            {
+                await SendAsync("script-message-to", "uosc", "set-min-visibility", "1", "timeline,controls,speed");
+                await SendAsync("script-binding", "uosc/momoka-ui-bitrates");
+                await SaveAsync("hidden");
+                Require(messages.IsEmpty, "独占本地播放没有码率入口请求");
+                await SendAsync("script-message", VideoWindowContract.BitrateAvailable, "yes");
+                await SaveAsync("visible");
+                await SendAsync("script-binding", "uosc/momoka-ui-bitrates");
+                await UntilAsync(() => !messages.IsEmpty, token, "独占码率按钮绑定发出打开请求");
+                Require(messages.TryDequeue(out var open) && open == (VideoWindowContract.Bitrates, "open"), "独占码率请求格式正确");
+                await SendAsync("script-message", "open-menu", PlayerViewModel.BitrateMenuJson(rows, snapshot));
+                await SaveAsync("menu");
+                await SendAsync("script-binding", "uosc/menu-end");
+                await SendAsync("script-binding", "uosc/menu-activate");
+                await UntilAsync(() => !messages.IsEmpty, token, "独占码率菜单返回选中项");
+                Require(messages.TryDequeue(out var result) && result.Key == VideoWindowContract.BitrateIndex
+                    && snapshot.TryResolve(result.Value, out var selected) && selected == rows[^1], "独占码率菜单末档选择匹配原快照");
+                await SendAsync("script-message", VideoWindowContract.BitrateAvailable, "no");
+                await SendAsync("script-binding", "uosc/momoka-ui-bitrates");
+                await SaveAsync("revoked");
+                Require(messages.IsEmpty, "独占撤权后隐藏且不再打开码率菜单");
+            }
+            finally { player.HostMessageReceived -= Capture; }
+
+            async Task SendAsync(params string[] args)
+            {
+                if (!await player.CommandAsync(args, token)) throw new InvalidOperationException("独占码率探针命令被拒绝");
+            }
+
+            async Task SaveAsync(string state)
+            {
+                await Task.Delay(420, token);
+                RequireSampleWindow(window);
+                await CompositionPlaybackProbe.SaveScreenAsync(window,
+                    Path.Combine(options.Paths.LogDirectory, $"standalone-bitrate-{state}-screen.png"));
+            }
+        }
+
         async Task CheckPlayerDisplayAsync(LibMpvHandle player, IntPtr window, CancellationToken token)
         {
             using var trace = new StreamWriter(Path.Combine(options.Paths.LogDirectory, "standalone-player-display.txt")) { AutoFlush = true };

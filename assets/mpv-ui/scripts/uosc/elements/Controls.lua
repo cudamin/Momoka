@@ -1,4 +1,4 @@
--- Momoka 修改（2026-09-19、2026-09-23、2026-09-26、2026-09-29、2026-10-08、2026-10-23、2026-11-04、2026-11-18、2026-12-16）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
+-- Momoka 修改（2026-09-19、2026-09-23、2026-09-26、2026-09-29、2026-10-08、2026-10-23、2026-11-04、2026-11-18、2026-12-16、2026-12-30）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 local Element = require('elements/Element')
 local Button = require('elements/Button')
 local CycleButton = require('elements/CycleButton')
@@ -79,6 +79,8 @@ function Controls:init_options()
 		-- 画面按钮」）：这条简写留着是因为**右键点画面**仍旧通过 uosc/momoka-ui-picture-menu 这一条绑定
 		-- 呼出同一份菜单（见 main.lua 的 MenuKeys 与 bind_command），删了它右键就没菜单了。
 		['momoka-ui-versions'] = 'command:movie_filter:script-binding uosc/momoka-ui-versions?版本',
+		-- MOMOKA[bitrate] 可用档位和选择结果均由宿主管理。
+		['momoka-ui-bitrates'] = 'command:high_quality:script-binding uosc/momoka-ui-bitrates?选择码率',
 		['momoka-ui-picture-menu'] = 'command:settings:script-binding uosc/momoka-ui-picture-menu?画面菜单',
 		first = 'command:first_page:script-binding uosc/first?' .. t('First'),
 		last = 'command:last_page:script-binding uosc/last?' .. t('Last'),

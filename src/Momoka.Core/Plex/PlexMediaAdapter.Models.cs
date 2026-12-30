@@ -244,7 +244,7 @@ public sealed partial class PlexMediaAdapter
     public static List<MediaSource> Sources(JsonObject value, string itemId, PlexClient client, PlexConnection connection)
     {
         var result = new List<MediaSource>();
-        foreach (var media in Elements(value, "Media"))
+        foreach (var (mediaIndex, media) in Elements(value, "Media").Index())
         {
             var parts = Elements(media, "Part").ToArray();
             if (parts.Length == 0) continue;
@@ -252,6 +252,7 @@ public sealed partial class PlexMediaAdapter
             if (parts.Any(part => string.IsNullOrWhiteSpace(Text(part, "key")))) continue;
             var source = new MediaSource
             {
+                PlexMediaIndex = mediaIndex,
                 Id = parts.Length == 1 ? Text(first, "id")
                     : "media:" + (Blank(Text(media, "id")) ?? "part:" + Text(first, "id")),
                 ItemId = itemId,
@@ -334,6 +335,7 @@ public sealed partial class PlexMediaAdapter
             source.MediaStreams.Add(new MediaStream
             {
                 Index = index,
+                PlexFileIndex = Integer(stream, "index") is >= 0 and var fileIndex ? fileIndex : null,
                 Type = type,
                 Codec = Blank(Text(stream, "codec")),
                 Profile = Blank(Text(stream, "profile")),

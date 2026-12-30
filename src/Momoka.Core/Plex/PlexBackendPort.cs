@@ -1,4 +1,5 @@
 using Momoka.Emby;
+using Momoka.Media;
 using Momoka.Music;
 
 namespace Momoka.Plex;
@@ -49,7 +50,7 @@ internal sealed class PlexBackendAuthentication(EmbyHttp http, DeviceIdentity de
 }
 
 /// <summary>Plex 的浏览、详情与用户状态、播放端口实现。</summary>
-internal sealed class PlexBackendSession : IMediaBackendBrowse, IMediaBackendDetail, IMediaBackendPlayback,
+internal sealed class PlexBackendSession : IMediaBackendBrowse, IMediaBackendDetail, IMediaBackendPlayback, IMediaBackendTranscoding,
     IMediaBackendManagement, IMediaBackendSession
 {
     private readonly EmbyConnection _connection;
@@ -137,6 +138,15 @@ internal sealed class PlexBackendSession : IMediaBackendBrowse, IMediaBackendDet
 
     public Task ReportStartAsync(PlaybackReport report, CancellationToken cancellationToken) =>
         _media.ReportPlaybackStartAsync(report, cancellationToken);
+
+    public Task<IReadOnlyList<VideoQuality>> GetVideoQualitiesAsync(string itemId, MediaSource source, CancellationToken token) =>
+        _media.GetVideoQualitiesAsync(source, token);
+
+    public Task<TranscodeStream> OpenTranscodeAsync(TranscodeInput input, CancellationToken token) =>
+        Task.FromResult(_media.OpenTranscode(input, token));
+
+    public Task CloseTranscodeAsync(TranscodeStream stream, CancellationToken token) =>
+        _media.CloseTranscodeAsync(stream, token);
 
     public Task ReportProgressAsync(PlaybackReport report, CancellationToken cancellationToken) =>
         _media.ReportPlaybackProgressAsync(report, cancellationToken);

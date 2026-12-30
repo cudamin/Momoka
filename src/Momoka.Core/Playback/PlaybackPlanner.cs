@@ -101,7 +101,9 @@ public sealed class PlaybackPlanner(
         var title = item.ToPlaybackHeadline();
         // 飞牛适配器已将服务端条目时长补进源；剩余的 item 时长可能只是另一默认版本的展示值。
         var runTimeTicks = source.RunTimeTicks ?? (connection.IsFnNas ? 0 : item.RunTimeTicks ?? 0);
-        var profile = DescribeSource(source);
+        var profile = ticket.QualityChange?.Target is { } quality
+            ? new SourceProfile(quality.Width, quality.Height, 8, source.PrimaryVideoStream?.FrameRate ?? 0, false)
+            : DescribeSource(source);
         var hdr = CaptureHdr();
         var range = profile is null ? VideoRange.Pending : profile.Value.IsHdr ? VideoRange.Hdr : VideoRange.Sdr;
 

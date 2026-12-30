@@ -202,7 +202,7 @@ public sealed partial class PlaybackService
 
                 if (!IsCurrent(attempt)) return false;
                 attempt.StopReported = await ReportAsync(scope, "标记已看补报停止", (client, token) =>
-                    client.ReportPlaybackStoppedAsync(BuildWatched(item, attempt.SessionId), token), cancellationToken)
+                    client.ReportPlaybackStoppedAsync(Build(attempt, ticks, false, null), token), cancellationToken)
                     .ConfigureAwait(false);
                 Log.Info(Category, $"《{item.Name}》标记已看：借当前播放那一场的会话补报停止，"
                     + $"位置 {TimeFormat.Clock(ticks)}，{(attempt.StopReported ? "服务器收下了" : "没发出去")}");
@@ -419,6 +419,7 @@ public sealed partial class PlaybackService
         {
             FnNasSelection = request.FnNasSelection,
             PlexSelection = request.PlexSelection,
+            PlayMethod = request.Transcode is null ? "DirectStream" : "Transcode",
             ItemId = request.ItemId,
             MediaSourceId = request.MediaSourceId,
             PlaySessionId = sessionId,

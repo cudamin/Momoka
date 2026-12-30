@@ -8,7 +8,7 @@ using Momoka.Shell.ViewModels;
 namespace Momoka.Shell.Views;
 
 /// <summary>
-/// The player's seven flyouts: 选集, 版本, 音轨, 字幕, 倍速, 画面 and ⚙更多.
+/// Player flyouts including 选集, 版本, 码率, 音轨, 字幕, 倍速 and 画面.
 /// <para>
 /// All of them are built as they open rather than declared in XAML, because every row of every one of them
 /// shows a current value — which episode is playing, which version of the file is on screen, which track mpv
@@ -176,6 +176,30 @@ public sealed partial class PlayerPage
             };
 
             VersionMenu.Items.Add(row);
+        }
+    }
+
+    private void OnBitrateMenuOpening(object sender, object e)
+    {
+        BitrateMenu.Items.Clear();
+        if (!Attached || !ViewModel.Bitrates.Visible) return;
+        FitMenuToWindow(BitrateMenu, BitrateButton);
+        var context = ViewModel.CaptureInteraction();
+        var group = "bitrate-" + Guid.NewGuid().ToString("N");
+        foreach (var choice in ViewModel.Bitrates.Rows)
+        {
+            var row = new RadioMenuFlyoutItem
+            {
+                Text = choice.Label,
+                GroupName = group,
+                IsChecked = choice.Selected,
+                Name = choice.Quality is { } quality ? $"Bitrate_{quality.Height}_{quality.Bitrate}" : "BitrateOriginal"
+            };
+            row.Click += (_, _) =>
+            {
+                if (Attached && ViewModel.IsCurrentInteraction(context)) ViewModel.Bitrates.Select(choice);
+            };
+            BitrateMenu.Items.Add(row);
         }
     }
 

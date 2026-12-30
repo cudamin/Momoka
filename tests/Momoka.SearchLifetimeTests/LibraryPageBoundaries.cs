@@ -136,6 +136,9 @@ namespace Momoka.Shell.Views
         internal Microsoft.UI.Xaml.Controls.TextBox SearchUnavailableTitle { get; } = new();
         internal Microsoft.UI.Xaml.Controls.TextBox SearchUnavailableMessage { get; } = new();
         internal Microsoft.UI.Xaml.Controls.TextBox SearchInput { get; } = new();
+        internal Microsoft.UI.Xaml.Controls.TextBox? TitleEditor { get; set; }
+        private Microsoft.UI.Xaml.Controls.TextBox SearchEditor => TitleEditor ?? SearchInput;
+        internal bool _selecting;
         internal string? SavedSearchTerm => _request.SearchTerm;
         internal Momoka.Shell.ViewModels.MoviePilotSearchSnapshot? SavedMoviePilotSearch => _request.MoviePilotSearch;
         private double ContentScrollOffset => _request.IsSearch ? 73 : 0;

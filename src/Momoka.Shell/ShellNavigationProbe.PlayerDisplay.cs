@@ -463,8 +463,14 @@ internal sealed partial class ShellNavigationProbe
         public event Action<bool>? PauseChanged { add { } remove { } }
         public event Action<IReadOnlyList<MpvTrack>>? TracksChanged { add { } remove { } }
         public Task<double?> GetPositionAsync(CancellationToken cancellationToken) => Task.FromResult<double?>(Status.Position);
-        public Task<PlaybackExit> WaitForExitAsync(CancellationToken cancellationToken) => throw new InvalidOperationException("禁止播放");
-        public Task StopAsync() => Task.CompletedTask;
+        public TaskCompletionSource<PlaybackExit>? SimulatedExit { get; init; }
+        public Task<PlaybackExit> WaitForExitAsync(CancellationToken cancellationToken) =>
+            SimulatedExit?.Task.WaitAsync(cancellationToken) ?? throw new InvalidOperationException("禁止播放");
+        public Task StopAsync()
+        {
+            SimulatedExit?.TrySetResult(new(PlaybackEndReason.Stopped, Status.Position, 0, null));
+            return Task.CompletedTask;
+        }
         public Task ShowMessageAsync(string message) => Task.CompletedTask;
         public Task SetPropertyAsync(string name, object? value, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<IReadOnlyList<MpvTrack>> GetTracksAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MpvTrack>>([]);

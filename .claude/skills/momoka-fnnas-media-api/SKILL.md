@@ -41,6 +41,8 @@ description: "Momoka 的飞牛影视（trim.media / trimemedia）协议层：`/v
 
 ## 播放、时长与大小
 
+手动选择码率先按媒体文件查询 `play/quality`，再用视频和音轨 GUID 请求 `play/play`。仅转码会话的记录附 `play_link`，退出时调用 `media.quit`。见[播放与进度](references/endpoints.md#播放与进度)。网盘和 GPU 管理仍排除。
+
 时长按版本。2026-10-26 的 0.9.8/0.8.43 实测 `item.duration=0` 且 `play/info` 省略 `duration`，但匹配的 `video_streams[].duration` 为正。`Sources` 先用文件自身的有限正时长，再用同一 `media_guid` 的 video stream；只有服务器条目/播放信息的正时长能补未知来源，之后默认来源可补条目显示时长；这条显示回退不能填别的来源或飞牛播放请求。计划器取所选来源时长，未知按 0；其他后端保留条目回退。保存的位置不变。播放上报仍把两个时间字段向下取整到秒。
 
 文件大小也按版本。官方 0.9.8 详情包用 `R.stream.list`，在 `gD` 里 `files.find(file.guid === currentVideoStream.mediaGuid)`，在 `wle` 渲染 `currentFile.size`；`Sources` 直接读该文件的正整数字节数，不做二次换算或额外请求。未知、非正、小数与溢出保持未知。证据、字段与离线边界见 [接口清单](references/endpoints.md)。

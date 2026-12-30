@@ -248,7 +248,7 @@ internal static class ToolbarIconTests
         {
             var shell = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
             var input = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "BrowseShortcutInput.cs"));
-            var search = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "LibraryPage.xaml.cs"));
+            var search = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "LibraryPage.SearchInput.cs"));
             Assert.Contains("new BrowseShortcutInput(this", shell);
             Assert.Contains("TitleSearchPage?.FocusSearchInput()", shell);
             Assert.Contains("owner.PreviewKeyDown += OnKeyDown;", input);

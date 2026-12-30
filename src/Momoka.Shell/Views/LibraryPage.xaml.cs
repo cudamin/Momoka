@@ -1646,14 +1646,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     private AutoSuggestBox? _titleInput;
     private Action? _refreshTitle;
     private AutoSuggestBox SearchEditor => _titleInput ?? SearchInput;
-    internal bool BrowsingInputBlocked => _released || FilterOverlay.Visibility == Visibility.Visible
-        || SettingsOverlay.Visibility == Visibility.Visible || _moviePilotPanel?.ResourceOverlay.Visibility == Visibility.Visible
-        || _selecting;
-
-    internal bool FocusSearchInput() => !BrowsingInputBlocked && _request?.IsSearch == true
-        && SearchEditor is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible }
-        && SearchEditor.Focus(FocusState.Programmatic);
-
     internal int SelectedSearchSource => SearchSource;
 
     internal void SetTitleInput(AutoSuggestBox? input, Action? refresh)

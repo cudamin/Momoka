@@ -107,11 +107,6 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// </summary>
     private EmbySession? _session;
     private readonly TitleSearchBar _searchBar;
-    private bool CanHandleBrowsingShortcuts => IsEnabled && !_closing && !Starting
-        && _services is not null && _settings is not null && _session?.IsSignedIn == true
-        && !SignInVisible && !_musicPageOpen && Chrome.Visibility == Visibility.Visible
-        && ContentHost.Visibility == Visibility.Visible && Player.Visibility != Visibility.Visible
-        && !MoviePilotSearch.IsOpen;
     private ISettingsService? _settings;
     private readonly ServersViewModel _accountMode = new();
     private readonly LoadGeneration _aggregateLoads = new();

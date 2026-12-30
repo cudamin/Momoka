@@ -86,6 +86,9 @@
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
 | GET | `/Videos/{Id}/stream` · `/Videos/{Id}/stream.{Container}` | 原始流，容器有值时带扩展名；客户端加 `Static=true` + `MediaSourceId` |
+| POST | `/Items/{Id}/PlaybackInfo` | 查询指定源或请求转码，禁止自动打开直播和直放，校验 `SupportsTranscoding` 与 `PlaySessionId` |
+| GET | `/Videos/{Id}/master.m3u8` | 重建同源 H.264/AAC 参数，总上限分配给视频和音频，使用完整 VOD 时间轴 |
+| DELETE | `/Videos/ActiveEncodings` | 按 `DeviceId` 与 `PlaySessionId` 结束当前转码，独立于进度上报 |
 | POST | `/Sessions/Playing` | 开始播放 |
 | POST | `/Sessions/Playing/Progress` | 进度 |
 | POST | `/Sessions/Playing/Stopped` | 停止 |
@@ -176,7 +179,7 @@
 | 你可能会猜 | 实际 |
 | --- | --- |
 | 规格没有 `GET /Users`，所以服务器不支持 | 通知选项正在调用它；这是规格缺口。公开用户列表使用 `/Users/Public` |
-| `/Items/{ItemId}/PlaybackInfo` | 路径是 `/Items/{Id}/PlaybackInfo`；而且**客户端根本没用它** |
+| `/Items/{ItemId}/PlaybackInfo` | 实际路径 `/Items/{Id}/PlaybackInfo` 用于播放码率协商 |
 | 章节图需要独立的 `/Images/Chapter/…` 规格条目 | 对应已有 `/Items/{Id}/Images/{Type}/{Index}`，`Type=Chapter`；参数名不同不改变路由 |
 | 条目图片上传要转 Base64 | 当前条目图片发送原始字节；先核对实现与实测证据 |
 

@@ -13,6 +13,20 @@ internal static class Program
 {
     private static int Main()
     {
+        Test("播放与资源搜索占用键盘时停用浏览快捷键，回到内容区恢复", () =>
+        {
+            var shell = new ShellPage();
+            Assert.True(shell.BrowsingShortcutsEnabled);
+            shell.Player.Visibility = Visibility.Visible;
+            Assert.False(shell.BrowsingShortcutsEnabled);
+            shell.Player.Visibility = Visibility.Collapsed;
+            shell.MoviePilotSearch = new(true);
+            Assert.False(shell.BrowsingShortcutsEnabled);
+            shell.MoviePilotSearch = new(false);
+            Assert.True(shell.BrowsingShortcutsEnabled);
+            shell._session = null;
+            Assert.False(shell.BrowsingShortcutsEnabled);
+        });
         Test("标题框再次激活复用当前搜索页", () =>
         {
             var shell = new ShellPage();
