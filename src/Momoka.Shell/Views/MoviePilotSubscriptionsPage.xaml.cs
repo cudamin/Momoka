@@ -60,6 +60,14 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
 
     internal MoviePilotSubscriptionsViewModel ViewModel => (_owner ?? _standby).ViewModel;
 
+    internal Action? RefreshShortcut => _owner is null ? null : _tab switch
+    {
+        SubscriptionLibraryTab.Popular => Popular.ViewModel.Loading || Popular.ViewModel.LoadingMore
+            ? null : Popular.ViewModel.Retry,
+        SubscriptionLibraryTab.History => History.ViewModel.Busy ? null : () => _ = History.ViewModel.ReloadAsync(),
+        _ => ViewModel.Busy || ViewModel.Working ? null : () => _ = ViewModel.ReloadAsync()
+    };
+
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);

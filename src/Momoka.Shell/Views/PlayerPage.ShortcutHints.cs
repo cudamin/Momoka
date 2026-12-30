@@ -15,6 +15,14 @@ public sealed partial class PlayerPage
         SetShortcutHint(FullscreenButton, "全屏", bindings["toggle-fullscreen"]);
         SetShortcutHint(SubtitleButton, "字幕", bindings["open-subtitle-menu"]);
         SetShortcutHint(EpisodeButton, "剧集列表", bindings["open-episode-menu"]);
+        PickerHint(AudioButton, "open-audio-menu");
+        PickerHint(ChapterButton, "open-chapter-menu");
+        PickerHint(VersionButton, "open-version-menu");
+        PickerHint(DanmakuButton, "open-danmaku-menu");
+        PickerHint(SpeedButton, "open-speed-menu");
+        PickerHint(InlineSpeedSlider, "open-speed-menu");
+
+        void PickerHint(Control control, string action) => SetShortcutHint(control, AutomationProperties.GetName(control), bindings[action]);
     }
 
     // The back button stops playback. The exit action first leaves fullscreen when the video occupies it.
@@ -33,7 +41,7 @@ public sealed partial class PlayerPage
         SetShortcutHint(PinButton, label, binding);
     }
 
-    private static void SetShortcutHint(Button button, string label, KeyStroke binding)
+    private static void SetShortcutHint(Control button, string label, KeyStroke binding)
     {
         var name = UiText.Translate(label);
         var key = binding.IsEmpty ? "" : ShortcutCatalog.Format(binding, UiText.Translate);

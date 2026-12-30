@@ -34,6 +34,10 @@ public static class VideoWindowShortcuts
     {
         "open-subtitle-menu" => "uosc/subtitles",
         "open-episode-menu" => "uosc/momoka-ui-episodes",
+        "open-audio-menu" => "uosc/audio",
+        "open-chapter-menu" => "uosc/chapters",
+        "open-version-menu" => "uosc/momoka-ui-versions",
+        "open-danmaku-menu" => "uosc/momoka-ui-danmaku",
         _ => null
     };
 

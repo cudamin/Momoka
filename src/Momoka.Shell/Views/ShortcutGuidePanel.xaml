@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Momoka.Shell.Views.ShortcutGuidePanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:Momoka.Shell.ViewModels">
+    <Grid RowDefinitions="Auto,*" RowSpacing="{StaticResource EgSpaceM}">
+        <TextBox x:Name="ShortcutGuideSearch" Style="{StaticResource EgSearchFieldStyle}"
+                 TextChanged="OnSearchChanged" />
+        <ListView x:Name="ShortcutGuideList" Grid.Row="1" MaxHeight="380"
+                  SelectionMode="None" ItemContainerStyle="{StaticResource EgPanelListItemStyle}">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="vm:ShortcutGuideRow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource EgSpaceM}"
+                          AutomationProperties.Name="{x:Bind AccessibleName}">
+                        <TextBlock Text="{x:Bind Text}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   Style="{StaticResource EgBodyStyle}" />
+                        <Border Grid.Column="1" VerticalAlignment="Center" MaxWidth="186" Padding="9,3"
+                                CornerRadius="{StaticResource EgSearchCornerRadius}"
+                                Background="{ThemeResource EgControlFillBrush}"
+                                BorderBrush="{ThemeResource EgControlStrokeBrush}"
+                                BorderThickness="{StaticResource EgHairline}">
+                            <TextBlock Text="{x:Bind Keys}" Style="{StaticResource EgBodyStyle}"
+                                       TextWrapping="Wrap" TextAlignment="Center" />
+                        </Border>
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <TextBlock x:Name="ShortcutGuideEmpty" Grid.Row="1" Visibility="Collapsed"
+                   TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" />
+    </Grid>
+</UserControl>

@@ -560,6 +560,9 @@ public sealed partial class PlayerViewModel
             new UoscMenuItem(row.Label, $"script-message {VideoWindowContract.BitrateIndex} {snapshot.ValueAt(index)}",
                 true, row.Selected)).ToArray()), UoscMenuJson.Options);
 
+    private void OpenNativeShortcutGuide() => _ = _playback.CommandAsync("script-message", "momoka-shortcut-guide",
+        ShortcutGuideRows.NativeMenu(this, _nativeShortcutWindowGeneration == _playback.Generation ? _nativeShortcutLayout : IntPtr.Zero));
+
     /// <summary>
     /// 一份 uosc 菜单的推送。uosc 的 <c>open-menu</c> 吃一份 JSON（type/title/items），点中一项时它把该项的
     /// <c>value</c> 当 mpv 命令执行 —— 所以每一项的 value 就是一条回宿主的 <c>script-message</c>，
@@ -613,7 +616,7 @@ public sealed partial class PlayerViewModel
     /// <see cref="Active"/> 认；纯动作行两者都没有，只能由宿主显式标，uosc 侧照此画高 33。
     /// </para>
     /// </summary>
-    private sealed record UoscMenuItem(
+    internal sealed record UoscMenuItem(
         string Title,
         string? Value,
         bool Selectable,

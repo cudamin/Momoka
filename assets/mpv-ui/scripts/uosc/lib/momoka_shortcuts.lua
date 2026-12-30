@@ -129,6 +129,57 @@ end
 mp.register_event('start-file', reset_pressed)
 mp.register_event('end-file', reset_pressed)
 
+-- 速查以搜索框打开。保留 Menu:handle_shortcut 的编辑、导航键和输入法字符。
+local function can_close_guide(key)
+	local shortcut = create_shortcut(key)
+	if shortcut.key:match('^f%d+$') then return true end
+	if not shortcut.ctrl and not shortcut.alt then return false end
+	if shortcut.ctrl and shortcut.key:match('^[acfvxyz]$') then return false end
+	return not named_keys[shortcut.key:upper()]
+end
+
+-- 接收的空值只屏蔽 mpv 默认键，不影响速查行。绑定表相同时保留输入内容与焦点。
+local function changed_binding(previous, current)
+	for key, action in pairs(previous) do
+		if action ~= '' and current[key] ~= action then return true end
+	end
+	return false
+end
+
+local function same_bindings(a, b)
+	return not changed_binding(a, b) and not changed_binding(b, a)
+end
+
+-- 只读速查。只取与当前映射相符的标题，选中时绝不向 mpv 发命令。
+local function guide_rows(data)
+	if type(data) ~= 'table' or type(data.items) ~= 'table'
+		or type(data.bindings) ~= 'table' or not same_bindings(data.bindings, bindings) then return end
+	local rows = {}
+	for _, item in ipairs(data.items) do
+		if type(item) == 'table' and type(item.title) == 'string' then
+			rows[#rows + 1] = {title = item.title, keep_open = true}
+		end
+	end
+	if #rows > 0 then return rows end
+end
+
+mp.register_script_message('momoka-shortcut-guide', function(json)
+	if Menu:is_open() then return end
+	local data = utils.parse_json(json)
+	if type(data) ~= 'table' then return end
+	data.bindings = data.bindings or bindings
+	local rows = guide_rows(data) or guide_rows(data.prompt)
+	if not rows then return end
+	local guide = Menu:open({type = 'shortcut-guide', title = data.title, search_style = 'palette', items = rows}, function() end)
+	guide.shortcut_data = data
+	-- 菜单接管输入后仅恢复速查键用于收起；字符键和普通编辑组合继续交给搜索框。
+	for key, action in pairs(bindings) do
+		if action == 'open-shortcuts' and can_close_guide(key) then
+			guide:add_key_binding(key, function() if Menu:is_open() == guide then guide:close() end end)
+		end
+	end
+end)
+
 mp.register_script_message('momoka-shortcuts', function(json)
 	local values = utils.parse_json(json)
 	if type(values) ~= 'table' then return end
@@ -148,8 +199,17 @@ mp.register_script_message('momoka-shortcuts', function(json)
 		mp.set_property_bool('input-media-keys', false)
 		mp.input_disable_section(media_fallback_section)
 	end
+	local guide = Menu:is_open('shortcut-guide')
+	local previous = bindings
 	bindings = next_bindings
-	momoka_refresh_shortcuts()
+	if guide and guide.shortcut_data and guide:is_alive() and not same_bindings(previous, bindings) then
+		-- 跳过提示借键时保留搜索和菜单自己的收起键。真正改绑才撤下旧面板。
+		local data = guide.shortcut_data
+		local rows = guide_rows(data) or guide_rows(data.prompt)
+		if rows then guide:update_items(rows) else guide:close(true) end
+	else
+		momoka_refresh_shortcuts()
+	end
 	if receives_media_keys then
 		mp.flush_keybindings()
 		mp.set_property_bool('input-media-keys', true)
