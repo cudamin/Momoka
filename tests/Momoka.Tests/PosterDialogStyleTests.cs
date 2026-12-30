@@ -1270,9 +1270,15 @@ internal static class PosterDialogStyleTests
             foreach (var part in new[] { "PaddingSizeStates", "DefaultPadding", "NarrowPadding", "EgPanelMenuRowPadding",
                 "item.Padding", "ObjectAnimationUsingKeyFrames", "row.Padding == expectedPadding" })
                 Assert.Contains(part, probe);
-            var menu = Theme("MoviePilotMenus");
-            var narrow = Named(menu, "NarrowPadding").Descendants().Single(e => e.Name.LocalName == "DiscreteObjectKeyFrame");
-            Assert.Equal("{StaticResource MenuFlyoutItemThemePaddingNarrow}", (string?)narrow.Attribute("Value"));
+            foreach (var menu in new[] { Theme("MoviePilotMenus"), Resource(Theme("Styles"), "EgContinueMenuItemStyle") })
+            {
+                var narrow = Named(menu, "NarrowPadding").Descendants().Single(e => e.Name.LocalName == "ObjectAnimationUsingKeyFrames");
+                Assert.Equal("LayoutRoot", (string?)narrow.Attribute("Storyboard.TargetName"));
+                Assert.Equal("Padding", (string?)narrow.Attribute("Storyboard.TargetProperty"));
+                var frame = narrow.Elements().Single(e => e.Name.LocalName == "DiscreteObjectKeyFrame");
+                Assert.Equal("0", (string?)frame.Attribute("KeyTime"));
+                Assert.Equal("{StaticResource MenuFlyoutItemThemePaddingNarrow}", (string?)frame.Attribute("Value"));
+            }
         });
 
         Test("系统高对比度的文字焦点框和勾选状态读取模板对应的原生资源", () =>
