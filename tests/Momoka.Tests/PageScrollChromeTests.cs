@@ -62,7 +62,7 @@ internal static class PageScrollChromeTests
             Tracks(Named(library, "PageRoot"), rows: "Auto,Auto,*");
             Tracks(Named(library, "HeaderGrid"), rows: "Auto,Auto,Auto");
             Tracks(Named(library, "HeaderLayout"), columns: "*,Auto", rows: "Auto,Auto,Auto,Auto");
-            Tracks(Named(library, "SearchForm"), rows: "Auto,Auto,Auto");
+            RequireInlineSearch(library);
             Tracks(Named(library, "TableCanvas"), rows: "Auto,*");
             Tracks(TemplateGrid(library, "vm:FavoriteAccountEntry"), columns: "18,*");
             Tracks(TemplateGrid(library, "vm:SortEntry"), columns: "18,*,Auto");
@@ -86,6 +86,15 @@ internal static class PageScrollChromeTests
             Tracks(Named(settings, "CardOrderRoot"), columns: "Auto,*,Auto,Auto,Auto");
             Tracks(Named(settings, "PriorityRuleRoot"), columns: "18,24,*,Auto,Auto");
             Assert.Equal("3", Named(settings, "PriorityRuleState").Attribute("Grid.Column")?.Value);
+        });
+        Test("页面网格：媒体库的来源下拉移到输入框下一行或恢复独立来源行时应失败", () =>
+        {
+            var library = Page("LibraryPage.xaml");
+            Named(library, "SourceTabs").SetAttributeValue("Grid.Row", "1");
+            Assert.Throws<AssertionException>(() => RequireInlineSearch(library));
+            library = Page("LibraryPage.xaml");
+            Named(library, "SearchForm").SetAttributeValue("RowDefinitions", "Auto,Auto,Auto");
+            Assert.Throws<AssertionException>(() => RequireInlineSearch(library));
         });
         Test("页面滚动条：所有主滚动视口贴右沿，内容留白放在内部", () =>
         {
@@ -178,6 +187,25 @@ internal static class PageScrollChromeTests
             Named(home, "Scroller").SetAttributeValue("Margin", "0,0,20,0");
             Assert.Throws<AssertionException>(() => RequireRightEdge(Named(home, "Scroller"), "broken"));
         });
+    }
+
+    private static void RequireInlineSearch(XDocument library)
+    {
+        var form = Named(library, "SearchForm");
+        var entry = Named(library, "SearchEntry");
+        foreach (var grid in new[] { form, entry })
+        {
+            Assert.Equal("Grid", grid.Name.LocalName);
+            Assert.True(grid.Attribute("RowDefinitions") is null && grid.Element(grid.Name.Namespace + "Grid.RowDefinitions") is null,
+                "搜索框和来源下拉共用默认单行");
+        }
+        Assert.True(ReferenceEquals(entry.Parent, form));
+        foreach (var name in new[] { "SearchInput", "SourceTabs" })
+        {
+            var control = Named(library, name);
+            Assert.True(ReferenceEquals(control.Parent, entry), name + " 应在搜索框内");
+            Assert.Equal("0", control.Attribute("Grid.Row")?.Value ?? "0");
+        }
     }
 
     private static XElement TemplateGrid(XDocument page, string type) => page.Descendants()
