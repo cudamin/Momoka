@@ -356,8 +356,13 @@
                         </Grid>
                         <Grid x:Name="VerticalTemplate" Visibility="Collapsed">
                             <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                            <Rectangle x:Name="VerticalTrackRect" Grid.RowSpan="3" Fill="{TemplateBinding Background}" />
-                            <Rectangle x:Name="VerticalDecreaseRect" Grid.Row="2" Fill="{TemplateBinding Foreground}" />
+                            <Rectangle x:Name="VerticalTrackRect" Grid.RowSpan="3" Fill="{TemplateBinding Background}"
+                                       RadiusX="{Binding CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource TopLeftCornerRadiusDoubleValueConverter}}"
+                                       RadiusY="{Binding CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource TopLeftCornerRadiusDoubleValueConverter}}" />
+                            <!-- 填充自身的上下角也随音量控件变圆，包括静音键正上方的底角。 -->
+                            <Rectangle x:Name="VerticalDecreaseRect" Grid.Row="2" Fill="{TemplateBinding Foreground}"
+                                       RadiusX="{Binding CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource TopLeftCornerRadiusDoubleValueConverter}}"
+                                       RadiusY="{Binding CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource TopLeftCornerRadiusDoubleValueConverter}}" />
                             <Thumb x:Name="VerticalThumb" Grid.Row="1" Height="1" IsHitTestVisible="False" Style="{StaticResource BlockThumbStyle}" AutomationProperties.AccessibilityView="Raw" />
                         </Grid>
                     </Grid>
@@ -982,6 +987,7 @@
             <StackPanel x:Name="RailStack" Spacing="0" SizeChanged="OnRailStackResized">
                 <Grid x:Name="VolumeTrack" Height="280" SizeChanged="OnVolumeTrackResized">
                     <local:PlayerSlider x:Name="VolumeSlider" x:Uid="PlayerPage_VolumeSlider" Style="{StaticResource BlockSliderStyle}"
+                            CornerRadius="{StaticResource EgPlayerControlCornerRadius}"
                             Orientation="Vertical" Width="40" Minimum="0" Maximum="{x:Bind ViewModel.VolumeMaximum, Mode=OneWay}"
                             StepFrequency="1" IsThumbToolTipEnabled="False" Value="{x:Bind ViewModel.Volume, Mode=TwoWay}" />
                     <Border x:Name="VolumeHundredMark" Height="2" VerticalAlignment="Top" BorderThickness="6,0,6,0"

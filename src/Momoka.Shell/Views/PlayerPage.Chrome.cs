@@ -578,6 +578,7 @@ public sealed partial class PlayerPage
         Rail.CornerRadius = corners;
         Rail.Margin = new Thickness(0, Rail.Margin.Top, fullscreen ? FullscreenRailInset : WindowRailInset, Rail.Margin.Bottom);
         VolumeSlider.Width = size;
+        VolumeSlider.CornerRadius = corners;
         MuteButton.Width = MuteButton.Height = size;
         MuteButton.CornerRadius = corners;
         ClipRailContent();
