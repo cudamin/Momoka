@@ -188,7 +188,7 @@ internal sealed partial class ShellNavigationProbe
             Call(poster, "ResetMotion");
             poster.SetHovered(false);
             await UntilAsync(() => Math.Abs(poster.Zoom - 1) < 0.001 && more.Visibility == Visibility.Collapsed);
-            var picture = Get<Grid>(poster, "Picture");
+            var picture = Get<Border>(poster, "Picture");
             var stillBounds = Bounds(picture, poster);
             poster.SetHovered(true);
             if (HomeMotion.AnimationsEnabled)

@@ -47,6 +47,16 @@ namespace Momoka.MoviePilot
 
 namespace Momoka.Shell.Views
 {
+    internal static class ArtworkArrival
+    {
+        internal static List<Microsoft.UI.Xaml.FrameworkElement> Stopped { get; } = [];
+        internal static void Stop(Microsoft.UI.Xaml.FrameworkElement element)
+        {
+            Stopped.Add(element);
+            element.Opacity = 1;
+        }
+    }
+
     internal sealed record MoviePilotSubscriptionRequest(Momoka.MoviePilot.MoviePilotService Service,
         Momoka.MoviePilot.MoviePilotSubscription? Subscription = null, Momoka.MoviePilot.MoviePilotMedia? Media = null);
 

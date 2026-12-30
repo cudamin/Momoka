@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 MoviePilot 封面动画范围更正（独立工作树，新范围待验）
+
+- 用户范围更正：热门订阅只保留加载流光，封面点击恢复普通导航；封面移动进入详情改到订阅库「详情」分区的海报墙。工作树与分支仍为 `.claude/worktrees/popular-shimmer`、`fix/popular-shimmer`，仍未合入 master、未推送，第 335 条继续开放。
+- `6305e9c6` 及此前旧范围的实现、候选与 43/43 探针验收完整保留在下方历史记录，不能作为新范围已通过的依据；旧桌面快捷方式和候选也不代表范围更正后的产物。热门加载 Shimmer 的第一提交 `3cbdbaa49266c4a72a17fdc7b53df00f24c99c69` 保留。
+- 本次到图淡入收尾：订阅海报来源 `Picture` 保留 `ArtworkArrival`；在关联快照准备前、离页清图后的同图回填后及图片保护释放后三处 `ArtworkArrival.Stop` 收尾来源淡入并恢复不透明，避免刚出图时截到半透明封面。新增三条受控边界回归在修复前恰为 3 败（202/205），修复后 `Momoka.ConnectedAnimationTests` 205/205、失败 0、跳过 0；命令与逐项结果见 `artifacts/popular-shimmer/scope-correction/test-summary.json`、`test-connected-arrival-red.txt`、`test-connected-arrival-green.txt`。这不代替原生 UI；新范围原生 UI 仍待本次运行。
+- 新范围验证待执行：同一 `moviepilot` 分区保留 `MoviePilotPopularPosterAsync` 注册入口，`CheckPopularLoadingAsync` 输出仍为 `mp-popular-loading-shimmer.json`；`CheckPopularNavigationAsync` 检查热门 Full／Off 两档 `prepared=false`、不接力源图且正常详情取图，输出 `mp-popular-navigation.json`。`CheckSubscriptionPosterConnectedAsync` 通过 `DetailTabButton` 的 UIA Toggle → `PosterWall` 内 `SubscriptionCover` 的 UIA Invoke → 原有 `Open(subscription)` → 真实详情 Frame，输出 `mp-subscription-connected.json` 及 source／handoff／full-final／off-final／missing-final 主屏截图。
+- 本次将按更正后的代码重跑受影响离线测试、文档检查与 Shell Release/x64 构建，随后重发同提交带探针／无探针双候选，运行 MoviePilot 主屏分区并核对普通候选启动、首页与快捷方式；具体结果待本轮报告补入。当前不将旧范围通过数记为新范围结果。
+
 # 2026-12-30 热门订阅封面流光与进入详情的封面关联动画（独立工作树，本分支体验完成）
 
 - 用户先指出热门订阅页没有流光，随后要求接上封面移入详情页的动画。工作树 `.claude/worktrees/popular-shimmer`，分支 `fix/popular-shimmer`，起点 `a7701fb0d902382a9691207b03addcddaeca7852`；加载流光已提交为 `3cbdbaa49266c4a72a17fdc7b53df00f24c99c69`，详情关联动画随本提交纳入；仍未合并、未推送，对应[待交付批次](docs/待交付批次.md)第 335 条，本条仍开放。

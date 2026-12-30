@@ -168,41 +168,47 @@ def journey_doc_issues(index: str, settings: str, library: str) -> list[str]:
     return issues
 
 
-def popular_doc_issues(index: str, recipe: str) -> list[str]:
-    """Keep UIA routing, visual evidence and native animation claims distinct."""
-    flow = recipe.partition("### MoviePilot 热门加载与进详情")[2].partition("## Gotchas")[0]
+def moviepilot_poster_doc_issues(index: str, recipe: str) -> list[str]:
+    """Separate popular loading/navigation from subscription poster connected motion."""
+    flow = recipe.partition("### MoviePilot 热门加载与订阅海报进详情")[2].partition("## Gotchas")[0]
     limits = recipe.partition("## Gotchas")[2]
     issues = []
     for content, pattern, issue in (
-        (index, r"detail-view\.md#moviepilot-热门加载与进详情.*MoviePilotPopularPosterAsync.*真实 UIA.*mp-popular-loading-shimmer\.json.*mp-popular-connected\.json.*返回动画另验",
-         "popular map"),
-        (flow, r"PopularTabButton.*UIA Toggle.*OpenCard.*UIA Invoke.*生产调用链.*Frame\.Navigate.*详情页.*Attach.*不由探针直接调用.*Prepare.*Attach",
+        (index, r"detail-view\.md#moviepilot-热门加载与订阅海报进详情.*MoviePilotPopularPosterAsync.*真实 UIA.*热门.*普通导航.*订阅库「详情」.*关联动画.*mp-popular-loading-shimmer\.json.*mp-popular-navigation\.json.*mp-subscription-connected\.json.*返回动画另验",
+         "moviepilot poster map"),
+        (flow, r"PopularTabButton.*UIA Toggle.*OpenCard.*UIA Invoke.*普通导航.*不准备关联动画",
          "popular production route"),
-        (flow, r"InspectMoviePilotDetail.*不能代替此入口", "popular seed boundary"),
+        (flow, r"DetailTabButton.*UIA Toggle.*PosterWall.*SubscriptionCover.*UIA Invoke.*Open\(subscription\).*生产调用链.*Frame\.Navigate.*详情页.*Attach.*不由探针直接调用.*Prepare.*Attach",
+         "subscription production route"),
+        (flow, r"InspectMoviePilotDetail.*不能代替此入口", "moviepilot seed boundary"),
         (flow, r"artifacts/probe-publish/win-x64/Momoka\.exe.*?probe-gate\.ps1 -Section moviepilot -SingleScreen -Exe \$verifyProbeExe -CopyScreenshots",
-         "popular command"),
+         "moviepilot command"),
         (flow, r"shell-probe-scope\.txt.*MoviePilot 热门订阅封面常态显示与打开详情.*MoviePilotPopularPosterAsync",
-         "popular executed case"),
+         "moviepilot executed case"),
         (flow, r"CheckPopularLoadingAsync.*暂缓响应.*完整档.*系统允许.*静态底.*Composition 流光.*三次主屏.*三列.*精简和关闭档.*静态占位.*两次扫描一致.*到图或失败后停止.*缺图不启动.*迟到图片不能复活",
          "popular loading outcomes"),
-        (flow, r"CheckPopularConnectedAsync.*暂缓响应.*Frame\.Navigate.*同一个已解码海报.*Started.*Completed.*终态唯一.*完成到详情图到达.*保留源图.*放行后才换成新位图",
-         "popular connected outcomes"),
+        (flow, r"CheckPopularNavigationAsync.*完整和关闭两档.*prepared=false.*不接力源海报.*正常详情取图.*只打开一次详情",
+         "popular ordinary navigation"),
+        (flow, r"CheckSubscriptionPosterConnectedAsync.*暂缓响应.*Frame\.Navigate.*同一个已解码海报.*Started.*Completed.*终态唯一.*完成到详情图到达.*保留源图.*放行后才换成新位图",
+         "subscription connected outcomes"),
         (flow, r"关闭动画和缺图.*只打开一次详情.*无已启动的关联动画.*不播种源海报.*正常详情取图.*缺图字形.*服务写入为零",
-         "popular fallback outcomes"),
+         "subscription fallback outcomes"),
         (limits, r"匿名内存 HTTP 与回环 PNG.*不读取真实服务器、不播放、不写服务器.*UIA 自动化不证明物理键鼠或读屏.*只验证前进关联动画.*返回动画另验.*不证明飞行中间帧或自然帧率.*Windows 禁用动画.*静态回退.*有效动画状态",
-         "popular evidence limits"),
+         "moviepilot evidence limits"),
     ):
         if not re.search(pattern, content, re.DOTALL):
             issues.append(issue)
     for artifact in (
         "mp-popular-loading-shimmer.json", "mp-popular-loading-full-{first,second,third}-screen.png",
-        "mp-popular-loading-off-{first,second}-screen.png", "mp-popular-connected.json",
-        "mp-popular-connected-source-screen.png", "mp-popular-connected-handoff-screen.png",
-        "mp-popular-connected-full-final-screen.png", "mp-popular-connected-off-final-screen.png",
-        "mp-popular-connected-missing-final-screen.png",
+        "mp-popular-loading-off-{first,second}-screen.png", "mp-popular-navigation.json",
+        "mp-subscription-connected.json", "mp-subscription-connected-source-screen.png",
+        "mp-subscription-connected-handoff-screen.png", "mp-subscription-connected-full-final-screen.png",
+        "mp-subscription-connected-off-final-screen.png", "mp-subscription-connected-missing-final-screen.png",
     ):
         if artifact not in flow:
-            issues.append("popular evidence file: " + artifact)
+            issues.append("moviepilot evidence file: " + artifact)
+    if any(stale in index + recipe for stale in ("mp-popular-connected", "CheckPopularConnectedAsync")):
+        issues.append("obsolete popular connected scope")
     return issues
 
 
@@ -315,39 +321,70 @@ class VerificationSkillTests(unittest.TestCase):
         self.assertRegex(limits, r"`moviepilot`.*零入库.*字幕")
         self.assertRegex(limits, r"(?:不|禁止|勿).*探针.*人工输入.*真实播放")
 
-    def test_moviepilot_popular_recipe_covers_real_uia_and_evidence(self) -> None:
+    def test_moviepilot_poster_recipe_covers_real_uia_and_evidence(self) -> None:
         recipe = read(FEATURES / "detail-view.md")
-        self.assertEqual(popular_doc_issues(self.index, recipe), [])
-        for case in ("mp-popular-loading", "mp-popular-connected"):
+        self.assertEqual(moviepilot_poster_doc_issues(self.index, recipe), [])
+        for case in ("mp-popular-loading", "mp-popular-navigation", "mp-subscription-connected"):
             self.assertIn("- `" + case + "`", recipe)
-        self.assertIn("PopularTabButton", HANDLE.findall(recipe))
+        self.assertLessEqual({"PopularTabButton", "DetailTabButton", "SubscriptionCover"}, set(HANDLE.findall(recipe)))
         source = read(ROOT / "src/Momoka.Shell/ShellNavigationProbe.SubscriptionPopular.cs")
         registration = read(ROOT / "src/Momoka.Shell/ShellNavigationProbe.cs")
         self.assertRegex(registration, r'CaseAsync\("MoviePilot 热门订阅封面常态显示与打开详情", MoviePilotPopularPosterAsync, \d+, ShellProbeSections\.MoviePilot\)')
-        for symbol in ("CheckPopularLoadingAsync", "CheckPopularConnectedAsync", "MoviePilotPosterTransition.Observe",
-                       "mp-popular-loading-shimmer.json", "mp-popular-connected.json",
-                       "mp-popular-connected-handoff-screen.png"):
+        for symbol in ("CheckPopularLoadingAsync", "CheckPopularNavigationAsync",
+                       "CheckSubscriptionPosterConnectedAsync", "MoviePilotPosterTransition.Observe",
+                       "mp-popular-loading-shimmer.json", "mp-popular-navigation.json",
+                       "mp-subscription-connected.json", "mp-subscription-connected-handoff-screen.png"):
             with self.subTest(symbol=symbol):
-                self.assertIn(symbol, source)
+                self.assertTrue(symbol in source, f"missing probe symbol or evidence file: {symbol}")
 
-    def test_moviepilot_popular_recipe_rejects_missing_route_and_overclaims(self) -> None:
+    def test_moviepilot_poster_recipe_rejects_missing_route_and_overclaims(self) -> None:
         recipe = read(FEATURES / "detail-view.md")
         for original, replacement, issue in (
-            ("#moviepilot-热门加载与进详情", "#其他", "popular map"),
+            ("#moviepilot-热门加载与订阅海报进详情", "#其他", "moviepilot poster map"),
             ("UIA Toggle", "程序设置选中", "popular production route"),
-            ("不能代替此入口", "可以代替此入口", "popular seed boundary"),
-            ("-SingleScreen", "-DualScreen", "popular command"),
+            ("PosterWall", "PopularView", "subscription production route"),
+            ("不能代替此入口", "可以代替此入口", "moviepilot seed boundary"),
+            ("-SingleScreen", "-DualScreen", "moviepilot command"),
             ("三列发生变化", "一列发生变化", "popular loading outcomes"),
-            ("终态唯一", "终态可重复", "popular connected outcomes"),
-            ("服务写入为零", "服务写入不限", "popular fallback outcomes"),
-            ("mp-popular-connected-handoff-screen.png", "stale-handoff.png",
-             "popular evidence file: mp-popular-connected-handoff-screen.png"),
-            ("UIA 自动化不证明物理键鼠或读屏", "UIA 自动化证明物理键鼠和读屏", "popular evidence limits"),
+            ("prepared=false", "prepared=true", "popular ordinary navigation"),
+            ("终态唯一", "终态可重复", "subscription connected outcomes"),
+            ("服务写入为零", "服务写入不限", "subscription fallback outcomes"),
+            ("mp-subscription-connected-handoff-screen.png", "stale-handoff.png",
+             "moviepilot evidence file: mp-subscription-connected-handoff-screen.png"),
+            ("UIA 自动化不证明物理键鼠或读屏", "UIA 自动化证明物理键鼠和读屏", "moviepilot evidence limits"),
         ):
             with self.subTest(original=original):
                 self.assertTrue(original in self.index or original in recipe, f"mutation no longer applies: {original}")
-                self.assertIn(issue, popular_doc_issues(self.index.replace(original, replacement),
-                                                       recipe.replace(original, replacement)))
+                self.assertIn(issue, moviepilot_poster_doc_issues(self.index.replace(original, replacement),
+                                                                 recipe.replace(original, replacement)))
+
+    def test_moviepilot_poster_recipe_rejects_obsolete_popular_connected_scope(self) -> None:
+        recipe = read(FEATURES / "detail-view.md")
+        for obsolete in ("mp-popular-connected.json", "CheckPopularConnectedAsync"):
+            with self.subTest(obsolete=obsolete):
+                self.assertIn("obsolete popular connected scope",
+                              moviepilot_poster_doc_issues(self.index, recipe + "\n" + obsolete))
+
+    def test_moviepilot_current_docs_agree_on_subscription_detail_scope(self) -> None:
+        cover = read(ROOT / "docs/封面关联动画.md")
+        roles = read(ROOT / "docs/前端一致性.md")
+        structure = read(ROOT / "docs/源码结构.md")
+        for document in (cover, roles, structure):
+            with self.subTest(document=document[:30]):
+                self.assertIn("订阅库「详情」", document)
+                self.assertRegex(document, r"热门[^。\n]*普通导航")
+        self.assertNotIn("### 热门订阅进入 MoviePilot 详情", cover)
+        self.assertRegex(cover, r"SubscriptionCover.*MoviePilotPosterTransition")
+        self.assertIn("ImagePending", cover)
+        self.assertRegex(structure, r"MoviePilotSubscriptionPosterWallView\.xaml\.cs.*MoviePilotPosterTransition\.cs")
+
+    def test_moviepilot_scope_correction_keeps_first_validation_historical(self) -> None:
+        for path in (ROOT / "PROGRESS.md", ROOT / "docs/待交付批次.md"):
+            document = read(path)
+            with self.subTest(path=path.name):
+                self.assertRegex(document, r"范围更正.*热门.*加载.*订阅库「详情」")
+                self.assertRegex(document, r"6305e9c6.*旧.*43/43.*不能.*新范围")
+                self.assertRegex(document, r"新范围验证.*mp-popular-navigation\.json.*mp-subscription-connected\.json")
 
     def test_subscription_guidance_distinguishes_files_account_and_playback(self) -> None:
         detail = read(ROOT / "docs/MoviePilot订阅.md")

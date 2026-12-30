@@ -11,9 +11,10 @@
             <Border x:Name="Art" Style="{StaticResource EgFrameStyle}">
                 <Grid>
                     <!-- 悬停只叠加暗罩并露出管理按钮，封面图片保持静止、不再推近（2026-12-18 用户令）。 -->
-                    <Grid local:ArtworkArrival.IsEnabled="True" x:Name="Picture">
-                        <Grid.Background><ImageBrush ImageSource="{x:Bind Card.Poster, Mode=OneWay}" Stretch="UniformToFill" /></Grid.Background>
-                    </Grid>
+                    <Border local:ArtworkArrival.IsEnabled="True" x:Name="Picture" CornerRadius="{StaticResource EgPosterCornerRadius}">
+                        <Border.Background><ImageBrush ImageSource="{x:Bind Card.Poster, Mode=OneWay}" Stretch="UniformToFill" /></Border.Background>
+                        <Grid />
+                    </Border>
                     <FontIcon Glyph="{x:Bind Card.Glyph, Mode=OneWay}" Style="{StaticResource EgArtworkEmptyGlyphStyle}"
                         Visibility="{x:Bind Card.EmptyPosterVisibility, Mode=OneWay}" />
                     <Border x:Name="HoverShade" Background="{ThemeResource EgMediaScrimBrush}" IsHitTestVisible="False" Opacity="0" />

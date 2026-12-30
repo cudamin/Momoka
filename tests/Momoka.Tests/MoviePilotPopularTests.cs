@@ -32,13 +32,14 @@ internal static class MoviePilotPopularTests
             Assert.Contains("MoviePilotPosterCard.ImagePending", guide);
         });
 
-        Test("热门订阅封面：加载与详情关联动画的范围保持可查", () =>
+        Test("MoviePilot 封面：热门加载与订阅库详情分区的关联范围保持可查", () =>
         {
             var root = FindRoot();
             var guide = File.ReadAllText(Path.Combine(root, "docs/前端一致性.md"));
             var motion = File.ReadAllText(Path.Combine(root, "docs/封面关联动画.md"));
             Assert.Contains("MoviePilotPosterTransition", guide);
-            Assert.Contains("热门订阅进入 MoviePilot 详情", motion);
+            Assert.Contains("订阅库「详情」", motion);
+            Assert.DoesNotContain("### 热门订阅进入 MoviePilot 详情", motion);
             Assert.Contains("MoviePilotPosterCard.ImagePending", motion);
             Assert.Contains("连接戳、媒体身份与封面地址", motion);
             Assert.Contains("本入口只接前进", motion);
@@ -46,6 +47,91 @@ internal static class MoviePilotPopularTests
             var map = File.ReadAllText(Path.Combine(root, "docs/源码结构.md"));
             Assert.Contains("MoviePilotPosterTransition.cs", map);
             Assert.Contains("ConnectedMotionTicket.cs", map);
+        });
+
+        Test("热门订阅封面：保留流光与普通打开，不准备详情关联票据", () =>
+        {
+            var root = FindRoot();
+            var source = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/Views/MoviePilotSubscriptionPopularView.xaml.cs"));
+            Assert.Contains("ViewModel.OpenAsync(card)", source);
+            Assert.DoesNotContain("MoviePilotPosterTransition", source);
+            var view = XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Views/MoviePilotSubscriptionPopularView.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var template = view.Descendants().Single(element => (string?)element.Attribute(x + "Key") == "PopularCardTemplate");
+            Assert.True(template.Descendants().Any(element => element.Name.LocalName == "Grid"
+                && element.Elements().Any(child => child.Name.LocalName == "Grid.Background"
+                    && child.Elements().Any(brush => brush.Name.LocalName == "ImageBrush"
+                        && (string?)brush.Attribute("ImageSource") == "{x:Bind Poster, Mode=OneWay}"))),
+                "热门封面恢复普通图片层，加载流光仍由独立 Shimmer 展示");
+        });
+
+        Test("订阅库详情分区：只有海报墙普通封面入口准备前进关联", () =>
+        {
+            var root = FindRoot();
+            var source = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/Views/MoviePilotSubscriptionPosterWallView.xaml.cs"));
+            var start = source.IndexOf("private void OnPosterOpen(", StringComparison.Ordinal);
+            var end = source.IndexOf("private void OnPosterRequested(", start, StringComparison.Ordinal);
+            Assert.True(start >= 0 && end > start, "详情分区缺少普通封面入口");
+            var open = source[start..end];
+            Assert.Contains("ViewModel.Owns(card)", open);
+            Assert.Contains("_open", open);
+            Assert.Contains("MoviePilotPosterTransition.Navigate(", open);
+            Assert.Contains("poster.ConnectedPosterSurface", open);
+            Assert.Contains("poster.ConnectedPosterBrush", open);
+            Assert.Contains("card.Subscription.Media", open);
+            Assert.Contains("() => Open(card)", open);
+            Assert.DoesNotContain("MoviePilotPosterTransition", source[..start] + source[end..],
+                "预览详情、编辑和菜单入口继续原有导航");
+            var view = XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Views/MoviePilotSubscriptionPosterWallView.xaml"));
+            var poster = view.Descendants().Single(element => element.Name.LocalName == "MoviePilotSubscriptionPoster");
+            Assert.Equal("OnPosterOpen", (string?)poster.Attribute("OpenRequested"));
+            Assert.Equal("OnPosterDetailsRequested", (string?)poster.Attribute("DetailsRequested"));
+        });
+
+        Test("订阅库详情分区：关联端点只包含带圆角的封面图片", () =>
+        {
+            var root = FindRoot();
+            var view = XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Views/MoviePilotSubscriptionPoster.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var picture = view.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "Picture");
+            Assert.Equal("Border", picture.Name.LocalName);
+            Assert.Equal("{StaticResource EgPosterCornerRadius}", (string?)picture.Attribute("CornerRadius"));
+            var brush = picture.Elements().Single(element => element.Name.LocalName == "Border.Background").Elements().Single();
+            Assert.Equal("ImageBrush", brush.Name.LocalName);
+            Assert.Equal("{x:Bind Card.Poster, Mode=OneWay}", (string?)brush.Attribute("ImageSource"));
+            var child = picture.Elements().Single(element => element.Name.LocalName != "Border.Background");
+            Assert.Equal("Grid", child.Name.LocalName);
+            Assert.False(child.HasElements, "圆角快照的孩子保持空白，不携带文字、头像或操作层");
+            var source = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/Views/MoviePilotSubscriptionPoster.xaml.cs"));
+            Assert.Contains("ConnectedPosterSurface => Picture", source);
+            Assert.Contains("ConnectedPosterBrush => Picture.Background as ImageBrush", source);
+        });
+
+        Test("MoviePilot 封面探针：真实热门与详情入口各验导航，只有详情分区期待关联", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(FindRoot(), "src/Momoka.Shell/ShellNavigationProbe.SubscriptionPopular.cs"));
+            var entryEnd = source.IndexOf("private async Task CheckPopularLoadingAsync(", StringComparison.Ordinal);
+            Assert.True(entryEnd > 0, "热门加载探针入口缺失");
+            var entry = source[..entryEnd];
+            Assert.Contains("await CheckPopularNavigationAsync();", entry);
+            Assert.Contains("await CheckSubscriptionPosterConnectedAsync();", entry);
+            Assert.Contains("private Task CheckPopularNavigationAsync() => CheckMoviePilotPosterNavigationAsync(subscription: false);", source);
+            Assert.Contains("private Task CheckSubscriptionPosterConnectedAsync() => CheckMoviePilotPosterNavigationAsync(subscription: true);", source);
+            var start = source.IndexOf("private async Task CheckMoviePilotPosterNavigationAsync(bool subscription)", StringComparison.Ordinal);
+            var end = source.IndexOf("private sealed class PosterNavigationDetailServer", start, StringComparison.Ordinal);
+            Assert.True(start > 0 && end > start, "双入口必须执行同一真实导航探针");
+            var navigation = source[start..end];
+            Assert.Contains("new ToggleButtonAutomationPeer(Get<ToggleButton>(page, subscription ? \"DetailTabButton\" : \"PopularTabButton\"))", navigation);
+            Assert.Contains(".GetPattern(PatternInterface.Toggle)).Toggle();", navigation);
+            Assert.Contains("button = Get<Button>(poster, \"SubscriptionCover\");", navigation);
+            Assert.Contains("value.Name == \"OpenCard\" && ReferenceEquals(value.Tag, card)", navigation);
+            Assert.Contains("InvokeSubscriptionButton(button);", navigation);
+            Assert.Contains("connected = subscription && hasPoster && HomeMotion.ConnectedAnimationsEnabled;", navigation);
+            Assert.Contains("Require(prepared == connected && frame.CanGoBack && transport.DetailReads == 1,", navigation);
+            Assert.Contains("Require(receipts.All(receipt => !receipt.Started),", navigation);
+            Assert.Contains("Require(opened == 1 && server.Writes.Count == 0,", navigation);
+            Assert.Contains("receipts.Count(receipt => receipt.Terminal) == 1", navigation);
+            Assert.Contains("Completed: true, TimedOut: false, Reason: ConnectedMotionReason.None", navigation);
         });
 
         Test("热门订阅查询：默认按热度、全部风格、评分不限", () =>

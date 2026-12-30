@@ -8,7 +8,7 @@ using Momoka.MoviePilot;
 
 namespace Momoka.Shell.Views;
 
-/// <summary>热门封面复用媒体库的原生票据寿命；只补 MoviePilot 身份与详情端点。</summary>
+/// <summary>订阅封面复用媒体库的原生票据寿命；只补 MoviePilot 身份与详情端点。</summary>
 internal static class MoviePilotPosterTransition
 {
     private static readonly ConditionalWeakTable<Frame, Ticket> Tickets = new();
@@ -34,6 +34,7 @@ internal static class MoviePilotPosterTransition
         Ticket? ticket = null;
         try
         {
+            ArtworkArrival.Stop(source);
             // 平台下一帧才冻结来源。页面释放 VM 时只补回清空的同一幅图，完成/取消后还给绑定。
             var retained = true;
             var cleared = false;
@@ -42,12 +43,14 @@ internal static class MoviePilotPosterTransition
                 if (!retained || brush.ImageSource is not null) return;
                 cleared = true;
                 brush.ImageSource = picture;
+                ArtworkArrival.Stop(source);
             });
             release = () =>
             {
                 retained = false;
                 brush.UnregisterPropertyChangedCallback(ImageBrush.ImageSourceProperty, token);
                 if (cleared && ReferenceEquals(brush.ImageSource, picture)) brush.ImageSource = null;
+                ArtworkArrival.Stop(source);
             };
             animation = ConnectedAnimationService.GetForCurrentView()
                 .PrepareToAnimate("Momoka.MoviePilotPoster." + Guid.NewGuid().ToString("N"), source);
