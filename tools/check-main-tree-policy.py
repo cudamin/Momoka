@@ -91,6 +91,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("用例中断", "CardImageContext", "ItemUserStateContext", "library-resume-paging-fixture", "detail-action-readiness-fixture"),
             ("探针自测", "probe-gate.ps1 -Mode selftest", "results.json", "Remove-RegressionFixture"),
             ("清理工作树只走", "tools/remove-worktree.ps1", "失败即停", "test-remove-worktree.ps1"),
+            ("已合并临时树", "关联桌面快捷方式", "同一次清理", "自动推断分支", "质量入口", "Windows CI"),
             ("发布目录", "Move-WorktreeToDeleteHolding", "test-maintenance.ps1", "test-release-maintenance.ps1"),
         ),
         "按改动内容查阅规则": (
@@ -1327,6 +1328,7 @@ def self_test(texts: dict[str, str]) -> int:
         (RULE_RELEASE, "自包含与框架依赖", "只验自包含而跳过框架依赖"),
         (RULE_COLLAB, "只在用户明确要求合并时合入 master", "完成就合入 master"),
         (RULE_COLLAB, "清理工作树只走 `tools/remove-worktree.ps1`", "清理工作树可以直接用 `git clean -ffdx`"),
+        (POLICY, "自动推断分支并核对快捷方式目标", "仅删除工作树且保留分支与快捷方式"),
         (RULE_COLLAB, "主树已有他人/用户未提交改动时用独立工作树", "主树已有他人改动时可合写同一工作树"),
         (RULE_COLLAB, "薄路由约束", "可为跨工具复制规则正文"),
         (RULE_COLLAB, "写到系统临时目录而非工作区", "直接写到当前工作区"),

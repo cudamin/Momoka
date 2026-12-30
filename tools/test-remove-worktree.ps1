@@ -7,13 +7,15 @@ Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'worktree-directory-delete.psm1') -Force
 
 # tools/remove-worktree.ps1 的离线回归：临时 git 仓库里建分支和工作树，
-# 验证未合入、工作树不干净时拒绝，合入且干净后删除成功、分支与登记一并清掉，
+# 验证未合入、工作树不干净时拒绝，合入且干净后删除成功、关联快捷方式、分支与登记一并清掉，
 # 且整个过程不往当前用户的 Windows 回收站新增条目（本机工具沙箱的删除钩子会回收）。
 # 不联网、不构建产品。
 
 $repo = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
 $tool = Join-Path $PSScriptRoot 'remove-worktree.ps1'
 $root = Join-Path $repo ('artifacts\worktree-tool-tests\' + [guid]::NewGuid().ToString('N'))
+$desktop = Join-Path $root '匿名桌面'
+$retainedShortcuts = Join-Path $root 'retained-shortcuts'
 $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $recycle = Join-Path ([IO.Path]::GetPathRoot($repo)) ("`$Recycle.Bin\$sid")
 $passed = 0
@@ -50,10 +52,28 @@ function Invoke-Git([string]$WorkingDirectory, [string[]]$Arguments) {
     return $output
 }
 
+function New-TestShortcut([string]$Name, [string]$Target, [string]$WorkingDirectory) {
+    $link = Join-Path $desktop ($Name + '.lnk')
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $null
+    try {
+        $shortcut = $shell.CreateShortcut($link)
+        $shortcut.TargetPath = $Target
+        $shortcut.WorkingDirectory = $WorkingDirectory
+        $shortcut.Save()
+    } finally {
+        if ($null -ne $shortcut) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shortcut) }
+        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shell)
+    }
+    return $link
+}
+
 Assert-WorktreeRecycleDirectory -Path $recycle
 $recycleBefore = Recycle-Count
 $holdingBefore = @(Get-ChildItem -LiteralPath $recycle -Directory -Filter '$RZZ*' -ErrorAction Stop).Count
 $null = New-Item -ItemType Directory -Path $root
+$null = New-Item -ItemType Directory -Path $desktop
+$null = New-Item -ItemType Directory -Path $retainedShortcuts
 $fixture = Join-Path $root 'repo'
 $null = New-Item -ItemType Directory -Path $fixture
 try {
@@ -73,12 +93,20 @@ try {
     Set-Content -LiteralPath (Join-Path $worktree 'feature.txt') -Value 'feature' -Encoding utf8
     $null = Invoke-Git $worktree @('add', 'feature.txt')
     $null = Invoke-Git $worktree @('commit', '-q', '-m', 'feature work')
+    $ownFolder = Join-Path $worktree 'artifacts\publish\win-x64'
+    $ownShortcut = New-TestShortcut '分支体验' (Join-Path $ownFolder 'Momoka.exe') $ownFolder
+    [IO.File]::SetAttributes($ownShortcut, [IO.FileAttributes]::Hidden)
+    $otherFolder = Join-Path $root 'other-tree\publish'
+    $otherShortcut = New-TestShortcut '其他体验' (Join-Path $otherFolder 'Momoka.exe') $otherFolder
+    $prefixFolder = $worktree + '-other\publish'
+    $prefixShortcut = New-TestShortcut '同名前缀体验' (Join-Path $prefixFolder 'Momoka.exe') $prefixFolder
     $refused = $false
-    try { & $tool -Path $worktree -Repo $fixture | Out-Null } catch {
+    try { & $tool -Path $worktree -Repo $fixture -DesktopPath $desktop | Out-Null } catch {
         $refused = $_.Exception.Message -match '未全部进入 master'
         if (-not $refused) { throw }
     }
     Check ($refused -and (Test-Path -LiteralPath (Join-Path $worktree 'feature.txt'))) '不传分支时仍拒绝未合入的工作树 HEAD'
+    Check (Test-Path -LiteralPath $ownShortcut) '未合入前检失败时保留关联快捷方式'
     $junk = Join-Path $worktree '.scratch\junk'
     for ($index = 0; $index -lt 512; $index++) {
         $nested = Join-Path $junk ("nested\level-$index")
@@ -87,7 +115,7 @@ try {
     }
 
     $refused = $false
-    try { & $tool -Path $worktree -Branch feature -Repo $fixture | Out-Null } catch { $refused = $_.Exception.Message -match '未全部进入 master' }
+    try { & $tool -Path $worktree -Branch feature -Repo $fixture -DesktopPath $desktop | Out-Null } catch { $refused = $_.Exception.Message -match '未全部进入 master' }
     Check $refused '未合入分支被拒绝'
     Check (Test-Path -LiteralPath $worktree) '拒绝后工作树仍在'
     Check (@(& git -C $fixture branch --list feature).Count -eq 1) '拒绝后分支仍在'
@@ -96,35 +124,58 @@ try {
     $null = Invoke-Git $fixture @('merge', '-q', '--no-edit', 'feature')
     $null = Invoke-Git $fixture @('config', 'status.showUntrackedFiles', 'no')
     $refused = $false
-    try { & $tool -Path $worktree -Branch feature -Repo $fixture | Out-Null } catch { $refused = $_.Exception.Message -match '未提交或未跟踪' }
+    try { & $tool -Path $worktree -Branch feature -Repo $fixture -DesktopPath $desktop | Out-Null } catch { $refused = $_.Exception.Message -match '未提交或未跟踪' }
     Check $refused '工作树有大量未跟踪内容时被拒绝'
     Check (Test-Path -LiteralPath $worktree) '拒绝后未删除工作树'
     Check (Test-Path -LiteralPath (Join-Path $junk 'nested\level-511\item-511.txt')) '拒绝后多层未跟踪样例完整'
+    Check (Test-Path -LiteralPath $ownShortcut) '不干净前检失败时保留关联快捷方式'
     $null = Invoke-Git $fixture @('config', '--unset', 'status.showUntrackedFiles')
 
     Remove-TestRoot $junk
     $null = Invoke-Git $fixture @('branch', 'other-feature')
     $refused = $false
-    try { & $tool -Path $worktree -Branch other-feature -Repo $fixture | Out-Null } catch { $refused = $_.Exception.Message -match '不匹配' }
+    try { & $tool -Path $worktree -Branch other-feature -Repo $fixture -DesktopPath $desktop | Out-Null } catch { $refused = $_.Exception.Message -match '不匹配' }
     Check ($refused -and (Test-Path -LiteralPath $worktree) -and
         @(& git -C $fixture branch --list other-feature).Count -eq 1) '错误的分支参数被拒绝且两个目标均保留'
 
     $null = Invoke-Git $fixture @('worktree', 'lock', '--reason', 'fixture active session', $worktree)
     $refused = $false
-    try { & $tool -Path $worktree -Branch feature -Repo $fixture | Out-Null } catch { $refused = $_.Exception.Message -match '已锁定' }
+    try { & $tool -Path $worktree -Branch feature -Repo $fixture -DesktopPath $desktop | Out-Null } catch { $refused = $_.Exception.Message -match '已锁定' }
     Check ($refused -and (Test-Path -LiteralPath $worktree)) '带原因的 Git 工作树锁阻止清理'
+    Check (Test-Path -LiteralPath $ownShortcut) '锁定前检失败时保留关联快捷方式'
     $null = Invoke-Git $fixture @('worktree', 'unlock', $worktree)
 
     $refused = $false
-    try { & $tool -Path $fixture -Repo $worktree | Out-Null } catch { $refused = $_.Exception.Message -match '主工作树' }
+    try { & $tool -Path $fixture -Repo $worktree -DesktopPath $desktop | Out-Null } catch { $refused = $_.Exception.Message -match '主工作树' }
     Check ($refused -and (Test-Path -LiteralPath (Join-Path $fixture 'README.md'))) '通过附属树调用也不能删除真正主树'
 
     $unregistered = Join-Path $fixture '.agents\worktrees\unregistered'
     $null = New-Item -ItemType Directory -Path $unregistered
     [IO.File]::WriteAllText((Join-Path $unregistered 'keep.txt'), 'preserve unregistered fixture')
     $refused = $false
-    try { & $tool -Path $unregistered -Repo $fixture | Out-Null } catch { $refused = $_.Exception.Message -match '已登记' }
+    try { & $tool -Path $unregistered -Repo $fixture -DesktopPath $desktop | Out-Null } catch { $refused = $_.Exception.Message -match '已登记' }
     Check ($refused -and (Test-Path -LiteralPath (Join-Path $unregistered 'keep.txt'))) '未登记目录即使位于旧工作树目录内也保留'
+
+    $mainShortcut = New-TestShortcut 'Momoka' (Join-Path $ownFolder 'Momoka.exe') $ownFolder
+    $refused = $false
+    try { & $tool -Path $worktree -Repo $fixture -DesktopPath $desktop | Out-Null } catch {
+        $refused = $_.Exception.Message -match 'Momoka|主快捷方式'
+        if (-not $refused) { throw }
+    }
+    Check ($refused -and (Test-Path -LiteralPath $mainShortcut) -and (Test-Path -LiteralPath $ownShortcut) -and
+        (Test-Path -LiteralPath $worktree) -and @(& git -C $fixture branch --list feature).Count -eq 1) '主快捷方式指向待删树时拒绝，关联快捷方式、树和分支均保留'
+    Move-Item -LiteralPath $mainShortcut -Destination $retainedShortcuts
+
+    $dependentShortcut = New-TestShortcut '外部程序依赖' (Join-Path $otherFolder 'Momoka.exe') $ownFolder
+    $refused = $false
+    try { & $tool -Path $worktree -Repo $fixture -DesktopPath $desktop | Out-Null } catch {
+        $refused = $_.Exception.Message -match '工作目录|WorkingDirectory'
+        if (-not $refused) { throw }
+    }
+    Check ($refused -and (Test-Path -LiteralPath $dependentShortcut) -and (Test-Path -LiteralPath $ownShortcut) -and
+        (Test-Path -LiteralPath $worktree) -and @(& git -C $fixture branch --list feature).Count -eq 1) '外部目标仍依赖待删树工作目录时阻断并保留全部目标'
+    Move-Item -LiteralPath $dependentShortcut -Destination $retainedShortcuts
+
     $junk = Join-Path $worktree 'artifacts\junk'
     for ($index = 0; $index -lt 512; $index++) {
         $nested = Join-Path $junk ("nested\level-$index")
@@ -135,18 +186,20 @@ try {
     [IO.File]::SetAttributes($readOnlyFile, [IO.FileAttributes]::ReadOnly)
     $before = Recycle-Count
     $beforeHolding = @(Get-ChildItem -LiteralPath $recycle -Directory -Filter '$RZZDEL_*' -ErrorAction SilentlyContinue).Count
-    & $tool -Path $worktree -Branch feature -Repo $fixture | Out-Null
+    & $tool -Path $worktree -Branch feature -Repo $fixture -DesktopPath $desktop | Out-Null
     $after = Recycle-Count
     $afterHolding = @(Get-ChildItem -LiteralPath $recycle -Directory -Filter '$RZZDEL_*' -ErrorAction SilentlyContinue).Count
     Check (-not (Test-Path -LiteralPath $worktree)) '合入且干净后工作树已删除'
     Check (@(& git -C $fixture branch --list feature).Count -eq 0) '已合入分支已删除'
+    Check (-not (Test-Path -LiteralPath $ownShortcut)) '自动删除目标位于待删树下的分支快捷方式'
+    Check ((Test-Path -LiteralPath $otherShortcut) -and (Test-Path -LiteralPath $prefixShortcut)) '保留其他工作树和同名前缀路径的快捷方式'
     $listing = @(& git -C $fixture worktree list --porcelain)
     Check (@($listing | Where-Object { $_ -like 'worktree *' }).Count -eq 1) '工作树登记已清理且仅保留主树'
     Check ($after -eq $before -and $afterHolding -eq $beforeHolding) "普通清理及只读回退都未增加回收站条目或残留暂存目录（前 $before/$beforeHolding，后 $after/$afterHolding）"
 
     $outsideWorktree = Join-Path $root 'codex 工作树\带 空格'
     $null = Invoke-Git $fixture @('worktree', 'add', '-q', '-b', 'codex-fixture', $outsideWorktree, 'master')
-    & $tool -Path $outsideWorktree -Branch codex-fixture -Repo $fixture | Out-Null
+    & $tool -Path $outsideWorktree -Repo $fixture -DesktopPath $desktop | Out-Null
     Check (-not (Test-Path -LiteralPath $outsideWorktree) -and
         @(& git -C $fixture branch --list codex-fixture).Count -eq 0) '旧工作树目录外的已登记中文空格路径可以清理'
 
