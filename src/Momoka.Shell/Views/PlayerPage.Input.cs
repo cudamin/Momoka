@@ -315,7 +315,9 @@ public sealed partial class PlayerPage : IWin32KeySink
         // 这一按要的是「跳」，跟提示快捷键同一句话（WakesChrome 返回 false）——控件被这一按
         // 叫出来、跳转后又被空闲钟收走，就是那一眼闪。与 ChromeReveal 的 Skip 支（指针压在按钮上不点亮
         // bar）闭环；offer 不在时按钮 Collapsed，<see cref="Covers"/> 自己答假，其余按下照旧。
-        if (PressOnSkipButton(point)) return;
+        // 置顶只切换窗口层级；标题区的这一按不能顺带唤出进度条，再在宽限结束时收回。
+        // 不标记 Handled，让图钉按钮继续完成 Click 与偏好保存。
+        if (PressOnSkipButton(point) || Covers(PinButton, point)) return;
 
         // A press is a hand even when it moves nothing, and the show line should say so: label it before
         // Render writes the line, exactly as the poll labels its own wake before the reseed.

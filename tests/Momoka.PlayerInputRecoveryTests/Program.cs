@@ -15,6 +15,7 @@ internal static class Program
         ServiceBoundaryTests.Register();
         ResizeFreezeTests.Register();
         RegisterNoticeShortcuts();
+        PinPointerPressTests.Register();
         Test("R11-001 首次UI发布后仍归同播放场次，拖边恢复", () =>
         {
             var page = new PlayerPage();

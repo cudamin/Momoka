@@ -7,6 +7,12 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 集成置顶切换不再唤出进度条（工作树 58ae/Momoka）
+
+- 分支 `codex/fix-integrated-pin-flash`，基于 `a7701fb0`，本条随修复提交，未合入 master。点击置顶或取消置顶时，`PlayerPage.OnPointerPressed` 原先会执行 `WakeFully`，把底栏与音量条短暂唤出；现在图钉按下沿用跳过按钮的提前返回方式，不标记事件已处理，保留按钮 Click、窗口置顶与偏好保存路径。
+- TDD：`Momoka.PlayerInputRecoveryTests` 构建时逐字提取本树按下处理器，使用真实 `ChromeReveal`；置顶和取消置顶两个用例在旧代码上均失败，底栏／音量条实际为显示；修复后该专项 46/46、相邻四组回归 63/63、程序集架构 17/17 通过，均无跳过。Shell Release/x64 构建 0 警告 0 错误。证据在本树 `artifacts/pin-tdd/`，红绿日志分别为 `red.log`、`green.log`。
+- 实窗未验证：`playback` 主屏探针等待 30 秒后因前方其他任务占用超时，未启动本次界面、未取得截图；禁止把匿名按下环当作 WinUI 点击实证。工作树根缺少 `libmpv-2.dll`，未运行实际解码或完整发布、未刷新快捷方式。补验入口和范围见待交付批次第 335 条。
+
 # 2026-12-29 音乐播放页改为全窗口并接管窗口四键（工作树 8715/Momoka）
 
 - 用户要求把音乐播放页改成全窗口、去掉标题栏和全屏显示按钮，页顶只留收起播放页、最小化、最大化/还原、关闭。入口仍在底部播放栏封面与歌名，收起键与 Escape 只回播放栏，关闭键走 `HostWindow.Close` 正常关窗。
