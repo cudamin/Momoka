@@ -397,9 +397,9 @@ public sealed partial class PlayerPage : UserControl
 
         // A flyout is where the pointer went, so the chrome must not read the stillness as disinterest.
         // 倍速那一颗 2026-09-25 起开的是轮盘（SpeedWheelFlyout），不是 MenuFlyout —— Opened/Closed 是
-        // FlyoutBase 上的事件，五颗共用菜单开关事件。2026-09-27 晚右下角那颗「更多」按钮撤下后，它挂的
+        // FlyoutBase 上的事件，轮盘和键盘选择器共用菜单开关事件。2026-09-27 晚右下角那颗「更多」按钮撤下后，它挂的
         // `MoreMenu` 随之不在 XAML 里（那一棵改由右键画面菜单拼装，见 OnMoreMenuOpening 的注释）。
-        foreach (var flyout in new FlyoutBase[] { EpisodeMenu, VersionMenu, BitrateMenu, AudioMenu, SubtitleMenu, SpeedWheelFlyout })
+        foreach (var flyout in new FlyoutBase[] { EpisodeMenu, VersionMenu, BitrateMenu, AudioMenu, SubtitleMenu, SpeedWheelFlyout, _speedMenu })
         {
             flyout.Opened += (_, _) => Hold(true, ChromeHold.Menu);
             flyout.Closed += (_, _) => Hold(false, ChromeHold.Menu);
@@ -412,6 +412,8 @@ public sealed partial class PlayerPage : UserControl
         PictureMenu.Opened += (_, _) => HoldPictureMenu(true);
         PictureMenu.Closed += (_, _) => HoldPictureMenu(false);
 
+        _speedMenu.Opened += (_, _) => _speedMenu.Items.OfType<RadioMenuFlyoutItem>()
+            .FirstOrDefault(row => row.IsChecked)?.Focus(FocusState.Keyboard);
         WireSpeedWheel();
         Unloaded += (_, _) =>
         {
@@ -589,6 +591,7 @@ public sealed partial class PlayerPage : UserControl
     internal void Detach()
     {
         if (!Attached) return;
+        _speedMenu.Hide();
         CloseDanmakuPanel();
         _pendingModifierShortcut = null;
         _presentationGeneration++;
@@ -769,6 +772,7 @@ public sealed partial class PlayerPage : UserControl
     {
         if (_shell is null || _window is null || !_onStage) return;
 
+        _speedMenu.Hide();
         _presentationGeneration++;
         CancelWindowChange();
         _onStage = false;
@@ -886,6 +890,7 @@ public sealed partial class PlayerPage : UserControl
     private void OnPlaybackStarted()
     {
         if (!Attached || !_onStage) return;
+        _speedMenu.Hide();
         EndWindowDrag();
         ResetActivationDoubleClick();
         DropTapHold();

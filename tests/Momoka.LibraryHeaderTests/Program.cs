@@ -27,6 +27,19 @@ internal static class Program
             shell._session = null;
             Assert.False(shell.BrowsingShortcutsEnabled);
         });
+        Test("音乐页允许速查，收起后仍要等内容区恢复，播放窗口始终优先", () =>
+        {
+            var shell = new ShellPage { _musicPageOpen = true };
+            shell.Chrome.Visibility = shell.ContentHost.Visibility = Visibility.Collapsed;
+            Assert.True(shell.BrowsingShortcutsEnabled);
+            shell.Player.Visibility = Visibility.Visible;
+            Assert.False(shell.BrowsingShortcutsEnabled);
+            shell.Player.Visibility = Visibility.Collapsed;
+            shell._musicPageOpen = false;
+            Assert.False(shell.BrowsingShortcutsEnabled);
+            shell.Chrome.Visibility = shell.ContentHost.Visibility = Visibility.Visible;
+            Assert.True(shell.BrowsingShortcutsEnabled);
+        });
         Test("标题框再次激活复用当前搜索页", () =>
         {
             var shell = new ShellPage();

@@ -1465,22 +1465,20 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// <summary>Tooling: the same for the filter panel.</summary>
     internal void ShowFilterPanel() => OpenFilter();
 
-    /// <summary>工具栏那颗筛选键：打开盖在整页上的面板。</summary>
-    private void OnFilterClicked(object sender, RoutedEventArgs e)
+    internal bool CanReloadLibrary => !BrowsingInputBlocked && _request is { } request
+        && (!request.IsSearch || SearchSource == 0 && !string.IsNullOrWhiteSpace(request.SearchTerm));
+    internal bool CanUseFilter => CanReloadLibrary && FilterButton is
+    {
+        IsLoaded: true, IsEnabled: true,
+        Visibility: Visibility.Visible, ActualWidth: > 0
+    } && ViewModel.FilterVisibility == Visibility.Visible;
+    private void OnFilterClicked(object sender, RoutedEventArgs e) => InvokeFilter();
+
+    internal void InvokeFilter()
     {
         // 飞牛的筛选是工具栏下面展开的一条，不是 Emby 那块盖住整页的浮层。
-        if (ViewModel.UsesNativeLayout)
-        {
-            _ = ViewModel.ToggleFnNasFilterAsync();
-            return;
-        }
-        if (ViewModel.UsesSectionCatalog)
-        {
-            _ = ViewModel.TogglePlexFilterAsync();
-            return;
-        }
-
-        OpenFilter();
+        if (ViewModel.UsesNativeLayout) _ = ViewModel.ToggleFnNasFilterAsync();
+        else OpenFilter();
     }
 
     private void OnFnNasFilterCloseClicked(object sender, RoutedEventArgs e) => ViewModel.CloseFnNasFilter();

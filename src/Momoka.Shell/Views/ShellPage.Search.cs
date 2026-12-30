@@ -6,9 +6,8 @@ public sealed partial class ShellPage
 {
     private bool CanHandleBrowsingShortcuts => IsEnabled && !_closing && !Starting
         && _services is not null && _settings is not null && _session?.IsSignedIn == true
-        && !SignInVisible && !_musicPageOpen && Chrome.Visibility == Visibility.Visible
-        && ContentHost.Visibility == Visibility.Visible && Player.Visibility != Visibility.Visible
-        && !MoviePilotSearch.IsOpen;
+        && !SignInVisible && Player.Visibility != Visibility.Visible && !MoviePilotSearch.IsOpen
+        && (_musicPageOpen || Chrome.Visibility == Visibility.Visible && ContentHost.Visibility == Visibility.Visible);
 
     private LibraryPage? TitleSearchPage => ContentFrame.Content is LibraryPage page
         && page.SearchState.IsSearch ? page : null;

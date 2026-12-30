@@ -161,9 +161,7 @@ internal static class SettingsSearchTests
             fixture.List(vm, "Sections").Clear();
             foreach (var section in sections) fixture.List(vm, "Sections").Add(section);
             var rows = sections.SelectMany(section => fixture.List(section, "Rows").Cast<object>()).ToList();
-            var expectedActions = fixture.Get<bool>(vm, "DanmakuReady")
-                ? ShortcutCatalog.Actions.Count
-                : ShortcutCatalog.Actions.Count - 4;
+            var expectedActions = ShortcutCatalog.Available(fixture.Get<bool>(vm, "DanmakuReady")).Count;
 
             string Label(object row) => fixture.Get<string>(row, "Label");
 
@@ -178,7 +176,11 @@ internal static class SettingsSearchTests
             foreach (var (title, first, last) in new[]
             {
                 ("字幕", "toggle-subtitle", "open-subtitle-menu"),
-                ("集数与章节", "previous-episode", "open-episode-menu")
+                ("集数与章节", "previous-episode", "open-episode-menu"),
+                ("播放控制", "volume-up", "open-shortcuts"),
+                ("速度与循环", "speed-down", "open-speed-menu"),
+                ("音轨与音频", "audio-next", "open-audio-menu"),
+                ("浏览导航", ShortcutCatalog.BrowseSearch, "browse-shortcuts")
             })
             {
                 var group = sections.Single(section => fixture.Get<string>(section, "Title") == title);
@@ -192,7 +194,7 @@ internal static class SettingsSearchTests
             Assert.Equal(expectedActions, shortcuts.Select(row => fixture.Get<string>(row, "Id")).Distinct().Count(),
                 "同一个动作不能落在两张分区卡里");
             var browse = shortcuts.Where(row => ShortcutCatalog.IsBrowsing(fixture.Get<string>(row, "Id"))).ToArray();
-            Assert.Equal(2, browse.Length);
+            Assert.Equal(8, browse.Length);
             Assert.True(browse.All(row => fixture.Get<string>(row, "Note") == "此键仅在浏览界面生效。"));
             foreach (var (actionId, label) in new[]
             {
@@ -267,6 +269,11 @@ internal static class SettingsSearchTests
             Assert.Equal("", Selected());
             Assert.Equal("", fixture.Get<string>(vm, "ShortcutSearchQuery"));
             Assert.Equal(ShortcutCatalog.Actions.Count, Results().Length);
+            fixture.Set(vm, "ShortcutSearchQuery", "快捷键速查");
+            Assert.True(Results().SequenceEqual(new[] { "open-shortcuts", "browse-shortcuts" }));
+            Pick("浏览导航");
+            Assert.Equal("browse-shortcuts", Results().Single());
+            fixture.Set(vm, "ShortcutSearchQuery", "");
             Pick("截图");
             Assert.Equal(7, Results().Length);
             foreach (var section in sections) fixture.List(vm, "Sections").Add(section);
@@ -350,9 +357,7 @@ internal static class SettingsSearchTests
             var sections = ((IEnumerable)fixture.Invoke(vm, "ShortcutSections")!).Cast<object>().ToList();
             fixture.List(vm, "Sections").Clear();
             foreach (var section in sections) fixture.List(vm, "Sections").Add(section);
-            var expectedActions = fixture.Get<bool>(vm, "DanmakuReady")
-                ? ShortcutCatalog.Actions.Count
-                : ShortcutCatalog.Actions.Count - 4;
+            var expectedActions = ShortcutCatalog.Available(fixture.Get<bool>(vm, "DanmakuReady")).Count;
             List<object> Rows() => sections.SelectMany(section => fixture.List(section, "Rows").Cast<object>()).ToList();
 
             object Row(string label) => Rows().Single(row => Label(row) == label);
@@ -391,8 +396,9 @@ internal static class SettingsSearchTests
             Assert.Equal("关闭跳过片头 / 片尾提示", Label(Rows()[0]!));
 
             fixture.Set(vm, "ShortcutSearchQuery", "回车");
-            Assert.Equal(2, Rows().Count);
-            Assert.Equal("确认跳过片头 / 片尾", Label(Rows()[0]!));
+            Assert.Equal(3, Rows().Count);
+            Assert.Equal("回车", fixture.Get<string>(Row("确认跳过片头 / 片尾"), "ComboText"));
+            Assert.Equal("Ctrl + 回车", fixture.Get<string>(Row("详情页播放或继续播放"), "ComboText"));
 
             // 「默认 →」只出现在快进跨度那行的说明里：命中步长应带出它上面那颗快捷键和同组的两行附注，
             // 末尾恢复入口照旧在。
