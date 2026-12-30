@@ -240,6 +240,27 @@ internal static class ToolbarIconTests
             Assert.Equal("Left", accelerators[0].Attribute("Key")?.Value);
             Assert.Equal("Right", accelerators[1].Attribute("Key")?.Value);
         });
+        TestHarness.Test("浏览快捷键：独立输入适配器保留搜索焦点、编辑与弹层所有权", () =>
+        {
+            var shell = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
+            var input = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "BrowseShortcutInput.cs"));
+            var search = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "LibraryPage.SearchInput.cs"));
+            Assert.Contains("new BrowseShortcutInput(this", shell);
+            Assert.Contains("TitleSearchPage?.FocusSearchInput()", shell);
+            Assert.Contains("owner.PreviewKeyDown += OnKeyDown;", input);
+            Assert.Contains("owner.PreviewKeyUp += OnKeyUp;", input);
+            Assert.Contains("owner.Unloaded += OnLostFocus;", input);
+            Assert.Contains("ShortcutCatalog.LookupBrowsing(bindings, stroke)", input);
+            Assert.Contains("PanelDismissal.HasChildPopup(_owner.XamlRoot)", input);
+            Assert.Contains("ControlOwnsKey(stroke)", input);
+            Assert.Contains("ShortcutCaptureBox or WebView2", input);
+            Assert.Contains("node is ButtonBase or NavigationViewItem or SelectorItem or ItemContainer", input);
+            Assert.Contains("or ListViewBase or ItemsView or NavigationView or ComboBox", input);
+            Assert.Contains("node is Slider or ComboBox or ListViewBase or ItemsView or NavigationView", input);
+            Assert.Contains("internal bool FocusSearchInput()", search);
+            Assert.Contains("FilterOverlay.Visibility == Visibility.Visible", search);
+            Assert.Contains("SettingsOverlay.Visibility == Visibility.Visible", search);
+        });
         TestHarness.Test("外壳快捷键：不向整页生成Alt提示，返回按钮仍保留正常提示", () =>
         {
             Assert.Equal("Hidden", Shell().Root?.Attribute("KeyboardAcceleratorPlacementMode")?.Value);

@@ -68,7 +68,7 @@ public sealed partial class SettingsViewModel
             [
                 "previous-episode", "next-episode", "chapter-previous", "chapter-next",
                 "chapter-mark", "chapter-rename", "chapter-remove",
-                "chapter-export-chp", "chapter-export-ogm"
+                "chapter-export-chp", "chapter-export-ogm", "open-episode-menu"
             ]),
 
         ("速度与循环",
@@ -88,7 +88,7 @@ public sealed partial class SettingsViewModel
                 "subtitle-scale-down", "subtitle-scale-up",
                 "subtitle-position-up", "subtitle-position-down",
                 "subtitle-render-style", "subtitle-timing-fix", "subtitle-reload",
-                "subtitle-font", "subtitle-reset"
+                "subtitle-font", "subtitle-reset", "open-subtitle-menu"
             ]),
 
         ("次字幕与兼容性",
@@ -157,7 +157,11 @@ public sealed partial class SettingsViewModel
 
         ("弹幕",
             "弹幕开关与时间偏移。服务关着或这个后端画不出弹幕时整张收起，绑定仍保留。",
-            ["toggle-danmaku", "danmaku-delay-decrease", "danmaku-delay-increase", "danmaku-delay-reset"])
+            ["toggle-danmaku", "danmaku-delay-decrease", "danmaku-delay-increase", "danmaku-delay-reset"]),
+
+        ("浏览导航",
+            "浏览时打开搜索和设置。输入框与弹窗优先处理按键；可与播放快捷键共用。",
+            [ShortcutCatalog.BrowseSearch, ShortcutCatalog.BrowseSettings])
     ];
 
     [ObservableProperty]
@@ -223,8 +227,9 @@ public sealed partial class SettingsViewModel
     private static void RefreshShortcutRow(SettingShortcutRow row, KeyStroke stroke)
     {
         row.ComboText = ShortcutCatalog.Format(stroke, UiText.Translate);
-        row.Restate(row.Id == ShortcutCatalog.DismissNotice || (!stroke.IsEmpty && !VideoWindowShortcuts.CanTranslate(stroke.Key))
-            ? "此键仅在集成播放器生效。" : "");
+        row.Restate(ShortcutCatalog.IsBrowsing(row.Id) ? "此键仅在浏览界面生效。"
+            : row.Id == ShortcutCatalog.DismissNotice || (!stroke.IsEmpty && !VideoWindowShortcuts.CanTranslate(stroke.Key))
+                ? "此键仅在集成播放器生效。" : "");
     }
 
     /// <summary>

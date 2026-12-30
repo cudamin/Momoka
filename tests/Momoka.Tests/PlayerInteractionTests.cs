@@ -483,6 +483,18 @@ internal static class PlayerInteractionTests
             Assert.Contains("flyout.Closed += (_, _) => Hold(false, ChromeHold.Menu);", handlers);
         });
 
+        TestHarness.Test("字幕和选集先唤醒控制条再定位菜单，窄窗仍可从底栏打开", () =>
+        {
+            var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
+            var menu = File.ReadAllText(Path.Combine(shell, "Views", "PlayerPage.Menus.cs"));
+            var open = menu.Split("private void OpenSelectionMenu(", StringSplitOptions.None)[1].Split("\n    }", StringSplitOptions.None)[0];
+            var wake = open.IndexOf("_chrome.WakeFully(Now)", StringComparison.Ordinal);
+            var layout = open.IndexOf("UpdateLayout();", StringComparison.Ordinal);
+            var show = open.IndexOf("menu.ShowAt(anchor", StringComparison.Ordinal);
+            Assert.True(wake >= 0 && layout > wake && show > layout, "折叠的控制条应先恢复布局再打开菜单");
+            Assert.Contains("? button : Bar", open);
+        });
+
         TestHarness.Test("播放器多版本场景沿用匿名拒播边界和真实菜单按钮，不注入桌面按键", () =>
         {
             var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
@@ -665,7 +677,7 @@ internal static class PlayerInteractionTests
         TestHarness.Test("独占快捷键：默认动作完整且清除旧键与新增键同时下发", () =>
         {
             var defaults = VideoWindowShortcuts.Bindings(new Dictionary<string, string>());
-            var nativeActions = ShortcutCatalog.Actions.Where(action => action.Id != ShortcutCatalog.DismissNotice).ToArray();
+            var nativeActions = ShortcutCatalog.Actions.Where(action => action.Id != ShortcutCatalog.DismissNotice && !ShortcutCatalog.IsBrowsing(action.Id)).ToArray();
             Assert.Equal(nativeActions.Length, defaults.Count);
             Assert.True(nativeActions.Where(action => !ShortcutCatalog.IsSkipPrompt(action.Id))
                 .All(action => defaults.Values.Contains(action.Id)));
@@ -731,7 +743,9 @@ internal static class PlayerInteractionTests
         TestHarness.Test("独占快捷键：宿主只接受已知动作不接受任意命令", () =>
         {
             foreach (var action in ShortcutCatalog.Actions)
-                Assert.NotNull(VideoWindowContract.Parse([VideoWindowContract.Shortcut, action.Id]));
+                if (ShortcutCatalog.IsBrowsing(action.Id))
+                    Assert.Null(VideoWindowContract.Parse([VideoWindowContract.Shortcut, action.Id]));
+                else Assert.NotNull(VideoWindowContract.Parse([VideoWindowContract.Shortcut, action.Id]));
             Assert.Null(VideoWindowContract.Parse([VideoWindowContract.Shortcut, "quit"]));
             Assert.Null(VideoWindowContract.Parse([VideoWindowContract.Shortcut, "seek 20"]));
         });

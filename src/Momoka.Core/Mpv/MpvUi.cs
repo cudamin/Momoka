@@ -372,7 +372,8 @@ public static class VideoWindowContract
         if (key == MpvDanmaku.Panel) return MpvDanmaku.ParsePanelRequest(value) is not null ? new(key, value) : null;
 
         if (key == Shortcut)
-            return Playback.ShortcutCatalog.Actions.Any(action => action.Id == value) ? new VideoWindowMessage(key, value) : null;
+            return !Playback.ShortcutCatalog.IsBrowsing(value) && Playback.ShortcutCatalog.Actions.Any(action => action.Id == value)
+                ? new VideoWindowMessage(key, value) : null;
 
         if (key is SeekKeyDown or SeekKeyUp)
             return Playback.SeekHold.IsSeek(value) ? new VideoWindowMessage(key, value) : null;

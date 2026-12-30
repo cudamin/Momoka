@@ -115,6 +115,12 @@ public sealed partial class PlayerViewModel
     {
         if (!HeadlessPlayback || !_playback.CanControl) return;
         CancelSeekHold();
+        if (VideoWindowShortcuts.SelectionMenuBinding(action) is { } menu)
+        {
+            if (action != "open-episode-menu" || EpisodeControlsVisible)
+                _ = _playback.CommandAsync("script-binding", menu);
+            return;
+        }
         switch (action)
         {
             case ShortcutCatalog.ExitPlayback: ExitNativeFullscreenOrStop(); break;

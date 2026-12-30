@@ -36,7 +36,7 @@ public sealed record ShortcutAction(string Id, string Label, KeyStroke Default);
 /// 自然落到它的默认上。
 /// </para>
 /// <para>
-/// 集成播放的关闭提示、跳过片头/片尾提示与普通播放动作可跨组共用按键。
+/// 浏览导航、集成播放的关闭提示、跳过片头/片尾提示与普通播放动作可跨组共用按键。
 /// 同一组内按键保持唯一，防止确认与关闭跳过提示同时命中。
 /// </para>
 /// </summary>
@@ -46,11 +46,14 @@ public static class ShortcutCatalog
     public const string DismissNotice = "dismiss-notice";
     public const string DismissSkip = "dismiss-skip";
     public const string TakeSkip = "take-skip";
+    public const string BrowseSearch = "open-search";
+    public const string BrowseSettings = "open-settings";
 
-    private enum BindingScope { Playback, Skip, Notice }
+    private enum BindingScope { Playback, Skip, Notice, Browsing }
 
     private static BindingScope ScopeOf(string id) => id switch
     {
+        BrowseSearch or BrowseSettings => BindingScope.Browsing,
         DismissNotice => BindingScope.Notice,
         DismissSkip or TakeSkip => BindingScope.Skip,
         _ => BindingScope.Playback
@@ -59,7 +62,10 @@ public static class ShortcutCatalog
     public static bool IsSkipPrompt(string id) => ScopeOf(id) == BindingScope.Skip;
 
     /// <summary>仅在对应提示显示时参与派发的动作。</summary>
-    public static bool IsPrompt(string id) => ScopeOf(id) != BindingScope.Playback;
+    public static bool IsPrompt(string id) => ScopeOf(id) is BindingScope.Skip or BindingScope.Notice;
+
+    /// <summary>仅在浏览界面参与派发，允许与播放动作共用按键。</summary>
+    public static bool IsBrowsing(string id) => ScopeOf(id) == BindingScope.Browsing;
 
     /// <summary>
     /// 不再有保留键。Esc、Enter、Delete 与其他键一样可以改绑；录制时 Esc 可绑定，
@@ -177,7 +183,11 @@ public static class ShortcutCatalog
         new(DismissSkip, "关闭跳过片头 / 片尾提示", K("Delete")),
         new(TakeSkip, "确认跳过片头 / 片尾", K("Enter")),
         .. NativeMenuShortcuts.Actions,
-        .. ChapterShortcuts.Actions
+        .. ChapterShortcuts.Actions,
+        new("open-subtitle-menu", "打开字幕选择", K("J", ctrl: true)),
+        new("open-episode-menu", "打开选集列表", K("P", ctrl: true)),
+        new(BrowseSearch, "打开搜索", K("K", ctrl: true)),
+        new(BrowseSettings, "打开设置", K("Comma", ctrl: true))
     ];
 
     /// <summary>这个动作此刻真正生效的键：动过就用动过的，没动过用默认，显式解绑（空串）就是 <see cref="KeyStroke.None"/>。</summary>
@@ -232,8 +242,17 @@ public static class ShortcutCatalog
                 && stroke == K("NumPadEnter")) return TakeSkip;
         }
         foreach (var (id, effective) in resolved)
-            if (!IsPrompt(id) && effective == stroke) return id;
+            if (ScopeOf(id) == BindingScope.Playback && effective == stroke) return id;
 
+        return null;
+    }
+
+    /// <summary>浏览界面的独立派发，不让播放或临时提示动作进入浏览导航。</summary>
+    public static string? LookupBrowsing(IReadOnlyDictionary<string, string> bindings, KeyStroke stroke)
+    {
+        if (stroke.IsEmpty) return null;
+        foreach (var (id, effective) in Resolve(bindings))
+            if (IsBrowsing(id) && effective == stroke) return id;
         return null;
     }
 

@@ -16,10 +16,10 @@ using Momoka.MoviePilot;
 using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Platform;
+using Momoka.Shell.Presentation;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Shell.Windowing;
-using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 
@@ -440,10 +440,12 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("关闭 MoviePilot 后仍可调整 AniBT 开关", SettingsMoviePilotAniBtAsync, 45, section: ShellProbeSections.Settings);
             await CaseAsync("全站输入框五主题中性焦点与窄窗", InputFocusControlsAsync, 90, section: ShellProbeSections.Search);
             await CaseAsync("字幕实时翻译的服务显隐、密钥及宽窄布局", SettingsTranslationAsync, 90, section: ShellProbeSections.Settings);
+            // 先在同一主窗完成实键流程，避免两轮设置实拍结束时再向桌面申请前台。
+            await CaseAsync("新增快捷键命令、失败回执与队列隔离", PlayerAdditionalShortcutsAsync, 30, section: ShellProbeSections.Shortcuts);
+            await CaseAsync("浏览搜索与设置快捷键、改绑解绑和输入层所有权", BrowseShortcutsAsync, 60, section: ShellProbeSections.Shortcuts);
             // 两档都要建独立设置窗、跑三主题对比并逐张拍屏：2026-12-29 实测宽窗约 73 秒、窄窗约 85 秒，均完整通过，180 秒留足余量。
             await CaseAsync("快捷键搜索、改绑、空态与恢复（宽窗）", () => SettingsShortcutSearchAsync(1100), 180, section: ShellProbeSections.Shortcuts);
             await CaseAsync("快捷键搜索、改绑、空态与恢复（窄窗）", () => SettingsShortcutSearchAsync(760), 180, section: ShellProbeSections.Shortcuts);
-            await CaseAsync("新增快捷键命令、失败回执与队列隔离", PlayerAdditionalShortcutsAsync, 30, section: ShellProbeSections.Shortcuts);
             await CaseAsync("弹弹play 设置、凭据、显隐、快捷键与关于（宽窗）", () => SettingsDanmakuAsync(1100), 60, section: ShellProbeSections.Settings);
             // 长期无信号：窄窗这一档在台账里连续多轮记为既有超时；宽窗仍照常进全量。
             await CaseAsync("弹弹play 设置、凭据、显隐、快捷键与关于（窄窗）", () => SettingsDanmakuAsync(760), 60, section: ShellProbeSections.Settings, defaultOff: true);

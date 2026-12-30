@@ -116,7 +116,7 @@ public static class ShellProbeSections
         || (selected.Contains(ChapterPointer) ? selected.Count == 1 : AllowsBrowsePointer(selected));
 
     private static bool AllowsBrowsePointer(IReadOnlySet<string> selected) => selected.Contains(Library) || selected.Contains(PosterPress) || selected.Contains(SidebarPointer)
-        || selected.Contains(WallPointer) || selected.Contains(Music) || selected.Contains(DetailCards);
+        || selected.Contains(WallPointer) || selected.Contains(Music) || selected.Contains(DetailCards) || selected.Contains(Shortcuts);
 
     public static bool IsKnown(string name) =>
         All.Contains(name, StringComparer.OrdinalIgnoreCase)

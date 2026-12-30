@@ -37,6 +37,19 @@ public sealed partial class PlayerPage
     /// </summary>
     private readonly List<(MenuFlyoutItem Item, PlayerMenuNode Node)> _pictureShortcuts = [];
 
+    private void OpenSelectionMenu(bool subtitles)
+    {
+        if (!CanHandlePlaybackShortcuts || !ViewModel.PictureInHostWindow
+            || !subtitles && !ViewModel.EpisodeControlsVisible) return;
+        // 控制条淡出后会折叠并拒绝焦点。先恢复布局，窄窗仍收起按钮时用底栏定位。
+        if (_chrome.WakeFully(Now)) Render();
+        UpdateLayout();
+        var button = subtitles ? SubtitleButton : EpisodeButton;
+        var menu = subtitles ? SubtitleMenu : EpisodeMenu;
+        FrameworkElement anchor = button.Visibility == Visibility.Visible && button.Focus(FocusState.Keyboard) ? button : Bar;
+        menu.ShowAt(anchor, new FlyoutShowOptions { ShowMode = FlyoutShowMode.Standard });
+    }
+
     // ---- 选集 --------------------------------------------------------------------
 
     /// <summary>
