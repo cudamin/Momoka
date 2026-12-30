@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 Emby 控制台播放卡片与标题图标修复（分支 codex/fix-dashboard-display）
+
+- 工作树 `C:/Users/89400/.codex/worktrees/78f7/Momoka`，基点 `2a6f04a2`，未合并、未推送，登记批次 340。按截图核对 Emby 4.10.3.0 的无鉴权静态 `dashboard/dashboard.html`、`dashboard/dashboard.css`、`modules/cardbuilder/cardbuilder.js`／`card.css` 和 `modules/emby-elements/emby-button/emby-button.js`，资源摘要见 `artifacts/dashboard-display/upstream-source-hashes.json`；未登录、播放或写服务器。
+- 撤掉媒体卡 `.visualCardBox` 被通用面板规则加入的内边距，保留其表面与圆角，让会话海报与绝对定位进度条继续共用原点。辅助文字与按钮的字体规则排除图标类，活动日志的 `md-icon secondaryText` 箭头恢复网页图标字族，普通说明与文字按钮保留 Momoka 字体。
+- TDD 先在旧生产代码运行新增回归：浏览器 32/34，失败 2、跳过 0；箭头实际用了正文字体，进度条比海报底部高 20px。修复后 `tests/Momoka.ServerSettingsTabs.Tests/Run-Fixture.ps1`（本机 Node、Playwright 与 Edge）服务器契约 20/20、匿名 DOM 34/34，失败 0、跳过 0、外部请求 0、页面错误 0；Release Core 与测试构建 0 警告、0 错误。
+- 红绿报告、实际命令对应的构建／契约／浏览器日志、字体读数、几何 JSON 与深浅主题 1000／360px 四张截图保存在 `artifacts/dashboard-display/red/`、`green/`。截图是匿名浏览器渲染，不等于真实 WebView2 实屏；字体测试核对计算字族，未验证真实图标字体加载。真实服务器界面、原生 WebView2、其他 DPI／高对比度保留补验入口，未运行全量闸门。
+- 本地体验入口：`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '控制台显示修复'` 退出 0，545 文件／192.1 MB，资源、许可与依赖校验通过，未携带 libmpv。桌面「控制台显示修复」已在真实用户环境回读，目标和工作目录指向本树 `artifacts/desktop-preview/publish/win-x64/`，空参数，回执 `artifacts/dashboard-display/shortcut-receipt.json`。这不是完整闸门 3 或发行件。
+- 原生启动取证 Doctor 检出另一工作树的 Momoka 实例占用单实例，按规则未启动、未结束已有进程；首份检查保留 `artifacts/dashboard-display/native-launch/plan.json`。本轮未取得原生启动／控制台实屏通过，正常关闭现有实例后可通过上述独立快捷方式补验。
+
 # 2026-12-30 待交付副屏验收：原生事件测试遵守生命周期闸门
 
 - 首轮完整回归的主测试在音乐 FileLoaded 用例以 0xC0000005 退出：旧夹具先销毁生命周期闸门，再反射绕过闸门调用生产 dispatcher，空上下文进入新增的原生网络属性读取。生产 EventLoop 唯一调用点本就通过 `Guard`／`_apiGate.Run` 串行分派，本次不改生产。首份崩溃栈保留 `artifacts/delivery/20261230-secondary/regressions/Momoka.Tests/run.log`。
