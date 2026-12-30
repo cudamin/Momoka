@@ -65,6 +65,7 @@ $allSections = @(
 )
 
 $profiles = @{
+    'smoke' = @('shell', 'search-state', 'playback')
     'ui' = @('shell', 'settings', 'shortcuts', 'library', 'detail-cards', 'person', 'search',
         'covers', 'favorites', 'moviepilot', 'moviepilot-resources', 'calendar', 'materials')
     'library' = @('library', 'detail-cards', 'person', 'search', 'covers', 'favorites')
@@ -591,7 +592,7 @@ if ($Mode -eq 'selftest') {
         return $archive
     }
     function Invoke-RunCase([string]$Name, [string]$Directory, [int]$HostExitCode, [int]$ExpectedExit,
-        [string]$FixtureBaseline = '', [string]$FixtureSection = 'shell', [string]$FixtureScreen = $primaryNote) {
+        [string]$FixtureBaseline = '', [string[]]$FixtureSection = @('shell'), [string]$FixtureScreen = $primaryNote) {
         $savedArchive = $script:ArchiveDirectory
         $savedBaseline = $script:Baseline
         try {
@@ -847,6 +848,16 @@ if ($Mode -eq 'selftest') {
     $summary = Get-Content -LiteralPath (Join-Path $archive 'summary.json') -Raw -Encoding utf8 | ConvertFrom-Json
     Check (@($summary.fixedRed).Count -eq 1) '已修复红项没有记录。'
 
+    $smokeAreas = @('shell', 'search-state', 'playback')
+    $smoke = Write-Report 'smoke' @('启动', '搜索恢复', '播放控件') @($true, $true, $true) -Areas $smokeAreas
+    $smokeRun = Invoke-RunCase 'run-smoke' $smoke 0 0 -FixtureSection $smokeAreas
+    $null = Invoke-ProbeCase 'smoke' @('-Mode','analyze','-ReportDirectory',$smokeRun,'-Profile','smoke') 0
+    $null = Invoke-ProbeCase 'smoke-missing-areas' @('-Mode','analyze','-ReportDirectory',$greenRun,'-Profile','smoke') 2
+    $null = Invoke-ProbeCase 'smoke-is-not-all' @('-Mode','analyze','-ReportDirectory',$smokeRun,'-Profile','all') 2
+    $smokeRed = Write-Report 'smoke-red' @('启动', '搜索恢复', '播放控件') @($true, $false, $true) -Areas $smokeAreas
+    $smokeRedRun = Invoke-RunCase 'run-smoke-red' $smokeRed 1 1 -FixtureSection $smokeAreas
+    $null = Invoke-ProbeCase 'smoke-red' @('-Mode','analyze','-ReportDirectory',$smokeRedRun,'-Profile','smoke') 1
+
     $unknownProfile = Invoke-ProbeCase 'unknown-profile' @('-Mode', 'analyze', '-ReportDirectory', $green, '-Profile', 'no-such') 2
     $unknownSection = Invoke-ProbeCase 'unknown-section' @('-Mode', 'analyze', '-ReportDirectory', $green, '-Section', 'no-such') 2
     $both = Invoke-ProbeCase 'profile-and-section' @('-Mode', 'analyze', '-ReportDirectory', $green, '-Profile', 'shell', '-Section', 'shell') 2
@@ -927,6 +938,10 @@ if ($Mode -eq 'selftest') {
     [IO.File]::WriteAllBytes($fixtureDll, (New-MarkerBytes '1'))
     Assert-ProbeExecutable $fixtureExe
     $cases.Add([pscustomobject]@{ name = 'probe-build-marker-guard'; passed = $true })
+
+    $smokePlan = New-ProbeRunPlan @{ Exe = $fixtureExe; Profile = 'smoke'; SingleScreen = $true }
+    Check (($smokePlan.Primary -join ',') -ceq ($smokeAreas -join ',') -and -not $smokePlan.Secondary.Count) '核心冒烟分区与发布计划不符。'
+    $cases.Add([pscustomobject]@{ name = 'smoke-plan'; passed = $true })
 
     # 只替换进程、显示器和计时读数，实际拆分、回执核对、归档与单屏重判走正式入口。
     function Test-DualScreenCases {

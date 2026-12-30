@@ -194,6 +194,15 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("本次发布件", "selfcheck-diff.ps1", "selfcheck-baseline.txt", "check-report-credentials.py --file",
              "缺项", "通过降级", "只比较既有报告", "禁止靠接纳失败"),
         ),
+        "探针范围与复验": (
+            ("日常改动与统一交付", "只跑受影响分区", "仅合并不跑探针", "高风险"),
+            ("普通发版", "预发布", "核心冒烟", "-Profile smoke", "再补受影响分区", "专项证据"),
+            ("高风险改动", "大规模重构", "框架升级", "最终整合代码", "-Profile all",
+             "默认不跑的必需项按分区显式补验"),
+            ("按需全量检查", "用户明确要求全验或全量探针", "不设定时任务", "不触发发版"),
+            ("shell-probe-scope.txt", "分区结果不能冒充全量", "保留首次失败报告", "只复跑受影响分区",
+             "疑似偶发失败单独登记", "未解释的新增失败仍阻断", "禁止用重试结果更新基线"),
+        ),
         "资源占用与等待": (
             ("SelfCheckRun.MutexName", "只读探针", "可中断等待", "释放后由正式操作重新取得锁", "竞争失败继续等待"),
             ("禁止结束用户或其他会话的进程、绕过锁", "最多等待 30 秒", "跳过本次发布", "快捷方式仍指向旧版"),
@@ -278,6 +287,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
              "Decide independently which new errors warrant a fix", "make the fixes directly", "add regression tests"),
         ),
         "Verify and repair": (
+            ("ordinary release", "-Profile smoke -SingleScreen", "remaining affected sections", "-Section",
+             "-Profile all", "shell-probe-scope.txt", "skipped by default"),
             ("2. ", "complete gate 2 command", "docs/开发与验证.md#现行规范先读这里", "`-ExternalNode`",
              "`-ExternalNodeModules`", "`-ExternalBrowser`", "summary.json"),
             ("Before promoting the candidate", "review the new gate, probe, and runtime logs",
@@ -359,6 +370,7 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
     DOC: (
         (RULE_COLLAB, "git-与协作"),
         (RULE_VERIFY, "四道闸门与日常交付"),
+        (RULE_VERIFY, "探针范围与复验"),
         (RULE_VERIFY, "资源占用与等待"),
         (RULE_RELEASE, "发布状态与销账"),
         (RULE_VERIFY, "播放相关改动的验证三档"),
@@ -367,6 +379,7 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
     SKILL: (
         (RULE_COLLAB, "git-与协作"),
         (RULE_VERIFY, "四道闸门与日常交付"),
+        (RULE_VERIFY, "探针范围与复验"),
         (RULE_VERIFY, "资源占用与等待"),
         (RULE_RELEASE, "发布状态与销账"),
         (POLICY, "每次修改的测试与交付"),
@@ -382,10 +395,14 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
         (RULE_RELEASE, "无人值守执行"),
         (POLICY, "每次修改的测试与交付"),
         (RULE_VERIFY, "四道闸门与日常交付"),
+        (RULE_VERIFY, "探针范围与复验"),
         (RULE_VERIFY, "资源占用与等待"),
         (RULE_RELEASE, "发布状态与销账"),
         (RULE_VERIFY, "播放相关改动的验证三档"),
         (RULE_SECURITY, "凭据"),
+    ),
+    RULE_RELEASE: (
+        (RULE_VERIFY, "探针范围与复验"),
     ),
     RELEASE_DETAILS: (
         (RULE_RELEASE, "发布状态与销账"),
@@ -499,6 +516,8 @@ FORBIDDEN = {
     ),
     RULE_SECURITY: RETIRED_TEST_RULES + RETIRED_UI_RULES,
     RULE_VERIFY: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
+        "四闸全验才跑全量",
+        "每次发版必须跑全量探针",
         "文件锁须请用户关闭",
         "既定例外清单",
     ),
@@ -514,10 +533,13 @@ FORBIDDEN = {
         ".codex/worktrees/eeef",
     ),
     DOC: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
+        "发版按规则选全量",
+        "发版与完整验收仍跑全量",
         "合并与日常收尾不跑这一闸",
         "真实服务器播放无需用户授权",
         "日常改 UI 与批次内小修默认不跑探针",
     ),
+    RELEASE: ("For a full release use `-Profile all`",),
     SKILL: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
         "small-change exemptions",
         "This skill does not add testing obligations for exempt changes.",
@@ -879,11 +901,11 @@ def validate(texts: dict[str, str]) -> None:
         raise ValueError("candidate guide release publish must strip probes and use the candidate output")
     if "-WithProbes" not in probe_args or "-OutputRoot $probeOutput" not in probe_args:
         raise ValueError("candidate guide probe verification publish must keep probes and use its own output")
-    required_steps = {"probe-gate.ps1": "-Exe $probeExe", "selfcheck-diff.ps1": "-Exe $probeExe",
+    required_steps = {"probe-gate.ps1": "-Exe $probeExe -Profile smoke -SingleScreen", "selfcheck-diff.ps1": "-Exe $probeExe",
                       "promote-publish.ps1": "-CandidateRoot $candidateRoot", "shortcut.ps1": "-Exe"}
     for name, arguments in commands:
         if name in required_steps and required_steps[name] not in arguments:
-            raise ValueError(f"candidate guide points at the wrong output: {name}")
+            raise ValueError(f"candidate guide must use {name} {required_steps[name]}")
     for policy_file in POLICY_FILES:
         control = re.search(r"[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]", texts[policy_file])
         if control:
@@ -1264,8 +1286,10 @@ def self_test(texts: dict[str, str]) -> int:
     must_reject(RELEASE, texts[RELEASE],
                 before_verification + packaging_heading + packaging + verification_heading + verification)
 
-    must_reject(DOC, "probe-gate.ps1 -Exe $probeExe -Section library",
-                "probe-gate.ps1 -Section library")
+    must_reject(DOC, "probe-gate.ps1 -Exe $probeExe -Profile smoke", "probe-gate.ps1 -Profile smoke")
+    must_reject(DOC, "-Profile smoke -SingleScreen", "-Profile all -SingleScreen")
+    must_reject(RULE_VERIFY, "-Profile smoke", "-Profile all")
+    must_reject(RULE_VERIFY, "-Profile all", "-Profile smoke")
     for option in ("-ExternalNode ", "-ExternalNodeModules ", "-ExternalBrowser "):
         must_reject(DOC, option, "")
     must_reject(DOC, "-NoArchive -OutputRoot $storeOutput", "-OutputRoot $storeOutput")
