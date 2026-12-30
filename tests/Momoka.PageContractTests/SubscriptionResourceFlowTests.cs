@@ -191,8 +191,10 @@ internal static class SubscriptionResourceFlowTests
             Assert.Contains("if (_pinningSource && !_sourceChosen && SourceTabs.SelectedIndex != _requestedSource)", changed);
             Assert.Contains("SourceTabs.SelectedIndex = _requestedSource;", changed);
             Assert.Contains("tabs.DropDownOpened += (_, _) => _sourceChosen = true;", page);
-            Assert.Contains("SourceTabs.SelectedIndex = _settings?.Settings.MoviePilot.Enabled == true ? source : 0;", page);
-            Assert.Contains("if (_settings?.Settings.MoviePilot.Enabled != true && SearchSource != 0) ChooseSearchSource(0);", page);
+            var input = Source("Views/LibraryPage.SearchInput.cs");
+            Assert.Contains("SourceTabs.SelectedIndex = _moviePilot?.Enabled == true ? source : 0;", input);
+            Assert.Contains("if (_moviePilot?.Enabled == false && SearchSource != 0) ChooseSearchSource(0);", input);
+            Assert.Contains("RestoreLibraryIfDisabled();", page);
 
             // 控件也可能静默改回（不发 SelectionChanged）：加载完成后再补一手。
             var loadedStart = page.IndexOf("private void OnLoaded(object sender, RoutedEventArgs e)", StringComparison.Ordinal);

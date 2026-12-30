@@ -256,9 +256,16 @@ internal sealed partial class ShellNavigationProbe
                 $"切换到来源 {index} 后关键词、未连接提示或站点位置错误");
             if (index == 2) await SaveProbeScreenAsync("title-search-source-unavailable-screen.png");
         }
+        var connection = fixture.Session.Capture().Connection;
         fixture.Settings.MoviePilot.Enabled = false;
-        await UntilAsync(() => !PanelVisible(source) && Math.Abs(editor.Padding.Left - padding) < 1 && tabs.SelectedIndex == 0);
-        Require(!PanelVisible(tabs) && tabs.SelectedIndex == 0 && title.Text == "星旅", "关闭 MoviePilot 后没有恢复媒体库直搜");
+        var immediate = search.SubmitSearchAsync("归途");
+        Require(tabs.SelectedIndex == 0, "关闭 MoviePilot 后立即提交仍指向旧来源");
+        await immediate;
+        await UntilAsync(() => !PanelVisible(source) && Math.Abs(editor.Padding.Left - padding) < 1
+            && RecentSearch.Read(fixture.Settings.Ui, connection).FirstOrDefault()?.Term == "归途" && !search.ViewModel.Busy);
+        Require(!PanelVisible(tabs) && tabs.SelectedIndex == 0 && title.Text == "归途" && search.ViewModel.Cards.Count == 2,
+            "关闭 MoviePilot 后立即提交未返回媒体库结果");
+        await SaveProbeScreenAsync("title-search-disabled-submit-screen.png");
         await WritePerformanceEvidenceAsync("title-search-sources.json", new
         {
             box.Width,
@@ -267,6 +274,7 @@ internal sealed partial class ShellNavigationProbe
             selector.Height,
             sources = source.Items.Count,
             sourcePadding,
+            immediateResults = search.ViewModel.Cards.Count,
             restoredPadding = editor.Padding.Left
         });
     }

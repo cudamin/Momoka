@@ -1678,15 +1678,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     internal bool SearchInputFocused => SearchEditor.XamlRoot is { } root
         && FocusManager.GetFocusedElement(root) is DependencyObject focused && Within(focused, SearchEditor);
 
-    internal Task SubmitSearchAsync(string text)
-    {
-        CancelTyping();
-        if (_released) return Task.CompletedTask;
-        // 提交后把焦点交回输入框，接着修改关键词不必再点一次。
-        SearchEditor.Focus(FocusState.Programmatic);
-        return RunSearchAsync(text, remember: true);
-    }
-
     /// <summary>
     /// 键入（<see cref="OnSearchTextChanged"/>）与离线探针共用这条入口。
     /// <para>
@@ -1699,6 +1690,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         if (_released) return;
         CancelTyping();
+        RestoreLibraryIfDisabled();
         if (SearchSource != 0)
         {
             ViewModel.SearchText = text;
@@ -1858,14 +1850,6 @@ public sealed partial class LibraryPage : Page, IShellContent
             (subscription, save, remove) => MoviePilotSubscriptionEditor.ShowAsync(this, subscription, service, save, remove));
     }
 
-    internal void ChooseSearchSource(int source)
-    {
-        if (_released || _request?.IsSearch != true || SourceTabs is null) return;
-        _sourceChosen = true;
-        SourceTabs.SelectedIndex = _settings?.Settings.MoviePilot.Enabled == true ? source : 0;
-        _refreshTitle?.Invoke();
-    }
-
     private MoviePilotService? _moviePilot;
 
     private void OnMoviePilotAvailabilityChanged(object? sender, EventArgs args) => DispatcherQueue.TryEnqueue(() =>
@@ -1878,8 +1862,8 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void OnSearchSettingsChanged(object? sender, EventArgs args) => DispatcherQueue.TryEnqueue(() =>
     {
         if (_released || _request?.IsSearch != true) return;
-        if (_settings?.Settings.MoviePilot.Enabled != true && SearchSource != 0) ChooseSearchSource(0);
-        else ApplySource();
+        RestoreLibraryIfDisabled();
+        if (SearchSource != 0) ApplySource();
         ApplyHeaderLayout();
     });
 

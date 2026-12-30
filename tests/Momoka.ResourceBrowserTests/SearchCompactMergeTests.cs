@@ -133,7 +133,9 @@ internal static class SearchCompactMergeTests
             Assert.Contains("var sourceTabs = request.IsSearch ? EnsureSourceTabs() : SourceTabs;", page);
             Assert.Contains("request.IsSearch && _settings.Settings.MoviePilot.Enabled ? request.SearchSource : 0", page);
             Assert.Contains("get => SourceTabs is null ? 0 : Math.Clamp(SourceTabs.SelectedIndex, 0, 4)", page);
-            Assert.Contains("_settings?.Settings.MoviePilot.Enabled != true && SearchSource != 0) ChooseSearchSource(0)", page);
+            Assert.Contains("RestoreLibraryIfDisabled();", page);
+            Assert.Contains("if (_moviePilot?.Enabled == false && SearchSource != 0) ChooseSearchSource(0);",
+                ReadView(sourceRoot, "LibraryPage.SearchInput.cs"));
             Assert.Contains("if (!SearchSourceAvailable)", page);
             Assert.Contains("SearchUnavailableSurface.Visibility = available ? Visibility.Collapsed : Visibility.Visible", page);
             Assert.DoesNotContain("SearchSource => SourceTabs.Visibility", page);

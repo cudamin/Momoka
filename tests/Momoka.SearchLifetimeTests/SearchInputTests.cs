@@ -9,6 +9,25 @@ internal static class SearchInputTests
 {
     internal static void Register(List<(string Name, Func<Task> Run)> cases)
     {
+        cases.Add(("关闭 MoviePilot 后立即提交走媒体库，启用但断线时仍保留原来源", () =>
+        {
+            using var f = new MoviePilotFixture();
+            var page = new LibraryPage();
+            page.AttachFixture(f.Service);
+            page.SwitchFixture(2);
+            page.SubmitSearchFixture("断线");
+            Check.Equal(2, page.LastSubmittedSource);
+            f.Settings.MoviePilot.Enabled = false;
+            page.SubmitSearchFixture("星旅");
+            Check.Equal(0, page.LastSubmittedSource);
+            Check.Equal(0, page.SourceTabs.SelectedIndex);
+            Check.Equal("星旅", page.SearchSubmissions.Last());
+            Check.Equal(0, f.Http.Searches);
+            page.Release();
+            return Task.CompletedTask;
+        }
+        ));
+
         cases.Add(("搜索快捷键只在搜索页可用且未被资源面板或多选占用时聚焦输入框", () =>
         {
             var page = new LibraryPage();

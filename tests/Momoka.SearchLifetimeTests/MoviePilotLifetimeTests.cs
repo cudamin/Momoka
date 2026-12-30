@@ -676,7 +676,10 @@ internal static class MoviePilotLifetimeTests
             var page = new LibraryPage(); page.AttachFixture(f.Service);
             page.SwitchFixture(2);
             var before = f.Http.Searches;
-            f.Settings.MoviePilot.Enabled = false;
+            var address = f.Settings.MoviePilot.Url;
+            f.Settings.MoviePilot.Url = "";
+            Check.True(f.Service.Enabled);
+            Check.False(f.Service.Available);
             page.SwitchFixture(2);
             Check.Equal(2, page.SourceTabs.SelectedIndex);
             Check.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, page.MoviePilotResources.Visibility);
@@ -684,7 +687,7 @@ internal static class MoviePilotLifetimeTests
             Check.Equal(Microsoft.UI.Xaml.Visibility.Visible, page.SearchUnavailableSurface.Visibility);
             Check.Equal("MoviePilot 尚未连接", page.SearchUnavailableTitle.Text);
             Check.Contains("设置 → MoviePilot", page.SearchUnavailableMessage.Text ?? "");
-            f.Settings.MoviePilot.Enabled = true; await f.ConnectAsync();
+            f.Settings.MoviePilot.Url = address; await f.ConnectAsync();
             page.SwitchFixture(2);
             Check.Equal(2, page.SourceTabs.SelectedIndex);
             Check.Equal(Microsoft.UI.Xaml.Visibility.Visible, page.MoviePilotResources.Visibility);
