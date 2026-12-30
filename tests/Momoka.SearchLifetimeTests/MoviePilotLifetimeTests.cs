@@ -39,6 +39,10 @@ internal static class MoviePilotLifetimeTests
             Check.Equal(240, second.DecodePixelWidth);
             Check.Equal(1, first.Subscribers);
             Check.Equal(1, second.Subscribers);
+            Check.Equal(1, first.OpenedSubscribers);
+            Check.Equal(1, second.OpenedSubscribers);
+            Check.True(popular.ImagePending);
+            Check.True(result.ImagePending);
             var wall = new List<string?>();
             var search = new List<string?>();
             popular.PropertyChanged += (_, e) => wall.Add(e.PropertyName);
@@ -52,9 +56,11 @@ internal static class MoviePilotLifetimeTests
             Check.Equal(Visibility.Visible, result.PosterVisibility);
             Check.Equal(0, search.Count);
             second.Fail();
+            Check.False(popular.ImagePending);
+            Check.False(result.ImagePending);
             Check.Equal(Visibility.Collapsed, result.PosterVisibility);
             Check.Equal(Visibility.Visible, result.GlyphVisibility);
-            Check.Equal("PosterVisibility,GlyphVisibility", string.Join(',', wall));
+            Check.Equal("ImagePending,PosterVisibility,GlyphVisibility", string.Join(',', wall));
             Check.True(search.SequenceEqual(wall));
             wall.Clear();
             search.Clear();
@@ -64,6 +70,8 @@ internal static class MoviePilotLifetimeTests
             Check.Null(result.Poster);
             Check.Equal(0, first.Subscribers);
             Check.Equal(0, second.Subscribers);
+            Check.Equal(0, first.OpenedSubscribers);
+            Check.Equal(0, second.OpenedSubscribers);
             Check.False(result.SubscribeCommand.CanExecute(null));
             first.Fail();
             second.Fail();
@@ -80,6 +88,8 @@ internal static class MoviePilotLifetimeTests
                 var result = new MoviePilotResult(media, _ => Task.CompletedTask, _ => Task.CompletedTask);
                 Check.Null(popular.Poster);
                 Check.Null(result.Poster);
+                Check.False(popular.ImagePending);
+                Check.False(result.ImagePending);
                 Check.Equal(Visibility.Visible, popular.GlyphVisibility);
                 Check.Equal(Visibility.Visible, result.GlyphVisibility);
                 Check.Equal(Visibility.Collapsed, popular.RatingVisibility);

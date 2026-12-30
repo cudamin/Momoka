@@ -7,6 +7,11 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 待交付副屏验收：搜索图片事件测试边界
+
+- 首轮完整回归在合入第 339 批后发现 `Momoka.SearchLifetimeTests` 的 BitmapImage 替身缺少无参构造、可写图片源与加载成功事件，实际编译报 CS7036／CS1061／CS0200；首份日志保留在 `artifacts/delivery/20261230-secondary/regressions/Momoka.SearchLifetimeTests/suite-build.log`。本次仅补测试边界，继续逐字链接生产卡片与页面代码。
+- 新增 8 项热门／搜索封面实际生产行为回归，覆盖加载完成只通知一次、等待中释放并解除成功／失败事件、已排队迟到事件不回填，以及赋源时同步成功／失败；原失败回归同时核对流光等待状态和通知顺序。`tools/run-regressions.ps1 -Suite Momoka.SearchLifetimeTests -OutputDirectory artifacts/delivery/20261230-secondary/search-boundary-final` 退出 0，Release 构建 0 警告 0 错误，114/114、0 失败 0 跳过。该证据是托管图片边界，不证明 WinUI 实屏流光或解码性能。
+
 # 2026-12-30 待交付副屏验收：显式选屏门禁
 
 - 用户本轮要求探针到副屏执行。原门禁虽接受枚举选屏，分析时仍一律要求主屏，导致正确副屏结果误红；现按原运行请求核对：默认 Screen 0 继续要求 Windows 主屏，显式 1～9 必须与本轮日志枚举序号相同，缺记录和错屏仍拒绝。归档重判继承原请求，不采用重判命令的选屏参数；未改页面自身的主屏、遮挡、屏外或输入守卫。

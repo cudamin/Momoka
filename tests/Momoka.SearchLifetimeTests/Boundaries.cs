@@ -59,6 +59,7 @@ namespace Microsoft.UI.Xaml
     }
     public class RoutedEventArgs : EventArgs { public object? OriginalSource { get; init; } }
     public sealed class ExceptionRoutedEventArgs : RoutedEventArgs;
+    public delegate void RoutedEventHandler(object sender, RoutedEventArgs args);
     public delegate void ExceptionRoutedEventHandler(object sender, ExceptionRoutedEventArgs args);
     public class DependencyObject
     {
@@ -111,14 +112,39 @@ namespace Microsoft.UI.Xaml.Media
 }
 namespace Microsoft.UI.Xaml.Media.Imaging
 {
-    public sealed class BitmapImage(Uri uri)
+    public sealed class BitmapImage
     {
-        public Uri UriSource { get; } = uri;
+        private Uri? _uriSource;
+        public BitmapImage() { }
+        public BitmapImage(Uri uri) { UriSource = uri; }
+        internal static Action<BitmapImage>? SourceAssigned { get; set; }
+        public Uri? UriSource
+        {
+            get => _uriSource;
+            set
+            {
+                _uriSource = value;
+                if (value is not null) SourceAssigned?.Invoke(this);
+            }
+        }
         public int DecodePixelWidth { get; set; }
         public byte[] Payload { get; } = new byte[32 * 1024];
+        public event Microsoft.UI.Xaml.RoutedEventHandler? ImageOpened;
         public event Microsoft.UI.Xaml.ExceptionRoutedEventHandler? ImageFailed;
+        public int OpenedSubscribers => ImageOpened?.GetInvocationList().Length ?? 0;
         public int Subscribers => ImageFailed?.GetInvocationList().Length ?? 0;
-        public void Fail() => ImageFailed?.Invoke(this, new());
+        public void Complete() => CaptureOpened()();
+        public void Fail() => CaptureFailed()();
+        public Action CaptureOpened()
+        {
+            var callback = ImageOpened;
+            return () => callback?.Invoke(this, new());
+        }
+        public Action CaptureFailed()
+        {
+            var callback = ImageFailed;
+            return () => callback?.Invoke(this, new());
+        }
     }
 }
 namespace Microsoft.UI.Xaml.Controls
