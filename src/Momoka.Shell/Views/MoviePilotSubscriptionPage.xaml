@@ -23,7 +23,8 @@
             <StackPanel Orientation="Horizontal" Spacing="9">
                 <FontIcon FontSize="{StaticResource EgSubheadFontSize}" Glyph="&#xE721;" />
                 <TextBlock Text="{Binding}" VerticalAlignment="Center" />
-                <FontIcon FontSize="{StaticResource EgEyebrowFontSize}" Glyph="&#xE70D;" />
+                <FontIcon FontSize="{StaticResource EgEyebrowFontSize}" Glyph="&#xE70D;"
+                    local:ChevronMotion.FollowFlyout="True" />
             </StackPanel>
         </DataTemplate>
         <DataTemplate x:Key="EgSiteSearchActionContent">

@@ -971,12 +971,10 @@ internal static class InputControlThemeTests
             Assert.Equal("6", (string?)rotation.Attribute("CenterX"));
             Assert.Equal("6", (string?)rotation.Attribute("CenterY"));
             var code = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionEditor.xaml.cs"));
-            Assert.True(code.Contains("SyncChoicePanel(ViewModel.SitesExpanded, SiteChevronRotation, SubscriptionSitesPanel)", StringComparison.Ordinal)
-                && code.Contains("rotation.Angle = expanded ? 180 : 0", StringComparison.Ordinal),
-                "展开时箭头没有翻上去");
+            Assert.Contains("SyncChoicePanel(ViewModel.SitesExpanded, SiteChevronRotation, SubscriptionSitesPanel)", code);
             Assert.Contains("SyncChoicePanel(ViewModel.FilterGroupsExpanded, FilterGroupsChevronRotation, FilterGroupsPanel)", code);
-            Assert.Contains("var from = rotation.Angle;", code);
-            Assert.Contains("board.AddDouble(rotation, \"Angle\", from, to, duration", code);
+            // 角度、快速反向和中断由 ChevronMotionTests 用生产时钟验证。此处核对编辑器仍接到同一路径。
+            Assert.Contains("ChevronMotion.Turn(motion, rotation, expanded, IsLoaded)", code);
             Assert.Contains("version == _siteChange && ViewModel.SitesExpanded", code);
             Assert.Contains("version == _filterChange && ViewModel.FilterGroupsExpanded", code);
             Assert.False(code.Contains("rotation.Angle == 180", StringComparison.Ordinal), "滚动不应等待装饰箭头转完");

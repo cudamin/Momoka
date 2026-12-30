@@ -1439,7 +1439,7 @@
                                             <FontIcon Grid.Column="1"
                                                 FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                                 FontSize="{StaticResource EgCaptionFontSize}"
-                                                Glyph="{x:Bind ChevronGlyph, Mode=OneWay}"
+                                                Glyph="&#xE70D;" local:ChevronMotion.IsOpen="{x:Bind IsExpanded, Mode=OneWay}"
                                                 Foreground="{ThemeResource EgTextDimBrush}" />
                                         </Grid>
                                     </Button>

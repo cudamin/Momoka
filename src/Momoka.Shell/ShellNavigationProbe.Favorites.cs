@@ -409,6 +409,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => OpenMenuPopups().Length > 0);
             await LayoutAsync(page);
             RequireMenuChrome("收藏账号浮层");
+            await RequireChevronAsync(button, true);
             var accountRoots = OpenMenuPopups().Select(popup => popup.Child as DependencyObject)
                 .Where(child => child is not null).Cast<DependencyObject>().ToArray();
             var checkedRow = accountRoots.SelectMany(root => Descendants(root)).OfType<ListViewItem>()

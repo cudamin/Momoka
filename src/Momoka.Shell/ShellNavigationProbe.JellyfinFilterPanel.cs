@@ -153,8 +153,9 @@ internal sealed partial class ShellNavigationProbe
             var picker = Descendants(panel).OfType<Button>().Single(button => button.Flyout is Flyout);
             var flyout = (Flyout)picker.Flyout;
             Stage("before open genre flyout");
-            flyout.ShowAt(picker);
+            InvokeButton(picker);
             await UntilAsync(() => OpenMenuPopups().Length == 1);
+            await RequireChevronAsync(picker, true);
             Stage("genre flyout opened");
             var surface = (Grid)flyout.Content;
             await LayoutAsync(surface);
@@ -224,6 +225,7 @@ internal sealed partial class ShellNavigationProbe
                     request.Contains("ParentId=jf-filter", StringComparison.Ordinal)
                     && !request.Contains("Items/Filters", StringComparison.Ordinal)
                     && !request.Contains("GenreIds=", StringComparison.Ordinal)));
+            await RequireChevronAsync(picker, false);
             var clearRequest = fixture.Transport.Requests.Skip(beforeSelectAllClear).Last(request =>
                 request.Contains("ParentId=jf-filter", StringComparison.Ordinal)
                 && !request.Contains("Items/Filters", StringComparison.Ordinal));

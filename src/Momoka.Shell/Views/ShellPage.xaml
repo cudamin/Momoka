@@ -385,12 +385,13 @@
                             TextTrimming="CharacterEllipsis"
                             VerticalAlignment="Center" />
 
-                        <!-- 朝下：菜单从这颗按钮底下落出来（标题栏右上角那一档没有别的落法）。 -->
+                        <!-- 菜单从按钮下方打开，箭头只跟随实际开合状态。 -->
                         <FontIcon
                             x:Name="AccountChevron"
                             Grid.Column="3"
                             FontSize="12"
                             Glyph="&#xE70D;"
+                            local:ChevronMotion.FollowFlyout="True"
                             VerticalAlignment="Center" />
                     </Grid>
                 </Grid>

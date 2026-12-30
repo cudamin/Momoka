@@ -261,7 +261,8 @@ namespace Microsoft.UI.Xaml
         public static DependencyProperty RenderTransformProperty { get; } = new("RenderTransform", null);
         public static DependencyProperty VisibilityProperty { get; } = new("Visibility", Visibility.Visible);
         public double Opacity { get => (double)GetValue(OpacityProperty)!; set => SetValue(OpacityProperty, value); }
-        public Transform? RenderTransform { get => (Transform?)GetValue(RenderTransformProperty); set => SetValue(RenderTransformProperty, value); }
+        public Transform? DefaultRenderTransform { get; set; }
+        public Transform? RenderTransform { get => (Transform?)GetValue(RenderTransformProperty) ?? DefaultRenderTransform; set => SetValue(RenderTransformProperty, value); }
         public Visibility Visibility { get => (Visibility)GetValue(VisibilityProperty)!; set => SetValue(VisibilityProperty, value); }
         public XamlRoot? XamlRoot { get; set; } = new();
         public RectangleGeometry? Clip { get; set; }
@@ -457,8 +458,14 @@ namespace Microsoft.UI.Xaml.Controls
     {
         public object? Content { get; set; }
     }
-    public sealed class Button : Primitives.ButtonBase;
-    public sealed class FontIcon : FrameworkElement;
+    public sealed class Button : Primitives.ButtonBase
+    {
+        public Primitives.FlyoutBase? Flyout { get; set; }
+    }
+    public sealed class FontIcon : IconElement
+    {
+        public string Glyph { get; set; } = string.Empty;
+    }
     // 歌词跟唱边界：只记 ChangeView 的落点与是否关动画；AcceptChangeView 模拟平台不接。
     public sealed class ScrollViewer : FrameworkElement
     {
@@ -562,6 +569,11 @@ namespace Microsoft.UI.Xaml.Media
     }
 
     public abstract class Transform : DependencyObject;
+    public sealed class RotateTransform : Transform
+    {
+        private static readonly DependencyProperty AngleProperty = new("Angle", 0d);
+        public double Angle { get => (double)GetValue(AngleProperty)!; set => SetValue(AngleProperty, value); }
+    }
     public readonly record struct Matrix(bool IsIdentity);
     public sealed class MatrixTransform : Transform
     {

@@ -218,13 +218,18 @@ internal static class HomeMotion
     internal static TranslateTransform? DriftFor(FrameworkElement element)
     {
         if (element.RenderTransform is TranslateTransform existing) return existing;
-        if (element.RenderTransform is not (null or MatrixTransform { Matrix.IsIdentity: true })) return null;
-        var local = element.ReadLocalValue(UIElement.RenderTransformProperty);
-        if (local is not null && local != DependencyProperty.UnsetValue) return null;
+        if (!HasDefaultTransform(element)) return null;
 
         var drift = new TranslateTransform();
         element.RenderTransform = drift;
         return drift;
+    }
+
+    internal static bool HasDefaultTransform(FrameworkElement element)
+    {
+        if (element.RenderTransform is not (null or MatrixTransform { Matrix.IsIdentity: true })) return false;
+        var local = element.ReadLocalValue(UIElement.RenderTransformProperty);
+        return local is null || local == DependencyProperty.UnsetValue;
     }
 
     /// <summary>恢复最终画面；没有正在播放的动画时也必须保持不透明，尤其是离树的自检实例。</summary>

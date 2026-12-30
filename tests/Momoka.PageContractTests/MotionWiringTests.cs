@@ -1024,6 +1024,7 @@ internal static class MotionWiringTests
             Check("普通浮层与音乐栏", Number("SurfaceMotion.cs", "EnterMilliseconds") + "ms",
                 Number("SurfaceMotion.cs", "ExitMilliseconds") + "ms", "反向");
             Check("分集行入口", "4 DIP", "165ms", "回收");
+            Check("开合箭头", "180°", "90°", "160ms", "125ms", "65ms", "高对比度", "ChevronMotion");
             Check("侧栏媒体库预览", "160ms", "命中");
             foreach (var card in new[] { "卡片按下／悬停／退回", "订阅封面按下／悬停／退回" })
                 Check(card, "不放大", "500ms", "90／185／135ms");

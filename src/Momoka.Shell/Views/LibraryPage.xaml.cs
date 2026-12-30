@@ -714,6 +714,8 @@ public sealed partial class LibraryPage : Page, IShellContent
             _session,
             services.GetRequiredService<EmbyImageStore>(),
             _capabilities, _moviePilot);
+        // 在子控件进入可视树之前确定顺序，避免 Loaded 中拆装按钮打断其菜单事件与焦点。
+        if (ViewModel.UsesNativeLayout && !request.IsSearch) ReorderFnNasToolbar();
 
         // 搜索面板只在真正切到那个来源时才建；这里只记下要恢复的 MoviePilot 结果与跨页跳来的搜索请求。
         // 返回栈复用同一页时（resumed）面板已在，跨页请求不能留到下一次手切来源才执行。
@@ -944,7 +946,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         _layoutRoot = XamlRoot;
         if (_layoutRoot is { } root) root.Changed += OnWindowLayoutChanged;
-        if (ViewModel.UsesNativeLayout && _request?.IsSearch != true) ReorderFnNasToolbar();
         ApplyHeaderLayout();
         // 来源标签加载完才建出选中项：导航时写进去的选择可能已被控件改回第一项。用户还没自己选过，
         // 就按这次请求再钉一次（静默改回不会发 SelectionChanged，所以这里也得补一手）。
@@ -1035,6 +1036,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void ReorderFnNasToolbar()
     {
         UIElement[] order = [FilterButton, SortSurface, FnNasLayoutButton];
+        if (Toolbar.Children.Take(order.Length).SequenceEqual(order)) return;
         foreach (var control in order) Toolbar.Children.Remove(control);
         for (var index = 0; index < order.Length; index++) Toolbar.Children.Insert(index, order[index]);
     }

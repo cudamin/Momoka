@@ -167,18 +167,7 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
     {
         var sites = panel == SubscriptionSitesPanel;
         var motion = sites ? _siteChevron : _filterChevron;
-        var from = rotation.Angle;
-        motion.Stop();
-        rotation.Angle = expanded ? 180 : 0;
-        var to = rotation.Angle;
-        if (from != to && IsLoaded && HomeMotion.AnimationsEnabled)
-        {
-            // 先写终值，反向只走余下的角度，点得再快也不会等一整段旋转。
-            var board = new Storyboard();
-            var duration = Math.Max(65, (int)(Math.Abs(to - from) / 180 * (expanded ? 160 : 125)));
-            board.AddDouble(rotation, "Angle", from, to, duration);
-            motion.Play(board);
-        }
+        ChevronMotion.Turn(motion, rotation, expanded, IsLoaded);
 
         var version = sites ? ++_siteChange : ++_filterChange;
         if (!expanded) return;
