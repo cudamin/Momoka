@@ -7,6 +7,12 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 播放菜单展开时收起顶部控件（工作树 6bb1/Momoka）
+
+- 分支 `codex/hide-menu-top-controls`，基于 `6619d64e`，尚未合入 master、未推送。集成播放器的字幕、音轨、剧集、版本、章节、倍速轮盘和弹幕设置菜单展开时，`PlayerPage.Render` 立即收起顶部标题、返回、弹幕输入及窗口按钮，并同步关闭命中与 Tab 焦点；底栏和音量条沿用原行为，关闭菜单后恢复原显隐规则。菜单与其他 hold 重叠时也会刷新顶部。
+- 按用户要求自行验收，AI 未运行测试或探针，未启动程序或操作界面。从主树只供应与本树批准清单大小／SHA-256 一致的 `libmpv-2.dll`，本树 `tools/publish.ps1 -NoArchive` 成功生成 `artifacts/publish/win-x64/Momoka.exe`；标准发布的资源／许可／批准载荷完整性校验通过，546 文件、290.2 MB。首次构建因沙箱写入权限失败，按正常用户权限重试成功；日志分别为 `artifacts/menu-top-controls/publish.log` 与 `publish-retry.log`。
+- 桌面「菜单隐藏顶栏」通过 `tools/shortcut.ps1` 创建，已回读目标与工作目录均指向本树上述发布目录、参数为空，回执 `artifacts/menu-top-controls/shortcut-receipt.json`；未覆盖主快捷方式。修复提交见本分支 HEAD，等待用户自行验收与合并授权。
+
 # 2026-12-30 Windows CI 红灯修复：音乐页关闭键颜色与置顶按下测试切片
 
 - 主树 `636baec6` 的 Windows CI 失败两项：`MusicPlayerPage.xaml` 关闭键的四处十六进制颜色让硬编码颜色从 0 增至 8；`Momoka.PlayerInputRecoveryTests` 新增的 Roslyn 源码切片让生产切片测试工程达到 20，超过 19 上限。

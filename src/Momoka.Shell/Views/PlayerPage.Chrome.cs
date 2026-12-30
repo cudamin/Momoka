@@ -1224,10 +1224,12 @@ public sealed partial class PlayerPage
         // 独立展示和设置预览没有进场订阅，按当下开关取值。
         if (!_onStage) ApplyChromeDuration(HomeMotion.AnimationsEnabled);
         var state = _chrome.State;
+        var menuOpen = _holds.HasFlag(ChromeHold.Menu);
+        var titleShown = state.Title && !menuOpen;
         var exit = !_inputSuspended && !_chrome.Silenced && !_chrome.WindowDragging && !_chrome.PictureMenuOpen
             && (_onStage || _playerPreferences.AnimationsEnabled) ? _chromeMilliseconds : 0;
         _barInput.Present(state.Bar, exit);
-        _titleStripInput.Present(state.Title, exit);
+        _titleStripInput.Present(titleShown, menuOpen ? 0 : exit);
         // 时间轴不参与退场，保留同一行高以免按钮下坠。两像素细线独立接手。
         var seekOpacity = state.Bar ? 1d : 0d;
         if (SeekTrack.Opacity != seekOpacity) SeekTrack.Opacity = seekOpacity;
@@ -1236,7 +1238,7 @@ public sealed partial class PlayerPage
         // ChromeReveal 类注里那次反转）：标题条与按钮行写各自的强度到 Opacity（隐式过渡在 XAML 里补间），
         // 进度条按同一条底边强度长高。State 那三个布尔仍旧只管「该不该出现」——收起时把它们收干净、且不吃
         // 命中，与音量条 FadeRail 同法。
-        FadeStrip(TitleStrip, state.Title ? _chrome.TitleStrength : 0);
+        FadeStrip(TitleStrip, titleShown ? _chrome.TitleStrength : 0);
         FadeStrip(TransportRow, state.Bar && !_timelineHovering ? _chrome.BarStrength : 0);
         GrowTimeline(state.Bar ? _chrome.BarStrength : 0);
         FadeRail(state.Rail && RailRoom() ? _chrome.RailStrength : 0);
@@ -1248,7 +1250,7 @@ public sealed partial class PlayerPage
 
         // The three window commands live in the strip, so they come and go with it. What is left to decide
         // per reveal is which of 最大化/还原 the middle one is offering, and whether it is offering anything.
-        if (state.Title) UpdateMaximizeGlyph();
+        if (titleShown) UpdateMaximizeGlyph();
 
         // 视频进度条预览不会自动消失: the preview belongs to the bar it hovers, and the bar can go without
         // the pointer ever leaving the track — it goes when the pointer leaves the window entirely, which
@@ -1757,7 +1759,7 @@ public sealed partial class PlayerPage
     {
         None = 0,
 
-        /// <summary>One of the control-bar menus is open — the pointer is in it, not resting on the picture.
+        /// <summary>控制条菜单打开时保留底栏和音量条，Render 单独收起顶部控件。
         /// 右键画面菜单不在此列（2026-10-07 起它走 <see cref="HoldPictureMenu"/> 把控件收下去，而不是钉住），
         /// 但键盘兜底那道闸照样给它让路（读 <see cref="ChromeReveal.PictureMenuOpen"/>）。</summary>
         Menu = 1,
@@ -1820,11 +1822,12 @@ public sealed partial class PlayerPage
         // 拖动开始那一拍它正是「三样齐全」，一帧都不能画出去。
         var changed = _chrome.SetHold(_holds != ChromeHold.None, stamp);
         if (_chrome.SetWindowDrag(_holds.HasFlag(ChromeHold.Drag), stamp)) changed = true;
-        if (changed) Render();
+        // 其他 hold 已在时 SetHold 可能没有变化，菜单仍须刷新顶部的显隐与命中。
+        if (changed || reason == ChromeHold.Menu) Render();
     }
 
     /// <summary>
-    /// 右键画面菜单的挂牌，与 <see cref="Hold"/> 那把反着来：那把把三样钉在屏上（控制条上的浮层，控件是
+    /// 右键画面菜单的挂牌，与 <see cref="Hold"/> 那把反着来：那把保留菜单来路的控件（控制条上的浮层，控件是
     /// 回得去的来路），这一把把三样收下去 —— 菜单锚在画面上，开着时它本身就是全部界面（2026-10-07 用户令，
     /// 规则那一支见 <see cref="ChromeReveal.SetPictureMenu"/>）。不进 <see cref="_holds"/> 那本账：那本账
     /// 只答「钉没钉住」，收下去是另一个动词，混进去两边都得加例外。
