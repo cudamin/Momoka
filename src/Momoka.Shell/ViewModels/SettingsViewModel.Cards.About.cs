@@ -383,17 +383,28 @@ public sealed partial class SettingsViewModel : PageViewModel
             Save,
             TestMoviePilotAsync);
 
-        // 这一行只写 AniBtEnabled；「AniBT 下载」那张卡跟着这个开关收放，别让两处各说各的。
-        _moviePilotRow.PropertyChanged += (_, args) =>
-        {
-            if (args.PropertyName == nameof(SettingMoviePilotRow.AniBtEnabled)) SyncAniBtDownloadCard();
-        };
-
-        SyncMoviePilotSites();
-
+        var connection = _moviePilotRow;
         card = new SettingSection(MoviePilotCategory, MoviePilotCategory,
             "接上你自己的 MoviePilot 服务来查缺集、订阅和搜资源；AniBT 番剧搜索与日历开关也可在此独立控制。",
-            [_moviePilotRow]);
+            [connection]);
+        var directSearch = new SettingToggleRow("直接按默认站点搜索",
+            "开启后，搜索资源、字幕或其他版本时跳过选站。电影或电视剧有单独保存的站点时优先使用，否则使用默认搜索站点。",
+            moviePilot.DirectSearchWithDefaultSites, value => moviePilot.DirectSearchWithDefaultSites = value, Save,
+            after: null, canWrite: () => ReferenceEquals(_moviePilotRow, connection) && connection.SitesAvailable
+                && _moviePilot is { Available: true });
+        // 和默认站点一起收放。使用独立的设置行，搜索、读屏与焦点跟随当前可用的选项。
+        connection.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SettingMoviePilotRow.AniBtEnabled)) SyncAniBtDownloadCard();
+            if (args.PropertyName != nameof(SettingMoviePilotRow.SitesAvailable)) return;
+            if (connection.SitesAvailable)
+            {
+                directSearch.Reseed(moviePilot.DirectSearchWithDefaultSites);
+                card.Rows.Insert(1, directSearch);
+            }
+            else card.Rows.Remove(directSearch);
+        };
+        SyncMoviePilotSites();
         SyncCalendarRows();
         return card;
     }

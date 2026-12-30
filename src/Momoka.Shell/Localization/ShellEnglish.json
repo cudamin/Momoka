@@ -884,7 +884,7 @@
   "{0} 部影片": "{0} titles",
   "MoviePilot 上没搜到「{0}」的可搜字幕影片，换个片名或稍后再试": "No subtitle-searchable media found for “{0}” on MoviePilot. Try another title or try again later",
   "这部剧缺少 MoviePilot 的影片身份，暂时搜不了字幕": "This title has no MoviePilot media identity, so subtitles cannot be searched yet",
-  "选择搜索站点后，点击“搜索资源”开始": "Choose sites, then select “Search releases” to start.",
+  "点击“搜索资源”开始": "Select “Search releases” to start.",
   "读取搜索站点失败，点击“搜索资源”重试": "Couldn’t load search sites. Select “Search releases” to retry.",
   "读取搜索站点失败，按回车或点击搜索图标重试": "Couldn’t load search sites. Press Enter or click Search to retry.",
   "没找到可下载的资源，换个别的片或稍后再试": "No releases found. Try another title or try again later.",

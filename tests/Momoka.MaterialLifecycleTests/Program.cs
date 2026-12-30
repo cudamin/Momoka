@@ -95,6 +95,23 @@ internal static class Program
             }
             finally { backdrop.Disconnect(target); }
         });
+        Case("主岛：主题切换收到空目标时保留现有配置并忽略断开后的迟到通知", () =>
+        {
+            var backdrop = new IslandMicaBackdrop(); var target = new MaterialTarget(); var root = new XamlRoot();
+            backdrop.Connect(target, root);
+            try
+            {
+                backdrop.SetInputActive(false);
+                backdrop.ChangeWithoutTarget(root);
+                Assert.Equal(1, backdrop.ConnectedTargetCount);
+                backdrop.Change(target, config => config.IsInputActive = true);
+                Assert.False(MaterialFaults.Controllers.Single().Configuration!.IsInputActive);
+            }
+            finally { backdrop.Disconnect(target); }
+            backdrop.ChangeWithoutTarget(root);
+            Assert.Equal(0, backdrop.ConnectedTargetCount);
+            Assert.Equal(1, MaterialFaults.Controllers.Single().DisposeCalls);
+        });
         Case("主岛：框架重算配置抛错时不崩溃且仍钉回宿主状态", () =>
         {
             var backdrop = new IslandMicaBackdrop(); var target = new MaterialTarget();

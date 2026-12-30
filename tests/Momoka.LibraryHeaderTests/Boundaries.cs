@@ -85,12 +85,32 @@ namespace Microsoft.UI.Xaml.Controls
     public sealed class Frame { public object? Content { get; set; } }
     public sealed class AutoSuggestBox : FrameworkElement
     {
+        public bool IsLoaded => true;
+        public TextBox Editor { get; } = new();
+        public event EventHandler? Loaded;
+        public event EventHandler? SizeChanged;
+        public void Load() => Loaded?.Invoke(this, EventArgs.Empty);
+        public void Resize() => SizeChanged?.Invoke(this, EventArgs.Empty);
         public string Text { get; set; } = "";
         public string PlaceholderText { get; set; } = "";
         public FocusState FocusState { get; set; }
         public bool Focus(FocusState state) { FocusState = state; return true; }
         public event Action<object, RoutedEventArgs>? LostFocus;
         public void LoseFocus() { FocusState = FocusState.Unfocused; LostFocus?.Invoke(this, new()); }
+    }
+    public sealed class TextBox : FrameworkElement;
+    public sealed class ComboBoxItem : ContentControl;
+    public sealed class ComboBox : FrameworkElement
+    {
+        public List<ComboBoxItem> Items { get; } = [];
+        public event EventHandler? SelectionChanged;
+        public event EventHandler? DropDownClosed;
+        public void Close() => DropDownClosed?.Invoke(this, EventArgs.Empty);
+        public int SelectedIndex
+        {
+            get;
+            set { if (field == value) return; field = value; SelectionChanged?.Invoke(this, EventArgs.Empty); }
+        }
     }
     public class UserControl : FrameworkElement { public Dictionary<string, object> Resources { get; } = new(); }
     public class Border : FrameworkElement;
@@ -186,16 +206,19 @@ namespace Momoka.Shell.Views
         internal SearchPanel MoviePilotSearch { get; set; } = new(false);
         internal bool BrowsingShortcutsEnabled => CanHandleBrowsingShortcuts;
         private readonly Microsoft.UI.Xaml.Controls.Frame ContentFrame = new();
-        private readonly FrameworkElement TitleSearchBox = new();
         public LibraryPage? Page { get => ContentFrame.Content as LibraryPage; set => ContentFrame.Content = value; }
         public int Navigations { get; private set; }
         internal void OpenSearch() { Navigations++; Page = new LibraryPage(); Page.Apply(search: true); }
         public void FocusTitle() => ActivateTitleSearch();
     }
-    internal static class TitleSearchTransition
+    internal static class AutomationProperties
     {
-        internal static int Prepared;
-        internal static bool Prepare(Frame? frame, UIElement? source) { Prepared++; return true; }
+        public static void SetName(ComboBox source, string name) { }
+    }
+    internal static class SearchSiteSlot
+    {
+        internal static void ConfigureSubmit(AutoSuggestBox box) { }
+        internal static T? Find<T>(AutoSuggestBox box, string name) where T : FrameworkElement => box.Editor as T;
     }
     public sealed class HeaderAlphaBar : FrameworkElement
     {
@@ -250,8 +273,19 @@ namespace Momoka.Shell.Views
         public Microsoft.UI.Xaml.Controls.AutoSuggestBox SearchInput { get; } = new();
         public FrameworkElement SearchForm { get; } = new();
         public HeaderAlphaBar Alpha { get; } = new() { Margin = new Thickness(0, 0, 8, 0) };
-        public HeaderTabs SourceTabs { get; } = new();
-        public HeaderSitePicker SearchSitePicker { get; } = new();
+        private AutoSuggestBox? _titleInput;
+        private Action? _refreshTitle;
+        internal AutoSuggestBox SearchEditor => _titleInput ?? SearchInput;
+        internal int SelectedSearchSource => SearchSource;
+        internal void ChooseSearchSource(int source) { SearchSource = source; ApplyHeaderLayout(); }
+        internal void SetTitleInput(AutoSuggestBox? input, Action? refresh)
+        {
+            _titleInput = input;
+            _refreshTitle = refresh;
+            ApplyHeaderLayout();
+        }
+        public ComboBox SourceTabs { get; } = new();
+        public HeaderSitePicker SearchSitePicker { get; } = new() { Visibility = Visibility.Collapsed };
         public int SearchSource { get; set; }
         public bool SearchSourceAvailable { get; set; }
         public int HeaderApplies { get; private set; }

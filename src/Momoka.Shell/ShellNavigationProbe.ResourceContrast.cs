@@ -12,6 +12,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task ResourceFilterContrastAsync()
     {
         using var fixture = await CreateFixture(FilterServer()).SelectDefaultAsync();
+        fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
         await ConnectMoviePilotAsync(fixture);
         var restoreTheme = ThemeHost.Capture();
         var topMost = _window!.TopMost;
@@ -29,7 +30,7 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Register(frame);
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 1040, 880);
-            Get<Segmented>(page, "SourceTabs").SelectedIndex = 2;
+            Get<ComboBox>(page, "SourceTabs").SelectedIndex = 2;
             await LayoutAsync(page);
             await page.SubmitSearchAsync("筛选配色");
             var browser = Get<MoviePilotResourceBrowser>(page.MoviePilotResources!, "Browser");

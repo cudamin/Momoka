@@ -70,7 +70,7 @@ public sealed partial class LibraryPage
         var contentGap = new Thickness(0, compactResume ? 28 : 20, 0, 0);
         var pageMargin = (Thickness)Application.Current.Resources["EgPageMargin"];
         // 顶部 32 DIP 供原生窗口按钮使用，再留 8 DIP；去掉搜索标题后内容仍整体上移。
-        pageMargin = search ? new Thickness(pageMargin.Left, 40, pageMargin.Right, pageMargin.Bottom)
+        pageMargin = search ? new Thickness(pageMargin.Left, _titleInput is null ? 40 : 8, pageMargin.Right, pageMargin.Bottom)
             : sectionLibrary || fnNasRoot || folderDrillDown || jellyfinList || plainDetail ? new Thickness(20) : pageMargin;
         var storeInset = StoreContentInset;
         PageRoot.Margin = storeInset is double inset ? new Thickness(inset, pageMargin.Top, inset, pageMargin.Bottom) : pageMargin;
@@ -132,44 +132,21 @@ public sealed partial class LibraryPage
         FnNasFilterPanel.Width = PlexFilterPanel.Width = Math.Min(InlineFilterPanelMaxWidth, width);
         if (!search) return;
 
-        var formWidth = Math.Min(900, width);
-        SourceTabs.Visibility = ViewModel.MoviePilotTabsVisibility;
-        // 资源与字幕两格都要站点入口：字幕接口同样按站点范围搜（2026-11-23 用户令「搜索字幕也要能选站点」）。
-        SearchSitePicker.Visibility = SearchSource is 2 or 3 && SearchSourceAvailable ? Visibility.Visible : Visibility.Collapsed;
-        SearchSitePicker.MaxWidth = formWidth < 520 ? 108 : 180;
-        SearchSitePicker.SetCompact(SearchSitePicker.MaxWidth);
-        var sites = SearchSitePicker.Visibility == Visibility.Visible ? SearchSitePicker.MaxWidth + 6 : 0;
-        SearchInput.PlaceholderText = SearchHeaderText.Placeholder(SearchSource,
-            ViewModel.ExtendedSearchCategoriesVisibility == Visibility.Visible, formWidth - sites);
+        var formWidth = Math.Min(600, width);
+        SourceTabs.Visibility = _titleInput is null ? ViewModel.MoviePilotTabsVisibility : Visibility.Collapsed;
+        var editor = SearchEditor;
+        var inputWidth = _titleInput?.Width ?? formWidth;
+        editor.PlaceholderText = SearchHeaderText.Placeholder(SearchSource,
+            ViewModel.ExtendedSearchCategoriesVisibility == Visibility.Visible, inputWidth);
+        if (_titleInput is null) SearchField.Layout(SearchInput, SourceTabs, formWidth);
+        else _refreshTitle?.Invoke();
         var padding = (Thickness)Application.Current.Resources["EgPageTabPadding"];
         var categoryPadding = compactCategories ? new Thickness(6, padding.Top, 6, padding.Bottom) : padding;
         foreach (var category in SearchCategories.Items) category.Padding = categoryPadding;
-        SearchSurface.Margin = new Thickness(0, 8, 0, 0);
+        SearchSurface.Margin = new Thickness(0, _titleInput is null ? 8 : 0, 0, 0);
         SearchSurface.Width = formWidth;
         SearchSurface.MaxWidth = width;
         SearchEntry.Width = formWidth;
-        // 间距放在可见来源栏上；第3行站点入口收起后不能留下 Grid 的额外行距。
-        SearchForm.RowSpacing = 0;
-        SourceTabs.Margin = SourceTabs.Visibility == Visibility.Visible
-            ? new Thickness(0, 8, 0, 0) : new Thickness(0);
-        SourceTabs.Width = Math.Min(600, formWidth);
-        var visibleTabs = SourceTabs.Items.OfType<CommunityToolkit.WinUI.Controls.SegmentedItem>()
-            .Where(item => item.Visibility == Visibility.Visible).ToArray();
-        var tabWidth = Math.Max(0, (SourceTabs.Width - 14) / Math.Max(1, visibleTabs.Length));
-        // 英文窄档把 AniBT 富余的宽度分给 Subscribe，保留全部五个命中区。
-        var extra = UiText.Language == UiLanguages.English ? Math.Clamp(66 - tabWidth, 0, 12) : 0;
-        var horizontalPadding = formWidth < 600 ? 2 : padding.Left;
-        foreach (var item in visibleTabs)
-        {
-            var index = SourceTabs.Items.IndexOf(item);
-            item.Width = item.MaxWidth = Math.Max(0, tabWidth + (index == 1 ? extra : index == 4 ? -extra : 0));
-            item.Padding = new Thickness(horizontalPadding, padding.Top, horizontalPadding, padding.Bottom);
-            if (item.Content is TextBlock label)
-            {
-                label.MaxWidth = Math.Max(0, item.MaxWidth - horizontalPadding * 2);
-                label.Text = SearchHeaderText.Label(index, formWidth);
-            }
-        }
     }
 
     /// <summary>搜索页各段共用的内容边距；只拨已经建出来的面板。</summary>

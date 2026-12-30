@@ -1,4 +1,3 @@
-using CommunityToolkit.WinUI.Controls;
 using Momoka.Configuration;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Presentation;
@@ -39,7 +38,7 @@ internal sealed partial class ShellNavigationProbe
                     frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
                     var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
                     await LayoutAtClientSizeAsync(page, 600, 560);
-                    Get<Segmented>(page, "SourceTabs").SelectedIndex = 1;
+                    Get<ComboBox>(page, "SourceTabs").SelectedIndex = 1;
                     await LayoutAsync(page);
                     await page.SubmitSearchAsync("星光旅程");
                     var subscriptions = page.MoviePilotPanel!;
@@ -52,7 +51,6 @@ internal sealed partial class ShellNavigationProbe
                     var request = Get<Button>(panel, "RequestRecommendation");
                     var toggle = Get<Button>(panel, "ToggleRecommended");
                     var picker = Get<MoviePilotSitePicker>(panel, "SearchSitePicker");
-                    var choose = Get<Button>(picker, "ChooseSites");
                     var browser = Get<MoviePilotResourceBrowser>(panel, "ResourceList");
                     var list = Get<ItemsView>(browser, "ResourceList");
                     var heading = Get<TextBlock>(panel, "MediaHeading");
@@ -80,7 +78,7 @@ internal sealed partial class ShellNavigationProbe
                         var text = Bounds(warning, page);
                         var results = Bounds(browser, page);
                         var viewport = list.ScrollView!.ViewportHeight;
-                        var buttons = new[] { close, choose, search, request, toggle }.Where(b => b.Visibility == Visibility.Visible).ToList();
+                        var buttons = new[] { close, search, request, toggle }.Where(b => b.Visibility == Visibility.Visible).ToList();
                         var visible = buttons.All(b => Bounds(b, page).Left >= 0 && Bounds(b, page).Right <= page.ActualWidth + 1
                             && b.ActualHeight > 0 && (!b.IsEnabled || Hits(b)));
                         var fits = visible && heading.ActualWidth >= heading.FontSize * 3 && heading.Text == panel.ViewModel.Heading
@@ -132,7 +130,7 @@ internal sealed partial class ShellNavigationProbe
                             var wrap = width < threshold;
                             var fits = row == (wrap ? 1 : 0) && title.Width >= 4 * heading.FontSize - 1
                                 && (wrap ? title.Bottom < group.Top : title.Right <= group.Left)
-                                && Math.Abs(group.Right - Bounds(bar, page).Right) <= 1 && Hits(choose) && Hits(search);
+                                && Math.Abs(group.Right - Bounds(bar, page).Right) <= 1 && Hits(search);
                             var id = $"{locale}-{index++}-{width}";
                             await File.AppendAllTextAsync(log, $"wrap={id} threshold={threshold} row={row} fits={fits} title={title} actions={group}\n");
                             await SaveProbeScreenAsync($"search-exact-wrap-{id}-screen.png");
@@ -140,6 +138,7 @@ internal sealed partial class ShellNavigationProbe
                         }
                     }
 
+                    Require(!page.BrowsingInputBlocked, "可见订阅列表错误拦截了搜索快捷键");
                     HomeMotion.ApplyPreference(true);
                     Press(Opener());
                     await UntilAsync(() => panel.Visibility == Visibility.Visible);
@@ -159,12 +158,14 @@ internal sealed partial class ShellNavigationProbe
                         await File.AppendAllTextAsync(log, $"{locale} {step} inside={inside} panel={first?.Name}/{last?.Name} page={pageFirst?.Name}/{pageLast?.Name}\n");
                         if (!inside) failures.Add(locale + "-" + step);
                     }
+                    Require(page.BrowsingInputBlocked && !page.FocusSearchInput(), "搜索快捷键穿透了精确资源面板");
                     await CheckFocusBoundsAsync("entered");
                     Press(close);
                     await UntilAsync(() => panel.Visibility == Visibility.Collapsed);
                     var blocked = !panel.IsEnabled && !search.IsEnabled && !close.IsEnabled;
                     await File.AppendAllTextAsync(log, $"{locale} quickExit={panel.Visibility} blocked={blocked}\n");
                     Require(blocked, "精确搜索返回途中还能操作旧面板");
+                    Require(!page.BrowsingInputBlocked && page.FocusSearchInput(), "关闭精确资源后搜索框无法重新聚焦");
                     await LayoutAsync(page);
                     Require(header.Visibility == Visibility.Visible && Hits(Opener()) && !server.Paths.Any(p => p.Contains("/search/media/", StringComparison.Ordinal)),
                         "快速返回留下了遮罩、隐藏页头或自动提交了搜索");
@@ -177,7 +178,8 @@ internal sealed partial class ShellNavigationProbe
                         && Equals(close.Content, english ? "Back" : "返回") && Equals(search.Content, english ? "Search releases" : "搜索资源"),
                         "关动画重进后标题栏语言、自动化标识或命中有误");
                     await CheckFocusBoundsAsync("settled");
-                    Press(choose);
+                    Require(picker.Visibility == Visibility.Collapsed, "精确资源面板仍有独立选站入口");
+                    Press(search);
                     await UntilAsync(() => picker.CurrentDialog is { IsLoaded: true, IsPrimaryButtonEnabled: true } dialog
                         && dialog.ViewModel.Sites.Count == 3);
                     var sites = picker.CurrentDialog!;
@@ -188,7 +190,7 @@ internal sealed partial class ShellNavigationProbe
                         var count = Get<TextBlock>(sites, "SelectedSiteCount");
                         await SaveProbeScreenAsync($"search-exact-sites-{locale}-screen.png", PopupContaining(sites));
                         var selected = sites.ViewModel.SelectedCount;
-                        Require(Equals(done.Content, english ? "Done" : "完成") && done.ActualWidth > 0
+                        Require(Equals(done.Content, english ? "Search" : "搜索") && done.ActualWidth > 0
                             && count.Text == (english ? $"{selected}/3 selected" : $"已选择 {selected}/3")
                             && !count.IsTextTrimmed && count.ActualWidth > 0, "站点弹窗的确认按钮或计数语言不符：" + locale);
                     }
@@ -198,7 +200,11 @@ internal sealed partial class ShellNavigationProbe
                         await UntilAsync(() => picker.CurrentDialog is null);
                     }
                     await LayoutAsync(panel);
+                    Require(!server.Paths.Any(p => p.Contains("/search/media/", StringComparison.Ordinal)), "取消选站仍提交了搜索");
                     Press(search);
+                    await UntilAsync(() => picker.CurrentDialog is { IsLoaded: true, IsPrimaryButtonEnabled: true } dialog
+                        && dialog.ViewModel.Sites.Count == 3);
+                    ClickDialogPrimary(picker.CurrentDialog!);
                     await UntilAsync(() => browser.ViewModel.Rows.Count == 20 && request.IsEnabled);
                     await InspectAsync("all", 600);
                     await CheckWrapAsync();

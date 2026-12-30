@@ -853,7 +853,7 @@ internal static class AcrylicControlsTests
             }
         });
 
-        Test("卡片亚克力：媒体库分类胶囊、搜索来源栏和飞牛筛选复用设置卡片刷子", () =>
+        Test("卡片亚克力：媒体库分类胶囊与飞牛筛选复用卡片刷子，搜索来源改由框内下拉承载", () =>
         {
             var page = Read("Views/LibraryPage.xaml");
             Assert.Equal("{StaticResource EgPageTabTrackStyle}", (string?)Named(page, "LibrarySectionsSurface").Attribute("Style"));
@@ -861,7 +861,8 @@ internal static class AcrylicControlsTests
                 Setter(Resource(Read("Theme/Styles.xaml").Root!, "EgPageTabTrackStyle"), "Background"));
             Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}",
                 (string?)Named(page, "FnNasFilterPanel").Attribute("Background"));
-            Assert.Equal("{StaticResource EgSegmentedTabsStyle}", (string?)Named(page, "SourceTabs").Attribute("Style"));
+            Assert.Equal(Xaml + "ComboBox", Named(page, "SourceTabs").Name);
+            Assert.Contains("RequireSearchSourceLayout(page, 0, enabled: false);", Source("ShellNavigationProbe.Materials.cs"));
             var style = Resource(Read("Theme/SegmentedTabs.xaml").Root!, "EgSegmentedTabsStyle");
             Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}", Setter(style, "Background"));
             Assert.Equal("{StaticResource EgSegmentedTrackCornerRadius}", Setter(style, "CornerRadius"));

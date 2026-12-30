@@ -100,6 +100,7 @@ public sealed partial class ShellPage
 
     private void OnMoviePilotConfigurationChanged(object? sender, EventArgs args)
     {
+        DispatcherQueue.TryEnqueue(SyncTitleSearch);
         _moviePilotCheck?.Cancel();
         _moviePilotTimer.Stop();
         _moviePilotTimer.Interval = TimeSpan.FromMilliseconds(700);

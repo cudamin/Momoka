@@ -15,8 +15,12 @@ namespace Momoka.Shell.Views
         internal void EditSearchFixture(string text, AutoSuggestionBoxTextChangeReason reason, bool current = true) =>
             OnSearchTextChanged(new AutoSuggestBox { Text = text }, new() { Reason = reason, Current = current });
 
-        private Task SubmitSearchAsync(string text)
+        private Action? _refreshTitle => null;
+        internal int LastSubmittedSource { get; private set; } = -1;
+
+        private Task RunSearchAsync(string text, bool remember)
         {
+            LastSubmittedSource = SearchSource;
             SearchSubmissions.Add(text);
             return Task.CompletedTask;
         }

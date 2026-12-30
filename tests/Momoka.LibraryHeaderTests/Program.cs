@@ -40,24 +40,69 @@ internal static class Program
             shell.Chrome.Visibility = shell.ContentHost.Visibility = Visibility.Visible;
             Assert.True(shell.BrowsingShortcutsEnabled);
         });
-        Test("点标题框只导航一次并备好关联动画", () =>
+        Test("标题框再次激活复用当前搜索页", () =>
         {
-            TitleSearchTransition.Prepared = 0;
             var shell = new ShellPage();
             shell.FocusTitle();
             Assert.Equal(1, shell.Navigations);
-            Assert.Equal(1, TitleSearchTransition.Prepared);
             shell.FocusTitle();
             Assert.Equal(1, shell.Navigations);
         });
-        Test("搜索页输入框与来源栏常驻，页头恢复40DIP安全区", () =>
+        Test("标题搜索：MP 关闭时收回所有来源留白，重新开启和窗口切换无重复导航", () =>
+        {
+            var shell = new ShellPage();
+            var box = new AutoSuggestBox { Width = 600, PlaceholderText = "搜索媒体库、订阅等" };
+            var source = new ComboBox();
+            var bar = new TitleSearchBar(box, source, shell.FocusTitle, () => shell.Page);
+            bar.Sync(true, false);
+            box.Load();
+            Assert.Equal("搜索媒体库", box.PlaceholderText);
+            Assert.Equal(Visibility.Collapsed, source.Visibility);
+            Assert.Equal(10d, box.Editor.Padding.Left);
+            bar.Sync(true, true);
+            Assert.Equal(Visibility.Visible, source.Visibility);
+            Assert.Equal(0, shell.Navigations);
+            source.SelectedIndex = 2;
+            bar.Sync(true, true);
+            source.Close();
+            var page = shell.Page!;
+            Assert.Equal(2, page.SelectedSearchSource);
+            Assert.Equal(1, shell.Navigations);
+            Assert.Equal(FocusState.Programmatic, box.FocusState);
+            Assert.Equal(8d, page.PageRoot.Margin.Top);
+            Assert.Equal(Visibility.Collapsed, page.SourceTabs.Visibility);
+            Assert.Equal(160d, box.Editor.Padding.Left);
+            box.Width = 350;
+            box.Resize();
+            Assert.Equal(124d, box.Editor.Padding.Left);
+            bar.Sync(false, true);
+            Assert.Equal(Visibility.Collapsed, source.Visibility);
+            Assert.Equal(Visibility.Visible, page.SourceTabs.Visibility);
+            Assert.Equal(page.SearchInput, page.SearchEditor);
+            Assert.Equal(2, page.SelectedSearchSource);
+            bar.Sync(true, true);
+            Assert.Equal(box, page.SearchEditor);
+            Assert.Equal(2, source.SelectedIndex);
+            page.ChooseSearchSource(0);
+            bar.Sync(true, false);
+            Assert.Equal(Visibility.Collapsed, source.Visibility);
+            Assert.Equal(10d, box.Editor.Padding.Left);
+            Assert.Equal(1, shell.Navigations);
+        });
+        Test("窄窗来源和输入同行，MP 关闭时不占位，页头保留40DIP安全区", () =>
         {
             var page = new LibraryPage();
             page.ViewModel.MoviePilotTabsVisibility = Visibility.Visible;
             page.Apply(search: true);
             Assert.Equal(Visibility.Visible, page.SearchEntry.Visibility);
             Assert.Equal(0d, page.SearchForm.RowSpacing);
-            Assert.Equal(8d, page.SourceTabs.Margin.Top);
+            Assert.Equal(0d, page.SourceTabs.Margin.Top);
+            Assert.Equal(Visibility.Visible, page.SourceTabs.Visibility);
+            Assert.Equal(124d, page.SearchInput.Editor.Padding.Left);
+            page.ViewModel.MoviePilotTabsVisibility = Visibility.Collapsed;
+            page.Apply(search: true);
+            Assert.Equal(Visibility.Collapsed, page.SourceTabs.Visibility);
+            Assert.Equal(10d, page.SearchInput.Editor.Padding.Left);
             Assert.Equal(40d, page.PageRoot.Margin.Top);
             Assert.Equal(48d, page.PageRoot.Margin.Top + page.ResourceSearchHost.Margin.Top);
             Assert.Equal(0d, page.PageRoot.Margin.Right + page.ResourceSearchHost.Margin.Right);
@@ -217,9 +262,8 @@ internal static class Program
             Assert.Equal(8d, page.EmbyContent.Margin.Top);
             Assert.Equal(-page.PageRoot.Margin.Right, page.EmbyContent.Margin.Right);
             Assert.Equal(Visibility.Collapsed, page.LibraryTitle.Visibility);
-            Assert.Equal(900d, page.SearchSurface.Width);
-            // 五个来源平分这一条；上限从四个时的 480 提到 600，单格宽度不变。
-            Assert.Equal(600d, page.SourceTabs.Width);
+            Assert.Equal(600d, page.SearchSurface.Width);
+            Assert.Equal(600d, page.SearchEntry.Width);
         });
         Test("搜索分类与输入框共用中心线，切回普通库不侵占滚动条车道", () =>
         {
@@ -249,7 +293,7 @@ internal static class Program
                 page.HeaderLayout.ActualWidth = width;
                 page.Apply(search: true);
                 Assert.Equal("star-42", page.SearchInput.Text);
-                Assert.Equal(page.SearchSource is 2 or 3 ? Visibility.Visible : Visibility.Collapsed, page.SearchSitePicker.Visibility);
+                Assert.Equal(Visibility.Collapsed, page.SearchSitePicker.Visibility);
                 return page.SearchInput.PlaceholderText;
             }
             foreach (var (source, hint) in new[] { (0, "搜索媒体库"), (1, "搜索可订阅的影视"), (2, "搜索资源"), (3, "输入片名"), (4, "搜索番剧") })
@@ -257,7 +301,7 @@ internal static class Program
                 page.SearchSource = source;
                 var wide = Hint(900);
                 Assert.Equal(hint, Hint(296));
-                var boundary = source is 2 or 3 ? 706 : 520;
+                const int boundary = 520;
                 Assert.Equal(hint, Hint(boundary - 1));
                 Assert.Equal(wide, Hint(boundary));
                 Assert.Equal(wide, Hint(boundary + 1));
@@ -274,6 +318,7 @@ internal static class Program
             try
             {
                 var page = new LibraryPage { SearchSource = 3, SearchSourceAvailable = true };
+                page.SourceTabs.SelectedIndex = 3;
                 var items = page.SourceTabs.Items;
                 for (var i = 0; i < 5; i++) items.Add(new() { Content = new TextBlock() });
                 foreach (var lang in new[] { UiLanguages.Chinese, UiLanguages.English })
@@ -287,15 +332,15 @@ internal static class Program
                         var expected = lang == UiLanguages.English ? "Libraries|Subscribe|Releases|Subtitles|AniBT"
                             : width < 520 ? "媒体库|MP 订阅|MP 资源|MP 字幕|AniBT" : "媒体库|MoviePilot 订阅|MoviePilot 资源|MoviePilot 字幕|AniBT";
                         Assert.Equal(expected, string.Join('|', labels.Select(label => label.Text)));
-                        Assert.True(Math.Abs(items.Sum(item => item.Width) + 14 - page.SourceTabs.Width) < 0.01);
+                        Assert.Equal(width >= 520 ? 148d : width < 340 ? 96d : 112d, page.SourceTabs.Width);
+                        Assert.Equal(page.SourceTabs.Width + 12, page.SearchInput.Editor.Padding.Left);
                         for (var i = 0; i < labels.Length; i++)
                         {
-                            Assert.Equal(items[i].Width - items[i].Padding.Left - items[i].Padding.Right, labels[i].MaxWidth);
                             if (lang == UiLanguages.English)
                                 Assert.True(SearchHeaderText.Placeholder(i, true, width).All(char.IsAscii));
                         }
                         Assert.Equal(3, page.SearchSource);
-                        Assert.Equal(Visibility.Visible, page.SearchSitePicker.Visibility);
+                        Assert.Equal(Visibility.Collapsed, page.SearchSitePicker.Visibility);
                     }
                 }
             }

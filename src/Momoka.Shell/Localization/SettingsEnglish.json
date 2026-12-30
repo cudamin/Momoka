@@ -410,6 +410,8 @@
   "侧边栏显示日历": "Show calendar in sidebar",
   "启用 AniBT 或连上 MoviePilot 后，在侧边栏显示日历入口。": "Show the calendar shortcut in the sidebar when AniBT is enabled or MoviePilot is connected.",
   "接上你自己的 MoviePilot，之后就能在库里查缺集、订阅和搜资源。协议选 http 或 https，地址填 MoviePilot 的主机，端口填它的 API 端口（默认 3001），不是网页界面那个端口。": "Connect your own MoviePilot to find missing episodes, subscribe, and search for resources. Choose HTTP or HTTPS, enter its host and API port (default 3001), not the web interface port.",
+  "直接按默认站点搜索": "Search default sites without asking",
+  "开启后，搜索资源、字幕或其他版本时跳过选站。电影或电视剧有单独保存的站点时优先使用，否则使用默认搜索站点。": "Skip site selection for resources, subtitles, and other versions. Movie or TV series preferences take priority over the default sites.",
   "启动时自动刷新日历": "Refresh calendar at startup",
   "每次打开 Momoka 后在后台刷新本月日历并写入本地缓存；打开日历页时先显示缓存，再读取最新安排。默认关闭，拨一下下一次启动生效。": "Refresh this month's calendar in the background and save it locally each time Momoka starts. The calendar page shows the cached month first, then loads the latest schedule. Off by default; changes apply at the next startup.",
   "MoviePilot 连接": "MoviePilot connection",

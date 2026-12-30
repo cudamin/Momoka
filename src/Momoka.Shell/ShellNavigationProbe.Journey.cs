@@ -40,8 +40,7 @@ internal sealed partial class ShellNavigationProbe
         Action? detach = null;
         var iconMs = 0d;
         var searchReused = false;
-        ConnectedAnimation? searchAnimation = null;
-        var searchCompleted = false;
+        AutoSuggestBox? titleSearch = null;
         var loaded = 0;
         var unloaded = 0;
         fixture.Settings.AggregateMode = false;
@@ -103,7 +102,7 @@ internal sealed partial class ShellNavigationProbe
             var app = shell ?? throw new InvalidOperationException("未创建外壳");
             app.Pages.Navigating += Navigating;
             Require(app.LibraryViews.Count == libraries.Length, "首页目录丢失");
-            var search = Get<AutoSuggestBox>(app, "TitleSearchBox");
+            titleSearch = Get<AutoSuggestBox>(app, "TitleSearchBox");
             var back = Get<Button>(app, "BackButton");
             var sidebar = Get<NavigationView>(app, "Sidebar");
             for (visit = 1; visit <= 2; visit++)
@@ -147,10 +146,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(ReferenceEquals(page, app.Pages.Content), "从详情返回时首屏库页没有复用");
                 }
                 receipts.Clear();
-                Require(CanUse(search), "标题搜索入口被遮挡");
-                TitleSearchTransition.ResetOutcome();
-                searchCompleted = false;
-                TitleSearchTransition.Prepared += Prepared;
+                Require(TitleSearchInPlace(), "标题搜索框未加宽居中或入口被遮挡");
                 var prior = (LibraryPage)app.Pages.Content;
                 loaded = unloaded = 0;
                 prior.Loaded += Reloaded;
@@ -163,22 +159,17 @@ internal sealed partial class ShellNavigationProbe
                         searchReused = ReferenceEquals(prior, app.Pages.Content);
                         return Task.CompletedTask;
                     }, () => app.Pages.Content is LibraryPage { IsReady: true } page
-                        && page.SearchState.IsSearch && CanUse(Get<AutoSuggestBox>(page, "SearchInput")),
+                        && page.SearchState.IsSearch && EditorFocused(),
                         () => app.Pages.Content is LibraryPage page && !Get<bool>(page, "_waitingForNavigationFrame")
-                            && PerformanceProbeRules.SearchSettled(TitleSearchTransition.LastOutcome, searchCompleted)
-                            && HomeMotion.CurrentBoard(Get<Border>(page, "SearchSurface")) is null);
+                            && TitleSearchInPlace());
                 }
                 finally
                 {
-                    TitleSearchTransition.Prepared -= Prepared;
-                    if (searchAnimation is not null) searchAnimation.Completed -= Completed;
-                    searchAnimation = null;
                     prior.Loaded -= Reloaded;
                     prior.Unloaded -= Unloaded;
                 }
                 var results = (LibraryPage)app.Pages.Content;
-                var input = Get<AutoSuggestBox>(results, "SearchInput");
-                var editor = Descendants(input).OfType<TextBox>().Single(box => box.Name == "TextBox");
+                var editor = Descendants(titleSearch).OfType<TextBox>().Single(box => box.Name == "TextBox");
                 var group = Get<ScrollViewer>(results, "SearchGroupsScroll");
                 foreach (var (name, term, prefix) in new[] { ("search-type", "星旅", "query"), ("search-submit", "海岸", "coast") })
                 {
@@ -194,7 +185,7 @@ internal sealed partial class ShellNavigationProbe
                     }, () =>
                     {
                         if (searches == previous || results.ViewModel.Busy || results.ViewModel.Cards.Count != 8
-                            || input.Text != term || results.ViewModel.Cards[0].Item.Id != prefix + "-0") return false;
+                            || titleSearch.Text != term || results.ViewModel.Cards[0].Item.Id != prefix + "-0") return false;
                         found ??= FindPoster(group, prefix + "-0");
                         return found is not null && CanUse(found);
                     }, () => HasPoster(found) && HomeMotion.CurrentBoard(group) is null && AllPictures(group, ids));
@@ -278,18 +269,16 @@ internal sealed partial class ShellNavigationProbe
         void Reloaded(object sender, RoutedEventArgs args) => loaded++;
         void Unloaded(object sender, RoutedEventArgs args) => unloaded++;
 
-        void Prepared(Frame frame, ConnectedAnimation animation)
+        bool TitleSearchInPlace()
         {
-            if (!ReferenceEquals(frame, shell?.Pages)) return;
-            searchAnimation = animation;
-            animation.Completed += Completed;
+            if (shell is null || titleSearch is null || titleSearch.Visibility != Visibility.Visible || !CanUse(titleSearch)) return false;
+            var rect = Bounds(titleSearch, shell);
+            return PerformanceProbeRules.TitleSearchInPlace(shell.ActualWidth, rect.X, rect.Y, rect.Width, rect.Height);
         }
-
-        void Completed(ConnectedAnimation sender, object args) => searchCompleted = true;
 
         bool EditorFocused() => shell?.Pages.Content is LibraryPage page && page.XamlRoot is { } root
             && FocusManager.GetFocusedElement(root) is TextBox editor
-            && ReferenceEquals(FindParent<AutoSuggestBox>(editor), Get<AutoSuggestBox>(page, "SearchInput"));
+            && titleSearch is not null && ReferenceEquals(FindParent<AutoSuggestBox>(editor), titleSearch);
 
         bool HomeReady() => shell?.Pages.Content is HomePage { IsReady: true } home && home.ViewModel.Slides.Count == slides.Length
             && Get<Grid>(shell, "StartupCover").Visibility == Visibility.Collapsed && CanUse(Get<AutoSuggestBox>(shell, "TitleSearchBox"));
@@ -363,6 +352,7 @@ internal sealed partial class ShellNavigationProbe
             var receiptStart = receipts.Count;
             var checkTicks = 0L;
             var interactive = false;
+            bool? searchFixed = null;
             double? focusMs = null;
             var painted = false;
             var started = Stopwatch.GetTimestamp();
@@ -375,6 +365,7 @@ internal sealed partial class ShellNavigationProbe
                 try
                 {
                     interactive = shell?.Pages.Opacity >= 0.99 && ready();
+                    if (name == "search-open") searchFixed = searchFixed != false && TitleSearchInPlace();
                     if (interactive && name == "search-open" && focusMs is null && EditorFocused()) focusMs = time;
                     painted = interactive && !CardDetailTransition.Returning(shell!.Pages)
                         && Get<object?>(Get<BrowsePresentation>(shell, "_browsePresentation"), "_motion") is null
@@ -420,7 +411,7 @@ internal sealed partial class ShellNavigationProbe
                 var launch = ageAtStartMs is { } age ? timing.SinceLaunch(age) : default;
                 process.Refresh();
                 var motion = receipts.Skip(receiptStart).ToArray();
-                var actualConnectedPath = PerformanceProbeRules.ConnectedPath(name, motion, TitleSearchTransition.LastOutcome, searchCompleted);
+                var actualConnectedPath = PerformanceProbeRules.ConnectedPath(name, motion);
                 steps.Add(new
                 {
                     offsetMs = clock.OffsetMs(started),
@@ -454,11 +445,10 @@ internal sealed partial class ShellNavigationProbe
                     commits = timing.Commits,
                     motion,
                     actualConnectedPath,
-                    searchMotion = TitleSearchTransition.LastOutcome,
+                    searchFixed,
                     searchReused,
                     loaded,
                     unloaded,
-                    searchCompleted,
                     focusMs,
                     focused = name == "search-open" && EditorFocused(),
                     page = shell?.Pages.Content?.GetType().Name,
@@ -475,6 +465,7 @@ internal sealed partial class ShellNavigationProbe
                 if (timing.FullSignal is null || capture && visit <= 1 && name is "home-start" or "large" or "large-detail" or "search-submit" or "search-open")
                     await SaveProbeScreenAsync($"journey-{name}-{visit}.png");
             }
+            if (name == "search-open") Require(searchFixed == true && EditorFocused(), "打开搜索时标题输入框移动、被遮挡或失焦");
             Require(motionPolicy.Equals(ReadPerformanceMotion(fixture.Settings.Ui)), "旅程期间动效设置发生改变");
         }
 

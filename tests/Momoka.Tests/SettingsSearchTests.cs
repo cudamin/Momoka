@@ -1,4 +1,5 @@
 using System.Collections;
+using Momoka.MoviePilot;
 using Momoka.Playback;
 
 namespace Momoka.Tests;
@@ -457,6 +458,60 @@ internal static class SettingsSearchTests
             fixture.List(vm, "Sections").Clear();
             fixture.List(section, "Rows").Add(Fact("旧设置项2"));
             Assert.Equal(0, Results(vm).Count());
+        });
+        TestHarness.Test("MP 搜索站点：连接后可检索直接搜索开关，断线拒绝旧操作，恢复后保留偏好", () =>
+        {
+            var settings = new SettingsPageStateTests.FakeSettings();
+            var pilot = settings.Settings.MoviePilot;
+            pilot.Enabled = true;
+            pilot.Url = "https://fixture.invalid:3001";
+            pilot.Username = "fixture";
+            var credentials = new Configuration.MoviePilotCredentials(Configuration.PassthroughSecretProtector.Instance);
+            credentials.SetPassword(pilot, "fixture");
+            using var transport = new StubTransport().Answer("login/access-token", """{"access_token":"fixture-token"}""")
+                .Answer("dashboard/system", "{}").Answer("mediaserver/clients", "[]").Answer("download/clients", "[]");
+            using var service = new MoviePilotService(new MoviePilotClient(transport), credentials, settings.Settings);
+            var vm = fixture.NewViewModel();
+            fixture.Attach(vm, settings, fixture.NewLauncher(), moviePilot: service);
+            var section = fixture.Invoke(vm, "MoviePilotCard")!;
+            fixture.List(vm, "Sections").Add(section);
+            var rows = fixture.List(section, "Rows");
+            fixture.Set(vm, "SettingsSearchQuery", "直接按默认站点搜索");
+            Assert.Equal(0, Results(vm).Count());
+
+            Assert.True(service.RefreshAvailabilityAsync().GetAwaiter().GetResult());
+            fixture.Invoke(vm, "RefreshMoviePilotSites");
+            var toggle = fixture.Get<object>(Results(vm).Single(), "Row");
+            Assert.True(ReferenceEquals(toggle, rows[1]));
+            Assert.False(fixture.Get<bool>(toggle, "IsOn"));
+            Assert.Equal(0, settings.TrySaveCalls);
+            var requests = transport.Total;
+            fixture.Set(toggle, "IsOn", true);
+            Assert.True(pilot.DirectSearchWithDefaultSites);
+            Assert.Equal(1, settings.TrySaveCalls);
+            Assert.Equal(requests, transport.Total);
+            Assert.Contains("优先使用", fixture.Get<string>(toggle, "DisplayNote"));
+            fixture.WithUiLanguage(Configuration.UiLanguages.English, () =>
+            {
+                Assert.Equal("Search default sites without asking", fixture.Get<string>(toggle, "DisplayLabel"));
+                Assert.Contains("take priority", fixture.Get<string>(toggle, "DisplayNote"));
+            });
+
+            pilot.Enabled = false;
+            fixture.Invoke(vm, "RefreshMoviePilotSites");
+            Assert.False(rows.Contains(toggle));
+            Assert.Equal(0, Results(vm).Count());
+            fixture.Set(toggle, "IsOn", false);
+            Assert.True(pilot.DirectSearchWithDefaultSites);
+            Assert.Equal(1, settings.TrySaveCalls);
+            pilot.Enabled = true;
+            Assert.True(service.RefreshAvailabilityAsync().GetAwaiter().GetResult());
+            fixture.Invoke(vm, "RefreshMoviePilotSites");
+            Assert.True(ReferenceEquals(toggle, fixture.Get<object>(Results(vm).Single(), "Row")));
+            Assert.True(fixture.Get<bool>(toggle, "IsOn"));
+            fixture.Set(toggle, "IsOn", false);
+            Assert.False(pilot.DirectSearchWithDefaultSites);
+            Assert.Equal(2, settings.TrySaveCalls);
         });
         TestHarness.Test("日历设置：MoviePilot 关闭时仍可搜索、修改和保存日历及 AniBT 偏好", () =>
         {

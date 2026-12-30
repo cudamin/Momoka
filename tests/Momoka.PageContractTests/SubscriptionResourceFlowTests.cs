@@ -26,16 +26,40 @@ internal static class SubscriptionResourceFlowTests
             var page = Source("Views/MoviePilotSubscriptionPage.xaml.cs");
             Assert.Contains("SearchSitePicker.Attach(SearchSites);", page);
             Assert.Contains("SearchSitePicker.SearchOnConfirm = true;", page);
-            Assert.Contains("private async Task SearchFromDetailAsync(", page);
+            Assert.Contains("private Task SearchFromDetailAsync(", page);
             Assert.Contains("OpenDetailSearch: { } open", page);
             Assert.Contains("SearchSites.Attach(request.Service);", page);
-            Assert.Contains("await SearchSitePicker.OpenAsync()", page);
-            Assert.Contains("ContentDialogResult.Primary", page);
+            Assert.Contains("if (!IsCurrent() || !await SearchSitePicker.ConfirmSearchAsync()) return;", page);
+            Assert.Contains("await SearchSites.PrepareSelectionAsync();", page);
+            Assert.Contains("if (!SearchSites.HasSelection)", page);
             Assert.Contains("open(new(media, options, SearchSites.Selection))", page);
             Assert.DoesNotContain("PrepareDetailSearchAsync", page);
-            Assert.DoesNotContain("SearchSites.Sites.Count > 0 && await SearchSitePicker.OpenAsync()", page);
+            Assert.DoesNotContain("SearchSitePicker.OpenAsync()", page);
             Assert.DoesNotContain("MediaResources", page);
             Assert.DoesNotContain("IShellBackHandler", page);
+        });
+
+        Test("订阅详情：入库集行先确认站点再交出季集关键词，取消、换片和离页均阻止跳转", () =>
+        {
+            var episode = Load("Views/MoviePilotMediaSeasonsView.xaml").Descendants().Single(element =>
+                element.Attribute(X + "Name")?.Value == "SearchSubscriptionEpisode");
+            Assert.Equal("{x:Bind SearchCommand}", episode.Attribute("Command")?.Value);
+            var page = Source("Views/MoviePilotSubscriptionPage.xaml.cs");
+            Assert.DoesNotContain("ViewModel.AttachSearch(request.OpenResourceSearch);", page);
+            Assert.Contains("ViewModel.AttachSearch(request.OpenResourceSearch is null ? null : SearchSubscriptionEpisode);", page);
+            var handler = page.Split("private void SearchSubscriptionEpisode(string keyword)")[1].Split("private Task SearchFromDetailAsync")[0];
+            Assert.Contains("ConfirmPageSearchAsync(request,", handler);
+            Assert.Contains("ViewModel.CanManage && ReferenceEquals(ViewModel.Selected?.Subscription, subscription)", handler);
+            Assert.Contains("() => open(keyword)", handler);
+            var flow = page.Split("private async Task ConfirmPageSearchAsync(")[1].Split("finally { _choosingSearchSites = false; }")[0];
+            Assert.Contains("!token.IsCancellationRequested && ReferenceEquals(_request, request)", flow);
+            Assert.Contains("request.Service.Available && targetCurrent()", flow);
+            var confirm = flow.IndexOf("!await SearchSitePicker.ConfirmSearchAsync()", StringComparison.Ordinal);
+            var prepare = flow.IndexOf("await SearchSites.PrepareSelectionAsync();", StringComparison.Ordinal);
+            var valid = flow.LastIndexOf("if (!IsCurrent()) return;", StringComparison.Ordinal);
+            var navigate = flow.IndexOf("navigate();", StringComparison.Ordinal);
+            Assert.True(confirm >= 0 && prepare > confirm && valid > prepare && navigate > valid,
+                "选站确认和目录核对后需再次核对当前页面，再交给搜索页");
         });
 
         Test("订阅详情：标题、IMDb、字幕共享影片身份与选站，保留实际季集", () =>
@@ -82,7 +106,7 @@ internal static class SubscriptionResourceFlowTests
         {
             var pageXaml = Load("Views/LibraryPage.xaml");
             var tabs = pageXaml.Descendants().Single(element => element.Attribute(X + "Name")?.Value == "SourceTabs");
-            var items = tabs.Descendants().Where(element => element.Name.LocalName == "SegmentedItem").ToArray();
+            var items = tabs.Descendants().Where(element => element.Name.LocalName == "ComboBoxItem").ToArray();
             Assert.Equal(5, items.Length);
             Assert.Equal("LibraryPage_MoviePilotSubtitleTab", items[3].Attribute(X + "Uid")?.Value);
             Assert.Equal("LibraryPage_AniBtSourceTab", items[4].Attribute(X + "Uid")?.Value);
@@ -96,7 +120,7 @@ internal static class SubscriptionResourceFlowTests
             Assert.Contains("AutomationProperties.SetAutomationId(panel, \"MoviePilotSubtitles\");", page);
         });
 
-        Test("搜索页：从详情跳来自动搜，换页回来摆上次结果，搜索页站点表带立即搜索", () =>
+        Test("搜索页：从详情跳来自动搜，换页回来摆上次结果，搜索页新查询先确认站点", () =>
         {
             var page = Source("Views/LibraryPage.xaml.cs");
             Assert.Contains("_pendingMoviePilotResourceSearch = !resumed && request.IsSearch && request.MoviePilotResourceSearchNow;", page);
@@ -107,11 +131,11 @@ internal static class SubscriptionResourceFlowTests
             Assert.Contains("panel.ViewModel.RestoreCached(ViewModel.SearchText);", page);
             Assert.Contains("panel.ViewModel.UseCache(request.Services.GetRequiredService<MoviePilotResourceSearchCache>());", page);
             Assert.Contains("_ = panel.ViewModel.LoadSubtitlesAsync(detailSearch.Media, detailSearch.Options.Episode, detailSearch);", page);
-            Assert.Contains("SearchSitePicker.SearchNow = true;", page);
-            Assert.Contains("SearchSitePicker.SearchRequested +=", page);
+            Assert.Contains("if (!await SearchSitePicker.ConfirmSearchAsync() || _released || navigation != _navigation", page);
+            Assert.Contains("source != SearchSource || !SearchSourceAvailable || ViewModel.SearchText != text", page);
             // 资源与字幕两格共用页面上那一颗站点入口：切来源时跟着换，字幕请求也能带所选站点。
             Assert.Contains("SearchSitePicker.Attach(panel.ViewModel.SearchSites);", page);
-            Assert.Contains("SearchSource is 2 or 3 && SearchSourceAvailable", page);
+            Assert.Contains("remember && SearchSource is 2 or 3 && !string.IsNullOrWhiteSpace(text)", page);
         });
 
         Test("搜索页：资源和字幕面板已建过时，跨页搜索请求仍会执行", () =>
@@ -158,7 +182,7 @@ internal static class SubscriptionResourceFlowTests
         Test("搜索页：导航请求的来源在加载后不会被来源标签改回媒体库", () =>
         {
             var page = Source("Views/LibraryPage.xaml.cs");
-            Assert.Contains("_requestedSource = request.IsSearch ? request.SearchSource : 0;", page);
+            Assert.Contains("_requestedSource = request.IsSearch && _settings.Settings.MoviePilot.Enabled ? request.SearchSource : 0;", page);
             Assert.Contains("SourceTabs.SelectedIndex = _requestedSource;", page);
             var start = page.IndexOf("private void OnSourceChanged", StringComparison.Ordinal);
             var end = page.IndexOf("private void OnSubscriptionMatchOpen", StringComparison.Ordinal);
@@ -166,10 +190,11 @@ internal static class SubscriptionResourceFlowTests
             var changed = page[start..end];
             Assert.Contains("if (_pinningSource && !_sourceChosen && SourceTabs.SelectedIndex != _requestedSource)", changed);
             Assert.Contains("SourceTabs.SelectedIndex = _requestedSource;", changed);
-            // 用户自己点过／按过来源标签之后，选择归用户；这里只钉加载时被控件改回的那一次。
-            Assert.Contains("private void OnSourceTabsPointerPressed(object sender, PointerRoutedEventArgs e) => _sourceChosen = true;", page);
-            Assert.Contains("AddHandler(PointerPressedEvent, new PointerEventHandler(OnSourceTabsPointerPressed)", page);
-            Assert.Contains("Windows.System.VirtualKey.Home or Windows.System.VirtualKey.End", page);
+            Assert.Contains("tabs.DropDownOpened += (_, _) => _sourceChosen = true;", page);
+            var input = Source("Views/LibraryPage.SearchInput.cs");
+            Assert.Contains("SourceTabs.SelectedIndex = _moviePilot?.Enabled == true ? source : 0;", input);
+            Assert.Contains("if (_moviePilot?.Enabled == false && SearchSource != 0) ChooseSearchSource(0);", input);
+            Assert.Contains("RestoreLibraryIfDisabled();", page);
 
             // 控件也可能静默改回（不发 SelectionChanged）：加载完成后再补一手。
             var loadedStart = page.IndexOf("private void OnLoaded(object sender, RoutedEventArgs e)", StringComparison.Ordinal);
@@ -179,7 +204,7 @@ internal static class SubscriptionResourceFlowTests
                 page[loadedStart..loadedEnd]);
             Assert.Contains("sourceTabs.SelectedIndex = _requestedSource;", page[loadedStart..loadedEnd]);
             // 钉定只在来源标签刚落下这一段窗口里生效：第一次排版对上就收手，别挡住之后的程序化切换。
-            Assert.Contains("private void WatchSourcePin(SearchSourceTabs tabs)", page);
+            Assert.Contains("private void WatchSourcePin(ComboBox tabs)", page);
             Assert.Contains("tabs.LayoutUpdated += TrackSourcePin;", page);
             Assert.Contains("private void TrackSourcePin(object? sender, object e)", page);
             Assert.Contains("_pinningSource = false;", page);

@@ -14,6 +14,17 @@ internal static class SiteGridContractTests
     internal static void Register(string sourceRoot)
     {
         Test("站点说明：关键词与精确搜索的重试入口和匿名取证路径", () => CheckSiteGuide(sourceRoot));
+        Test("默认站点说明与设置页显隐探针一致，选择时可沿用服务端设置", () =>
+        {
+            var shell = Path.Combine(sourceRoot, "src/Momoka.Shell");
+            var page = XDocument.Load(Path.Combine(shell, "Views/SettingsPage.xaml"));
+            var note = Named(page, "DefaultSearchSites").ElementsAfterSelf().Single(element => element.Name.LocalName == "TextBlock");
+            var text = note.Attribute("Text")!.Value;
+            Assert.Contains("选择「默认站点」可沿用 MoviePilot 的站点设置", text);
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.SettingsRecovery.cs"));
+            Assert.Contains(text, probe);
+            Assert.Contains("AssertNote(sitesNote, hidden)", probe);
+        });
         Test("站点取证：漏掉手动重试、换站后原词恢复或停用提示时拒绝通过", () =>
         {
             var probe = ExactSiteScenario(sourceRoot);
@@ -22,10 +33,14 @@ internal static class SiteGridContractTests
                 "search-keyword-sites-pending-screen.png",
                 "search-keyword-sites-failed-screen.png", "search-keyword-sites-retry-screen.png", "search-keyword-sites-reconnected.png",
                 "Press(submit);", "search-keyword-sites-reconnected-retry-screen.png", "reconnected-retry keyword=",
-                "await page.SearchTypingAsync(typed);", "Press(Get<Button>(dialog, \"CompleteButton\"));",
+                "editor.Text = typed;", "await OpenSearchConfirmationAsync(submit, sites);",
+                "search-keyword-sites-confirm-screen.png", "Press(Get<Button>(dialog, \"CloseSiteDialog\"));",
                 "search-keyword-sites-typed-screen.png", "typed keyword=", "page.Release();", "LibraryRequest.Search(fixture.Services, keyword)",
                 "search-keyword-sites-restored-screen.png", "restored keyword=", "Press(resubmit);",
-                "search-keyword-sites-unavailable-screen.png", "unavailable keyword=" })
+                "search-keyword-sites-unavailable-screen.png", "unavailable keyword=",
+                "var confirmation = await OpenSearchConfirmationAsync(resubmit, originalSites);", "ClickDialogPrimary(confirmation);",
+                "var subtitleSites = await OpenSearchConfirmationAsync(resubmit, originalSites);",
+                "search-subtitle-sites-dialog-screen.png", "ClickDialogPrimary(subtitleSites);" })
             {
                 // 只移去最后一次提交，前面几次同名按钮操作不能替重连后的重试作证。
                 var index = probe.LastIndexOf(step, StringComparison.Ordinal);
@@ -130,11 +145,14 @@ internal static class SiteGridContractTests
             Assert.Throws<AssertionException>(() => CheckGrid(dialog));
         });
 
-        Test("站点网格：从弹窗继承三主题选中态和原生模板，卡片保留最小高度", () =>
+        Test("站点网格：局部主题保留原生模板和三种字典，无截图固定色", () =>
         {
             var controls = Load(sourceRoot, "Theme/MoviePilotSiteControls.xaml");
             var scope = Load(sourceRoot, "Theme/DialogControls.xaml");
-            Assert.True(Load(sourceRoot, "Views/MoviePilotSiteDialog.xaml").Descendants().Any(node =>
+            var dialog = Load(sourceRoot, "Views/MoviePilotSiteDialog.xaml");
+            Assert.False(dialog.Descendants().Concat(controls.Descendants()).Attributes().Any(attr => attr.Value.StartsWith('#')),
+                "站点弹窗及其局部样式应使用主题色");
+            Assert.True(dialog.Descendants().Any(node =>
                 (string?)node.Attribute("Source") == "ms-appx:///Theme/DialogControls.xaml"));
             Assert.True(scope.Descendants().Any(node => (string?)node.Attribute("Source") == "ms-appx:///Theme/OptionSelection.xaml"));
             Assert.False(controls.Descendants().Any(node => node.Name.LocalName == "ResourceDictionary.ThemeDictionaries"));
@@ -296,7 +314,23 @@ internal static class SiteGridContractTests
             Assert.Equal(1, fixture.Saves);
             Assert.Equal("2", string.Join(',', fixture.Service.SearchSitePreference().SiteIds));
         });
-        Test("站点网格：搜索页那一份的底栏在完成左边给一颗立即搜索", () =>
+        Test("站点确认：精确资源、版本、关键词和字幕走同一原生确认入口，直搜遵守本地选择", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchSites.cs"));
+            Assert.Contains("dialog.PrimaryButtonText == UiText.Translate(\"搜索\")", source);
+            Assert.Contains("!PanelVisible(Get<Grid>(dialog, \"SearchNowFooter\"))", source);
+            var probe = ExactSiteScenario(sourceRoot);
+            Assert.Contains("await OpenSearchConfirmationAsync(submitExact, picker)", probe);
+            Assert.Contains("await ChangeSiteAsync(cancel: true, replace: true)", probe);
+            Assert.Contains("await ChangeSiteAsync(cancel: false, replace: true)", probe);
+            Assert.Contains("fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true", probe);
+            Assert.Contains("picker.CurrentDialog is null && MatchesSiteSearch", probe);
+            Assert.DoesNotContain("\"ChooseSites\"", probe);
+            Assert.DoesNotContain("\"CompleteButton\"", probe);
+            Assert.Contains("await OpenSearchConfirmationAsync(submit, picker)", source);
+        });
+
+        Test("站点网格：兼容底栏保留旧版按钮布局", () =>
         {
             var dialog = Load(sourceRoot, "Views/MoviePilotSiteDialog.xaml");
             var footer = Named(dialog, "SearchNowFooter");
@@ -314,7 +348,7 @@ internal static class SiteGridContractTests
             Assert.Equal("{StaticResource EgDialogPrimaryButtonStyle}", complete.Attribute("Style")?.Value);
         });
 
-        Test("站点网格：确认只保存，搜索页的立即搜索才发一次搜索", () =>
+        Test("站点网格：确认只保存，由宿主接续搜索", () =>
         {
             using var fixture = new SiteFixture();
             fixture.Transport.SearchResults = "[" + SearchSitePreferenceTests.Result("既有资源", "站点甲") + "]";
@@ -337,8 +371,8 @@ internal static class SiteGridContractTests
     private static void CheckSiteGuide(string root)
     {
         var guide = File.ReadAllText(Path.Combine(root, "docs/MoviePilot订阅.md"));
-        foreach (var step in new[] { "已保存的站点数量", "按回车或点击搜索图标重试", "点击“搜索资源”重试",
-            "不会改用默认站点", "“完成”只保存选择", "保留当前结果", "不带入上一部影片的结果和提示",
+        foreach (var step in new[] { "默认搜索站点", "按回车或点击搜索图标重试", "点击“搜索资源”重试",
+            "不会改用默认站点", "确认后搜索", "保留当前结果", "不带入上一部影片的结果和提示",
             "重新连接后显示重试提示", "保留原关键词和站点选择", "离开搜索页后，以原关键词重新进入" })
             Assert.Contains(step, guide);
 
@@ -347,7 +381,8 @@ internal static class SiteGridContractTests
         foreach (var output in new[] { "search-exact-sites.txt", "search-exact-sites-failed-screen.png", "search-exact-sites-retry-screen.png",
             "search-keyword-sites-pending-screen.png", "search-keyword-sites-failed-screen.png", "search-keyword-sites-retry-screen.png",
             "search-keyword-sites-reconnected.png", "search-keyword-sites-reconnected-retry-screen.png", "`reconnected-retry`",
-            "search-keyword-sites-typed-screen.png", "search-keyword-sites-restored-screen.png", "search-keyword-sites-unavailable-screen.png" })
+            "search-keyword-sites-confirm-screen.png", "search-keyword-sites-typed-screen.png", "search-keyword-sites-restored-screen.png",
+            "search-keyword-sites-unavailable-screen.png", "search-subtitle-sites-dialog-screen.png" })
             Assert.Contains(output, verification);
         Assert.Contains("离开搜索页后，以原关键词重新进入", verification);
         CheckRetryEvidence(probe);
@@ -373,10 +408,14 @@ internal static class SiteGridContractTests
             "Press(submit);", "search-keyword-sites-retry-screen.png", "Press(submit);", "HttpStatusCode.ServiceUnavailable",
             "search-keyword-sites-reconnected.png", "reconnected keyword=", "Press(submit);",
             "search-keyword-sites-reconnected-retry-screen.png", "reconnected-retry keyword=",
-            "await page.SearchTypingAsync(typed);", "Press(Get<Button>(dialog, \"CompleteButton\"));",
+            "editor.Text = typed;", "await OpenSearchConfirmationAsync(submit, sites);",
+            "search-keyword-sites-confirm-screen.png", "Press(Get<Button>(dialog, \"CloseSiteDialog\"));",
             "search-keyword-sites-typed-screen.png", "typed keyword=", "page.Release();", "LibraryRequest.Search(fixture.Services, keyword)",
             "search-keyword-sites-restored-screen.png", "restored keyword=", "Press(resubmit);",
-            "search-keyword-sites-unavailable-screen.png", "unavailable keyword=" })
+            "search-keyword-sites-unavailable-screen.png", "unavailable keyword=",
+            "var confirmation = await OpenSearchConfirmationAsync(resubmit, originalSites);", "ClickDialogPrimary(confirmation);",
+            "var subtitleSites = await OpenSearchConfirmationAsync(resubmit, originalSites);",
+            "search-subtitle-sites-dialog-screen.png", "ClickDialogPrimary(subtitleSites);" })
         {
             var index = probe.IndexOf(step, offset, StringComparison.Ordinal);
             Assert.True(index >= 0, "缺少站点取证步骤或顺序错误：" + step);

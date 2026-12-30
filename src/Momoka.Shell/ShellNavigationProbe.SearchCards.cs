@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
-using CommunityToolkit.WinUI.Controls;
 using Momoka.Configuration;
 using Momoka.MoviePilot;
 using Momoka.Shell.Presentation;
@@ -64,6 +63,7 @@ internal sealed partial class ShellNavigationProbe
             }).ToArray()
         };
         using var fixture = await CreateFixture(server).SelectDefaultAsync();
+        fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
         await ConnectMoviePilotAsync(fixture);
         await WithProbeFrameAsync(async frame =>
         {
@@ -71,7 +71,7 @@ internal sealed partial class ShellNavigationProbe
             frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 1040, 880);
-            Get<Segmented>(page, "SourceTabs").SelectedIndex = 2;
+            Get<ComboBox>(page, "SourceTabs").SelectedIndex = 2;
             await LayoutAsync(page);
             await page.SubmitSearchAsync(title);
             var browser = Get<MoviePilotResourceBrowser>(page.MoviePilotResources!, "Browser");
@@ -247,13 +247,14 @@ internal sealed partial class ShellNavigationProbe
     {
         var server = new SearchProbeServer();
         using var fixture = await CreateFixture(server).SelectDefaultAsync();
+        fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
         await ConnectMoviePilotAsync(fixture);
         await WithProbeFrameAsync(async frame =>
         {
             frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 548, 880);
-            Get<Segmented>(page, "SourceTabs").SelectedIndex = 2;
+            Get<ComboBox>(page, "SourceTabs").SelectedIndex = 2;
             await LayoutAsync(page);
             var resources = page.MoviePilotResources!;
             var browser = Get<MoviePilotResourceBrowser>(resources, "Browser");
@@ -392,6 +393,7 @@ internal sealed partial class ShellNavigationProbe
     {
         var server = FilterServer();
         using var fixture = await CreateFixture(server).SelectDefaultAsync();
+        fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
         await ConnectMoviePilotAsync(fixture);
         var log = Path.Combine(_options.Paths.LogDirectory, "search-filters.txt");
         await WithProbeFrameAsync(async frame =>
@@ -400,7 +402,7 @@ internal sealed partial class ShellNavigationProbe
             frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 1040, 800);
-            Get<Segmented>(page, "SourceTabs").SelectedIndex = 2;
+            Get<ComboBox>(page, "SourceTabs").SelectedIndex = 2;
             await LayoutAsync(page);
             var input = Get<AutoSuggestBox>(page, "SearchInput");
             input.Text = "离线资源布局";
@@ -696,7 +698,6 @@ internal sealed partial class ShellNavigationProbe
                 Windows.Foundation.Rect origin = default;
                 Windows.Foundation.Rect anchor = default;
                 Windows.Foundation.Point center = default;
-                Require(picker.Visibility == Visibility.Visible && drop.Focus(FocusState.Keyboard), $"{sample} 快捷筛选入口不可用");
                 await ExpandAsync();
                 await InspectAsync("open", false);
                 Toggle(Choices(panel)[0]);
@@ -712,14 +713,24 @@ internal sealed partial class ShellNavigationProbe
 
                 async Task ExpandAsync()
                 {
+                    Require(picker.Visibility == Visibility.Visible && drop.Focus(FocusState.Keyboard), $"{sample} 快捷筛选入口不可用");
                     ((IExpandCollapseProvider)FrameworkElementAutomationPeer.CreatePeerForElement(drop).GetPattern(PatternInterface.ExpandCollapse)).Expand();
                     await UntilAsync(() => flyout.IsOpen && panel.IsLoaded && Choices(panel).Length == total);
                 }
 
                 async Task DismissAsync()
                 {
-                    flyout.Hide();
-                    await UntilAsync(() => !flyout.IsOpen && OpenMenuPopups().Length == 0);
+                    // 退场开始后 IsOpen 与弹层清单会先改变。等旧内容卸载和 Closed 通知完成，再展开同一按钮。
+                    var closed = Pending<bool>();
+                    void OnClosed(object? sender, object args) => closed.TrySetResult(true);
+                    flyout.Closed += OnClosed;
+                    try
+                    {
+                        flyout.Hide();
+                        await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                        await UntilAsync(() => !flyout.IsOpen && !panel.IsLoaded && OpenMenuPopups().Length == 0);
+                    }
+                    finally { flyout.Closed -= OnClosed; }
                 }
 
                 async Task InspectAsync(string stage, bool selected)
@@ -763,12 +774,14 @@ internal sealed partial class ShellNavigationProbe
                         || boxes.Any(box => box.Left < bounds.Left - 1 || box.Right > bounds.Right + 1)) issues.Add("越界");
                     // 只为滚动条留带，不能在两列短标签旁再空出一大片。长站名依旧按自身宽度换行。
                     if (total == 20 && (columns != 2 || trailing > 24 || scroll.ScrollableHeight <= 0)) issues.Add("列宽");
+                    var fonts = buttons.Select(button => Label(button).FontSize).ToArray();
+                    if (fonts.Any(size => Math.Abs(size - ThemeHost.CurrentProfile.FontSize) > 0.1)) issues.Add("字号");
                     if (Math.Abs(caption.FontSize - ThemeHost.CurrentProfile.FontSize) > 0.1 || caption.IsTextTrimmed || text.Left < -1
                         || text.Right > first.ActualWidth + 1 || text.Top < -1 || text.Bottom > first.ActualHeight + 1
                         || (sample == "long" && (text.Height <= caption.FontSize * 2 || caption.TextWrapping != TextWrapping.Wrap))) issues.Add("文字");
                     var flags = issues.Count == 0 ? "ok" : string.Join("+", issues);
                     if (issues.Count > 0) popupIssues.Add($"{sample}/{stage}/{flags}");
-                    await File.AppendAllTextAsync(record, $"{sample} {stage} name={picker.Name} anchor={opener} reanchored={reanchored} surface={bounds} panel={Bounds(panel, _root)} content={Bounds(content, _root)} first={boxes[0]} text={text} font={caption.FontSize} count={total} columns={columns} trailing={trailing} scroll={scroll.ScrollableWidth},{scroll.ScrollableHeight} moved={moved} hit={hit} checked={first.IsChecked} rows={vm.Rows.Count} flags={flags}\n");
+                    await File.AppendAllTextAsync(record, $"{sample} {stage} name={picker.Name} anchor={opener} reanchored={reanchored} surface={bounds} panel={Bounds(panel, _root)} content={Bounds(content, _root)} first={boxes[0]} text={text} font={caption.FontSize} count={total} columns={columns} trailing={trailing} scroll={scroll.ScrollableWidth},{scroll.ScrollableHeight} moved={moved} hit={hit} checked={first.IsChecked} rows={vm.Rows.Count} fonts={string.Join(",", fonts)} flags={flags}\n");
                     if (stage != "clear") await SaveProbeScreenAsync($"resource-flyout-{sample}-{stage}-screen.png", popup);
                 }
             }
@@ -898,6 +911,7 @@ internal sealed partial class ShellNavigationProbe
             tmdb_id = 100 + i
         }).ToArray();
         using var fixture = await CreateFixture(server).SelectDefaultAsync();
+        fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
         await ConnectMoviePilotAsync(fixture);
         var log = Path.Combine(_options.Paths.LogDirectory, "search-exact.txt");
         await WithProbeFrameAsync(async frame =>
@@ -907,7 +921,7 @@ internal sealed partial class ShellNavigationProbe
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 600, 560);
             var input = Get<AutoSuggestBox>(page, "SearchInput");
-            var tabs = Get<Segmented>(page, "SourceTabs");
+            var tabs = Get<ComboBox>(page, "SourceTabs");
             tabs.SelectedIndex = 1;
             await LayoutAsync(page);
             input.Text = "测试电影";

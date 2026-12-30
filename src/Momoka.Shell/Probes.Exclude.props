@@ -315,7 +315,6 @@
     <Compile Remove="ViewModels\SettingsViewModel.Probe.cs" />
     <Compile Remove="Views\DetailPage.SelfCheck.cs" />
     <Compile Remove="Views\JellyfinMediaInfoDialog.Probe.cs" />
-    <Compile Remove="Views\TitleSearchTransition.Probe.cs" />
     <Compile Remove="Views\PlayerPage.MotionProbe.cs" />
     <Compile Remove="Views\PlayerPage.SelfCheck.Access.cs" />
     <Compile Remove="Views\PlayerPage.SelfCheck.Chrome.cs" />

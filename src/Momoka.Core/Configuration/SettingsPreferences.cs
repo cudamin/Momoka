@@ -96,7 +96,8 @@ public static class SettingsPreferences
             return field is nameof(SubtitleTranslationSettings.SourceLanguage) or nameof(SubtitleTranslationSettings.TargetLanguage)
                 or nameof(SubtitleTranslationSettings.FontSize) or nameof(SubtitleTranslationSettings.Position);
         if (group == typeof(MoviePilotSettings))
-            return field is nameof(MoviePilotSettings.CalendarEnabled) or nameof(MoviePilotSettings.CalendarRefreshOnStartup);
+            return field is nameof(MoviePilotSettings.CalendarEnabled) or nameof(MoviePilotSettings.CalendarRefreshOnStartup)
+                or nameof(MoviePilotSettings.DirectSearchWithDefaultSites);
         if (group == typeof(DanmakuSettings))
             return field is not (nameof(DanmakuSettings.Enabled) or nameof(DanmakuSettings.Source)
                 or nameof(DanmakuSettings.DanmuApiBaseUrl) or nameof(DanmakuSettings.ProtectedDanmuApiToken));

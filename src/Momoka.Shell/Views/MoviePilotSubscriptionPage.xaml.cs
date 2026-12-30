@@ -70,7 +70,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         catch (Exception) { /* 首次布局仍会重试，导航继续正常呈现。 */ }
     }
 
-    /// <summary>这一页的站点选择：点「搜索资源」先在本页弹表，确认后跳到搜索页（用户令 2026-11-22）。</summary>
+    /// <summary>在详情页完成站点选择或读取默认范围，连同影片身份交给搜索页。</summary>
     internal MoviePilotSitePickerViewModel SearchSites { get; } = new();
 
     /// <summary>上一次算正文两列时 BodyRow 的宽；只按宽度重算，避免高度变化回灌成布局回路。</summary>
@@ -451,7 +451,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         if (request.Subscription is not null) ViewModel.Attach(request.Service, request.Subscription);
         else ViewModel.Cancel();
         ViewModel.AttachPlayback(request.PlaybackScope, request.Play);
-        ViewModel.AttachSearch(request.OpenResourceSearch);
+        ViewModel.AttachSearch(request.OpenResourceSearch is null ? null : SearchSubscriptionEpisode);
         ViewModel.UseConfirm(ConfirmDialog.ForLibrary(this, dialog => MoviePilotDialog.ShowAsync(dialog, request.Service)));
         MediaViewModel.Attach(request.Service, media, request.Subscription?.EpisodeGroup ?? "",
             search: (season, episode) => _ = SearchResourcesAsync(season, episode), subscribe: season => _ = ChooseSeasonsAsync(season));
@@ -631,29 +631,56 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     private Task SearchResourcesAsync(int? season, int? episode, string area = "title") =>
         SearchFromDetailAsync(season, new(area, episode));
 
-    private bool _choosingSearchSites;
-
-    private async Task SearchFromDetailAsync(int? season, MoviePilotMediaSearchOptions options)
+    // 入库集来自订阅快照，不依赖媒体详情能否加载，仍按原剧名与季集拼好的关键词搜索。
+    private void SearchSubscriptionEpisode(string keyword)
     {
-        if (_choosingSearchSites || _request is not { OpenDetailSearch: { } open } request
+        if (_request is not { OpenResourceSearch: { } open } request
+            || ViewModel.Selected?.Subscription is not { } subscription || string.IsNullOrWhiteSpace(keyword)) return;
+        _ = ConfirmPageSearchAsync(request,
+            () => ViewModel.CanManage && ReferenceEquals(ViewModel.Selected?.Subscription, subscription),
+            () => open(keyword));
+    }
+
+    private Task SearchFromDetailAsync(int? season, MoviePilotMediaSearchOptions options)
+    {
+        if (_request is not { OpenDetailSearch: { } open } request
             || !MediaViewModel.CanInteract || MediaViewModel.Detail is not { } detail
-            || _pageLifetime is not { } lifetime || detail.Media.Type is not ("电影" or "电视剧")
-            || !detail.Media.CanSubscribe) return;
-        var token = lifetime.Token;
+            || detail.Media.Type is not ("电影" or "电视剧") || !detail.Media.CanSubscribe) return Task.CompletedTask;
         var media = detail.Media with
         {
             Season = season ?? detail.Media.Season
             ?? request.Subscription?.Media.Season ?? request.Media?.Season
         };
+        return ConfirmPageSearchAsync(request,
+            () => ReferenceEquals(MediaViewModel.Detail, detail) && MediaViewModel.CanInteract
+                && request.Service.IsCurrentConnection(media.ConnectionStamp),
+            () => open(new(media, options, SearchSites.Selection)));
+    }
+
+    private bool _choosingSearchSites;
+
+    private async Task ConfirmPageSearchAsync(MoviePilotSubscriptionRequest request, Func<bool> targetCurrent, Action navigate)
+    {
+        if (_choosingSearchSites || _pageLifetime is not { } lifetime) return;
+        var token = lifetime.Token;
         bool IsCurrent() => !token.IsCancellationRequested && ReferenceEquals(_request, request)
-            && ReferenceEquals(MediaViewModel.Detail, detail) && MediaViewModel.CanInteract
-            && request.Service.IsCurrentConnection(media.ConnectionStamp);
+            && request.Service.Available && targetCurrent();
         _choosingSearchSites = true;
         try
         {
             SearchSites.Attach(request.Service);
-            if (!IsCurrent() || await SearchSitePicker.OpenAsync() != ContentDialogResult.Primary) return;
-            if (IsCurrent()) open(new(media, options, SearchSites.Selection));
+            if (!IsCurrent() || !await SearchSitePicker.ConfirmSearchAsync()) return;
+            if (!IsCurrent()) return;
+            await SearchSites.PrepareSelectionAsync();
+            if (!IsCurrent()) return;
+            if (!SearchSites.HasSelection)
+            {
+                var message = SearchSites.HasPendingSelection && SearchSites.NoticeOpen
+                    ? Localization.UiText.Translate("读取搜索站点失败，点击“搜索资源”重试") : SearchSites.MissingSelectionPrompt;
+                MediaViewModel.OperationFailed(new InvalidOperationException(message));
+                return;
+            }
+            navigate();
         }
         catch (OperationCanceledException) { }
         catch (Exception error) { if (IsCurrent()) MediaViewModel.OperationFailed(error); }

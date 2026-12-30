@@ -3727,7 +3727,7 @@
     <value>默认搜索站点</value>
   </data>
   <data name="SettingsPage_Localization11.Text" xml:space="preserve">
-    <value>搜索时默认使用的站点。在搜索框里改选也会记住，这一行跟着变。</value>
+    <value>搜索时默认使用的站点。选择「默认站点」可沿用 MoviePilot 的站点设置。</value>
   </data>
   <data name="SettingsPage_HomeLibraryEntriesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>媒体库入口</value>

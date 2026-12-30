@@ -1,4 +1,3 @@
-using CommunityToolkit.WinUI.Controls;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
@@ -37,10 +36,9 @@ internal sealed partial class ShellNavigationProbe
         {
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAsync(page);
-            var tabs = Get<Segmented>(page, "SourceTabs");
-            Require(tabs.Visibility == Visibility.Visible && tabs.Items.Count == 5,
-                "仅开启但未连接时固定五个搜索来源消失");
-            tabs.SelectedIndex = 1;
+            var tabs = Get<ComboBox>(page, "SourceTabs");
+            RequireSearchSourceLayout(page, 0);
+            await SelectSearchSourceAsync(tabs, 1);
             await LayoutAsync(page);
             var unavailable = Get<StackPanel>(page, "SearchUnavailableSurface");
             Require(unavailable.Visibility == Visibility.Visible, "未连接时没有恢复说明");
@@ -50,9 +48,7 @@ internal sealed partial class ShellNavigationProbe
                 "未连接时仍发搜索或偷偷改回媒体库");
             await SaveProbeScreenAsync("moviepilot-unverified.png");
             await ConnectMoviePilotAsync(fixture);
-            await UntilAsync(() => tabs.Visibility == Visibility.Visible);
-            tabs.SelectedIndex = 1;
-            await UntilAsync(() => page.MoviePilotPanel is { Visibility: Visibility.Visible });
+            await UntilAsync(() => tabs.SelectedIndex == 1 && page.MoviePilotPanel is { Visibility: Visibility.Visible });
             mp.Offline = true;
             Require(!await service.RefreshAvailabilityAsync(), "断线仍被视为可用");
             await UntilAsync(() => tabs.Visibility == Visibility.Visible && tabs.SelectedIndex == 1
@@ -60,27 +56,40 @@ internal sealed partial class ShellNavigationProbe
             Require(page.MoviePilotPanel is { Visibility: Visibility.Collapsed }
                 && Get<Grid>(page, "EmbyContent").Visibility == Visibility.Collapsed
                 && unavailable.Visibility == Visibility.Visible, "断线后没有保留来源并显示恢复说明");
+            unavailableSearches = Searches(mp.Paths);
+            await page.SubmitSearchAsync("断线后不可用搜索");
+            Require(Searches(mp.Paths) == unavailableSearches && tabs.SelectedIndex == 1, "断线后仍在搜索或切换了来源");
             await SaveProbeScreenAsync("moviepilot-offline.png");
             mp.Offline = false;
             Require(await service.RefreshAvailabilityAsync(), "恢复后仍不可用");
-            await UntilAsync(() => tabs.Visibility == Visibility.Visible);
+            await UntilAsync(() => tabs.Visibility == Visibility.Visible && tabs.SelectedIndex == 1
+                && page.MoviePilotPanel is { Visibility: Visibility.Visible } && unavailable.Visibility == Visibility.Collapsed);
             await SaveProbeScreenAsync("moviepilot-connected.png");
-            tabs.SelectedIndex = 2;
+            await SelectSearchSourceAsync(tabs, 2);
             var versions = page.MoviePilotResources;
             if (versions is null) throw new InvalidOperationException("MP 资源来源没有创建面板");
             var picker = Get<MoviePilotSitePicker>(page, "SearchSitePicker");
-            var (_, opening) = await OpenSiteDialogAsync(picker, "掉线窗口");
+            var beforeClose = Searches(mp.Paths);
+            var opening = page.SubmitSearchAsync("站点选择期间关闭服务");
+            await UntilAsync(() => picker.CurrentDialog is not null);
             fixture.Settings.MoviePilot.Enabled = false;
-            await UntilAsync(() => tabs.Visibility == Visibility.Visible && tabs.SelectedIndex == 2
-                && unavailable.Visibility == Visibility.Visible);
+            await UntilAsync(() => tabs.Visibility == Visibility.Collapsed && tabs.SelectedIndex == 0
+                && Get<Grid>(page, "EmbyContent").Visibility == Visibility.Visible && unavailable.Visibility == Visibility.Collapsed);
             Require(page.MoviePilotResources is null || page.MoviePilotResources.Visibility == Visibility.Collapsed,
                 "关闭设置后资源面板没有收起");
             await UntilAsync(() => picker.CurrentDialog is null);
-            Require(await opening == ContentDialogResult.None, "断线后站点弹窗没有以取消收束");
-            fixture.Settings.MoviePilot.Enabled = true;
+            await opening;
+            Require(Searches(mp.Paths) == beforeClose, "关闭 MoviePilot 后旧站点弹窗仍发出查询");
             await LayoutAsync(page);
-            Require(tabs.Visibility == Visibility.Visible && unavailable.Visibility == Visibility.Visible,
-                "重新开启但未验证时丢失固定入口或复用了旧连接");
+            RequireSearchSourceLayout(page, 0, enabled: false);
+            await SaveProbeScreenAsync("moviepilot-disabled-screen.png");
+            fixture.Settings.MoviePilot.Enabled = true;
+            await UntilAsync(() => tabs.Visibility == Visibility.Visible);
+            await LayoutAsync(page);
+            RequireSearchSourceLayout(page, 0);
+            await SelectSearchSourceAsync(tabs, 2);
+            await UntilAsync(() => unavailable.Visibility == Visibility.Visible);
+            Require(Searches(mp.Paths) == beforeClose, "重新开启但未验证时复用了旧连接");
         });
     }
 

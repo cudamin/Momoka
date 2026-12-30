@@ -106,6 +106,7 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
     /// <see cref="Attach"/> alongside the container, so any one of them says whether that has run.
     /// </summary>
     private EmbySession? _session;
+    private readonly TitleSearchBar _searchBar;
     private ISettingsService? _settings;
     private readonly ServersViewModel _accountMode = new();
     private readonly LoadGeneration _aggregateLoads = new();
@@ -254,7 +255,8 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
         // 只认 ElementTheme，不登记的话浅色主题下就是「白面配深色控件」。
         ThemeHost.Register(this);
         // 音乐页的标题栏仍用深色。搜索框底色跟随应用，原生占位文字和图标也要跟随。
-        ThemeHost.Register(TitleSearchBox);
+        ThemeHost.Register(TitleSearchHost);
+        _searchBar = new TitleSearchBar(TitleSearchBox, TitleSearchSource, ActivateTitleSearch, () => TitleSearchPage);
 
         PaintTitleActions();
         WireTitleFeedback();
@@ -2566,34 +2568,28 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
         OpenSearch();
     }
 
-    /// <summary>
-    /// 标题栏正中那颗搜索框在不在屏上、多宽。
-    /// <para>
-    /// 商店侧边栏左边只有返回/折叠，右边是账号（40 宽）加系统那三颗，七百就够。
-    /// 2026-11-14 关闭商店模式恢复旧标题栏：居中框收起，左上放大镜（<see cref="SearchButton"/>）始终显示。
-    /// 侧边栏 2026-11-13 起没有「搜索」项，所以居中框在窄窗里
-    /// 收起时就没有搜索入口 —— 用户令只删入口，不为窄窗另造一颗。
-    /// </para>
-    /// <para>
-    /// 宽度取窗口的三成、夹在 220–420 之间：商店那颗也是这么一段，窄窗跟着缩、宽屏不会拉成一条横杠。
-    /// </para>
-    /// </summary>
-    private void SyncTitleSearch()
+    internal void SyncTitleSearch()
     {
         var signIn = SignInVisible;
-        var searchBoxArea = SidebarShown && Chrome.Visibility == Visibility.Visible && TitleSearchPage is null;
+        var searchBoxArea = SidebarShown && Chrome.Visibility == Visibility.Visible;
         var shown = searchBoxArea && ActualWidth >= 700;
         var searchBoxVisibility = shown ? Visibility.Visible : Visibility.Collapsed;
         // 登录卡上搜索与整排工具一起收起（2026-12-11 用户令）：未登录没有可搜的库，添加账号时那颗返回是唯一入口。
-        var buttonShown = !signIn && (!SidebarShown || (searchBoxArea && ActualWidth < 700));
+        var buttonShown = !signIn && (!SidebarShown || (searchBoxArea && ActualWidth < 700 && TitleSearchPage is null));
         var buttonVisibility = buttonShown ? Visibility.Visible : Visibility.Collapsed;
         var utilitiesVisibility = !signIn && (!SidebarShown || buttonShown) ? Visibility.Visible : Visibility.Collapsed;
         var layoutChanged = TitleSearchBox.Visibility != searchBoxVisibility
             || SearchButton.Visibility != buttonVisibility
             || TitleUtilities.Visibility != utilitiesVisibility;
 
-        TitleSearchBox.Visibility = searchBoxVisibility;
-        if (shown) TitleSearchBox.Width = Math.Clamp(ActualWidth * 0.30, 220, 420);
+        // 先让新输入框可见，再交接焦点，最后收起旧框，避免 WinUI 把焦点移到其他控件。
+        if (shown)
+        {
+            TitleSearchBox.Width = Math.Clamp(ActualWidth - 2 * (CaptionRoom() + 72), 200, 600);
+            TitleSearchBox.Visibility = Visibility.Visible;
+        }
+        _searchBar?.Sync(shown, _settings?.Settings.MoviePilot.Enabled == true);
+        if (!shown) TitleSearchBox.Visibility = Visibility.Collapsed;
         // 窄窗（< 700px）侧边栏模式下正中搜索框收起，放开标题栏左排放大镜；搜索页自身已有输入框时收起。
         SearchButton.Visibility = buttonVisibility;
         TitleUtilities.Visibility = utilitiesVisibility;
@@ -2823,7 +2819,7 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
     /// <summary>
     /// The search page: the same grid as every library, with a term behind it instead of a folder.
     /// <para>
-    /// 标题栏那颗框和左上放大镜都走这里，进页时还没有词，光标由页面放进内容区的输入框；之后换词在那一页原地重查。
+    /// 标题栏那颗框和左上放大镜都走这里，进页时还没有词，光标留在当前可见的输入框；之后换词在那一页原地重查。
     /// 带词的搜索页（人物、MoviePilot 资源与字幕）各自构造 <see cref="LibraryRequest.Search"/> 直接导航，不经过这里。
     /// </para>
     /// <para>

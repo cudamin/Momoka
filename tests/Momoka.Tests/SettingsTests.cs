@@ -183,6 +183,43 @@ internal static partial class SettingsTests
                 Assert.True(store.Load().MoviePilot.CalendarRefreshOnStartup);
             }
         });
+        Test("MP 搜索站点：旧设置先确认，直接搜索开关可保存、备份和重置，站点与凭据只留本机", () =>
+        {
+            using var temp = new FixtureDirectory();
+            var paths = new AppPaths(temp.FullName);
+            var store = new SettingsStore(paths, Protector);
+            File.WriteAllText(paths.SettingsFile, JsonSerializer.Serialize(new
+            {
+                SchemaVersion = AppSettings.CurrentSchemaVersion,
+                MoviePilot = new { Enabled = true }
+            }));
+            var settings = store.LoadStrict();
+            Assert.False(settings.MoviePilot.DirectSearchWithDefaultSites);
+            var reconnects = 0;
+            settings.MoviePilot.ConnectionChanged += (_, _) => reconnects++;
+            settings.MoviePilot.DirectSearchWithDefaultSites = true;
+            Assert.Equal(0, reconnects);
+            store.Save(settings);
+            var restored = store.LoadStrict();
+            Assert.True(restored.MoviePilot.DirectSearchWithDefaultSites);
+
+            restored.MoviePilot.ProtectedPassword = "fake-mp-default-sites-secret";
+            restored.MoviePilot.SearchSitePreferences["fixture-sites"] = new() { UseDefault = false, SiteIds = [7] };
+            var path = Path.Combine(temp.FullName, "preferences.json");
+            store.SaveBackup(path, restored);
+            var text = File.ReadAllText(path);
+            Assert.DoesNotContain("fake-mp-default-sites-secret", text);
+            Assert.DoesNotContain("fixture-sites", text);
+            var backup = store.ReadBackup(path);
+            Assert.True(backup.MoviePilot.DirectSearchWithDefaultSites);
+            Assert.Equal(0, backup.MoviePilot.SearchSitePreferences.Count);
+            SettingsReset.Restore(restored);
+            Assert.False(restored.MoviePilot.DirectSearchWithDefaultSites);
+            SettingsPreferences.Apply(restored, backup);
+            Assert.True(restored.MoviePilot.DirectSearchWithDefaultSites);
+            Assert.Equal(7, restored.MoviePilot.SearchSitePreferences["fixture-sites"].SiteIds.Single());
+            Assert.Equal("fake-mp-default-sites-secret", restored.MoviePilot.ProtectedPassword);
+        });
         Test("MP 日历设置：备份恢复和默认只复制界面偏好，保留原连接", () =>
         {
             var source = new AppSettings();

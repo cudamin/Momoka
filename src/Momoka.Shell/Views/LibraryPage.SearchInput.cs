@@ -9,19 +9,48 @@ public sealed partial class LibraryPage
     private bool _searchResultRevealPending;
 
     internal bool BrowsingInputBlocked => _released || FilterOverlay.Visibility == Visibility.Visible
-        || SettingsOverlay.Visibility == Visibility.Visible || ResourceSearchHost.Children.Count != 0 || _selecting;
+        || SettingsOverlay.Visibility == Visibility.Visible || _moviePilotPanel?.ResourceOverlay.Visibility == Visibility.Visible
+        || _selecting;
 
     internal bool FocusSearchInput() => !BrowsingInputBlocked && _request?.IsSearch == true
-        && SearchInput is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible }
-        && SearchInput.Focus(FocusState.Programmatic);
+        && SearchEditor is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible }
+        && SearchEditor.Focus(FocusState.Programmatic);
+
+    internal Task SubmitSearchAsync(string text)
+    {
+        CancelTyping();
+        if (_released) return Task.CompletedTask;
+        RestoreLibraryIfDisabled();
+        // 提交后把焦点交回输入框，接着修改关键词不必再点一次。
+        SearchEditor.Focus(FocusState.Programmatic);
+        return RunSearchAsync(text, remember: true);
+    }
+
+    // 关闭设置的通知要排队，下一次输入或提交可能先到。断线不改变用户所选的来源。
+    private void RestoreLibraryIfDisabled()
+    {
+        if (_moviePilot?.Enabled == false && SearchSource != 0) ChooseSearchSource(0);
+    }
+
+    internal void ChooseSearchSource(int source)
+    {
+        if (_released || _request?.IsSearch != true || SourceTabs is null) return;
+        _sourceChosen = true;
+        SourceTabs.SelectedIndex = _moviePilot?.Enabled == true ? source : 0;
+        _refreshTitle?.Invoke();
+    }
 
     private void OnSearchInputGotFocus(object sender, RoutedEventArgs args)
     {
-        if (_released) return;
+        if (!_released) WatchEditor(args.OriginalSource);
+    }
+
+    private void WatchEditor(object? editor)
+    {
         // 事件接到实际编辑框。模板重建后，下一次获得焦点会换到新的编辑框。
         // 退格与回车的输入法补偿和音乐库页共用 SearchInputGuard；这一页另接组字防抖与查询提交。
         (_searchInputGuard ??= new SearchInputGuard(CancelTyping, ApplySearchEdit,
-            text => _ = SubmitSearchAsync(text))).Watch(args.OriginalSource);
+            text => _ = SubmitSearchAsync(text))).Watch(editor);
     }
 
     private void DetachSearchTextBox()

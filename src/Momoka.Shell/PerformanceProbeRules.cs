@@ -57,14 +57,8 @@ internal static class PerformanceProbeRules
         if (accelerated.HasValue) ui.GpuAnimationsEnabled = accelerated.Value;
     }
 
-    internal static string? ConnectedPath(string name, CardDetailTransitionReceipt[] observations, string search, bool completed)
+    internal static string? ConnectedPath(string name, CardDetailTransitionReceipt[] observations)
     {
-        if (name == "search-open") return (search, completed) switch
-        {
-            ("started", true) => "ConnectedAnimation",
-            ("idle", false) => "None",
-            _ => "Incomplete"
-        };
         var direction = name switch
         {
             "small-detail" or "large-detail" => "forward",
@@ -79,12 +73,10 @@ internal static class PerformanceProbeRules
             ? "ConnectedAnimation" : "Incomplete";
     }
 
-    internal static bool SearchSettled(string outcome, bool completed) => outcome switch
-    {
-        "started" => completed,
-        "idle" or "skipped" => true,
-        _ => false
-    };
+    // 旅程固定为 1280 DIP 宽的窗口。检查每一帧的位置，避免只在导航结束时回到标题栏也算通过。
+    internal static bool TitleSearchInPlace(double clientWidth, double x, double y, double width, double height) =>
+        Math.Abs(width - 600) <= 1 && Math.Abs(x + width / 2 - clientWidth / 2) <= 1
+        && y >= 0 && height > 0 && y + height <= 48 && Math.Abs(y + height / 2 - 24) <= 1;
 
     // 300 个步长，先下后上，避免根据执行速度提前结束或在底端反复原地滚动。
     internal static double DetailOffset(int step, double bottom) => Math.Min(bottom, 2700) * Math.Min(step, 300 - step) / 150;

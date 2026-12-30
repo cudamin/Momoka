@@ -156,7 +156,9 @@ internal static class NeutralFeedbackTests
             Assert.Contains("input.MinHeight == 36", probe);
             Assert.Contains("search-focus-neutral-{theme.Id}-screen.png", probe);
             Assert.Contains("搜索标题重新显示的反例未被检测", probe);
-            Assert.Contains("来源胶囊被改成方形的反例未被检测", probe);
+            Assert.Contains("来源下拉消失的反例未被检测", probe);
+            Assert.Contains("await SelectSearchSourceAsync(sources, index", probe);
+            Assert.Contains("RequireSearchSourceLayout(page, 0, enabled: false)", probe);
         });
 
         Test("中性反馈：自检同时核对无外圈及播放键两态，不再要求封面变主题色", () =>

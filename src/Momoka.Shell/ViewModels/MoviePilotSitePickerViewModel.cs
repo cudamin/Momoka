@@ -153,7 +153,7 @@ public sealed partial class MoviePilotSitePickerViewModel : PageViewModel
 
     /// <summary>
     /// 重读一遍存下来的选择（设置页、搜索页或另一个窗口刚改过）。只读本机设置，不读目录、不写盘；
-    /// 已经铺出来的站点目录留在原地，只把勾挪到新的那一份上。
+    /// 目录能覆盖新的选择时直接更新勾选，缺少新站点则留到提交搜索时再读取。
     /// </summary>
     internal void RefreshSelection()
     {
@@ -162,7 +162,7 @@ public sealed partial class MoviePilotSitePickerViewModel : PageViewModel
     }
 
     /// <summary>
-    /// 宿主切回这一格时恢复监听并重读本机选择，不打断在飞的目录读取。
+    /// 宿主切回这一格时恢复监听并重读本机选择，仍适用的目录读取可以继续。
     /// 连接换过才整份重接（旧目录与旧勾都不属于新连接）。
     /// </summary>
     internal void ReloadPreference()
@@ -223,6 +223,16 @@ public sealed partial class MoviePilotSitePickerViewModel : PageViewModel
                 _loaded = true;
                 IsReady = true;
             }
+            else if (changed && _draftOwner is null && _loaded && !preference.UseDefault
+                && !_preferredIds.IsSubsetOf(Sites.Select(site => site.Id)))
+            {
+                // 另一页确认的站点可能比本页的目录新。让下次搜索按自己的媒体类型读取一次，
+                // 偏好未变时保留读回的可用子集，避免为已停用的站点反复读取。
+                _catalogueLoad = null;
+                base.Cancel();
+                _loaded = false;
+                Sites.Clear();
+            }
             else
             {
                 foreach (var site in Sites) site.Selected = _preferredIds.Contains(site.Id);
@@ -256,6 +266,8 @@ public sealed partial class MoviePilotSitePickerViewModel : PageViewModel
 
     internal Task EnsureLoadedAsync() => _loaded && _service?.IsCurrentConnection(_connectionStamp) == true
         ? Task.CompletedTask : _catalogueLoad is { IsCompleted: false } ? _catalogueLoad : ReloadAsync();
+
+    internal bool DirectSearchWithDefaultSites => _service?.DirectSearchWithDefaultSites == true;
 
     /// <summary>手里这份目录与勾选属于此刻这条连接。设置页据此判断「连接刚恢复、要重新接一次」。</summary>
     internal bool IsCurrentConnection => _service?.IsCurrentConnection(_connectionStamp) == true;

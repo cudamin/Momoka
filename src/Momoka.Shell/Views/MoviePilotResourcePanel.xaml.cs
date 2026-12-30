@@ -17,11 +17,9 @@ namespace Momoka.Shell.Views;
 /// </summary>
 public sealed partial class MoviePilotResourcePanel : UserControl
 {
-    public MoviePilotResourcePanel()
-    {
-        InitializeComponent();
-        SearchSitePicker.SetCompact();
-    }
+    private int _visit;
+
+    public MoviePilotResourcePanel() => InitializeComponent();
 
     /// <summary>返回键按下：由宿主收起这层覆盖面板。</summary>
     public event EventHandler? Closed;
@@ -39,6 +37,7 @@ public sealed partial class MoviePilotResourcePanel : UserControl
     /// <summary>接上媒体、站点选择和下载对话框，等待用户确定搜索范围。</summary>
     internal void Open(MoviePilotService service, MoviePilotMedia media, ISystemLauncher launcher, MoviePilotMediaSearchOptions? options = null)
     {
+        _visit++;
         ViewModel.Attach(service, media, launcher, options, new UiDispatcher(DispatcherQueue).Run);
         SearchProgress.Attach(ViewModel.SearchProgress);
         ResourceList.Attach(ViewModel.Browser);
@@ -53,13 +52,24 @@ public sealed partial class MoviePilotResourcePanel : UserControl
     /// <summary>收起时收手：取消在飞的搜索。</summary>
     internal void Release()
     {
+        _visit++;
         ViewModel.Cancel();
         SearchSitePicker.ClosePopup();
         ResourceList.ClosePopups();
     }
 
     private void OnLoadMoreResources(object sender, RoutedEventArgs e) => _ = ViewModel.LoadMoreResourcesAsync();
-    private void OnRetry(object sender, RoutedEventArgs e) => _ = ViewModel.SearchAsync();
+
+    private async void OnRetry(object sender, RoutedEventArgs e)
+    {
+        var visit = _visit;
+        try
+        {
+            if (await SearchSitePicker.ConfirmSearchAsync() && visit == _visit) await ViewModel.SearchAsync();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) { Momoka.Diagnostics.Log.Warn("moviepilot", "精确资源搜索入口失败", error); }
+    }
 
     private void OnRecommend(object sender, RoutedEventArgs e) => _ = ViewModel.RecommendAsync();
 
@@ -85,7 +95,6 @@ public sealed partial class MoviePilotResourcePanel : UserControl
     {
         var width = ResourceHeader.ActualWidth;
         if (width <= 0 || RetrySearch.ActualWidth <= 0) return;
-        SearchSitePicker.SetCompact(Math.Clamp(width - RetrySearch.ActualWidth - ResourceActions.ColumnSpacing, 0, 180));
         var space = width - CloseButton.ActualWidth - ResourceActions.ActualWidth - 2 * ResourceHeader.ColumnSpacing;
         var wrap = space < 5 * MediaHeading.FontSize;
         if (wrap == (Grid.GetRow(ResourceActions) == 1)) return;

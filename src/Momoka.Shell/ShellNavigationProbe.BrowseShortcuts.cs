@@ -96,8 +96,8 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => shell.Pages.Content is LibraryPage { IsReady: true } page && page.SearchInputFocused);
             var search = shell.Pages.Content as LibraryPage
                 ?? throw new InvalidOperationException("搜索快捷键没有打开媒体库搜索页");
-            var input = Get<AutoSuggestBox>(search, "SearchInput");
-            Require(search.SearchState.IsSearch && search.SearchInputFocused, "Ctrl+K 没有打开搜索并聚焦");
+            var input = Get<AutoSuggestBox>(shell, "TitleSearchBox");
+            Require(PanelVisible(input) && search.SearchState.IsSearch && search.SearchInputFocused, "Ctrl+K 没有打开搜索并聚焦");
             Read("default-search-focused");
             await SaveProbeScreenAsync("browse-shortcut-search-screen.png");
 
@@ -116,6 +116,12 @@ internal sealed partial class ShellNavigationProbe
             Read("editor-owned-key");
             await PressShortcutAsync(_window.Handle, VirtualKey.Menu, VirtualKey.Home);
             Require(ReferenceEquals(shell.Pages.Content, search) && search.SearchInputFocused, "Alt+Home 抢走了编辑框输入");
+            await PressShortcutAsync(_window.Handle, VirtualKey.F1);
+            Require(search.SearchInputFocused && input.Text == preservedQuery
+                && !VisualTreeHelper.GetOpenPopupsForXamlRoot(shell.XamlRoot)
+                    .SelectMany(popup => Descendants(popup.Child)).OfType<ShortcutGuidePanel>().Any(),
+                "F1 在标题搜索编辑时打开了快捷键速查或打断输入");
+            Read("title-search-owns-f1");
 
             var account = Get<Button>(shell, "AccountButton");
             Require(account.Focus(FocusState.Keyboard), "账号按钮不能取得键盘焦点");
