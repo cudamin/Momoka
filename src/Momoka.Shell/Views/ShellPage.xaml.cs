@@ -34,7 +34,7 @@ public sealed record Crumb(string Label, string Tag)
 /// deliberately so the page-by-page port can move one view at a time.
 /// </para>
 /// </summary>
-public sealed partial class ShellPage : UserControl, IShellActions
+public sealed partial class ShellPage : UserControl, IShellActions, IContinuePlayback
 {
     private const string Category = "外壳";
     private const int BrowsePageCacheSize = 2;
@@ -1955,6 +1955,17 @@ public sealed partial class ShellPage : UserControl, IShellActions
             ContentFrame.Content is LibraryPage { NavigationRequest: LibraryRequest { IsSearch: true } }
                 ? OpenMoviePilotSubscriptionsAfterSubscribe : null);
         else OpenMoviePilotMedia(media);
+    }
+
+    bool IContinuePlayback.ContinuePlay
+    {
+        get => Settings.Playback.AutoPlayNextEpisode;
+        set
+        {
+            if (Settings.Playback.AutoPlayNextEpisode == value) return;
+            Settings.Playback.AutoPlayNextEpisode = value;
+            _settings!.Save();
+        }
     }
 
     bool IShellActions.MoviePilotEnabled =>

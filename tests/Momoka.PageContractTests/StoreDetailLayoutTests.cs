@@ -104,7 +104,7 @@ internal static class StoreDetailLayoutTests
             Assert.True(Array.IndexOf(layers, "StoreTrailerFoundation") < Array.IndexOf(layers, "StoreAmbient")
                 && Array.IndexOf(layers, "StoreAmbient") < Array.IndexOf(layers, "StoreTrailerHost"), "视频局部底层遮住了环境图或视频");
         });
-        Test("商店详情：四颗键全在日期行下方，三颗图标在上、播放键在下且同宽，连播保留集卡右上", () =>
+        Test("商店详情：四颗键全在日期行下方，三颗图标在上、播放键在下且同宽，连播不占集卡标题", () =>
         {
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "DetailPage.xaml"));
             XElement Named(string name) => page.Descendants()
@@ -162,73 +162,13 @@ internal static class StoreDetailLayoutTests
             Assert.Contains("\"EgPlayButtonStyle\"", store);
             foreach (var name in new[] { "ColumnPlayButton", "ColumnWatchedButton", "ColumnFavoriteButton", "ColumnMoreButton" })
                 Assert.NotNull(Named(name).Attribute("AutomationProperties.Name"));
-            Assert.Contains("EpisodeHead.Trailing = StoreContinueEntry;", store);
             Assert.Contains("RestoreToActions(ColumnPlayButton, 0);", store);
-            Assert.Contains("RestoreToActions(StoreContinueEntry, ColumnActionRow.Children.Count);", store);
-            // 连播在商店档是开关（2026-11-16 用户参考图）：左边带「连播」标签，
-            // 轨道直接用主题强调色三态，不写死颜色值。
-            var continueEntry = Named("StoreContinueEntry");
-            Assert.Equal("StackPanel", continueEntry.Name.LocalName);
-            Assert.Equal("Horizontal", (string?)continueEntry.Attribute("Orientation"));
-            Assert.Equal("8", (string?)continueEntry.Attribute("Spacing"));
-            Assert.Equal("{x:Bind ViewModel.StoreContinueVisibility, Mode=OneWay}",
-                (string?)continueEntry.Attribute("Visibility"));
-            var continueLabel = continueEntry.Elements().Single(element => element.Name.LocalName == "TextBlock");
-            Assert.Equal("连播", (string?)continueLabel.Attribute("Text"));
-            var continueSwitch = Named("StoreContinueSwitch");
-            Assert.Equal("ToggleSwitch", continueSwitch.Name.LocalName);
-            var continueSwitchScale = continueSwitch.Parent!;
-            Assert.Equal("Viewbox", continueSwitchScale.Name.LocalName);
-            Assert.Equal("StoreContinueSwitchScale", (string?)continueSwitchScale.Attribute(X + "Name"));
-            Assert.Equal("32", (string?)continueSwitchScale.Attribute("Height"));
-            Assert.Equal("Uniform", (string?)continueSwitchScale.Attribute("Stretch"));
-            Assert.Equal("StoreContinueEntry", (string?)continueSwitchScale.Parent!.Attribute(X + "Name"));
-            Assert.Equal("{x:Bind ViewModel.ContinuePlay, Mode=TwoWay}", (string?)continueSwitch.Attribute("IsOn"));
-            Assert.Equal("开", (string?)continueSwitch.Attribute("OnContent"));
-            Assert.Equal("关", (string?)continueSwitch.Attribute("OffContent"));
-            var switchThemeDicts = continueSwitch.Elements().Single(element => element.Name.LocalName == "ToggleSwitch.Resources")
-                .Elements().Single(element => element.Name.LocalName == "ResourceDictionary")
-                .Elements().Single(element => element.Name.LocalName == "ResourceDictionary.ThemeDictionaries")
-                .Elements().ToDictionary(dict => (string?)dict.Attribute(X + "Key") ?? string.Empty);
-            Assert.True(switchThemeDicts.ContainsKey("HighContrast"), "连播开关缺少高对比度主题分支");
-            var neutralSwitchResources = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["ToggleSwitchFillOn"] = "EgTextDimBrush",
-                ["ToggleSwitchFillOnPointerOver"] = "EgTextBrush",
-                ["ToggleSwitchFillOnPressed"] = "EgTextFaintBrush",
-                ["ToggleSwitchFillOnDisabled"] = "EgTextFaintBrush",
-                ["ToggleSwitchStrokeOn"] = "EgTextDimBrush",
-                ["ToggleSwitchStrokeOnPointerOver"] = "EgTextBrush",
-                ["ToggleSwitchStrokeOnPressed"] = "EgTextFaintBrush",
-                ["ToggleSwitchStrokeOnDisabled"] = "EgTextFaintBrush",
-                ["ToggleSwitchKnobFillOn"] = "EgWindowBrush",
-                ["ToggleSwitchKnobFillOnPointerOver"] = "EgWindowBrush",
-                ["ToggleSwitchKnobFillOnPressed"] = "EgWindowBrush",
-                ["ToggleSwitchKnobFillOnDisabled"] = "EgWindowBrush",
-            };
-            foreach (var theme in new[] { "Dark", "Light" })
-            {
-                Assert.True(switchThemeDicts.TryGetValue(theme, out var dict), "连播开关缺少主题分支：" + theme);
-                var switchResources = dict!.Elements().ToArray();
-                Assert.Equal(neutralSwitchResources.Count, switchResources.Length);
-                foreach (var resource in switchResources)
-                {
-                    var key = (string?)resource.Attribute(X + "Key");
-                    var resourceKey = (string?)resource.Attribute("ResourceKey");
-                    Assert.Equal("StaticResource", resource.Name.LocalName);
-                    Assert.NotNull(key);
-                    Assert.NotNull(resourceKey);
-                    Assert.True(neutralSwitchResources.TryGetValue(key!, out var expectedResourceKey),
-                        "连播开关含有未审核的开启状态资源：" + key);
-                    Assert.Equal(expectedResourceKey, resourceKey);
-                }
-            }
-            Assert.False(continueSwitch.Descendants().Any(element =>
-                element.Name.LocalName == "SolidColorBrush" || element.Attribute("Color") is not null),
-                "连播开关应使用主题中性色，不应写死颜色");
-            // 沉浸档那颗药丸在商店模式让位给开关。
-            Assert.Equal("{x:Bind ViewModel.ColumnContinueVisibility, Mode=OneWay}",
-                (string?)Named("ColumnContinueButton").Attribute("Visibility"));
+            // 连播入口收进「更多」，标题末尾与操作行都不再搬运独立开关。
+            Assert.DoesNotContain("StoreContinueEntry", store);
+            foreach (var name in new[] { "StoreContinueEntry", "StoreContinueSwitch", "StoreContinueSwitchScale", "ColumnContinueButton", "CompactContinueButton" })
+                Assert.False(page.Descendants().Any(element => (string?)element.Attribute(X + "Name") == name),
+                    "独立连播控件仍占详情版式：" + name);
+            Assert.False(Named("EpisodeHead").Elements().Any(element => element.Name.LocalName == "ShelfHead.Trailing"));
             Assert.Contains("StoreBackdropContent.CornerRadius = previewCorner;", store);
             Assert.Contains("StoreTrailerContent.CornerRadius = previewCorner;", store);
             // 加高下方渐变：同一列在 0.36 处已经离开满不透明。
@@ -561,7 +501,7 @@ internal static class StoreDetailLayoutTests
             var label = resources.Descendants("data").Single(entry => (string?)entry.Attribute("name") == uid + ".Content");
             Assert.Equal("搜索AniBT", label.Element("value")?.Value);
         });
-        Test("详情操作：从头开始只在更多菜单里，紧跟继续播放一行", () =>
+        Test("详情操作：从头开始只在更多菜单里，连播紧跟其后", () =>
         {
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "DetailPage.xaml"));
             foreach (var gone in new[] { "ColumnRestartButton", "CompactRestartButton" })
@@ -574,9 +514,9 @@ internal static class StoreDetailLayoutTests
             var code = Source("Views/DetailPage.xaml.cs");
             Assert.Contains("restart: ViewModel.RestartVisibility == Visibility.Visible", code);
             var commands = Source("Views/ItemCommands.cs");
-            Assert.Contains("Text = \"从头开始\"", commands);
-            Assert.Contains("var play = rows.FindIndex(row => row is MenuFlyoutItem { Tag: ItemCommand.Play });", commands);
-            // 2026-11-19 起这一行和「预告片」共用同一个插入点：从头开始先占 play+1，预告片接在它后面。
+            Assert.Contains("Text = UiText.Translate(\"从头开始\")", commands);
+            Assert.Contains("var play = rows.FindIndex(row => row is MenuFlyoutItem { Tag: ItemCommand.PlayFromBeginning or ItemCommand.Play });", commands);
+            // 2026-11-19 起这一行和「预告片」共用同一个插入点：从头开始后插入连播，预告片接在连播后面。
             Assert.Contains("var insert = play < 0 ? 0 : play + 1;", commands);
             Assert.Contains("rows.Insert(insert++, entry);", commands);
             Assert.Contains("DetailRestartMenuItem", commands);

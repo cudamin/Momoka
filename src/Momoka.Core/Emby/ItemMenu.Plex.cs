@@ -91,6 +91,8 @@ public static partial class ItemMenu
         if (IsMoviePilot(command) && command != ItemCommand.MoviePilotReorganize || command == ItemCommand.AniBtVersions)
             return true;
         if (command is ItemCommand.Details or ItemCommand.Open or ItemCommand.OpenSeries) return true;
+        if (command == ItemCommand.PlayFromBeginning)
+            return (item is null || item.IsPlayable) && (plexMenu is null || plexMenu.CanPlayAll);
         if (plexMenu is null)
             return command is ItemCommand.Play or ItemCommand.MarkPlayed or ItemCommand.MarkUnplayed;
 

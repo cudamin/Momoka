@@ -31,6 +31,9 @@ internal sealed class DeleteFixture : IDisposable
     public CardItem Card { get; private set; } = null!;
     public int Changed { get; private set; }
     public int Removed { get; private set; }
+    public bool AllowSettingsSave { set => _settings.AllowSave = value; }
+    public int SettingsSaves => _settings.SaveCalls;
+    public bool? SavedContinuePlay => _settings.SavedContinuePlay;
     public Momoka.Shell.Services.FnNasLibraryRemovalService RemovalService { get; } = new(new RemovedMedia());
     public DeleteFixture(MediaServerKind kind = MediaServerKind.FnNas, int sourceCount = 1)
     {
@@ -183,9 +186,17 @@ internal sealed class DeleteFixture : IDisposable
         public event EventHandler? SaveStateChanged { add { } remove { } }
         public bool HasUnsavedChanges => false;
         public int Writes { get; private set; }
+        public bool AllowSave { get; set; }
+        public int SaveCalls { get; private set; }
+        public bool? SavedContinuePlay { get; private set; }
         private Exception NoWrite() { Writes++; return new AssertionException("禁止设置/账号文件操作"); }
         public bool TrySave() => throw NoWrite();
-        public void Save() => throw NoWrite();
+        public void Save()
+        {
+            if (!AllowSave) throw NoWrite();
+            SaveCalls++;
+            SavedContinuePlay = Settings.Playback.AutoPlayNextEpisode;
+        }
         public ServerProfile ResolveServer(string url) => throw NoWrite();
         public AccountProfile ResolveAccount(ServerProfile server, string username) => throw NoWrite();
         public void ExportPreferences(string path) => throw NoWrite();

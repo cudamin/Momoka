@@ -1,6 +1,7 @@
 #if EMBY_CARD_MENU_FIXTURE
 using System.Net;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Momoka.Emby;
@@ -12,9 +13,9 @@ using static Momoka.Tests.TestHarness;
 namespace Momoka.Tests;
 
 /// <summary>
-/// Emby 封面「更多」菜单新增命令的用户流程专项：从 PosterCard / EpisodeRow 的右键、悬停更多与键盘菜单键
-/// 驱动真实 MenuFlyout（Show → BuildEntry → 点击委托 → Invoke → 真实动作与守卫），覆盖成功、失败、取消、
-/// 卡片回收/改绑、账号退出与权限快照收紧。只替代框架值、点击事件与无关对话框；网络全在内存 handler 里。
+/// Emby 封面菜单专项：当前入口从 PosterCard / EpisodeRow 的右键、悬停更多与键盘菜单键驱动真实菜单。
+/// 从这里播放与所属季直接点击菜单行；隐藏的媒体信息走生产 Run 保留协议、来源与迟到响应回归。
+/// 只替代框架值、点击事件与无关对话框；网络全在内存 handler 里。
 /// </summary>
 internal static class EmbyCardMenuTests
 {
@@ -55,7 +56,7 @@ internal static class EmbyCardMenuTests
 
     public static void Register()
     {
-        Case("Emby 封面：右键电影卡片弹出真实菜单，行与 Core 逐行一致", () =>
+        Case("Emby 封面：右键电影卡片弹出精简菜单，行与显示计划逐行一致", () =>
         {
             using var scope = new EmbyCardMenuFixture();
             var item = scope.Item("movie-1", configure: i => i.UserData = new EmbyUserData { PlaybackPositionTicks = 40_000, PlayedPercentage = 40 });
@@ -66,10 +67,10 @@ internal static class EmbyCardMenuTests
             Assert.True(menu.OpenForFixture, "右键之后菜单真的弹出");
             Assert.True(ReferenceEquals(menu.ShownOwner, poster), "右键菜单挂在卡片上");
             var labels = Labels(menu);
-            Assert.True(labels.Contains("继续播放"), "有续播位的电影是继续播放");
-            Assert.True(labels.Contains("详细信息"));
-            Assert.True(labels.Contains("从头播放"));
-            Assert.True(labels.Contains("媒体信息"));
+            Assert.False(labels.Contains("继续播放"), "有续播位也仅显示从头开始");
+            Assert.False(labels.Contains("详细信息"));
+            Assert.True(labels.Contains("从头开始"));
+            Assert.False(labels.Contains("媒体信息"));
             Assert.Equal("删除", labels.Last());
             Assert.False(labels.Contains("从这里播放"), "没有列表上下文时不摆从这里播放");
             Assert.DoesNotContain("重新扫描媒体库", string.Join("|", labels), "Emby 菜单不再出现整机扫描");
@@ -79,7 +80,66 @@ internal static class EmbyCardMenuTests
                 allowResumeRemoval: card.AllowResumeRemoval, collectionMembership: card.CollectionMembership,
                 self: false, listContext: false, canQueue: card.IsCurrent && scope.Shell.CanQueueVideo(item),
                 serverVersion: scope.Scope.Connection.ServerVersion);
-            Assert.Equal(string.Join("|", expected.Select(row => row.IsRule ? "──" : row.Label)), Signature(menu));
+            Assert.Equal(string.Join("|", ItemMenu.ForDisplay(expected, item).Select(row => row.IsRule ? "──" : row.Label)), Signature(menu));
+            var organize = menu.Items.ToList().FindIndex(row => row.Tag is ItemCommand.AddToCollection or ItemCommand.AddToPlaylist);
+            Assert.True(organize > 0);
+            Assert.False(menu.Items[organize - 1] is MenuFlyoutSeparator, "用户状态与合集／播放列表之间不再插分隔线");
+        });
+
+        Case("连播：单集紧随从头开始，重开和混合库卡共用偏好，关闭后的旧行无效", () =>
+        {
+            using var scope = new EmbyCardMenuFixture();
+            var episode = scope.Poster(scope.Card(scope.Item("episode", EmbyItemType.Episode)));
+            var menu = scope.RightClick(episode);
+            var toggle = ContinueEntry(menu, false);
+            Assert.True(menu.Items[menu.Items.IndexOf(toggle) - 1].Tag is ItemCommand.PlayFromBeginning);
+            toggle.ClickForFixture();
+            Assert.True(scope.Shell.ContinuePlay);
+            scope.NotifyPermissionsChanged(scope.Scope);
+            toggle.ClickForFixture();
+            Assert.True(scope.Shell.ContinuePlay, "重建后旧行不能再写连播");
+            toggle = ContinueEntry(menu, true);
+            menu.Hide();
+            toggle.ClickForFixture();
+            Assert.True(scope.Shell.ContinuePlay);
+            foreach (var kind in new[] { "movies", "tvshows", "mixed", "homevideos" })
+            {
+                var library = scope.Item(kind, EmbyItemType.CollectionFolder, configure: i => i.CollectionType = kind);
+                var current = scope.RightClick(scope.Poster(scope.Card(library)));
+                ContinueEntry(current, true);
+                current.Hide();
+            }
+
+            var reopened = scope.RightClick(episode);
+            ContinueEntry(reopened, true).ClickForFixture();
+            Assert.False(scope.Shell.ContinuePlay);
+            reopened.Hide();
+            var disabled = scope.RightClick(episode);
+            ContinueEntry(disabled, false);
+            disabled.Hide();
+
+            static MenuFlyoutItem ContinueEntry(MenuFlyout flyout, bool enabled)
+            {
+                var entry = flyout.Items.OfType<MenuFlyoutItem>().Single(row => AutomationProperties.GetAutomationId(row) == "CardContinueMenuItem");
+                Assert.Equal("连播", entry.Text);
+                Assert.True(ReferenceEquals(Application.Current.Resources["EgContinueMenuItemStyle"], entry.Style));
+                Assert.True(entry.Icon is { Glyph: "\uE73E" });
+                Assert.Equal(enabled ? 1d : 0d, entry.Icon!.Opacity);
+                Assert.Equal(enabled ? "已开启" : "已关闭", entry.ItemStatus);
+                return entry;
+            }
+        });
+
+        Case("网页菜单：播放列表成员保留详情，详情自身不重复跳转或从这里播放", () =>
+        {
+            using var scope = new EmbyCardMenuFixture();
+            var item = scope.Item("member", configure: i => i.PlaylistItemId = "entry");
+            var card = scope.Card(item);
+            var menu = scope.RightClick(scope.Poster(card), playFromHere: _ => [item]);
+            Assert.True(menu.Items.Any(row => row.Tag is ItemCommand.Details));
+            Assert.True(menu.Items.Any(row => row.Tag is ItemCommand.PlayAllFromHere));
+            var detail = ItemMenu.ForDisplay(ItemMenu.For(item, listContext: true), item, detail: true);
+            Assert.False(detail.Any(row => row.Command is ItemCommand.Details or ItemCommand.PlayAllFromHere));
         });
 
         Case("Emby 封面：多选排在用户状态之后、组织与元数据之前，自成一段", () =>
@@ -102,7 +162,7 @@ internal static class EmbyCardMenuTests
                 "多选排在下载、编辑与删除之前");
 
             var row = menu.Items.OfType<MenuFlyoutItem>().Single(entry => entry.Text == "多选");
-            Assert.Equal("LibrarySelectItem", Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(row));
+            Assert.Equal("LibrarySelectItem", AutomationProperties.GetAutomationId(row));
             row.ClickForFixture();
             Assert.Equal(1, picked);
         });
@@ -185,7 +245,7 @@ internal static class EmbyCardMenuTests
             pointer.Hide();
         });
 
-        Case("Emby 封面：从这里播放只在当前卡片属于列表时出现", () =>
+        Case("Emby 封面：非文件夹卡片在真实列表中才显示从这里播放", () =>
         {
             using var scope = new EmbyCardMenuFixture();
             var items = new[] { scope.Item("m1"), scope.Item("m2") };
@@ -193,13 +253,25 @@ internal static class EmbyCardMenuTests
             var posters = cards.Select(card => scope.Poster(card)).ToList();
 
             var withList = scope.RightClick(posters[0], playFromHere: c => ItemCommands.PlayFromHere(cards, c));
-            Assert.NotNull(RowFor(withList, ItemCommand.PlayAllFromHere));
+            Assert.Equal("从这里播放", RowFor(withList, ItemCommand.PlayAllFromHere).Text);
             withList.Hide();
+
+            var withoutList = scope.RightClick(posters[0]);
+            Assert.False(withoutList.Items.OfType<MenuFlyoutItem>().Any(row => row.Tag is ItemCommand.PlayAllFromHere),
+                "没有列表上下文时不显示从这里播放");
+            withoutList.Hide();
 
             var outside = scope.RightClick(scope.Poster(scope.Card(scope.Item("m-outside"))),
                 playFromHere: c => ItemCommands.PlayFromHere(cards, c));
             Assert.False(outside.Items.OfType<MenuFlyoutItem>().Any(row => row.Tag is ItemCommand.PlayAllFromHere),
                 "不在列表里的卡片没有从这里播放");
+            outside.Hide();
+
+            var series = scope.Card(scope.Item("series-folder", EmbyItemType.Series, configure: i => i.IsFolder = true));
+            var folderMenu = scope.RightClick(scope.Poster(series),
+                playFromHere: c => ItemCommands.PlayFromHere(new[] { series }, c));
+            Assert.False(folderMenu.Items.OfType<MenuFlyoutItem>().Any(row => row.Tag is ItemCommand.PlayAllFromHere),
+                "文件夹即使位于列表也不显示从这里播放");
         });
 
         Case("Emby 列表上下文：PlayFromHere 按引用或身份定位，不在列表返回 null", () =>
@@ -219,7 +291,7 @@ internal static class EmbyCardMenuTests
             using var scope = new EmbyCardMenuFixture();
             var card = scope.Card(scope.Item("movie-closed"));
             var menu = scope.RightClick(scope.Poster(card));
-            var play = RowFor(menu, ItemCommand.Play);
+            var play = RowFor(menu, ItemCommand.PlayFromBeginning);
             menu.Hide();
             play.ClickForFixture();
             Assert.Equal(0, scope.Shell.Played.Count, "关掉的菜单不能起播");
@@ -242,7 +314,7 @@ internal static class EmbyCardMenuTests
 
             Assert.False(menu.Items.OfType<MenuFlyoutItem>().Any(row => row.Tag is ItemCommand.Delete), "重排后的菜单不再有删除");
             Assert.False(menu.Items.OfType<MenuFlyoutItem>().Any(row => row.Tag is ItemCommand.Download), "不可下载时下载行收起");
-            Assert.NotNull(RowFor(menu, ItemCommand.MediaInfo), "媒体信息不依赖管理员，重排后仍在");
+            Assert.False(menu.Items.OfType<MenuFlyoutItem>().Any(row => row.Tag is ItemCommand.MediaInfo), "Emby 隐藏媒体信息入口");
 
             delete.ClickForFixture();
             Assert.Equal(0, scope.Handler.Count, "旧删除行点下去被 Allows 拦下");
@@ -271,9 +343,11 @@ internal static class EmbyCardMenuTests
             Assert.Null(played.Choice.Source);
             Assert.True(ReferenceEquals(siblings, played.Episodes), "剧集把屏上集列表一起带上");
 
-            // 剧（容器）没有续播位也恒有「从头播放」，且不带集列表。
+            // 剧保留从头开始与随机播放，移除「打开」入口；起播不带集列表。
             var series = scope.Item("series-1", EmbyItemType.Series, configure: i => i.IsFolder = true);
             var seriesMenu = scope.RightClick(scope.Poster(scope.Card(series)));
+            Assert.False(seriesMenu.Items.OfType<MenuFlyoutItem>().Any(entry => entry.Tag is ItemCommand.Open));
+            Assert.NotNull(RowFor(seriesMenu, ItemCommand.Shuffle));
             Click(seriesMenu, ItemCommand.PlayFromBeginning);
             Assert.Equal(2, scope.Shell.Played.Count);
             Assert.True(ReferenceEquals(scope.Shell.Played[1].Item, series));
@@ -353,8 +427,8 @@ internal static class EmbyCardMenuTests
         {
             await using var scope = new EmbyCardMenuFixture();
             var series = scope.Item("series-collect", EmbyItemType.Series, configure: i => i.IsFolder = true);
-            var card = scope.Card(series);
-            var menu = scope.RightClick(scope.Poster(card), playFromHere: c => ItemCommands.PlayFromHere(new[] { card }, c));
+            var card = scope.Card(scope.Item("movie-before-empty-series"));
+            var menu = scope.RightClick(scope.Poster(card), playFromHere: _ => new[] { card.Item, series });
             Click(menu, ItemCommand.PlayAllFromHere);
 
             Assert.Equal(1, scope.Handler.Count);
@@ -373,12 +447,12 @@ internal static class EmbyCardMenuTests
         {
             await using var scope = new EmbyCardMenuFixture();
             var series = scope.Item("series-rebound", EmbyItemType.Series, configure: i => i.IsFolder = true);
-            var card = scope.Card(series);
-            var menu = scope.RightClick(scope.Poster(card), playFromHere: c => ItemCommands.PlayFromHere(new[] { card }, c));
+            var card = scope.Card(scope.Item("movie-before-rebound-series"));
+            var menu = scope.RightClick(scope.Poster(card), playFromHere: _ => new[] { card.Item, series });
             Click(menu, ItemCommand.PlayAllFromHere);
 
             var request = scope.Handler.At(0);
-            card.Item.Id = "series-other";
+            card.Item.Id = "movie-other";
             var mark = Context.Invoked;
             request.Json("{\"Items\":[{\"Id\":\"ep-1\",\"Name\":\"第一集\",\"Type\":\"Episode\",\"MediaType\":\"Video\"}],\"TotalRecordCount\":1}");
             await EmbyCardMenuContext.SettleAsync(mark, "迟到子项未处理");
@@ -391,8 +465,8 @@ internal static class EmbyCardMenuTests
         {
             await using var scope = new EmbyCardMenuFixture();
             var series = scope.Item("series-revoked", EmbyItemType.Series, configure: i => i.IsFolder = true);
-            var card = scope.Card(series);
-            var menu = scope.RightClick(scope.Poster(card), playFromHere: c => ItemCommands.PlayFromHere(new[] { card }, c));
+            var card = scope.Card(scope.Item("movie-before-revoked-series"));
+            var menu = scope.RightClick(scope.Poster(card), playFromHere: _ => new[] { card.Item, series });
             Click(menu, ItemCommand.PlayAllFromHere);
 
             var request = scope.Handler.At(0);
@@ -453,6 +527,7 @@ internal static class EmbyCardMenuTests
                 i.SeasonId = "season-1";
             });
             var menu = scope.RightClick(scope.Poster(scope.Card(episode)));
+            Assert.False(menu.Items.OfType<MenuFlyoutItem>().Any(row => row.Tag is ItemCommand.OpenSeries or ItemCommand.Details));
             Click(menu, ItemCommand.OpenSeason);
 
             Assert.Equal(1, scope.Handler.Count);
@@ -466,6 +541,16 @@ internal static class EmbyCardMenuTests
             Assert.Equal("season-1", scope.Shell.Opened[0].Id);
             Assert.Equal(EmbyItemType.Season, scope.Shell.Opened[0].Type);
             Assert.Equal(0, scope.Shell.Notices.Count);
+        });
+
+        Case("Emby 封面：单集缺少季标识时隐藏所属季与所属剧集", () =>
+        {
+            using var scope = new EmbyCardMenuFixture();
+            var episode = scope.Item("episode-without-season", EmbyItemType.Episode, configure: i => i.SeriesId = "series");
+            var menu = scope.RightClick(scope.Poster(scope.Card(episode)));
+            Assert.False(menu.Items.OfType<MenuFlyoutItem>().Any(row => row.Tag is ItemCommand.OpenSeason
+                or ItemCommand.OpenSeries or ItemCommand.MediaInfo or ItemCommand.Details));
+            Assert.Equal(0, scope.Handler.Count);
         });
 
         Case("Emby 封面：打开所属季失败提示错误", async () =>
@@ -597,7 +682,7 @@ internal static class EmbyCardMenuTests
             var card = scope.Card(movie);
             var poster = scope.Poster(card);
             var menu = scope.RightClick(poster);
-            Click(menu, ItemCommand.MediaInfo);
+            scope.RunRetired(menu, ItemCommand.MediaInfo);
 
             Assert.Equal(1, scope.Handler.Count);
             var request = scope.Handler.At(0);
@@ -629,7 +714,7 @@ internal static class EmbyCardMenuTests
             await using var scope = new EmbyCardMenuFixture();
             var card = scope.Card(scope.Item("movie-1"));
             var menu = scope.RightClick(scope.Poster(card));
-            Click(menu, ItemCommand.MediaInfo);
+            scope.RunRetired(menu, ItemCommand.MediaInfo);
 
             var request = scope.Handler.At(0);
             card.Item.Id = "movie-other";
@@ -646,7 +731,7 @@ internal static class EmbyCardMenuTests
             await using var scope = new EmbyCardMenuFixture();
             var card = scope.Card(scope.Item("movie-1"));
             var menu = scope.RightClick(scope.Poster(card));
-            Click(menu, ItemCommand.MediaInfo);
+            scope.RunRetired(menu, ItemCommand.MediaInfo);
 
             var request = scope.Handler.At(0);
             scope.RevokeSource();
@@ -663,7 +748,7 @@ internal static class EmbyCardMenuTests
             await using var scope = new EmbyCardMenuFixture();
             var card = scope.Card(scope.Item("movie-1"));
             var menu = scope.RightClick(scope.Poster(card));
-            Click(menu, ItemCommand.MediaInfo);
+            scope.RunRetired(menu, ItemCommand.MediaInfo);
 
             var mark = Context.Invoked;
             scope.Handler.At(0).Fail();
@@ -678,7 +763,7 @@ internal static class EmbyCardMenuTests
             scope.Shell.Notices.Clear();
             var second = scope.RightClick(rootless);
             var before = scope.Handler.Count;
-            Click(second, ItemCommand.MediaInfo);
+            scope.RunRetired(second, ItemCommand.MediaInfo);
             Assert.Equal(before, scope.Handler.Count, "没有 XamlRoot 不发媒体信息请求");
             Assert.Equal(0, EmbyCardMenuProbe.Presented.Count);
             Assert.Equal(0, scope.Shell.Notices.Count);
@@ -689,7 +774,7 @@ internal static class EmbyCardMenuTests
             await using var scope = new EmbyCardMenuFixture();
             var card = scope.Card(scope.Item("movie-1"));
             var menu = scope.RightClick(scope.Poster(card));
-            Click(menu, ItemCommand.MediaInfo);
+            scope.RunRetired(menu, ItemCommand.MediaInfo);
             scope.SwitchDefault();
             var request = scope.Handler.At(0);
             Assert.Equal("/emby/Users/original-user/Items/movie-1", request.Path);
@@ -711,6 +796,7 @@ internal static class EmbyCardMenuTests
             var row = scope.Row(scope.Card(episode));
             var menu = scope.HoverMore(row);
             Assert.NotNull(RowFor(menu, ItemCommand.OpenSeason));
+            Assert.False(menu.Items.OfType<MenuFlyoutItem>().Any(entry => entry.Tag is ItemCommand.OpenSeries or ItemCommand.MediaInfo or ItemCommand.Details));
             Click(menu, ItemCommand.PlayFromBeginning);
             Assert.Equal(1, scope.Shell.Played.Count);
             Assert.Equal(0L, scope.Shell.Played[0].Choice!.StartTicks);

@@ -12,6 +12,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = await CreateFixture().SelectDefaultAsync();
         var frame = AddProbeFrame();
         var readings = new List<object>();
+        var menuReadings = new List<string>();
         try
         {
             foreach (var scenario in new[] { "preview", "stub", "corrected" })
@@ -69,12 +70,12 @@ internal sealed partial class ShellNavigationProbe
                         await LayoutAsync(page);
                         var hero = Get<Border>(page, "HeroCardTop");
                         Require(hero.Visibility == page.ViewModel.HeroCardVisibility, "宽窄切换后集页面板绑定失效");
-                        var entry = Get<StackPanel>(page, "StoreContinueEntry");
                         var episode = scenario == "corrected";
                         Require(hero.Visibility == Visibility.Collapsed
                             && page.ViewModel.IsCompact == (episode && width < DetailHero.CompactFloor)
-                            && entry.Visibility == (episode ? Visibility.Visible : Visibility.Collapsed),
-                            $"{scenario} 目标宽 {width}，实际 {page.ViewModel.PageWidth}，连播入口或紧凑版式错误：{entry.Visibility}");
+                            && page.ViewModel.ContinueVisibility == (episode ? Visibility.Visible : Visibility.Collapsed),
+                            $"{scenario} 目标宽 {width}，实际 {page.ViewModel.PageWidth}，连播菜单判据或紧凑版式错误");
+                        await CheckContinueMenuAsync(page, menuReadings, $"detail-continue-menu-{scenario}-{width}-screen.png");
                         await SaveProbeScreenAsync($"performance-detail-shape-{scenario}-{width}-screen.png");
                     }
                     readings.Add(new { scenario, completeShapeNotices = expected, refreshShapeNotices = shapeNotices - beforeRefresh, titleUpdated = true });
@@ -89,6 +90,7 @@ internal sealed partial class ShellNavigationProbe
                 }
             }
             Require(fixture.Actions.Plays == 0, "详情检查误触发播放");
+            await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, "detail-continue-menu.txt"), menuReadings);
             await WritePerformanceEvidenceAsync("performance-detail-shape.json", readings);
         }
         finally

@@ -140,6 +140,7 @@ internal static class Program
         StoreDetailProbeEvidenceTests.Register();
         ArtworkAmbientTests.Register();
         DetailTrailerMenuTests.Register();
+        DetailContinueMenuTests.Register();
         AlphaLaneLayoutTests.Register();
         MotionWiringTests.Register();
         ProbeAssetResolutionTests.Register();

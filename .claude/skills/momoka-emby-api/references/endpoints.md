@@ -29,6 +29,8 @@
 | POST | `/Collections` | 新建合集并加入条目 |
 | POST | `/Collections/{Id}/Items` | 加入已有合集 |
 | POST | `/Collections/{Id}/Items/Delete` | 只解除成员关系；不删除媒体文件 |
+| GET | `/Sync/Options` | Emby 后台转换目标、配置、画质与可用字段；只选择 `ConvertSyncProvider` |
+| POST | `/Sync/Jobs` | 创建 Emby 后台转换任务；用户确认后才提交 |
 
 浏览字段（2026-11-13）：`EmbyFields.Browse` 显式请求 `CommunityRating` 供悬停评分；已读 4.10.1.0 官方 `home/hometab.js` 的评分展示查询分支，固定 SHA 与匿名验证见 [开发与验证](../../../../docs/开发与验证.md)。不因此给 Jellyfin 发送不支持的 `Fields`，也不额外发逐卡详情请求。
 
@@ -37,6 +39,16 @@
 补充来源为固定官方 SDK `f8499bd9`（4.10.2.0）及 Web 4.10.1.0；主表的历史规格基准未更换。目录 `GET Users/{UserId}/Items` 读取 `Playlist` / `Recursive` / `SortName`；成员沿官方 Web 的同用户 `Items?ParentId=&SortBy=ListItemOrder`。服务端 `CanEditItems=true` 才成为可写目标，写前重新读相同账号/ID 的 Playlist DTO。
 
 创建 `POST Playlists`（`Name` / `Ids` / `UserId` / `MediaType=Video`），添加 `POST Playlists/{id}/Items`（`Ids` / `UserId` / `SkipDuplicates` JSON），移除 `POST Playlists/{id}/Items/Delete?EntryIds`，排序 `POST Playlists/{id}/Items/{entryId}/Move/{newIndex}`。`EntryIds` 来自成员 `PlaylistItemId`，不是媒体 `Id`；不触碰 `DeleteItem`。2xx 头确认与可选创建 ID 正文分开，缺回执为独立未知写，不自动重发。固定源码文件与未实服边界见历史批次记录；本仓测试只覆盖匿名实际客户端。
+
+## 服务器后台媒体转换（2026-12-30）
+
+补充来源为本轮匿名读取的官方 hosted Web **26.0.60**，没有替换本表 4.10.0.40 的历史 OpenAPI 基准，也没有执行真实服务器转换。`modules/common/itemmanager/baseitemcontroller.js` 的 `canConvert`、`modules/commandprocessor.js` 的 `convert`、`modules/sync/sync.js` 的 `showMenu/renderForm/setJobValues` 与 `modules/emby-apiclient/apiclient.js` 的 `createSyncJob` 构成可追溯调用链。`sync.js` SHA256 为 `35496D9DBF875D7909CC9F074EEEAED0FE635A1E277D37A77BA35D684FD430A9`；本轮公开静态副本在忽略目录 `artifacts/detail-menu/upstream/`。这些是源码协议证据，不是任务写入或文件生成成功的实证。
+
+入口和执行均要求 Emby 当前账号 `EnableMediaConversion=true`；与管理员、下载权限和播放转码分开。电影、剧、季、单集、普通视频和影视库（含混合库）在范围内；虚拟非文件夹条目、音乐、照片、图书、游戏、直播、播放列表库和合集库不在本轮范围。其他媒体服务不能调用此路径。
+
+`GET Sync/Options` 发送 `UserId`、逗号连接的 `ItemIds`、`IncludeProviders=ConvertSyncProvider`，选目标后增加 `TargetId` 重读。官方表单还接受可选 `ParentId/Category`，本轮按所选条目创建任务，不发送这些额外字段。只展示响应 `Options` 声明的项目；配置与画质分别来自 `ProfileOptions/QualityOptions`，画质还需当前配置的 `EnableQualityOptions`。自定义配置的容器为 `mkv/mp4/ts`，视频编码为 `h264/hevc/h264,hevc/hevc,h264`，音频编码为 `aac/mp3/aac,mp3/aac,mp3,ac3`；自定义画质的 Mbps 乘 `1_000_000` 后发 `Bitrate`。
+
+`POST Sync/Jobs` 使用 JSON 正文：`UserId`、逗号连接的 `ItemIds`、`TargetId`，以及适用的 `Profile/Quality/Bitrate/Container/VideoCodec/AudioCodec/UnwatchedOnly/SyncNewContent/ItemLimit`。提交前重新读目标选项并复查身份与权限；取消不提交。2xx 接受回执与可选任务编号分开保存，缺失或超时正文不能触发重复创建；接受任务不代表转换完成。任务及输出由该 Emby 服务器管理，已接受任务须在服务器转换管理中停止或删除。当前原生表单覆盖和真实服务写入结果分别由本轮报告说明，不能引用旧批次成功充当验证。
 
 ## Emby 原生元数据编辑目录（2026-10-28）
 

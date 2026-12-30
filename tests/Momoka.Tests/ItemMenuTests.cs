@@ -91,10 +91,10 @@ internal static class ItemMenuTests
             var emby = ItemMenu.For(item).Where(row => !row.IsRule).Select(row => row.Command).ToArray();
             var jellyfin = ItemMenu.For(item, jellyfin: true).Where(row => !row.IsRule).Select(row => row.Command).ToArray();
             Assert.False(jellyfin.Contains(ItemCommand.HideFromResume));
-            // Jellyfin 分支：Emby 专属行（从头播放、Emby 的媒体信息、打开所属季、队列行、合集遗漏项）不出现；
+            // Jellyfin 分支：Emby 专属行（Emby 的媒体信息、打开所属季、队列行、合集遗漏项）不出现；
             // 「从这里开始播放」两边网页端都有，不算 Emby 专属。
             foreach (var embyOnly in (ItemCommand[])[
-                ItemCommand.HideFromResume, ItemCommand.PlayFromBeginning,
+                ItemCommand.HideFromResume, ItemCommand.Convert,
                 ItemCommand.PlayNext, ItemCommand.AppendToQueue, ItemCommand.OpenSeason, ItemCommand.MediaInfo,
                 ItemCommand.ViewMissingItems])
             {
@@ -104,6 +104,7 @@ internal static class ItemMenuTests
             // Jellyfin 网页端的「从这里开始播放」紧跟「播放」，「媒体信息」排在刷新之前，其余用户状态与媒体操作保持原序。
             Assert.Equal(ItemCommand.PlayAllFromHere, jellyfin[Array.IndexOf(jellyfin, ItemCommand.Play) + 1]);
             Assert.True(jellyfin.Contains(ItemCommand.MoreMediaInfo));
+            Assert.True(ItemMenu.Supports(ItemCommand.PlayFromBeginning, jellyfin: true));
             Assert.True(ItemMenu.Supports(ItemCommand.PlayAllFromHere, jellyfin: true));
             Assert.True(ItemMenu.Supports(ItemCommand.MoreMediaInfo, jellyfin: true));
             Assert.True(ItemMenu.Supports(ItemCommand.DownloadAll, jellyfin: true));
@@ -478,25 +479,56 @@ internal static class ItemMenuTests
             Assert.DoesNotContain("重新扫描媒体库", labels);
         });
 
-        Test("更多菜单：四后端所有媒体类型均无后台转换入口", () =>
+        Test("更多菜单：转换仅Emby明确授权且支持的影视类型可用，未知权限不露出入口", () =>
         {
             foreach (var type in new[] { EmbyItemType.CollectionFolder, EmbyItemType.Movie, EmbyItemType.Series,
-                EmbyItemType.Season, EmbyItemType.Episode, EmbyItemType.Folder, EmbyItemType.BoxSet, EmbyItemType.Playlist })
-                foreach (var administrator in new bool?[] { null, false, true })
-                    foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin, MediaServerKind.FnNas, MediaServerKind.Plex })
-                    {
-                        var item = new EmbyItem { Id = "item", Type = type, CollectionType = "movies", IsFolder = true };
-                        var rows = ItemMenu.For(item, jellyfin: kind == MediaServerKind.Jellyfin,
-                            fnNas: kind == MediaServerKind.FnNas, plex: kind == MediaServerKind.Plex,
-                            permissions: new(IsAdministrator: administrator));
-                        Assert.DoesNotContain("转换…", Labels(rows));
-                        Assert.True(rows.All(row => row.Command?.ToString() != "Convert"));
-                    }
+                EmbyItemType.Season, EmbyItemType.Episode, EmbyItemType.Video, EmbyItemType.Folder,
+                EmbyItemType.BoxSet, EmbyItemType.Playlist, EmbyItemType.Person, EmbyItemType.Audio })
+                foreach (var allowed in new bool?[] { null, false, true })
+                    foreach (var administrator in new bool?[] { null, false, true })
+                        foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin, MediaServerKind.FnNas, MediaServerKind.Plex })
+                        {
+                            var item = new EmbyItem { Id = "item", Type = type, CollectionType = "movies", IsFolder = true };
+                            var supported = type is EmbyItemType.CollectionFolder or EmbyItemType.Movie or EmbyItemType.Series
+                                or EmbyItemType.Season or EmbyItemType.Episode or EmbyItemType.Video;
+                            var permissions = new ItemMenuPermissions(IsAdministrator: administrator, CanConvertMedia: allowed);
+                            var rows = ItemMenu.For(item, jellyfin: kind == MediaServerKind.Jellyfin,
+                                fnNas: kind == MediaServerKind.FnNas, plex: kind == MediaServerKind.Plex, permissions: permissions);
+                            var expected = kind == MediaServerKind.Emby && allowed == true && supported;
+                            Assert.Equal(expected, rows.Any(row => row.Command is ItemCommand.Convert),
+                                $"{kind}/{type}/管理员{administrator}/转换授权{allowed}");
+                            var display = ItemMenu.ForDisplay(rows, item);
+                            Assert.Equal(expected, display.Any(row => row.Command is ItemCommand.Convert), "显示过滤不改变转换授权");
+                            if (expected) Assert.Equal("转换…", display.Single(row => row.Command is ItemCommand.Convert).Label);
+                        }
         });
-
+        Test("更多菜单：Emby影视库含混合库可转换，音乐合集和直播库不提供转换", () =>
+        {
+            foreach (var collection in new string?[] { null, "", "mixed", "movies", "tvshows", "homevideos", "music", "musicvideos", "boxsets", "playlists", "livetv", "books", "games" })
+            {
+                var library = new EmbyItem { Id = "library", Type = EmbyItemType.CollectionFolder, CollectionType = collection };
+                var rows = ItemMenu.For(library, permissions: new(CanConvertMedia: true));
+                var expected = collection is null or "" or "mixed" or "movies" or "tvshows" or "homevideos";
+                Assert.Equal(expected, rows.Any(row => row.Command is ItemCommand.Convert), collection ?? "null");
+            }
+        });
+        Test("更多菜单：Emby非媒体条目和虚拟视频拒绝转换入口", () =>
+        {
+            foreach (var item in new[]
+            {
+                new EmbyItem { Type = EmbyItemType.Movie },
+                new EmbyItem { Id = "movie", Type = EmbyItemType.Movie, LocationType = "Virtual" },
+                new EmbyItem { Id = "book", Type = EmbyItemType.Video, MediaType = "Book" },
+                new EmbyItem { Id = "photo", Type = EmbyItemType.Video, MediaType = "Photo" },
+                new EmbyItem { Id = "game", Type = EmbyItemType.Video, MediaType = "Game" },
+                new EmbyItem { Id = "audio", Type = EmbyItemType.Video, MediaType = "Audio" }
+            })
+                Assert.False(ItemMenu.For(item, permissions: new(CanConvertMedia: true))
+                    .Any(row => row.Command is ItemCommand.Convert), item.Id);
+        });
         Test("更多菜单：媒体库卡片保留播放与管理操作", () =>
         {
-            // 转换功能已退役；其余库卡命令和分组仍保留，多选继续由库页工具栏提供。
+            // 转换另按明确授权提供；其余库卡命令和分组保留，多选继续由库页工具栏提供。
             var labels = Labels(new EmbyItem
             {
                 Id = "lib1",
@@ -1195,6 +1227,26 @@ internal static class ItemMenuTests
     /// <summary>开了 MoviePilot 之后多出来的那一条「在 MoviePilot 搜索…版本」。</summary>
     private static void RegisterMoviePilot()
     {
+        Test("更多菜单：四端普通与混合影视库的详情和卡片保留已授权的 MP 搜索、整理及管理", () =>
+        {
+            foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin, MediaServerKind.FnNas, MediaServerKind.Plex })
+                foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.Episode })
+                    foreach (var collection in new[] { type == EmbyItemType.Movie ? "movies" : "tvshows", "mixed" })
+                        foreach (var detail in new[] { false, true })
+                        {
+                            var item = new EmbyItem { Id = "sample", Type = type, CollectionType = collection };
+                            var plan = ItemMenu.For(item, ServerCapabilitiesProfile.For(kind), moviePilotEnabled: true,
+                                moviePilotManagementAvailable: true, moviePilotSmartAvailable: true, listContext: !detail);
+                            var rows = ItemMenu.ForDisplay(plan, item, detail, kind);
+                            var context = $"{kind}/{collection}/{type}/详情={detail}";
+                            Assert.True(rows.Any(row => row.Command == ItemCommand.MoviePilotSubtitles), context);
+                            Assert.True(rows.Any(row => row.Command == ItemCommand.MoviePilotVersions), context);
+                            Assert.True(rows.Single(row => row.Command == ItemCommand.MoviePilotReorganizeMenu).Children!
+                                .Any(child => child.Command == ItemCommand.MoviePilotSmartReorganize), context);
+                            Assert.Equal(4, rows.Single(row => row.Command == ItemCommand.MoviePilotMediaManagement).Children!.Count, context);
+                        }
+        });
+
         Test("更多菜单：旧入口的来源开关冲突时按飞牛、Plex、Jellyfin 优先，分组和子菜单与能力档一致", () =>
         {
             var item = Resuming();

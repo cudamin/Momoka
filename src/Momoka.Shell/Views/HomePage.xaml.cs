@@ -1194,7 +1194,7 @@ public sealed partial class HomePage : Page, IShellContent
         if (target?.Card is not { } card) return null;
 
         ItemCommands.Show(_session, _actions, target, card, position: null, changed: CaptureCardReload(), watched: ViewModel.MarkedWatched,
-            presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"], resumeRemoved: CaptureResumeRemoval());
+            presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"], resumeRemoved: CaptureResumeRemoval(), playFromHere: c => ItemCommands.PlayFromHere(ViewModel, c));
         return card.Title;
     }
 
@@ -1612,7 +1612,7 @@ public sealed partial class HomePage : Page, IShellContent
             return;
         }
         ItemCommands.Handle(_session, _actions, sender, args,
-            changed: CaptureCardReload(), removed: RemoveCard, watched: ViewModel.MarkedWatched, resumeRemoved: CaptureResumeRemoval(),
+            changed: CaptureCardReload(), removed: RemoveCard, watched: ViewModel.MarkedWatched, resumeRemoved: CaptureResumeRemoval(), playFromHere: c => ItemCommands.PlayFromHere(ViewModel, c),
             presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"]);
     }
 
@@ -1628,7 +1628,7 @@ public sealed partial class HomePage : Page, IShellContent
         PreviewHeadingTransition.Prepare(Frame, poster);
         CardDetailTransition.Navigate(this, poster, () =>
             ItemCommands.Handle(_session, _actions, sender, args,
-                changed: CaptureCardReload(), removed: RemoveCard, watched: ViewModel.MarkedWatched, resumeRemoved: CaptureResumeRemoval(),
+                changed: CaptureCardReload(), removed: RemoveCard, watched: ViewModel.MarkedWatched, resumeRemoved: CaptureResumeRemoval(), playFromHere: c => ItemCommands.PlayFromHere(ViewModel, c),
                 presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"]));
     }
 

@@ -98,6 +98,6 @@ internal static partial class ItemCommands
             index = rows.FindIndex(row => ReferenceEquals(row.Item, card.Item)
                 || row.Item.IdentityKey == card.Item.IdentityKey);
         if (index < 0) return null;
-        return rows.Skip(index).Select(row => row.Item).ToArray();
+        return rows.Skip(index).Where(row => row.Scope?.Key == card.Scope?.Key).Select(row => row.Item).ToArray();
     }
 }

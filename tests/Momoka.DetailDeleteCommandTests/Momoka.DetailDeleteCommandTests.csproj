@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
@@ -20,7 +20,7 @@
     <Compile Include="..\..\src\Momoka.Shell\Media\PosterCache.cs" Link="Production\PosterCache.cs" />
     <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
   </ItemGroup>
-  <!-- Only the shared helpers, deletion/collection relationship commands and OnMoreClicked are extracted.
+  <!-- Only the shared helpers, deletion/collection relationship commands and detail menu handlers are extracted.
        Each start/end must be unique; bodies are copied verbatim on every compilation.
        The actual detail VM is loaded from the explicitly supplied fresh local Shell DLL. -->
   <UsingTask TaskName="ExtractDetailDeleteCommandSources" TaskFactory="RoslynCodeTaskFactory"
@@ -51,9 +51,10 @@
         var probe = File.ReadAllText(Path.Combine(SourceRoot, "..", "ShellNavigationProbe.Favorites.cs")).Replace("\r\n", "\n");
         var generated = "#nullable enable\n// Verbatim current-tree production bodies; never edit generated output.\n" +
             "using System.Runtime.CompilerServices;\nusing Momoka.Diagnostics;\nusing Momoka.Emby;\nusing Momoka.FnNas;\nusing Momoka.Infrastructure;\n" +
-            "using Microsoft.UI.Xaml;\nusing Microsoft.UI.Xaml.Controls;\nusing Microsoft.UI.Xaml.Automation.Peers;\nusing Microsoft.UI.Xaml.Automation.Provider;\nnamespace Momoka.Shell.Views;\n" +
+            "using Microsoft.UI.Xaml;\nusing Microsoft.UI.Xaml.Controls;\nusing Microsoft.UI.Xaml.Automation.Peers;\nusing Microsoft.UI.Xaml.Automation.Provider;\nusing Momoka.Shell.Localization;\nnamespace Momoka.Shell.Views;\n" +
             "internal static partial class ItemCommands\n{\n" +
             between(commands, "    private const string Category", "    /// <summary>\n    /// The handler both grids attach.") +
+            between(commands, "    internal static MenuFlyoutItem ContinueMenuItem(", "    private static void Apply(") +
             between(requests, "    private const string RequestCategory", "\n\n    /// <summary>\n    /// 这几条命令共用的外壳") + "\n\n" +
             between(requests, "    private static async Task GuardAsync(", "\n    /// <summary>\n    /// 一次请求。") +
             between(requests, "    private static async Task<T> AskAsync<T>(", "\n    /// <inheritdoc cref=\"AskAsync{T}\"/>") +
@@ -73,6 +74,7 @@
             "            default: throw new InvalidOperationException(\"Fixture rejects unrelated command\");\n" +
             between(commands, "            case ItemCommand.Delete:\n                _ = DeleteAsync(", "\n    /// <summary>\n    /// 已看，") + "\n}\n" +
             "\ninternal sealed partial class DetailPage\n{\n" +
+            between(page, "    private MenuFlyoutItemBase? CreateContinueMenuItem()", "    private void OnMoreClicked(") +
             between(page, "    private void OnMoreClicked(", "\n    /// <summary>\n    /// An item in any of the four sections") + "\n}\n";
         var deleteWait = between(probe, "                var closed = Pending<bool>();", "\n            }\n\n            await ConfirmDeleteAsync(removed, false);");
         generated += "\ninternal sealed partial class DeleteProbeReceiptFixture\n{\n" +

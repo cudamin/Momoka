@@ -18,8 +18,8 @@ namespace Momoka.Shell;
 
 /// <summary>
 /// Jellyfin 封面卡片「更多」菜单的匿名离线实跑：12.4 与 10.10.7 两个版本方言各走一遍，点开真实
-/// MenuFlyout 核对文案与版本感知差异，真实触发「从这里开始播放」「下载」「全部下载」「媒体信息」，
-/// 断言落盘文件、弹窗与复制按钮，再进入真实多选态并验证权限收紧后的行收敛。假服务器只回只读 GET，
+/// MenuFlyout 核对文案与版本感知差异，真实触发「从头开始」「从这里开始播放」「下载」「全部下载」「媒体信息」；
+/// 断言弹窗与复制按钮，再进入真实多选态并验证权限收紧后的行收敛。假服务器只回只读 GET，
 /// 下载写到探针日志目录，复制仅写夹具内存，不接触真实服务器、账号、下载目录与系统剪贴板。
 /// </summary>
 internal sealed partial class ShellNavigationProbe
@@ -81,15 +81,16 @@ internal sealed partial class ShellNavigationProbe
                         Require(Descendants(page).OfType<PosterCard>().Any(card => card.Card?.Item.Id == id),
                             $"Jellyfin {version} 卡片墙缺少 {id}");
 
-                    // 1. 电影卡：从这里开始播放、下载、修改字幕、媒体信息、删除媒体按网页端次序排开。
+                    // 1. 电影卡：从头开始与网页原生的列表播放、媒体信息等入口并存。
                     await OpenCardMenuAsync("movie-a", page!);
                     var movieMenu = MenuLabels();
                     Require(MenuItems().Length > 0 && MenuSeparatorCount() >= 2,
                         $"Jellyfin {version} 电影菜单缺少分组分隔线：{string.Join(" / ", movieMenu)}");
                     Require(movieMenu.All(label => label.Length <= 8),
                         $"Jellyfin {version} 电影菜单出现过宽的行：{string.Join(" / ", movieMenu)}");
-                    AssertOrder(movieMenu, $"Jellyfin {version} 电影", "播放", "从这里开始播放", "详细信息",
-                        "标为已播放", "加入收藏", "多选", "加入集合", "加入播放列表…", "下载",
+                    Require(MenuItems().Any(row => row.Tag is ItemCommand.PlayFromBeginning), $"Jellyfin {version} 电影缺少从头开始");
+                    AssertOrder(movieMenu, $"Jellyfin {version} 电影",
+                        "从头开始", "从这里开始播放", "标为已播放", "加入收藏", "多选", "加入集合", "加入播放列表…", "下载",
                         "编辑元数据", "修改图片", "修改字幕", "刮削元数据", "媒体信息", "刷新元数据", "重新扫描媒体库", "删除媒体");
                     Require(movieMenu[0] != "多选", $"Jellyfin {version} 电影「多选」不能排在菜单最顶：{string.Join(" / ", movieMenu)}");
                     Require(!movieMenu.Contains("全部下载"), $"Jellyfin {version} 单部电影不应出现「全部下载」");
@@ -100,10 +101,11 @@ internal sealed partial class ShellNavigationProbe
                     // 2. 剧集卡：无「从这里开始播放」、无「媒体信息」，有「查看遗漏集」「全部下载」「删除系列」。
                     await OpenCardMenuAsync("series-a", page!);
                     var seriesMenu = MenuLabels();
-                    AssertOrder(seriesMenu, $"Jellyfin {version} 剧集", "播放", "随机播放", "打开", "查看遗漏集",
+                    AssertOrder(seriesMenu, $"Jellyfin {version} 剧集", "播放", "连播", "随机播放", "查看遗漏集",
                         "标为已播放", "加入收藏", "多选", "加入集合", "加入播放列表…", "全部下载",
                         "编辑元数据", "修改图片", "刮削元数据", "刷新元数据", "重新扫描媒体库", "删除系列");
                     Require(seriesMenu[0] != "多选", $"Jellyfin {version} 剧集「多选」不能排在菜单最顶：{string.Join(" / ", seriesMenu)}");
+                    Require(!seriesMenu.Contains("打开"), $"Jellyfin {version} 剧集卡仍有打开");
                     Require(!seriesMenu.Contains("从这里开始播放"), $"Jellyfin {version} 剧集卡不应出现「从这里开始播放」");
                     Require(!seriesMenu.Contains("下载") && !seriesMenu.Contains("媒体信息") && !seriesMenu.Contains("修改字幕"),
                         $"Jellyfin {version} 剧集卡露出只属于单文件的入口：{string.Join(" / ", seriesMenu)}");
@@ -111,7 +113,7 @@ internal sealed partial class ShellNavigationProbe
                     await SaveProbeScreenAsync($"jellyfin-card-menu-series-{tag}-screen.png", OpenMenuPopup());
                     screenshots.Add($"jellyfin-card-menu-series-{tag}-screen.png");
 
-                    // 3. 季卡：网页端 playallfromhere 只在季与单个文件上出现；全部下载两版本一致。
+                    // 3. 季卡：网页端 playallfromhere 与容器播放、全部下载按两版本原能力展示。
                     await OpenCardMenuAsync("season-a", page!);
                     var seasonMenu = MenuLabels();
                     AssertOrder(seasonMenu, $"Jellyfin {version} 季", "播放", "从这里开始播放", "随机播放", "打开", "查看遗漏集",
@@ -133,22 +135,33 @@ internal sealed partial class ShellNavigationProbe
                         $"Jellyfin {version} 合集卡露出不该有的入口：{string.Join(" / ", boxsetMenu)}");
                     Require(boxsetMenu.Contains("删除"), $"Jellyfin {version} 合集卡缺少删除");
 
-                    // 5. 真实点击「从这里开始播放」：只收点击卡及其后的可见卡，剧集/合集展开子项。
+                    // 5. 真实点击保留的「从头开始」：只起播当前电影，不再展开点击卡之后的混合内容。
+                    plays.Clear();
+                    await OpenCardMenuAsync("movie-a", page!);
+                    InvokeMenu(ItemCommand.PlayFromBeginning);
+                    await WaitFor(() => plays.Count == 1, 6000, $"Jellyfin {version}「从头开始」没有起播");
+                    var (playItem, playEpisodes) = plays[0];
+                    var playQueue = playEpisodes?.Select(item => item.Id).ToArray() ?? [];
+                    Require(playItem.Id == "movie-a", $"Jellyfin {version}「从头开始」起播项不对：{playItem.Id}");
+                    Require(playQueue.Length == 0 || playQueue.SequenceEqual(["movie-a"]),
+                        $"Jellyfin {version}「从头开始」展开了其他混合内容：{string.Join(',', playQueue)}");
+                    await UntilAsync(() => OpenMenuPopups().Length == 0);
+
+                    // 6. 从实际菜单点击从这里开始播放，当前卡之后的可见容器展开为队列。
                     plays.Clear();
                     await OpenCardMenuAsync("movie-a", page!);
                     InvokeMenu(ItemCommand.PlayAllFromHere);
                     await WaitFor(() => plays.Count == 1, 6000, $"Jellyfin {version}「从这里开始播放」没有起播");
-                    var (playItem, playEpisodes) = plays[0];
-                    var playQueue = playEpisodes?.Select(item => item.Id).ToArray() ?? [];
-                    Require(playItem.Id == "movie-a", $"Jellyfin {version}「从这里开始播放」起播项不对：{playItem.Id}");
-                    Require(playQueue.Length > 0 && playQueue[0] == "movie-a"
-                        && playQueue.Contains("e1") && playQueue.Contains("e2")
-                        && playQueue.Contains("box-movie-one") && playQueue.Contains("box-movie-two")
-                        && !playQueue.Contains("season-a"),
-                        $"Jellyfin {version}「从这里开始播放」队列不符合「点击卡及其后可见卡」：{string.Join(',', playQueue)}");
+                    var (fromHereItem, fromHereEpisodes) = plays[0];
+                    var fromHereQueue = fromHereEpisodes?.Select(item => item.Id).ToArray() ?? [];
+                    Require(fromHereItem.Id == "movie-a" && fromHereQueue.Length > 0 && fromHereQueue[0] == "movie-a"
+                        && fromHereQueue.Contains("e1") && fromHereQueue.Contains("e2")
+                        && fromHereQueue.Contains("box-movie-one") && fromHereQueue.Contains("box-movie-two")
+                        && !fromHereQueue.Contains("season-a"),
+                        $"Jellyfin {version}「从这里开始播放」队列不符合点击卡及其后可见卡：{string.Join(',', fromHereQueue)}");
                     await UntilAsync(() => OpenMenuPopups().Length == 0);
 
-                    // 6. 真实点击「媒体信息」：按 id 重拉完整条目，弹出媒体源与媒体流，复制按钮回执与路由随版本走。
+                    // 7. 从实际菜单点击媒体信息，核对按 id 读取、弹窗、复制与版本路由。
                     notices.Clear();
                     var detailReadsBefore = server.Details;
                     await OpenCardMenuAsync("movie-a", page!);
@@ -298,13 +311,14 @@ internal sealed partial class ShellNavigationProbe
                     Require(Get<ItemsView>(page, "CardWall").SelectedItems.Count == 0, "退出多选没有清空选择");
                     await SettleAsync();
 
-                    // 11. 权限收紧后菜单即时收敛：播放/从这里开始播放/媒体信息保留，下载、删除、管理入口收起。
+                    // 11. 权限收紧后菜单即时收敛：从头开始和用户状态保留，下载、删除、管理入口收起。
                     fixture.Actions.MenuPermissions = _ => new ItemMenuPermissions(
                         IsAdministrator: false, CanDownload: false, CanDeleteContent: false,
                         CanManageSubtitles: false, CanManageCollections: false, CanUploadSubtitles: false);
                     await OpenCardMenuAsync("movie-a", page!);
                     var limitedMenu = MenuLabels();
-                    foreach (var expected in new[] { "播放", "从这里开始播放", "详细信息", "标为已播放", "加入收藏", "加入播放列表…", "媒体信息" })
+                    Require(MenuItems().Any(row => row.Tag is ItemCommand.PlayFromBeginning), $"Jellyfin {version} 受限电影菜单缺少从头开始");
+                    foreach (var expected in new[] { "从这里开始播放", "标为已播放", "加入收藏", "加入播放列表…", "媒体信息" })
                         Require(limitedMenu.Contains(expected), $"Jellyfin {version} 受限菜单缺少「{expected}」：{string.Join(" / ", limitedMenu)}");
                     foreach (var hidden in new[]
                     {
@@ -344,7 +358,8 @@ internal sealed partial class ShellNavigationProbe
                         SeasonMenu = seasonMenu,
                         BoxSetMenu = boxsetMenu,
                         LimitedMovieMenu = limitedMenu,
-                        PlayAllFromHere = new { Item = playItem.Id, Queue = playQueue },
+                        PlayFromBeginning = new { Item = playItem.Id, Queue = playQueue },
+                        PlayAllFromHere = new { Item = fromHereItem.Id, Queue = fromHereQueue },
                         MediaInfo = new
                         {
                             Title = title,
@@ -438,6 +453,7 @@ internal sealed partial class ShellNavigationProbe
             card!.EnsureActionLayer();
             new ButtonAutomationPeer(Get<Button>(card, "MoreButton")).Invoke();
             await WaitFor(() => MenuItems().Length > 0, 5000, $"打开 {id} 的更多菜单超时");
+            RequireStreamlinedItemMenu(MenuItems(), card.Card!.Item);
         }
 
         void InvokeMenu(ItemCommand command)

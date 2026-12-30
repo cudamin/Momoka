@@ -1,15 +1,15 @@
 # Emby 媒体库封面与媒体卡片「更多」菜单差距矩阵
 
-> 工作分支：`workbuddy/emby-card-menu`（独立分支，基线 `9a45734f`；已合入本地 master，合并提交 `c0eaf9cc`，未推送）
-> 范围：仅 Emby 分支；Jellyfin / 飞牛影视 / Plex 行为分支不动。
-> 状态：§1–§5 为差距分析与技术原型实测（实现前）；§6 为用户拍板结论；§8 为拍板后的实现结果与验收证据。生产实现见 `src/Momoka.Core/Emby/ItemMenu.Emby.cs`、`src/Momoka.Shell/Views/ItemCommands.Emby*.cs`、`ItemCommands.MediaInfo*.cs`、`ItemMediaInfoDialog.xaml(.cs)`。
+> 历史工作分支：`workbuddy/emby-card-menu`（基线 `9a45734f`；当时合入本地 master，合并提交 `c0eaf9cc`，本行不描述当前推送状态）
+> 范围：§1–§8 为当时的 Emby 专项；§9 的菜单精简与连播涵盖影视共用入口，服务器转换仅 Emby。
+> 状态：§1–§8 保留 2026-12-24/25 的差距分析、决定与验收证据；当前菜单以 §9 的 2026-12-30 用户决定为准。历史成功不替代本轮验证。生产菜单见 `src/Momoka.Core/Emby/ItemMenu.Emby.cs` 与 `src/Momoka.Shell/Views/ItemCommands*.cs`。
 
 ## 0. 一手材料与版本
 
 | 材料 | 版本 / 出处 | 用途 |
 | --- | --- | --- |
 | Emby 官方网页端（hosted web app） | `https://app.emby.media/`，`data-appversion="26.0.60"` | `modules/itemcontextmenu.js`、`modules/commandprocessor.js`、`modules/common/itemmanager/baseitemcontroller.js`、`genericitemcontroller.js`、`modules/common/playback/playbackmanager.js`、`modules/missingepisodesdialog/missingepisodesdialog.js`、`modules/emby-apiclient/apiclient.js` |
-| Emby Server | 4.10.3.0（最新 release） | 版本门：`Collections/{id}/Missing` ≥ 4.10.0.24；`Shows/Missing` ≥ 4.8.0.59/60；`resetmetadata` ≥ 4.8.0.30；`addtocollection` 对 BoxSet 在 < 4.11.0.25 不显示 |
+| Emby Server | 4.10.3.0（历史核对版本） | 版本门：`Collections/{id}/Missing` ≥ 4.10.0.24；`Shows/Missing` ≥ 4.8.0.59/60；`resetmetadata` ≥ 4.8.0.30；`addtocollection` 对 BoxSet 在 < 4.11.0.25 不显示 |
 | Emby OpenAPI 快照 | 4.10.0.40（2026-10-08，[接口清单](../.claude/skills/momoka-emby-api/references/endpoints.md)） | 端点/参数存在性 |
 | Emby 官方 SDK 字典 | 4.10.2.0 `f8499bd9d0e356b8a204a27b142765494dc6f450` | `BaseItemDto.cs`（`CanDelete`/`CanDownload`/`CanEditItems`/`SupportsResume`/`SupportsSync`）、`ItemsQuery.cs`、`ItemsServiceApi.cs`（`StartItemId` 参数） |
 
@@ -62,7 +62,7 @@
 | 查看遗漏项 `showmissingitems` | — | — | — | — | 🟠 | — | — | BoxSet（服务器 ≥ 4.10.0.24）；`getMissingCollectionItems` → `GET Collections/{id}/Missing` | 无菜单行、无协议方法、弹窗标题/内容无 BoxSet 变体（`ShowMissingEpisodes` 只面向剧/季遗漏集） |
 | 从继续观看移除 `removefromresume` | ✅ | — | — | ✅ | — | — | — | `options.removeFromResume`（通常仅继续观看上下文）；执行 `removeFromResume` | Momoka `HideFromResume`（`HasResumePosition` 时显示，`Users/{id}/Items/{itemId}/HideFromResume`）已对齐 |
 | 从接下来移除 `removefromnextup` | — | — | — | 🟠 | — | — | — | `options.removeFromNextUp`；执行 `removeFromResume` | 无入口（低优先；Momoka 有 Next Up 查询但无单条移除接线） |
-| 转换 `convert` | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | `canConvert` 且 `options.convert` | Momoka 2026-11-21 按用户令移除后台媒体转换，单卡与多选均无入口；不恢复 |
+| 转换 `convert` | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | ⚪ | `canConvert` 且 `options.convert` | 此表为 2026-12-24 分析时状态；2026-12-30 已决定恢复的范围与权限见 §9.3 |
 | 复制串流 URL（第三方插件） | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | **Emby Web 26.0.60 无此命令**；第三方插件会带 `api_key` | 触及 `docs/rules/安全与凭据.md` 红线；`EmbyUrl.Stream` 本身不带 `api_key`（播放经代理头 `X-Emby-Token`），直接复制出去在浏览器不可用。需拍板（见 §6） |
 | 媒体信息弹窗 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | **Emby Web 菜单无此项**；`mediainfo.js` 只是详情页组件 | Momoka 详情页已有 `ItemDetail.MediaInfo` 表；若加卡片菜单弹窗需按需详情请求（见 §5 原型 2），属于增强项，需拍板 |
 
@@ -230,7 +230,7 @@ $HOME/.dotnet/dotnet.exe run --project work/emby-menu-proto/EmbyMenuProto.csproj
 - **复制串流 URL 地址**：不提供（§6.1）。
 - **从接下来移除**：网页端与「从继续观看移除」同一动作，Momoka 无 Next Up 单条移除接线，本批不做。
 - **多选**：媒体库页已有；主页各排非同质列表、详情页单条目，不新增（⚪）。
-- **转换**：2026-11-21 用户令已移除，不恢复（⚪）。
+- **转换（历史决定）**：2026-11-21 曾移除；2026-12-30 的恢复范围与权限以 §9.3 为准。
 - **双行已看 / 剧季下载按账号策略 / 媒体库卡「打开」/ 详情页「从头开始」「预告片」**：既有用户令或产品差异，保留（⚪）。
 
 ### 8.4 验收证据
@@ -240,3 +240,55 @@ $HOME/.dotnet/dotnet.exe run --project work/emby-menu-proto/EmbyMenuProto.csproj
 - **匿名离线实跑**：`tools/probe-gate.ps1 -Mode run -Section emby-card-menu -Exe <本树 src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.exe> -Screen 0 -CopyScreenshots -ArchiveDirectory artifacts/probes/20261225-004348-emby-card-menu`（应用参数 `--probe-shell --probe-section emby-card-menu --screen=-2`，匿名假传输，不登录、不读配置/凭据、不播放）：**总 1，通过 1，红 0**，`summary.json` 判定 `pass`、宿主退出码 0，归档 `artifacts/probes/20261225-004348-emby-card-menu/`（`shell-probe.json`、`summary.json`、`screen.txt`、`screens.txt`、`screens/logs/` 下 4 张截图）。实屏 `emby-card-menu-screen.png`（电影封面悬停更多打开的真实菜单，完整可见：多选、从头播放、从这里播放、媒体信息、删除等）、`emby-media-info-dialog-screen.png`（媒体信息弹窗显示「离线示例.1080p」「1920 x 1080」「科幻、测试」）、`emby-boxset-menu-screen.png`（合集菜单含「查看遗漏项」）、`emby-boxset-missing-dialog-screen.png`（标题「查看遗漏项」、列出 2 项遗漏）均已逐张目视。探针日志 `%LOCALAPPDATA%\Momoka\logs\shell-probe-20261224-164409329-27524\logs\emby-card-menu-ownership.txt` 记录客户区 1100×1240、窗口原点 (730,72)、菜单弹层 (209,134,158,821) 与 4 个守卫取样点均归主窗（弹层不压 5%/95% 两侧取样点）；窗口出现：进程启动 00:44:09.372 → 主窗口创建 00:44:10.230（约 0.86 s）→ 窗口显示前件 00:44:10.520（约 1.15 s），工作集未单独采集（本分区未接入 `prove.ps1` 场景表）。
 - **多选位置修正（2026-12-25，用户反馈「多选你放第一个？」）**：Emby 网页端 `getCommands` 的顺序是收藏／已看 → 多选 → 导航／下载／编辑／删除，多选自成一段；此前 Shell 把「多选」一律插在菜单最顶（基线 `9a45734f` 既有行为，本分支未改）。当时由 `ItemCommands.cs` 的 `InsertEmbySelect` 仅在 Emby 分支把它移到用户状态段（标记已观看／未观看、收藏、从继续观看移除）之后、组织段（添加到合集／播放列表／下载）与元数据段之前，前后各一条分隔线；没有用户状态行时退到组织段之前，再没有则接在播放／遗漏项段之后；飞牛／Plex 仍插最顶（Jellyfin 分支随后按同一落点处理，见 [Jellyfin封面菜单](Jellyfin封面菜单.md)）。新增用例「Emby 封面：多选排在用户状态之后、组织与元数据之前，自成一段」，`Momoka.EmbyCardMenuTests` **31/31**；Shell x64 Release **0 警告 0 错误**；探针重跑 `artifacts/probes/20261225-015417-emby-card-menu/` **总 1，通过 1，红 0**，截图 `emby-card-menu-screen.png` 目视：继续播放、详细信息、从头播放、从这里播放 ── 标记为已观看、标记为未观看、添加到收藏、从继续观看移除 ── **多选** ── 添加到合集…、加入播放列表…、下载到设备 ── 编辑元数据…、修改封面图…、搜索字幕…、识别、移除识别…、刷新元数据、媒体信息 ── 删除（焦点框在首项「继续播放」）。主树合并后复跑 `artifacts/probes/20261225-020524-emby-card-menu/` 同样 **总 1，通过 1，红 0**，截图菜单顺序一致。
 - **未覆盖（离线实证之外）**：真实 Emby 服务器返回的 `Collections/{id}/Missing` 数据形状与分页、`CanDownload`/`SupportsResume`/`CanDelete`/`CanEditItems` 的真实取值、真实 `Policy` 字段组合、真实 `ItemDetail.MediaInfo` 字节数、真实指针/键盘投递与读屏、页面播放三档验证。
+
+## 9. 当前菜单与转换边界（2026-12-30）
+
+### 9.1 本轮核对的一手源码
+
+本轮仅匿名下载 `https://app.emby.media/` 的公开静态文件；入口 `data-appversion=26.0.60` 是 Web 应用版本，不是服务器版本。副本在忽略目录 `artifacts/detail-menu/upstream/`，未登录、读取真实媒体或执行其中脚本。源码用于独立核对行为，没有复制到产品中。
+
+| 官方路径与符号 | 本轮核实结果 |
+| --- | --- |
+| `modules/common/itemmanager/baseitemcontroller.js` → `getCommands`、`canConvert` | 菜单按添加次序排列，以 `dividerAfter` 分组；转换检查媒体类型、集合类型、虚拟条目和用户的 `EnableMediaConversion`。文件 SHA256：`BB44C4B09D8EAE2083DA96B05D4D26E899B45E3DC48BF698C3131407D2A95E99`。 |
+| `item/item.js` → `getCommandOptions` | 详情更多明确传 `play:false`、`playFromBeginning:true`、`playAllFromHere:false`、`showSeason:true`，`showSeries` 仅在 TV 布局开启。`open:false` 不是当前普通菜单行的判据，转到当前条目实际由 `gotoItem` 控制。 |
+| `modules/shortcuts.js` → `showContextMenu` | 卡片菜单默认 `play:true`、`queue:true`、`playAllFromHere:!item.IsFolder`；没有默认启用 `playFromBeginning`，也不以额外的 `listContext` 布尔值决定「从这里播放」显隐。页面命令选项由容器传入。SHA256：`A7121605CC4AE893C292629FDC7134E4F3201B6B9E3318776A83D02D4DE879D7`。 |
+| `modules/emby-elements/emby-itemscontainer/emby-itemscontainer.js` → `getCommandOptions`，`modules/tabbedview/{videostab,seriestab,folderstab,itemstab,listcontroller}.js` | 容器读 `currentListOptions.commandOptions`；普通影视库及文件夹页的父类链未默认设置 `gotoItem` 或 `showSeries`。`folderstab` 只把列表 `context` 设为 `folders`。 |
+| `home/hometab.js` → `fetchSections`，`modules/tabbedview/sectionscontroller.js` → `getSectionListOptions` | 主页只给继续观看／接下来等分区增加对应移除命令，不默认开启 `gotoItem/showSeries`；分区命令选项原样交给列表容器。 |
+| `modules/itemcontextmenu.js`、`modules/common/itemmanager/itemmanager.js`、`modules/actionsheet/actionsheet.js` | 传递并遍历原命令数组，不按文案重新排序；菜单标题链接另由 `play !== false` 决定。 |
+| `modules/commandprocessor.js` → `playAllFromHere`、`playAllFromHereFoldersContext` | 点击后从卡片所在 `.itemsContainer` 的索引和 `fetchData` 获取后续项；文件夹上下文、`indexOnStartItemId` 或 `played/playback` 监控在服务器 ≥4.8.0.59 时用 `StartItemId` 定位。没有取数函数时退回当前容器的卡片编号；这是执行取数差异，不是额外的显隐门槛。 |
+| `modules/commandprocessor.js` → `convert`，`modules/sync/sync.js` → `showMenu`、`renderForm`、`setJobValues` | 转换打开 `mode:convert` 的动态表单；目标、配置和画质来自 `Sync/Options`。`sync.js` SHA256：`35496D9DBF875D7909CC9F074EEEAED0FE635A1E277D37A77BA35D684FD430A9`。 |
+| `modules/emby-apiclient/apiclient.js` → `createSyncJob` | 创建转换任务使用 `POST Sync/Jobs` 和 JSON 正文；接受任务与转换完成是两个状态。 |
+
+### 9.2 按对应页面显隐与用户明确差异
+
+以下决定替代前面历史表中的同类决定。2026-12-30 用户将「详细信息、从这里播放、媒体信息、打开所属剧集、打开所属季」改为参考各自服务网页端的对应页面显隐；不是全局删除五项。下表依据 Emby Web 26.0.60；其他来源不套用此处 Emby 条件。
+
+- [Jellyfin 对照表](Jellyfin封面菜单.md) §1–2：保留可用的「从这里开始播放」与「媒体信息」，网页命令表没有单独的「详细信息」或「打开所属剧集」。[飞牛影视对照表](飞牛影视-更多菜单对照.md) 的 `Eq` 分组没有这五项。
+- Plex Web 4.163.0 / 8246fd2：重新取回官方脚本核实，两套卡片菜单 `isGetInfoVisible` 和 `showGetInfo` 保留「媒体信息」；复制父级标识不是打开所属剧集或季，菜单也没有单独的详情导航。脚本和摘要见 [Plex 一手证据](../.claude/skills/momoka-plex-api/references/v2-login-official-evidence.json)，本次 `plex-main.js` 的 SHA256 为 `BDB3E4CE5D49B5EB6BE48E11A4AEA0F33A357561F8BF1E1303D31255F701CD97`。
+
+- Emby 按下面对应页面处理这五项与「打开」。`open:false` 不是普通条目菜单的总开关；独立「详细信息／转到条目／打开」对应 `gotoItem` 生成的 `link`，菜单标题链接另由 `play !== false` 决定，两者不能混为同一行。普通剧集卡片不额外增加「打开」。
+- 普通「立即播放／继续播放」菜单入口统一为「从头开始」，走从零开始的正式播放链，不显示两个重复的从头播放行。
+- 剧、季、单集及影视库卡片（含混合库）的「连播」放在「更多」里，有「从头开始」时紧随其后。单部电影隐藏「连播」。详情页与卡片共用普通菜单行，开启时在行末右侧显示勾，左侧只用原有图标位。切换只读写本机的 `AutoPlayNextEpisode` 偏好，不创建服务器任务。宽窄详情页和集列表标题旁不再另放连播开关。
+- 仅去掉「已观看／收藏」与「添加到合集／播放列表」之间的分隔线；「多选」继续独立分组。其余非空组的分隔规则保留，不能整体去掉全部分隔线。
+- 各影视库（含混合库）都保留 MoviePilot 与 AniBT 的既有搜索、字幕、整理和媒体管理入口，继续按当前连接、权限和条目资格显隐。
+
+| Emby 对应入口 | 详细信息／转到当前条目 | 从这里播放 | 媒体信息菜单行 | 打开所属剧集 | 打开所属季 |
+| --- | --- | --- | --- | --- | --- |
+| 桌面／手机详情主条目的更多 | 无独立行，标题也不链接当前页；未设 `gotoItem` 且 `play:false` | 隐藏，明确 `playAllFromHere:false` | 无；媒体信息由详情正文 `renderMediaInfo` 展示 | 隐藏，`showSeries` 仅 TV 布局开启 | 单集且有 `SeasonId` 时显示，`showSeason:true` |
+| 普通影视库、文件夹页、主页卡片及详情中的普通影视子卡片 | 默认无独立行；菜单标题可打开条目 | 单个可播放的非文件夹项显示；排除 `Program/Recording/TvChannel/Chapter` 及播放队列成员 | 无原生命令 | 默认隐藏，页面未设 `showSeries:true` | 单集且有 `SeasonId`，并且页面没有显式 `showSeason:false` 时显示 |
+| 播放列表详情的成员列表 | `getPlaylistListOptionsFn` 明确 `gotoItem:true`，有独立转到条目行 | 沿用单卡条件，并按成员列表顺序播放 | 无原生命令 | 默认隐藏 | 单集且有 `SeasonId` 时显示 |
+| TV 布局的详情主条目 | 同普通详情主条目 | 隐藏 | 无原生命令 | 季／单集显示，`showSeries:true` | 单集且有 `SeasonId` 时显示 |
+
+网页端的「从这里播放」先合并容器命令选项，再由快捷菜单默认设置 `playAllFromHere:!item.IsFolder`；是否有现成分页回调只影响后续取数方式。表中菜单标题链接描述的是网页端；Momoka 保留详情页主播放键和卡片主体导航。
+
+Momoka 在列表或主页货架中定位当前卡片，从该卡片起按显示顺序取同一来源的已加载条目，不把相邻货架或其他来源并入队列。找不到当前卡片时，不提供无有效队列的「从这里播放」。
+
+### 9.3 服务器后台转换
+
+「转换…」仅向 **Emby 且当前账号明确返回 `EnableMediaConversion=true`** 的入口开放；`false`、缺字段和权限尚未确认均隐藏并阻止提交。它与管理员、下载权限及播放时转码分别判断。适用电影、剧、季、单集、普通视频和影视库（含混合库）；音频、照片、图书、游戏、直播、播放列表库和合集库不在本轮范围。虚拟的非文件夹条目不转换。Jellyfin、飞牛影视和 Plex 不显示此动作。
+
+转换目标只读 `GET Sync/Options` 的 `ConvertSyncProvider`，参数包含当前用户、逗号连接的条目编号，目标变化时带 `TargetId` 重读。表单仅提供服务器声明的配置、画质、仅未观看、自动新增与数量上限；自定义配置可选 `mkv/mp4/ts`、`h264/hevc/h264,hevc/hevc,h264` 和 `aac/mp3/aac,mp3/aac,mp3,ac3`，自定义码率按 Mbps 换算为 bit/s。
+
+本轮只提供单项转换，多选菜单不提供此命令。确认后向同一 Emby 服务器提交 `POST Sync/Jobs`，正文包含用户、条目、转换目标及所选配置字段。提交前复查条目、来源身份、权限与选项；取消表单不创建任务。同一账号同一条目有操作进行时，重复点击不会再提交。若未能确认服务器是否接收，客户端不自动重发；在当前会话中再次操作该条目时，先提示核对服务器任务，默认取消。
+
+服务端接受只表示任务已提交，后台生成和保存转换文件由 Emby 负责。关闭弹窗或客户端不能撤销已经接受的任务，应到服务器转换管理中停止或删除。当前没有真实服务器写入或转换完成的验收证据。

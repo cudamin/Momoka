@@ -32,7 +32,7 @@ internal static class PosterDialogStyleTests
             var hint = Resource(Theme("Styles"), "EgPanelHintStyle");
             Assert.Equal("{StaticResource EgCaptionStyle}", (string?)hint.Attribute("BasedOn"));
             Assert.True(hint.Elements().Any(e => (string?)e.Attribute("Property") == "TextWrapping" && (string?)e.Attribute("Value") == "Wrap"));
-            foreach (var (name, count) in new[] { ("JellyfinMediaInfoDialog", 2), ("PlexMenuDialogs", 3), ("LibraryBatchDialogs", 1) })
+            foreach (var (name, count) in new[] { ("JellyfinMediaInfoDialog", 2), ("PlexMenuDialogs", 3), ("LibraryBatchDialogs", 2) })
             {
                 var code = File.ReadAllText(Shell("Views", name + ".cs"));
                 Assert.Equal(count, code.Split("EgPanelHintStyle").Length - 1, name);
@@ -765,6 +765,12 @@ internal static class PosterDialogStyleTests
             Assert.Equal("{StaticResource DefaultRadioMenuFlyoutItemStyle}", (string?)Resource(styles, "EgPanelRadioMenuItemStyle").Attribute("BasedOn"));
             foreach (var key in new[] { "EgPanelMenuItemStyle", "EgPanelSubMenuItemStyle", "EgPanelRadioMenuItemStyle" })
                 Assert.Equal("{StaticResource EgPanelMenuRowPadding}", Setter(Resource(styles, key), "Padding"));
+            var autoplay = Resource(styles, "EgContinueMenuItemStyle");
+            Assert.Equal("MenuFlyoutItem", (string?)autoplay.Attribute("TargetType"));
+            Assert.Equal("{StaticResource EgPanelMenuItemStyle}", (string?)autoplay.Attribute("BasedOn"));
+            var check = autoplay.Descendants().Single(e => (string?)e.Attribute("Content") == "{TemplateBinding Icon}");
+            Assert.Equal("Right", (string?)check.Attribute("HorizontalAlignment"));
+            Assert.Equal("1", (string?)check.Attribute("Grid.Column"));
             Assert.False(Resource(styles, "EgPanelSwitchStyle").Elements().Any(e => (string?)e.Attribute("Property") == "HeaderTemplate"));
             Assert.Equal("{StaticResource EgPanelInlineLabelStyle}", (string?)Resource(styles, "EgPanelDateHeaderTemplate").Elements().Single().Attribute("Style"));
             Assert.False(XElement.Load(Shell("App.xaml")).Descendants().Any(e => (string?)e.Attribute("Source") == Scope));
@@ -957,7 +963,9 @@ internal static class PosterDialogStyleTests
             Assert.Contains("menu.MenuFlyoutPresenterStyle = presenterStyle", source);
             Assert.Contains("if (row.IsMultiSelect)", source);
             Assert.Contains("if (canContinue?.Invoke() != false) select?.Invoke(card)?.Invoke();", source);
-            Assert.Equal(source.Split("new MenuFlyoutItem").Length, source.Split("EgPanelMenuItemStyle").Length);
+            Assert.Equal(2, source.Split("EgContinueMenuItemStyle").Length);
+            Assert.Equal(source.Split("new MenuFlyoutItem").Length,
+                source.Split(["EgPanelMenuItemStyle", "EgContinueMenuItemStyle"], StringSplitOptions.None).Length);
             Assert.Contains("EgPanelSubMenuItemStyle", source);
             Assert.Contains("submenu.Items.Add(BuildEntry(child, invoke))", source);
             var check = File.ReadAllText(Shell("ShellNavigationProbe.PosterDialogs.cs"));
@@ -1209,6 +1217,51 @@ internal static class PosterDialogStyleTests
             foreach (var part in new[] { "var dateWidth = dateFrame.ActualWidth", "clear.ActualWidth + dateRow.ColumnSpacing",
                 "dateFrame.ActualWidth - dateRow.ActualWidth", "date.Date = initialDate", "dateFrame.ActualWidth - dateWidth" })
                 Assert.Contains(part, probe);
+        });
+
+        Test("影视菜单探针按来源核对网页入口并实际点击保留的媒体信息和列表播放", () =>
+        {
+            var probe = File.ReadAllText(Shell("ShellNavigationProbe.PosterDialogs.cs"));
+            var guard = probe.Split("private static void RequireStreamlinedItemMenu(")[1]
+                .Split("private async Task CheckPosterQueueAsync")[0];
+            CheckGuard(guard);
+            foreach (var command in new[] { "Details", "MediaInfo", "MoreMediaInfo", "OpenSeason", "OpenSeries" })
+                Assert.Throws<AssertionException>(() => CheckGuard(guard.Replace("ItemCommand." + command, "ItemCommand.Delete", StringComparison.Ordinal)));
+            Assert.Contains("RequireStreamlinedItemMenu(menu.Items, item);", probe);
+            var fill = probe.Split("private async Task CheckPosterMenuFillAsync")[1];
+            Assert.Contains("RequireStreamlinedItemMenu(menu.Items, card.Item);", fill);
+            var plex = fill.Split("ItemCommand[] plexRows = [")[1].Split("];")[0];
+            Assert.Contains("ItemCommand.MediaInfo", plex);
+            Assert.Contains("ItemCommand.RefreshMetadata", plex);
+            var emby = File.ReadAllText(Shell("ShellNavigationProbe.EmbyCardMenu.cs"));
+            Assert.Contains("RequireStreamlinedItemMenu(MenuItems(), card.Card!.Item);", emby);
+            Assert.Contains("RequireStreamlinedItemMenu(MenuItems(), boxItem);", emby);
+            Assert.Contains("ItemCommands.Run(ItemCommand.MediaInfo, fixture.Session, fixture.Actions, page, card.Card!);", emby);
+            Assert.DoesNotContain("MenuItems().Single(row => row.Tag is ItemCommand.MediaInfo)", emby);
+            foreach (var check in new[] { "CheckEmbyWebNavigationAsync", "没有实际列表仍显示从这里播放",
+                "Single(row => row.Tag is ItemCommand.PlayAllFromHere)", "Single(row => row.Tag is ItemCommand.OpenSeason)",
+                "无 SeasonId 的单集显示打开所属季", "文件夹仍显示从这里播放" }) Assert.Contains(check, emby);
+            var plexProbe = File.ReadAllText(Shell("ShellNavigationProbe.PlexMenu.cs"));
+            Assert.Contains("RequireStreamlinedItemMenu(items, poster.Card!.Item);", plexProbe);
+            Assert.Contains("new object[] { ItemCommand.PlayFromBeginning, ItemCommand.MediaInfo }", plexProbe);
+            Assert.Contains("ClickMenuItemAsync(moviePoster, \"媒体信息\")", plexProbe);
+            Assert.DoesNotContain("ItemCommands.Run(ItemCommand.MediaInfo", plexProbe);
+            var jellyfin = File.ReadAllText(Shell("ShellNavigationProbe.JellyfinCardMenu.cs"));
+            Assert.Contains("InvokeMenu(ItemCommand.PlayAllFromHere);", jellyfin);
+            Assert.Equal(2, jellyfin.Split("InvokeMenu(ItemCommand.MoreMediaInfo);").Length - 1);
+            Assert.DoesNotContain("ItemCommands.Run(ItemCommand.MoreMediaInfo", jellyfin);
+
+            static void CheckGuard(string source)
+            {
+                foreach (var command in new[] { "Details", "MediaInfo", "MoreMediaInfo", "OpenSeason", "OpenSeries" })
+                    Assert.Contains("ItemCommand." + command, source);
+                Assert.Contains("item.Source?.Connection.ServerKind == MediaServerKind.Emby", source);
+                Assert.Contains("!emby || entry.Tag is not (ItemCommand.MediaInfo", source);
+                Assert.Contains("!item.IsPlayable || entry.Tag is not ItemCommand.Play", source);
+                Assert.Contains("entry.Tag is not ItemCommand.RestartPlay || item.IsFnNasResumeRecord", source);
+                Assert.Contains("!entries.Any(row => row.Tag is ItemCommand.PlayFromBeginning)", source);
+                Assert.Contains("RequireStreamlinedItemMenu(submenu.Items, item)", source);
+            }
         });
 
         Test("菜单行核对正在显示的模板和窄档帧，防止只读 Setter 漏掉设备内距", () =>

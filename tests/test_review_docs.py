@@ -106,7 +106,7 @@ class ReviewDocsTests(unittest.TestCase):
         self.mutate("docs/MoviePilot订阅.md", "五个来源始终显示", "来源隐藏", "R18-006")
 
     def test_plex_fnnas_scope(self):
-        self.mutate("docs/Plex支持.md", "Plex 没有", "与飞牛影视同样待遇；Plex 没有", "R18-007")
+        self.mutate("docs/Plex支持.md", "# Plex\n", "# Plex\n\n与飞牛影视同样待遇。\n", "R18-007")
 
     def test_fnnas_management_is_current(self):
         self.mutate(docs.FNNAS_ENDPOINTS, "对应服务端路由见", "随原生管理页退役，原路由见",
@@ -179,6 +179,23 @@ class ReviewDocsTests(unittest.TestCase):
     def test_emby_sdk_version_evidence(self):
         self.mutate(docs.EMBY_SDK, "4.10.1.0 Release", "unrecorded", "Emby SDK version evidence")
         self.mutate(docs.EMBY_SDK, "2026-11-02", "undated", "Emby SDK version evidence")
+
+    def test_emby_menu_conversion_contract(self):
+        for path, required in (
+            (docs.EMBY_MENU, "「多选」继续独立分组"),
+            (docs.EMBY_MENU, "行末右侧显示勾"),
+            (docs.EMBY_MENU, "左侧只用原有图标位"),
+            (docs.EMBY_MENU, "不是全局删除五项"),
+            (docs.EMBY_MENU, "gotoItem:true"),
+            (docs.EMBY_MENU, "isGetInfoVisible"),
+            (docs.EMBY_SKILL, "未知、缺字段和 `false` 都拒绝"),
+            (docs.EMBY_ENDPOINTS, "缺失或超时正文不能触发重复创建"),
+            (docs.BACKEND_MATRIX, "Emby封面菜单.md#9-当前菜单与转换边界2026-12-30"),
+            ("PRIVACY.md", "**Emby background media conversion.**"),
+            ("PRIVACY.md", "不能撤销任务"),
+        ):
+            with self.subTest(path=path, required=required):
+                self.mutate(path, required, "[omitted]", "Emby menu and conversion documentation")
 
     def test_emby_sdk_license_boundary(self):
         self.mutate(docs.EMBY_SDK, "不要复制或引入 SDK 代码", "允许复制", "Emby SDK license boundary")

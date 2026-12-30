@@ -129,6 +129,9 @@ internal sealed partial class ShellNavigationProbe
                     or ShellProbeSections.FilterReturn or ShellProbeSections.PreviewLayout or ShellProbeSections.DesignTokens or ShellProbeSections.MoreForms
                     or ShellProbeSections.SelectionSurfaces or ShellProbeSections.SelectionHosts)) return;
             }
+            if (_options.ProbeSections is { } detailSections && detailSections.Contains(ShellProbeSections.DetailLayout)
+                && !detailSections.Contains(ShellProbeSections.Performance))
+                await CaseAsync("电影与单集宽窄布局、更多菜单连播读写", PerformanceDetailShapeAsync, 60, section: ShellProbeSections.DetailLayout);
             if (_options.ProbeSections is { Count: 1 } cardOnly
                 && (cardOnly.Contains(ShellProbeSections.DetailCards) || cardOnly.Contains(ShellProbeSections.DetailLayout)))
             {
@@ -306,7 +309,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("媒体库多选、权限恢复、取消剩余与逐项结果（匿名UIA）", LibraryBatchAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("Jellyfin 媒体库标签、排序、筛选、布局与建议", JellyfinLibraryAsync, 90, section: paging);
             await CaseAsync("Jellyfin 筛选面板：紧凑版式、双列类型浮层、底栏与 10.10 参数", JellyfinFilterPanelAsync, 180, section: ShellProbeSections.JellyfinFilter);
-            await CaseAsync("Jellyfin 卡片更多菜单：从这里开始播放、全部下载、媒体信息与多选（匿名）", JellyfinCardMenuAsync, 180, section: ShellProbeSections.JellyfinCardMenu);
+            await CaseAsync("Jellyfin 卡片更多菜单：从头开始、从这里播放、媒体信息与多选（匿名）", JellyfinCardMenuAsync, 180, section: ShellProbeSections.JellyfinCardMenu);
             await CaseAsync("Emby 封面更多菜单、媒体信息与合集遗漏项弹窗（匿名离线）", EmbyCardMenuAsync, 180, section: ShellProbeSections.EmbyCardMenu);
             await CaseAsync("Jellyfin 两版最新剧集逐集保留（匿名宽窄货架）", JellyfinLatestShelfAsync, 90, section: ShellProbeSections.JellyfinLatest);
             await CaseAsync("Emby与Jellyfin继续观看紧凑页头", LibraryHeaderPolishAsync, 90, section: ShellProbeSections.Library);
@@ -540,7 +543,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("性能：普通库深返回窗口、双向分页与宽窄锚点", PerformanceDeepLibraryReturnAsync, 90, section: ShellProbeSections.Performance);
             await CaseAsync("性能：普通根缓存返回、换库清空与搜索淘汰", PerformanceLibraryCacheAsync, 60, section: ShellProbeSections.Performance);
             await CaseAsync("性能：真实首帧先呈现、晚图淡入与导航取消", PerformanceBrowsePresentationAsync, 90, section: ShellProbeSections.Performance);
-            await CaseAsync("性能：详情同类型通知去重与真实绑定更新", PerformanceDetailShapeAsync, 30, section: ShellProbeSections.Performance);
+            await CaseAsync("性能：详情同类型通知去重与真实绑定更新", PerformanceDetailShapeAsync, 60, section: ShellProbeSections.Performance);
             await CaseAsync("性能：详情竖滚帧节奏、悬浮卡片当帧同步与分段耗时", PerformanceDetailScrollAsync, 60, section: ShellProbeSections.Performance);
             await CaseAsync("性能：2000集长剧按需卡、全局季跳与长季首屏", PerformanceLongSeriesAsync, 90, section: ShellProbeSections.Performance);
             await CaseAsync("性能：真实搜索页往返退订、来源切换与迟到通知", PerformanceSearchVisitsAsync, 45, section: ShellProbeSections.Performance);
@@ -1203,7 +1206,7 @@ internal sealed partial class ShellNavigationProbe
     {
         public AppSettings Settings { get; } = new();
         public FakeTransport Transport { get; } = new();
-        public FakeActions Actions { get; } = new();
+        public FakeActions Actions { get; }
         public EmbySession Session { get; }
         public ISettingsService SettingsService { get; }
         public EmbyImageStore Images { get; }
@@ -1233,6 +1236,7 @@ internal sealed partial class ShellNavigationProbe
             var store = new SettingsStore(paths, PassthroughSecretProtector.Instance);
             var vault = new CredentialVault(PassthroughSecretProtector.Instance);
             SettingsService = new SettingsService(store, Settings);
+            Actions = new FakeActions { PlaybackSettings = SettingsService };
             Session = new EmbySession(Settings, store, vault, device ?? DeviceIdentity.Create("offline-shell", "test"), Transport);
             Images = new EmbyImageStore(Session, Path.Combine(root, "images"));
             var moviePilot = new MoviePilotService(new MoviePilotClient(moviePilotTransport ?? new RejectNetwork()),
@@ -1459,8 +1463,19 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    private sealed class FakeActions : IShellActions, IJellyfinProbeClipboardOwner
+    private sealed class FakeActions : IShellActions, IJellyfinProbeClipboardOwner, IContinuePlayback
     {
+        public ISettingsService? PlaybackSettings { get; init; }
+        public bool ContinuePlay
+        {
+            get => PlaybackSettings?.Settings.Playback.AutoPlayNextEpisode == true;
+            set
+            {
+                if (PlaybackSettings is null) return;
+                PlaybackSettings.Settings.Playback.AutoPlayNextEpisode = value;
+                PlaybackSettings.Save();
+            }
+        }
         public JellyfinProbeClipboard MediaInfoClipboard { get; } = new();
         public int Plays { get; private set; }
         public bool HasPendingVideoQueue { get; set; }

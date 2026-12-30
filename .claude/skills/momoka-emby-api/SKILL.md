@@ -48,6 +48,8 @@ description: "Momoka 与 Emby Server 的 REST 协议层：基址、鉴权头、�
 
 下载入口按 `GET /Users/{Id}` 的账号策略显隐：只有明确 `false` 才收起，`null` 照旧显示，服务器仍是最终闸门；整剧/整季下载看账号策略，不看条目自己的 `CanDownload`。图片上传的两种正文（条目原始字节、用户头像 Base64 文本）与规格冲突见 [传输与鉴权](references/http-and-auth.md#正文形状不是一套)。
 
+媒体转换与下载权限分开：仅 Emby 当前账号明确 `EnableMediaConversion=true` 才显示并允许提交；未知、缺字段和 `false` 都拒绝。2026-12-30 对照官方 Web 26.0.60 的 `baseitemcontroller.canConvert`、`modules/sync/sync.js` 与 `ApiClient.createSyncJob`，接入电影、剧、季、单集、视频及影视库（含混合库）。目标和选项经 `GET Sync/Options?IncludeProviders=ConvertSyncProvider` 读取，确认后以 JSON `POST Sync/Jobs`；成功只表示服务器接受后台任务。入口与执行层都复查来源、权限和当前选项，不能重用旧权限或盲重发。请求字段与固定源码见 [转换端点](references/endpoints.md#服务器后台媒体转换2026-12-30)，菜单按对应页面显隐、用户明确差异和 MoviePilot 保留范围见 [Emby 封面菜单](../../../docs/Emby封面菜单.md#9-当前菜单与转换边界2026-12-30)。
+
 ## 实时通知
 
 `EmbyRealtimeProtocol.Handshake` 的公开 `Url` 不携带凭据；唯一例外是 Emby 的 WebSocket 线缆 URI（内部 `EmbyRealtimeWireUri`）在 `deviceId` 外追加 `api_key`（官方 JS `openWebSocket` 与官方 C# `GetWebSocketUrl` 都这样传；服务端只认这个查询参数挂载会话并推送 `LibraryChanged`，仅请求头虽 101 但不挂载）。`ToString()` 强制脱敏，且该 URI 只传给 `ClientWebSocket.ConnectAsync`；Jellyfin、Plex、飞牛影视、REST 与播放器交接仍严禁 URL 令牌。该例外受「设置 → 通知 → Emby 实时库通知」开关门控，**默认关闭**（`UiSettings.EmbyRealtimeNotifications`，缺键旧文件同样关）；那一格只在已连接 Emby 服务器时显示，关闭时 `EmbyRealtimeWatch.Attach(..., allowEmby)` 默认跳过 Emby 来源、不建立仅请求头的 101 空连接，Jellyfin/Plex 照常连接。拨动即保存并经 `ShellPrefs.ApplyEmbyRealtime` 让主页当场重挂实时通道。Emby 的 WebSocket 挂在已确认 API 基址的 `embywebsocket`（通常是 `/emby/embywebsocket`），保留代理前缀，不换成别家客户端猜的别名。`EmbyRealtimeConnection` 与 Jellyfin、Plex 共用，`AllowAutoRedirect=false`，同源与跨源重定向都拒绝；握手异常转成不含原始 URI 的脱敏异常，日志只记类型。重连读原始作用域当前连接，按 1/2/4/8/16/30 秒退避，源或首页退出即取消。例外范围与风险见 [安全与凭据 E-001](../../../docs/rules/安全与凭据.md#规则例外台账)。

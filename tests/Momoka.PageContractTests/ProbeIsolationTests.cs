@@ -40,6 +40,11 @@ internal static class ProbeIsolationTests
             Assert.DoesNotContain("SystemClipboard", flow);
             Assert.DoesNotContain("CopyNotice = \"已复制媒体信息\"", flow);
             Assert.Contains("CopyNotice = copyNotice", flow);
+            Assert.Contains("RequireStreamlinedItemMenu(MenuItems(), card.Card!.Item);", flow);
+            Assert.Contains("InvokeMenu(ItemCommand.PlayFromBeginning);", flow);
+            Assert.Contains("InvokeMenu(ItemCommand.PlayAllFromHere);", flow);
+            Assert.Equal(2, flow.Split("InvokeMenu(ItemCommand.MoreMediaInfo);").Length - 1);
+            Assert.DoesNotContain("ItemCommands.Run(ItemCommand.MoreMediaInfo", flow);
             var copy = flow.Split("async Task<string> CopyAsync(")[1];
             var guard = copy.IndexOf("Require(clipboard.Owns(button)", StringComparison.Ordinal);
             Assert.True(guard >= 0 && guard < copy.IndexOf("new ButtonAutomationPeer(button).Invoke();", StringComparison.Ordinal));

@@ -14,6 +14,7 @@ using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Services;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Platform;
 using Momoka.Shell.Services;
 using Momoka.Shell.ViewModels;
@@ -2260,6 +2261,18 @@ public sealed partial class DetailPage : Page, IShellContent
             GlyphPulse.Play(action == CardAction.Watched ? ColumnWatchedGlyphs : ColumnFavoriteGlyphs);
     }
 
+    private MenuFlyoutItemBase? CreateContinueMenuItem()
+    {
+        if (ViewModel.ContinueVisibility != Visibility.Visible) return null;
+        var entry = ItemCommands.ContinueMenuItem("DetailContinueMenuItem", ViewModel.ContinuePlay);
+        entry.Click += (_, _) =>
+        {
+            if (_moreMenu?.Items.Contains(entry) == true && ViewModel.ContinueVisibility == Visibility.Visible)
+                ViewModel.ContinuePlay = !ViewModel.ContinuePlay;
+        };
+        return entry;
+    }
+
     /// <summary>
     /// The menu is a view concern: its anchor is a laid-out control and its entries are WinUI flyout
     /// elements. The view model only supplies the currently loaded domain item and the sibling episodes
@@ -2270,9 +2283,9 @@ public sealed partial class DetailPage : Page, IShellContent
     /// 那一头去。
     /// </para>
     /// <para>
-    /// 2026-11-14 用户令「把从头开始按钮折叠进更多按钮」：有断点时在「继续播放」下面多一行「从头开始」，
+    /// 「从头开始」排在「连播」之前，
     /// 动作仍是这一页的 <see cref="ViewModels.DetailViewModel.RestartCommand"/> —— 起点、媒体源、音轨和字幕
-    /// 都取这一页当前的选择。没有断点时不递这一行，菜单和从前一样。
+    /// 都取这一页当前的选择。
     /// </para>
     /// <para>
     /// 2026-11-19 用户令「把沉浸模式中的预告片按钮收进更多按钮中」：同一套做法，操作排上那颗「预告片」不再
@@ -2303,13 +2316,14 @@ public sealed partial class DetailPage : Page, IShellContent
             changed: ViewModel.CaptureReload(),
             removed: ViewModel.CaptureRemoval(),
             presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"],
+            self: true,
             restart: ViewModel.RestartVisibility == Visibility.Visible
                 ? () => ViewModel.RestartCommand.Execute(null) : null,
             // 点「预告片」这一行时先把这一张收掉，再在「更多」那颗键上开预告片自己的菜单；排到下一拍是为了
             // 不在一张浮层正在收的时候去开另一张。真正能不能开仍由 ShowTrailersAsync 自己核对。
             trailer: ViewModel.TrailerButtonVisibility == Visibility.Visible
                 ? () => DispatcherQueue.TryEnqueue(() => _ = ShowTrailersAsync(anchor)) : null,
-            playFromHere: c => ItemCommands.PlayFromHere(ViewModel, c));
+            continuePlayback: CreateContinueMenuItem);
         _moreMenu = menu;
         menu.Closed += (_, _) =>
         {
