@@ -5,6 +5,7 @@ using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
+using Momoka.Theming;
 using Windows.Graphics.Imaging;
 
 namespace Momoka.Shell;
@@ -94,6 +95,137 @@ internal sealed partial class ShellNavigationProbe
             Require(server.Writes.Count == 0, "热门订阅封面打开详情产生了写入");
         }
         await CheckHistoryPagingAsync();
+    }
+
+    private async Task MoviePilotPopularFiltersAsync()
+    {
+        using var posters = new SearchPosterServer(await LibraryCoverFixtureAsync(1));
+        using var server = new SubscriptionProbeServer { PopularPosterUrl = posters.Url };
+        using var service = SubscriptionService(server).Service;
+        Require(await service.RefreshAvailabilityAsync(), "热门筛选匿名连接失败");
+        var page = new MoviePilotSubscriptionsPage();
+        using var mounted = MountProbePage(page, restoreWindow: true, afterRemove: ThemeHost.Capture());
+        ThemeHost.Register(page);
+        ThemeHost.Apply(new UiSettings { Theme = UiThemes.DefaultId, AppearanceMode = UiThemes.ModeDark });
+        page.Attach(new MoviePilotSubscriptionsRequest(service, HomeLayout.MoviePilotMovies, _ => { }));
+        await LayoutAsync(page);
+        SelectTab("PopularTabButton");
+        var popular = Get<MoviePilotSubscriptionPopularView>(page, "Popular");
+        await CheckQueryAsync(1, "电影", "count");
+        RequirePopularToolbar(popular);
+        await SaveProbeScreenAsync("mp-popular-toolbar-screen.png");
+
+        await UsePopularMenuAsync(popular, "Sort", "PopularSortCount", "PopularSortTime", "mp-popular-sort-screen.png");
+        await CheckQueryAsync(2, "电影", "time");
+        await UsePopularMenuAsync(popular, "Genre", "PopularGenreAll", "PopularGenre28");
+        await CheckQueryAsync(3, "电影", "time", "28");
+        var slider = Get<Slider>(popular, "RatingSlider");
+        var range = (IRangeValueProvider)new SliderAutomationPeer(slider).GetPattern(PatternInterface.RangeValue);
+        var readout = Get<TextBlock>(popular, "RatingReadout");
+        Require(range.Value == 0 && readout.Text == "全部", "默认评分未显示全部");
+        foreach (var rating in new[] { 2, 6, 10, 7 })
+        {
+            range.SetValue(rating);
+            Require(readout.Text == $"≥ {rating}" && server.PopularReads == 3, "拖动途中读数滞后或触发了额外查询");
+        }
+        await UntilAsync(() => popular.ViewModel.MinRating == 7);
+        await CheckQueryAsync(4, "电影", "time", "28", "7");
+        var card = popular.ViewModel.Items.Single();
+        await UsePopularMenuAsync(popular, "Genre", "PopularGenre28", null, "mp-popular-genre-screen.png");
+        await UsePopularMenuAsync(popular, "Sort", "PopularSortTime", "PopularSortTime");
+        Require(server.PopularReads == 4 && ReferenceEquals(card, popular.ViewModel.Items.Single()), "取消菜单或重选当前项触发了查询");
+        await SaveProbeScreenAsync("mp-popular-selected-screen.png");
+        range.SetValue(8);
+        SelectTab("HistoryTabButton");
+        await UntilAsync(() => popular.Visibility == Visibility.Collapsed);
+        SelectTab("PopularTabButton");
+        await CheckQueryAsync(5, "电影", "time", "28", "8");
+        Require(range.Value == 8 && readout.Text == "≥ 8", "切到历史再返回丢失了最后的评分");
+        await LayoutAtClientSizeAsync(page, 420, 640);
+        RequirePopularToolbar(popular);
+        await SaveProbeScreenAsync("mp-popular-narrow-screen.png");
+        ThemeHost.Apply(new UiSettings { Theme = UiThemes.DefaultId, AppearanceMode = UiThemes.ModeLight });
+        page.Attach(new MoviePilotSubscriptionsRequest(service, HomeLayout.MoviePilotSeries, _ => { })
+        { Tab = SubscriptionLibraryTab.Popular });
+        await CheckQueryAsync(6, "电视剧", "count");
+        Require(range.Value == 0 && readout.Text == "全部", "切换剧集后评分没有重置为全部");
+        await UsePopularMenuAsync(popular, "Genre", "PopularGenreAll", "PopularGenre10759", "mp-popular-series-light-screen.png");
+        await CheckQueryAsync(7, "电视剧", "count", "10759");
+        await UsePopularMenuAsync(popular, "Genre", "PopularGenre10759", "PopularGenre10768");
+        await CheckQueryAsync(8, "电视剧", "count", "10768");
+        await UsePopularMenuAsync(popular, "Genre", "PopularGenre10768", null, "mp-popular-series-selected-screen.png");
+        Require(server.PopularReads == 8, "重新查看末尾风格触发了额外查询");
+        RequirePopularToolbar(popular);
+        await SaveProbeScreenAsync("mp-popular-light-screen.png");
+        range.SetValue(9);
+        page.Release();
+        await Task.Delay(400);
+        Require(popular.ViewModel.MinRating == 0 && server.PopularReads == 8, "页面释放后仍应用了未提交的评分");
+        Require(server.Writes.Count == 0, "筛选产生了服务器写入");
+
+        void SelectTab(string name) => ((IToggleProvider)new ToggleButtonAutomationPeer(Get<ToggleButton>(page, name))
+            .GetPattern(PatternInterface.Toggle)).Toggle();
+
+        async Task CheckQueryAsync(int reads, string type, string sort, string? genre = null, string? rating = null)
+        {
+            await UntilAsync(() => popular.ViewModel.Items is [{ Poster.PixelWidth: > 0 }] && !popular.ViewModel.Loading
+                && HomeMotion.CurrentBoard(popular) is null);
+            await LayoutAsync(popular);
+            Require(server.PopularReads == reads && server.PopularQuery == (type, sort, genre, rating),
+                $"第 {reads} 次热门查询不符：实际 {server.PopularReads} 次，{server.PopularQuery}");
+        }
+    }
+
+    private static void RequirePopularToolbar(MoviePilotSubscriptionPopularView popular)
+    {
+        var row = Get<WrapRow>(popular, "PopularFilters");
+        var buttons = row.Children.OfType<Button>().ToArray();
+        var rating = Get<Grid>(popular, "RatingFilter");
+        var pill = Get<Border>(popular, "RatingPill");
+        var slider = Get<Slider>(popular, "RatingSlider");
+        Require(buttons.Select(button => button.Name).SequenceEqual(new[] { "SortButton", "GenreButton" })
+            && buttons.All(button => button.IsLoaded && button.Flyout is Flyout { IsOpen: false }
+                && button.ActualHeight == 32 && AutomationProperties.GetItemStatus(button).Length > 0), "热门筛选按钮、当前值或收起状态不符");
+        Require(row.Children.Count == 3 && pill.ActualHeight == 32 && pill.ActualWidth <= 304 && slider.ActualWidth >= 120
+            && AutomationProperties.GetItemStatus(slider) == Get<TextBlock>(popular, "RatingReadout").Text,
+            $"评分胶囊尺寸或当前值不符：{pill.ActualWidth}×{pill.ActualHeight}，滑块宽 {slider.ActualWidth}");
+        foreach (var line in buttons.Cast<FrameworkElement>().Append(rating).Select(element => Bounds(element, row)).GroupBy(rect => rect.Top))
+            Require(line.First().Left >= 0 && line.Last().Right <= row.ActualWidth + 1
+                && Math.Abs(line.First().Left + line.Last().Right - row.ActualWidth) <= 3, "热门筛选菜单未居中或越界");
+    }
+
+    private async Task UsePopularMenuAsync(MoviePilotSubscriptionPopularView popular, string field, string current,
+        string? next, string? screenshot = null)
+    {
+        var button = Get<Button>(popular, field + "Button");
+        var menu = Get<Flyout>(popular, field + "Menu");
+        var list = Get<ListView>(popular, field + "List");
+        var chevron = Get<FontIcon>(popular, field + "Chevron");
+        InvokeSubscriptionButton(button);
+        await UntilAsync(() => menu.IsOpen && list.IsLoaded && list.Items.Count > 0);
+        await LayoutAsync(list);
+        RequireMenuChrome(field);
+        var entries = list.Items.Cast<PopularFilterChoice>().ToArray();
+        var selected = entries.Single(entry => entry.IsChecked);
+        Require(selected.AutomationId == current && selected.Label == AutomationProperties.GetItemStatus(button)
+            && chevron.Glyph == "\uE70E", field + " 菜单勾选和按钮不一致");
+        if (screenshot is not null) await SaveProbeScreenAsync(screenshot, OpenMenuPopup());
+        Require(list.ContainerFromItem(selected) is ListViewItem row && Bounds(row, list).Top >= -1
+            && Bounds(row, list).Bottom <= list.ActualHeight + 1
+            && Descendants(row).OfType<FontIcon>().Any(icon => icon.Visibility == Visibility.Visible),
+            $"{field} 菜单未显示当前选项的勾选：{selected.Label}");
+        if (next is null) menu.Hide();
+        else
+        {
+            var item = entries.Single(entry => entry.AutomationId == next);
+            list.ScrollIntoView(item);
+            await UntilAsync(() => list.ContainerFromItem(item) is ListViewItem { IsLoaded: true });
+            var peer = new ListViewItemDataAutomationPeer(item, new ListViewAutomationPeer(list));
+            ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
+        }
+        await UntilAsync(() => !menu.IsOpen && chevron.Glyph == "\uE70D" && OpenMenuPopups().Length == 0);
+        var expected = entries.Single(entry => entry.AutomationId == (next ?? current)).Label;
+        Require(Get<TextBlock>(popular, field + "ButtonText").Text == expected, field + " 收起后未显示对应的值");
     }
 
     private async Task CheckPopularLoadingAsync()

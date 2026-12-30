@@ -58,7 +58,7 @@ function Assert-ProbeExecutable([string]$Target, [switch]$RequireDualScreen) {
 $allSections = @(
     'poster-contrast', 'fnnas-episode-tabs',
     'shell', 'settings', 'settings-scroll', 'shortcuts', 'shaders', 'svp', 'library', 'library-controls', 'page-tabs', 'library-paging', 'detail-cards', 'detail-layout', 'person',
-    'search', 'moviepilot', 'moviepilot-subscription-detail', 'moviepilot-resources', 'moviepilot-client-features', 'moviepilot-detail-delete', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
+    'search', 'moviepilot', 'moviepilot-popular', 'moviepilot-subscription-detail', 'moviepilot-resources', 'moviepilot-client-features', 'moviepilot-detail-delete', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
     'metadata', 'performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'performance-rows', 'motion-rows', 'performance-volume', 'motion-volume', 'performance-posters', 'motion-posters', 'motion-preferences', 'library-return', 'filter-return', 'preview-layout', 'design-tokens', 'more-forms', 'selection-surfaces', 'selection-hosts', 'poster-press', 'sidebar-pointer', 'wall-pointer', 'chapter-pointer', 'materials', 'plex-state', 'plex-menu', 'jellyfin-latest', 'jellyfin-upload',
     'music', 'music-controls', 'music-layout', 'motion', 'micro-motion', 'fnnas-subtitles', 'fnnas-toolbar', 'fnnas-menu', 'jellyfin-filter',
     'emby-card-menu', 'jellyfin-card-menu', 'person-layout', 'search-state'
@@ -688,7 +688,7 @@ if ($Mode -eq 'selftest') {
         $summary.originalRun.verdict -eq 'pass' -and $summary.hostExitCode -eq 0 -and
         $summary.screenActual -eq $primaryScreen -and $summary.verdict -eq 'pass') '归档重判未保留原运行身份、退出码、主屏及结论。'
 
-    foreach ($controls in @('library-controls','music-controls','page-tabs','micro-motion','detail-layout','moviepilot-subscription-detail','performance-journey','performance-scroll','performance-lifetime','performance-rows','motion-rows','performance-volume','motion-volume','performance-posters','motion-posters','motion-preferences','library-return','filter-return','preview-layout','design-tokens','more-forms','selection-surfaces','selection-hosts','poster-press','sidebar-pointer','wall-pointer','chapter-pointer')) {
+    foreach ($controls in @('library-controls','music-controls','page-tabs','micro-motion','detail-layout','moviepilot-popular','moviepilot-subscription-detail','performance-journey','performance-scroll','performance-lifetime','performance-rows','motion-rows','performance-volume','motion-volume','performance-posters','motion-posters','motion-preferences','library-return','filter-return','preview-layout','design-tokens','more-forms','selection-surfaces','selection-hosts','poster-press','sidebar-pointer','wall-pointer','chapter-pointer')) {
         $fixture = Write-Report $controls @('甲') @($true)
         [IO.File]::WriteAllText((Join-Path $fixture 'logs/shell-probe-scope.txt'),
             "执行区域：$controls`n未执行检查：1`n默认不跑：0`n", $utf8)
@@ -698,6 +698,7 @@ if ($Mode -eq 'selftest') {
             'page-tabs' { 'library-controls' }
             'micro-motion' { 'motion' }
             'detail-layout' { 'detail-cards' }
+            'moviepilot-popular' { 'moviepilot' }
             'moviepilot-subscription-detail' { 'moviepilot' }
             'performance-journey' { 'performance' }
             'performance-scroll' { 'performance' }

@@ -896,15 +896,7 @@ internal sealed partial class ShellNavigationProbe
             var popular = Get<MoviePilotSubscriptionPopularView>(page, "Popular");
             await UntilAsync(() => popular.ViewModel.Items is [{ Poster.PixelWidth: > 0 }]);
             await LayoutAsync(page);
-            foreach (var name in new[] { "SortChips", "GenreChips" })
-            {
-                var chips = Get<WrapRow>(popular, name);
-                var group = Bounds((Grid)chips.Parent, page);
-                Require(Math.Abs(group.Left + group.Right - page.ActualWidth) <= 3
-                    && chips.Children.OfType<ToggleButton>().All(chip => Bounds(chip, page).Right <= group.Right + 1),
-                    $"热门订阅筛选组 {name} 未居中或选项溢出：{group}");
-            }
-            Require(Get<Slider>(popular, "RatingSlider").ActualWidth >= 160, "热门订阅评分滑块未铺开");
+            RequirePopularToolbar(popular);
             await SaveProbeScreenAsync("sidebar-moviepilot-popular-screen.png");
             server.FailHistoryRead = true;
             await SelectSubscriptionTabAsync(page, Get<ToggleButton>(page, "HistoryTabButton"));

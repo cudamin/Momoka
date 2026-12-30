@@ -27,13 +27,16 @@ namespace Momoka.Tests
                 Assert.Contains("<c>Attach</c> or final release and unload", contract);
                 Assert.DoesNotContain("Every implementation is also what its <c>OnNavigatedFrom</c> runs", contract);
             });
-            Test("热门订阅：筛选行及空白、错误反馈共用已声明的视图命名空间", () =>
+            Test("热门订阅：独立筛选工具栏及空白、错误反馈共用已声明的视图命名空间", () =>
             {
                 var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPopularView.xaml"));
                 XNamespace views = "using:Momoka.Shell.Views";
                 XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
-                foreach (var name in new[] { "SortChips", "GenreChips" })
-                    Assert.Equal(views + "WrapRow", page.Descendants().Single(node => (string?)node.Attribute(x + "Name") == name).Name);
+                var toolbar = page.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "PopularFilters");
+                Assert.Equal(views + "WrapRow", toolbar.Name);
+                XNamespace controls = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+                foreach (var name in new[] { "SortButton", "GenreButton" })
+                    Assert.Equal(controls + "Button", toolbar.Elements().Single(node => (string?)node.Attribute(x + "Name") == name).Name);
                 foreach (var state in new[] { "Empty", "Error" })
                 {
                     var panel = page.Descendants().Single(element =>
@@ -404,12 +407,14 @@ namespace Momoka.Tests
                 Assert.Equal("OnRefreshResources", (string?)Named(wall, "WallRefreshResources").Attribute("Click"));
                 Assert.Equal("OnRefreshMetadata", (string?)Named(wall, "WallRefreshMetadata").Attribute("Click"));
                 var popular = XDocument.Load(Path.Combine(views, "MoviePilotSubscriptionPopularView.xaml"));
-                foreach (var name in new[] { "SortChips", "GenreChips" })
+                var filters = Named(popular, "PopularFilters");
+                CenteredRow(filters, "SortButton", "GenreButton", "RatingFilter");
+                foreach (var button in filters.Elements().Where(element => element.Name.LocalName == "Button"))
                 {
-                    var chips = Named(popular, name);
-                    CenteredRow(chips);
-                    Assert.Equal("Center", (string?)chips.Parent!.Attribute("HorizontalAlignment"));
-                    Assert.Equal("Auto,*", (string?)chips.Parent.Attribute("ColumnDefinitions"));
+                    var menu = button.Descendants().Single(element => element.Name.LocalName == "Flyout");
+                    Assert.Equal("OnMenuOpening", (string?)menu.Attribute("Opening"));
+                    Assert.Equal("OnMenuClosed", (string?)menu.Attribute("Closed"));
+                    Assert.Equal("OnChoiceClick", (string?)menu.Elements().Single().Attribute("ItemClick"));
                 }
                 foreach (var state in new[] { "Empty", "Error" })
                 {
@@ -418,6 +423,8 @@ namespace Momoka.Tests
                     Assert.Equal("True", (string?)panel.Attribute(local + "VisibilityReveal.IsEnabled"));
                 }
                 Assert.Null(Named(popular, "RatingSlider").Attribute("Width"));
+                Assert.False(Named(popular, "RatingFilter").Descendants().Any(node => node.Name.LocalName is "Button" or "ComboBox" or "Flyout"),
+                    "评分常驻工具条，不能被折叠到菜单里");
             });
             // 网页端订阅页的三个主要图标和本地维护入口并排，不显示文字按钮。
             // 网页端 subscribe.vue 的 appendButtons 就是筛选／拖拽排序／批量三颗；排序项并进筛选面板。

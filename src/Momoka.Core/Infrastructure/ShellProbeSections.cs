@@ -26,6 +26,7 @@ public static class ShellProbeSections
     public const string Search = "search";
     public const string SearchState = "search-state";
     public const string MoviePilot = "moviepilot";
+    public const string MoviePilotPopular = "moviepilot-popular";
     public const string MoviePilotSubscriptionDetail = "moviepilot-subscription-detail";
     public const string MoviePilotResources = "moviepilot-resources";
     public const string MoviePilotClientFeatures = "moviepilot-client-features";
@@ -85,7 +86,7 @@ public static class ShellProbeSections
     public static readonly IReadOnlyList<string> All =
     [
         PosterContrast, FnNasEpisodeTabs,
-        Shell, Settings, SettingsScroll, Shortcuts, Shaders, Svp, Library, PosterPress, SidebarPointer, WallPointer, LibraryControls, PageTabs, LibraryPaging, DetailCards, DetailLayout, Person, PersonLayout, Search, SearchState, MoviePilot, MoviePilotSubscriptionDetail, MoviePilotResources, MoviePilotClientFeatures, MoviePilotDetailDelete, Calendar, AniBt, Accounts, Covers, Favorites, Playback, ChapterPointer, Metadata, Performance, Journey, Scroll, Lifetime, PerformanceRows, MotionRows, PerformanceVolume, MotionVolume, PerformancePosters, MotionPosters, MotionPreferences, LibraryReturn, FilterReturn, PreviewLayout, DesignTokens, MoreForms, SelectionSurfaces, SelectionHosts, Materials, PlexState, PlexMenu, JellyfinLatest, JellyfinUpload, Music, MusicControls, MusicLayout, Motion, MicroMotion, FnNasSubtitles, FnNasToolbar, FnNasMenu, JellyfinFilter, EmbyCardMenu, JellyfinCardMenu,
+        Shell, Settings, SettingsScroll, Shortcuts, Shaders, Svp, Library, PosterPress, SidebarPointer, WallPointer, LibraryControls, PageTabs, LibraryPaging, DetailCards, DetailLayout, Person, PersonLayout, Search, SearchState, MoviePilot, MoviePilotPopular, MoviePilotSubscriptionDetail, MoviePilotResources, MoviePilotClientFeatures, MoviePilotDetailDelete, Calendar, AniBt, Accounts, Covers, Favorites, Playback, ChapterPointer, Metadata, Performance, Journey, Scroll, Lifetime, PerformanceRows, MotionRows, PerformanceVolume, MotionVolume, PerformancePosters, MotionPosters, MotionPreferences, LibraryReturn, FilterReturn, PreviewLayout, DesignTokens, MoreForms, SelectionSurfaces, SelectionHosts, Materials, PlexState, PlexMenu, JellyfinLatest, JellyfinUpload, Music, MusicControls, MusicLayout, Motion, MicroMotion, FnNasSubtitles, FnNasToolbar, FnNasMenu, JellyfinFilter, EmbyCardMenu, JellyfinCardMenu,
     ];
 
     /// <summary>复用原分区的控件用例。需要系统鼠标的用例保留原归属，未选时由报告列出。</summary>
@@ -106,7 +107,7 @@ public static class ShellProbeSections
             Library when selected.Contains(LibraryControls) => LibraryControls,
             DetailCards when selected.Contains(DetailLayout) => DetailLayout,
             Music when selected.Contains(MusicControls) => MusicControls,
-            MoviePilotSubscriptionDetail when selected.Contains(MoviePilot) => MoviePilot,
+            MoviePilotPopular or MoviePilotSubscriptionDetail when selected.Contains(MoviePilot) => MoviePilot,
             _ => section
         };
     }

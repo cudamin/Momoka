@@ -293,6 +293,20 @@ internal static class StartupArgsTests
             Assert.Equal(section, ShellProbeSections.CaseSection(selected, section, false));
             Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
         });
+        Test("MoviePilot 热门筛选可独立验证，父分区仍包含这项检查", () =>
+        {
+            const string popular = ShellProbeSections.MoviePilotPopular;
+            const string parent = ShellProbeSections.MoviePilot;
+            string[] args = ["--probe-shell", "--probe-section", "moviepilot-popular"];
+            StartupArgs.ValidateShellProbe(args);
+            var selected = StartupArgs.ShellProbeSectionFilter(args)!;
+            Assert.True(selected.SetEquals([popular]));
+            Assert.False(ShellProbeSections.AllowsPointer(selected));
+            Assert.Equal(popular, ShellProbeSections.CaseSection(selected, popular, false));
+            Assert.Equal(parent, ShellProbeSections.CaseSection(selected, parent, false));
+            Assert.Equal(parent, ShellProbeSections.CaseSection(new HashSet<string> { parent }, popular, false));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+        });
         Test("MoviePilot 订阅详情探针：隔离页面布局与菜单回归", () =>
         {
             var args = new[] { "--probe-shell", "--probe-section", "moviepilot-subscription-detail", "--screen=-2" };

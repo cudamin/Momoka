@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 热门订阅筛选与媒体库统一（分支待合并）
+
+- 工作树 `C:/Users/89400/.codex/worktrees/e39a/Momoka`，分支 `codex/popular-filter-collapse`，基点 `2a6f04a2`，产品变更随本条所在提交保存。用户已授权通过检查后合入本地 master。
+- 排序和风格各用一个带当前值的媒体库式菜单。评分独立常驻，星标、读数和滑块同处圆角条，跟随媒体库底色和主题强调色。滑到最左显示全部，停下 350 ms 后应用。窄窗整组换行。
+- Release/x64 构建 0 警告、0 错误，相关主测试 121/121，页面契约 776/776，架构 17/17。探针门禁自测 175 条路径、验证技能 91 项通过。首次标记编译因评分文字与海报字段同名失败，命名分离后通过。
+- 主屏离线 `moviepilot-popular` 分区 1/1。选择时间和动作，连续调到 2、6、10、7 只触发一次评分查询，滑到 8 立即切历史再返回仍为 8，420 DIP 下评分另起一行。浅色电视剧重置条件，选择列表末段再打开可见勾选。热门读取 8 次，写入 0 次。实屏和报告在 `artifacts/popular-filter-menus/themed/`。早期行内方案 39/44 的失败报告保留在 `artifacts/popular-filter-collapse/runtime/`，旧方案不计入本轮结论。
+- 未跑全量、真实服务器、播放、物理键鼠、读屏及跨 DPI。合并归档见主树 `artifacts/merged-popular-filters-20261230-e39a/`，后续交付范围见台账。
+
 # 2026-12-30 待交付副屏验收：原生事件测试遵守生命周期闸门
 
 - 首轮完整回归的主测试在音乐 FileLoaded 用例以 0xC0000005 退出：旧夹具先销毁生命周期闸门，再反射绕过闸门调用生产 dispatcher，空上下文进入新增的原生网络属性读取。生产 EventLoop 唯一调用点本就通过 `Guard`／`_apiGate.Run` 串行分派，本次不改生产。首份崩溃栈保留 `artifacts/delivery/20261230-secondary/regressions/Momoka.Tests/run.log`。
