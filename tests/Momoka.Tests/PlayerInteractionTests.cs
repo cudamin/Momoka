@@ -497,7 +497,7 @@ internal static class PlayerInteractionTests
             }
         });
 
-        TestHarness.Test("集成播放页的七个底栏菜单各注册一次，画面右键仍走独立规则", () =>
+        TestHarness.Test("集成播放页的七个按钮菜单与键盘倍速菜单各注册一次，画面右键仍走独立规则", () =>
         {
             var views = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views");
             var page = File.ReadAllText(Path.Combine(views, "PlayerPage.xaml.cs"));
@@ -516,7 +516,7 @@ internal static class PlayerInteractionTests
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Order(StringComparer.Ordinal);
             const string expected = "AudioMenu,BitrateMenu,ChapterMenu,EpisodeMenu,SpeedWheelFlyout,SubtitleMenu,VersionMenu";
             Assert.Equal(expected, string.Join(',', menus));
-            Assert.Equal(expected, string.Join(',', registered));
+            Assert.Equal(expected + ",_speedMenu", string.Join(',', registered));
             Assert.Contains("flyout.Opened += (_, _) => RefreshTransportMenuHold();", wire);
             Assert.Contains("flyout.Closed += (_, _) => RefreshTransportMenuHold();", wire);
         });
@@ -528,6 +528,18 @@ internal static class PlayerInteractionTests
             Assert.Contains("var input = BeginMenuInput(BitrateMenu);", opening);
             Assert.Contains("input.Bind(row, () => ViewModel.Bitrates.Select(choice));", opening);
             Assert.DoesNotContain(".Click +=", opening);
+        });
+
+        TestHarness.Test("集成倍速菜单：键盘单选校验本轮归属，窄窗章节用底栏定位", () =>
+        {
+            var views = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views");
+            var menus = File.ReadAllText(Path.Combine(views, "PlayerPage.Menus.cs"));
+            var speed = menus.Split("private MenuFlyout BuildSpeedMenu()", StringSplitOptions.None)[1].Split("\n    }", StringSplitOptions.None)[0];
+            Assert.Contains("var input = BeginMenuInput(_speedMenu);", speed);
+            Assert.Contains("input.Bind(row, () => ViewModel.SetSpeed(speed));", speed);
+            Assert.DoesNotContain(".Click +=", speed);
+            var input = File.ReadAllText(Path.Combine(views, "PlayerPage.MenuInput.cs"));
+            Assert.Contains("ChapterButton.Visibility == Visibility.Visible ? ChapterButton : Bar", input);
         });
 
         TestHarness.Test("字幕和选集先唤醒控制条再定位菜单，窄窗仍可从底栏打开", () =>

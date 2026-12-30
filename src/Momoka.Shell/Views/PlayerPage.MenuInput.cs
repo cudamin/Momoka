@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Momoka.Playback;
@@ -16,7 +17,7 @@ public sealed partial class PlayerPage
 
     private void WireTransportMenus()
     {
-        _transportMenus = [ChapterMenu, EpisodeMenu, VersionMenu, BitrateMenu, AudioMenu, SubtitleMenu, SpeedWheelFlyout];
+        _transportMenus = [ChapterMenu, EpisodeMenu, VersionMenu, BitrateMenu, AudioMenu, SubtitleMenu, SpeedWheelFlyout, _speedMenu];
         foreach (var flyout in _transportMenus)
         {
             flyout.Opened += (_, _) => RefreshTransportMenuHold();
@@ -98,7 +99,7 @@ public sealed partial class PlayerPage
         if (!Attached) return;
 
         // 章节表可以比一屏还长（一章一个文件的那种片源），与剧集列表同一条规矩：不出窗口，超出的滚动。
-        FitMenuToWindow(ChapterMenu, ChapterButton);
+        FitMenuToWindow(ChapterMenu, ChapterButton.Visibility == Visibility.Visible ? ChapterButton : Bar);
         var input = BeginMenuInput(ChapterMenu);
         var selected = ViewModel.TimelineChapters.IndexAt(ViewModel.Status.Position);
         for (var index = 0; index < ViewModel.TimelineChapters.Chapters.Count; index++)

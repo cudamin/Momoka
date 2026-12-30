@@ -78,8 +78,27 @@ namespace Momoka.Shell.Views
         internal MenuFlyout SubtitleMenu { get; } = new();
         internal MenuFlyout AudioMenu { get; } = new();
         internal FlyoutBase SpeedWheelFlyout { get; } = new();
-        private object ChapterButton { get; } = new();
-        private static void FitMenuToWindow(MenuFlyout menu, object button) { }
+        private readonly MenuFlyout _speedMenu = new();
+        internal MenuFlyout KeyboardSpeedMenu => _speedMenu;
+        internal Control ChapterButton { get; } = new();
+        internal Control Bar { get; } = new();
+        internal Control? ChapterAnchor { get; private set; }
+        private void FitMenuToWindow(MenuFlyout menu, Control anchor)
+        {
+            if (menu == ChapterMenu) ChapterAnchor = anchor;
+        }
+
+        // 只给生产归属处理器提供一行和接收端。真实档位生成和设置由播放器探针验证。
+        internal MenuFlyoutItem OpenSpeedRow(Action selected)
+        {
+            var row = new RadioMenuFlyoutItem();
+            _speedMenu.Items.Clear();
+            BeginMenuInput(_speedMenu).Bind(row, selected);
+            _speedMenu.Items.Add(row);
+            _speedMenu.Show();
+            return row;
+        }
+
         private int _presentationGeneration;
         internal Flyout OpenDanmaku(DanmakuPanel panel)
         {

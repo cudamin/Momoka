@@ -401,6 +401,8 @@ public sealed partial class PlayerPage : UserControl
         PictureMenu.Opened += (_, _) => HoldPictureMenu(true);
         PictureMenu.Closed += (_, _) => HoldPictureMenu(false);
 
+        _speedMenu.Opened += (_, _) => _speedMenu.Items.OfType<RadioMenuFlyoutItem>()
+            .FirstOrDefault(row => row.IsChecked)?.Focus(FocusState.Keyboard);
         WireSpeedWheel();
         Unloaded += (_, _) =>
         {

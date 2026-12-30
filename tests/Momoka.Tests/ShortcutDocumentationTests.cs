@@ -9,7 +9,7 @@ internal static class ShortcutDocumentationTests
 {
     public static void Register()
     {
-        Test("快捷键说明：四个入口的文档默认键与生产目录相同，并写明作用域和菜单所有权", () =>
+        Test("快捷键说明：浏览与播放入口的文档默认键与生产目录相同，并写明作用域和菜单所有权", () =>
         {
             var root = Root();
             var documentation = File.ReadAllText(Path.Combine(root, "docs/弹幕与快捷键.md"));
@@ -23,7 +23,20 @@ internal static class ShortcutDocumentationTests
                 (ShortcutCatalog.BrowseSearch, "Ctrl+K", "Ctrl + K"),
                 (ShortcutCatalog.BrowseSettings, "Ctrl+Comma", "Ctrl + ,"),
                 ("open-subtitle-menu", "Ctrl+J", "Ctrl + J"),
-                ("open-episode-menu", "Ctrl+P", "Ctrl + P")
+                ("open-episode-menu", "Ctrl+P", "Ctrl + P"),
+                ("open-audio-menu", "Ctrl+A", "Ctrl + A"),
+                ("open-chapter-menu", "C", "C"),
+                ("open-version-menu", "Ctrl+B", "Ctrl + B"),
+                ("open-danmaku-menu", "Ctrl+M", "Ctrl + M"),
+                ("open-queue-menu", "Ctrl+Q", "Ctrl + Q"),
+                ("open-speed-menu", "Ctrl+E", "Ctrl + E"),
+                ("open-shortcuts", "F1", "F1"),
+                ("browse-play", "Ctrl+Enter", "Ctrl + Enter"),
+                ("browse-home", "Alt+Home", "Alt + Home"),
+                ("browse-filter", "Ctrl+Shift+F", "Ctrl + Shift + F"),
+                ("browse-refresh", "F5", "F5"),
+                ("browse-music", "Ctrl+Shift+M", "Ctrl + Shift + M"),
+                ("browse-shortcuts", "F1", "F1")
             })
             {
                 var action = ShortcutCatalog.Actions.Single(item => item.Id == id);
@@ -82,7 +95,11 @@ internal static class ShortcutDocumentationTests
                     ("打开字幕选择", "Open subtitle picker"),
                     ("打开选集列表", "Open episode list"),
                     ("浏览导航", "Browse navigation"),
-                    ("浏览时打开搜索和设置。输入框与弹窗优先处理按键；可与播放快捷键共用。", "Open search and settings while browsing. Text inputs and dialogs handle keys first; bindings can be shared with playback shortcuts."),
+                    ("浏览时可导航、刷新、筛选或开始播放。输入框与弹窗优先处理按键，浏览和播放可以共用按键。", "Navigate, refresh, filter or start playback while browsing. Text inputs and dialogs handle keys first. Browsing and playback can share the same keys."),
+                    ("浏览快捷键速查", "Browsing shortcuts"),
+                    ("播放快捷键速查", "Playback shortcuts"),
+                    ("搜索操作或按键", "Search actions or keys"),
+                    ("没有匹配的快捷键", "No matching shortcuts"),
                     ("此键仅在浏览界面生效。", "This key works only while browsing.")
                 })
                 {
@@ -91,6 +108,9 @@ internal static class ShortcutDocumentationTests
                     UiText.Language = UiLanguages.English;
                     Assert.Equal(english, UiText.Translate(chinese));
                 }
+                foreach (var action in ShortcutCatalog.Actions.Where(action =>
+                    action.Id.StartsWith("browse-", StringComparison.Ordinal) || action.Id.StartsWith("open-", StringComparison.Ordinal)))
+                    Assert.False(UiText.Translate(action.Label) == action.Label, "快捷键缺少翻译 " + action.Id);
                 Assert.Equal("测试片名 Open search", UiText.Translate("测试片名 Open search"));
             }
             finally { UiText.Language = previous; }

@@ -17,6 +17,25 @@ internal static class ToastPresenceTests
 {
     internal static void Register()
     {
+        foreach (var animate in new[] { true, false })
+            Test($"速查在提示计时到点时立即恢复退出键，重开和关闭各通知一次，动画={animate}", () => With(fixture =>
+            {
+                HomeMotion.ApplyPreference(animate);
+                var shown = new List<bool>();
+                var presence = fixture.Presence;
+                presence.ShownChanged += () => shown.Add(presence.IsShown);
+                presence.Show();
+                presence.Show();
+                Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+                fixture.Timer.Fire();
+                Assert.True(shown.SequenceEqual([true, false]));
+                presence.Show();
+                presence.HideDuplicate();
+                presence.Show();
+                presence.Closed();
+                Storyboard.Advance(SurfaceMotion.ExitMilliseconds);
+                Assert.True(shown.SequenceEqual([true, false, true, false, true, false]));
+            }));
         Test("新提示从上方淡入；到点先往上淡出，落定后才关上", () => With(fixture =>
         {
             Assert.False(fixture.Presence.IsShown);

@@ -784,7 +784,7 @@ internal static partial class ShellSelfCheck
         var menus = player.ProbeControlMenus();
         check("控制栏菜单", menus.Ok, menus.Detail);
 
-        // 倍速不再是菜单（2026-09-25 用户令）：按钮开的是竖置轮盘，刻度带在构造时就摆好了 —— 根数、
+        // 倍速按钮开的是竖置轮盘，键盘单选菜单另由快捷键探针验证。轮盘的刻度根数、
         // 文案、当前值居中与「快在上」的方向都从这里看。
         var speedWheel = player.ProbeSpeedWheel();
         check("倍速轮盘", speedWheel.Ok, speedWheel.Detail);

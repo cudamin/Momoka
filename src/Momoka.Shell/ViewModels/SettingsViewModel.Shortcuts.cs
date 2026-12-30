@@ -32,7 +32,7 @@ public sealed partial class SettingsViewModel
     /// 快捷键页的分区：标题、一句说明、这一区从上到下的动作 Id。
     /// <para>
     /// 2026-11-24 用户令「给设置中的快捷键页面分区」：一页一百六十多行挤在一张卡里，找一颗键除了搜索没有别的路。
-    /// 现在按「这颗键在回答哪个问题」分成十三张卡，卡片次序就是阅读次序。Id 与 <see cref="ShortcutCatalog.Actions"/>
+    /// 现在按「这颗键在回答哪个问题」分组，卡片次序就是阅读次序。Id 与 <see cref="ShortcutCatalog.Actions"/>
     /// 一一对应；没列进任何一组的（以后 <c>ShortcutCatalog</c> 新加的）落进末尾「其他」，不会从页面上消失。
     /// </para>
     /// <para>
@@ -60,7 +60,7 @@ public sealed partial class SettingsViewModel
                 "toggle-fullscreen", "toggle-pin", "toggle-background-click",
                 "toggle-network-speed", "toggle-file-info",
                 "show-playback-info", "show-stats", "toggle-stats",
-                "osd-timeline", "osd-position"
+                "osd-timeline", "osd-position", "open-version-menu", "open-shortcuts"
             ]),
 
         ("集数与章节",
@@ -68,7 +68,8 @@ public sealed partial class SettingsViewModel
             [
                 "previous-episode", "next-episode", "chapter-previous", "chapter-next",
                 "chapter-mark", "chapter-rename", "chapter-remove",
-                "chapter-export-chp", "chapter-export-ogm", "open-episode-menu"
+                "chapter-export-chp", "chapter-export-ogm",
+                "open-chapter-menu", "open-queue-menu", "open-episode-menu"
             ]),
 
         ("速度与循环",
@@ -76,7 +77,7 @@ public sealed partial class SettingsViewModel
             [
                 "speed-down", "speed-up", "speed-reset",
                 "speed-half", "speed-one-and-half", "speed-double",
-                "toggle-ab-loop", "clear-ab-loop", "toggle-loop"
+                "toggle-ab-loop", "clear-ab-loop", "toggle-loop", "open-speed-menu"
             ]),
 
         ("字幕",
@@ -109,7 +110,7 @@ public sealed partial class SettingsViewModel
                 "audio-next", "audio-previous",
                 "audio-delay-decrease", "audio-delay-increase", "audio-delay-reset",
                 "audio-channels-cycle", "audio-normalization", "audio-clear-filters",
-                "audio-downmix", "audio-exclusive", "audio-hr-seek-drop"
+                "audio-downmix", "audio-exclusive", "audio-hr-seek-drop", "open-audio-menu"
             ]),
 
         ("画面与缩放",
@@ -157,11 +158,12 @@ public sealed partial class SettingsViewModel
 
         ("弹幕",
             "弹幕开关与时间偏移。服务关着或这个后端画不出弹幕时整张收起，绑定仍保留。",
-            ["toggle-danmaku", "danmaku-delay-decrease", "danmaku-delay-increase", "danmaku-delay-reset"]),
+            ["toggle-danmaku", "danmaku-delay-decrease", "danmaku-delay-increase", "danmaku-delay-reset", "open-danmaku-menu"]),
 
         ("浏览导航",
-            "浏览时打开搜索和设置。输入框与弹窗优先处理按键；可与播放快捷键共用。",
-            [ShortcutCatalog.BrowseSearch, ShortcutCatalog.BrowseSettings])
+            "浏览时可导航、刷新、筛选或开始播放。输入框与弹窗优先处理按键，浏览和播放可以共用按键。",
+            [ShortcutCatalog.BrowseSearch, ShortcutCatalog.BrowseSettings, "browse-home", "browse-refresh",
+                "browse-filter", "browse-play", "browse-music", "browse-shortcuts"])
     ];
 
     [ObservableProperty]

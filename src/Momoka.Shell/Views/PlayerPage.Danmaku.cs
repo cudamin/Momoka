@@ -76,7 +76,9 @@ public sealed partial class PlayerPage
             }
         }
     }
-    private void OnDanmakuClick(object sender, RoutedEventArgs e)
+    private void OnDanmakuClick(object sender, RoutedEventArgs e) => OpenDanmakuPanel();
+
+    private void OpenDanmakuPanel()
     {
         if (!Attached || !ViewModel.DanmakuAvailable) return;
         CloseDanmakuPanel();

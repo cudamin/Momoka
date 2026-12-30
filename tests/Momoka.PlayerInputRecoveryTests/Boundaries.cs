@@ -175,7 +175,11 @@ namespace Microsoft.UI.Xaml
 }
 namespace Microsoft.UI.Xaml.Controls
 {
-    public class Control { public FocusState FocusState { get; set; } }
+    public class Control
+    {
+        public FocusState FocusState { get; set; }
+        public Visibility Visibility { get; set; } = Visibility.Visible;
+    }
     public class Slider : Control { }
 }
 namespace Microsoft.UI.Xaml.Controls.Primitives
@@ -194,7 +198,7 @@ namespace Microsoft.UI.Xaml.Input
 }
 namespace Windows.System
 {
-    public enum VirtualKey { Control = 17, Escape = 27, F = 70, I = 73, Up = 38, Down = 40, Left = 37, Right = 39, PageUp = 33, PageDown = 34, Space = 32, Enter = 13, Delete = 46 }
+    public enum VirtualKey { Control = 17, Escape = 27, F = 70, F1 = 112, I = 73, Up = 38, Down = 40, Left = 37, Right = 39, PageUp = 33, PageDown = 34, Space = 32, Enter = 13, Delete = 46 }
 }
 namespace Momoka.Shell.Interop
 {

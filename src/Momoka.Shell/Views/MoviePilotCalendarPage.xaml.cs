@@ -3,6 +3,8 @@ using Microsoft.UI.Dispatching;
 using Momoka.AniBt;
 using Momoka.Configuration;
 using Momoka.MoviePilot;
+using Momoka.Playback;
+using Momoka.Services;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 using Momoka.Shell.ViewModels;
@@ -360,16 +362,18 @@ public sealed partial class MoviePilotCalendarPage : Page, IShellContent
         });
     }
 
-    private void OnRefreshKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    internal ISettingsService? ShortcutSettings { get; set; }
+
+    private void OnCalendarMenuOpening(object sender, object args)
     {
-        if (_request is null || !IsLoaded || Visibility != Visibility.Visible) return;
-        args.Handled = true;
-        RefreshMonth();
+        var key = ShortcutSettings is { } settings
+            ? ShortcutCatalog.Resolve(settings.Settings.Shortcuts.Bindings)["browse-refresh"] : KeyStroke.None;
+        RefreshCalendar.KeyboardAcceleratorTextOverride = key.IsEmpty ? "" : ShortcutCatalog.Format(key, UiText.Translate);
     }
 
     private void OnRefresh(object sender, RoutedEventArgs e) => RefreshMonth();
 
-    private void RefreshMonth()
+    internal void RefreshMonth()
     {
         if (_request is null || ViewModel.Busy) return;
         foreach (var (url, task) in _images.ToArray())

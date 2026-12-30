@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Momoka.Playback;
 using Momoka.Shell.Views;
@@ -54,12 +55,26 @@ internal static class MenuInputTests
             Assert.Equal(250d, page.ViewModel.SeekValue);
         });
 
+        Test("底栏章节：按钮折叠后改以底栏定位，按钮恢复后重新使用按钮", () =>
+        {
+            var page = new PlayerPage();
+            page.ChapterButton.Visibility = Visibility.Collapsed;
+            page.OpenChapter();
+            Assert.True(ReferenceEquals(page.Bar, page.ChapterAnchor));
+            page.ChapterMenu.Hide();
+            page.ChapterButton.Visibility = Visibility.Visible;
+            page.OpenChapter();
+            Assert.True(ReferenceEquals(page.ChapterButton, page.ChapterAnchor));
+            page.ChapterMenu.Hide();
+            Assert.Equal(0, page.ViewModel.Playback.Commands.Count);
+        });
+
         Test("底栏菜单：所有固定入口共用显隐和按键归属，手势保持独立", () =>
         {
             var page = new PlayerPage();
             page.HoldTimeline(true);
             foreach (var menu in new FlyoutBase[] { page.ChapterMenu, page.EpisodeMenu, page.VersionMenu,
-                page.BitrateMenu, page.AudioMenu, page.SubtitleMenu, page.SpeedWheelFlyout })
+                page.BitrateMenu, page.AudioMenu, page.SubtitleMenu, page.SpeedWheelFlyout, page.KeyboardSpeedMenu })
             {
                 var before = page.RenderCount;
                 menu.Show();
@@ -71,6 +86,54 @@ internal static class MenuInputTests
             }
             page.HoldTimeline(false);
             Assert.True(page.FallbackKey(VirtualKey.Space));
+        });
+
+        Test("底栏菜单：键盘倍速接替轮盘，章节接手后旧倍速行失效，关闭才归还 F1", () =>
+        {
+            var page = new PlayerPage();
+            var selections = 0;
+            page.SpeedWheelFlyout.Show();
+            var speed = page.OpenSpeedRow(() => selections++);
+            page.SpeedWheelFlyout.Hide();
+            page.TickPastGrace();
+            Assert.Equal(new ChromeState(true, false, false), page.Presented);
+            page.PreviewKey(VirtualKey.F1);
+            Assert.Equal(1, page.FocusedDefaults);
+            Assert.Equal(0, page.ViewModel.AdditionalActions.Count);
+
+            var chapter = page.OpenChapter();
+            speed.Invoke();
+            Assert.Equal(0, selections);
+            page.KeyboardSpeedMenu.Hide();
+            Assert.False(page.FallbackKey(VirtualKey.F1));
+            chapter.Invoke();
+            Assert.True(page.ViewModel.Playback.Commands.Single().SequenceEqual(["seek", "25", "absolute-percent+exact"]));
+            page.ChapterMenu.Hide();
+            Assert.True(page.FallbackKey(VirtualKey.F1));
+            Assert.True(page.ViewModel.AdditionalActions.SequenceEqual(["open-shortcuts"]));
+        });
+
+        Test("底栏菜单：键盘倍速重开、换片与重入使旧选择失效，新选择只提交一次", () =>
+        {
+            var page = new PlayerPage();
+            var selections = 0;
+            var old = page.OpenSpeedRow(() => selections++);
+            page.KeyboardSpeedMenu.Hide();
+            var current = page.OpenSpeedRow(() => selections++);
+            page.KeyboardSpeedMenu.NotifyClosed();
+            Assert.False(page.FallbackKey(VirtualKey.Space));
+            old.Invoke();
+            Assert.Equal(0, selections);
+            page.ViewModel.NativeSwapGap();
+            current.Invoke();
+            Assert.Equal(0, selections);
+            page.Reenter();
+            Assert.False(page.KeyboardSpeedMenu.IsOpen);
+            var fresh = page.OpenSpeedRow(() => selections++);
+            fresh.Invoke();
+            fresh.Invoke();
+            Assert.Equal(1, selections);
+            page.KeyboardSpeedMenu.Hide();
         });
 
         Test("底栏菜单：码率接替版本菜单，重入后迟到的码率关闭不影响新弹幕面板", () =>
