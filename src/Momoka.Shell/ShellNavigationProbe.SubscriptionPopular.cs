@@ -220,17 +220,26 @@ internal sealed partial class ShellNavigationProbe
         catch (TimeoutException error)
         {
             if (menu.IsOpen && screenshot is not null) await SaveProbeScreenAsync(screenshot, OpenMenuPopup());
-            throw new TimeoutException($"{field} 菜单当前行的可见性、勾选或焦点不符：{selected.Label}", error);
+            var position = list.ContainerFromItem(selected) is ListViewItem { IsLoaded: true } row
+                ? $"行={Bounds(row, list)}，焦点={row.FocusState}，可见勾={Descendants(row).OfType<FontIcon>().Any(icon => icon.Visibility == Visibility.Visible)}"
+                : "行未加载";
+            var scroll = Descendants(list).OfType<ScrollViewer>().FirstOrDefault();
+            throw new TimeoutException($"{field} 菜单当前行不符：{selected.Label}，{position}，视口={list.ActualHeight}，"
+                + $"偏移={scroll?.VerticalOffset}/{scroll?.ScrollableHeight}", error);
         }
         if (screenshot is not null) await SaveProbeScreenAsync(screenshot, OpenMenuPopup());
         Require(CurrentChoiceVisible(), $"{field} 菜单勾选行离开了视口：{selected.Label}");
         if (browseToTop)
         {
             // 模拟查看列表开头后取消。下次打开时只能由产品把当前项带回视口。
+            var first = list.ContainerFromItem(entries[0]) as ListViewItem
+                ?? throw new InvalidOperationException("查看首行时缺少菜单容器");
+            Require(first.Focus(FocusState.Keyboard), "查看首行时未能移动键盘焦点");
             list.ScrollIntoView(entries[0], ScrollIntoViewAlignment.Leading);
-            await UntilAsync(() => list.ContainerFromItem(entries[0]) is ListViewItem { IsLoaded: true } first
+            await UntilAsync(() => first.IsLoaded && first.FocusState != FocusState.Unfocused
                 && Bounds(first, list).Top >= -1 && Bounds(first, list).Bottom <= list.ActualHeight + 1
                 && (list.ContainerFromItem(selected) is not ListViewItem last || Bounds(last, list).Top >= list.ActualHeight));
+            Require(!CurrentChoiceVisible(), "浏览首行后仍将视口外的勾选项判为可见");
         }
         if (next is null) menu.Hide();
         else

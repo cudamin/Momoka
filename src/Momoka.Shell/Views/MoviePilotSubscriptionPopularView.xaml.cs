@@ -133,11 +133,26 @@ public sealed partial class MoviePilotSubscriptionPopularView : UserControl
 
     private void OnGenreMenuOpened(object sender, object e)
     {
-        // 弹层会把焦点交给首个可见项。让焦点和勾选落在同一行，避免焦点把列表又滚回去。
+        // 弹层在 Opened 后仍会交接初始焦点。每次打开都生成新快照，旧请求不能改动下一次菜单。
+        var choices = GenreList.ItemsSource;
         if (GenreList.Items.OfType<PopularFilterChoice>().FirstOrDefault(choice => choice.IsChecked) is not { } current) return;
-        GenreList.UpdateLayout();
-        if (GenreList.ContainerFromItem(current) is ListViewItem row) row.Focus(FocusState.Programmatic);
-        GenreList.ScrollIntoView(current, ScrollIntoViewAlignment.Leading);
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!GenreMenu.IsOpen || !ReferenceEquals(GenreList.ItemsSource, choices) || !GenreList.IsLoaded) return;
+            GenreList.UpdateLayout();
+            if (GenreList.ContainerFromItem(current) is not ListViewItem row) return;
+
+            // 短表已生成全部行。直接按布局位置移动列表自己的视口，避免异步滚动与首次聚焦互相覆盖。
+            for (var parent = VisualTreeHelper.GetParent(row); parent is not null && parent != GenreList;
+                parent = VisualTreeHelper.GetParent(parent))
+            {
+                if (parent is not ScrollViewer scroll) continue;
+                var top = row.TransformToVisual(GenreList.ItemsPanelRoot).TransformPoint(new()).Y;
+                scroll.ChangeView(null, Math.Clamp(top, 0, scroll.ScrollableHeight), null, disableAnimation: true);
+                break;
+            }
+            row.Focus(FocusState.Programmatic);
+        });
     }
 
     private FontIcon ChevronFor(object menu) => ReferenceEquals(menu, SortMenu) ? SortChevron : GenreChevron;

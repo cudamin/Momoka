@@ -99,6 +99,24 @@ internal static class MoviePilotPopularTests
             Assert.Contains("mp-popular-series-reopened-screen.png", probe);
             Assert.Contains("mp-popular-series-selected-screen.png", probe);
             Assert.Contains("row.FocusState != FocusState.Unfocused", probe);
+            Assert.Contains("first.Focus(FocusState.Keyboard)", probe);
+            Assert.Contains("first.FocusState != FocusState.Unfocused", probe);
+            Assert.Contains("Bounds(last, list).Top >= list.ActualHeight", probe);
+            Assert.DoesNotContain("list.ScrollIntoView(selected", probe);
+        });
+
+        Test("热门订阅风格：重开只定位本轮菜单，晚到的焦点请求不影响下一轮", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(FindRoot(), "src/Momoka.Shell/Views/MoviePilotSubscriptionPopularView.xaml.cs"));
+            var opened = source.IndexOf("private void OnGenreMenuOpened(", StringComparison.Ordinal);
+            var queued = source.IndexOf("DispatcherQueue.TryEnqueue(", opened, StringComparison.Ordinal);
+            Assert.True(queued > opened, "应等弹层完成初次焦点交接再定位");
+            var body = source[queued..];
+            var focus = body.IndexOf("row.Focus(", StringComparison.Ordinal);
+            Assert.True(focus > 0, "打开后勾选行应得到焦点");
+            Assert.Contains("GenreMenu.IsOpen", body[..focus]);
+            Assert.Contains("ReferenceEquals(GenreList.ItemsSource, choices)", body[..focus]);
+            Assert.Contains("disableAnimation: true", body);
         });
 
         Test("热门订阅封面：保留流光与普通打开，不准备详情关联票据", () =>
