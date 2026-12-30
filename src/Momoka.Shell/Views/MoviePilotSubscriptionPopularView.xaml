@@ -83,7 +83,7 @@
                     <FontIcon x:Name="GenreChevron" FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE70D;" />
                 </StackPanel>
                 <Button.Flyout>
-                    <Flyout x:Name="GenreMenu" Placement="Bottom" Opening="OnMenuOpening" Closed="OnMenuClosed"
+                    <Flyout x:Name="GenreMenu" Placement="Bottom" Opening="OnMenuOpening" Opened="OnGenreMenuOpened" Closed="OnMenuClosed"
                         FlyoutPresenterStyle="{StaticResource EgMenuFlyoutPresenterStyle}">
                         <ListView x:Name="GenreList" Width="200" MaxHeight="468" SelectionMode="None"
                             IsItemClickEnabled="True" ItemClick="OnChoiceClick"

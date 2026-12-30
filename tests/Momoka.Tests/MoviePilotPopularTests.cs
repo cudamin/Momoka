@@ -76,6 +76,17 @@ internal static class MoviePilotPopularTests
             Assert.Contains("MediaViewModel.HasConnectedPoster || MediaViewModel.Detail is null", page);
         });
 
+        Test("热门订阅风格：列表打开后定位勾选行，只有点击才提交筛选", () =>
+        {
+            var view = XDocument.Load(Path.Combine(FindRoot(), "src/Momoka.Shell/Views/MoviePilotSubscriptionPopularView.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var menu = view.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "GenreMenu");
+            var list = menu.Elements().Single(element => (string?)element.Attribute(x + "Name") == "GenreList");
+            Assert.Equal("OnGenreMenuOpened", (string?)menu.Attribute("Opened"));
+            Assert.Equal("None", (string?)list.Attribute("SelectionMode"));
+            Assert.Equal("OnChoiceClick", (string?)list.Attribute("ItemClick"));
+        });
+
         Test("热门订阅封面：保留流光与普通打开，不准备详情关联票据", () =>
         {
             var root = FindRoot();

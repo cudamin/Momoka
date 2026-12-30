@@ -153,6 +153,7 @@ internal sealed partial class ShellNavigationProbe
         await CheckQueryAsync(7, "电视剧", "count", "10759");
         await UsePopularMenuAsync(popular, "Genre", "PopularGenre10759", "PopularGenre10768");
         await CheckQueryAsync(8, "电视剧", "count", "10768");
+        await UsePopularMenuAsync(popular, "Genre", "PopularGenre10768", null, browseToTop: true);
         await UsePopularMenuAsync(popular, "Genre", "PopularGenre10768", null, "mp-popular-series-selected-screen.png");
         Require(server.PopularReads == 8, "重新查看末尾风格触发了额外查询");
         RequirePopularToolbar(popular);
@@ -195,7 +196,7 @@ internal sealed partial class ShellNavigationProbe
     }
 
     private async Task UsePopularMenuAsync(MoviePilotSubscriptionPopularView popular, string field, string current,
-        string? next, string? screenshot = null)
+        string? next, string? screenshot = null, bool browseToTop = false)
     {
         var button = Get<Button>(popular, field + "Button");
         var menu = Get<Flyout>(popular, field + "Menu");
@@ -214,6 +215,14 @@ internal sealed partial class ShellNavigationProbe
             && Bounds(row, list).Bottom <= list.ActualHeight + 1
             && Descendants(row).OfType<FontIcon>().Any(icon => icon.Visibility == Visibility.Visible),
             $"{field} 菜单未显示当前选项的勾选：{selected.Label}");
+        if (browseToTop)
+        {
+            // 模拟查看列表开头后取消。下次打开时只能由产品把当前项带回视口。
+            list.ScrollIntoView(entries[0], ScrollIntoViewAlignment.Leading);
+            await UntilAsync(() => list.ContainerFromItem(entries[0]) is ListViewItem { IsLoaded: true } first
+                && Bounds(first, list).Top >= -1 && Bounds(first, list).Bottom <= list.ActualHeight + 1
+                && (list.ContainerFromItem(selected) is not ListViewItem last || Bounds(last, list).Top >= list.ActualHeight));
+        }
         if (next is null) menu.Hide();
         else
         {

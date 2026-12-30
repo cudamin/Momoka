@@ -131,6 +131,13 @@ public sealed partial class MoviePilotSubscriptionPopularView : UserControl
         ChevronFor(sender).Glyph = "\uE70E";
     }
 
+    private void OnGenreMenuOpened(object sender, object e)
+    {
+        // 风格列表可能比弹层高。只定位本次打开的勾选项，选择仍由点击提交。
+        if (GenreList.Items.OfType<PopularFilterChoice>().FirstOrDefault(choice => choice.IsChecked) is { } current)
+            GenreList.ScrollIntoView(current);
+    }
+
     private FontIcon ChevronFor(object menu) => ReferenceEquals(menu, SortMenu) ? SortChevron : GenreChevron;
 
     private void OnMenuClosed(object sender, object e) => ChevronFor(sender).Glyph = "\uE70D";
