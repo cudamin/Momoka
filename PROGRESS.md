@@ -7,6 +7,12 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 按改动风险选择发版探针并增加核心冒烟预设
+
+- 工作树 `8dd7/Momoka`，分支 `codex/probe-risk-policy`，基于 `6df44044` 的同名提交，待合并。未推送，未发布。普通发版保留四闸，核心冒烟覆盖启动导航、搜索状态恢复和播放控件，再补受影响分区。大规模重构、框架升级或明确要求时才跑全量。按用户要求取消定时安排。
+- `powershell -NoProfile -ExecutionPolicy Bypass -File tools/probe-gate.ps1 -Mode selftest` 通过 179 条路径。新增匿名回执覆盖冒烟成功、检查失败、分区缺失和冒烟冒充全量，另核对主屏运行计划。初次沙箱自测在回收夹具时被拒，本机复验通过，见 `artifacts/probe-gate-tests/74b3b4b5e24f49548a4512559f026134/results.json`。
+- `py -3 -B tools/check-main-tree-policy.py --self-test` 核对 20 份文件并拒绝 1129 个反例，含普通发版与全量条件互换、删除按需检查限制。文档、命令和脚本检查输出在 `artifacts/probe-policy-check/`。本次只改验收规则、工具和说明，未启动应用或测量实窗耗时。
+
 # 2026-12-30 合并设置与快捷键搜索框文字居中（用户自行验收）
 
 - 按用户令「合并」，以主树 `cc1de576` 为前件，在隔离工作树整合产品提交 `f38bdb26`；保留主树全屏按钮、音量条样式及两侧进展记录。产品无冲突，仅处理 PROGRESS 顶部追加记录冲突；未推送。
