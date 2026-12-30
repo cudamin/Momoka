@@ -681,7 +681,8 @@ internal static class InputControlThemeTests
             var styles = Read(StylesFile).Root!;
             var outer = Resource(styles, "EgSearchBoxStyle");
             Assert.Equal("{StaticResource DefaultAutoSuggestBoxStyle}", (string?)outer.Attribute("BasedOn"));
-            Assert.Equal(4, outer.Elements().Count());
+            Assert.Equal(5, outer.Elements().Count());
+            Assert.Equal("Center", Value(outer, "VerticalContentAlignment"));
             Assert.Equal("36", Resource(styles, "EgSearchMinHeight").Value);
             Assert.Equal("{StaticResource EgSearchMinHeight}", Value(outer, "MinHeight"));
             Assert.Equal("0", Value(outer, "MinWidth"));
@@ -690,7 +691,7 @@ internal static class InputControlThemeTests
             var inner = Resource(styles, "EgSearchLeadingTextBoxStyle");
             Assert.Equal("{StaticResource AutoSuggestBoxTextBoxStyle}", (string?)inner.Attribute("BasedOn"));
             Assert.Equal(2, inner.Elements().Count());
-            Assert.Equal("32,6,8,6", Value(inner, "Padding"));
+            Assert.Equal("32,0,8,0", Value(inner, "Padding"));
             Assert.Equal(SearchRadius, Value(inner, "CornerRadius"));
             var glyph = Resource(styles, "EgSearchGlyphStyle");
             Assert.Equal("\uE721", Value(glyph, "Glyph"));
