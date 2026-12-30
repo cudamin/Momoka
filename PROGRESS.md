@@ -13,7 +13,7 @@
 - 新增材质决策与合成、加载／卸载、订阅释放、连接失败后重开、同一 Popup 换边框和高对比度资源切换回归。证据根 `artifacts/verification/20261230-card-popup-final/`：最终 Shell Release/x64 构建 0 警告 0 错误（`build-final.log`），相关主测试 126/126、材质生命周期 73/73、页面契约 768/768，均无失败或跳过；分别见 `test-controls-final.log`、`test-lifecycle-final.log`、`test-pages-current.log`。合并准备时补齐架构还原与构建，0 警告 0 错误，对本次体验件只读检查 17/17，通过日志 `merge-architecture-test.log`；早先缺 assets 的失败日志保留。
 - 已有匿名主屏展开面实拍在该证据根 `bounded-inspect-initial/`，深浅两图分别为 `selection-dark-open-screen.png`、`selection-light-open-screen.png`；此后两个边界修补已编译并通过上述单测，但最终双宿主实屏未补齐。按用户令停止探针，改由用户自行验收；本轮合并不启动程序、不补跑实窗、不声明统一交付通过。
 - 本树标准本地体验发布通过：546 文件，192.2 MB，资源／许可／依赖通过；省略 `libmpv-2.dll`，未验播放。`publish-preview.log` 与 `shortcut-receipt.json` 已核对桌面「设置选择栏验收」指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，工作目录为其所在目录，原版快捷方式未覆盖。
-- 按用户令将 `94ba27ef` 合入本地 master（合并前 `96f04af4`），不推送、不重发产物；台账第 336 条保留最终整合代码的补验入口。用户随后要求删除本次分支和快捷方式：合并后先把本树 verification／proofs 证据归档到主树 `artifacts/verification/20261230-settings-card-popup-db25/`，再通过标准脚本删除「设置选择栏验收」及本次临时工作树／分支；清理结果见归档内 `cleanup.log`。合并后的材质生命周期回归 73/73，文档与页面家族静态检查通过；未运行实窗探针。
+- 按用户令将 `94ba27ef` 合入本地 master（合并前 `96f04af4`），不推送、不重发产物；台账第 336 条保留最终整合代码的补验入口。用户随后要求删除本次分支和快捷方式：合并后先把本树 verification／proofs 证据归档到主树 `artifacts/verification/20261230-settings-card-popup-db25/`，再通过标准脚本删除「设置选择栏验收」及本次临时工作树／分支；清理结果见归档内 `cleanup.log`。合并后的材质生命周期回归 73/73，文档与页面家族静态检查通过；未运行实窗探针。 清理结果：本次快捷方式和已合入分支已删除；标准脚本移动工作树时遇系统占用，保留干净的 detached 工作树，未强删或结束其他进程，见归档 `cleanup-receipt.json`。
 
 # 2026-12-30 集成置顶切换不再唤出进度条（工作树 58ae/Momoka）
 
