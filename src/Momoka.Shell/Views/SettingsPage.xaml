@@ -255,11 +255,55 @@
                             AutomationProperties.Name="{x:Bind DisplayLabel}"
                             AutomationProperties.HelpText="{x:Bind DisplayNote, Mode=OneWay}"
                             Grid.Column="1"
-                            DisplayMemberPath="DisplayLabel"
                             HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch"
                             ItemsSource="{x:Bind Choices, Mode=OneWay}"
                             SelectedItem="{x:Bind Selected, Mode=TwoWay}"
-                            VerticalAlignment="Center" />
+                            VerticalAlignment="Center">
+                            <ComboBox.ItemContainerStyle>
+                                <Style TargetType="ComboBoxItem" BasedOn="{StaticResource EgSelectionItemStyle}">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                </Style>
+                            </ComboBox.ItemContainerStyle>
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SettingChoice">
+                                    <Grid VerticalAlignment="Center">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="3*" MaxWidth="124" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border x:Name="PresetSwatch" Width="24" Height="24" Margin="0,0,8,0"
+                                            CornerRadius="{StaticResource EgPickerCornerRadius}" BorderThickness="1"
+                                            BorderBrush="{ThemeResource EgBorderStrongBrush}"
+                                            Background="{x:Bind SwatchBackground}" Visibility="{x:Bind SwatchVisibility}"
+                                            IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
+                                            <TextBlock x:Name="PresetSwatchText" Text="Aa" FontSize="{StaticResource EgCaptionFontSize}" FontWeight="SemiBold"
+                                                Foreground="{x:Bind SwatchForeground}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                AutomationProperties.AccessibilityView="Raw" />
+                                        </Border>
+                                        <TextBlock Grid.Column="1" Text="{x:Bind DisplayLabel}" VerticalAlignment="Center" />
+                                        <Grid x:Name="PresetPalette" Grid.Column="3" Height="16" Margin="0,0,4,0"
+                                            VerticalAlignment="Center" CornerRadius="{StaticResource EgSmallSurfaceCornerRadius}"
+                                            BorderBrush="{ThemeResource EgBorderStrongBrush}" BorderThickness="1"
+                                            Visibility="{x:Bind SwatchVisibility}" IsHitTestVisible="False"
+                                            AutomationProperties.AccessibilityView="Raw">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Background="{x:Bind SwatchBackground}" />
+                                            <Border Grid.Column="1" Background="{x:Bind SwatchSurface}" />
+                                            <Border Grid.Column="2" Background="{x:Bind SwatchText}" />
+                                            <Border Grid.Column="3" Background="{x:Bind SwatchForeground}" />
+                                        </Grid>
+                                    </Grid>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
                     </Grid>
                 </DataTemplate>
             </local:SettingRowTemplates.Choice>

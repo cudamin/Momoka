@@ -141,7 +141,7 @@ internal sealed partial class ShellNavigationProbe
                     "重开丢失缓存页面或草稿集合");
                 Require(ReferenceEquals(groups, page.ViewModel.CategoryGroups), "插件不变仍重新构建聚合目录");
             }
-            if (!inspect) await SettingsAppearanceAsync(page, window, fixture.Settings);
+            if (!inspect) await SettingsAppearanceAsync(page, window, fixture);
             foreach (var current in Momoka.Theming.UiThemes.All)
             {
                 ThemeHost.Apply(current.Id);

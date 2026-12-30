@@ -24,8 +24,8 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         var ui = Settings.Ui;
         _appearance = new AppearanceSettings(ui, Save);
-        return new SettingSection("界面", "界面", "颜色模式、透明效果和应用配色。",
-            [_appearance.Mode, TransparencyRow(ui), .. _appearance.Colors]);
+        return new SettingSection("界面", "界面", "颜色模式、主题预设、透明效果和应用配色。",
+            [_appearance.Mode, _appearance.Preset, TransparencyRow(ui), .. _appearance.Colors]);
     }
 
     private static readonly (string Label, UiAnimationLevel Value)[] AnimationLevels =

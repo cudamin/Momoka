@@ -14,6 +14,7 @@ public sealed record UiAppearanceProfile
     public const string Medium = "medium";
     public const string SemiBold = "semibold";
 
+    public string Preset { get; init; } = "";
     public string Accent { get; init; } = "";
     public string Background { get; init; } = "";
     public string Foreground { get; init; } = "";
@@ -27,6 +28,7 @@ public sealed record UiAppearanceProfile
         if (!ValidFamily(family) || family.Equals(DefaultFamily, StringComparison.OrdinalIgnoreCase)) family = "";
         return this with
         {
+            Preset = AppearancePresets.Normalize(Preset),
             Accent = NormalizeColor(Accent),
             Background = NormalizeColor(Background),
             Foreground = NormalizeColor(Foreground),
@@ -43,6 +45,8 @@ public sealed record UiAppearanceProfile
     internal void ValidateStored(string name)
     {
         static bool ValidColor(string? color) => color == "" || HtmlColor.TryParseExact(color, out _);
+        if (AppearancePresets.Find(Preset) is null)
+            throw new InvalidDataException($"外观 {name} 的主题预设无效。");
         if (!ValidColor(Accent) || !ValidColor(Background) || !ValidColor(Foreground))
             throw new InvalidDataException($"外观 {name} 的颜色无效。");
         if (FontFamily is null || !ValidFamily(FontFamily.Trim()) || FontSize is < MinimumSize or > MaximumSize

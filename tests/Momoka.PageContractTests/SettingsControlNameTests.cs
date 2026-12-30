@@ -57,6 +57,44 @@ internal static class SettingsControlNameTests
                     new XElement("value", "通用控件")));
                 Assert.False(BindsRowName(withUid, resourceOverride), "负向：资源覆盖具体名称必须被拒绝");
             });
+        Test("主题预设色样：原生下拉保留选择与名称绑定，圆形 Aa 和四段配色条仅装饰主题选项", () =>
+        {
+            var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "SettingsPage.xaml"));
+            var choice = page.Descendants().Single(element => element.Name.LocalName == "SettingRowTemplates.Choice");
+            Assert.True(PresetSwatchContract(choice), "下拉保持原生选择、行名称与可选的非交互 Aa 色样");
+            var swatch = Named(choice, "PresetSwatch");
+            var styles = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Theme", "Styles.xaml"));
+            XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var radius = styles.Descendants().Single(element => element.Attribute(xaml + "Key")?.Value == "EgPickerCornerRadius");
+            Assert.Equal(swatch.Attribute("Width")?.Value, swatch.Attribute("Height")?.Value, "色样宽高一致");
+            Assert.Equal("{StaticResource EgPickerCornerRadius}", swatch.Attribute("CornerRadius")?.Value);
+            Assert.Equal(double.Parse(swatch.Attribute("Width")!.Value, System.Globalization.CultureInfo.InvariantCulture),
+                double.Parse(radius.Value, System.Globalization.CultureInfo.InvariantCulture) * 2, "色样圆角为直径的一半");
+            var nameLost = new XElement(choice);
+            nameLost.Descendants().Single(element => element.Name.LocalName == "ComboBox")
+                .SetAttributeValue("AutomationProperties.Name", "主题");
+            Assert.False(PresetSwatchContract(nameLost), "负向：通用名称不能覆盖当前设置行");
+            var alwaysVisible = new XElement(choice);
+            Named(alwaysVisible, "PresetSwatch").SetAttributeValue("Visibility", "Visible");
+            Assert.False(PresetSwatchContract(alwaysVisible), "负向：普通下拉选项不能强制显示色样");
+            var interactive = new XElement(choice);
+            Named(interactive, "PresetSwatch").SetAttributeValue("IsHitTestVisible", "True");
+            Assert.False(PresetSwatchContract(interactive), "负向：装饰不能截获原生下拉的点击");
+            var readableDecoration = new XElement(choice);
+            Named(readableDecoration, "PresetSwatch").SetAttributeValue("AutomationProperties.AccessibilityView", "Content");
+            Assert.False(PresetSwatchContract(readableDecoration), "负向：Aa 装饰不能成为独立读屏内容");
+            var alwaysVisiblePalette = new XElement(choice);
+            Named(alwaysVisiblePalette, "PresetPalette").SetAttributeValue("Visibility", "Visible");
+            Assert.False(PresetSwatchContract(alwaysVisiblePalette), "负向：普通下拉选项不能出现配色条");
+            var wrongRole = new XElement(choice);
+            Named(wrongRole, "PresetPalette").Elements().Single(element => element.Name.LocalName == "Border"
+                && element.Attribute("Grid.Column")?.Value == "2").SetAttributeValue("Background", "{x:Bind SwatchForeground}");
+            Assert.False(PresetSwatchContract(wrongRole), "负向：正文色不能错误重复强调色");
+            var overlaidColors = new XElement(choice);
+            Named(overlaidColors, "PresetPalette").Elements().Single(element => element.Name.LocalName == "Border"
+                && element.Attribute("Grid.Column")?.Value == "3").SetAttributeValue("Grid.Column", "0");
+            Assert.False(PresetSwatchContract(overlaidColors), "负向：配色段不能叠在同一列");
+        });
 
         Test("设置 AniBT 开关：留在 MoviePilot 卡且可独立控制番剧日历", () =>
         {
@@ -131,6 +169,49 @@ internal static class SettingsControlNameTests
         return uid is null || !resources.Descendants("data").Any(entry =>
             entry.Attribute("name")?.Value == uid + ".[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name");
     }
+
+    private static bool PresetSwatchContract(XElement choice)
+    {
+        var controls = choice.Descendants().Where(element => element.Name.LocalName == "ComboBox").ToArray();
+        if (controls.Length != 1) return false;
+        var control = controls[0];
+        if (control.Attribute("AutomationProperties.Name")?.Value != "{x:Bind DisplayLabel}"
+            || control.Attribute("ItemsSource")?.Value != "{x:Bind Choices, Mode=OneWay}"
+            || control.Attribute("SelectedItem")?.Value != "{x:Bind Selected, Mode=TwoWay}"
+            || control.Attribute("DisplayMemberPath") is not null) return false;
+        var content = control.Elements().SingleOrDefault(element => element.Name.LocalName == "ComboBox.ItemTemplate");
+        if (content is null) return false;
+        var swatch = Named(content, "PresetSwatch");
+        var letters = Named(content, "PresetSwatchText");
+        var palette = Named(content, "PresetPalette");
+        var segments = palette.Elements().Where(element => element.Name.LocalName == "Border").ToArray();
+        string[] roles = ["SwatchBackground", "SwatchSurface", "SwatchText", "SwatchForeground"];
+        if (palette.Name.LocalName != "Grid" || !Binds(palette, "Visibility", "SwatchVisibility")
+            || palette.Attribute("IsHitTestVisible")?.Value != "False"
+            || palette.Attribute("AutomationProperties.AccessibilityView")?.Value != "Raw"
+            || segments.Length != roles.Length) return false;
+        for (var column = 0; column < roles.Length; column++)
+        {
+            var matches = segments.Where(element => element.Attribute("Grid.Column")?.Value
+                == column.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            if (matches.Length != 1 || !Binds(matches[0], "Background", roles[column])) return false;
+        }
+        return swatch.Name.LocalName == "Border"
+            && Binds(swatch, "Visibility", "SwatchVisibility") && Binds(swatch, "Background", "SwatchBackground")
+            && swatch.Attribute("IsHitTestVisible")?.Value == "False"
+            && swatch.Attribute("AutomationProperties.AccessibilityView")?.Value == "Raw"
+            && letters.Name.LocalName == "TextBlock" && letters.Attribute("Text")?.Value == "Aa"
+            && letters.Attribute("AutomationProperties.AccessibilityView")?.Value == "Raw"
+            && Binds(letters, "Foreground", "SwatchForeground")
+            && content.Descendants().Any(element => element.Name.LocalName == "TextBlock" && Binds(element, "Text", "DisplayLabel"))
+            && !content.Descendants().Any(element => element.Name.LocalName is "Button" or "ToggleButton" or "RadioButton");
+
+        static bool Binds(XElement element, string property, string source) =>
+            element.Attribute(property)?.Value.StartsWith("{x:Bind " + source, StringComparison.Ordinal) == true;
+    }
+
+    private static XElement Named(XElement root, string name) => root.Descendants().Single(element =>
+        element.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml"))?.Value == name);
 
     private static string FindRoot()
     {

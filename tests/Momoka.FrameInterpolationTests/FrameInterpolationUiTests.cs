@@ -9,6 +9,36 @@ internal static class FrameInterpolationUiTests
 {
     internal static void Register()
     {
+        Test("设置行提取边界：普通下拉不带装饰画刷，主题四角色保留实际颜色与惰性画刷身份", () =>
+        {
+            var ordinary = new SettingChoice("关闭", static () => { });
+            Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, ordinary.SwatchVisibility);
+            Assert.Null(ordinary.Swatch);
+            Assert.Null(ordinary.SwatchBackground);
+            Assert.Null(ordinary.SwatchForeground);
+            Assert.Null(ordinary.SwatchSurface);
+            Assert.Null(ordinary.SwatchText);
+            foreach (var preset in Momoka.Theming.AppearancePresets.All)
+                foreach (var dark in new[] { false, true })
+                {
+                    var colors = preset.For(dark).Colors;
+                    var swatch = new SettingChoiceSwatch(colors);
+                    var decorated = new SettingChoice(preset.Name, static () => { }, swatch);
+                    Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, decorated.SwatchVisibility);
+                    Assert.Equal(colors.Window.ToRgbHex(), swatch.BackgroundHex);
+                    Assert.Equal(colors.Surface.ToRgbHex(), swatch.SurfaceHex);
+                    Assert.Equal(colors.Text.ToRgbHex(), swatch.TextHex);
+                    Assert.Equal(colors.Accent.ToRgbHex(), swatch.ForegroundHex);
+                    Assert.Equal(colors.Window, decorated.SwatchBackground!.Color);
+                    Assert.Equal(colors.Surface, decorated.SwatchSurface!.Color);
+                    Assert.Equal(colors.Text, decorated.SwatchText!.Color);
+                    Assert.Equal(colors.Accent, decorated.SwatchForeground!.Color);
+                    Assert.True(ReferenceEquals(swatch.Background, decorated.SwatchBackground));
+                    Assert.True(ReferenceEquals(swatch.Surface, decorated.SwatchSurface));
+                    Assert.True(ReferenceEquals(swatch.Text, decorated.SwatchText));
+                    Assert.True(ReferenceEquals(swatch.Foreground, decorated.SwatchForeground));
+                }
+        });
         Test("设置行：下拉重填、空选和重建只发通知，手选按写入、保存、联动的顺序提交", () =>
         {
             var events = new List<string>();
