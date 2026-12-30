@@ -44,8 +44,8 @@ public sealed partial class SettingMoviePilotRow : SettingRow
     public Visibility TwoFactorVisibility => TwoFactorRequired ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>
-    /// 「默认搜索站点」那一截的选择器。它和搜索框里那颗是同一份视图模型 —— 改的是同一份存下来的选择，
-    /// 所以设置页选完，搜索页与「在 MoviePilot 搜索版本」窗口的下一次搜索就照它走。
+    /// 设置页和搜索确认弹窗各自维护选择器，确认后共用保存的默认站点。
+    /// 精确搜索优先使用单独保存的电影或电视剧站点。
     /// </summary>
     public MoviePilotSitePickerViewModel SearchSites { get; } = new();
 

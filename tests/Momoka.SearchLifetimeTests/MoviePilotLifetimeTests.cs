@@ -654,16 +654,16 @@ internal static class MoviePilotLifetimeTests
             Check.Contains("_moviePilotPanel?.CancelSearch();", switchSource);
             Check.False(switchSource.Contains("_moviePilotPanel?.Release();", StringComparison.Ordinal));
         });
-        Test("实际搜索来源：导航不受标签显隐影响，恢复不自动搜索", async () =>
+        Test("实际搜索来源：标题栏接手输入时页内下拉显隐不影响导航，恢复不自动搜索", async () =>
         {
             using var f = new MoviePilotFixture(); await f.ConnectAsync();
             var page = new LibraryPage(); page.AttachFixture(f.Service);
             var before = f.Http.Searches;
-            page.AniBtSourceTab.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+            page.SourceTabs.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
             page.SwitchFixture(4);
             Check.Equal(Microsoft.UI.Xaml.Visibility.Visible, page.AniBtPanel.Visibility);
             Check.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, page.EmbyContent.Visibility);
-            page.AniBtSourceTab.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
+            page.SourceTabs.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
             page.SwitchFixture(4);
             Check.Equal(Microsoft.UI.Xaml.Visibility.Visible, page.AniBtPanel.Visibility);
             Check.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, page.EmbyContent.Visibility);

@@ -319,21 +319,12 @@
                     ToolTipService.ToolTip="返回分类列表" Click="OnBrowseGroupBack" />
                 <TextBlock x:Name="LibraryTitle" Text="{x:Bind ViewModel.Heading, Mode=OneWay}" Visibility="{x:Bind local:LibraryPage.BrowseHintVisibility(ViewModel.SearchVisibility), Mode=OneWay}" Style="{StaticResource EgPageTitleStyle}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind ViewModel.Heading, Mode=OneWay}" />
 
-                <!-- 搜索框与来源胶囊各自成形；这个布局载体不再画外卡或留内边距。 -->
+                <!-- 窄窗或独立页面复用框内来源下拉。标题栏可编辑时收起整行。 -->
                 <Border x:Name="SearchSurface" Grid.ColumnSpan="2" Padding="0" BorderThickness="0"
                     HorizontalAlignment="Center" VerticalAlignment="Center"
                     Visibility="{x:Bind ViewModel.SearchVisibility, Mode=OneWay}">
                     <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
-                    <!-- 一列占满搜索区宽度：标题栏接管输入时页内输入框收起，来源栏仍是这一格里居中的孩子。
-                         从前那两列是 Auto，输入框一收，两列就只剩来源栏的宽度、栏被钉在搜索区左沿 ——
-                         截图里的「歪」就是这一条。 -->
-                    <Grid x:Name="SearchForm" RowSpacing="8" RowDefinitions="Auto,Auto,Auto">
-                        <Grid.Resources>
-                            <ResourceDictionary Source="ms-appx:///Theme/SegmentedTabs.xaml" />
-                        </Grid.Resources>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <Grid x:Name="SearchForm">
                         <Grid x:Name="SearchEntry">
                             <AutoSuggestBox
                                 x:Name="SearchInput"
@@ -353,29 +344,15 @@
                                     <ResourceDictionary Source="ms-appx:///Theme/TextInputs.xaml" />
                                 </AutoSuggestBox.Resources>
                             </AutoSuggestBox>
-                            <local:MoviePilotSitePicker x:Name="SearchSitePicker"
-                                VerticalAlignment="Center" Visibility="Collapsed" />
+                            <ComboBox x:Name="SourceTabs" x:Load="False" Style="{StaticResource EgSearchSourceStyle}" Visibility="Collapsed" SelectedIndex="0">
+                                <ComboBoxItem x:Uid="LibraryPage_Localization1" AutomationProperties.Name="媒体库搜索"><TextBlock x:Uid="LibraryPage_Localization2" Text="媒体库" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></ComboBoxItem>
+                                <ComboBoxItem x:Uid="LibraryPage_Localization3" AutomationProperties.Name="MoviePilot 订阅搜索"><TextBlock x:Uid="LibraryPage_Localization4" Text="MoviePilot 订阅" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></ComboBoxItem>
+                                <ComboBoxItem x:Uid="LibraryPage_Localization5" AutomationProperties.Name="MoviePilot 资源搜索"><TextBlock x:Uid="LibraryPage_Localization6" Text="MoviePilot 资源" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></ComboBoxItem>
+                                <ComboBoxItem x:Uid="LibraryPage_MoviePilotSubtitleTab" AutomationProperties.Name="MoviePilot 字幕搜索"><TextBlock x:Uid="LibraryPage_MoviePilotSubtitleTabText" Text="MoviePilot 字幕" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></ComboBoxItem>
+                                <ComboBoxItem x:Uid="LibraryPage_AniBtSourceTab" AutomationProperties.Name="AniBT 搜索"><TextBlock Text="AniBT" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></ComboBoxItem>
+                            </ComboBox>
+                            <local:MoviePilotSitePicker x:Name="SearchSitePicker" Visibility="Collapsed" />
                         </Grid>
-
-                        <!-- 结果来源：库里的 Emby，还是去 MoviePilot 找新片。见 LibraryPage.OnSourceChanged。 -->
-                        <local:SearchSourceTabs
-                            x:Name="SourceTabs" x:Load="False"
-                            Grid.Row="1"
-                            SelectedIndex="0"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            Style="{StaticResource EgSegmentedTabsStyle}"
-                            ItemContainerStyle="{StaticResource EgSegmentedTabItemStyle}"
-                            Visibility="Collapsed">
-                            <local:SearchSourceTabs.Resources>
-                                <ResourceDictionary Source="ms-appx:///Theme/SegmentedTabColors.xaml" />
-                            </local:SearchSourceTabs.Resources>
-                            <tkcontrols:SegmentedItem x:Uid="LibraryPage_Localization1" AutomationProperties.Name="媒体库搜索"><TextBlock x:Uid="LibraryPage_Localization2" Text="媒体库" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></tkcontrols:SegmentedItem>
-                            <tkcontrols:SegmentedItem x:Uid="LibraryPage_Localization3" AutomationProperties.Name="MoviePilot 订阅搜索"><TextBlock x:Uid="LibraryPage_Localization4" Text="MoviePilot 订阅" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></tkcontrols:SegmentedItem>
-                            <tkcontrols:SegmentedItem x:Uid="LibraryPage_Localization5" AutomationProperties.Name="MoviePilot 资源搜索"><TextBlock x:Uid="LibraryPage_Localization6" Text="MoviePilot 资源" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></tkcontrols:SegmentedItem>
-                            <tkcontrols:SegmentedItem x:Uid="LibraryPage_MoviePilotSubtitleTab" AutomationProperties.Name="MoviePilot 字幕搜索"><TextBlock x:Uid="LibraryPage_MoviePilotSubtitleTabText" Text="MoviePilot 字幕" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></tkcontrols:SegmentedItem>
-                            <tkcontrols:SegmentedItem x:Uid="LibraryPage_AniBtSourceTab" x:Name="AniBtSourceTab" AutomationProperties.Name="AniBT 搜索"><TextBlock Text="AniBT" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></tkcontrols:SegmentedItem>
-                        </local:SearchSourceTabs>
                     </Grid>
                 </Border>
 
@@ -1114,7 +1091,7 @@
              普通媒体库不替它们付构造和隐藏控件的价钱（见 EnsureMoviePilotPanel 等）。 -->
         <Grid x:Name="SearchSourceHost" Grid.Row="2" />
 
-        <!-- 五个搜索来源固定可见；未启用或未连接时保留所选来源，说明恢复路径，不改搜媒体库。 -->
+        <!-- 关闭 MoviePilot 后只搜媒体库。已启用但未连接时保留当前来源并说明恢复路径。 -->
         <StackPanel x:Name="SearchUnavailableSurface" Grid.Row="2" Visibility="Collapsed"
             HorizontalAlignment="Center" VerticalAlignment="Top" Margin="20,36" Spacing="12" MaxWidth="480">
             <FontIcon Glyph="&#xE774;" Foreground="{ThemeResource EgAccentBrush}" HorizontalAlignment="Center" />

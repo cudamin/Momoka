@@ -267,6 +267,8 @@ public sealed partial class MoviePilotSitePickerViewModel : PageViewModel
     internal Task EnsureLoadedAsync() => _loaded && _service?.IsCurrentConnection(_connectionStamp) == true
         ? Task.CompletedTask : _catalogueLoad is { IsCompleted: false } ? _catalogueLoad : ReloadAsync();
 
+    internal bool DirectSearchWithDefaultSites => _service?.DirectSearchWithDefaultSites == true;
+
     /// <summary>手里这份目录与勾选属于此刻这条连接。设置页据此判断「连接刚恢复、要重新接一次」。</summary>
     internal bool IsCurrentConnection => _service?.IsCurrentConnection(_connectionStamp) == true;
 

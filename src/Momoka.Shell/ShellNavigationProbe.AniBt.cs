@@ -342,21 +342,21 @@ internal sealed partial class ShellNavigationProbe
             frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
             var page = (LibraryPage)frame.Content;
             await LayoutAsync(page);
-            var tabs = Get<Segmented>(page, "SourceTabs");
-            Require(tabs.Visibility == Visibility.Visible && tabs.Items.Count == 5, "连接后未显示 AniBT 搜索栏");
-            var aniBtTab = tabs.Items.OfType<SegmentedItem>().Single(item => item.Name == "AniBtSourceTab");
+            var tabs = Get<ComboBox>(page, "SourceTabs");
+            RequireSearchSourceLayout(page, 0);
+            var aniBtTab = (ComboBoxItem)tabs.Items[4];
             Require(aniBtTab.Visibility == Visibility.Visible, "默认设置下 AniBT 搜索来源被隐藏");
             fixture.Settings.MoviePilot.AniBtEnabled = false;
             await LayoutAsync(page);
-            Require(aniBtTab.Visibility == Visibility.Visible, "关闭 AniBT 后固定搜索入口消失");
+            Require(aniBtTab.Visibility == Visibility.Visible, "关闭 AniBT 后下拉菜单中缺少 AniBT 来源");
             Require(tabs.SelectedIndex == 0 && Get<Grid>(page, "EmbyContent").Visibility == Visibility.Visible,
                 "关闭 AniBT 后搜索页仍停在 AniBT 面板");
             fixture.Settings.MoviePilot.AniBtEnabled = true;
             await UntilAsync(() => aniBtTab.Visibility == Visibility.Visible);
-            // 来源栏现在固定显示，等可见不再等于设置回调已经跑完；先让那次 ApplySource/Release 落定再搜。
+            // 等待设置变更的 ApplySource/Release 落定后再通过下拉选择。
             await LayoutAsync(page);
             await SettleAsync();
-            tabs.SelectedIndex = 4;
+            await SelectSearchSourceAsync(tabs, 4);
             var panel = page.AniBtPanel;
             if (panel is null) throw new InvalidOperationException("AniBT 来源没有创建面板");
             Field(panel.ViewModel, "_launcher", launcher);
@@ -411,9 +411,8 @@ internal sealed partial class ShellNavigationProbe
             {
                 await SizeAsync(page, width);
                 CheckCompactSearch(page, panel);
-                var search = Get<Border>(page, "SearchSurface");
                 await LayoutAsync(page);
-                Require(tabs.ActualWidth <= search.ActualWidth + 1, "四个搜索栏超出搜索区域");
+                RequireSearchSourceLayout(page, 4);
                 var list = Get<ItemsView>(panel, "AnimeResults");
                 Require(Descendants(list).OfType<ItemContainer>().Any(container => container.Name == "OpenAnimeResources"
                     && AutomationProperties.GetName(container).Contains(firstAnime.Title, StringComparison.Ordinal)),
@@ -697,9 +696,9 @@ internal sealed partial class ShellNavigationProbe
 
             moviePilot.Offline = false;
             Require(await service.RefreshAvailabilityAsync(), "假 MP 恢复后仍不可用");
-            await UntilAsync(() => tabs.Visibility == Visibility.Visible);
+            await UntilAsync(() => tabs.Visibility == Visibility.Visible && tabs.SelectedIndex == 4
+                && panel.Visibility == Visibility.Visible);
             await page.SubmitSearchAsync("");
-            tabs.SelectedIndex = 4;
             var departed = aniBt.DelayNextSearch();
             var leavingQuery = page.SubmitSearchAsync("离页请求");
             await UntilAsync(() => departed.Entered.Task.IsCompleted);

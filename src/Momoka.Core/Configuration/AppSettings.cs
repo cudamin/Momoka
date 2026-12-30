@@ -1502,6 +1502,9 @@ public sealed class MoviePilotSettings
     /// </summary>
     public DateTimeOffset? LastConnected { get; set; }
 
+    /// <summary>开启后直接用默认搜索站点，关闭或旧配置缺少此项时每次手动搜索先确认站点。</summary>
+    public bool DirectSearchWithDefaultSites { get; set; }
+
     /// <summary>按服务地址、账号和目录类型隔离的站点选择；键不含凭据或运行期连接代次。</summary>
     public Dictionary<string, MoviePilotSearchSitePreference> SearchSitePreferences { get; set; } = new(StringComparer.Ordinal);
 

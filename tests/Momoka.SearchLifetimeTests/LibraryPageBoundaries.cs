@@ -81,7 +81,6 @@ namespace Momoka.Shell.Views
         private PanelBoundary EnsureMoviePilotSubtitles() => MoviePilotSubtitles;
         private PanelBoundary EnsureAniBtPanel() => AniBtPanel;
         internal Microsoft.UI.Xaml.Controls.ComboBox SourceTabs { get; } = new();
-        internal Microsoft.UI.Xaml.FrameworkElement AniBtSourceTab { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement EmbyContent { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement ToolbarSurface { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement SettingsOverlay { get; } = new();
@@ -150,7 +149,7 @@ namespace Momoka.Shell.Views
         private void ApplyHeaderLayout() { HeaderUpdates++; }
         private void RememberScrollAnchor(bool allowReleased = false) { }
         private void OnMoviePilotAvailabilityChanged(object? sender, EventArgs args) { }
-        private void OnAniBtSettingChanged(object? sender, EventArgs args) { }
+        private void OnSearchSettingsChanged(object? sender, EventArgs args) { }
         // 来源钉定的窗口只属于真页面：这份夹具没有来源标签的 LayoutUpdated，收手是空操作。
         private void StopSourcePin() { }
         internal void AttachFixture(Momoka.MoviePilot.MoviePilotService service)
@@ -163,7 +162,7 @@ namespace Momoka.Shell.Views
         }
         internal void SwitchFixture(int source) { SourceTabs.SelectedIndex = source; ApplySource(); }
         // 导航把请求的来源写进标签并钉住，来源标签加载后控件补发一次选中变化，用户按下标签再换：
-        // 真页面里 OnSourceTabsPointerPressed／OnSourceTabsKeyDown 在选中变化之前记下「用户选的」。
+        // 真页面里 DropDownOpened／ChooseSearchSource 在选中变化之前记下「用户选的」。
         internal void NavigateSourceFixture(int source)
         {
             _requestedSource = source;

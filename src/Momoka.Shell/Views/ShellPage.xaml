@@ -281,25 +281,32 @@
                 TextTrimming="CharacterEllipsis" IsHitTestVisible="False" Visibility="Collapsed" />
         </Grid>
 
-        <!-- Gallery MainWindow.xaml at 14a4a1a2b8ddc527dc4a7d5f7e743d7c2bc97db7:
-             标题栏这颗只是进搜索页的入口（聚焦即跳转），输入在内容区那一只框里；它不接 TextChanged/QuerySubmitted。
-             适配现有窗口挖洞及搜索页生命周期。Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
-        <AutoSuggestBox
-            x:Name="TitleSearchBox"
-            x:Uid="ShellPage_TitleSearchBox"
-            Style="{StaticResource EgSearchBoxStyle}"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            VerticalContentAlignment="Center"
-            TextBoxStyle="{StaticResource EgSearchTextBoxStyle}"
-            PlaceholderText="搜索媒体库、订阅等"
-            QueryIcon="Find"
-            GotFocus="OnTitleSearchGotFocus"
-            Visibility="Collapsed">
-            <AutoSuggestBox.Resources>
-                <ResourceDictionary Source="ms-appx:///Theme/TextInputs.xaml" />
-            </AutoSuggestBox.Resources>
-        </AutoSuggestBox>
+        <!-- 搜索页与浏览页共用同一颗输入框。来源下拉位于编辑区左侧的留白里。 -->
+        <Grid x:Name="TitleSearchHost" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <AutoSuggestBox
+                x:Name="TitleSearchBox"
+                x:Uid="ShellPage_TitleSearchBox"
+                Style="{StaticResource EgSearchBoxStyle}"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                VerticalContentAlignment="Center"
+                TextBoxStyle="{StaticResource EgSearchTextBoxStyle}"
+                PlaceholderText="搜索媒体库、订阅等"
+                QueryIcon="Find"
+                GotFocus="OnTitleSearchGotFocus"
+                Visibility="Collapsed">
+                <AutoSuggestBox.Resources>
+                    <ResourceDictionary Source="ms-appx:///Theme/TextInputs.xaml" />
+                </AutoSuggestBox.Resources>
+            </AutoSuggestBox>
+            <ComboBox x:Name="TitleSearchSource" Style="{StaticResource EgSearchSourceStyle}" Visibility="Collapsed" SelectedIndex="0">
+                <ComboBoxItem x:Uid="LibraryPage_Localization1" AutomationProperties.Name="媒体库搜索"><TextBlock x:Uid="LibraryPage_Localization2" Text="媒体库" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></ComboBoxItem>
+                <ComboBoxItem x:Uid="LibraryPage_Localization3" AutomationProperties.Name="MoviePilot 订阅搜索"><TextBlock x:Uid="LibraryPage_Localization4" Text="MoviePilot 订阅" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></ComboBoxItem>
+                <ComboBoxItem x:Uid="LibraryPage_Localization5" AutomationProperties.Name="MoviePilot 资源搜索"><TextBlock x:Uid="LibraryPage_Localization6" Text="MoviePilot 资源" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></ComboBoxItem>
+                <ComboBoxItem x:Uid="LibraryPage_MoviePilotSubtitleTab" AutomationProperties.Name="MoviePilot 字幕搜索"><TextBlock x:Uid="LibraryPage_MoviePilotSubtitleTabText" Text="MoviePilot 字幕" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></ComboBoxItem>
+                <ComboBoxItem x:Uid="LibraryPage_AniBtSourceTab" AutomationProperties.Name="AniBT 搜索"><TextBlock Text="AniBT" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></ComboBoxItem>
+            </ComboBox>
+        </Grid>
 
     </Grid>
 

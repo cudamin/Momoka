@@ -1963,7 +1963,8 @@ internal static class SettingsPageStateTests
             return launcher;
         }
 
-        public void Attach(object vm, ISettingsService settings, object launcher, ShaderStaging? shaders = null)
+        public void Attach(object vm, ISettingsService settings, object launcher, ShaderStaging? shaders = null,
+            MoviePilot.MoviePilotService? moviePilot = null)
         {
             var args = Method("Attach").GetParameters().Select(parameter => parameter.Name switch
             {
@@ -1971,6 +1972,7 @@ internal static class SettingsPageStateTests
                 "paths" => Paths,
                 "launcher" => launcher,
                 "shaders" => shaders,
+                "moviePilot" => moviePilot,
                 _ => null
             }).ToArray();
             // 调用真实 Attach；其余依赖留空，测试不调用字体/native/网络/播放或整页 Reload。

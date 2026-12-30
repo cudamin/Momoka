@@ -8,20 +8,17 @@ public sealed partial class LibraryPage
     private SearchInputGuard? _searchInputGuard;
     private bool _searchResultRevealPending;
 
-    internal bool BrowsingInputBlocked => _released || FilterOverlay.Visibility == Visibility.Visible
-        || SettingsOverlay.Visibility == Visibility.Visible || ResourceSearchHost.Children.Count != 0 || _selecting;
-
-    internal bool FocusSearchInput() => !BrowsingInputBlocked && _request?.IsSearch == true
-        && SearchInput is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible }
-        && SearchInput.Focus(FocusState.Programmatic);
-
     private void OnSearchInputGotFocus(object sender, RoutedEventArgs args)
     {
-        if (_released) return;
+        if (!_released) WatchEditor(args.OriginalSource);
+    }
+
+    private void WatchEditor(object? editor)
+    {
         // 事件接到实际编辑框。模板重建后，下一次获得焦点会换到新的编辑框。
         // 退格与回车的输入法补偿和音乐库页共用 SearchInputGuard；这一页另接组字防抖与查询提交。
         (_searchInputGuard ??= new SearchInputGuard(CancelTyping, ApplySearchEdit,
-            text => _ = SubmitSearchAsync(text))).Watch(args.OriginalSource);
+            text => _ = SubmitSearchAsync(text))).Watch(editor);
     }
 
     private void DetachSearchTextBox()

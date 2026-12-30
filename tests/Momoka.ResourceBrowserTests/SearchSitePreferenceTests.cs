@@ -584,7 +584,7 @@ internal static class SearchSitePreferenceTests
             Assert.Equal(0, vm.Resources.Count);
             Assert.False(vm.NoticeOpen, "新片未搜索就显示了上部片的提示");
             Assert.Equal(Visibility.Collapsed, vm.NoticeVisibility);
-            Assert.True(vm.ShowEmptyNotice && vm.EmptyNotice == "选择搜索站点后，点击“搜索资源”开始");
+            Assert.True(vm.ShowEmptyNotice && vm.EmptyNotice == "点击“搜索资源”开始");
             Assert.Equal(before, (fixture.Transport.Requests.Count, fixture.Transport.StreamReads, fixture.Saves));
         });
 
@@ -598,7 +598,7 @@ internal static class SearchSitePreferenceTests
                 using var vm = new MoviePilotResourceViewModel();
                 vm.Attach(fixture.Service, ResourceFixture.Media, new FixtureLauncher());
                 vm.PrepareSearch();
-                Assert.Equal("Choose sites, then select “Search releases” to start.", vm.EmptyNotice);
+                Assert.Equal("Select “Search releases” to start.", vm.EmptyNotice);
                 Assert.Equal(0, fixture.Transport.Requests.Count);
                 ResourceFixture.Complete(vm.SearchAsync());
                 Assert.True(vm.ShowEmptyNotice);

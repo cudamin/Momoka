@@ -105,8 +105,14 @@ class ReviewDocsTests(unittest.TestCase):
     def test_search_navigation_exception(self):
         self.mutate("docs/MoviePilot订阅.md", "五个来源始终显示", "来源隐藏", "R18-006")
 
+    def test_search_navigation_disabled(self):
+        self.mutate("docs/MoviePilot订阅.md", "关闭 MoviePilot 时隐藏下拉并回到媒体库", "关闭后仍显示所有来源", "R18-006")
+
+    def test_search_navigation_disconnected(self):
+        self.mutate("docs/MoviePilot订阅.md", "未连接或断线时保留选中项，不自动改选", "断线后自动改选", "R18-006")
+
     def test_plex_fnnas_scope(self):
-        self.mutate("docs/Plex支持.md", "Plex 没有", "与飞牛影视同样待遇；Plex 没有", "R18-007")
+        self.mutate("docs/Plex支持.md", "设置左栏没有 Plex 管理目录", "与飞牛影视同样待遇", "R18-007")
 
     def test_fnnas_management_is_current(self):
         self.mutate(docs.FNNAS_ENDPOINTS, "对应服务端路由见", "随原生管理页退役，原路由见",

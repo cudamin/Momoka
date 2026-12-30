@@ -170,7 +170,7 @@ internal sealed partial class ShellNavigationProbe
                 var page = (LibraryPage)frame.Content!;
                 await LayoutAsync(page);
                 Require(page.MoviePilotPanel is null, "媒体库来源尚未使用时不应创建 MoviePilot 面板");
-                var tabs = Get<Segmented>(page, "SourceTabs");
+                var tabs = Get<ComboBox>(page, "SourceTabs");
                 Require(tabs.Items.Count == 5 && tabs.SelectedIndex == 0 && tabs.IsLoaded, "搜索页没有载入五个来源或默认选项错误");
                 tabs.SelectedIndex = 1;
                 await LayoutAsync(page);
@@ -197,7 +197,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services)), "下一真实页面导航失败");
                 var next = (LibraryPage)frame.Content!;
                 await LayoutAsync(next);
-                Get<Segmented>(next, "SourceTabs").SelectedIndex = 1;
+                Get<ComboBox>(next, "SourceTabs").SelectedIndex = 1;
                 await LayoutAsync(next);
                 var current = next.MoviePilotPanel
                     ?? throw new InvalidOperationException("下一真实页面切到 MoviePilot 后没有创建搜索面板");
@@ -238,7 +238,7 @@ internal sealed partial class ShellNavigationProbe
             Require(frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services)), "缓存搜索导航失败");
             var cachedSearch = (LibraryPage)frame.Content!;
             await LayoutAsync(cachedSearch);
-            var cachedTabs = Get<Segmented>(cachedSearch, "SourceTabs");
+            var cachedTabs = Get<ComboBox>(cachedSearch, "SourceTabs");
             cachedTabs.SelectedIndex = 1;
             await LayoutAsync(cachedSearch);
             Require(cachedSearch.MoviePilotPanel is { Visibility: Visibility.Visible }, "缓存页没有进入订阅来源");

@@ -587,7 +587,7 @@ internal sealed partial class ShellNavigationProbe
         {
             CheckCardMaterial(Get<Border>(page, "LibrarySectionsSurface"), "媒体库分类胶囊", theme);
             CheckCardMaterial(Get<Border>(page, "FnNasFilterPanel"), "飞牛筛选面板", theme);
-            CheckCardMaterial(Get<SearchSourceTabs>(page, "SourceTabs"), "搜索来源栏", theme);
+            RequireSearchSourceLayout(page, 0, enabled: false);
         }
         async Task CheckMoviePilotCardsAsync(UiTheme theme)
         {

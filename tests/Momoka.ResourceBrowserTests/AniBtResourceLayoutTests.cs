@@ -280,7 +280,7 @@ internal static class AniBtResourceLayoutTests
             Assert.Equal("{ThemeResource EgPanelAccentTextBrush}", size.Attribute("Foreground")?.Value);
         });
 
-        Test("AniBT 页签沿用搜索来源的分段样式并保留双向切换", () =>
+        Test("AniBT 页签沿用共享分段样式并保留双向切换", () =>
         {
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
             var xml = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/AniBtResourceBrowser.xaml"));
@@ -341,7 +341,9 @@ internal static class AniBtResourceLayoutTests
             Assert.Null(surface.Attribute("Background"));
             Assert.Null(surface.Attribute("BorderBrush"));
             Assert.NotNull(surface.Descendants().Single(node => node.Attribute(x + "Name")?.Value == "SearchInput"));
-            Assert.NotNull(surface.Descendants().Single(node => node.Attribute(x + "Name")?.Value == "SourceTabs"));
+            var sources = surface.Descendants().Single(node => node.Attribute(x + "Name")?.Value == "SourceTabs");
+            Assert.Equal("ComboBox", sources.Name.LocalName);
+            Assert.Equal(5, sources.Elements().Count(node => node.Name.LocalName == "ComboBoxItem"));
             var title = xml.Descendants().Single(node => node.Attribute(x + "Name")?.Value == "LibraryTitle");
             Assert.Equal("{x:Bind ViewModel.Heading, Mode=OneWay}", title.Attribute("Text")?.Value);
             Assert.Equal("{x:Bind local:LibraryPage.BrowseHintVisibility(ViewModel.SearchVisibility), Mode=OneWay}", title.Attribute("Visibility")?.Value);

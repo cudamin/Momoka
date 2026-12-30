@@ -81,7 +81,7 @@ public sealed partial class ShellPage
                 && ActualWidth < 700 && TitleSearchPage is null;
             var searchButtonExpected = (!SidebarShown || narrowSearchExpected) ? Visibility.Visible : Visibility.Collapsed;
             var searchBoxExpected = SidebarShown && Chrome.Visibility == Visibility.Visible
-                && ActualWidth >= 700 && TitleSearchPage is null
+                && ActualWidth >= 700
                 ? Visibility.Visible : Visibility.Collapsed;
             var backExpected = ContentHost.Visibility == Visibility.Visible
                 ? _sidebarMode ? BackVisibilityFor(_current) : Visibility.Visible

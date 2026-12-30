@@ -11,6 +11,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task FoundationSearchReturnAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
+        fixture.Settings.MoviePilot.Enabled = true;
         var all = Enumerable.Range(0, 40).Select(index => new EmbyItem
         { Id = "foundation-new-" + index, Name = "当前搜索 " + index, Type = EmbyItemType.Movie }).ToArray();
         var stale = Pending<HttpResponseMessage>();
@@ -39,7 +40,7 @@ internal sealed partial class ShellNavigationProbe
             input.Text = "旧查询";
             old = page.SubmitSearchAsync(input.Text);
             await entered.Task;
-            var tabs = Get<SearchSourceTabs>(page, "SourceTabs");
+            var tabs = Get<ComboBox>(page, "SourceTabs");
             tabs.SelectedIndex = 1;
             input.Text = "当前查询";
             await page.SearchTypingAsync(input.Text);
@@ -68,7 +69,7 @@ internal sealed partial class ShellNavigationProbe
             await page.ViewModel.LoadUntilAsync(39);
             input = Get<AutoSuggestBox>(page, "SearchInput");
             request = (LibraryRequest)page.NavigationRequest!;
-            FoundationProbeReadings.Search("当前查询", input.Text, request.SearchTerm!, Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex,
+            FoundationProbeReadings.Search("当前查询", input.Text, request.SearchTerm!, Get<ComboBox>(page, "SourceTabs").SelectedIndex,
                 page.ViewModel.QueryCurrent(page.ViewModel.QueryToken), page.ViewModel.Cards.Select(card => card.Item.Id), all.Select(item => item.Id));
             await LayoutAsync(page);
             await SaveProbeScreenAsync("foundation-search-return-screen.png");

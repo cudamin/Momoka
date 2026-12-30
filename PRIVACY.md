@@ -69,6 +69,8 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 2026-12-05 起主树移除本机整理与本地媒体库，不再扫描目录、识别文件、写入本地索引或生成 NFO／图片。旧版留下的 local-library.json、元数据和源视频不会自动删除。旧设置中的本机整理段仅作为不启用的兼容存档原样保存，包含原有加密令牌，不解密且不进入偏好备份；专用常驻开发树可继续读取原配置。
 
+**MoviePilot 搜索站点**　“设置 → MoviePilot → 直接按默认站点搜索”默认关闭。打开选站弹窗时可读取已配置的 MoviePilot 的站点目录，取消不发送搜索请求。确认或开启直接搜索后，提交时向该服务发送查询条件和所选站点编号。使用服务端默认站点时不发送自选编号。此开关保存在本机 `settings.json`，手动偏好备份仅新增开关状态，不包含站点映射、站点编号、连接地址、账号或凭据。关闭开关可恢复逐次确认，关闭 MoviePilot 可停用该功能。
+
 **MoviePilot 站点图标**：显示资源卡片或打开“其他来源”时，Momoka 向已配置的 MoviePilot 发送站点编号读取图标。远程图标地址仅交给该 MoviePilot 的图片代理，Momoka 不直接联系站点，也不向图片地址发送 MoviePilot 登录令牌。图标及本批筛选条件只保存在进程内存，离页取消在飞读取，退出应用清除；在设置中关闭 MoviePilot 可停止后续读取。
 
 **MoviePilot 订阅历史、执行日志和 AI 推荐**：打开这些入口时，Momoka 向你配置的 MoviePilot 发送订阅编号、媒体类型、分页或活动日期等必要参数。历史和日志仅在内存中显示；下载 ZIP 日志时才将 MoviePilot 提供的原始压缩包写入你选择的位置，可自行删除该文件。原始日志可能包含服务器路径或服务端记录的敏感信息，分享前需自行检查。关闭日志弹窗会停止本机实时读取。点击「AI 推荐」时，Momoka 只向 MoviePilot 提交当前筛选资源的原始索引及任务控制参数；MoviePilot 按其配置处理最近搜索缓存，并可能调用其配置的 AI 服务、产生相应费用。Momoka 不直接联系该 AI 服务，不另行保存推荐结果；关闭资源面板会停止轮询，但不能撤回 MoviePilot 已启动的任务或已发送的数据。在设置中关闭 MoviePilot 可停用这些入口。
@@ -136,6 +138,8 @@ Local application data defaults to `%LOCALAPPDATA%\Momoka`: your server address,
 When you toggle shuffle in the music player, Momoka saves the on/off state locally in `settings.json`. Shuffle is off by default. You can turn it off in the playback controls at any time. Exported preferences exclude your local shuffle choice.
 
 The local recovery copy (`settings.backup.json`) can restore accounts and retains Windows DPAPI protection for passwords and tokens. Manually exported preference backups go to a location you choose and exclude servers, accounts, and credentials. Momoka converts old settings containing plain-text access tokens to the Windows DPAPI format on the first save. If both the main file and recovery backup contain settings that need to be kept, Momoka saves a separate encrypted copy as `settings.legacy-recovery.json`. If encryption fails, Momoka keeps the original file and tells you that saving is paused for the session. Check your Windows user environment and restart the app to recover.
+
+**MoviePilot search sites**　Settings → MoviePilot → Search default sites without asking is off by default. The site picker may read the site list from your configured MoviePilot server. Canceling sends no search request. When you confirm a search or submit one with this option on, Momoka sends the query and selected site IDs to that server. Using the server defaults sends no custom site IDs. Momoka saves the switch locally in `settings.json`. Manual preference backups add only the switch state and exclude site mappings, site IDs, server addresses, accounts and credentials. Turn the switch off to confirm each search again or disable MoviePilot to stop using this feature.
 
 Displaying resource cards or opening other sources sends only the site ID to your configured MoviePilot server to read its icon. Remote icons use that server's image proxy; Momoka does not contact the site directly or send the MoviePilot login token to the image URL. Icons and result filters are held only in process memory. Leaving the page cancels pending reads, exiting clears the memory, and disabling MoviePilot stops future reads.
 

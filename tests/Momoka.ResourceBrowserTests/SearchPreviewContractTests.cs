@@ -31,9 +31,18 @@ internal static class SearchPreviewContractTests
             Assert.Contains("CreateFixture(moviePilot, aniBt)", source);
             Assert.Contains("await ConnectMoviePilotAsync(fixture)", source);
             Assert.Contains("frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services))", source);
-            Assert.Contains("\"SourceTabs\").SelectedIndex = 2", source);
+            Assert.Contains("Get<ComboBox>(page, \"SourceTabs\").SelectedIndex = 2", source);
             Assert.Contains("\"SearchInput\").Text = \"离线示例\"", source);
             Assert.Contains("await page.SubmitSearchAsync(\"离线示例\")", source);
+        });
+        Test("搜索试用：只为首批样例临时开启直搜，发布就绪回执前恢复站点偏好", () =>
+        {
+            var captured = source.IndexOf("var direct = fixture.Settings.MoviePilot.DirectSearchWithDefaultSites;", StringComparison.Ordinal);
+            var direct = source.IndexOf("fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;", StringComparison.Ordinal);
+            var seed = source.IndexOf("try { await page.SubmitSearchAsync(\"离线示例\"); }", StringComparison.Ordinal);
+            var restored = source.IndexOf("finally { fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = direct; }", StringComparison.Ordinal);
+            var receipt = source.IndexOf("search-preview-ready.txt", StringComparison.Ordinal);
+            Assert.True(captured >= 0 && direct > captured && seed > direct && restored > seed && receipt > restored);
         });
         Test("搜索试用：等待底部结束按钮且不自动点击结果", () =>
         {
@@ -49,7 +58,7 @@ internal static class SearchPreviewContractTests
             Assert.Contains("foreach (var theme in UiThemes.All)", source);
             Assert.Contains("ThemeHost.Apply(theme)", source);
             Assert.Contains("var restoreTheme = ThemeHost.Capture();", source);
-            var cleanup = source.Split("finally", 2)[1];
+            var cleanup = source[source.LastIndexOf("finally", StringComparison.Ordinal)..];
             Assert.Contains("restoreTheme();", cleanup);
             Assert.DoesNotContain("ThemeHost.Apply(previousTheme)", source);
             Assert.Contains("window.TopMost = true", source);

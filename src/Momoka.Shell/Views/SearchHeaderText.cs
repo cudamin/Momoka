@@ -18,7 +18,7 @@ internal static class SearchHeaderText
 
     public static string Label(int source, double formWidth)
     {
-        // 英文完整名称超过 600 DIP 来源条的单格宽度，由读屏保留全名。
+        // 框内下拉的英文显示名采用短版，由读屏保留全名。
         var compact = formWidth < 520 || UiText.Language == UiLanguages.English;
         return UiText.Translate(source switch
         {

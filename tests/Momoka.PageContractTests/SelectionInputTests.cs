@@ -31,7 +31,7 @@ internal static class SelectionInputTests
             foreach (var panel in new[] { "FilterPanel", "LibrarySettingsPanel", "MoviePilotSearchDialog" })
             {
                 var code = File.ReadAllText(Path.Combine(views, panel + ".xaml.cs"));
-                Assert.Equal(panel == "MoviePilotSearchDialog" ? 2 : 1,
+                Assert.Equal(panel == "MoviePilotSearchDialog" ? 3 : 1,
                     code.Split("PanelDismissal.HasChildPopup(", StringSplitOptions.None).Length - 1);
                 Assert.DoesNotContain("GetOpenPopupsForXamlRoot", code);
             }

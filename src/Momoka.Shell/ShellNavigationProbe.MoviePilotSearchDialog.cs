@@ -41,6 +41,7 @@ internal sealed partial class ShellNavigationProbe
         var server = new ClientFeaturesServer();
         using var transport = new DelayedSubtitleSearch(server);
         using var fixture = await CreateFixture(transport).SelectDefaultAsync();
+        fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
         var service = await ConnectMoviePilotAsync(fixture);
         var media = new MoviePilotMedia
         {

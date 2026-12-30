@@ -56,7 +56,6 @@ namespace Microsoft.UI.Xaml
     public delegate void RoutedEventHandler(object sender, RoutedEventArgs args);
     public sealed class RoutedEventArgs : EventArgs;
     public enum Visibility { Visible, Collapsed }
-    public enum FocusState { Programmatic }
     public sealed class XamlRoot
     {
         public UIElement? Content { get; set; }
@@ -77,9 +76,6 @@ namespace Microsoft.UI.Xaml
     }
     public class FrameworkElement : UIElement
     {
-        public FocusState? Focused { get; private set; }
-        public bool Focus(FocusState state) { Focused = state; return true; }
-        public int Reveals { get; set; }
         public double ActualWidth { get; set; } = 200;
         public double ActualHeight { get; set; } = 300;
         public bool IsLoaded { get; set; } = true;
@@ -472,7 +468,6 @@ namespace Momoka.Shell.Views
         public static Action? Handlers;
         public static event Action? LevelChanged { add => Handlers += value; remove => Handlers -= value; }
         public static void Change(bool value, bool reduced = false) { Preference = value; _reduced = reduced; Handlers?.Invoke(); }
-        public static void Reveal(Microsoft.UI.Xaml.FrameworkElement surface, int delay, int duration, double offset) => surface.Reveals++;
     }
 }
 

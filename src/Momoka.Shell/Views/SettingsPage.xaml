@@ -661,8 +661,7 @@
                                 Visibility="{x:Bind ResultVisibility, Mode=OneWay}" />
 
                             <!--
-                              默认搜索站点（2026-10-30 用户令）。它和搜索框里那颗是同一份视图模型，写的也是同一份
-                              设置 —— 在这里选完，下一次搜索就照它走；在搜索框里改选，这一行也跟着变。
+                              默认搜索站点与下方的直接搜索开关共用连接状态。
                               没连上 MoviePilot 时整截收起：目录读不到，选择也存不进去（CLAUDE.md 的显隐规则），
                               上面的开关、地址和测试按钮照旧留着，连接恢复后这一截原样回来。
                             -->
@@ -670,7 +669,7 @@
                                 <local:MoviePilotSitePicker x:Uid="SettingsPage_DefaultSearchSites" x:Name="DefaultSearchSites" Label="默认搜索站点"
                                     ViewModel="{x:Bind SearchSites}" />
                                 <TextBlock x:Uid="SettingsPage_Localization11" Style="{StaticResource EgSettingNote}" TextWrapping="Wrap"
-                                    Text="搜索时默认使用的站点。在搜索框里改选也会记住，这一行跟着变。" Visibility="{x:Bind SupportingNotesVisibility, Mode=OneWay}" />
+                                    Text="搜索时默认使用的站点。选择「默认站点」可沿用 MoviePilot 的站点设置。" Visibility="{x:Bind SupportingNotesVisibility, Mode=OneWay}" />
                             </StackPanel>
                         </StackPanel>
                     </Grid>

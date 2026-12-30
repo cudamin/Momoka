@@ -135,9 +135,13 @@ internal sealed partial class ShellNavigationProbe
             var page = (LibraryPage)frame.Content;
             await LayoutAsync(page);
             Resize(1420);
-            Get<CommunityToolkit.WinUI.Controls.Segmented>(page, "SourceTabs").SelectedIndex = 2;
+            Get<ComboBox>(page, "SourceTabs").SelectedIndex = 2;
             Get<AutoSuggestBox>(page, "SearchInput").Text = "离线示例";
-            await page.SubmitSearchAsync("离线示例");
+            // 预填匿名结果必须先于就绪回执，试用期间恢复默认的选站流程。
+            var direct = fixture.Settings.MoviePilot.DirectSearchWithDefaultSites;
+            fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
+            try { await page.SubmitSearchAsync("离线示例"); }
+            finally { fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = direct; }
             await LayoutAsync(page);
             // 单独的试用回执，不产生通过计数；窗口等底部按钮，不自动操作结果卡片。
             File.WriteAllText(Path.Combine(_options.Paths.LogDirectory, "search-preview-ready.txt"),

@@ -111,7 +111,7 @@ internal static class PerformanceProbeRulesTests
             var started = new CardDetailTransitionReceipt("forward", true, false, false, ConnectedMotionReason.None, false, 4, 5);
             var done = started with { Completed = true, Terminal = true };
             string? Actual(string name, params CardDetailTransitionReceipt[] observations) =>
-                PerformanceProbeRules.ConnectedPath(name, observations, "idle", false);
+                PerformanceProbeRules.ConnectedPath(name, observations);
             Assert.Equal("ConnectedAnimation", Actual("large-detail", started, done));
             Assert.Equal("ConnectedAnimation", Actual("small-return", done with { Direction = "return" }));
             Assert.Equal("None", Actual("small-return"));
@@ -123,21 +123,17 @@ internal static class PerformanceProbeRulesTests
             Assert.Equal("Incomplete", Actual("large-detail", done with { TimedOut = true }));
             Assert.Equal("Incomplete", Actual("small-return", done));
             Assert.True(Actual("home-return") is null);
-            Assert.Equal("None", Actual("search-open"));
-            Assert.Equal("ConnectedAnimation", PerformanceProbeRules.ConnectedPath("search-open", [], "started", true));
-            Assert.Equal("Incomplete", PerformanceProbeRules.ConnectedPath("search-open", [], "started", false));
-            Assert.Equal("Incomplete", PerformanceProbeRules.ConnectedPath("search-open", [], "skipped", false));
+            Assert.Null(Actual("search-open"));
         });
-        Test("标题搜索：只备好动画或未收到原生完成事件不可计作落定，关闭与回退保留页面检查", () =>
+        Test("标题搜索：旅程要求宽窗输入框保持加宽居中，拒绝落进内容区或收起", () =>
         {
-            foreach (bool completed in new[] { true, false })
-            {
-                Assert.False(PerformanceProbeRules.SearchSettled("prepared", completed));
-                Assert.False(PerformanceProbeRules.SearchSettled("unknown", completed));
-                Assert.True(PerformanceProbeRules.SearchSettled("idle", completed));
-                Assert.True(PerformanceProbeRules.SearchSettled("skipped", completed));
-                Assert.Equal(completed, PerformanceProbeRules.SearchSettled("started", completed));
-            }
+            Assert.True(PerformanceProbeRules.TitleSearchInPlace(1280, 340, 6, 600, 36));
+            Assert.True(PerformanceProbeRules.TitleSearchInPlace(1280, 340.5, 6.5, 600, 36));
+            Assert.False(PerformanceProbeRules.TitleSearchInPlace(1280, 448, 6, 384, 36));
+            Assert.False(PerformanceProbeRules.TitleSearchInPlace(1280, 340, 48, 600, 36));
+            Assert.False(PerformanceProbeRules.TitleSearchInPlace(1280, 370, 6, 600, 36));
+            Assert.False(PerformanceProbeRules.TitleSearchInPlace(1280, 340, 24, 600, 0));
+            Assert.False(PerformanceProbeRules.TitleSearchInPlace(1280, 340, 6, double.NaN, 36));
         });
         Test("深返回用窗口内的行首核对锚点，不把七列第三格当成第一格", () =>
         {

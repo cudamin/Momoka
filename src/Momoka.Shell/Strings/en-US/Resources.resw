@@ -3719,7 +3719,7 @@ Closing the video window or leaving this page stops playback.</value>
     <value>Default search sites</value>
   </data>
   <data name="SettingsPage_Localization11.Text" xml:space="preserve">
-    <value>Sites used by default for searches. Changes made in the search box are saved and reflected here.</value>
+    <value>Choose which sites to search. Select “Default sites” to use MoviePilot’s own settings.</value>
   </data>
   <data name="SettingsPage_HomeLibraryEntriesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Library entry</value>

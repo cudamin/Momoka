@@ -104,7 +104,7 @@ internal sealed partial class ShellNavigationProbe
         {
             await ConnectMoviePilotAsync(fixture);
             frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
-            Get<CommunityToolkit.WinUI.Controls.Segmented>((LibraryPage)frame.Content, "SourceTabs").SelectedIndex = 2;
+            Get<ComboBox>((LibraryPage)frame.Content, "SourceTabs").SelectedIndex = 2;
         });
         Add("InspectFile", "单集文件", () =>
         {

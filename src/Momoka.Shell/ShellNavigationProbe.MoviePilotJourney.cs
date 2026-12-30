@@ -187,8 +187,8 @@ internal sealed partial class ShellNavigationProbe
                 forward = _shell.Pages.ForwardStack.Count,
                 search = search is null ? null : new
                 {
-                    keyword = Get<AutoSuggestBox>(search, "SearchInput").Text,
-                    source = Get<CommunityToolkit.WinUI.Controls.Segmented>(search, "SourceTabs").SelectedIndex,
+                    keyword = search.SearchState.Text,
+                    source = Get<ComboBox>(search, "SourceTabs").SelectedIndex,
                     titles = panel?.ViewModel.Results.Select(result => result.Title).ToArray() ?? [],
                     resultCount = panel?.ViewModel.Results.Count ?? 0,
                     busy = panel?.ViewModel.Busy ?? false

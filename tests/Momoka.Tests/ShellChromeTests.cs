@@ -54,7 +54,11 @@ internal static class ShellChromeTests
             Assert.Equal("Center", search.Attribute("VerticalAlignment")?.Value);
             Assert.Null(search.Attribute("Height"));
             Assert.Null(search.Attribute("Margin"));
-            Assert.Equal(Named(document, "AppTitleBar").Parent, search.Parent);
+            var host = Named(document, "TitleSearchHost");
+            Assert.Equal(Named(document, "AppTitleBar").Parent, host.Parent);
+            Assert.Equal("Center", host.Attribute("HorizontalAlignment")?.Value);
+            Assert.Equal(host, search.Parent);
+            Assert.Equal(host, Named(document, "TitleSearchSource").Parent);
         });
 
         Test("标题栏那一排：40×40 的托盘，返回与折叠 20、工具字形 28", () =>

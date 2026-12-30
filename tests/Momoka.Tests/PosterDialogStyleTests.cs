@@ -63,10 +63,14 @@ internal static class PosterDialogStyleTests
             Assert.Contains("!PanelVisible(unavailable)", probe);
         });
 
-        Test("字幕站点从搜索框进入，自定义底栏按搜索、完成排序，关闭只丢弃草稿", () =>
+        Test("字幕提交后选站，原生搜索键确认，关闭只丢弃草稿", () =>
         {
             var host = XElement.Load(Shell("Views", "MoviePilotSearchDialog.xaml"));
-            Assert.Equal("True", (string?)Named(host, "SubtitleSitePicker").Attribute("SearchNow"));
+            Assert.Equal("Collapsed", (string?)Named(host, "SubtitleSitePicker").Attribute("Visibility"));
+            Assert.Equal("True", (string?)Named(host, "SubtitleSitePicker").Attribute("SearchOnConfirm"));
+            var submission = File.ReadAllText(Shell("Views", "MoviePilotSearchDialog.xaml.cs"));
+            Assert.Contains("await SubtitleSitePicker.ConfirmSearchAsync()", submission);
+            Assert.Contains("SearchSiteSlot.ConfigureSubmit(SubtitleSearchInput)", submission);
             var view = XElement.Load(Shell("Views", "MoviePilotSiteDialog.xaml"));
             var actions = Named(view, "SearchNowFooter").Elements().Where(e => e.Name.LocalName == "Button").ToArray();
             Assert.Equal(2, actions.Length);
@@ -78,7 +82,7 @@ internal static class PosterDialogStyleTests
             Assert.Contains("await CheckSubtitleSitesAsync(tag, dialog, subs);", probe);
             var steps = probe.Split("private async Task CheckSubtitleSitesAsync(")[1].Split("private async Task CheckPosterSubtitleResultsAsync")[0];
             foreach (var key in new[] { "MetadataInvoke(opener)", "ApplyPosterContrast(sites, tag)", "TogglePosterOption(site)",
-                "RequirePanelChoice(site, tag)", "PanelVisible(search)", "PanelVisible(complete)", "right.Left - left.Right",
+                "RequirePanelChoice(site, tag)", "PanelVisible(search)", "PrimaryButtonText", "action.Right <= surface.Right",
                 "RequirePosterControls(sites, sample", "SaveProbeScreenAsync", "CloseSiteDialog", "ContentDialogResult.None",
                 "picker.ViewModel.Summary == original", "server.SubtitleReads == 0", "server.MutationAttempts == 0" }) Assert.Contains(key, steps);
         });

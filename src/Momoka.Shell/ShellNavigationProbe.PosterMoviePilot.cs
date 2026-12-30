@@ -620,6 +620,7 @@ internal sealed partial class ShellNavigationProbe
         {
             var searches = new SearchDiagnosticsServer();
             using var fixture = await CreateFixture(searches).SelectDefaultAsync();
+            fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
             var service = await ConnectMoviePilotAsync(fixture);
             dialog.Show(service, "夏日列车", fixture.Launcher);
             await UntilAsync(() => dialog.View.ViewModel.IsReady && searches.Searches == 1);
@@ -630,10 +631,13 @@ internal sealed partial class ShellNavigationProbe
             Require(searches.Writes == 0, "检查搜索诊断发出了写入");
             var subs = new ClientFeaturesServer { SubtitleResultCount = 12 };
             using var subtitleFixture = await CreateFixture(subs).SelectDefaultAsync();
+            subtitleFixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
             var subtitleService = await ConnectMoviePilotAsync(subtitleFixture);
             await dialog.ShowSubtitlesAsync(subtitleService, "同名作品");
             await CaptureSearchAsync("subtitles");
+            subtitleFixture.Settings.MoviePilot.DirectSearchWithDefaultSites = false;
             await CheckSubtitleSitesAsync(tag, dialog, subs);
+            subtitleFixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
             await CheckPosterSubtitleResultsAsync(tag, dialog, subtitleFixture, subtitleService, subs);
             Require(subs.Downloads == 0 && subs.MutationAttempts == 0, "搜索或取消触发了字幕下载或写入");
             var mp = new AniBtMoviePilotProbeServer { EnableBangumi = true };
@@ -782,11 +786,11 @@ internal sealed partial class ShellNavigationProbe
     private async Task CheckSubtitleSitesAsync(string tag, MoviePilotSearchDialog dialog, ClientFeaturesServer server)
     {
         var picker = Get<MoviePilotSitePicker>(dialog, "SubtitleSitePicker");
-        var opener = Get<Button>(picker, "ChooseSites");
+        var opener = PanelPart<Button>(Get<AutoSuggestBox>(dialog, "SubtitleSearchInput"), "QueryButton");
         var original = picker.ViewModel.Summary;
         var candidates = dialog.Subtitles.ViewModel.MediaResults.ToArray();
-        Require(picker.SearchNow && PanelVisible(opener) && opener.IsEnabled && picker.CurrentDialog is null && candidates.Length == 2,
-            "字幕候选、搜索框或站点入口未就绪");
+        Require(picker.Visibility == Visibility.Collapsed && PanelVisible(opener) && opener.IsEnabled
+            && picker.CurrentDialog is null && candidates.Length == 2, "字幕候选或搜索按钮未就绪");
         MetadataInvoke(opener);
         await UntilAsync(() => picker.CurrentDialog is not null);
         var sites = picker.CurrentDialog!;
@@ -805,19 +809,14 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => sites.ViewModel.SelectedCount == 1 && !sites.ViewModel.UseDefault);
             await LayoutAsync(sites);
             RequirePanelChoice(site, tag);
-            var search = Get<Button>(sites, "SearchNowButton");
-            var complete = Get<Button>(sites, "CompleteButton");
-            var left = Bounds(search, _root);
-            var right = Bounds(complete, _root);
-            var footer = Get<Grid>(sites, "SearchNowFooter");
+            var search = (Button)DialogDismiss.TemplatePart(sites, "PrimaryButton")!;
+            var action = Bounds(search, _root);
             var surface = Bounds(PanelPart<Border>(sites, "BackgroundElement"), _root);
-            Require(PanelVisible(search) && PanelVisible(complete) && search.IsEnabled && complete.IsEnabled
-                && search.Style == PanelToken<Style>("EgDialogSecondaryButtonStyle") && complete.Style == PanelToken<Style>("EgDialogPrimaryButtonStyle")
-                && Math.Abs(right.Left - left.Right - footer.ColumnSpacing) < 1 && left.Right < right.Left
-                && Math.Abs(left.Top - right.Top) < 1 && Math.Abs(left.Height - right.Height) < 1 && left.Height >= PanelRowHeight
-                && left.Left >= surface.Left && right.Right <= surface.Right && right.Bottom <= surface.Bottom
-                && Bounds(Get<ScrollViewer>(sites, "SiteDialogScroll"), _root).Bottom <= left.Top,
-                $"{tag} 站点搜索与完成键层级、间距或可见区域错误 {left} / {right}");
+            Require(PanelVisible(search) && search.IsEnabled && sites.PrimaryButtonText == Localization.UiText.Translate("搜索")
+                && !PanelVisible(Get<Grid>(sites, "SearchNowFooter")) && action.Height >= PanelRowHeight
+                && action.Left >= surface.Left && action.Right <= surface.Right && action.Bottom <= surface.Bottom
+                && Bounds(Get<ScrollViewer>(sites, "SiteDialogScroll"), _root).Bottom <= action.Top,
+                $"{tag} 站点搜索键位置或可见区域错误 {action}");
             var sample = $"subtitle-sites-{tag}";
             RequirePosterControls(sites, sample, tag.StartsWith("hc-", StringComparison.Ordinal));
             await SaveProbeScreenAsync($"{sample}.png", PopupContaining(sites));
