@@ -62,9 +62,10 @@
                     <Grid Height="{x:Bind CardHeight, Mode=OneWay}" CornerRadius="{StaticResource EgPosterCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}">
                         <Button x:Name="OpenCard" Style="{StaticResource EgArtworkTileStyle}" BorderThickness="0"
                             Click="OnOpenCard" Tag="{x:Bind}" automation:AutomationProperties.Name="{x:Bind Title}" />
+                        <local:Shimmer CornerRadius="{StaticResource EgPosterCornerRadius}"
+                            IsActive="{x:Bind ImagePending, Mode=OneWay}" />
                         <!-- 封面和缺图字形叠在按钮底色之上，点击仍由按钮接收。 -->
-                        <Grid IsHitTestVisible="False" Visibility="{x:Bind PosterVisibility, Mode=OneWay}"
-                            CornerRadius="{StaticResource EgPosterCornerRadius}">
+                        <Grid IsHitTestVisible="False">
                             <Grid.Background>
                                 <ImageBrush ImageSource="{x:Bind Poster, Mode=OneWay}" Stretch="UniformToFill" />
                             </Grid.Background>

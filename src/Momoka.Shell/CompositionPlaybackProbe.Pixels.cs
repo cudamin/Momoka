@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Momoka.Shell.Interop;
 using Momoka.Shell.Windowing;
@@ -18,26 +19,50 @@ internal static partial class CompositionPlaybackProbe
     // Motion screen ROI capture; source-linked tests replace only native bounds/BitBlt/encoder endpoints.
     internal sealed record MotionScreenFrame(ResizeScreenFrame Pixels, MotionCaptureBounds Bounds, MotionCaptureRegion? Region)
     {
+        internal MotionCaptureDiagnostic? Diagnostic { get; init; }
         internal Task SaveAsync(string path) => Pixels.SaveAsync(path);
     }
 
-    internal static MotionScreenFrame CaptureMotionFrame(IntPtr handle, long at, MotionCaptureRegion? region)
+    internal sealed record MotionCaptureDiagnostic(int BeforeLeft, int BeforeTop, int BeforeWidth, int BeforeHeight,
+        int AfterLeft, int AfterTop, int AfterWidth, int AfterHeight, int OriginX, int OriginY, int Width, int Height,
+        double ReadBoundsMs, double GuardMs, double CopyMs, double AfterBoundsMs,
+        int Gen0Collections, int Gen1Collections, int Gen2Collections);
+
+    internal static MotionScreenFrame CaptureMotionFrame(IntPtr handle, long at, MotionCaptureRegion? region,
+        MotionFrameBuffers? buffers = null)
     {
+        var gen0 = GC.CollectionCount(0);
+        var gen1 = GC.CollectionCount(1);
+        var gen2 = GC.CollectionCount(2);
+        var started = Stopwatch.GetTimestamp();
         var before = ReadScreenClientRect(handle);
         var bounds = MotionCaptureBounds.Create(before.Left, before.Top, before.Width, before.Height, region?.Area);
+        var readBoundsAt = Stopwatch.GetTimestamp();
         // Retain whole-client ownership and additionally guard the actual sampled ROI.
         GuardVisible(handle, before.Left, before.Top, before.Width, before.Height);
         GuardVisible(handle, bounds.ScreenLeft, bounds.ScreenTop, bounds.Width, bounds.Height);
+        var guardedAt = Stopwatch.GetTimestamp();
         ScreenPixels screen;
-        try { screen = CopyScreen(bounds.ScreenLeft, bounds.ScreenTop, bounds.Width, bounds.Height); }
+        try { screen = CopyScreen(bounds.ScreenLeft, bounds.ScreenTop, bounds.Width, bounds.Height, buffers); }
         catch (InvalidOperationException) when (!SameRect(before, ReadScreenClientRect(handle)))
         {
             return new(new(bounds.Width, bounds.Height, [], false, at), bounds, region);
         }
+        var copiedAt = Stopwatch.GetTimestamp();
         var after = ReadScreenClientRect(handle);
+        var afterBoundsAt = Stopwatch.GetTimestamp();
         var stable = SameRect(before, after) && screen.OriginX == bounds.ScreenLeft && screen.OriginY == bounds.ScreenTop
             && screen.Width == bounds.Width && screen.Height == bounds.Height;
-        return new(new(screen.Width, screen.Height, screen.Bytes, stable, at), bounds, region);
+        return new(new(screen.Width, screen.Height, screen.Bytes, stable, at), bounds, region)
+        {
+            Diagnostic = new(before.Left, before.Top, before.Width, before.Height,
+                after.Left, after.Top, after.Width, after.Height, screen.OriginX, screen.OriginY, screen.Width, screen.Height,
+                Stopwatch.GetElapsedTime(started, readBoundsAt).TotalMilliseconds,
+                Stopwatch.GetElapsedTime(readBoundsAt, guardedAt).TotalMilliseconds,
+                Stopwatch.GetElapsedTime(guardedAt, copiedAt).TotalMilliseconds,
+                Stopwatch.GetElapsedTime(copiedAt, afterBoundsAt).TotalMilliseconds,
+                GC.CollectionCount(0) - gen0, GC.CollectionCount(1) - gen1, GC.CollectionCount(2) - gen2)
+        };
     }
 
     private static NativeRect ReadScreenClientRect(IntPtr handle)
@@ -77,7 +102,8 @@ internal static partial class CompositionPlaybackProbe
     private static bool SameRect(NativeRect left, NativeRect right) => left.Left == right.Left
         && left.Top == right.Top && left.Width == right.Width && left.Height == right.Height;
 
-    internal static async Task SaveScreenAsync(HostWindow window, string file, bool validateEdges = true, bool allowOwnedPopups = false)
+    internal static async Task SaveScreenAsync(HostWindow window, string file, bool validateEdges = true, bool allowOwnedPopups = false,
+        MotionImageWrites? deferred = null)
     {
         // 实屏取样：显示器状态、四个取样点归属和客户区右边／下边露底都在 CapturePixels 里判，判定失败时
         // 一个字节都不写出去，不会留下伪装成有效证据的 PNG。XAML 层的两条（未声明的弹层、XAML 岛尺寸没跟上
@@ -86,7 +112,8 @@ internal static partial class CompositionPlaybackProbe
         // 外壳页面的背景就是 EgWindowBrush（= Colors.Window = EraseColorRef），整页纯色时边缘校验分不出
         // 「页面底色」和「露出的窗口底色」，探针会显式传 validateEdges: false，尺寸由 RequireIslandSize 兜底。
         var screen = CapturePixels(window.Handle, window.EraseColorRef, validateEdges, allowOwnedPopups);
-        await EncodeAsync(screen, file);
+        if (deferred is null) await EncodeAsync(screen, file);
+        else deferred.Add(() => EncodeAsync(screen, file));
     }
 
     /// <summary>框架设置窗口与原生播放窗口共用实际客户区、遮挡守卫和屏幕取样。</summary>
@@ -245,18 +272,19 @@ internal static partial class CompositionPlaybackProbe
         }
     }
 
-    private static ScreenPixels CopyScreen(int x, int y, int width, int height)
+    private static ScreenPixels CopyScreen(int x, int y, int width, int height, MotionFrameBuffers? buffers = null)
     {
         ProbeDisplay.RequireOn();
+        var prepared = buffers?.Take(width, height);
         var screen = Native.GetDC(IntPtr.Zero);
         var memory = IntPtr.Zero;
         var bitmap = IntPtr.Zero;
         var previous = IntPtr.Zero;
         try
         {
-            if (screen == IntPtr.Zero) throw new Win32Exception();
+            if (screen == IntPtr.Zero) throw ScreenCopyFailure("GetDC", null);
             memory = CreateCompatibleDC(screen);
-            if (memory == IntPtr.Zero) throw new Win32Exception();
+            if (memory == IntPtr.Zero) throw ScreenCopyFailure("CreateCompatibleDC", Marshal.GetLastPInvokeError());
             var info = new ProbeBitmapInfo
             {
                 Size = (uint)Marshal.SizeOf<ProbeBitmapInfo>(),
@@ -266,13 +294,13 @@ internal static partial class CompositionPlaybackProbe
                 BitCount = 32
             };
             bitmap = CreateDIBSection(memory, ref info, 0, out var bits, IntPtr.Zero, 0);
-            if (bitmap == IntPtr.Zero || bits == IntPtr.Zero) throw new Win32Exception();
+            if (bitmap == IntPtr.Zero || bits == IntPtr.Zero) throw ScreenCopyFailure("CreateDIBSection", Marshal.GetLastPInvokeError());
             previous = SelectObject(memory, bitmap);
-            if (previous == IntPtr.Zero || previous == new IntPtr(-1)) throw new Win32Exception();
+            if (previous == IntPtr.Zero || previous == new IntPtr(-1)) throw ScreenCopyFailure("SelectObject", Marshal.GetLastPInvokeError());
             if (!BitBlt(memory, 0, 0, width, height, screen, x, y, 0x00CC0020))
-                throw new Win32Exception();
-            if (!GdiFlush()) throw new Win32Exception();
-            var bytes = new byte[checked(width * height * 4)];
+                throw ScreenCopyFailure("BitBlt", Marshal.GetLastPInvokeError());
+            if (!GdiFlush()) throw ScreenCopyFailure("GdiFlush", Marshal.GetLastPInvokeError());
+            var bytes = prepared ?? new byte[checked(width * height * 4)];
             Marshal.Copy(bits, bytes, 0, bytes.Length);
             ProbeDisplay.RequireOn();
             return new ScreenPixels(width, height, bytes) { OriginX = x, OriginY = y };
@@ -285,6 +313,11 @@ internal static partial class CompositionPlaybackProbe
             if (screen != IntPtr.Zero) Native.ReleaseDC(IntPtr.Zero, screen);
         }
     }
+
+    // observedLastError仅保留失败点的观察值，不能断言每个GDI API都更新它；GetDC无此约定。
+    private static Win32Exception ScreenCopyFailure(string stage, int? observedLastError) =>
+        new(observedLastError ?? 0, $"实际采屏失败 stage={stage}; NativeErrorCode={observedLastError ?? 0}; "
+            + $"observedLastError={observedLastError?.ToString() ?? "unavailable"}（仅作诊断，不作根因判定）");
 
     private sealed record ScreenPixels(int Width, int Height, byte[] Bytes)
     {

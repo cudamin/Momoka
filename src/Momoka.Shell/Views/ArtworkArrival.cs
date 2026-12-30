@@ -20,6 +20,11 @@ public static class ArtworkArrival
     internal static Storyboard? CurrentBoard(FrameworkElement element) =>
         Active.TryGetValue(element, out var fade) ? fade.CurrentBoard : null;
 
+    internal static void Stop(FrameworkElement element)
+    {
+        if (Active.TryGetValue(element, out var fade)) fade.Stop();
+    }
+
     private static void OnEnabledChanged(DependencyObject target, DependencyPropertyChangedEventArgs args)
     {
         if (target is not FrameworkElement host) return;

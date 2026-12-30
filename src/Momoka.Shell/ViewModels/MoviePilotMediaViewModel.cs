@@ -159,6 +159,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
 {
     private MoviePilotService? _service;
     private MoviePilotMedia? _media;
+    private BitmapImage? _connectedPoster;
     private EmbySessionScope? _playbackScope;
     private EmbyItem? _trailerSubject;
     private CancellationTokenSource? _trailerLookup;
@@ -636,6 +637,21 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// </summary>
     internal void AttachPlayback(EmbySessionScope? scope) => _playbackScope = scope;
 
+    // 本次停留直接复用点进来的已解码封面；详情返回不同地址也不再换图。
+    internal bool HasConnectedPoster => _connectedPoster is { PixelWidth: > 0, PixelHeight: > 0 }
+        && ReferenceEquals(Poster, _connectedPoster);
+
+    internal bool UseConnectedPoster(MoviePilotMedia media, BitmapImage picture)
+    {
+        if (!Live || _media is not { } current || Poster is not null || Detail is not null
+            || current.ConnectionStamp != media.ConnectionStamp || !MoviePilotSubscriptionPlan.SameMedia(current, media)
+            || current.Season != media.Season || current.PosterUrl != media.PosterUrl
+            || picture.PixelWidth <= 0 || picture.PixelHeight <= 0) return false;
+        _connectedPoster = picture;
+        Poster = picture;
+        return true;
+    }
+
     internal void SyncSubscriptionIdentity(MoviePilotSubscription subscription)
     {
         if (!Live || _media is null || !MoviePilotSubscriptionPlan.SameMedia(_media, subscription.Media)
@@ -787,8 +803,10 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     private async Task LoadHeroImagesAsync(MoviePilotMediaDetail detail, CancellationToken token)
     {
         if (_service is null) return;
+        var keepConnectedPoster = HasConnectedPoster;
+        if (!keepConnectedPoster) _connectedPoster = null;
         BackdropPending = _fetchImage is not null && !string.IsNullOrWhiteSpace(detail.Media.BackdropUrl);
-        SetPosterLoading(_fetchImage is not null && !string.IsNullOrWhiteSpace(detail.Media.PosterUrl));
+        SetPosterLoading(!keepConnectedPoster && _fetchImage is not null && !string.IsNullOrWhiteSpace(detail.Media.PosterUrl));
         async Task LoadAsync(string? url, bool backdrop)
         {
             if (string.IsNullOrWhiteSpace(url)) return;
@@ -816,7 +834,8 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
                 }
             }
         }
-        await Task.WhenAll(LoadAsync(detail.Media.PosterUrl, false), LoadAsync(detail.Media.BackdropUrl, true));
+        await Task.WhenAll(keepConnectedPoster ? Task.CompletedTask : LoadAsync(detail.Media.PosterUrl, false),
+            LoadAsync(detail.Media.BackdropUrl, true));
     }
 
     /// <summary>
@@ -1221,6 +1240,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         SetPosterLoading(false);
         AnnounceInitialLoading();
         BackdropPixels = null;
+        _connectedPoster = null;
         Poster = Backdrop = null; ClearRelated(); Submitting = false;
         _loadingEpisodes.Clear();
         base.Cancel(); NotifyState();

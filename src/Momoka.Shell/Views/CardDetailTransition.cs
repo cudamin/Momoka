@@ -180,21 +180,23 @@ internal static class CardDetailTransition
     /// 详情页在 <see cref="DetailPage.ForceConnectedLayout"/> 里先排过一遍，位置与尺寸是真的，
     /// 于是这里读到的是真实的落点，而不是一个还没量过的 0×0。
     /// </summary>
-    internal static bool ArrangedImage(Image image)
+    internal static bool ArrangedImage(Image image) =>
+        image.Source is BitmapSource { PixelWidth: > 0, PixelHeight: > 0 } && ArrangedSurface(image);
+
+    internal static bool ArrangedSurface(FrameworkElement surface)
     {
-        if (image.Source is not BitmapSource { PixelWidth: > 0, PixelHeight: > 0 } || image.XamlRoot?.Content is not UIElement root
-            || image.ActualWidth <= 0 || image.ActualHeight <= 0) return false;
-        for (DependencyObject? current = image; current is not null; current = VisualTreeHelper.GetParent(current))
+        if (surface.XamlRoot?.Content is not UIElement root || surface.ActualWidth <= 0 || surface.ActualHeight <= 0) return false;
+        for (DependencyObject? current = surface; current is not null; current = VisualTreeHelper.GetParent(current))
             if (current is UIElement { Visibility: Visibility.Collapsed }) return false;
         try
         {
-            var bounds = image.TransformToVisual(root).TransformBounds(new Rect(0, 0, image.ActualWidth, image.ActualHeight));
+            var bounds = surface.TransformToVisual(root).TransformBounds(new Rect(0, 0, surface.ActualWidth, surface.ActualHeight));
             if (root is not FrameworkElement host) return false;
             var left = Math.Max(0, bounds.Left);
             var top = Math.Max(0, bounds.Top);
             var right = Math.Min(host.ActualWidth, bounds.Right);
             var bottom = Math.Min(host.ActualHeight, bounds.Bottom);
-            for (var ancestor = VisualTreeHelper.GetParent(image); ancestor is not null; ancestor = VisualTreeHelper.GetParent(ancestor))
+            for (var ancestor = VisualTreeHelper.GetParent(surface); ancestor is not null; ancestor = VisualTreeHelper.GetParent(ancestor))
             {
                 if (ancestor is not FrameworkElement viewport || ancestor is not (ScrollView or ScrollViewer)) continue;
                 var clip = viewport.TransformToVisual(root).TransformBounds(new Rect(0, 0, viewport.ActualWidth, viewport.ActualHeight));

@@ -189,12 +189,13 @@
             throw new InvalidOperationException("Motion caller lost same-frame evidence");
         var input = between(cursor, "    // Diagnostic input preparation and movement;", "    // End diagnostic input preparation and movement.");
         var evidence = between(pixels, "    // Retained-frame edge evidence;", "\n    /// <summary>");
-        var save = between(pixels, "    internal static async Task SaveScreenAsync(HostWindow window, string file, bool validateEdges = true, bool allowOwnedPopups = false)", "    // Retained-frame edge evidence;");
+        var save = between(pixels, "    internal static async Task SaveScreenAsync(HostWindow window, string file, bool validateEdges = true, bool allowOwnedPopups = false,", "    // Retained-frame edge evidence;");
         var frame = between(pixels, "    private sealed record ScreenPixels(", "\n    [StructLayout(");
         var resizeFrame = between(pixels, "    internal sealed record ResizeScreenFrame(", "\n    // Motion screen ROI capture;");
         var motionRegion = between(pixels, "    // Motion screen ROI capture;", "\n    // End motion screen ROI capture.");
         var sameRect = between(pixels, "    private static bool SameRect(", "\n    internal static async Task SaveScreenAsync(");
         var guard = between(pixels, "    private static void GuardVisible(", "\n    private static ScreenPixels CopyScreen(");
+        var copyFailure = between(pixels, "    private static Win32Exception ScreenCopyFailure(", "\n    private sealed record ScreenPixels(");
         var capture = between(pixels, "    private static ScreenPixels CapturePixels(HostWindow window, bool validateEdges = true)", "\n    private static ScreenPixels CaptureWindowPixels(");
         capture = capture.Replace(
             "private static ScreenPixels CapturePixels(HostWindow window, bool validateEdges = true) => CapturePixels(window.Handle, window.EraseColorRef, validateEdges);",
@@ -209,18 +210,18 @@
         var require = between(motion, "        void Require(bool condition, string message)", "        async Task Until(");
         var generated = "// Verbatim current probe methods; native/capture/encoder endpoints are test-only.\n#nullable enable\n" +
             "using Momoka.Diagnostics;\nusing Momoka.MoviePilot;\nusing Momoka.Shell.Views;\n" +
-            "using System.Diagnostics;\nusing Momoka.Tests;\nusing Native = Momoka.Tests.ProbeEvidenceNative;\n" +
+            "using System.ComponentModel;\nusing System.Diagnostics;\nusing System.Runtime.ExceptionServices;\nusing Momoka.Tests;\nusing Native = Momoka.Tests.ProbeEvidenceNative;\n" +
             "using NativePoint = Momoka.Tests.ProbeEvidencePoint;\nusing HostWindow = Momoka.Tests.ProbeEvidenceWindow;\n" +
             "using NativeRect = Momoka.Tests.ProbeEvidenceRect;\n" +
             "namespace Momoka.Shell;\ninternal static class CursorVisibilityProbe\n{\n" + input +
             "    internal static Task PrepareForFixture(HostWindow window, NativePoint[] targets, Action<string> write, CancellationToken token, int timeout) => PrepareInputAsync(window, targets, write, token, timeout);\n" +
             "    internal static Task MoveForFixture(HostWindow window, int x, int y, Action<string> write, CancellationToken token) => MoveAsync(window, x, y, write, token);\n}\n" +
             "internal static partial class CompositionPlaybackProbe\n{\n" + evidence + save + frame + resizeFrame + motionRegion
-            + sameRect + guard + capture + line + edge + blank + colors +
+            + sameRect + guard + capture + line + edge + blank + colors + copyFailure +
             "    internal static void GuardVisibleForFixture(IntPtr handle, bool allowOwnedPopups) => GuardVisible(handle, 1000, 200, 1000, 720, allowOwnedPopups);\n" +
             "    internal static void CaptureForFixture(HostWindow window) => CapturePixels(window.Handle, window.EraseColorRef);\n" +
             "    private static ScreenPixels CaptureForRetainedEvidence(HostWindow window)\n    {\n        var frame = ProbeEvidenceNative.State.Capture(window.Handle);\n        return new ScreenPixels(frame.Width, frame.Height, frame.Bytes) { OriginX = frame.OriginX, OriginY = frame.OriginY };\n    }\n" +
-            "    private static ScreenPixels CopyScreen(int x, int y, int width, int height)\n    {\n        var frame = ProbeEvidenceNative.State.CopyScreen(x, y, width, height);\n        return new ScreenPixels(frame.Width, frame.Height, frame.Bytes) { OriginX = frame.OriginX, OriginY = frame.OriginY };\n    }\n" +
+            "    private static ScreenPixels CopyScreen(int x, int y, int width, int height, MotionFrameBuffers? buffers = null)\n    {\n        var prepared = buffers?.Take(width, height);\n        var frame = ProbeEvidenceNative.State.CopyScreen(x, y, width, height);\n        if (prepared is not null) frame.Bytes.CopyTo(prepared, 0);\n        return new ScreenPixels(frame.Width, frame.Height, prepared ?? frame.Bytes) { OriginX = frame.OriginX, OriginY = frame.OriginY };\n    }\n" +
             "    private static Task EncodeAsync(ScreenPixels frame, string file) => ProbeEvidenceNative.State.Encode(frame.Bytes, file);\n}\n" +
             "internal static class RetainedEvidenceCaller\n{\n    internal static void Validate(string fixedRead, Action<string> Write)\n    {\n" +
             assertion + require + "    }\n}\n";
@@ -244,9 +245,26 @@
             "                }\n" +
             between(delete, "            }\n            finally\n            {\n                if (ownTiming)", "                dialog?.Hide();") +
             "            }\n    }\n}\n";
+        var subscriptionPath = "src/Momoka.Shell/ShellNavigationProbe.SubscriptionConnected.cs";
+        var subscriptionCompletion = between(read(subscriptionPath),
+            "        catch (Exception error) { RememberFailure(error); }\n        finally\n",
+            "        async Task CheckAsync(");
+        foreach (var retained in new[] { "wallBuffers", "homeBuffers" })
+        {
+            var endpoint = "GC.KeepAlive(" + retained + ");";
+            if (subscriptionCompletion.Split(new[] { endpoint }, StringSplitOptions.None).Length != 2)
+                throw new InvalidOperationException("Missing or ambiguous subscription evidence lifetime endpoint: " + retained);
+            subscriptionCompletion = subscriptionCompletion.Replace(endpoint, "boundary.KeepAlive(" + retained + ");");
+        }
+        generated += "internal static class SubscriptionEvidenceCaller\n{\n" +
+            "    internal static async Task RunAsync(SubscriptionEvidenceState boundary)\n    {\n" +
+            "        var evidence = boundary.Evidence;\n        var failures = new List<ExceptionDispatchInfo>();\n" +
+            "        var wallBuffers = boundary.WallBuffers;\n        var homeBuffers = boundary.HomeBuffers;\n        var imageWrites = boundary;\n" +
+            "        Task WritePerformanceEvidenceAsync(string file, object value) => boundary.WriteJsonAsync(file, value);\n" +
+            "        try { await boundary.WorkAsync(); }\n" + subscriptionCompletion + "    }\n}\n";
         var paths = new[] { "src/Momoka.Shell/CursorVisibilityProbe.cs", "src/Momoka.Shell/CompositionPlaybackProbe.Pixels.cs",
             "src/Momoka.Shell/CompositionPlaybackProbe.cs", "src/Momoka.Shell/PlayerMotionProbe.cs", deletePath, browsePath,
-            "src/Momoka.Shell/ShellNavigationProbe.cs", "src/Momoka.Shell/Views/ConnectedMotionReceipt.cs" };
+            "src/Momoka.Shell/ShellNavigationProbe.cs", "src/Momoka.Shell/Views/ConnectedMotionReceipt.cs", subscriptionPath };
         var hashes = new StringBuilder();
         foreach (var path in paths)
         {

@@ -25,6 +25,7 @@ namespace Microsoft.UI.Xaml
     }
     public class RoutedEventArgs : EventArgs;
     public sealed class ExceptionRoutedEventArgs : RoutedEventArgs;
+    public delegate void RoutedEventHandler(object sender, RoutedEventArgs args);
     public delegate void ExceptionRoutedEventHandler(object sender, ExceptionRoutedEventArgs args);
     public class FrameworkElement
     {
@@ -46,12 +47,43 @@ namespace Microsoft.UI.Xaml.Media.Imaging
     public sealed class BitmapImage
     {
         public BitmapImage() { }
-        public BitmapImage(Uri uri) { Uri = uri; }
-        public event Microsoft.UI.Xaml.ExceptionRoutedEventHandler? ImageFailed { add { } remove { } }
-        public Uri? Uri { get; }
+        public BitmapImage(Uri uri) { UriSource = uri; }
+        private Uri? _uriSource;
+        internal static Action<BitmapImage>? SourceAssigned { get; set; }
+        public event Microsoft.UI.Xaml.RoutedEventHandler? ImageOpened;
+        public event Microsoft.UI.Xaml.ExceptionRoutedEventHandler? ImageFailed;
+        public Uri? Uri => UriSource;
+        public Uri? UriSource
+        {
+            get => _uriSource;
+            set
+            {
+                _uriSource = value;
+                if (value is not null) SourceAssigned?.Invoke(this);
+            }
+        }
         public int DecodePixelWidth { get; set; }
         public int PixelWidth { get; set; }
         public int PixelHeight { get; set; }
+        internal int OpenedListeners => ImageOpened?.GetInvocationList().Length ?? 0;
+        internal int FailedListeners => ImageFailed?.GetInvocationList().Length ?? 0;
+        internal void Complete() => CaptureOpened()();
+        internal void Fail() => CaptureFailed()();
+        internal Action CaptureOpened()
+        {
+            var callback = ImageOpened;
+            return () =>
+            {
+                PixelWidth = DecodePixelWidth;
+                PixelHeight = DecodePixelWidth * 3 / 2;
+                callback?.Invoke(this, new());
+            };
+        }
+        internal Action CaptureFailed()
+        {
+            var callback = ImageFailed;
+            return () => callback?.Invoke(this, new());
+        }
     }
 }
 
@@ -85,14 +117,20 @@ namespace Momoka.Shell.Media
     internal static class HeroPictureLoader
     {
         public sealed record HeroPixels(byte[] Pixels, int Width, int Height);
+        internal static Func<byte[], int, CancellationToken, Task<HeroPixels?>>? DecodeEndpoint { get; set; }
         public static Task<HeroPixels?> DecodePixelsAsync(byte[] bytes, int maxWidth, CancellationToken token) =>
-            throw new InvalidOperationException("Subscription picker fixture must not decode backdrop pixels");
+            DecodeEndpoint?.Invoke(bytes, maxWidth, token)
+            ?? throw new InvalidOperationException("Subscription picker fixture must not decode backdrop pixels");
     }
 
     internal static class PosterLoader
     {
-        internal static Task<Microsoft.UI.Xaml.Media.Imaging.BitmapImage?> DecodeAsync(byte[] bytes, int width) =>
-            Task.FromResult<Microsoft.UI.Xaml.Media.Imaging.BitmapImage?>(bytes.Length == 0 ? null : new() { DecodePixelWidth = width });
+        internal static Action<int>? Decoding { get; set; }
+        internal static Task<Microsoft.UI.Xaml.Media.Imaging.BitmapImage?> DecodeAsync(byte[] bytes, int width)
+        {
+            Decoding?.Invoke(width);
+            return Task.FromResult<Microsoft.UI.Xaml.Media.Imaging.BitmapImage?>(bytes.Length == 0 ? null : new() { DecodePixelWidth = width });
+        }
     }
 }
 

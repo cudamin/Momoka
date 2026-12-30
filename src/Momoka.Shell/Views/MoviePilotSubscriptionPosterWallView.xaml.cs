@@ -109,7 +109,14 @@ public sealed partial class MoviePilotSubscriptionPosterWallView : UserControl
 
     private void OnPosterOpen(object? sender, EventArgs args)
     {
-        if (sender is MoviePilotSubscriptionPoster { Card: { } card }) Open(card);
+        if (sender is not MoviePilotSubscriptionPoster { Card: { } card } poster
+            || !ViewModel.Owns(card) || _open is null) return;
+        Page? page = null;
+        for (var parent = VisualTreeHelper.GetParent(this); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+            if (parent is Page owner) { page = owner; break; }
+        if (page is null) { Open(card); return; }
+        MoviePilotPosterTransition.Navigate(page, poster.ConnectedPosterSurface, poster.ConnectedPosterBrush, card.Subscription.Media,
+            () => Open(card));
     }
 
     private void OnPosterRequested(object? sender, EventArgs args)

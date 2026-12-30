@@ -186,6 +186,7 @@ internal sealed partial class ShellNavigationProbe
             }
             await CaseAsync("媒体与订阅封面操作按钮悬停不触发预览", PreviewButtonDwellAsync, 90, section: ShellProbeSections.PosterPress, requiresPointer: true);
             // 多分区也先看原生过渡和海报飞行。多轮整窗截图后的回收暂停会吞掉整段中间帧。
+            await CaseAsync("MoviePilot 主页与订阅库封面连续进入详情", SubscriptionConnectedShellAsync, 60, ShellProbeSections.MoviePilot);
             await CaseAsync("动效：原生页面过渡候选实帧与中断评估", MotionPageTransitionsAsync, 90, ShellProbeSections.Motion);
             await CaseAsync("动效：海报前进、正式返回与失败回退", CardDetailConnectedAnimationAsync, 120, ShellProbeSections.Motion);
             await CaseAsync("微动效：搜索结果、空态与重试", SearchMotionAsync, 60, ShellProbeSections.MicroMotion);
@@ -493,7 +494,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Jellyfin 字幕未知上传只读恢复", JellyfinUploadRecoveryAsync, 60,
                 section: ShellProbeSections.JellyfinUpload);
             await CaseAsync("MoviePilot 订阅分区、封面与管理操作", MoviePilotSubscriptionsAsync, 30, section: ShellProbeSections.MoviePilot);
-            await CaseAsync("MoviePilot 热门订阅封面常态显示与打开详情", MoviePilotPopularPosterAsync, 20, ShellProbeSections.MoviePilot);
+            await CaseAsync("MoviePilot 热门订阅封面常态显示与打开详情", MoviePilotPopularPosterAsync, 60, ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 订阅首屏、季内统计与异常恢复", SubscriptionScenesAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             await CaseAsync("MoviePilot 订阅操作排连续调宽与预告菜单", SubscriptionActionsAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             await CaseAsync("MoviePilot 订阅等待条同帧恢复动画", SubscriptionProgressToggleAsync, section: ShellProbeSections.MoviePilotSubscriptionDetail);
@@ -993,7 +994,10 @@ internal sealed partial class ShellNavigationProbe
         if (DualScreenProbe.IsPaired) RequirePairedWindow(seat);
     }
 
-    private async Task SaveProbeScreenAsync(string name, params Popup[] allowedPopups)
+    private Task SaveProbeScreenAsync(string name, params Popup[] allowedPopups) =>
+        SaveProbeScreenAsync(name, deferred: null, allowedPopups);
+
+    private async Task SaveProbeScreenAsync(string name, MotionImageWrites? deferred, params Popup[] allowedPopups)
     {
         if (_window is null) throw new InvalidOperationException("探针窗口尚未创建");
         RequireIslandMatchesClient();
@@ -1022,7 +1026,7 @@ internal sealed partial class ShellNavigationProbe
             // 菜单可能用独立 HWND 命中采样点。上面已排除未声明的 XAML 浮层，原生层仍检查进程、根宿主和窗口类。
             var declared = allowedPopups.Length > 0 && allowedPopups.All(popup => popup.IsOpen && popup.XamlRoot == _root.XamlRoot);
             await CompositionPlaybackProbe.SaveScreenAsync(_window, Path.Combine(_options.Paths.LogDirectory, name),
-                validateEdges: false, allowOwnedPopups: declared);
+                validateEdges: false, allowOwnedPopups: declared, deferred: deferred);
         }
         finally
         {

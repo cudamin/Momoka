@@ -73,6 +73,8 @@ namespace Momoka.Shell.ViewModels
             PageCategory = key is Momoka.Emby.HomeLayout.MoviePilotMovies or Momoka.Emby.HomeLayout.MoviePilotSeries ? key : null;
         public int Reloads { get; private set; }
         public int Cancels { get; private set; }
+        public int NavigationCancels { get; private set; }
+        private bool _active;
         public bool Busy => false;
         public bool Working => false;
         public bool NoticeOpen => false;
@@ -83,10 +85,11 @@ namespace Momoka.Shell.ViewModels
         public bool Loading => false;
         public List<MoviePilotSubscriptionCard> Movies { get; } = [];
         public List<MoviePilotSubscriptionCard> Series { get; } = [];
-        public void Attach(MoviePilotService _) { }
+        public void Attach(MoviePilotService _) { _active = true; }
         public void Cancel() => Cancels++;
+        internal void CancelForNavigation() { NavigationCancels++; _active = false; }
         public void RefreshAvailability() => PropertyChanged?.Invoke(this, new(nameof(Visible)));
-        public bool Owns(MoviePilotSubscriptionCard card) => Movies.Contains(card) || Series.Contains(card);
+        public bool Owns(MoviePilotSubscriptionCard card) => _active && (Movies.Contains(card) || Series.Contains(card));
         public Task ReloadAsync() { Reloads++; return Task.CompletedTask; }
     }
     public sealed class MoviePilotSubscriptionCard(MoviePilotSubscription subscription)

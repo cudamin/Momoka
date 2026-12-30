@@ -68,7 +68,7 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
-        Release();
+        CancelForNavigation();
         base.OnNavigatedFrom(e);
     }
 
@@ -118,6 +118,18 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
         _owner.Release();
         _owner = null;
         _request = null;
+    }
+
+    private void CancelForNavigation()
+    {
+        if (_owner is null) return;
+        if (_observed is { } observed) observed.PropertyChanged -= OnViewModelChanged;
+        _observed = null;
+        Wall.Detach();
+        Popular.Release();
+        History.Detach();
+        // 源海报墙继续持有同一批卡片，下一次 Attach / 外壳 Release 再完整拆除。
+        _owner.CancelForNavigation();
     }
 
     private Visibility TabLoadingVisibility()

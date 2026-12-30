@@ -14,10 +14,8 @@ namespace Momoka.Shell.Views;
 /// 一张关联动画票据持有自己的计时器、偏好订阅和来源位图。两条导航路径各自按 Frame 登记票据，
 /// 决定身份是否仍有效，以及完成后是否保留返回资格。
 /// </summary>
-internal abstract class ConnectedMotionTicket<TReceipt> : IDisposable
+internal abstract class ConnectedSurfaceTicket<TReceipt> : IDisposable
 {
-    private readonly string _identity;
-    private readonly object _owner;
     private readonly UISettings _settings = new();
     private readonly DispatcherTimer _timeout = new();
     private Action? _releaseSource;
@@ -28,14 +26,10 @@ internal abstract class ConnectedMotionTicket<TReceipt> : IDisposable
     private Action? _preferenceChanged;
     private TypedEventHandler<UISettings, UISettingsAnimationsEnabledChangedEventArgs>? _systemPreferenceChanged;
 
-    protected ConnectedMotionTicket(string surface, Frame frame, EmbyItem item, ArtworkRef artwork, BitmapSource picture,
+    protected ConnectedSurfaceTicket(string surface, Frame frame, BitmapSource picture,
         ConnectedAnimation animation, Action releaseSource, TimeProvider clock, long preparedTimestamp)
     {
         Frame = frame;
-        Item = item;
-        _identity = item.IdentityKey;
-        _owner = item.Source!.UserStateOwner;
-        Artwork = artwork;
         Picture = picture;
         Animation = animation;
         _releaseSource = releaseSource;
@@ -45,8 +39,6 @@ internal abstract class ConnectedMotionTicket<TReceipt> : IDisposable
     }
 
     protected Frame Frame { get; }
-    protected EmbyItem Item { get; }
-    internal ArtworkRef Artwork { get; }
     protected BitmapSource? Picture { get; private set; }
     protected ConnectedAnimation? Animation { get; set; }
     protected TimeProvider Clock { get; }
@@ -67,16 +59,12 @@ internal abstract class ConnectedMotionTicket<TReceipt> : IDisposable
         catch (Exception) { /* 来源已离树，未挂接任何回调。 */ }
     }
 
-    protected abstract bool SourceAvailable { get; }
     protected abstract void CancelCurrent(ConnectedMotionReason reason);
     protected abstract void DetachTargetWait();
     protected virtual void DetachReturnWait() { }
     protected abstract void OnCompleted();
     protected abstract void OnCompletionTimeout();
     protected abstract TReceipt Receipt(ConnectedMotionState state);
-
-    internal bool Matches(EmbyItem item) => !IsDisposed && SourceAvailable
-        && ReferenceEquals(_owner, item.Source?.UserStateOwner) && _identity == item.IdentityKey;
 
     internal void Watch()
     {
@@ -263,4 +251,27 @@ internal abstract class ConnectedMotionTicket<TReceipt> : IDisposable
         Report(Started, completed: false, reason, terminal: true);
         Observed = null;
     }
+}
+
+/// <summary>媒体库票据只补账号和图片版本；原生寿命由共享表面票据管理。</summary>
+internal abstract class ConnectedMotionTicket<TReceipt> : ConnectedSurfaceTicket<TReceipt>
+{
+    private readonly string _identity;
+    private readonly object _owner;
+
+    protected ConnectedMotionTicket(string surface, Frame frame, EmbyItem item, ArtworkRef artwork, BitmapSource picture,
+        ConnectedAnimation animation, Action releaseSource, TimeProvider clock, long preparedTimestamp)
+        : base(surface, frame, picture, animation, releaseSource, clock, preparedTimestamp)
+    {
+        Item = item;
+        Artwork = artwork;
+        _identity = item.IdentityKey;
+        _owner = item.Source!.UserStateOwner;
+    }
+
+    protected EmbyItem Item { get; }
+    internal ArtworkRef Artwork { get; }
+    protected abstract bool SourceAvailable { get; }
+    internal bool Matches(EmbyItem item) => !IsDisposed && SourceAvailable
+        && ReferenceEquals(_owner, item.Source?.UserStateOwner) && _identity == item.IdentityKey;
 }

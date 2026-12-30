@@ -168,6 +168,415 @@ def journey_doc_issues(index: str, settings: str, library: str) -> list[str]:
     return issues
 
 
+def moviepilot_poster_doc_issues(index: str, recipe: str) -> list[str]:
+    """Separate popular loading/navigation from subscription poster connected motion."""
+    flow = recipe.partition("### MoviePilot 热门加载与订阅海报进详情")[2].partition("## Gotchas")[0]
+    limits = recipe.partition("## Gotchas")[2]
+    issues = []
+    for content, pattern, issue in (
+        (index, r"detail-view\.md#moviepilot-热门加载与订阅海报进详情.*MoviePilotPopularPosterAsync.*真实 UIA.*热门.*普通导航.*订阅库「详情」.*关联动画.*mp-popular-loading-shimmer\.json.*mp-popular-navigation\.json.*mp-subscription-connected\.json.*返回动画另验",
+         "moviepilot poster map"),
+        (flow, r"PopularTabButton.*UIA Toggle.*OpenCard.*UIA Invoke.*普通导航.*不准备关联动画",
+         "popular production route"),
+        (flow, r"DetailTabButton.*UIA Toggle.*PosterWall.*SubscriptionCover.*UIA Invoke.*Open\(subscription\).*生产调用链.*Frame\.Navigate.*详情页.*Attach.*不由探针直接调用.*Prepare.*Attach",
+         "subscription production route"),
+        (flow, r"InspectMoviePilotDetail.*不能代替此入口", "moviepilot seed boundary"),
+        (flow, r"artifacts/probe-publish/win-x64/Momoka\.exe.*?probe-gate\.ps1 -Section moviepilot -SingleScreen -Exe \$verifyProbeExe -CopyScreenshots",
+         "moviepilot command"),
+        (flow, r"shell-probe-scope\.txt.*MoviePilot 热门订阅封面常态显示与打开详情.*MoviePilotPopularPosterAsync",
+         "moviepilot executed case"),
+        (flow, r"CheckPopularLoadingAsync.*暂缓响应.*完整档.*系统允许.*静态底.*Composition 流光.*三次主屏.*三列.*精简和关闭档.*静态占位.*两次扫描一致.*到图或失败后停止.*缺图不启动.*迟到图片不能复活",
+         "popular loading outcomes"),
+        (flow, r"CheckPopularNavigationAsync.*完整和关闭两档.*prepared=false.*不接力源海报.*正常详情取图.*只打开一次详情",
+         "popular ordinary navigation"),
+        (flow, r"CheckSubscriptionPosterConnectedAsync.*暂缓响应.*Frame\.Navigate.*同一个已解码海报.*Started.*Completed.*终态唯一.*动画完成后同图持续保留.*放行边界后详情模型与画刷仍引用来源位图.*同地址不重复取图或解码",
+         "subscription connected outcomes"),
+        (flow, r"关闭动画和缺图.*只打开一次详情.*无已启动的关联动画.*不播种源海报.*正常详情取图.*缺图字形.*服务写入为零",
+         "subscription fallback outcomes"),
+        (limits, r"匿名内存 HTTP 与回环 PNG.*不读取真实服务器、不播放、不写服务器.*UIA 自动化不证明物理键鼠或读屏.*只验证前进关联动画.*返回动画另验.*不证明飞行中间帧或自然帧率.*Windows 禁用动画.*静态回退.*有效动画状态",
+         "moviepilot evidence limits"),
+    ):
+        if not re.search(pattern, content, re.DOTALL):
+            issues.append(issue)
+    for artifact in (
+        "mp-popular-loading-shimmer.json", "mp-popular-loading-full-{first,second,third}-screen.png",
+        "mp-popular-loading-off-{first,second}-screen.png", "mp-popular-navigation.json",
+        "mp-subscription-connected.json", "mp-subscription-connected-source-screen.png",
+        "mp-subscription-connected-handoff-screen.png", "mp-subscription-connected-full-final-screen.png",
+        "mp-subscription-connected-off-final-screen.png", "mp-subscription-connected-missing-final-screen.png",
+    ):
+        if artifact not in flow:
+            issues.append("moviepilot evidence file: " + artifact)
+    if any(stale in index + recipe for stale in ("mp-popular-connected", "CheckPopularConnectedAsync")):
+        issues.append("obsolete popular connected scope")
+    return issues
+
+
+def subscription_continuity_architecture_doc_issues(documents: dict[str, str]) -> list[str]:
+    """Keep the architecture map aligned with both production entries and evidence limits."""
+    documents = dict(documents)
+    documents["cover"] = documents["cover"].partition(
+        "### 主页订阅与订阅库「详情」进入 MoviePilot 详情")[2].partition("\n### ")[0]
+    documents["structure"] = documents["structure"].partition("## 2. 核心入口")[2].partition("\n## 3.")[0]
+    issues = []
+    for name, content in documents.items():
+        paragraphs = re.split(r"\n\s*\n", content.replace("`", ""))
+        for pattern, issue in (
+            (r"HomePage.*MoviePilotSubscriptionsView", "home subscription entry"),
+            (r"(?=.*CancelForNavigation)(?=.*取消)(?=.*(?:工作|请求))(?=.*权限)(?=.*保留)(?=.*源(?:卡片)?集合)(?=.*已解码封面)",
+             "navigation cancellation retains presentation"),
+            (r"Attach.*Release.*(?:清理|释放)", "final presentation cleanup"),
+            (r"SubscriptionConnectedShellAsync.*ConnectedPosterContinuity", "shell continuity probe roles"),
+            (r"(?=.*稳定有图)(?=.*UIA)(?=.*(?:采屏先于.*UIA|点击前))(?=.*连续(?:采屏|采样))(?=.*落位后同图持续保留)",
+             "stable full screen capture"),
+            (r"刚到图.*不跑连续采样.*不能充当连续性通过", "arrival excludes continuity"),
+            (r"本轮开发件 8 态及稳定图连续采样通过，候选连续性仍未验证", "development pass and candidate pending"),
+        ):
+            if not any(re.search(pattern, paragraph, re.DOTALL) for paragraph in paragraphs):
+                issues.append(name + " " + issue)
+    if not re.search(r"d414b63a[^。\n]*历史[^。\n]*不能[^。\n]*本轮", documents["cover"]):
+        issues.append("cover historical native evidence boundary")
+    return issues
+
+
+def subscription_continuity_doc_issues(documents: dict[str, str]) -> list[str]:
+    """Keep both subscription entries and the current evidence boundary explicit."""
+    documents = dict(documents)
+    documents["progress"] = documents["progress"].partition(
+        "# 2026-12-30 MoviePilot 主页与订阅库封面连续性补验")[2].partition("\n# ")[0]
+    documents["batches"] = documents["batches"].partition("### 339.")[2].partition(
+        "#### 首次范围历史")[0]
+    issues = []
+    for name, content in documents.items():
+        if not re.search(r"主页订阅.*订阅库「详情」.*共用媒体库的连接动画生命周期", content):
+            issues.append(name + " subscription entry scope")
+        if not re.search(r"热门订阅[^。\n]*加载流光[^。\n]*普通导航", content):
+            issues.append(name + " popular ordinary navigation")
+    for name, content in documents.items():
+        if "本轮开发件 8 态及稳定图连续采样通过，候选连续性仍未验证" not in content:
+            issues.append(name + " development pass and candidate pending")
+    for name in ("progress", "batches"):
+        content = documents[name]
+        if not re.search(r"335[^。\n]*仍开放", content):
+            issues.append(name + " open batch")
+        if not re.search(r"d414b63a[^。\n]*历史[^。\n]*不能[^。\n]*本轮", content):
+            issues.append(name + " historical evidence boundary")
+    for name in ("recipe", "roles"):
+        content = documents[name]
+        if not re.search(r"离页[^。\n]*取消[^。\n]*权限[^。\n]*保留[^。\n]*已解码", content):
+            issues.append(name + " retained source presentation")
+        if not re.search(r"Attach[^。\n]*Release[^。\n]*清", content):
+            issues.append(name + " final presentation release")
+    recipe = documents["recipe"]
+    for pattern, issue in (
+        (r"SubscriptionConnectedShellAsync.*正式.*Shell.*HomePage.*MoviePilotSubscriptionsPage", "shell production entries"),
+        (r"采屏.*UIA Invoke.*落位后同图持续保留.*采样", "shell capture interval"),
+        (r"mp-subscription-shell-connected\.json.*mp-\{home,wall\}-shell-full-continuity\.json", "shell continuity artifacts"),
+        (r"采样.*不代表.*DWM.*自然帧率", "sampled evidence boundary"),
+    ):
+        if not re.search(pattern, recipe):
+            issues.append(issue)
+    for pattern, issue in (
+        (r"(?m)^(?=[^\n]*主页)(?=[^\n]*订阅库)(?=[^\n]*稳定有图)(?=[^\n]*刚到图)[^\n]*$",
+         "both source arrival states"),
+        (r"刚到图[^。\n]*真实淡入[^。\n]*(?:运行|未结束)[^。\n]*立即[^。\n]*UIA (?:点击|Invoke)",
+         "immediate real arrival click"),
+        (r"source[^。\n]*target[^。\n]*控件几何[^。\n]*独立投影[^。\n]*(?:不能|不得|不用)[^。\n]*首末采样[^。\n]*反推",
+         "independent control geometry"),
+        (r"Full[^。\n]*系统动画有效[^。\n]*(?:必须|必验)[^。\n]*原生[^。\n]*静态[^。\n]*不能[^。\n]*Full[^。\n]*通过",
+         "effective full native requirement"),
+        (r"25\s*ms[^。\n]*上限[^。\n]*(?:不放宽|不得放宽|不能放宽)[^。\n]*超限[^。\n]*未验证",
+         "fixed capture gap ceiling"),
+        (r"稳定有图[^。\n]*Full[^。\n]*采屏先于 UIA Invoke[^。\n]*落位后同图持续保留[^。\n]*采样",
+         "stable full capture interval"),
+        (r"刚到图[^。\n]*不跑连续采样[^。\n]*不能充当连续性通过",
+         "arrival evidence excludes continuity"),
+        (r"订阅连续性探针[^\n]*时钟开始前[^\n]*256 个独立像素帧[^\n]*128 MiB[^\n]*仅限制预分配[^\n]*耗尽后继续分配[^\n]*全部帧[^\n]*25 ms 门槛不变",
+         "prepared frame evidence limits"),
+    ):
+        if not re.search(pattern, recipe):
+            issues.append(issue)
+    arrival = next((line.replace("`", "") for line in recipe.splitlines()
+                    if line.startswith("刚到图场景")), "")
+    arrival = re.sub(r"\s+", "", arrival)
+    if not all(re.search(pattern, arrival) for pattern in (
+        r"CurrentBoard\(sourceSurface\)!=null.*sourceSurface\.Opacity<1.*立即UIAInvoke",
+        r"Prepare后.*CurrentBoard==null.*Opacity==1",
+        r"源卡片.*位图.*画刷保留.*详情立即复用同一位图.*Started.*Completed.*落位后同图持续保留",
+    )):
+        issues.append("arrival immediate handoff observations")
+    for name in ("progress", "batches"):
+        content = documents[name]
+        for pattern, issue in (
+            (r"首轮[^。\n]*43/44[^。\n]*服务接线[^。\n]*已修", "first native failure"),
+            (r"第二轮(?=[^。\n]*42/44)(?=[^。\n]*Gravity)(?=[^。\n]*弧线)(?=[^。\n]*误拒)(?=[^。\n]*采屏)(?=[^。\n]*大间隙)[^。\n]*未验证",
+             "second native unverified"),
+            (r"取消[^。\n]*重新订阅[^。\n]*Chrome[^。\n]*遮挡", "occluded cancellation case"),
+            (r"SubscriptionIdentity[^。\n]*67/67", "subscription identity evidence"),
+            (r"这些离线与编译结果不代表原生连续性通过", "offline native evidence boundary"),
+        ):
+            if not re.search(pattern, content):
+                issues.append(name + " " + issue)
+        plain_content = content.replace("`", "")
+        connected_counts = re.findall(r"Connected(?:AnimationTests)?[^\d。;；\n]*(\d+/\d+)", plain_content)
+        if connected_counts != ["226/226"]:
+            issues.append(name + " exact connected count")
+        connected = re.search(r"本轮\s+Momoka\.ConnectedAnimationTests[^。；\n]*", plain_content)
+        if not connected or not all(re.search(pattern, connected.group()) for pattern in (
+            r"失败\s*0(?!\d)[^。；\n]*跳过\s*0(?!\d)",
+            r"日志\s+artifacts/popular-shimmer/continuity-projection-green\.log(?:$|[，,\s])",
+        )):
+            issues.append(name + " connected result evidence")
+        shell_build = re.search(r"v4\s+Shell\s+Release/x64\s+构建[^。；\n]*", plain_content)
+        if not shell_build or not all(re.search(pattern, shell_build.group()) for pattern in (
+            r"构建\s*0\s*警告[、，,\s]*0\s*错误",
+            r"日志\s+artifacts/popular-shimmer/continuity-native-v4-build\.log(?:$|[，,\s])",
+        )):
+            issues.append(name + " v4 shell build evidence")
+    return issues
+
+
+def subscription_capture_diagnostic_doc_issues(documents: dict[str, str]) -> list[str]:
+    """Keep historical capture failures and the current development/candidate boundary."""
+    documents = dict(documents)
+    documents["progress"] = documents["progress"].partition(
+        "# 2026-12-30 MoviePilot 主页与订阅库封面连续性补验")[2].partition("\n# ")[0]
+    documents["batches"] = documents["batches"].partition("### 339.")[2].partition(
+        "#### 首次范围历史")[0]
+    issues = []
+    for name, content in documents.items():
+        plain = content.replace("`", "")
+        for pattern, issue in (
+            (r"v5 原生补验[^\n]*43/44[^\n]*invalid-or-unstable-capture[^\n]*仍未验证", "v5 native remains unverified"),
+            (r"首 3 帧[^。\n]*305 ms[^。\n]*Stable=false", "v5 unstable raw frames"),
+            (r"旧原始数据[^。\n]*未保留[^。\n]*before/after[^。\n]*诊断[^。\n]*不能定位[^。\n]*原因", "v5 missing diagnostic boundary"),
+            (r"v6 诊断补验[^\n]*MotionCaptureBounds[^\n]*before/after[^\n]*原始几何[^\n]*Evaluate[^\n]*全帧[^\n]*不筛选[^\n]*25 ms[^\n]*不变", "v6 raw geometry and unchanged evaluator"),
+            (r"本轮开发件 8 态及稳定图连续采样通过，候选连续性仍未验证", "v7 development pass and candidate pending"),
+            (r"v7 开发件原生补验[^\n]*shell-probe-20261230-050736700-19372[^\n]*8 态全部通过[^\n]*整分区最终 44/44[^\n]*失败 0[^\n]*退出 0[^\n]*screenFailure=false[^\n]*continuity-debug-v7/summary\.json", "v7 final partition evidence"),
+            (r"v7 订阅库稳定 Full[^\n]*161 帧[^\n]*42 个中段[^\n]*0 空白[^\n]*(?<![\d.])17\.7031 ms[^\n]*passed[^\n]*(?<![\d.])17\.6900 ms", "v7 wall sampled evidence"),
+            (r"v7 主页稳定 Full[^\n]*119 帧[^\n]*42 个中段[^\n]*0 空白[^\n]*(?<![\d.])8\.6134 ms[^\n]*passed[^\n]*(?<![\d.])8\.6051 ms", "v7 home sampled evidence"),
+            (r"v7 两入口刚到图[^\n]*arrivalRunningAtClick[^\n]*arrivalStoppedByPreparation[^\n]*true[^\n]*源图保留[^\n]*立即复用[^\n]*Started／Completed[^\n]*高清替换[^\n]*不跑连续采样", "v7 arrival evidence boundary"),
+            (r"v7 Off／缺图[^\n]*打开与读取各一次[^\n]*零服务写入[^\n]*普通导航", "v7 fallback evidence"),
+            (r"v7 Shell Release/x64 构建 0 警告、0 错误[^\n]*2:37\.38[^\n]*continuity-native-v7-build\.log[^\n]*Momoka\.dll[^\n]*9A5B3B9E7FFBFF2EC58C4BB7EE41006030D03842FD5B45331F14ED5B8485F337", "v7 shell build identity"),
+            (r"v7 架构 17/17[^\n]*continuity-stage-final-architecture\.log", "v7 architecture evidence"),
+            (r"v6 Shell Release/x64 构建 0 警告、0 错误[^\n]*continuity-native-v6-build\.log", "v6 shell build evidence"),
+            (r"沙箱 alias 路径启动失败[^\n]*3392[^\n]*-2147024846[^\n]*未产生本轮唯一日志[^\n]*未执行新原生用例[^\n]*不能判为产品动画失败或通过[^\n]*真实绝对路径[^\n]*重跑", "v6 launch failure boundary"),
+            (r"主测诊断回归[^\n]*109/109[^\n]*失败 0[^\n]*跳过 0[^\n]*continuity-diagnostic-green\.log", "diagnostic targeted test evidence"),
+            (r"主测诊断编译 0 警告、0 错误[^\n]*continuity-diagnostic-main-build\.log", "diagnostic main build evidence"),
+            (r"v6 真实路径运行[^\n]*shell-probe-20261230-045458849-15488", "v6 real run identity"),
+            (r"订阅库稳定 Full[^\n]*98 帧[^\n]*22 个中段[^\n]*0 空白[^\n]*24\.6971 ms[^\n]*passed", "v6 wall sampled pass"),
+            (r"主页稳定 Full[^\n]*60 帧[^\n]*13 个中段[^\n]*0 空白[^\n]*capture-gap-exceeds-limit[^\n]*未验证", "v6 home capture remains unverified"),
+            (r"单次捕获[^\n]*119\.1084/108\.1416/133\.4891 ms[^\n]*最大开始间隔 133\.4971 ms", "v6 slow capture measurements"),
+            (r"所有帧[^。\n]*前后几何一致[^。\n]*首个慢捕获[^。\n]*点击前[^。\n]*与本次导航无关[^。\n]*不能归因 GC", "v6 geometry and cause boundary"),
+            (r"仅执行[^。\n]*订阅库四态[^。\n]*主页稳定 Full[^。\n]*主页后 3 态[^。\n]*断言[^。\n]*未执行", "v6 partial native execution"),
+            (r"v6 全分区最终 44 项、43 过、1 红[^\n]*退出 1[^\n]*唯一新增红[^\n]*主页采样间隔超限[^\n]*continuity-debug-v6-retry/summary\.json", "v6 final partition boundary"),
+            (r"v7[^\n]*同次采屏[^\n]*ReadBoundsMs[^\n]*GuardMs[^\n]*CopyMs[^\n]*AfterBoundsMs[^\n]*GC[^\n]*只读诊断[^\n]*不改变像素和稳定判定", "v7 read only capture stages"),
+            (r"阶段诊断红测[^\n]*44 项[^\n]*43 过[^\n]*1 败[^\n]*ReadBoundsMs[^\n]*continuity-capture-stage-red\.log", "capture stage red evidence"),
+            (r"阶段诊断四组主测[^\n]*110/110[^\n]*失败 0[^\n]*跳过 0[^\n]*continuity-capture-stage-green\.log", "capture stage targeted green evidence"),
+            (r"阶段诊断主测编译 0 警告、0 错误[^\n]*continuity-capture-stage-green-build\.log[^\n]*不能代替 v7 原生验收", "capture stage build boundary"),
+            (r"335[^。\n]*仍开放", "diagnostic batch remains open"),
+        ):
+            if not re.search(pattern, plain):
+                issues.append(name + " " + issue)
+    return issues
+
+
+def subscription_candidate_failure_doc_issues(documents: dict[str, str]) -> list[str]:
+    """Keep the two published-candidate capture failures distinct from development green."""
+    issues = []
+    for name, content in documents.items():
+        if name == "progress":
+            content = content.partition(
+                "# 2026-12-30 MoviePilot 主页与订阅库封面连续性补验")[2].partition("\n# ")[0]
+        else:
+            content = content.partition("### 339.")[2].partition("#### 首次范围历史")[0]
+        section = content.partition("f70af261 发布候选两轮历史")[2].partition("- 早期 dev")[0].replace("`", "")
+        for pattern, issue in (
+            (r"f70af26178c63e21613e6d0efd623dd36e07bb8d[^\n]*干净[^\n]*546 文件[^\n]*continuity-candidate-hashes-f70af261\.json", "published candidate identity"),
+            (r"首轮[^\n]*shell-probe-20261230-052631970-11396[^\n]*43/44[^\n]*失败 1、退出 1[^\n]*continuity-candidate-f70af261/summary\.json", "first candidate partition failure"),
+            (r"首轮订阅库[^\n]*166 帧、43 个中段、0 空白[^\n]*19\.9518 ms[^\n]*passed[^\n]*主页[^\n]*117 帧、43 个中段、0 空白[^\n]*151\.2335 ms[^\n]*未验证", "first candidate sampled results"),
+            (r"原样复跑[^\n]*shell-probe-20261230-053652181-3748[^\n]*43/44[^\n]*失败 1、退出 1[^\n]*continuity-candidate-f70af261-retry/summary\.json", "retry candidate partition failure"),
+            (r"复跑订阅库[^\n]*166 帧、43 个中段、0 空白[^\n]*16\.0633 ms[^\n]*passed[^\n]*主页[^\n]*115 帧、43 个中段、0 空白[^\n]*155\.4231 ms[^\n]*未验证", "retry candidate sampled results"),
+            (r"两轮[^\n]*订阅库四态与主页稳定 Full[^\n]*主页后 3 态[^\n]*未执行[^\n]*不能记为候选 8 态通过", "candidate partial execution"),
+            (r"慢帧[^\n]*151\.2240/155\.4153 ms[^\n]*CopyMs[^\n]*151\.0011/155\.2490 ms[^\n]*GC[^\n]*1/1/1[^\n]*同窗[^\n]*不能确定唯一根因", "candidate diagnostic cause boundary"),
+            (r"原始 JSON[^\n]*raw-evidence/[^\n]*continuity-candidate-retry-log-review\.json", "candidate raw evidence retention"),
+            (r"普通候选[^\n]*Doctor 5 项[^\n]*prove 11 项[^\n]*pass[^\n]*1729 ms[^\n]*501\.9 MB[^\n]*continuity-proof-home-f70af261/manifest\.json[^\n]*不能代替[^\n]*新候选[^\n]*快捷方式", "ordinary startup evidence boundary"),
+            (r"独立帧预分配[^\n]*真实采屏时钟前[^\n]*256[^\n]*每个缓冲只交出一次[^\n]*128 MiB 只限预分配[^\n]*耗尽后继续分配并保留全部帧[^\n]*25 ms[^\n]*不变[^\n]*不滤帧", "frame buffer evidence boundary"),
+            (r"缓冲红测 52 项、44 过、8 败、0 跳过[^\n]*motion-frame-buffers/red-tests\.log[^\n]*三组 92/92[^\n]*green-tests\.log[^\n]*四组 118/118[^\n]*main-regression\.log[^\n]*编译 0 警告、0 错误[^\n]*green-build\.log", "frame buffer targeted regression evidence"),
+            (r"缓冲 Shell 构建 0 警告、0 错误[^\n]*2:29\.19[^\n]*motion-frame-buffers/shell-build\.log[^\n]*格式检查 exit 0[^\n]*format\.log[^\n]*架构 17/17[^\n]*architecture-with-shell\.log[^\n]*无参启动 exit 2[^\n]*architecture\.log[^\n]*不计作用例失败", "frame buffer shell validation evidence"),
+            (r"新双候选仍待构建与实屏验证[^\n]*335 条仍开放", "replacement candidate remains pending"),
+        ):
+            if not re.search(pattern, section):
+                issues.append(name + " " + issue)
+    return issues
+
+
+def subscription_prepared_candidate_doc_issues(documents: dict[str, str]) -> list[str]:
+    """Preserve the prepared-frame candidate failure and the next probe's limits."""
+    issues = []
+    for name, content in documents.items():
+        if name == "recipe":
+            section = content.partition("订阅连续性探针")[2].partition("\n\n本轮开发件")[0].replace("`", "")
+            requirements = (
+                (r"整流程首个场景前[^\n]*真实窗口[^\n]*原 ROI[^\n]*两个独立缓冲池[^\n]*各 256 个独立像素帧[^\n]*每池 128 MiB[^\n]*仅限制预分配", "workflow prepared pools"),
+                (r"强引用[^\n]*流程退出[^\n]*耗尽后继续分配[^\n]*全部帧[^\n]*不强制或禁止 GC[^\n]*25 ms 门槛不变", "retained pools and unchanged sampling"),
+                (r"261×491[^\n]*250\.294921875 MiB[^\n]*250\.330322265625 MiB[^\n]*不是总采样内存上限", "explicit preparation memory cost"),
+                (r"40afb276[^\n]*42/44[^\n]*两项失败[^\n]*候选连续性仍未验证", "failed prepared candidate remains unverified"),
+                (r"Win32Exception[^\n]*阶段[^\n]*NativeErrorCode[^\n]*observedLastError[^\n]*GetDC[^\n]*unavailable[^\n]*不能据此确定根因", "native failure stage boundary"),
+            )
+        else:
+            if name == "progress":
+                content = content.partition(
+                    "# 2026-12-30 MoviePilot 主页与订阅库封面连续性补验")[2].partition("\n# ")[0]
+            else:
+                content = content.partition("### 339.")[2].partition("#### 首次范围历史")[0]
+            section = content.partition("40afb276 发布候选失败")[2].partition("- 早期 dev")[0].replace("`", "")
+            requirements = (
+                (r"40afb2768d5ec89927d1f2655ac029d27190d8c6[^\n]*干净[^\n]*546 文件[^\n]*continuity-candidate-hashes-40afb276\.json", "prepared candidate identity"),
+                (r"shell-probe-20261230-061037508-7804[^\n]*42/44[^\n]*失败 2、退出 1[^\n]*screenFailure=false[^\n]*continuity-candidate-40afb276/summary\.json", "prepared candidate final partition failure"),
+                (r"订阅库稳定 Full[^\n]*158 帧、43 个中段、0 空白[^\n]*(?<![\d.])8\.1261 ms[^\n]*passed[^\n]*主页稳定 Full[^\n]*112 帧、43 个中段、0 空白[^\n]*(?<![\d.])114\.0110 ms[^\n]*capture-gap-exceeds-limit[^\n]*未验证", "prepared candidate sampled results"),
+                (r"5 份回执[^\n]*订阅库四态与主页稳定 Full[^\n]*主页后 3 态[^\n]*未执行[^\n]*不能记为候选 8 态通过", "prepared candidate partial execution"),
+                (r"索引 66[^\n]*114\.0030 ms[^\n]*CopyMs[^\n]*113\.7372 ms[^\n]*GC[^\n]*1/1/1[^\n]*同窗[^\n]*不能确定唯一根因", "prepared candidate diagnostic cause boundary"),
+                (r"112 帧低于 256 容量[^\n]*未见缓冲耗尽证据[^\n]*单次慢捕获与下一起点大间隔[^\n]*同一事件", "prepared candidate allocation and event limits"),
+                (r"侧栏[^\n]*CopyScreen[^\n]*Win32Exception\(6\)[^\n]*缺少 API 阶段[^\n]*不能确认具体失败函数[^\n]*不能断言句柄泄漏", "sidebar native failure uncertainty"),
+                (r"普通候选 Doctor/prove 未执行[^\n]*候选已拒绝[^\n]*不能借用 f70af261[^\n]*快捷方式", "rejected candidate ordinary startup boundary"),
+                (r"双池全流程预备[^\n]*首个场景前[^\n]*真实窗口[^\n]*原 ROI[^\n]*两个独立[^\n]*各 256[^\n]*每池 128 MiB[^\n]*仅限制预分配", "workflow prepared pools"),
+                (r"强引用[^\n]*证据写入后的 finally[^\n]*GC\.KeepAlive[^\n]*耗尽后继续分配并保留全部帧[^\n]*不强制或禁止 GC[^\n]*25 ms[^\n]*不变[^\n]*不滤帧", "retained pools and unchanged sampling"),
+                (r"261×491[^\n]*250\.294921875 MiB[^\n]*预算元数据[^\n]*250\.330322265625 MiB[^\n]*不是总采样内存上限", "explicit preparation memory cost"),
+                (r"ScreenCopyFailure[^\n]*Win32Exception[^\n]*阶段[^\n]*NativeErrorCode[^\n]*observedLastError[^\n]*GetDC[^\n]*unavailable[^\n]*即时观察值[^\n]*不能据此确定根因", "native failure stage boundary"),
+                (r"双池红测 55 项、52 过、3 败、0 跳过[^\n]*motion-frame-buffer-lifetime/red-tests\.log[^\n]*三组 95/95[^\n]*green-tests\.log[^\n]*红绿编译均 0 警告、0 错误[^\n]*red-build\.log[^\n]*green-build\.log[^\n]*不能代替新候选实屏验收", "retained pool regression evidence"),
+                (r"双池 Shell 构建 0 警告、0 错误[^\n]*2:17\.18[^\n]*motion-frame-buffer-lifetime/shell-build\.log[^\n]*架构 17/17[^\n]*architecture\.log", "retained pool shell validation evidence"),
+                (r"附加四组首跑 76 项、65 过、11 败、0 跳过[^\n]*FixtureDirectory[^\n]*回收站权限拒绝[^\n]*main-regression\.log[^\n]*提权同命令 76/76[^\n]*main-regression-elevated\.log[^\n]*首失败保留", "permission failure and retry evidence"),
+                (r"双池定向格式检查 exit 0[^\n]*motion-frame-buffer-lifetime/format\.log[^\n]*工作区加载警告[^\n]*不能称零诊断", "format warning evidence boundary"),
+                (r"后续双候选仍待构建与实屏验证[^\n]*335 条仍开放", "replacement candidate remains pending"),
+            )
+        for pattern, issue in requirements:
+            if not re.search(pattern, section):
+                issues.append(name + " " + issue)
+    return issues
+
+
+def subscription_retained_candidate_doc_issues(documents: dict[str, str]) -> list[str]:
+    """Keep the retained-pool candidate's failure separate from earlier evidence."""
+    issues = []
+    for name, content in documents.items():
+        if name == "progress":
+            content = content.partition(
+                "# 2026-12-30 MoviePilot 主页与订阅库封面连续性补验")[2].partition("\n# ")[0]
+        elif name == "batches":
+            content = content.partition("### 339.")[2].partition("#### 首次范围历史")[0]
+        section = content.partition("6a35ad5e 双池候选失败")[2].partition("- 早期 dev")[0].replace("`", "")
+        if name == "recipe":
+            requirements = (
+                (r"43/44[^\n]*失败 1、退出 1[^\n]*候选连续性仍未验证", "retained candidate remains unverified"),
+                (r"147 帧、37 个中段、0 空白[^\n]*(?<![\d.])13\.7144 ms[^\n]*passed[^\n]*106 帧、36 个中段、0 空白[^\n]*(?<![\d.])240\.8382 ms[^\n]*未验证", "retained candidate sampled results"),
+                (r"仅 5 态[^\n]*主页后 3 态未执行[^\n]*双池[^\n]*不能证明根因已消除[^\n]*25 ms[^\n]*不变", "retained candidate evidence limits"),
+            )
+        else:
+            requirements = (
+                (r"6a35ad5e4cee13ff7b5ea4ddd009260e56d8eb5d[^\n]*干净[^\n]*continuity-candidate-hashes-6a35ad5e\.json", "retained candidate identity"),
+                (r"shell-probe-20261230-064321399-30828[^\n]*自然退出[^\n]*43/44[^\n]*失败 1、退出 1[^\n]*hostFailure=false[^\n]*screenFailure=false[^\n]*continuity-candidate-6a35ad5e/summary\.json", "retained candidate final partition failure"),
+                (r"订阅库稳定 Full[^\n]*147 帧、37 个中段、0 空白[^\n]*(?<![\d.])13\.7144 ms[^\n]*passed[^\n]*主页稳定 Full[^\n]*106 帧、36 个中段、0 空白[^\n]*(?<![\d.])240\.8382 ms[^\n]*capture-gap-exceeds-limit[^\n]*未验证", "retained candidate sampled results"),
+                (r"5 份回执[^\n]*订阅库四态与主页稳定 Full[^\n]*主页后 3 态[^\n]*未执行[^\n]*不能记为候选 8 态通过", "retained candidate partial execution"),
+                (r"索引 63[^\n]*(?<![\d.])240\.8308 ms[^\n]*CopyMs[^\n]*(?<![\d.])239\.7479 ms[^\n]*GC[^\n]*1/1/1[^\n]*同窗[^\n]*不能确定唯一根因", "retained candidate cause boundary"),
+                (r"慢捕获与下一起点大间隔[^\n]*同一事件[^\n]*已发布帧[^\n]*低于 256[^\n]*未见已发布回退分配帧[^\n]*不能仅凭帧数推断绝对分配次数", "retained candidate allocation evidence limits"),
+                (r"双池[^\n]*已经生效[^\n]*仍失败[^\n]*不能证明根因已消除[^\n]*25 ms[^\n]*全帧[^\n]*不变", "retained candidate evidence limits"),
+                (r"continuity-candidate-6a35ad5e-raw/[^\n]*archive-receipt\.json[^\n]*continuity-diagnosis\.json[^\n]*SHA256 一致[^\n]*0 可疑值", "retained candidate raw evidence provenance"),
+                (r"普通候选 Doctor/prove 未执行[^\n]*快捷方式未刷新[^\n]*不能借用早期普通启动[^\n]*335 条仍开放", "retained candidate delivery boundary"),
+            )
+        for pattern, issue in requirements:
+            if not re.search(pattern, section):
+                issues.append(name + " " + issue)
+    return issues
+
+
+def subscription_deferred_images_doc_issues(documents: dict[str, str]) -> list[str]:
+    """Keep diagnostic failures and deferred encoding separate from acceptance."""
+    issues = []
+    shared = (
+        (r"PID31136 GC 诊断[^\n]*41/44[^\n]*三项失败[^\n]*跟踪开销[^\n]*正式候选 43/44 历史不变", "diagnostic and acceptance separation"),
+        (r"连接动画[^\n]*窗口移动[^\n]*143 帧中 36 帧 invalid[^\n]*home 未执行[^\n]*菜单[^\n]*取屏前已关闭[^\n]*管理[^\n]*Chrome PID29704 遮挡[^\n]*均未查明调用者或产品归因", "three diagnostic failure limits"),
+        (r"60 秒[^\n]*17 次 GC[^\n]*0 丢事件[^\n]*Induced NonConcurrent gen2 两次[^\n]*InducedNotForced Background gen2 一次[^\n]*无 PMFullGC[^\n]*不能识别托管或原生调用者", "gc observations are not attribution"),
+        (r"marker[^\n]*八态前只生成一次[^\n]*source/final[^\n]*原位 guard/capture[^\n]*flight[^\n]*保留原帧", "capture before deferred encoding"),
+        (r"两入口采完或失败退出后[^\n]*最终 JSON 和所有 PNG 独立尝试[^\n]*原错误保留", "independent evidence writes and original error"),
+        (r"14×1280×850×4 = 60,928,000 B = 58\.10546875 MiB[^\n]*仅全窗保留像素估算[^\n]*不含双池、flight 额外帧、对象头、编码器与解码图[^\n]*不是总量或实测私有内存", "incremental retained pixel budget"),
+        (r"25 ms、ROI 与全帧判定不变[^\n]*减少主动编码干扰仅是候选调整[^\n]*未确定 GC 根因", "unchanged criteria and causal uncertainty"),
+        (r"新候选仍待验[^\n]*335 条仍开放[^\n]*未合并、未推送", "deferred candidate remains pending"),
+    )
+    for name, content in documents.items():
+        section = content.partition("延后 PNG 诊断与候选调整")[2].partition("- 早期 dev")[0].partition("\n## Gotchas")[0].replace("`", "")
+        requirements = shared
+        if name != "recipe":
+            requirements += (
+                (r"continuity-candidate-6a35ad5e-gc-diagnostic/summary\.json[^\n]*continuity-candidate-6a35ad5e-gc-trace/[^\n]*诊断不能替代正式验收", "diagnostic evidence provenance"),
+                (r"行为红测 87 项、80 过、7 败、0 跳过[^\n]*red-behavior-tests-corrected\.log[^\n]*修后定向 106/106[^\n]*失败 0、跳过 0[^\n]*green-tests\.log[^\n]*不能代表新候选实屏通过", "offline behavior evidence boundary"),
+                (r"首次红测编译[^\n]*18 个错误[^\n]*red-build\.log[^\n]*首次测试组名错误[^\n]*red-behavior-tests\.log[^\n]*均不计行为失败", "initial setup failures retained"),
+                (r"最终三组 115/115[^\n]*失败 0、跳过 0[^\n]*final-tests\.log[^\n]*Tests 编译 0 警告、0 错误[^\n]*final-tests-build\.log", "final offline validation scope"),
+                (r"Shell 编译 0 警告、0 错误[^\n]*5:56\.00[^\n]*shell-build\.log[^\n]*架构 17/17[^\n]*architecture\.log", "current shell and architecture evidence"),
+                (r"页面契约首轮 587/774[^\n]*失败 187[^\n]*回收站权限[^\n]*page-contract\.log[^\n]*NU1900[^\n]*提权运行同套件／同产物 774/774[^\n]*page-contract-elevated\.log[^\n]*首失败保留", "page contract permission retry boundary"),
+            )
+        for pattern, issue in requirements:
+            if not re.search(pattern, section):
+                issues.append(name + " " + issue)
+    return issues
+
+
+def subscription_deferred_candidate_runs_doc_issues(documents: dict[str, str]) -> list[str]:
+    """Prevent separate occluded candidate runs from being combined into a pass."""
+    issues = []
+    for name, content in documents.items():
+        section = content.partition("be52b2fb 双候选两轮实屏")[2].partition("- 早期 dev")[0].partition("\n## Gotchas")[0].replace("`", "")
+        requirements = (
+            (r"首轮[^\n]*42/44[^\n]*失败 2、退出 1[^\n]*PID376[^\n]*连续进入详情[^\n]*媒体管理", "first candidate run failure"),
+            (r"复跑[^\n]*43/44[^\n]*失败 1、退出 1[^\n]*PID31476[^\n]*936,519[^\n]*连续性仍未验证", "retry candidate run failure"),
+            (r"unobstructed[^\n]*仅是目录名[^\n]*不能证明无遮挡[^\n]*两轮不能互补为通过", "directory and cross-run evidence limits"),
+            (r"首轮仅 wall 稳定 Full 不完整[^\n]*prepared/retained/reused=true[^\n]*opened=1[^\n]*唯一 Started/Completed[^\n]*5 帧[^\n]*无 continuity JSON 与 final[^\n]*其余 7 态未执行", "first run partial lifecycle only"),
+            (r"复跑 wall 稳定 Full[^\n]*160 帧、38 中段、0 空白[^\n]*(?<![\d.])12\.2419 ms[^\n]*(?<![\d.])12\.2552 ms[^\n]*passed[^\n]*唯一 continuity JSON", "retry wall full measurements"),
+            (r"复跑 wall arriving 仅失败收口[^\n]*缺 arrival flags/DetailReads/writes/sampled[^\n]*其后 6 态未执行[^\n]*25 ms、ROI 与全帧判定不变", "retry remaining coverage limits"),
+            (r"arriving 失败在 final 截图 GuardVisible[^\n]*不是 source[^\n]*screenFailure=false 不等于逐项像素通过", "retry precise failure stage"),
+            (r"热门流光 Full/Off 与普通导航通过[^\n]*不能代替主页／订阅库连续性通过", "popular loading and navigation scope"),
+            (r"截至前两轮结束时，[^\n]*候选未推广、快捷方式未刷新[^\n]*普通 prove 待验[^\n]*335 条仍开放[^\n]*未合并、未推送", "candidate delivery remains blocked"),
+            (r"用户明确叫停自动验收[^\n]*仅用户手验[^\n]*不再运行探针、Doctor/prove、构建或 UI", "manual acceptance stop boundary"),
+            (r"热门订阅动画\.lnk 已交付[^\n]*be52 普通候选[^\n]*Target/WorkingDirectory/Icon 与 DLL SHA256 匹配[^\n]*manual-shortcut-receipt\.json", "manual shortcut identity"),
+            (r"最后队列运行 PID9656[^\n]*42/44[^\n]*失败 2、退出 1[^\n]*2026-12-30 16:34:56 自然结束[^\n]*未杀进程", "last queued run natural exit"),
+            (r"订阅首屏季统计[^\n]*Chrome PID29704 遮挡[^\n]*无图季恢复 Timeout[^\n]*未完成完整交付", "last queued run remaining failures"),
+            (r"连续转场在 shell-probe\.json 标记 Passed=true[^\n]*未继续完整审查[^\n]*不作为完整交付通过", "last queued transfer report boundary"),
+            (r"手验结果尚未回传[^\n]*335 条仍开放[^\n]*未合并、未推送", "manual result remains pending"),
+        )
+        if name != "recipe":
+            requirements += (
+                (r"be52b2fba54cb9164a3be2615561cec308edb66b[^\n]*干净工作区[^\n]*各 546 文件[^\n]*仅 Momoka\.dll 不同[^\n]*candidate-pair-receipt\.json", "candidate pair identity"),
+                (r"shell-probe-20261230-075157637-23064[^\n]*hostFailure=false[^\n]*screenFailure=false[^\n]*20261230-160021-moviepilot-84ff6356/summary\.json", "first run provenance"),
+                (r"shell-probe-20261230-080653473-24460[^\n]*535406 ms[^\n]*hostFailure=false[^\n]*screenFailure=false[^\n]*continuity-candidate-be52b2fb-unobstructed/summary\.json", "retry provenance"),
+                (r"-ReportDirectory[^\n]*默认归档[^\n]*-ArchiveDirectory[^\n]*后续归档参数", "archive argument correction"),
+                (r"普通 Doctor 5/5[^\n]*ordinary-doctor\.log[^\n]*只读检查[^\n]*不代表普通启动通过", "doctor is not runtime acceptance"),
+                (r"PID376 自然退出[^\n]*2026-12-30 16:05:13[^\n]*新 mpv PID31476[^\n]*只查旧 PID 漏查[^\n]*不能推断进程归属或产品原因", "retry obstruction and attribution limits"),
+            )
+        for pattern, issue in requirements:
+            if not re.search(pattern, section):
+                issues.append(name + " " + issue)
+    return issues
+
+
+def subscription_poster_reuse_doc_issues(documents: dict[str, str]) -> list[str]:
+    """Keep the user's whole-visit reuse contract separate from the visual diagnosis."""
+    issues = []
+    for name, content in documents.items():
+        reuse = next((line for line in content.splitlines() if "异址封面直接复用" in line), "")
+        boundary = next((line for line in content.splitlines() if "电影封面手验边界" in line), "")
+        for section, pattern, issue in (
+            (reuse, r"用户明确要求.*直接复用图片，不换图.*本次详情停留.*来源位图", "user requested whole-visit source reuse"),
+            (reuse, r"列表.*poster.*详情.*poster_path.*不同.*不取图、不解码、不替换", "different-address detail cannot replace the source"),
+            (reuse, r"有效像素.*同一来源引用.*Cancel.*重新 Attach.*外部替换或清空.*像素失效.*撤销复用资格.*正常加载", "source reuse has explicit invalidation boundaries"),
+            (reuse, r"保持来源解码尺寸.*本次停留不采纳详情封面 URL 变化.*封面更新需重新进入详情.*背景图.*正常加载", "reuse tradeoff and backdrop loading remain explicit"),
+            (boundary, r"主页电影.*订阅库电影.*短暂消失.*电视剧正常.*只证明.*异址详情.*换图.*未实屏确认.*视觉根因.*效果", "visual root cause remains unverified"),
+            (boundary, r"未运行探针、Doctor 或 prove.*热门订阅动画.*339 条仍开放", "manual verification remains the delivery boundary"),
+        ):
+            if not re.search(pattern, section.replace("`", "")):
+                issues.append(name + " " + issue)
+    return issues
+
+
 class VerificationSkillTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -176,6 +585,42 @@ class VerificationSkillTests(unittest.TestCase):
         cls.recipes = sorted(path for path in FEATURES.glob("*.md") if path.name != "README.md")
         cls.example = FEATURES / "dialogs.md"
         cls.example_text = read(cls.example)
+
+    def test_subscription_poster_reuse_contract_and_manual_boundary(self) -> None:
+        documents = {
+            "recipe": read(FEATURES / "detail-view.md"),
+            "animation": read(ROOT / "docs/封面关联动画.md"),
+            "roles": read(ROOT / "docs/前端一致性.md"),
+        }
+        self.assertEqual([], subscription_poster_reuse_doc_issues(documents))
+
+    def test_subscription_poster_reuse_rejects_weakened_contracts(self) -> None:
+        documents = {
+            "recipe": read(FEATURES / "detail-view.md"),
+            "animation": read(ROOT / "docs/封面关联动画.md"),
+            "roles": read(ROOT / "docs/前端一致性.md"),
+        }
+        mutations = (
+            ("直接复用图片，不换图", "动画结束后换图", "user requested whole-visit source reuse"),
+            ("本次详情停留一直保留来源位图", "仅飞行期间保留来源位图", "user requested whole-visit source reuse"),
+            ("不取图、不解码、不替换", "照常取图解码并替换", "different-address detail cannot replace the source"),
+            ("有效像素", "非空对象", "source reuse has explicit invalidation boundaries"),
+            ("外部替换或清空", "忽略外部换图", "source reuse has explicit invalidation boundaries"),
+            ("像素失效", "仍未失效", "source reuse has explicit invalidation boundaries"),
+            ("保持来源解码尺寸", "自动升级来源解码尺寸", "reuse tradeoff and backdrop loading remain explicit"),
+            ("本次停留不采纳详情封面 URL 变化", "本次停留立即采纳详情封面 URL 变化", "reuse tradeoff and backdrop loading remain explicit"),
+            ("封面更新需重新进入详情", "封面更新当场生效", "reuse tradeoff and backdrop loading remain explicit"),
+            ("未实屏确认视觉根因与效果", "已实屏确认视觉根因与效果", "visual root cause remains unverified"),
+            ("未运行探针、Doctor 或 prove", "已经完成自动桌面验收", "manual verification remains the delivery boundary"),
+            ("339 条仍开放", "339 条已关闭", "manual verification remains the delivery boundary"),
+        )
+        for name, content in documents.items():
+            for original, replacement, issue in mutations:
+                with self.subTest(name=name, original=original):
+                    self.assertIn(original, content, "mutation no longer applies")
+                    mutated = dict(documents)
+                    mutated[name] = content.replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_poster_reuse_doc_issues(mutated))
 
     def test_motion_history_links_reproductions_to_a_unique_batch(self) -> None:
         branch = "codex/ui-motion-9e7f"
@@ -399,6 +844,682 @@ class VerificationSkillTests(unittest.TestCase):
         self.assertIn("同一行", limits)
         self.assertRegex(limits, r"`moviepilot`.*零入库.*字幕")
         self.assertRegex(limits, r"(?:不|禁止|勿).*探针.*人工输入.*真实播放")
+
+    def test_moviepilot_poster_recipe_covers_real_uia_and_evidence(self) -> None:
+        recipe = read(FEATURES / "detail-view.md")
+        self.assertEqual(moviepilot_poster_doc_issues(self.index, recipe), [])
+        for case in ("mp-popular-loading", "mp-popular-navigation", "mp-subscription-connected"):
+            self.assertIn("- `" + case + "`", recipe)
+        self.assertLessEqual({"PopularTabButton", "DetailTabButton", "SubscriptionCover"}, set(HANDLE.findall(recipe)))
+        source = read(ROOT / "src/Momoka.Shell/ShellNavigationProbe.SubscriptionPopular.cs")
+        registration = read(ROOT / "src/Momoka.Shell/ShellNavigationProbe.cs")
+        self.assertRegex(registration, r'CaseAsync\("MoviePilot 热门订阅封面常态显示与打开详情", MoviePilotPopularPosterAsync, \d+, ShellProbeSections\.MoviePilot\)')
+        for symbol in ("CheckPopularLoadingAsync", "CheckPopularNavigationAsync",
+                       "CheckSubscriptionPosterConnectedAsync", "MoviePilotPosterTransition.Observe",
+                       "mp-popular-loading-shimmer.json", "mp-popular-navigation.json",
+                       "mp-subscription-connected.json", "mp-subscription-connected-handoff-screen.png"):
+            with self.subTest(symbol=symbol):
+                self.assertTrue(symbol in source, f"missing probe symbol or evidence file: {symbol}")
+
+    def test_moviepilot_poster_recipe_rejects_missing_route_and_overclaims(self) -> None:
+        recipe = read(FEATURES / "detail-view.md")
+        for original, replacement, issue in (
+            ("#moviepilot-热门加载与订阅海报进详情", "#其他", "moviepilot poster map"),
+            ("UIA Toggle", "程序设置选中", "popular production route"),
+            ("PosterWall", "PopularView", "subscription production route"),
+            ("不能代替此入口", "可以代替此入口", "moviepilot seed boundary"),
+            ("-SingleScreen", "-DualScreen", "moviepilot command"),
+            ("三列发生变化", "一列发生变化", "popular loading outcomes"),
+            ("prepared=false", "prepared=true", "popular ordinary navigation"),
+            ("终态唯一", "终态可重复", "subscription connected outcomes"),
+            ("动画完成后同图持续保留", "动画完成后换成新位图", "subscription connected outcomes"),
+            ("同地址不重复取图或解码", "同地址仍重复取图和解码", "subscription connected outcomes"),
+            ("服务写入为零", "服务写入不限", "subscription fallback outcomes"),
+            ("mp-subscription-connected-handoff-screen.png", "stale-handoff.png",
+             "moviepilot evidence file: mp-subscription-connected-handoff-screen.png"),
+            ("UIA 自动化不证明物理键鼠或读屏", "UIA 自动化证明物理键鼠和读屏", "moviepilot evidence limits"),
+        ):
+            with self.subTest(original=original):
+                self.assertTrue(original in self.index or original in recipe, f"mutation no longer applies: {original}")
+                self.assertIn(issue, moviepilot_poster_doc_issues(self.index.replace(original, replacement),
+                                                                 recipe.replace(original, replacement)))
+
+    def test_moviepilot_poster_recipe_rejects_obsolete_popular_connected_scope(self) -> None:
+        recipe = read(FEATURES / "detail-view.md")
+        for obsolete in ("mp-popular-connected.json", "CheckPopularConnectedAsync"):
+            with self.subTest(obsolete=obsolete):
+                self.assertIn("obsolete popular connected scope",
+                              moviepilot_poster_doc_issues(self.index, recipe + "\n" + obsolete))
+
+    def test_moviepilot_current_docs_agree_on_subscription_detail_scope(self) -> None:
+        cover = read(ROOT / "docs/封面关联动画.md")
+        roles = read(ROOT / "docs/前端一致性.md")
+        structure = read(ROOT / "docs/源码结构.md")
+        for document in (cover, roles, structure):
+            with self.subTest(document=document[:30]):
+                self.assertIn("订阅库「详情」", document)
+                self.assertRegex(document, r"热门[^。\n]*普通导航")
+        self.assertNotIn("### 热门订阅进入 MoviePilot 详情", cover)
+        self.assertRegex(cover, r"SubscriptionCover.*MoviePilotPosterTransition")
+        self.assertIn("ImagePending", cover)
+        self.assertRegex(structure, r"MoviePilotSubscriptionPosterWallView\.xaml\.cs.*MoviePilotPosterTransition\.cs")
+
+    def test_moviepilot_scope_correction_keeps_first_validation_historical(self) -> None:
+        for path in (ROOT / "PROGRESS.md", ROOT / "docs/待交付批次.md"):
+            document = read(path)
+            with self.subTest(path=path.name):
+                self.assertRegex(document, r"范围更正.*热门.*加载.*订阅库「详情」")
+                self.assertRegex(document, r"6305e9c6.*旧.*43/43.*不能.*新范围")
+                self.assertRegex(document, r"新范围验证.*mp-popular-navigation\.json.*mp-subscription-connected\.json")
+
+    def test_subscription_continuity_architecture_docs_cover_current_lifecycle(self) -> None:
+        documents = {
+            "cover": read(ROOT / "docs/封面关联动画.md"),
+            "structure": read(ROOT / "docs/源码结构.md"),
+        }
+        self.assertEqual(subscription_continuity_architecture_doc_issues(documents), [])
+
+    def test_subscription_continuity_architecture_docs_reject_stale_contracts(self) -> None:
+        documents = {
+            "cover": read(ROOT / "docs/封面关联动画.md"),
+            "structure": read(ROOT / "docs/源码结构.md"),
+        }
+        for name in documents:
+            for original, replacement, issue in (
+                ("HomePage", "OtherPage", "home subscription entry"),
+                ("MoviePilotSubscriptionsView", "OtherSubscriptionsView", "home subscription entry"),
+                ("CancelForNavigation", "CancelImmediately", "navigation cancellation retains presentation"),
+                ("取消", "继续", "navigation cancellation retains presentation"),
+                ("权限", "状态", "navigation cancellation retains presentation"),
+                ("保留", "清空", "navigation cancellation retains presentation"),
+                ("已解码封面", "未到封面", "navigation cancellation retains presentation"),
+                ("Attach", "Reuse", "final presentation cleanup"),
+                ("Release", "Detach", "final presentation cleanup"),
+                ("SubscriptionConnectedShellAsync", "DirectPrepare", "shell continuity probe roles"),
+                ("ConnectedPosterContinuity", "ReceiptOnly", "shell continuity probe roles"),
+                ("稳定有图", "只有缺图", "stable full screen capture"),
+                ("UIA", "内部调用", "stable full screen capture"),
+                ("落位后同图持续保留", "落位后替换新图", "stable full screen capture"),
+                ("刚到图", "等待稳定", "arrival excludes continuity"),
+                ("不跑连续采样", "也跑连续采样", "arrival excludes continuity"),
+                ("不能充当连续性通过", "可以充当连续性通过", "arrival excludes continuity"),
+                ("本轮开发件 8 态", "本轮开发件 1 态", "development pass and candidate pending"),
+                ("连续采样通过", "连续采样待验", "development pass and candidate pending"),
+                ("候选连续性仍未验证", "候选连续性已经通过", "development pass and candidate pending"),
+            ):
+                with self.subTest(name=name, original=original):
+                    self.assertTrue(original in documents[name], "mutation no longer applies: " + original)
+                    mutated = dict(documents)
+                    mutated[name] = documents[name].replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_continuity_architecture_doc_issues(mutated))
+        mutated = dict(documents)
+        self.assertIn("d414b63a", documents["cover"])
+        mutated["cover"] = documents["cover"].replace("d414b63a", "current-result")
+        self.assertIn("cover historical native evidence boundary",
+                      subscription_continuity_architecture_doc_issues(mutated))
+
+    def test_subscription_continuity_docs_cover_home_wall_and_current_evidence(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+            "readme": read(ROOT / "README.md"),
+            "roles": read(ROOT / "docs/前端一致性.md"),
+        }
+        self.assertEqual(subscription_continuity_doc_issues(documents), [])
+
+    def test_subscription_continuity_docs_reject_stale_scope_and_overclaims(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+            "readme": read(ROOT / "README.md"),
+            "roles": read(ROOT / "docs/前端一致性.md"),
+        }
+        for name, original, replacement, issue in (
+            ("readme", "主页订阅", "其他入口", "readme subscription entry scope"),
+            ("roles", "共用媒体库的连接动画生命周期", "使用独立动画", "roles subscription entry scope"),
+            ("readme", "普通导航", "关联导航", "readme popular ordinary navigation"),
+            ("progress", "候选连续性仍未验证", "候选连续性已经通过", "progress development pass and candidate pending"),
+            ("batches", "335 条仍开放", "335 条已关闭", "batches open batch"),
+            ("progress", "历史，不能代表本轮", "本轮最终验收", "progress historical evidence boundary"),
+            ("recipe", "保留源卡片集合与已解码", "清空源卡片集合与已解码", "recipe retained source presentation"),
+            ("recipe", "再次 Attach 或最终 Release 时才清", "离页时立即清", "recipe final presentation release"),
+            ("recipe", "SubscriptionConnectedShellAsync", "直接调用 Prepare", "shell production entries"),
+            ("recipe", "落位后同图持续保留", "等待高清图请求开始", "shell capture interval"),
+            ("recipe", "mp-subscription-shell-connected.json", "stale-connected.json", "shell continuity artifacts"),
+            ("recipe", "不代表穷尽 DWM 呈现帧或自然帧率", "证明所有帧与自然帧率", "sampled evidence boundary"),
+        ):
+            with self.subTest(name=name, original=original):
+                self.assertIn(original, documents[name], "mutation no longer applies")
+                mutated = dict(documents)
+                mutated[name] = documents[name].replace(original, replacement)
+                self.assertIn(issue, subscription_continuity_doc_issues(mutated))
+
+    def test_subscription_continuity_protocol_rejects_weakened_evidence(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+            "readme": read(ROOT / "README.md"),
+            "roles": read(ROOT / "docs/前端一致性.md"),
+        }
+        for name, original, replacement, issue in (
+            ("recipe", "稳定有图", "仅缺图", "both source arrival states"),
+            ("recipe", "刚到图", "等待图片稳定", "both source arrival states"),
+            ("recipe", "真实淡入", "人工设置透明度", "immediate real arrival click"),
+            ("recipe", "立即 UIA", "等待淡入结束后 UIA", "immediate real arrival click"),
+            ("recipe", "独立投影", "由采样估计", "independent control geometry"),
+            ("recipe", "不能用首末采样反推", "可以用首末采样反推", "independent control geometry"),
+            ("recipe", "系统动画有效", "系统关闭动画", "effective full native requirement"),
+            ("recipe", "不能冒充 Full 通过", "可以冒充 Full 通过", "effective full native requirement"),
+            ("recipe", "25 ms", "100 ms", "fixed capture gap ceiling"),
+            ("recipe", "上限不放宽", "上限可以放宽", "fixed capture gap ceiling"),
+            ("recipe", "采屏先于 UIA Invoke", "采屏晚于 UIA Invoke", "stable full capture interval"),
+            ("recipe", "sourceSurface.Opacity < 1", "sourceSurface.Opacity == 1", "arrival immediate handoff observations"),
+            ("recipe", "落位后同图持续保留", "落位后换成新位图", "arrival immediate handoff observations"),
+            ("recipe", "刚到图不跑连续采样", "刚到图也跑连续采样", "arrival evidence excludes continuity"),
+            ("recipe", "不能充当连续性通过", "可以充当连续性通过", "arrival evidence excludes continuity"),
+            ("recipe", "时钟开始前", "时钟开始后", "prepared frame evidence limits"),
+            ("recipe", "256 个独立像素帧", "256 帧共用一个缓冲", "prepared frame evidence limits"),
+            ("recipe", "仅限制预分配", "限制全部采样", "prepared frame evidence limits"),
+            ("recipe", "耗尽后继续分配", "耗尽后停止采样", "prepared frame evidence limits"),
+            ("progress", "43/44", "44/44", "progress first native failure"),
+            ("batches", "42/44", "44/44", "batches second native unverified"),
+            ("progress", "Gravity", "其他配置", "progress second native unverified"),
+            ("batches", "大间隙", "正常间隙", "batches second native unverified"),
+            ("progress", "Chrome", "无其他窗口", "progress occluded cancellation case"),
+            ("batches", "67/67", "68/68", "batches subscription identity evidence"),
+        ):
+            with self.subTest(name=name, original=original):
+                self.assertTrue(original in documents[name], "mutation no longer applies: " + original)
+                mutated = dict(documents)
+                mutated[name] = documents[name].replace(original, replacement)
+                self.assertIn(issue, subscription_continuity_doc_issues(mutated))
+
+    def test_subscription_continuity_docs_reject_inflated_offline_results(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+            "readme": read(ROOT / "README.md"),
+            "roles": read(ROOT / "docs/前端一致性.md"),
+        }
+        mutations = (
+            ("226/226", "227/227", "exact connected count"),
+            ("226/226", "Connected 新数字待定", "exact connected count"),
+            ("226/226", "226/226，Connected 999/999", "exact connected count"),
+            ("226/226，失败 0、跳过 0", "226/226，失败 1、跳过 0", "connected result evidence"),
+            ("226/226，失败 0、跳过 0", "226/226，失败 0、跳过 1", "connected result evidence"),
+            ("continuity-projection-green.log", "continuity-native-v4-build.log", "connected result evidence"),
+            ("v4 Shell Release/x64", "v3 Shell Release/x64", "v4 shell build evidence"),
+            ("v4 Shell Release/x64", "v4 Shell Debug/x64", "v4 shell build evidence"),
+            ("构建 0 警告、0 错误", "构建 1 警告、0 错误", "v4 shell build evidence"),
+            ("构建 0 警告、0 错误", "构建 0 警告、1 错误", "v4 shell build evidence"),
+            ("continuity-native-v4-build.log", "continuity-projection-green.log", "v4 shell build evidence"),
+            ("这些离线与编译结果不代表原生连续性通过",
+             "这些离线与编译结果代表原生连续性通过", "offline native evidence boundary"),
+        )
+        for name in ("progress", "batches"):
+            for original, replacement, issue in mutations:
+                with self.subTest(name=name, original=original, replacement=replacement):
+                    self.assertTrue(original in documents[name], "mutation no longer applies: " + original)
+                    mutated = dict(documents)
+                    mutated[name] = documents[name].replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_continuity_doc_issues(mutated))
+
+    def test_subscription_capture_diagnostic_docs_keep_current_and_historical_evidence(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+        }
+        self.assertEqual(subscription_capture_diagnostic_doc_issues(documents), [])
+
+    def test_subscription_capture_diagnostic_docs_reject_false_native_green(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+        }
+        for name in documents:
+            for original, replacement, issue in (
+                ("43/44", "44/44", "v5 native remains unverified"),
+                ("invalid-or-unstable-capture", "sampled-marker-continuous", "v5 native remains unverified"),
+                ("仍未验证", "已经通过", "v5 native remains unverified"),
+                ("首 3 帧", "首 0 帧", "v5 unstable raw frames"),
+                ("305 ms", "没有后续不稳定帧", "v5 unstable raw frames"),
+                ("Stable=false", "Stable=true", "v5 unstable raw frames"),
+                ("未保留", "完整保留", "v5 missing diagnostic boundary"),
+                ("不能定位", "已经定位", "v5 missing diagnostic boundary"),
+                ("MotionCaptureBounds", "事后估计位置", "v6 raw geometry and unchanged evaluator"),
+                ("before/after", "单次估计", "v6 raw geometry and unchanged evaluator"),
+                ("全帧、不筛选", "筛除不稳定帧", "v6 raw geometry and unchanged evaluator"),
+                ("25 ms 门槛不变", "100 ms 门槛放宽", "v6 raw geometry and unchanged evaluator"),
+                ("本轮开发件 8 态", "本轮开发件 1 态", "v7 development pass and candidate pending"),
+                ("候选连续性仍未验证", "候选连续性已经通过", "v7 development pass and candidate pending"),
+                ("v6 Shell Release/x64 构建 0 警告、0 错误", "v6 Shell Release/x64 构建 1 警告、0 错误", "v6 shell build evidence"),
+                ("continuity-native-v6-build.log", "continuity-native-v4-build.log", "v6 shell build evidence"),
+                ("-2147024846", "0", "v6 launch failure boundary"),
+                ("未产生本轮唯一日志", "已有本轮完整日志", "v6 launch failure boundary"),
+                ("未执行新原生用例", "已经执行新原生用例", "v6 launch failure boundary"),
+                ("不能判为产品动画失败或通过", "产品动画已经通过", "v6 launch failure boundary"),
+                ("真实绝对路径", "旧启动方式", "v6 launch failure boundary"),
+                ("109/109", "110/110", "diagnostic targeted test evidence"),
+                ("continuity-diagnostic-green.log", "continuity-bounds-red.log", "diagnostic targeted test evidence"),
+                ("主测诊断编译 0 警告、0 错误", "主测诊断编译 1 警告、0 错误", "diagnostic main build evidence"),
+                ("continuity-diagnostic-main-build.log", "continuity-native-v4-build.log", "diagnostic main build evidence"),
+                ("shell-probe-20261230-045458849-15488", "shell-probe-old-run", "v6 real run identity"),
+                ("98 帧", "99 帧", "v6 wall sampled pass"),
+                ("22 个中段", "0 个中段", "v6 wall sampled pass"),
+                ("24.6971 ms", "30 ms", "v6 wall sampled pass"),
+                ("60 帧", "61 帧", "v6 home capture remains unverified"),
+                ("13 个中段", "0 个中段", "v6 home capture remains unverified"),
+                ("capture-gap-exceeds-limit", "sampled-marker-continuous", "v6 home capture remains unverified"),
+                ("119.1084/108.1416/133.4891 ms", "无超限捕获", "v6 slow capture measurements"),
+                ("133.4971 ms", "13 ms", "v6 slow capture measurements"),
+                ("前后几何一致", "前后几何变化", "v6 geometry and cause boundary"),
+                ("点击前", "点击后", "v6 geometry and cause boundary"),
+                ("不能归因 GC", "已经归因 GC", "v6 geometry and cause boundary"),
+                ("订阅库四态", "全部八态", "v6 partial native execution"),
+                ("主页后 3 态因断言中止而未执行", "主页后 3 态均已通过", "v6 partial native execution"),
+                ("v6 全分区最终 44 项、43 过、1 红", "v6 全分区最终 44 项、44 过、0 红", "v6 final partition boundary"),
+                ("continuity-debug-v6-retry/summary.json", "continuity-debug-v5/summary.json", "v6 final partition boundary"),
+                ("ReadBoundsMs", "ReadBoundsEstimate", "v7 read only capture stages"),
+                ("AfterBoundsMs", "AfterBoundsEstimate", "v7 read only capture stages"),
+                ("只读诊断", "自动跳过慢帧", "v7 read only capture stages"),
+                ("不改变像素和稳定判定", "修改像素和稳定判定", "v7 read only capture stages"),
+                ("44 项、43 过、1 败", "44 项、44 过、0 败", "capture stage red evidence"),
+                ("continuity-capture-stage-red.log", "continuity-capture-stage-green.log", "capture stage red evidence"),
+                ("110/110", "111/111", "capture stage targeted green evidence"),
+                ("continuity-capture-stage-green.log", "continuity-capture-stage-red.log", "capture stage targeted green evidence"),
+                ("阶段诊断主测编译 0 警告、0 错误", "阶段诊断主测编译 1 警告、0 错误", "capture stage build boundary"),
+                ("不能代替 v7 原生验收", "可代替 v7 原生验收", "capture stage build boundary"),
+                ("335 条仍开放", "335 条已关闭", "diagnostic batch remains open"),
+            ):
+                with self.subTest(name=name, original=original):
+                    self.assertIn(original, documents[name], "mutation no longer applies")
+                    mutated = dict(documents)
+                    mutated[name] = documents[name].replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_capture_diagnostic_doc_issues(mutated))
+
+    def test_subscription_v7_docs_reject_changed_native_measurements_and_delivery_claims(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+        }
+        mutations = (
+            ("shell-probe-20261230-050736700-19372", "shell-probe-old", "v7 final partition evidence"),
+            ("8 态全部通过", "5 态全部通过", "v7 final partition evidence"),
+            ("整分区最终 44/44", "整分区最终 43/44", "v7 final partition evidence"),
+            ("失败 0、退出 0", "失败 1、退出 0", "v7 final partition evidence"),
+            ("失败 0、退出 0", "失败 0、退出 1", "v7 final partition evidence"),
+            ("screenFailure=false", "screenFailure=true", "v7 final partition evidence"),
+            ("continuity-debug-v7/summary.json", "continuity-debug-v6-retry/summary.json", "v7 final partition evidence"),
+            ("161 帧、42 个中段", "162 帧、42 个中段", "v7 wall sampled evidence"),
+            ("17.7031 ms", "27.7031 ms", "v7 wall sampled evidence"),
+            ("17.6900 ms", "27.6900 ms", "v7 wall sampled evidence"),
+            ("119 帧、42 个中段", "120 帧、42 个中段", "v7 home sampled evidence"),
+            ("8.6134 ms", "28.6134 ms", "v7 home sampled evidence"),
+            ("8.6051 ms", "28.6051 ms", "v7 home sampled evidence"),
+            ("arrivalRunningAtClick", "arrivalWasIdleAtClick", "v7 arrival evidence boundary"),
+            ("arrivalStoppedByPreparation", "arrivalContinuedDuringPreparation", "v7 arrival evidence boundary"),
+            ("不跑连续采样", "也跑连续采样", "v7 arrival evidence boundary"),
+            ("打开与读取各一次", "重复打开与读取", "v7 fallback evidence"),
+            ("零服务写入", "允许服务写入", "v7 fallback evidence"),
+            ("v7 Shell Release/x64 构建 0 警告、0 错误", "v7 Shell Release/x64 构建 1 警告、0 错误", "v7 shell build identity"),
+            ("2:37.38", "2:51.30", "v7 shell build identity"),
+            ("continuity-native-v7-build.log", "continuity-native-v6-build.log", "v7 shell build identity"),
+            ("9A5B3B9E7FFBFF2EC58C4BB7EE41006030D03842FD5B45331F14ED5B8485F337", "OLD-SHA", "v7 shell build identity"),
+            ("v7 架构 17/17", "v7 架构 16/17", "v7 architecture evidence"),
+            ("continuity-stage-final-architecture.log", "continuity-stage-architecture.log", "v7 architecture evidence"),
+        )
+        for name, content in documents.items():
+            for original, replacement, issue in mutations:
+                with self.subTest(name=name, original=original):
+                    self.assertIn(original, content, "mutation no longer applies")
+                    mutated = dict(documents)
+                    mutated[name] = content.replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_capture_diagnostic_doc_issues(mutated))
+
+    def test_subscription_candidate_failures_preserve_native_evidence_boundaries(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+        }
+        self.assertEqual(subscription_candidate_failure_doc_issues(documents), [])
+
+    def test_subscription_candidate_failures_reject_overclaims_and_changed_measurements(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+        }
+        mutations = (
+            ("f70af26178c63e21613e6d0efd623dd36e07bb8d", "old-commit", "published candidate identity"),
+            ("546 文件", "547 文件", "published candidate identity"),
+            ("shell-probe-20261230-052631970-11396", "old-run", "first candidate partition failure"),
+            ("continuity-candidate-f70af261/summary.json", "old-summary.json", "first candidate partition failure"),
+            ("19.9518 ms", "29.9518 ms", "first candidate sampled results"),
+            ("151.2335 ms", "15.2335 ms", "first candidate sampled results"),
+            ("shell-probe-20261230-053652181-3748", "old-run", "retry candidate partition failure"),
+            ("失败 1、退出 1", "失败 0、退出 0", "retry candidate partition failure"),
+            ("16.0633 ms", "26.0633 ms", "retry candidate sampled results"),
+            ("155.4231 ms", "15.4231 ms", "retry candidate sampled results"),
+            ("主页后 3 态因断言中止而未执行", "主页后 3 态已经通过", "candidate partial execution"),
+            ("不能记为候选 8 态通过", "可以记为候选 8 态通过", "candidate partial execution"),
+            ("151.2240/155.4153 ms", "没有慢捕获", "candidate diagnostic cause boundary"),
+            ("151.0011/155.2490 ms", "没有慢复制", "candidate diagnostic cause boundary"),
+            ("不能确定唯一根因", "已经确定唯一根因", "candidate diagnostic cause boundary"),
+            ("continuity-candidate-retry-log-review.json", "old-review.json", "candidate raw evidence retention"),
+            ("Doctor 5 项", "Doctor 4 项", "ordinary startup evidence boundary"),
+            ("prove 11 项", "prove 10 项", "ordinary startup evidence boundary"),
+            ("1729 ms", "1000 ms", "ordinary startup evidence boundary"),
+            ("501.9 MB", "400 MB", "ordinary startup evidence boundary"),
+            ("不能代替新候选启动与快捷方式", "可以代替新候选启动与快捷方式", "ordinary startup evidence boundary"),
+            ("256 个独立像素帧", "128 个独立像素帧", "frame buffer evidence boundary"),
+            ("真实采屏时钟前", "真实采屏时钟后", "frame buffer evidence boundary"),
+            ("每个缓冲只交出一次", "复用已保留帧", "frame buffer evidence boundary"),
+            ("128 MiB 只限预分配", "128 MiB 限制全部采样", "frame buffer evidence boundary"),
+            ("耗尽后继续分配并保留全部帧", "耗尽后停止采样", "frame buffer evidence boundary"),
+            ("不滤帧", "筛除慢帧", "frame buffer evidence boundary"),
+            ("缓冲红测 52 项、44 过、8 败、0 跳过", "缓冲红测全部通过", "frame buffer targeted regression evidence"),
+            ("三组 92/92", "三组 93/93", "frame buffer targeted regression evidence"),
+            ("四组 118/118", "四组 119/119", "frame buffer targeted regression evidence"),
+            ("green-build.log", "red-build.log", "frame buffer targeted regression evidence"),
+            ("缓冲 Shell 构建 0 警告、0 错误", "缓冲 Shell 构建 1 警告、0 错误", "frame buffer shell validation evidence"),
+            ("2:29.19", "2:30.00", "frame buffer shell validation evidence"),
+            ("格式检查 exit 0", "格式检查 exit 1", "frame buffer shell validation evidence"),
+            ("architecture-with-shell.log", "architecture-old.log", "frame buffer shell validation evidence"),
+            ("不计作用例失败", "计作用例失败", "frame buffer shell validation evidence"),
+            ("新双候选仍待构建与实屏验证", "新双候选已经通过", "replacement candidate remains pending"),
+            ("335 条仍开放", "335 条已关闭", "replacement candidate remains pending"),
+        )
+        for name, content in documents.items():
+            for original, replacement, issue in mutations:
+                with self.subTest(name=name, original=original):
+                    self.assertIn(original, content, "mutation no longer applies")
+                    mutated = dict(documents)
+                    mutated[name] = content.replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_candidate_failure_doc_issues(mutated))
+
+    def test_subscription_prepared_candidate_preserves_failure_and_probe_limits(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        self.assertEqual(subscription_prepared_candidate_doc_issues(documents), [])
+
+    def test_subscription_prepared_candidate_rejects_overclaims_and_changed_limits(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        shared_mutations = (
+            ("250.294921875 MiB", "125.1474609375 MiB", "explicit preparation memory cost"),
+            ("250.330322265625 MiB", "125.1651611328125 MiB", "explicit preparation memory cost"),
+            ("不是总采样内存上限", "是总采样内存上限", "explicit preparation memory cost"),
+            ("不强制或禁止 GC", "采样期间禁止 GC", "retained pools and unchanged sampling"),
+            ("unavailable", "0", "native failure stage boundary"),
+            ("不能据此确定根因", "已经确定根因", "native failure stage boundary"),
+        )
+        history_mutations = (
+            ("40afb2768d5ec89927d1f2655ac029d27190d8c6", "old-commit", "prepared candidate identity"),
+            ("546 文件", "547 文件", "prepared candidate identity"),
+            ("shell-probe-20261230-061037508-7804", "old-run", "prepared candidate final partition failure"),
+            ("42/44", "44/44", "prepared candidate final partition failure"),
+            ("失败 2、退出 1", "失败 0、退出 0", "prepared candidate final partition failure"),
+            ("8.1261 ms", "18.1261 ms", "prepared candidate sampled results"),
+            ("114.0110 ms", "14.0110 ms", "prepared candidate sampled results"),
+            ("112 帧、43 个中段、0 空白", "112 帧、43 个中段、1 空白", "prepared candidate sampled results"),
+            ("5 份回执", "8 份回执", "prepared candidate partial execution"),
+            ("主页后 3 态因断言中止而未执行", "主页后 3 态已经通过", "prepared candidate partial execution"),
+            ("不能记为候选 8 态通过", "可以记为候选 8 态通过", "prepared candidate partial execution"),
+            ("索引 66", "索引 67", "prepared candidate diagnostic cause boundary"),
+            ("114.0030 ms", "14.0030 ms", "prepared candidate diagnostic cause boundary"),
+            ("113.7372 ms", "13.7372 ms", "prepared candidate diagnostic cause boundary"),
+            ("不能确定唯一根因", "已经确定唯一根因", "prepared candidate diagnostic cause boundary"),
+            ("未见缓冲耗尽证据", "已证明缓冲耗尽", "prepared candidate allocation and event limits"),
+            ("同一事件", "两个事件", "prepared candidate allocation and event limits"),
+            ("Win32Exception(6)", "Win32Exception(0)", "sidebar native failure uncertainty"),
+            ("缺少 API 阶段", "已知 API 阶段", "sidebar native failure uncertainty"),
+            ("不能确认具体失败函数", "已经确认具体失败函数", "sidebar native failure uncertainty"),
+            ("不能断言句柄泄漏", "已经确认句柄泄漏", "sidebar native failure uncertainty"),
+            ("普通候选 Doctor/prove 未执行", "普通候选 Doctor/prove 通过", "rejected candidate ordinary startup boundary"),
+            ("不能借用 f70af261", "可以借用 f70af261", "rejected candidate ordinary startup boundary"),
+            ("证据写入后的 finally", "首个场景后", "retained pools and unchanged sampling"),
+            ("GC.KeepAlive", "弱引用", "retained pools and unchanged sampling"),
+            ("双池红测 55 项、52 过、3 败、0 跳过", "双池红测全部通过", "retained pool regression evidence"),
+            ("三组 95/95", "三组 96/96", "retained pool regression evidence"),
+            ("红绿编译均 0 警告、0 错误", "红绿编译均 1 警告、0 错误", "retained pool regression evidence"),
+            ("不能代替新候选实屏验收", "可以代替新候选实屏验收", "retained pool regression evidence"),
+            ("双池 Shell 构建 0 警告、0 错误", "双池 Shell 构建 1 警告、0 错误", "retained pool shell validation evidence"),
+            ("2:17.18", "2:18.00", "retained pool shell validation evidence"),
+            ("附加四组首跑 76 项、65 过、11 败、0 跳过", "附加四组首跑全部通过", "permission failure and retry evidence"),
+            ("回收站权限拒绝", "产品断言错误", "permission failure and retry evidence"),
+            ("提权同命令 76/76", "提权不同命令 76/76", "permission failure and retry evidence"),
+            ("首失败保留", "首失败已删除", "permission failure and retry evidence"),
+            ("双池定向格式检查 exit 0", "双池定向格式检查 exit 1", "format warning evidence boundary"),
+            ("不能称零诊断", "可以称零诊断", "format warning evidence boundary"),
+            ("后续双候选仍待构建与实屏验证", "后续双候选已经通过", "replacement candidate remains pending"),
+            ("335 条仍开放", "335 条已关闭", "replacement candidate remains pending"),
+        )
+        recipe_mutations = (
+            ("两个独立缓冲池", "一个共享缓冲池", "workflow prepared pools"),
+            ("整流程首个场景前", "每个场景中", "workflow prepared pools"),
+            ("各 256 个独立像素帧", "各 128 个独立像素帧", "workflow prepared pools"),
+            ("流程退出", "首个场景结束", "retained pools and unchanged sampling"),
+            ("42/44", "44/44", "failed prepared candidate remains unverified"),
+            ("候选连续性仍未验证", "候选连续性已经通过", "failed prepared candidate remains unverified"),
+        )
+        for name, content in documents.items():
+            mutations = shared_mutations + (recipe_mutations if name == "recipe" else history_mutations)
+            for original, replacement, issue in mutations:
+                with self.subTest(name=name, original=original):
+                    self.assertIn(original, content, "mutation no longer applies")
+                    mutated = dict(documents)
+                    mutated[name] = content.replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_prepared_candidate_doc_issues(mutated))
+
+    def test_subscription_retained_candidate_preserves_failure_and_evidence_limits(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        self.assertEqual(subscription_retained_candidate_doc_issues(documents), [])
+
+    def test_subscription_retained_candidate_rejects_overclaims_and_changed_measurements(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        shared_mutations = (
+            ("13.7144 ms", "113.7144 ms", "retained candidate sampled results"),
+            ("240.8382 ms", "24.8382 ms", "retained candidate sampled results"),
+            ("106 帧、36 个中段、0 空白", "106 帧、36 个中段、1 空白", "retained candidate sampled results"),
+            ("不能证明根因已消除", "已经证明根因已消除", "retained candidate evidence limits"),
+        )
+        history_mutations = (
+            ("6a35ad5e4cee13ff7b5ea4ddd009260e56d8eb5d", "old-commit", "retained candidate identity"),
+            ("shell-probe-20261230-064321399-30828", "old-run", "retained candidate final partition failure"),
+            ("43/44", "44/44", "retained candidate final partition failure"),
+            ("失败 1、退出 1", "失败 0、退出 0", "retained candidate final partition failure"),
+            ("hostFailure=false", "hostFailure=true", "retained candidate final partition failure"),
+            ("5 份回执", "8 份回执", "retained candidate partial execution"),
+            ("主页后 3 态因断言中止而未执行", "主页后 3 态已经通过", "retained candidate partial execution"),
+            ("不能记为候选 8 态通过", "可以记为候选 8 态通过", "retained candidate partial execution"),
+            ("索引 63", "索引 64", "retained candidate cause boundary"),
+            ("240.8308 ms", "24.8308 ms", "retained candidate cause boundary"),
+            ("239.7479 ms", "23.7479 ms", "retained candidate cause boundary"),
+            ("不能确定唯一根因", "已经确定唯一根因", "retained candidate cause boundary"),
+            ("同一事件", "两个独立事件", "retained candidate allocation evidence limits"),
+            ("未见已发布回退分配帧", "已证明回退分配", "retained candidate allocation evidence limits"),
+            ("不能仅凭帧数推断绝对分配次数", "可以仅凭帧数推断绝对分配次数", "retained candidate allocation evidence limits"),
+            ("SHA256 一致", "SHA256 未核对", "retained candidate raw evidence provenance"),
+            ("0 可疑值", "1 可疑值", "retained candidate raw evidence provenance"),
+            ("普通候选 Doctor/prove 未执行", "普通候选 Doctor/prove 通过", "retained candidate delivery boundary"),
+            ("快捷方式未刷新", "快捷方式已刷新", "retained candidate delivery boundary"),
+            ("不能借用早期普通启动", "可以借用早期普通启动", "retained candidate delivery boundary"),
+            ("335 条仍开放", "335 条已关闭", "retained candidate delivery boundary"),
+        )
+        recipe_mutations = (
+            ("43/44", "44/44", "retained candidate remains unverified"),
+            ("候选连续性仍未验证", "候选连续性已经通过", "retained candidate remains unverified"),
+            ("仅 5 态", "全部 8 态", "retained candidate evidence limits"),
+            ("主页后 3 态未执行", "主页后 3 态通过", "retained candidate evidence limits"),
+        )
+        for name, content in documents.items():
+            for original, replacement, issue in shared_mutations + (recipe_mutations if name == "recipe" else history_mutations):
+                with self.subTest(name=name, original=original):
+                    self.assertIn(original, content, "mutation no longer applies")
+                    mutated = dict(documents)
+                    mutated[name] = content.replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_retained_candidate_doc_issues(mutated))
+
+    def test_subscription_deferred_images_preserve_diagnostics_and_pending_status(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        self.assertEqual(subscription_deferred_images_doc_issues(documents), [])
+
+    def test_subscription_deferred_images_reject_overclaims_and_lost_failure_evidence(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        shared_mutations = (
+            ("41/44", "44/44", "diagnostic and acceptance separation"),
+            ("正式候选 43/44 历史不变", "正式候选历史改为通过", "diagnostic and acceptance separation"),
+            ("143 帧中 36 帧 invalid", "143 帧中 0 帧 invalid", "three diagnostic failure limits"),
+            ("home 未执行", "home 已通过", "three diagnostic failure limits"),
+            ("取屏前已关闭", "取屏时仍打开", "three diagnostic failure limits"),
+            ("Chrome PID29704 遮挡", "没有遮挡", "three diagnostic failure limits"),
+            ("均未查明调用者或产品归因", "均已确定为产品缺陷", "three diagnostic failure limits"),
+            ("17 次 GC", "18 次 GC", "gc observations are not attribution"),
+            ("0 丢事件", "1 丢事件", "gc observations are not attribution"),
+            ("无 PMFullGC", "已证明 PMFullGC", "gc observations are not attribution"),
+            ("不能识别托管或原生调用者", "已识别产品调用者", "gc observations are not attribution"),
+            ("八态前只生成一次", "每态重新生成", "capture before deferred encoding"),
+            ("原位 guard/capture", "延后 guard/capture", "capture before deferred encoding"),
+            ("保留原帧", "重新抓取帧", "capture before deferred encoding"),
+            ("两入口采完或失败退出后", "每态采样前", "independent evidence writes and original error"),
+            ("最终 JSON 和所有 PNG 独立尝试", "JSON 失败就跳过 PNG", "independent evidence writes and original error"),
+            ("原错误保留", "覆盖原错误", "independent evidence writes and original error"),
+            ("60,928,000 B", "6,092,800 B", "incremental retained pixel budget"),
+            ("58.10546875 MiB", "5.810546875 MiB", "incremental retained pixel budget"),
+            ("仅全窗保留像素估算", "程序总内存实测", "incremental retained pixel budget"),
+            ("不是总量或实测私有内存", "就是总量与实测私有内存", "incremental retained pixel budget"),
+            ("25 ms、ROI 与全帧判定不变", "放宽为 250 ms 并筛帧", "unchanged criteria and causal uncertainty"),
+            ("未确定 GC 根因", "已确定 GC 根因", "unchanged criteria and causal uncertainty"),
+            ("新候选仍待验", "新候选已经通过", "deferred candidate remains pending"),
+            ("335 条仍开放", "335 条已销账", "deferred candidate remains pending"),
+            ("未合并、未推送", "已合并、已推送", "deferred candidate remains pending"),
+        )
+        historical_mutations = (
+            ("诊断不能替代正式验收", "诊断可以替代正式验收", "diagnostic evidence provenance"),
+            ("87 项、80 过、7 败、0 跳过", "87 项全部通过", "offline behavior evidence boundary"),
+            ("106/106", "107/107", "offline behavior evidence boundary"),
+            ("不能代表新候选实屏通过", "代表新候选实屏通过", "offline behavior evidence boundary"),
+            ("18 个错误", "0 个错误", "initial setup failures retained"),
+            ("均不计行为失败", "均算作行为回归失败", "initial setup failures retained"),
+            ("最终三组 115/115", "最终全量 115/115", "final offline validation scope"),
+            ("Tests 编译 0 警告、0 错误", "Tests 编译尚未验证", "final offline validation scope"),
+            ("5:56.00", "0:56.00", "current shell and architecture evidence"),
+            ("架构 17/17", "架构未执行", "current shell and architecture evidence"),
+            ("页面契约首轮 587/774", "页面契约首轮 774/774", "page contract permission retry boundary"),
+            ("提权运行同套件／同产物", "提权同命令", "page contract permission retry boundary"),
+            ("首失败保留", "首失败删除", "page contract permission retry boundary"),
+        )
+        for name, content in documents.items():
+            for original, replacement, issue in shared_mutations + (() if name == "recipe" else historical_mutations):
+                with self.subTest(name=name, original=original):
+                    self.assertTrue(original in content, "mutation no longer applies: " + original)
+                    mutated = dict(documents)
+                    mutated[name] = content.replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_deferred_images_doc_issues(mutated))
+
+    def test_subscription_deferred_candidate_runs_keep_failures_and_distinct_coverage(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        self.assertEqual(subscription_deferred_candidate_runs_doc_issues(documents), [])
+
+    def test_subscription_deferred_candidate_runs_reject_cross_run_green_and_false_scope(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        shared_mutations = (
+            ("42/44", "44/44", "first candidate run failure"),
+            ("失败 2、退出 1", "失败 0、退出 0", "first candidate run failure"),
+            ("PID376", "PID0", "first candidate run failure"),
+            ("43/44", "44/44", "retry candidate run failure"),
+            ("PID31476", "PID0", "retry candidate run failure"),
+            ("936,519", "0,0", "retry candidate run failure"),
+            ("连续性仍未验证", "连续性已经通过", "retry candidate run failure"),
+            ("仅是目录名", "就是运行结论", "directory and cross-run evidence limits"),
+            ("不能证明无遮挡", "已经证明无遮挡", "directory and cross-run evidence limits"),
+            ("两轮不能互补为通过", "两轮互补后通过", "directory and cross-run evidence limits"),
+            ("prepared/retained/reused=true", "prepared=false", "first run partial lifecycle only"),
+            ("opened=1", "opened=2", "first run partial lifecycle only"),
+            ("唯一 Started/Completed", "两次 Started", "first run partial lifecycle only"),
+            ("5 帧", "50 帧", "first run partial lifecycle only"),
+            ("无 continuity JSON 与 final", "continuity 与 final 均完整", "first run partial lifecycle only"),
+            ("其余 7 态未执行", "其余 7 态已通过", "first run partial lifecycle only"),
+            ("160 帧、38 中段、0 空白", "160 帧、38 中段、1 空白", "retry wall full measurements"),
+            ("12.2419 ms", "112.2419 ms", "retry wall full measurements"),
+            ("12.2552 ms", "112.2552 ms", "retry wall full measurements"),
+            ("唯一 continuity JSON", "两入口 continuity JSON", "retry wall full measurements"),
+            ("缺 arrival flags/DetailReads/writes/sampled", "arrival flags/DetailReads/writes/sampled 全部已验", "retry remaining coverage limits"),
+            ("其后 6 态未执行", "其后 6 态已通过", "retry remaining coverage limits"),
+            ("25 ms、ROI 与全帧判定不变", "放宽门槛并筛帧", "retry remaining coverage limits"),
+            ("arriving 失败在 final 截图 GuardVisible", "arriving 失败在 source 截图", "retry precise failure stage"),
+            ("screenFailure=false 不等于逐项像素通过", "screenFailure=false 即全部截图通过", "retry precise failure stage"),
+            ("不能代替主页／订阅库连续性通过", "可以代替主页／订阅库连续性通过", "popular loading and navigation scope"),
+            ("候选未推广、快捷方式未刷新", "候选已推广、快捷方式已刷新", "candidate delivery remains blocked"),
+            ("截至前两轮结束时，", "当前，", "candidate delivery remains blocked"),
+            ("普通 prove 待验", "普通 prove 通过", "candidate delivery remains blocked"),
+            ("335 条仍开放", "335 条已关闭", "candidate delivery remains blocked"),
+            ("用户明确叫停自动验收", "用户授权继续自动验收", "manual acceptance stop boundary"),
+            ("仅用户手验", "继续代理自动验收", "manual acceptance stop boundary"),
+            ("Target/WorkingDirectory/Icon 与 DLL SHA256 匹配", "仅凭文件名推断一致", "manual shortcut identity"),
+            ("最后队列运行 PID9656", "最后队列运行 PID0", "last queued run natural exit"),
+            ("2026-12-30 16:34:56 自然结束", "被强制终止", "last queued run natural exit"),
+            ("Chrome PID29704 遮挡", "无任何遮挡", "last queued run remaining failures"),
+            ("无图季恢复 Timeout", "无图季恢复通过", "last queued run remaining failures"),
+            ("连续转场在 shell-probe.json 标记 Passed=true", "连续转场没有任何报告", "last queued transfer report boundary"),
+            ("不作为完整交付通过", "作为完整交付通过", "last queued transfer report boundary"),
+            ("手验结果尚未回传", "用户手验已经通过", "manual result remains pending"),
+        )
+        detailed_mutations = (
+            ("各 546 文件", "各 545 文件", "candidate pair identity"),
+            ("仅 Momoka.dll 不同", "所有文件相同", "candidate pair identity"),
+            ("shell-probe-20261230-075157637-23064", "old-run", "first run provenance"),
+            ("20261230-160021-moviepilot-84ff6356/summary.json", "missing/summary.json", "first run provenance"),
+            ("shell-probe-20261230-080653473-24460", "old-run", "retry provenance"),
+            ("535406 ms", "535406 s", "retry provenance"),
+            ("hostFailure=false", "hostFailure=true", "retry provenance"),
+            ("-ReportDirectory", "-ArchiveDirectory", "archive argument correction"),
+            ("普通 Doctor 5/5", "普通 Doctor 未执行", "doctor is not runtime acceptance"),
+            ("不代表普通启动通过", "代表普通启动通过", "doctor is not runtime acceptance"),
+            ("2026-12-30 16:05:13", "2026-12-30 16:15:13", "retry obstruction and attribution limits"),
+            ("只查旧 PID 漏查", "已完整检查全部窗口", "retry obstruction and attribution limits"),
+            ("不能推断进程归属或产品原因", "已确定产品原因", "retry obstruction and attribution limits"),
+        )
+        for name, content in documents.items():
+            for original, replacement, issue in shared_mutations + (() if name == "recipe" else detailed_mutations):
+                with self.subTest(name=name, original=original):
+                    self.assertTrue(original in content, "mutation no longer applies: " + original)
+                    mutated = dict(documents)
+                    mutated[name] = content.replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_deferred_candidate_runs_doc_issues(mutated))
 
     def test_subscription_guidance_distinguishes_files_account_and_playback(self) -> None:
         detail = read(ROOT / "docs/MoviePilot订阅.md")

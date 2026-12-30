@@ -227,7 +227,10 @@ namespace Momoka.Shell.Views
     }
     internal sealed class TestSubscriptions
     {
-        internal void Release() { }
+        internal int Releases { get; private set; }
+        internal int NavigationCancels { get; private set; }
+        internal void Release() => Releases++;
+        internal void CancelForNavigation() => NavigationCancels++;
     }
     internal static class ShellPrefs
     {

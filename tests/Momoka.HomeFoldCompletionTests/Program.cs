@@ -1578,6 +1578,24 @@ internal static class Program
             Equal(0, ShellPrefs.HomeLibraryCoverSubscribers, "release detaches the cover preference notice");
             Equal(0, ShellPrefs.EmbyRealtimeSubscribers, "release detaches the realtime preference notice");
             Equal(1, scene.Page.ViewModel.CancelCalls, "actual Release calls VM boundary Cancel once");
+            Equal(1, scene.Page.Subscriptions.Releases, "full Release clears subscription presentation");
+            Equal(0, scene.Page.Subscriptions.NavigationCancels, "full Release uses full cleanup");
+        });
+        Case("page/navigation-stops-home-work-and-retains-subscription-presentation", () =>
+        {
+            var scene = new Scene();
+            scene.Start(true);
+            var release = typeof(HomePage).GetMethod("Release",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, [typeof(bool)])
+                ?? throw new InvalidOperationException("Missing production navigation release");
+            release.Invoke(scene.Page, [true]);
+            Equal(1, scene.Page.Subscriptions.NavigationCancels, "navigation cancels subscription work while retaining the source");
+            Equal(0, scene.Page.Subscriptions.Releases, "navigation does not clear the source before capture");
+            Equal(1, scene.Page.ViewModel.CancelCalls, "ordinary home work still cancels");
+            Check(!scene.Page.HasSettings && scene.Page.MainMotion is null && scene.Page.LateMotion is null,
+                "departed home stops responding to settings and fold work");
+            scene.Page.Release();
+            Equal(1, scene.Page.Subscriptions.Releases, "later explicit release clears retained source");
         });
         Case("page/playback-return-does-not-reanimate-async-layout", () =>
         {

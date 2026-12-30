@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
@@ -957,6 +958,32 @@ internal static class SubscribeSettingsTests
 
     private static void MediaLoadingTests(Action<string, Func<Task>> Test)
     {
+        ConnectedPosterTests(Test);
+        Test("电影连接封面在相同地址重复刷新时保留同一张图且不重新取图", async () =>
+        {
+            using var f = new SubscriptionFixture(); await f.ConnectAsync();
+            const string posterUrl = "https://images.invalid/connected-movie.jpg";
+            var media = f.Media("电影") with { PosterUrl = posterUrl };
+            f.Http.Before = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path == "media/42"
+                ? FakeMoviePilot.Reply(new { title = media.Title, type = media.Type, media_source = media.MediaSource, media_id = media.MediaId, poster_path = posterUrl })
+                : null);
+            using var vm = new MoviePilotMediaViewModel();
+            vm.Attach(f.Service, media);
+            var seed = new BitmapImage { PixelWidth = 170, PixelHeight = 255 };
+            Check.True(UseConnectedPoster(vm, media, seed));
+            var fetches = 0;
+            Func<string, CancellationToken, Task<byte[]>> fetch = (_, _) => { fetches++; return Task.FromResult<byte[]>([1, 2, 3]); };
+            typeof(MoviePilotMediaViewModel).GetField("_fetchImage", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(vm, fetch);
+            for (var reload = 0; reload < 2; reload++)
+            {
+                await vm.ReloadAsync();
+                Check.True(vm.Detail is not null);
+                Check.True(ReferenceEquals(seed, vm.Poster), "同地址的连接封面不能在落位后被第二张图替换");
+                Check.False(vm.PosterPending);
+                Check.Equal(0, fetches);
+            }
+            Check.Equal(0, f.Http.Writes);
+        });
         Test("订阅详情首载与刷新显示顶部进度，局部封面仅在首载等待时显示流光", async () =>
         {
             using var f = new SubscriptionFixture(); await f.ConnectAsync();
@@ -1140,6 +1167,266 @@ internal static class SubscribeSettingsTests
                 }
             });
         }
+    }
+
+    private static void ConnectedPosterTests(Action<string, Func<Task>> Test)
+    {
+        foreach (var type in new[] { "电影", "电视剧" })
+        {
+            Test(type + "连接封面连续刷新保持引用且零取图零解码", async () =>
+            {
+                using var f = new SubscriptionFixture(); await f.ConnectAsync();
+                using var h = new ConnectedPosterFixture(f, type);
+                var seed = new BitmapImage { PixelWidth = 170, PixelHeight = 255 };
+                Check.True(UseConnectedPoster(h.ViewModel, h.Media, seed));
+                for (var reload = 0; reload < 2; reload++)
+                {
+                    await h.ViewModel.ReloadAsync();
+                    Check.True(h.ViewModel.Detail is not null);
+                    Check.True(ReferenceEquals(seed, h.ViewModel.Poster));
+                    Check.False(h.ViewModel.PosterPending);
+                    Check.Equal(0, h.Fetched.Count); Check.Equal(0, h.Decodes);
+                }
+                Check.Equal(0, f.Http.Writes);
+            });
+            Test(type + "连接封面与详情地址不同仍在本次停留直接复用且零取图零解码", async () =>
+            {
+                using var f = new SubscriptionFixture(); await f.ConnectAsync();
+                using var h = new ConnectedPosterFixture(f, type);
+                var seed = new BitmapImage { PixelWidth = 170, PixelHeight = 255 };
+                Check.True(UseConnectedPoster(h.ViewModel, h.Media, seed));
+                h.PosterUrl = "https://images.invalid/different-detail-poster.jpg";
+                for (var reload = 0; reload < 2; reload++)
+                {
+                    await h.ViewModel.ReloadAsync();
+                    Check.Equal(h.PosterUrl, h.ViewModel.Detail?.Media.PosterUrl);
+                    Check.True(ReferenceEquals(seed, h.ViewModel.Poster), "本次停留须一直显示点击时的有效来源封面");
+                    Check.True(h.ViewModel.HasConnectedPoster, "详情地址变化不能撤销原生转场的来源图资格");
+                    Check.False(h.ViewModel.PosterPending);
+                    Check.Equal(0, h.Fetched.Count); Check.Equal(0, h.Decodes);
+                }
+                Check.Equal(0, f.Http.Writes);
+            });
+        }
+        Test("连接封面异址仍复用，重新绑定后正常取图且不能恢复旧种子资格", async () =>
+        {
+            using var f = new SubscriptionFixture(); await f.ConnectAsync();
+            using var h = new ConnectedPosterFixture(f, "电影");
+            var seed = new BitmapImage { PixelWidth = 170, PixelHeight = 255 };
+            Check.True(UseConnectedPoster(h.ViewModel, h.Media, seed));
+            await h.ViewModel.ReloadAsync();
+            h.PosterUrl = "https://images.invalid/revised-poster.jpg";
+            await h.ViewModel.ReloadAsync();
+            Check.True(ReferenceEquals(seed, h.ViewModel.Poster));
+            Check.Equal(0, h.Fetched.Count); Check.Equal(0, h.Decodes);
+            h.ViewModel.Attach(f.Service, h.Media); h.InstallFetchBoundary();
+            await h.ViewModel.ReloadAsync();
+            Check.True(h.Fetched.SequenceEqual(new[] { h.PosterUrl })); Check.Equal(1, h.Decodes);
+            Check.True(h.ViewModel.Poster is not null && !ReferenceEquals(seed, h.ViewModel.Poster));
+            h.ViewModel.Poster = seed;
+            h.PosterUrl = h.Media.PosterUrl;
+            await h.ViewModel.ReloadAsync();
+            Check.True(h.Fetched.SequenceEqual(new[] { "https://images.invalid/revised-poster.jpg", h.Media.PosterUrl! }));
+            Check.Equal(2, h.Decodes); Check.False(ReferenceEquals(seed, h.ViewModel.Poster));
+            Check.Equal(0, f.Http.Writes);
+        });
+        foreach (var invalidation in new[] { "替换", "清空", "像素失效" })
+        {
+            Test("连接封面被" + invalidation + "后同地址仍正常取图", async () =>
+            {
+                using var f = new SubscriptionFixture(); await f.ConnectAsync();
+                using var h = new ConnectedPosterFixture(f, "电影");
+                var seed = new BitmapImage { PixelWidth = 170, PixelHeight = 255 };
+                Check.True(UseConnectedPoster(h.ViewModel, h.Media, seed));
+                if (invalidation == "替换") h.ViewModel.Poster = new() { PixelWidth = 240, PixelHeight = 360 };
+                else if (invalidation == "清空") h.ViewModel.Poster = null;
+                else seed.PixelHeight = 0;
+                await h.ViewModel.ReloadAsync();
+                Check.True(h.Fetched.SequenceEqual(new[] { h.Media.PosterUrl! })); Check.Equal(1, h.Decodes);
+                Check.True(h.ViewModel.Poster is not null && !ReferenceEquals(seed, h.ViewModel.Poster));
+                Check.False(h.ViewModel.PosterPending); Check.Equal(0, f.Http.Writes);
+            });
+        }
+        foreach (var cancelFirst in new[] { false, true })
+        {
+            Test("连接封面" + (cancelFirst ? "取消后重入" : "同媒体重新绑定") + "撤销上一趟复用资格", async () =>
+            {
+                using var f = new SubscriptionFixture(); await f.ConnectAsync();
+                using var h = new ConnectedPosterFixture(f, "电影");
+                var seed = new BitmapImage { PixelWidth = 170, PixelHeight = 255 };
+                Check.True(UseConnectedPoster(h.ViewModel, h.Media, seed));
+                if (cancelFirst)
+                {
+                    h.ViewModel.Cancel();
+                    Check.True(h.ViewModel.Poster is null);
+                    Check.False(UseConnectedPoster(h.ViewModel, h.Media, seed));
+                }
+                h.ViewModel.Attach(f.Service, h.Media); h.InstallFetchBoundary();
+                // 即使其他展示接线又赋回旧引用，新一趟也不能借用上一趟的种子凭据。
+                h.ViewModel.Poster = seed;
+                await h.ViewModel.ReloadAsync();
+                Check.Equal(1, h.Fetched.Count); Check.Equal(1, h.Decodes);
+                Check.False(ReferenceEquals(seed, h.ViewModel.Poster)); Check.Equal(0, f.Http.Writes);
+            });
+        }
+        Test("连接封面拒绝连接作品类型季号地址像素和已有封面不匹配", async () =>
+        {
+            using var f = new SubscriptionFixture(); await f.ConnectAsync();
+            using var h = new ConnectedPosterFixture(f, "电视剧");
+            var vm = h.ViewModel; var media = h.Media;
+            var valid = new BitmapImage { PixelWidth = 170, PixelHeight = 255 };
+            foreach (var mismatch in new[]
+            {
+                media with { ConnectionStamp = "previous-anonymous-connection" },
+                media with { MediaSource = "douban" },
+                media with { MediaId = "43" },
+                media with { Type = "电影" },
+                media with { Season = 2 },
+                media with { Season = null },
+                media with { PosterUrl = "https://images.invalid/other-poster.jpg" }
+            })
+            {
+                Check.False(UseConnectedPoster(vm, mismatch, valid)); Check.True(vm.Poster is null);
+            }
+            foreach (var picture in new[] { new BitmapImage { PixelWidth = 0, PixelHeight = 255 }, new BitmapImage { PixelWidth = 170, PixelHeight = 0 } })
+            {
+                Check.False(UseConnectedPoster(vm, media, picture)); Check.True(vm.Poster is null);
+            }
+            var occupied = new BitmapImage { PixelWidth = 240, PixelHeight = 360 };
+            vm.Poster = occupied;
+            Check.False(UseConnectedPoster(vm, media, valid)); Check.True(ReferenceEquals(occupied, vm.Poster));
+            vm.Poster = null;
+            f.Settings.MoviePilot.Enabled = false;
+            Check.False(UseConnectedPoster(vm, media, valid)); Check.True(vm.Poster is null);
+            Check.Equal(0, h.Fetched.Count); Check.Equal(0, h.Decodes); Check.Equal(0, f.Http.Writes);
+        });
+        Test("详情已经返回另一封面地址时拒绝迟到的连接封面", async () =>
+        {
+            using var f = new SubscriptionFixture(); await f.ConnectAsync();
+            using var h = new ConnectedPosterFixture(f, "电影");
+            h.PosterUrl = "https://images.invalid/current-detail.jpg";
+            await h.ViewModel.ReloadAsync();
+            h.ViewModel.Poster = null;
+            var stale = new BitmapImage { PixelWidth = 170, PixelHeight = 255 };
+            Check.False(UseConnectedPoster(h.ViewModel, h.Media, stale)); Check.True(h.ViewModel.Poster is null);
+            Check.Equal(1, h.Fetched.Count); Check.Equal(1, h.Decodes); Check.Equal(0, f.Http.Writes);
+        });
+        Test("同地址封面请求在途时拒绝详情返回后才到的连接封面", async () =>
+        {
+            using var f = new SubscriptionFixture(); await f.ConnectAsync();
+            using var h = new ConnectedPosterFixture(f, "电影");
+            var vm = h.ViewModel;
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var picture = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Func<string, CancellationToken, Task<byte[]>> fetch = (url, _) =>
+            {
+                Check.Equal(h.Media.PosterUrl, url);
+                started.TrySetResult();
+                return picture.Task;
+            };
+            typeof(MoviePilotMediaViewModel).GetField("_fetchImage", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(vm, fetch);
+            void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+            {
+                if (args.PropertyName == nameof(vm.PosterPending) && !vm.PosterPending && vm.Poster?.DecodePixelWidth == 240)
+                    applied.TrySetResult();
+            }
+            vm.PropertyChanged += OnChanged;
+            try
+            {
+                await vm.ReloadAsync();
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Check.True(vm.Detail is not null); Check.True(vm.Poster is null); Check.True(vm.PosterPending);
+                var lateSeed = new BitmapImage { PixelWidth = 170, PixelHeight = 255 };
+                Check.False(UseConnectedPoster(vm, h.Media, lateSeed), "详情已返回后不得插入会被在途请求再次替换的连接图");
+                Check.True(vm.Poster is null);
+            }
+            finally
+            {
+                // 红测也释放并等待真实取图尾部，不能把挂起图片任务留给下一项。
+                picture.TrySetResult([1, 2, 3]);
+                try
+                {
+                    if (started.Task.IsCompleted) await applied.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                }
+                finally { vm.PropertyChanged -= OnChanged; }
+            }
+            Check.True(vm.Poster is not null); Check.False(vm.PosterPending);
+            Check.Equal(1, h.Decodes); Check.Equal(0, f.Http.Writes);
+        });
+        Test("复用来源封面时背景图仍正常取图解码并回填", async () =>
+        {
+            using var f = new SubscriptionFixture(); await f.ConnectAsync();
+            using var h = new ConnectedPosterFixture(f, "电影");
+            h.PosterUrl = "https://images.invalid/different-detail-poster.jpg";
+            h.BackdropUrl = "https://images.invalid/connected-backdrop.jpg";
+            var seed = new BitmapImage { PixelWidth = 170, PixelHeight = 255 };
+            Check.True(UseConnectedPoster(h.ViewModel, h.Media, seed));
+            var previous = Momoka.Shell.Media.HeroPictureLoader.DecodeEndpoint;
+            var pixelDecodes = 0;
+            var pixels = new Momoka.Shell.Media.HeroPictureLoader.HeroPixels([1, 2, 3, 4], 1, 1);
+            Momoka.Shell.Media.HeroPictureLoader.DecodeEndpoint = (bytes, width, token) =>
+            {
+                Check.True(bytes.SequenceEqual(new byte[] { 1, 2, 3 })); Check.Equal(1200, width); Check.False(token.IsCancellationRequested);
+                pixelDecodes++;
+                return Task.FromResult<Momoka.Shell.Media.HeroPictureLoader.HeroPixels?>(pixels);
+            };
+            try
+            {
+                await h.ViewModel.ReloadAsync();
+                Check.Equal(h.PosterUrl, h.ViewModel.Detail?.Media.PosterUrl);
+                Check.True(ReferenceEquals(seed, h.ViewModel.Poster));
+                Check.True(h.Fetched.SequenceEqual(new[] { h.BackdropUrl })); Check.Equal(1, h.Decodes); Check.Equal(1, pixelDecodes);
+                Check.True(h.ViewModel.Backdrop is { DecodePixelWidth: 1200 });
+                Check.True(ReferenceEquals(pixels, h.ViewModel.BackdropPixels));
+                Check.False(h.ViewModel.BackdropPending); Check.False(h.ViewModel.PosterPending); Check.Equal(0, f.Http.Writes);
+            }
+            finally { Momoka.Shell.Media.HeroPictureLoader.DecodeEndpoint = previous; }
+        });
+    }
+
+    private sealed class ConnectedPosterFixture : IDisposable
+    {
+        private readonly Action<int>? _previousDecode = Momoka.Shell.Media.PosterLoader.Decoding;
+        internal MoviePilotMediaViewModel ViewModel { get; } = new();
+        internal MoviePilotMedia Media { get; }
+        internal string? PosterUrl { get; set; }
+        internal string? BackdropUrl { get; set; }
+        internal List<string> Fetched { get; } = [];
+        internal int Decodes { get; private set; }
+
+        internal ConnectedPosterFixture(SubscriptionFixture fixture, string type)
+        {
+            PosterUrl = "https://images.invalid/connected-poster.jpg";
+            Media = fixture.Media(type, season: type == "电视剧" ? 1 : null) with { PosterUrl = PosterUrl };
+            fixture.Http.Seasons = Json("[]"); fixture.Http.Groups = Json("[]");
+            fixture.Http.Before = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path == "media/42"
+                ? FakeMoviePilot.Reply(new { title = Media.Title, type = Media.Type, media_source = Media.MediaSource, media_id = Media.MediaId, poster_path = PosterUrl, backdrop_path = BackdropUrl })
+                : null);
+            ViewModel.Attach(fixture.Service, Media);
+            InstallFetchBoundary();
+            Momoka.Shell.Media.PosterLoader.Decoding = _ => Decodes++;
+        }
+
+        internal void InstallFetchBoundary()
+        {
+            Func<string, CancellationToken, Task<byte[]>> fetch = (url, _) => { Fetched.Add(url); return Task.FromResult<byte[]>([1, 2, 3]); };
+            typeof(MoviePilotMediaViewModel).GetField("_fetchImage", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(ViewModel, fetch);
+        }
+
+        public void Dispose()
+        {
+            Momoka.Shell.Media.PosterLoader.Decoding = _previousDecode;
+            ViewModel.Dispose();
+        }
+    }
+
+    private static bool UseConnectedPoster(MoviePilotMediaViewModel vm, MoviePilotMedia media, BitmapImage picture)
+    {
+        var accept = typeof(MoviePilotMediaViewModel).GetMethod("UseConnectedPoster", BindingFlags.Instance | BindingFlags.NonPublic,
+            binder: null, types: [typeof(MoviePilotMedia), typeof(BitmapImage)], modifiers: null);
+        Check.True(accept is not null, "详情模型须提供连接封面的受控接收入口");
+        return (bool)accept!.Invoke(vm, [media, picture])!;
     }
 
     private static void PickerTests(Action<string, Func<Task>> Test)

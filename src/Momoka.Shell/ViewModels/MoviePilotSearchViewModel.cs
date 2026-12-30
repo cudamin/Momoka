@@ -33,8 +33,11 @@ public abstract class MoviePilotPosterCard : ObservableObject
         // 外站图片不经过 Emby 会话。相对路径、空值或非 HTTP 地址显示占位字形。
         if (Uri.TryCreate(media.PosterUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
         {
-            Poster = new BitmapImage(uri) { DecodePixelWidth = decodeWidth };
+            Poster = new BitmapImage { DecodePixelWidth = decodeWidth };
+            Poster.ImageOpened += OnPosterOpened;
             Poster.ImageFailed += OnPosterFailed;
+            ImagePending = true;
+            Poster.UriSource = uri;
         }
     }
 
@@ -46,14 +49,30 @@ public abstract class MoviePilotPosterCard : ObservableObject
     public Visibility RatingVisibility => RatingText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public BitmapImage? Poster { get; private set; }
+    /// <summary>有效封面仍在加载；成功、失败或离页后停止占位流光。</summary>
+    public bool ImagePending { get; private set; }
     public Visibility PosterVisibility => Poster is null || _posterFailed ? Visibility.Collapsed : Visibility.Visible;
     public Visibility GlyphVisibility => Poster is null || _posterFailed ? Visibility.Visible : Visibility.Collapsed;
+
+    private void OnPosterOpened(object sender, RoutedEventArgs args)
+    {
+        if (!ReferenceEquals(sender, Poster)) return;
+        FinishPosterLoading();
+    }
 
     private void OnPosterFailed(object sender, ExceptionRoutedEventArgs args)
     {
         if (!ReferenceEquals(sender, Poster)) return;
         _posterFailed = true;
+        FinishPosterLoading();
         AnnouncePosterVisibility();
+    }
+
+    private void FinishPosterLoading()
+    {
+        if (!ImagePending) return;
+        ImagePending = false;
+        OnPropertyChanged(nameof(ImagePending));
     }
 
     private void AnnouncePosterVisibility()
@@ -65,8 +84,13 @@ public abstract class MoviePilotPosterCard : ObservableObject
     // 搜索卡在清空图片后、通知海报绑定前刷新操作按钮。
     private protected void DetachPoster()
     {
-        if (Poster is { } poster) poster.ImageFailed -= OnPosterFailed;
+        if (Poster is { } poster)
+        {
+            poster.ImageOpened -= OnPosterOpened;
+            poster.ImageFailed -= OnPosterFailed;
+        }
         Poster = null;
+        FinishPosterLoading();
     }
 
     private protected void AnnouncePosterReleased()

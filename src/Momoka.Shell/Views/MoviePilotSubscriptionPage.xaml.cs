@@ -45,6 +45,31 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     /// </summary>
     private ImageArrivalFade CreatePosterArrival() => new(DetailPosterBrush, DetailPosterSurface, () => _request);
 
+    internal FrameworkElement ConnectedPosterSurface => DetailPosterSurface;
+
+    internal void SeedConnectedPoster(MoviePilotSubscriptionRequest request, Microsoft.UI.Xaml.Media.Imaging.BitmapImage picture)
+    {
+        if (!ReferenceEquals(_request, request) || (request.Subscription?.Media ?? request.Media) is not { } media
+            || !MediaViewModel.UseConnectedPoster(media, picture)) return;
+        _posterArrival?.Suppress();
+        DetailPosterBrush.ImageSource = MediaViewModel.Poster;
+    }
+
+    internal bool IsConnectedPosterCurrent(MoviePilotSubscriptionRequest request, MoviePilotMedia media) =>
+        ReferenceEquals(_request, request) && request.Service.IsCurrentConnection(media.ConnectionStamp)
+        && MediaViewModel.Poster is { PixelWidth: > 0, PixelHeight: > 0 }
+        && (MediaViewModel.HasConnectedPoster || MediaViewModel.Detail is null || MediaViewModel.Detail.Media.PosterUrl == media.PosterUrl);
+
+    internal void ForceConnectedPosterLayout()
+    {
+        if (Frame is { ActualWidth: > 0 } frame) MediaViewModel.PageWidth = frame.ActualWidth;
+        Bindings.Update();
+        LayoutHeading(MediaViewModel.PageWidth);
+        if (XamlRoot is null) return;
+        try { UpdateLayout(); }
+        catch (Exception) { /* 首次布局仍会重试，导航继续正常呈现。 */ }
+    }
+
     /// <summary>这一页的站点选择：点「搜索资源」先在本页弹表，确认后跳到搜索页（用户令 2026-11-22）。</summary>
     internal MoviePilotSitePickerViewModel SearchSites { get; } = new();
 
@@ -449,6 +474,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         _bodyLayoutWidth = BodyRow.ActualWidth > 0 ? BodyRow.ActualWidth : double.NaN;
         ApplyMaterialAppearance();
         SettleShowcase();
+        MoviePilotPosterTransition.Attach(this, request, media);
         SyncTitleStrip();
         if (request.Subscription is not null) _ = ViewModel.ReloadAsync();
         _ = MediaViewModel.ReloadAsync();
@@ -655,6 +681,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
 
     public void Release()
     {
+        MoviePilotPosterTransition.Release(this);
         _posterArrival?.Dispose();
         _posterArrival = null;
         CloseTrailerMenu();

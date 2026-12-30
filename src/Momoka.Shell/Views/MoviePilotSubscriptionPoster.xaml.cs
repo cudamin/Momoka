@@ -86,6 +86,8 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     /// <summary>点预览面板右上角「编辑订阅」：先收起面板，再交给宿主打开编辑窗口。</summary>
     public event EventHandler? EditRequested;
     internal FrameworkElement MenuAnchor => SubscriptionMore.Visibility == Visibility.Visible ? SubscriptionMore : SubscriptionCover;
+    internal FrameworkElement ConnectedPosterSurface => Picture;
+    internal ImageBrush? ConnectedPosterBrush => Picture.Background as ImageBrush;
     /// <summary>封面图片的缩放倍数。2026-12-18 用户令去掉悬停放大后恒为 1，保留读数供探针核对没有回潮。</summary>
     internal double Zoom => (Picture.RenderTransform as ScaleTransform)?.ScaleX ?? 1;
     internal void SetHovered(bool value) => OnHoverVisual(value, snapOverlay: false);

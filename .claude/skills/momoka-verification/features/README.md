@@ -32,6 +32,7 @@
 | [播放页文件信息与实时网速](players.md) | `playback` 分区「播放辅助信息开关与实时网速」的匿名播放句柄与真实右键菜单控件 | 两个显示开关独立生效，片名保留，关闭与重开后的勾选和显示一致 | 按本轮 `player-display.txt` 和实屏判定；真实网络、独占与外部 mpv 另验 |
 | [播放辅助信息快捷键](players.md) | `InspectPlayerDisplayShortcuts`「播放信息快捷键」 | Ctrl+N 与 Ctrl+F 各自切换一项，菜单勾选、当前快捷键提示和持久偏好同步，四步通过后可返回检查台 | 按本轮四次真实按键、`player-display-keyboard-*-screen.png` 和 `player-display.txt` 判定；自动派发、改绑、解绑与真实独占窗口分别记录 |
 | [剧集与单集详情](detail-view.md) | `InspectDetail`、`InspectFile`、`InspectMoviePilotDetail` | 详情标题与季集正确，MoviePilot 选季取消后操作可用，核对搜索菜单、文件统计与拖窗帧 | 待验 |
+| [MoviePilot 热门加载与订阅海报进详情](detail-view.md#moviepilot-热门加载与订阅海报进详情) | `moviepilot` 分区的 `MoviePilotPopularPosterAsync` | 真实 UIA 检查热门加载流光及普通导航；订阅库「详情」海报墙进入详情连续接图并完成原生关联动画 | 2026-12-30 产品提交 `d414b63a` 主屏分区 43/43；`mp-popular-loading-shimmer.json`、`mp-popular-navigation.json`、`mp-subscription-connected.json` 已验，JSON 见 `artifacts/popular-shimmer/scope-correction/native-evidence/`、报告与主屏图见 `artifacts/probes/20261230-111919-moviepilot-e77adc21/`；物理键鼠、读屏及返回动画另验 |
 | [设置、外观与快捷键](settings-search.md) | `InspectSettingsOpening` | 搜索定位高级项并接收焦点，颜色与字体可恢复，快捷键分类和搜索联动，改绑后刷新，设置窗口可关闭再重开 | 待验 |
 | [版本更新横幅](settings-search.md) | `shell` 分区的匿名更新源和模拟浏览器 | 启动时只提示正式版更新。手动检查可查看预发布版，点击「打开下载页」直达对应版本的发布页 | 自动化结果见本次分区报告，外部浏览器另验 |
 | [主窗内设置](settings-search.md#主窗内设置) | `InspectSettingsInlineHost` | 从 `ShellPage.Open` 进入页内设置，核对两档布局和返回主页 | 待验，建窗失败触发另验 |

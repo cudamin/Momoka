@@ -208,9 +208,11 @@ public sealed partial class ShellPage : UserControl, IShellActions
                 && ContentFrame.Content is DetailPage detail && CardDetailTransition.BeginReturn(detail);
             var detailConnected = returning || CardDetailTransition.IsPrepared(ContentFrame, args.Parameter);
             var personConnected = PersonTransition.IsPrepared(ContentFrame, (args.Parameter as PersonRequest)?.Person);
-            var connected = detailConnected || personConnected;
+            var moviePilotConnected = MoviePilotPosterTransition.IsPrepared(ContentFrame, args.Parameter);
+            var connected = detailConnected || personConnected || moviePilotConnected;
             if (!detailConnected) CardDetailTransition.Cancel(ContentFrame);
             if (!personConnected) PersonTransition.Cancel(ContentFrame);
+            if (!moviePilotConnected) MoviePilotPosterTransition.Cancel(ContentFrame);
             var sidebarLibrary = args.NavigationMode == Microsoft.UI.Xaml.Navigation.NavigationMode.New
                 && _sidebarLibraryNavigation is not null && ReferenceEquals(args.Parameter, _sidebarLibraryNavigation);
             _browsePresentation.Begin(connected ? BrowseMotion.ConnectedPending
@@ -232,12 +234,14 @@ public sealed partial class ShellPage : UserControl, IShellActions
         };
         ContentFrame.NavigationStopped += (_, _) =>
         {
+            MoviePilotPosterTransition.Cancel(ContentFrame);
             CardDetailTransition.Cancel(ContentFrame);
             PersonTransition.Cancel(ContentFrame);
             _browsePresentation.Stop();
         };
         ContentFrame.NavigationFailed += (_, args) =>
         {
+            MoviePilotPosterTransition.Cancel(ContentFrame);
             args.Handled = true;
             Log.Warn(Category, "页面导航失败，保留当前页面", args.Exception);
             CardDetailTransition.Cancel(ContentFrame);

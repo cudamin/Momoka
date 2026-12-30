@@ -65,7 +65,9 @@ namespace Momoka.Shell.Media
 {
     internal static class PosterLoader
     {
-        internal static Task<Microsoft.UI.Xaml.Media.Imaging.BitmapImage> DecodeAsync(byte[] bytes, double width) => throw new InvalidOperationException("No image decoding in fixture");
+        internal static Func<byte[], double, Task<Microsoft.UI.Xaml.Media.Imaging.BitmapImage>>? DecodeEndpoint { get; set; }
+        internal static Task<Microsoft.UI.Xaml.Media.Imaging.BitmapImage> DecodeAsync(byte[] bytes, double width) =>
+            DecodeEndpoint?.Invoke(bytes, width) ?? throw new InvalidOperationException("No image decoding in fixture");
     }
 }
 namespace Momoka.Shell.ViewModels

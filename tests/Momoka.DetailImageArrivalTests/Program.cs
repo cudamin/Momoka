@@ -296,6 +296,74 @@ internal static class Program
             image.Load();
             Assert.Equal(0, image.PropertySubscriptions);
         });
+        foreach (var kind in new[] { "Image", "Border", "Grid" })
+        {
+            Test($"模板到图停止入口恢复原透明度并保留下一张淡入，{kind}", () =>
+            {
+                ResetUi();
+                var brush = new ImageBrush();
+                FrameworkElement host = kind switch
+                {
+                    "Image" => new Image(),
+                    "Border" => new Border { Background = brush },
+                    _ => new Grid { Background = brush }
+                };
+                host.Opacity = .73;
+                DependencyObject sourceTarget = host is Image ? host : brush;
+                void SetSource(ImageSource? source)
+                {
+                    if (host is Image image) image.Source = source;
+                    else brush.ImageSource = source;
+                }
+                ImageSource? Source() => host is Image image ? image.Source : brush.ImageSource;
+                ArtworkArrival.Stop(host);
+                Assert.Equal(.73, host.Opacity);
+                Assert.Equal(0, sourceTarget.PropertySubscriptions);
+                host.Load();
+                ArtworkArrival.SetIsEnabled(host, true);
+                try
+                {
+                    var picture = new BitmapImage();
+                    SetSource(picture);
+                    var first = Storyboard.Created.Single();
+                    Assert.True(first.Running);
+                    Assert.Equal(0d, host.Opacity);
+                    Assert.True(HomeMotion.Subscriptions > 0);
+                    ArtworkArrival.Stop(host);
+                    Assert.False(first.Running);
+                    Assert.Null(ArtworkArrival.CurrentBoard(host));
+                    Assert.Equal(.73, host.Opacity);
+                    Assert.Equal(0, first.CompletionSubscriptions);
+                    Assert.Equal(0, HomeMotion.Subscriptions);
+                    Assert.Equal(0, UISettings.Created.Sum(settings => settings.Subscriptions));
+                    Assert.True(ReferenceEquals(picture, Source()), "停止到图不能清除关联快照所需的图片");
+                    Assert.True(ArtworkArrival.GetIsEnabled(host));
+                    Assert.Equal(1, sourceTarget.PropertySubscriptions, "停止本次时钟仍保留下一张图片的监听");
+                    ArtworkArrival.Stop(host);
+                    first.Finish();
+                    Assert.Equal(.73, host.Opacity);
+                    SetSource(null);
+                    SetSource(new BitmapImage());
+                    var next = Storyboard.Created.Last();
+                    Assert.Equal(2, Storyboard.Created.Count);
+                    Assert.True(next.Running);
+                    first.Finish();
+                    Assert.True(next.Running && ReferenceEquals(next, ArtworkArrival.CurrentBoard(host)));
+                    host.Unload();
+                    Assert.False(next.Running);
+                    Assert.Equal(0, sourceTarget.PropertySubscriptions);
+                    ArtworkArrival.Stop(host);
+                    Assert.Equal(.73, host.Opacity);
+                    Assert.Null(ArtworkArrival.CurrentBoard(host));
+                }
+                finally
+                {
+                    ArtworkArrival.SetIsEnabled(host, false);
+                    host.Unload();
+                }
+                Assert.Equal(0, HomeMotion.Subscriptions);
+            });
+        }
         Test("模板只改变图片图层，滚动和父级入场期间直接显示，画刷回收不留残影", () =>
         {
             ResetUi();

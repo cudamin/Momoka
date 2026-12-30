@@ -1267,13 +1267,16 @@ internal sealed partial class ShellNavigationProbe
         private readonly CancellationTokenSource _stop = new();
         private readonly Task _worker;
         internal string Url { get; }
-        internal SearchPosterServer(byte[] png)
+        internal TaskCompletionSource<bool> Requested { get; } = Pending<bool>();
+        internal TaskCompletionSource<bool> Release { get; } = Pending<bool>();
+        internal SearchPosterServer(byte[] png, bool hold = false, bool fail = false)
         {
             _listener.Start();
             Url = $"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}/poster.png";
-            _worker = ServeAsync(png);
+            if (!hold) Release.TrySetResult(true);
+            _worker = ServeAsync(png, fail);
         }
-        private async Task ServeAsync(byte[] png)
+        private async Task ServeAsync(byte[] png, bool fail)
         {
             try
             {
@@ -1285,10 +1288,12 @@ internal sealed partial class ShellNavigationProbe
                     var request = await reader.ReadLineAsync(_stop.Token);
                     while (await reader.ReadLineAsync(_stop.Token) is { Length: > 0 }) { }
                     var valid = request == "GET /poster.png HTTP/1.1";
-                    var header = valid ? $"HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {png.Length}\r\nConnection: close\r\n\r\n"
+                    if (valid) Requested.TrySetResult(true);
+                    await Release.Task.WaitAsync(_stop.Token);
+                    var header = valid && !fail ? $"HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {png.Length}\r\nConnection: close\r\n\r\n"
                         : "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
                     await stream.WriteAsync(Encoding.ASCII.GetBytes(header), _stop.Token);
-                    if (valid) await stream.WriteAsync(png, _stop.Token);
+                    if (valid && !fail) await stream.WriteAsync(png, _stop.Token);
                 }
             }
             catch (OperationCanceledException) { }

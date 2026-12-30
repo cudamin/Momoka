@@ -1451,7 +1451,9 @@ public sealed partial class HomePage : Page, IShellContent
         }
     }
 
-    public void Release()
+    public void Release() => Release(false);
+
+    private void Release(bool preserveSubscriptionPresentation)
     {
         StopHeaderScrollRestore();
         _headerScroll.Reset(false, 0);
@@ -1464,7 +1466,8 @@ public sealed partial class HomePage : Page, IShellContent
         _homeSettings = null;
         // 先结束主页代次，订阅属主清行时的通知才不会把暖返回要用的库卡和海报当成删除。
         ViewModel.Cancel();
-        Subscriptions.Release();
+        if (preserveSubscriptionPresentation) Subscriptions.CancelForNavigation();
+        else Subscriptions.Release();
         ShellPrefs.Changed -= OnShellPrefsChanged;
         ShellPrefs.CarouselDwellChanged -= OnCarouselDwellChanged;
         ShellPrefs.HomeLibraryEntriesChanged -= OnHomeLibraryEntriesChanged;
@@ -1546,7 +1549,7 @@ public sealed partial class HomePage : Page, IShellContent
         // 滚动位置跟着返回栈里的请求走：下次命中暖缓存时从这里接着看。放在导航钩子里而不是
         // Release：Release 也被外壳的关停路径直接调用，那时没有「另一页在等这个位置」。
         if (_request is { } request) request.ScrollOffset = Scroller.VerticalOffset;
-        Release();
+        Release(true);
         base.OnNavigatedFrom(e);
     }
 

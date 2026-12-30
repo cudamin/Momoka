@@ -7,6 +7,7 @@
         <StartupObject>Momoka.Tests.Program</StartupObject>
     </PropertyGroup>
     <ItemGroup>
+        <Compile Include="..\..\src\Momoka.Shell\ConnectedPosterContinuityProbe.cs" Link="Production\ConnectedPosterContinuityProbe.cs" />
         <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
         <Compile Include="..\Momoka.UiMotionTests\DoubleAnimationBoundary.cs" Link="DoubleAnimationBoundary.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\StoryboardTracks.cs" Link="Production\StoryboardTracks.cs" />
@@ -21,6 +22,9 @@
         <Compile Include="..\..\src\Momoka.Core\Infrastructure\PreviewHeadingPlacement.cs" Link="Production\PreviewHeadingPlacement.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\ConnectedMotionReceipt.cs" Link="Production\ConnectedMotionReceipt.cs" />
         <Compile Include="..\..\src\Momoka.Core\Diagnostics\NavigationTiming.cs" Link="Production\NavigationTiming.cs" />
+    </ItemGroup>
+    <ItemGroup>
+        <Compile Include="../../src/Momoka.Shell/Views/MoviePilotPosterTransition.cs" Link="Production/MoviePilotPosterTransition.cs" />
     </ItemGroup>
   <ItemGroup>
     <Using Include="Momoka.Shell.Presentation" />
