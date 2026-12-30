@@ -7,15 +7,18 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
-# 2026-12-30 热门订阅封面加载流光（独立工作树，待验收）
+# 2026-12-30 热门订阅封面流光与进入详情的封面关联动画（独立工作树，本分支体验完成）
 
-- 用户指出热门订阅页没有流光。工作树 `.claude/worktrees/popular-shimmer`，分支 `fix/popular-shimmer`，起点 `a7701fb0d902382a9691207b03addcddaeca7852`；本条记录本次加载流光变更，对应[待交付批次](docs/待交付批次.md)第 335 条，仍待最终整合验收。
-- `MoviePilotPosterCard` 按封面实际加载状态驱动共享 Shimmer；有效 URL 才进入等待，先订阅图片完成事件再设置地址，成功、失败、缺图和离页释放均收尾，迟到事件不复活旧卡片。Full 档且系统允许时扫光，Reduced／Off 或系统禁用动画时保留静态占位。
-- 新增 12 项加载生命周期回归先在旧源码失败，修复后 `Momoka.MoviePilotSubscribeSettingsTests` 115/115；覆盖热门与共享搜索卡片的成功、失败、无效地址、释放迟到和缓存同步事件。日志见 `artifacts/popular-shimmer/tests-before.txt`、`Momoka.MoviePilotSubscribeSettingsTests-final.txt`。
-- 匿名原生探针通过正式 `PopularTabButton` 的 UIA Toggle 进入热门订阅，在回环图片响应挂起时检查可见占位、Full 流光及 Reduced／Off 静态；再检查图片成功、404、缺图和离页后的迟到响应，服务写入须为零。实屏扫描与状态记录入口为 `mp-popular-loading-shimmer.json` 及 `mp-popular-loading-*-screen.png`，该入口的组合树实测见下文，中间版未另跑 UI。
-- 第一提交的独立验收：在 `artifacts/popular-shimmer/loading-validation/source` 从上述起点的 HEAD 归档，仅应用加载补丁，不借用组合树的 bin/obj。SDK 10.0.400 下 Shell Release/x64 构建 0 警告、0 错误；订阅专项 Release 构建通过并实际运行 115/115（新增 12 项和既有 103 项），主测试 Release 构建通过，`--group MoviePilotPopularTests` 9/9，均 0 失败、0 跳过。命令、来源摘要与日志见 `artifacts/popular-shimmer/loading-validation/COMMANDS.md`、`test-steps.json`、`summary.json`。
-- 组合树运行证据（与第一提交独立离线验收分开）：本轮最终组合代码的 `moviepilot` 主屏探针 43/43，报告 `artifacts/probes/20261230-102118-moviepilot-e6a1a416/summary.json`；加载采样 Full 9/9 列变化，Off 0/9，成功／失败／缺图／离页迟到均收尾且零写入。原记录副本见 `artifacts/popular-shimmer/loading-validation/combined-tree-evidence/mp-popular-loading-shimmer.json`。此运行包含后续代码，不称第一提交中间版独立 UI 验收；该中间版本轮未启动 UI、未发布或刷新快捷方式。
-- 本条仍待最终整合验收与合并，真实服务器、物理键鼠、读屏和跨 DPI 未验。
+- 用户先指出热门订阅页没有流光，随后要求接上封面移入详情页的动画。工作树 `.claude/worktrees/popular-shimmer`，分支 `fix/popular-shimmer`，起点 `a7701fb0d902382a9691207b03addcddaeca7852`；加载流光已提交为 `3cbdbaa49266c4a72a17fdc7b53df00f24c99c69`，详情关联动画随本提交纳入；仍未合并、未推送，对应[待交付批次](docs/待交付批次.md)第 335 条，本条仍开放。
+- 加载流光：`MoviePilotPosterCard` 按封面实际加载状态显示共享 Shimmer；有效 URL 才进入等待，先订阅图片完成事件再设置地址，成功、失败、缺图和离页释放均收尾，迟到事件不复活旧卡片。Full 档扫光，Reduced／Off 档保留静态占位；新增加载生命周期回归先在旧源码失败 12 项，修复后 `Momoka.MoviePilotSubscribeSettingsTests` 115/115。日志见 `artifacts/popular-shimmer/tests-before.txt`、`Momoka.MoviePilotSubscribeSettingsTests-final.txt`。
+- 第一加载提交独立验证：`artifacts/popular-shimmer/loading-validation/source` 从起点归档且只应用第一加载补丁，未借用其他树的 bin/obj；使用 SDK 10.0.400，Shell Release/x64 构建 0 警告、0 错误，订阅专项 115/115（新增 12 项、既有 103 项），主测试 `--group MoviePilotPopularTests` 9/9，两组均失败 0、跳过 0。命令与报告见该目录上级的 `COMMANDS.md`、`test-steps.json`、`summary.json`。此中间版未跑 UI，以下组合树的桌面实证不充当中间版 UI 验证。
+- 详情关联动画：热门卡片通过 `MoviePilotPosterTransition` 将已解码、可见且有有效几何的封面交给原生前进关联动画，圆角快照只带封面，徽标不跟随；详情先承接源位图，高清图到达后替换，避免中途空白和重复到图淡入。共用 `ConnectedSurfaceTicket<TReceipt>` 管理导航、取消、完成、超时与偏好关闭的释放，保留原有媒体／人物封面兼容入口；无图或关闭动效时走普通导航。匿名探针从正式热门页签与卡片控件沿生产导航进入真实详情 Frame，原生前进准备到启动 94.1439 ms，完成回执总耗时 429.7473 ms，唯一终态且未超时，源图保留至详情新图接替；Off 与缺图不准备关联动画，三种情况均只打开一次、详情读取一次且零写入。
+- 本树离线检查：`Momoka.ConnectedAnimationTests` 199/199、`Momoka.PageContractTests` 768/768、`Momoka.DetailImageArrivalTests` 108/108、主测试定向 43/43、架构 17/17、验证技能测试 66/66；17 个受影响 C# 文件格式检查通过；Shell Release/x64 0 警告、0 错误。日志均在 `artifacts/popular-shimmer/`，分别见 `connected-tests.txt`、`Momoka.PageContractTests-elevated.txt`、`Momoka.DetailImageArrivalTests-elevated.txt`、`main-targeted-pass.txt`、`architecture.txt`、`test_verification_skill.py.txt`、`static-check-summary.json` 和 `build-shell-final.txt`。
+- 保留失败：额外运行的 `AgreementsTests` 检出 `MusicPlayerPage.xaml` 颜色常量实际 8、基线期望 0。起点与工作文件均为 8，相关源码及基线本轮无差异；这是起点既有问题，本轮未修改页面、未接纳基线，不能将该项记成通过。记录见 `artifacts/popular-shimmer/main-tests-final.txt`。
+- 候选件与本地体验：带探针正式 publish 已生成 `artifacts/popular-shimmer/probe-candidate/win-x64`；无探针正式 publish 已生成 `artifacts/popular-shimmer/app-candidate/publish/win-x64`，后者发布校验为 546 个文件、290.2 MB，按 `-NoArchive` 跳过打包。日志为 `publish-probes.txt`、`publish-app.txt`，摘要见 `artifact-sha256.txt`。普通候选 prove 曾秒退且退出码 0，提权 Doctor 复核证实当时被另一树 `db25` 进程 PID 17544 抢占；等待后重试通过，`proof-home-queued/manifest.json` 为 pass、主屏为 true，窗口出现 4163 ms、工作集 461.9 MB，`screen.png` 已核首页正常，脚本正常关闭本轮自启进程。桌面 `热门订阅动画.lnk` 已生成，回读目标与工作目录均指向本树无探针候选，见 `shortcut-facts.json`、`shortcut-final.txt`。本分支体验完成，仍未合并、未统一销账。
+- 候选来源：当前两候选均由起点 `a7701fb0` 加本轮工作区差异构建；带探针 publish 后，`ShellNavigationProbe.SubscriptionPopular.cs` 仅再有 18 处空白格式变化，无探针候选在格式修改后生成。以上保留为首次实测，详情关联动画提交后，同提交双候选重发和 MoviePilot 分区复验仍待主代理执行，不写为已通过。
+- 桌面实证：`tools/probe-gate.ps1 -Section moviepilot -SingleScreen -Exe <带探针候选件/Momoka.exe> -CopyScreenshots` 已在主屏通过 43/43，报告 `artifacts/probes/20261230-102118-moviepilot-e6a1a416/summary.json`，原生实屏与日志在该目录 `screens/logs/`，两份热门 JSON 已复制到 `artifacts/popular-shimmer/runtime-evidence/`。热门封面延迟加载的 Full 扫光采样变化 9/9、Off 静态 0/9；Reduced／Off 静态占位，成功、404、缺图与离页迟到均停止流光，零写入。原生关联动画结果见上一项及 `mp-popular-connected.json`，来源、交接与终态截图均已生成。
+- 只读自审未发现确定产品缺陷。真实服务器、物理键鼠、读屏与跨 DPI 未验；独立 Frame 探针不动态验证 Shell 是否双淡入，原生回执与首尾截图不证明飞行中间帧和自然帧率。Reduced 正式关联导航仅有离线回退覆盖，MoviePilot 路径的系统动效切换、超时及准备阶段重入未另作专项；共享票据已有其他入口的底层回归。
 
 # 2026-12-29 音乐播放页改为全窗口并接管窗口四键（工作树 8715/Momoka）
 

@@ -9,6 +9,8 @@
 - `detail-menu-cancel` 打开「更多」菜单后使用 Escape 取消，留在原详情。
 - `detail-return` 从正常媒体入口进入并返回原列表，保留原查询或滚动位置。
 - `mp-subscription-detail` 核对入库提示与封面位置，关闭选季后立即重开，检查搜索资源和更多菜单。
+- `mp-popular-loading` 核对热门海报等待、到图、失败、缺图与离页迟到，以及完整、精简和关闭动画的占位。
+- `mp-popular-connected` 从热门海报进入详情，核对源图接力、原生前进动画完成及详情图替换，另验关闭动画与缺图回退。
 
 ## How to get to it (user POV)
 
@@ -17,6 +19,7 @@
 - 匿名单集种子：检查台选择「单集文件」，AutomationId: `InspectFile`。两者定义在[检查台](../../../../src/Momoka.Shell/ShellNavigationProbe.Inspect.cs)。
 - 正式详情操作按钮 AccessibleName: `更多`，见 [DetailPage](../../../../src/Momoka.Shell/Views/DetailPage.xaml)。
 - MoviePilot 订阅详情从订阅列表的详情入口进入。匿名检查台的「MP 订阅详情」使用 AutomationId: `InspectMoviePilotDetail`，通过[匿名服务](../../../../src/Momoka.Shell/ShellNavigationProbe.MoviePilotJourney.cs)打开「漫长的旅途」第一季。[订阅详情](../../../../src/Momoka.Shell/Views/MoviePilotSubscriptionPage.xaml)的菜单入口为 AccessibleName: `搜索资源` 和 AccessibleName: `更多`。
+- MoviePilot 热门入口从侧栏「订阅·电影／订阅·电视剧」进入[订阅库页](../../../../src/Momoka.Shell/Views/MoviePilotSubscriptionsPage.xaml)，再选 AutomationId: `PopularTabButton`。热门卡片的模板内按钮为 `OpenCard`，无障碍名称取作品标题，见[热门视图](../../../../src/Momoka.Shell/Views/MoviePilotSubscriptionPopularView.xaml)；此按钮打开媒体详情。匿名原生流程由[热门回归](../../../../src/Momoka.Shell/ShellNavigationProbe.SubscriptionPopular.cs)准备数据并操作正式控件，没有对应的检查台种子按钮。
 
 ## Driving it with Computer Use
 
@@ -32,6 +35,22 @@ Preconditions:
 - **MoviePilot 订阅详情。** 选择「MP 订阅详情」，等页面显示「漫长的旅途」，检查封面右侧的入库徽标。打开订阅选季，先点右上角关闭，再重开点底部取消。两次均应留在原页，其他按钮持续可用。打开「搜索资源」核对标题、IMDb 和「搜索字幕」，选择「搜索字幕」后取消选站。打开横三点菜单，核对「搜索资源」仍是主操作，点击「文件统计」应展开订阅季并滚到筛选框。记录打开与关闭状态。
 - 在详情页顶部且没有浮层时，拖动窗口边缘，检查不同宽度的中间帧。核对本次日志中的 `detail-drag.txt`、`detail-drag-*.png` 与对应 UI 树。读数应反映连续变化，图中按钮没有越界。程序设定宽度的截图另行记录。
 
+### MoviePilot 热门加载与进详情
+
+该匿名原生用例使用当前树的带探针验证件，独占主屏运行 `moviepilot` 分区。它从真实 `MoviePilotSubscriptionsPage` 的 `PopularTabButton` 发出 UIA Toggle，再对当前作品的 `OpenCard` 发出 UIA Invoke；按钮沿生产调用链进入真实 `Frame.Navigate` 与详情页 `Attach`，不由探针直接调用 `Prepare` 或 `Attach`。`InspectMoviePilotDetail` 直接挂详情，不能代替此入口。
+
+```powershell
+$verifyProbeExe = (Resolve-Path ./artifacts/probe-publish/win-x64/Momoka.exe).Path
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/probe-gate.ps1 -Section moviepilot -SingleScreen -Exe $verifyProbeExe -CopyScreenshots
+if ($LASTEXITCODE -ne 0) { throw 'MoviePilot 分区验证失败。' }
+```
+
+在本轮 `shell-probe-scope.txt` 和结果中确认执行了「MoviePilot 热门订阅封面常态显示与打开详情」（`MoviePilotPopularPosterAsync`），再逐项核对以下结果。命令跑的是整个 `moviepilot` 分区，报告中其他失败仍须保留。
+
+1. **加载流光。** `CheckPopularLoadingAsync` 在匿名回环图片请求到达后暂缓响应：完整档且系统允许动画时，海报位置有静态底和 Composition 流光，三次主屏扫描至少三列发生变化；精简和关闭档只留静态占位，关闭档两次扫描一致。恢复完整档后扫光恢复。到图或失败后停止，缺图不启动，切标签释放后迟到图片不能复活卡片。核对 `mp-popular-loading-shimmer.json` 与 `mp-popular-loading-full-{first,second,third}-screen.png`、`mp-popular-loading-off-{first,second}-screen.png`。
+2. **前进接图。** `CheckPopularConnectedAsync` 在详情图片请求处暂缓响应：完整档且系统允许时，`Frame.Navigate` 返回即复用源卡同一个已解码海报，原生回执有 `Started`、`Completed` 且终态唯一；动画完成到详情图到达之间仍保留源图，放行后才换成新位图。核对 `mp-popular-connected.json`、`mp-popular-connected-source-screen.png`、`mp-popular-connected-handoff-screen.png` 与 `mp-popular-connected-full-final-screen.png`。
+3. **普通导航回退。** 关闭动画和缺图分别仍只打开一次详情，无已启动的关联动画，也不播种源海报；关闭档沿正常详情取图流程等待，缺图显示缺图字形。核对同一 JSON 的 `off`、`missing` 阶段，以及 `mp-popular-connected-off-final-screen.png`、`mp-popular-connected-missing-final-screen.png`。所有阶段服务写入为零。
+
 ## Gotchas
 
 - 「MP 订阅操作」从搜索页开始。「MP 订阅详情」直接打开详情，收起检查台其他按钮并保留「结束检查」。两者的媒体库都没有可播放条目。使用 `moviepilot-subscription-detail` 匿名分区检查封面在左，右侧徽标与封面顶边对齐，首个可播集与电影主键分别指向匹配目标，取消选季不触发刷新。主次操作保持在同一行，统计失败仅提供只读重试。另用 `moviepilot` 分区核对零入库和字幕结果。不要将程序内探针记为人工输入或真实播放。
@@ -39,3 +58,4 @@ Preconditions:
 - 查看菜单与取消没有验证任何写入。任何真实媒体播放或服务器写入仍需相应当次授权。
 - 「更多」可能在不同版式出现多个实例；从当前可见详情区域和实际控件角色确认唯一目标，不能复用其他页面的索引。
 - 初始传入标题与异步读取后的正式标题可能不同，先等待正文完成，保存实际状态，避免把中间帧当最终证明。
+- 热门用例只使用匿名内存 HTTP 与回环 PNG，不读取真实服务器、不播放、不写服务器。UIA 自动化不证明物理键鼠或读屏；本次只验证前进关联动画，返回动画另验。原生回执证明启动和完成，首尾与接图截图不证明飞行中间帧或自然帧率。Windows 禁用动画时本轮只覆盖静态回退，必须按 JSON 的有效动画状态报告，不能把未扫动或未飞行记成通过完整动画。

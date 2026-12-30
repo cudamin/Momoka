@@ -249,6 +249,7 @@
                                 <Border.Background>
                                     <ImageBrush x:Name="DetailPosterBrush" ImageSource="{x:Bind MediaViewModel.Poster, Mode=OneWay}" Stretch="UniformToFill" />
                                 </Border.Background>
+                                <Grid />
                             </Border>
                             <FontIcon Glyph="&#xE714;" Style="{StaticResource EgArtworkEmptyGlyphStyle}"
                                 Visibility="{x:Bind MediaViewModel.PosterEmptyVisibility, Mode=OneWay}" />

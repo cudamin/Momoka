@@ -32,6 +32,22 @@ internal static class MoviePilotPopularTests
             Assert.Contains("MoviePilotPosterCard.ImagePending", guide);
         });
 
+        Test("热门订阅封面：加载与详情关联动画的范围保持可查", () =>
+        {
+            var root = FindRoot();
+            var guide = File.ReadAllText(Path.Combine(root, "docs/前端一致性.md"));
+            var motion = File.ReadAllText(Path.Combine(root, "docs/封面关联动画.md"));
+            Assert.Contains("MoviePilotPosterTransition", guide);
+            Assert.Contains("热门订阅进入 MoviePilot 详情", motion);
+            Assert.Contains("MoviePilotPosterCard.ImagePending", motion);
+            Assert.Contains("连接戳、媒体身份与封面地址", motion);
+            Assert.Contains("本入口只接前进", motion);
+            Assert.Contains("moviepilot", motion);
+            var map = File.ReadAllText(Path.Combine(root, "docs/源码结构.md"));
+            Assert.Contains("MoviePilotPosterTransition.cs", map);
+            Assert.Contains("ConnectedMotionTicket.cs", map);
+        });
+
         Test("热门订阅查询：默认按热度、全部风格、评分不限", () =>
         {
             var query = new MoviePilotPopularFilter().Query("电影", 1, 30);

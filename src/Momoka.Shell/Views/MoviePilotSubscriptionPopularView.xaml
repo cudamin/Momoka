@@ -65,12 +65,13 @@
                         <local:Shimmer CornerRadius="{StaticResource EgPosterCornerRadius}"
                             IsActive="{x:Bind ImagePending, Mode=OneWay}" />
                         <!-- 封面和缺图字形叠在按钮底色之上，点击仍由按钮接收。 -->
-                        <Grid IsHitTestVisible="False" Visibility="{x:Bind PosterVisibility, Mode=OneWay}"
+                        <Border x:Name="PopularPosterSurface" IsHitTestVisible="False"
                             CornerRadius="{StaticResource EgPosterCornerRadius}">
-                            <Grid.Background>
+                            <Border.Background>
                                 <ImageBrush ImageSource="{x:Bind Poster, Mode=OneWay}" Stretch="UniformToFill" />
-                            </Grid.Background>
-                        </Grid>
+                            </Border.Background>
+                            <Grid />
+                        </Border>
                         <FontIcon Glyph="&#xE714;" Style="{StaticResource EgArtworkEmptyGlyphStyle}" IsHitTestVisible="False"
                             Visibility="{x:Bind GlyphVisibility, Mode=OneWay}" />
                         <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" Padding="6,3"

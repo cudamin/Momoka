@@ -14,6 +14,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotPopularPosterAsync()
     {
         await CheckPopularLoadingAsync();
+        await CheckPopularConnectedAsync();
         using var posters = new SearchPosterServer(await LibraryCoverFixtureAsync(1));
         using var server = new SubscriptionProbeServer { PopularPosterUrl = posters.Url };
         using var service = SubscriptionService(server).Service;
@@ -234,6 +235,182 @@ internal sealed partial class ShellNavigationProbe
         static bool HasExpectedVisual(Shimmer shimmer) => HomeMotion.DecorativeAnimationsEnabled
             ? ElementCompositionPreview.GetElementChildVisual(shimmer) is SpriteVisual { Size.X: > 0, Size.Y: > 0 }
             : ElementCompositionPreview.GetElementChildVisual(shimmer) is null;
+    }
+
+    private async Task CheckPopularConnectedAsync()
+    {
+        using var motion = new ProbeMotionScope();
+        var observations = new List<object>();
+        var png = await LibraryCoverFixtureAsync(1);
+        try
+        {
+            await CheckAsync(UiAnimationLevel.Full, hasPoster: true);
+            await CheckAsync(UiAnimationLevel.Off, hasPoster: true);
+            await CheckAsync(UiAnimationLevel.Full, hasPoster: false);
+        }
+        finally { await WritePerformanceEvidenceAsync("mp-popular-connected.json", observations); }
+
+        async Task CheckAsync(UiAnimationLevel level, bool hasPoster)
+        {
+            using var posters = new SearchPosterServer(png);
+            var posterUrl = hasPoster ? posters.Url : "relative-poster.png";
+            var imageGate = Pending<bool>();
+            using var server = new SubscriptionProbeServer
+            {
+                PopularPosterUrl = posterUrl,
+                Poster = png,
+                ImageGate = imageGate,
+                ImageGateUrl = posters.Url
+            };
+            using var transport = new PopularDetailServer(server, posterUrl);
+            using var fixture = await CreateFixture(transport).SelectDefaultAsync();
+            var service = await ConnectMoviePilotAsync(fixture);
+            var frame = AddProbeFrame();
+            var receipts = new List<CardDetailTransitionReceipt>();
+            Action? detach = null;
+            BitmapImage? sourceImage = null;
+            bool? prepared = null;
+            bool? reusedImmediately = null;
+            var opened = 0;
+            var phase = hasPoster ? level.ToString().ToLowerInvariant() : "missing";
+            var connected = false;
+            var recorded = false;
+            try
+            {
+                HomeMotion.ApplyPreference(level, HomeMotion.GpuPreferenceEnabled);
+                connected = hasPoster && HomeMotion.ConnectedAnimationsEnabled;
+                var request = new MoviePilotSubscriptionsRequest(service, HomeLayout.MoviePilotMovies, _ => { }, media =>
+                {
+                    opened++;
+                    var target = new MoviePilotSubscriptionRequest(service, null, Media: media);
+                    prepared = MoviePilotPosterTransition.IsPrepared(frame, target);
+                    detach = MoviePilotPosterTransition.Observe(frame, receipts.Add);
+                    Require(frame.Navigate(typeof(MoviePilotSubscriptionPage), target, new SuppressNavigationTransitionInfo()),
+                        "热门海报按钮没有正式进入媒体详情");
+                    reusedImmediately = frame.Content is MoviePilotSubscriptionPage arrived
+                        && sourceImage is not null && ReferenceEquals(arrived.MediaViewModel.Poster, sourceImage);
+                });
+                Require(frame.Navigate(typeof(MoviePilotSubscriptionsPage), request, new SuppressNavigationTransitionInfo()),
+                    "热门关联动画源页不能正式导航");
+                var page = (MoviePilotSubscriptionsPage)frame.Content;
+                await LayoutAsync(page);
+                ((IToggleProvider)new ToggleButtonAutomationPeer(Get<ToggleButton>(page, "PopularTabButton"))
+                    .GetPattern(PatternInterface.Toggle)).Toggle();
+                var popular = Get<MoviePilotSubscriptionPopularView>(page, "Popular");
+                await UntilAsync(() => popular.ViewModel.Items.Count == 1 && (hasPoster
+                    ? popular.ViewModel.Items[0].Poster is { PixelWidth: > 0 }
+                    : popular.ViewModel.Items[0] is { Poster: null, ImagePending: false }));
+                await LayoutAsync(popular);
+                await UntilAsync(() => HomeMotion.CurrentBoard(popular) is null);
+                var card = popular.ViewModel.Items.Single();
+                sourceImage = card.Poster;
+                var button = Descendants(popular).OfType<Button>()
+                    .Single(value => value.Name == "OpenCard" && ReferenceEquals(value.Tag, card));
+                var source = Descendants(VisualTreeHelper.GetParent(button)).OfType<Border>()
+                    .Single(value => value.Name == "PopularPosterSurface");
+                Require(!hasPoster || sourceImage is { PixelWidth: > 0 }
+                    && source.Background is ImageBrush brush && ReferenceEquals(brush.ImageSource, sourceImage)
+                    && CardDetailTransition.ArrangedSurface(source), "热门关联动画没有可见的真实来源海报");
+                var sourceBounds = Bounds(source, _root);
+                if (connected) await SaveProbeScreenAsync("mp-popular-connected-source-screen.png");
+                InvokeSubscriptionButton(button);
+                await UntilAsync(() => frame.Content is MoviePilotSubscriptionPage && opened == 1);
+                var detail = (MoviePilotSubscriptionPage)frame.Content;
+                await UntilAsync(() => detail.MediaViewModel.Detail?.Media.MediaId == "42" && !detail.MediaViewModel.Busy);
+                await LayoutAsync(detail);
+                var targetSurface = Get<Border>(detail, "DetailPosterSurface");
+                var targetBrush = Get<ImageBrush>(detail, "DetailPosterBrush");
+                Require(prepared == connected && frame.CanGoBack && transport.DetailReads == 1,
+                    $"热门 {phase} 导航准备、返回栈或详情读取次数错误");
+                if (hasPoster)
+                    await UntilAsync(() => Volatile.Read(ref server.GatedPortraitRequestCount) == 1);
+                if (connected)
+                {
+                    Require(reusedImmediately == true && ReferenceEquals(detail.MediaViewModel.Poster, sourceImage)
+                        && ReferenceEquals(targetBrush.ImageSource, sourceImage) && !detail.MediaViewModel.PosterPending,
+                        "热门进入详情时没有立即接住同一张已解码海报");
+                    await UntilAsync(() => receipts.Any(receipt => receipt.Terminal));
+                    Require(receipts.Any(receipt => receipt is { Direction: "forward", Started: true, Terminal: false })
+                        && receipts.Count(receipt => receipt.Terminal) == 1
+                        && receipts.Single(receipt => receipt.Terminal) is
+                        { Direction: "forward", Started: true, Completed: true, TimedOut: false, Reason: ConnectedMotionReason.None, PrepareToStartMs: >= 0 }
+                        && receipts.All(receipt => receipt.ElapsedMs >= 0), "热门封面原生关联动画未启动、未完成或重复结算");
+                    Require(ReferenceEquals(detail.MediaViewModel.Poster, sourceImage)
+                        && ReferenceEquals(targetBrush.ImageSource, sourceImage) && !imageGate.Task.IsCompleted,
+                        "热门封面飞行结束后、详情图到达前丢失了接力海报");
+                    await SaveProbeScreenAsync("mp-popular-connected-handoff-screen.png");
+                }
+                else
+                {
+                    Require(receipts.All(receipt => !receipt.Started), $"热门 {phase} 回退导航仍启动了关联动画");
+                    Require(reusedImmediately == false, $"热门 {phase} 回退导航仍用了关联动画的海报接力");
+                    if (hasPoster)
+                        Require(detail.MediaViewModel.Poster is null && detail.MediaViewModel.PosterPending,
+                            "热门关闭动画时没有沿正常详情取图流程等待");
+                    if (!hasPoster)
+                        Require(detail.MediaViewModel.Poster is null && !detail.MediaViewModel.PosterPending
+                            && detail.MediaViewModel.PosterEmptyVisibility == Visibility.Visible, "热门缺图进入详情后没有正常缺图回退");
+                }
+                imageGate.TrySetResult(true);
+                if (hasPoster)
+                    await UntilAsync(() => detail.MediaViewModel.Poster is { PixelWidth: > 0 } replacement
+                        && !ReferenceEquals(replacement, sourceImage) && ReferenceEquals(targetBrush.ImageSource, replacement)
+                        && !detail.MediaViewModel.PosterPending);
+                Require(opened == 1 && server.Writes.Count == 0, "热门关联动画重复打开详情或产生了写入");
+                Require(!connected || receipts.Count(receipt => receipt.Terminal) == 1, "热门关联动画落定后又产生了终态回执");
+                await SaveProbeScreenAsync($"mp-popular-connected-{phase}-final-screen.png");
+                observations.Add(new
+                {
+                    phase,
+                    connected,
+                    prepared,
+                    reusedImmediately,
+                    sourceBounds,
+                    targetBounds = Bounds(targetSurface, _root),
+                    opened,
+                    transport.DetailReads,
+                    server.GatedPortraitRequestCount,
+                    writes = server.Writes.Count,
+                    receipts
+                });
+                recorded = true;
+            }
+            finally
+            {
+                imageGate.TrySetResult(true);
+                if (!recorded)
+                    observations.Add(new { phase, connected, prepared, reusedImmediately, opened, transport.DetailReads, receipts });
+                detach?.Invoke();
+                ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent, clearBackStack: true);
+            }
+        }
+    }
+
+    // 仅补热门那部电影的匿名详情；列表、登录、订阅与图片仍走既有生产边界夹具。
+    private sealed class PopularDetailServer(SubscriptionProbeServer server, string posterUrl) : DelegatingHandler(server)
+    {
+        internal int DetailReads { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Require(request.RequestUri!.Host == "moviepilot.invalid", "热门详情探针拒绝真实网络");
+            if (request.Method == HttpMethod.Get && request.RequestUri.AbsolutePath == "/api/v1/media/42")
+            {
+                DetailReads++;
+                return Task.FromResult(Json(new
+                {
+                    title = "热门电影夹具",
+                    type = "电影",
+                    year = "2026",
+                    media_source = "themoviedb",
+                    media_id = "42",
+                    tmdb_id = 42,
+                    poster_path = posterUrl.StartsWith("http://127.0.0.1:", StringComparison.Ordinal) ? posterUrl : "",
+                    overview = "匿名热门海报关联转场。"
+                }));
+            }
+            return base.SendAsync(request, token);
+        }
     }
 
     // 30 条恰好是一页。只给本例的内存服务加分页，不改首败重试空态和中英单行夹具。

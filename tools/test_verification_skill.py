@@ -168,6 +168,44 @@ def journey_doc_issues(index: str, settings: str, library: str) -> list[str]:
     return issues
 
 
+def popular_doc_issues(index: str, recipe: str) -> list[str]:
+    """Keep UIA routing, visual evidence and native animation claims distinct."""
+    flow = recipe.partition("### MoviePilot 热门加载与进详情")[2].partition("## Gotchas")[0]
+    limits = recipe.partition("## Gotchas")[2]
+    issues = []
+    for content, pattern, issue in (
+        (index, r"detail-view\.md#moviepilot-热门加载与进详情.*MoviePilotPopularPosterAsync.*真实 UIA.*mp-popular-loading-shimmer\.json.*mp-popular-connected\.json.*返回动画另验",
+         "popular map"),
+        (flow, r"PopularTabButton.*UIA Toggle.*OpenCard.*UIA Invoke.*生产调用链.*Frame\.Navigate.*详情页.*Attach.*不由探针直接调用.*Prepare.*Attach",
+         "popular production route"),
+        (flow, r"InspectMoviePilotDetail.*不能代替此入口", "popular seed boundary"),
+        (flow, r"artifacts/probe-publish/win-x64/Momoka\.exe.*?probe-gate\.ps1 -Section moviepilot -SingleScreen -Exe \$verifyProbeExe -CopyScreenshots",
+         "popular command"),
+        (flow, r"shell-probe-scope\.txt.*MoviePilot 热门订阅封面常态显示与打开详情.*MoviePilotPopularPosterAsync",
+         "popular executed case"),
+        (flow, r"CheckPopularLoadingAsync.*暂缓响应.*完整档.*系统允许.*静态底.*Composition 流光.*三次主屏.*三列.*精简和关闭档.*静态占位.*两次扫描一致.*到图或失败后停止.*缺图不启动.*迟到图片不能复活",
+         "popular loading outcomes"),
+        (flow, r"CheckPopularConnectedAsync.*暂缓响应.*Frame\.Navigate.*同一个已解码海报.*Started.*Completed.*终态唯一.*完成到详情图到达.*保留源图.*放行后才换成新位图",
+         "popular connected outcomes"),
+        (flow, r"关闭动画和缺图.*只打开一次详情.*无已启动的关联动画.*不播种源海报.*正常详情取图.*缺图字形.*服务写入为零",
+         "popular fallback outcomes"),
+        (limits, r"匿名内存 HTTP 与回环 PNG.*不读取真实服务器、不播放、不写服务器.*UIA 自动化不证明物理键鼠或读屏.*只验证前进关联动画.*返回动画另验.*不证明飞行中间帧或自然帧率.*Windows 禁用动画.*静态回退.*有效动画状态",
+         "popular evidence limits"),
+    ):
+        if not re.search(pattern, content, re.DOTALL):
+            issues.append(issue)
+    for artifact in (
+        "mp-popular-loading-shimmer.json", "mp-popular-loading-full-{first,second,third}-screen.png",
+        "mp-popular-loading-off-{first,second}-screen.png", "mp-popular-connected.json",
+        "mp-popular-connected-source-screen.png", "mp-popular-connected-handoff-screen.png",
+        "mp-popular-connected-full-final-screen.png", "mp-popular-connected-off-final-screen.png",
+        "mp-popular-connected-missing-final-screen.png",
+    ):
+        if artifact not in flow:
+            issues.append("popular evidence file: " + artifact)
+    return issues
+
+
 class VerificationSkillTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -276,6 +314,40 @@ class VerificationSkillTests(unittest.TestCase):
         self.assertIn("同一行", limits)
         self.assertRegex(limits, r"`moviepilot`.*零入库.*字幕")
         self.assertRegex(limits, r"(?:不|禁止|勿).*探针.*人工输入.*真实播放")
+
+    def test_moviepilot_popular_recipe_covers_real_uia_and_evidence(self) -> None:
+        recipe = read(FEATURES / "detail-view.md")
+        self.assertEqual(popular_doc_issues(self.index, recipe), [])
+        for case in ("mp-popular-loading", "mp-popular-connected"):
+            self.assertIn("- `" + case + "`", recipe)
+        self.assertIn("PopularTabButton", HANDLE.findall(recipe))
+        source = read(ROOT / "src/Momoka.Shell/ShellNavigationProbe.SubscriptionPopular.cs")
+        registration = read(ROOT / "src/Momoka.Shell/ShellNavigationProbe.cs")
+        self.assertRegex(registration, r'CaseAsync\("MoviePilot 热门订阅封面常态显示与打开详情", MoviePilotPopularPosterAsync, \d+, ShellProbeSections\.MoviePilot\)')
+        for symbol in ("CheckPopularLoadingAsync", "CheckPopularConnectedAsync", "MoviePilotPosterTransition.Observe",
+                       "mp-popular-loading-shimmer.json", "mp-popular-connected.json",
+                       "mp-popular-connected-handoff-screen.png"):
+            with self.subTest(symbol=symbol):
+                self.assertIn(symbol, source)
+
+    def test_moviepilot_popular_recipe_rejects_missing_route_and_overclaims(self) -> None:
+        recipe = read(FEATURES / "detail-view.md")
+        for original, replacement, issue in (
+            ("#moviepilot-热门加载与进详情", "#其他", "popular map"),
+            ("UIA Toggle", "程序设置选中", "popular production route"),
+            ("不能代替此入口", "可以代替此入口", "popular seed boundary"),
+            ("-SingleScreen", "-DualScreen", "popular command"),
+            ("三列发生变化", "一列发生变化", "popular loading outcomes"),
+            ("终态唯一", "终态可重复", "popular connected outcomes"),
+            ("服务写入为零", "服务写入不限", "popular fallback outcomes"),
+            ("mp-popular-connected-handoff-screen.png", "stale-handoff.png",
+             "popular evidence file: mp-popular-connected-handoff-screen.png"),
+            ("UIA 自动化不证明物理键鼠或读屏", "UIA 自动化证明物理键鼠和读屏", "popular evidence limits"),
+        ):
+            with self.subTest(original=original):
+                self.assertTrue(original in self.index or original in recipe, f"mutation no longer applies: {original}")
+                self.assertIn(issue, popular_doc_issues(self.index.replace(original, replacement),
+                                                       recipe.replace(original, replacement)))
 
     def test_subscription_guidance_distinguishes_files_account_and_playback(self) -> None:
         detail = read(ROOT / "docs/MoviePilot订阅.md")

@@ -1,4 +1,5 @@
 using System.Collections.Specialized;
+using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
@@ -134,7 +135,15 @@ public sealed partial class MoviePilotSubscriptionPopularView : UserControl
 
     private void OnOpenCard(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: MoviePilotPopularCard card }) _ = ViewModel.OpenAsync(card);
+        if (sender is not Button { Tag: MoviePilotPopularCard card } button) return;
+        Page? page = null;
+        for (var parent = VisualTreeHelper.GetParent(this); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+            if (parent is Page owner) { page = owner; break; }
+        var surface = (VisualTreeHelper.GetParent(button) as Panel)?.Children.OfType<Border>()
+            .FirstOrDefault(element => element.Name == "PopularPosterSurface");
+        if (page is null) { _ = ViewModel.OpenAsync(card); return; }
+        MoviePilotPosterTransition.Navigate(page, surface, surface?.Background as ImageBrush, card.Media,
+            () => _ = ViewModel.OpenAsync(card));
     }
 
     private void OnRetry(object sender, RoutedEventArgs e) => ViewModel.Retry();
