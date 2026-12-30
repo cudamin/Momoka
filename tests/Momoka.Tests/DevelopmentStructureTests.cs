@@ -51,7 +51,6 @@ internal static class DevelopmentStructureTests
             Assert.True(imports.Contains("global using Microsoft.UI.Xaml.Controls;"));
             foreach (var (area, linkedFile) in new[]
             {
-                ("Controls.Primitives", "ShellNavigationProbe.DanmakuSend.cs"),
                 ("Hosting", "Views/DetailPage.StickyHeader.cs"),
                 ("Input", "ShellNavigationProbe.AniBt.cs"),
                 ("Media.Animation", "Presentation/BrowsePresentation.cs"),
@@ -124,6 +123,15 @@ internal static class DevelopmentStructureTests
             Assert.Contains("ResideInNamespaceMatching(\"^Momoka\\\\.Emby$\")", cases);
             var readme = File.ReadAllText(Path.Combine(Root(), "tests", "Momoka.ArchitectureTests", "README.md"));
             Assert.Contains("基线（13）", readme);
+        });
+        Test("开发结构：播放辅助信息职责写入源码地图", () =>
+        {
+            var map = File.ReadAllText(Path.Combine(Root(), "docs", "源码结构.md"));
+            foreach (var file in new[] { "PlayerViewModel.Display.cs", "PlayerPage.Display.cs", "PlayerFileInfoLayout.cs", "PlayerPage.Danmaku.cs" })
+                Assert.Contains(file, map);
+            Assert.Contains("独占显示契约", map);
+            Assert.Contains("独立浮层、缓冲显隐与两档尺寸", map);
+            Assert.Contains("依据实际文字宽度分配电影同排标题和独立组名", map);
         });
         Test("开发结构：ViewModel 单文件不超过行数预算", () =>
         {

@@ -8,4 +8,5 @@ ShaderBatchTests.Register();
 NativeThreadDiscipline.Register();
 SvpPlaybackTests.Register();
 DanmakuCadenceTests.Register();
+PlayerDisplaySyncTests.Register();
 return TestHarness.Run();

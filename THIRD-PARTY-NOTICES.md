@@ -157,7 +157,11 @@ Momoka 不随包附带上游依赖的合并声明文本：对应源码与原始�
 | 分发来源 | 取自 dyphire/mpv-config 2026.08.12 整合包的 `portable_config/scripts/uosc`（该整合包本身是混合版本，不是纯 5.12.0） |
 | 许可正文 | `mpv-ui\LICENSE.LGPL`、`mpv-ui\scripts\uosc\LICENSE.LGPL` |
 
-**已修改。** Momoka 对上游的改动（宿主通道、控制条排布、无边框顶栏、配色、菜单、快捷键、弹幕输入等）在文件头注明改动日期，落点用 `MOMOKA[槽名]` 标记；逐条清单在 `main.lua` 头部，用 `grep -rn "MOMOKA\[" assets/mpv-ui/scripts/uosc` 可枚举 Momoka 的改动。下列差异不是 Momoka 改动，单列备查：`elements/Button.lua`、`PauseIndicator.lua`、`WindowBorder.lua` 与 `intl/it.json`、`pt.json`、`zh-HK.json` 来自上游 5.13.0；`lib/std.lua`、`intl.lua`、`char_conv.lua` 为接入/整合包补丁；`elements/Updater.lua` 本地树未包含。散文说明见仓库内 `assets/mpv-ui/README.md`（该文件不随发布包）。按 LGPL-2.1 第 2 条，**修改后的 uosc 整体（含 `elements/DanmakuInput.lua`、`elements/SkipButton.lua`、`lib/momoka_shortcuts.lua` 等新增文件）按 LGPL-2.1 提供**。完整对应源码见 <https://github.com/cudamin/Momoka> 的 `assets/mpv-ui`，按发行 tag 固定（如 <https://github.com/cudamin/Momoka/tree/v0.3.5/assets/mpv-ui>），不指向持续变化的 master。
+**已修改。** Momoka 对上游的改动（宿主通道、控制条排布、无边框顶栏、配色、菜单、快捷键、弹幕设置等）在文件头注明改动日期，落点用 `MOMOKA[槽名]` 标记；逐条清单在 `main.lua` 头部，用 `grep -rn "MOMOKA\[" assets/mpv-ui/scripts/uosc` 可枚举 Momoka 的改动。下列差异不是 Momoka 改动，单列备查：`elements/Button.lua`、`PauseIndicator.lua`、`WindowBorder.lua` 与 `intl/it.json`、`pt.json`、`zh-HK.json` 来自上游 5.13.0；`lib/std.lua`、`intl.lua`、`char_conv.lua` 为接入/整合包补丁；`elements/Updater.lua` 本地树未包含。散文说明见仓库内 `assets/mpv-ui/README.md`（该文件不随发布包）。按 LGPL-2.1 第 2 条，**修改后的 uosc 整体（含 `elements/DanmakuPanel.lua`、`elements/SkipButton.lua`、`lib/momoka_shortcuts.lua` 等新增文件）按 LGPL-2.1 提供**。完整对应源码见 <https://github.com/cudamin/Momoka> 的 `assets/mpv-ui`，按发行 tag 固定（如 <https://github.com/cudamin/Momoka/tree/v0.3.5/assets/mpv-ui>），不指向持续变化的 master。
+
+2026-12-30 移除独占播放的弹幕发送功能：删除弹幕输入元件，以及 `main.lua`、`elements/TopBar.lua`、`elements/Menu.lua`、`lib/cursor.lua` 与 `lib/momoka_shortcuts.lua` 中的输入消息、布局预留和焦点接管。弹幕读取、匹配、设置及画面显示继续保留。修改后的 uosc 整体继续按 LGPL-2.1 提供。
+
+2026-12-30 修改 `main.lua` 与 `elements/TopBar.lua`。独占播放的窗口按钮下方靠右显示实时下载速度，随标题栏显隐，缓冲时可单独显示；仅网络流显示有效读数，换片时清除旧值。文件信息与网速由宿主分别控制显隐；电影与剧集文件信息都在第二行，电影组名单独放在片名后的玻璃块中，沿用文件信息行高度并与片名块底边对齐，长文本与网速互相避让。修改后的 uosc 整体继续按 LGPL-2.1 提供。
 
 2026-12-28 修改 `main.lua`、`elements/SkipButton.lua`、`elements/Volume.lua` 与 `elements/Timeline.lua`。独占播放的跳过片头、片尾按钮与音量条共用右沿。窗口较矮时先上移音量条，再缩短滑杆，必要时逐步将跳过按钮向左让开。进度条预览优先向左避开跳过按钮，空间不足就上移，指针和跳转时刻保持原位。修改后的 uosc 整体继续按 LGPL-2.1 提供。
 

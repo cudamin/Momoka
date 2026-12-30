@@ -180,18 +180,6 @@ internal static class KeyboardFocusNavigationTests
             Assert.True(double.Parse((string?)detailsButton.Attribute("MinHeight") ?? "0", CultureInfo.InvariantCulture) >= 32d);
             Assert.True(double.Parse((string?)detailsButton.Attribute("MinWidth") ?? "0", CultureInfo.InvariantCulture) >= 32d);
 
-            var player = LoadView("PlayerPage.xaml");
-            var danmakuInput = Named(player, "DanmakuInputBox");
-            var danmakuSend = Named(player, "SendDanmakuButton");
-            foreach (var part in new[] { danmakuInput, danmakuSend })
-            {
-                Assert.Null(part.Attribute("Height")); // 不封顶，正文放大时允许原生控件按内容长高。
-                Assert.True(double.Parse((string?)part.Attribute("MinHeight") ?? "0", CultureInfo.InvariantCulture) >= 32d);
-            }
-            var inputLayout = ReadSource("src/Momoka.Shell/Views/PlayerPage.Danmaku.cs");
-            Assert.Contains("DanmakuInputBox.MinHeight = BigChrome ? 40 : 32;", inputLayout);
-            Assert.Contains("SendDanmakuButton.MinHeight = DanmakuInputBox.MinHeight;", inputLayout);
-
             var settings = LoadView("SettingsPage.xaml");
             var searchButton = Named(settings, "SettingsSearchButton");
             Assert.Equal("Center", (string?)searchButton.Attribute("VerticalAlignment"));

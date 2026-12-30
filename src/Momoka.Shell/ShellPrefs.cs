@@ -121,6 +121,11 @@ public static class ShellPrefs
 
     public static void ApplyActivationClick() => ActivationClickChanged?.Invoke();
 
+    /// <summary>播放页文件信息、实时网速的显示偏好恢复后立即更新两条播放管线。</summary>
+    public static event Action? PlayerDisplayChanged;
+
+    public static void ApplyPlayerDisplay() => PlayerDisplayChanged?.Invoke();
+
     public static event Action? DanmakuChanged;
 
     public static void ApplyDanmaku() => DanmakuChanged?.Invoke();

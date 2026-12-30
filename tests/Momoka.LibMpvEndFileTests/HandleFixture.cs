@@ -117,6 +117,22 @@ internal sealed class HandleFixture : IAsyncDisposable
         Dispatch(LibMpvNative.EventPlaybackRestart);
     }
 
+    internal void Integer(ulong observer, long value)
+    {
+        var number = Marshal.AllocHGlobal(sizeof(long));
+        var payload = Marshal.AllocHGlobal(Marshal.SizeOf<LibMpvNative.MpvEventProperty>());
+        try
+        {
+            Marshal.WriteInt64(number, value);
+            Marshal.StructureToPtr(new LibMpvNative.MpvEventProperty
+            {
+                Format = LibMpvNative.FormatInt64, Data = number
+            }, payload, false);
+            Dispatch(LibMpvNative.EventPropertyChange, payload, observer);
+        }
+        finally { Marshal.FreeHGlobal(payload); Marshal.FreeHGlobal(number); }
+    }
+
     internal T Field<T>(string name) => (T)(typeof(LibMpvHandle).GetField(name, Private)
         ?? throw new InvalidOperationException("真实字段不存在：" + name)).GetValue(Handle)!;
 

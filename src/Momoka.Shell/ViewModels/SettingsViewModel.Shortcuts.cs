@@ -58,6 +58,7 @@ public sealed partial class SettingsViewModel
             [
                 "volume-up", "volume-down", "toggle-mute",
                 "toggle-fullscreen", "toggle-pin", "toggle-background-click",
+                "toggle-network-speed", "toggle-file-info",
                 "show-playback-info", "show-stats", "toggle-stats",
                 "osd-timeline", "osd-position"
             ]),

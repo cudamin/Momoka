@@ -3505,12 +3505,6 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="PersonPage_Localization8.Text" xml:space="preserve">
     <value>The server may still be organizing their titles, or this person may only have a photo and biography.</value>
   </data>
-  <data name="PlayerPage_DanmakuInputBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Danmaku text</value>
-  </data>
-  <data name="PlayerPage_SendDanmakuButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Send danmaku</value>
-  </data>
   <data name="PlayerPage_TransportStatsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Statistics</value>
   </data>

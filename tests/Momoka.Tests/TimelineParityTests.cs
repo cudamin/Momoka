@@ -154,10 +154,16 @@ internal static class TimelineParityTests
             Assert.True((before with { LoopB = 50 }).DiffersFrom(before));
             Assert.True((before with { Chapters = [new(0, "OP")] }).DiffersFrom(before));
             Assert.True((before with { NetworkSource = true }).DiffersFrom(before));
+            Assert.True((before with { NetworkBytesPerSecond = 0 }).DiffersFrom(before));
+            Assert.True((before with { NetworkBytesPerSecond = 2500000 }).DiffersFrom(before));
+            Assert.True(before.DiffersFrom(before with { NetworkBytesPerSecond = 2500000 }));
             Assert.False((before with { Cache = new TimelineCache([]) }).DiffersFrom(before));
             var gate = new StatusCoalescer();
             Assert.True(gate.ShouldPublish(before));
             Assert.True(gate.ShouldPublish(before with { Cache = new TimelineCache([], Ahead: 5) }));
+            Assert.True(gate.ShouldPublish(before with { NetworkBytesPerSecond = 2500000 }));
+            Assert.True(gate.ShouldPublish(before with { NetworkBytesPerSecond = 0 }));
+            Assert.True(gate.ShouldPublish(before));
         });
         TestHarness.Test("时间轴吸附：二维最近菱形、边界与等距稳定", () =>
         {

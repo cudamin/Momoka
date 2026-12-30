@@ -31,7 +31,6 @@ internal static partial class DanmakuSessionTests
         RegisterAdapterTests();
         RegisterSpineTests();
         RegisterMatchRecoveryTests();
-        RegisterSendTests();
     }
 
     private static void RegisterAdapterTests()
@@ -65,7 +64,7 @@ internal static partial class DanmakuSessionTests
             Assert.DoesNotContain("\\u4E2D", chunk[5]);
         });
 
-        Test("弹幕会话：线协议适配器翻译清理、探活、窗口形态、可见性、面板与输入指令", () =>
+        Test("弹幕会话：线协议适配器翻译清理、探活、窗口形态、可见性与面板指令", () =>
         {
             Same(["script-message-to", MpvDanmaku.ScriptName, MpvDanmaku.Ping],
                 MpvDanmakuWire.Translate(new DanmakuCommand.Ping()), "Ping");
@@ -82,14 +81,6 @@ internal static partial class DanmakuSessionTests
             var panel = SamplePanelState();
             Same(["script-message", MpvDanmaku.PanelState, MpvDanmaku.SerializePanelState(panel)],
                 MpvDanmakuWire.Translate(new DanmakuCommand.PanelState(3, 2, panel)), "PanelState");
-            Same(["script-message", MpvDanmaku.InputState,
-                    """{"visible":true,"canSend":true,"busy":false,"context":"0123456789abcdef0123456789abcdef","preserveDraft":true}"""],
-                MpvDanmakuWire.Translate(new DanmakuCommand.InputState(true, true, false,
-                    "0123456789abcdef0123456789abcdef", true)), "InputState");
-            Same(["script-message", MpvDanmaku.InputResult,
-                    """{"context":"0123456789abcdef0123456789abcdef","requestId":"req-1","success":false,"message":"结果未确认，可能已经送达"}"""],
-                MpvDanmakuWire.Translate(new DanmakuCommand.InputResult(
-                    "0123456789abcdef0123456789abcdef", "req-1", false, "结果未确认，可能已经送达")), "InputResult");
             Same(["show-text", "弹幕延迟：+0.5 秒", "1200"],
                 MpvDanmakuWire.Translate(new DanmakuCommand.ShowText("弹幕延迟：+0.5 秒", 1200)), "ShowText");
             Same(["show-text", "独占提示", "2500"],
@@ -178,17 +169,15 @@ internal static partial class DanmakuSessionTests
 
                 var before = f.Host.Commands.Count;
                 f.Session.OnScriptReady(1);
-                Assert.Equal(before + 3, f.Host.Commands.Count);
+                Assert.Equal(before + 2, f.Host.Commands.Count);
                 Assert.True(f.Host.Commands.Skip(before)
-                    .All(command => command is DanmakuCommand.Visibility or DanmakuCommand.Shown or DanmakuCommand.InputState));
-                var handshakeState = f.Host.Commands.Skip(before).OfType<DanmakuCommand.InputState>().Single();
-                Assert.Equal(f.Session.InputContext, handshakeState.Context);
+                    .All(command => command is DanmakuCommand.Visibility or DanmakuCommand.Shown));
                 Assert.Equal(1, f.Host.Count<DanmakuCommand.Begin>(), "重复握手不重推整库");
 
                 f.Session.OnScriptReady(0);
                 f.Session.OnScriptReady(-3);
                 Assert.Equal(1L, f.Session.Serial);
-                Assert.Equal(before + 3, f.Host.Commands.Count);
+                Assert.Equal(before + 2, f.Host.Commands.Count);
 
                 var repushed = f.Host.WaitForAsync<DanmakuCommand.Begin>(begin => begin.Serial == 2);
                 f.Session.OnScriptReady(2);
@@ -199,7 +188,7 @@ internal static partial class DanmakuSessionTests
             });
         });
 
-        Test("弹幕会话：视频窗就绪补推当前可见性与输入栏状态且不改序号", () =>
+        Test("弹幕会话：视频窗就绪补推当前可见性且不改序号", () =>
         {
             InFixture(f =>
             {
@@ -208,16 +197,11 @@ internal static partial class DanmakuSessionTests
                 var before = f.Host.Commands.Count;
                 f.Session.PushOverlayState();
                 var pushed = f.Host.Commands.Skip(before).ToArray();
-                Assert.Equal(3, pushed.Length);
+                Assert.Equal(2, pushed.Length);
                 Assert.True(pushed.Any(command =>
                     command is DanmakuCommand.Visibility visibility && visibility.Available == f.Session.Available));
                 Assert.True(pushed.Any(command =>
                     command is DanmakuCommand.Shown shown && shown.Visible == f.Session.Shown));
-                var input = pushed.OfType<DanmakuCommand.InputState>().Single();
-                Assert.Equal(f.Session.InputVisible, input.Visible);
-                Assert.Equal(f.Session.CanSend, input.CanSend);
-                Assert.Equal(f.Session.Sending, input.Busy);
-                Assert.Equal(f.Session.InputContext, input.Context);
                 Assert.Equal(1L, f.Session.Serial, "补推外观不改脚本握手序号");
 
                 f.Session.Dispose();

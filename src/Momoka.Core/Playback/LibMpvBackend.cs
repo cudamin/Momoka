@@ -613,6 +613,7 @@ internal sealed class LibMpvHandle(
     /// 由 <see cref="StandaloneWindowPolicy"/> 带着窗口出生。集成模式没有这扇窗，订阅它没有意义。
     /// </summary>
     private const ulong ObserveTopMost = 18;
+    private const ulong ObserveCacheSpeed = 19;
 
     /// <summary>
     /// 这一跑的收场信号。换片快路会把它换成新的一只（见 <see cref="SwapToAsync"/>）：旧的被
@@ -726,6 +727,9 @@ internal sealed class LibMpvHandle(
         Observe(ObserveCacheTime, "demuxer-cache-time", LibMpvNative.FormatDouble);
         Observe(ObservePausedForCache, "paused-for-cache", LibMpvNative.FormatFlag);
         Observe(ObserveCacheState, "demuxer-cache-state", LibMpvNative.FormatNone);
+        // mpv afd386480: DOCS/man/input.rst cache-speed; player/command.c mp_property_cache_speed.
+        // This int64 observation preserves an idle zero, unlike raw-input-rate's optional map field.
+        Observe(ObserveCacheSpeed, "cache-speed", LibMpvNative.FormatInt64);
         Observe(ObserveCacheMode, "cache", LibMpvNative.FormatNone);
         Observe(ObserveNetwork, "demuxer-via-network", LibMpvNative.FormatFlag);
         Observe(ObserveChapters, "chapter-list", LibMpvNative.FormatNone);
@@ -910,6 +914,8 @@ internal sealed class LibMpvHandle(
             PictureStarted = false,
             Buffering = false,
             Cache = TimelineCache.Empty,
+            NetworkSource = false,
+            NetworkBytesPerSecond = null,
             Chapters = null,
             LoopA = null,
             LoopB = null
@@ -1046,13 +1052,18 @@ internal sealed class LibMpvHandle(
 
                 // MPV_END_FILE_REASON_REDIRECT 是播放列表展开：mpv 会继续播放其内容，不是真正 EOF。
                 // 保留当前完成源、位置和合成输出，等后续实际文件结束或 shutdown；不改变加载/跟随策略。
-                if (end.Reason == LibMpvNative.EndFileRedirect) break;
+                if (end.Reason == LibMpvNative.EndFileRedirect)
+                {
+                    Publish(_status with { NetworkSource = false, NetworkBytesPerSecond = null });
+                    break;
+                }
 
                 Finish(Classify(end.Reason), end.Error);
                 break;
 
             case LibMpvNative.EventStartFile:
                 if (!StopRepeatingScreenshotAtFileBoundary()) break;
+                Publish(_status with { NetworkSource = false, NetworkBytesPerSecond = null });
                 // Swap 已清空上一集的读数。到新文件开始后，才接受它自己的属性事件。
                 if (_swapping)
                 {
@@ -1072,7 +1083,12 @@ internal sealed class LibMpvHandle(
                     Log.Debug(Category, "这一版没有视频轨，独占窗口提前立起（force-window=yes）");
                 }
 
-                Publish(_status with { Loaded = true, Chapters = AudioOnly ? [] : ReadChapterList() ?? [] });
+                // A network -> network switch can keep the observed flag equal, so mpv need not
+                // send another property-change after StartFile cleared the previous file's identity.
+                var networkSource = !_stopRequested && !_finishedReason.HasValue
+                    && LibMpvNative.mpv_get_property_flag(context, "demuxer-via-network", LibMpvNative.FormatFlag, out var network) >= 0
+                    && network != 0;
+                Publish(_status with { Loaded = true, NetworkSource = networkSource, Chapters = AudioOnly ? [] : ReadChapterList() ?? [] });
                 PublishTracks();
                 break;
 
@@ -1158,6 +1174,13 @@ internal sealed class LibMpvHandle(
 
         switch (mpvEvent.ReplyUserData)
         {
+            case ObserveCacheSpeed:
+                var rateProperty = Marshal.PtrToStructure<LibMpvNative.MpvEventProperty>(mpvEvent.Data);
+                // Unavailable is a fresh observation too: retaining the previous film's rate is misleading.
+                double? rate = rateProperty.Data != IntPtr.Zero && rateProperty.Format == LibMpvNative.FormatInt64
+                    && Marshal.ReadInt64(rateProperty.Data) is >= 0 and var bytesPerSecond ? bytesPerSecond : null;
+                Publish(_status with { NetworkBytesPerSecond = _stopRequested || _finishedReason.HasValue ? null : rate });
+                return;
             case ObserveCacheState:
                 Publish(_status with { Cache = ReadTimelineCache() });
                 return;
@@ -1216,7 +1239,7 @@ internal sealed class LibMpvHandle(
                 status = status with { Buffering = ReadFlag(property) };
                 break;
             case ObserveNetwork:
-                status = status with { NetworkSource = ReadFlag(property) };
+                status = status with { NetworkSource = !_stopRequested && !_finishedReason.HasValue && ReadFlag(property) };
                 break;
             default:
                 return;
@@ -1785,6 +1808,7 @@ internal sealed class LibMpvHandle(
 
     private void Finish(PlaybackEndReason reason, int error)
     {
+        Publish(_status with { NetworkSource = false, NetworkBytesPerSecond = null });
         StopComposition();
         var message = reason == PlaybackEndReason.Error ? DescribeFailure(error) : null;
         if (_exit.TrySetResult(new PlaybackExit(reason, LastPosition, error, message))) _finishedReason = reason;

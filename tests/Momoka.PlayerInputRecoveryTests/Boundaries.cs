@@ -97,14 +97,6 @@ namespace Momoka.Shell.Views
         public List<string> Actions { get; } = [];
         public bool NoticeShown { get; set; }
         public object Toast { get; } = new();
-        public bool DanmakuInputFocused { get; set; }
-        private bool _danmakuComposing => false;
-        private bool LeaveDanmakuEditor()
-        {
-            if (_danmakuComposing || !Attached || _inputSuspended || !DanmakuInputFocused) return false;
-            DanmakuInputFocused = false;
-            return true;
-        }
         public Visibility Visibility { get; set; } = Visibility.Visible;
         public object? FocusedElement { get; set; }
         public PlayerSlider SeekSlider { get; } = new();

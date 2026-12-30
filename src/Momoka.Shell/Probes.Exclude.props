@@ -82,7 +82,7 @@
     <Compile Remove="ShellNavigationProbe.Danmaku.cs" />
     <Compile Remove="ShellNavigationProbe.DanmakuDialog.cs" />
     <Compile Remove="ShellNavigationProbe.DanmakuHeat.cs" />
-    <Compile Remove="ShellNavigationProbe.DanmakuSend.cs" />
+    <Compile Remove="ShellNavigationProbe.DanmakuNotice.cs" />
     <Compile Remove="ShellNavigationProbe.DeepReturn.cs" />
     <Compile Remove="ShellNavigationProbe.DetailArtwork.cs" />
     <Compile Remove="ShellNavigationProbe.DetailCards.cs" />
@@ -221,6 +221,7 @@
     <Compile Remove="ShellNavigationProbe.PlaybackReturn.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerChromePointer.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerPin.cs" />
+    <Compile Remove="ShellNavigationProbe.PlayerDisplay.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerQueue.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerSkip.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerSpeed.cs" />

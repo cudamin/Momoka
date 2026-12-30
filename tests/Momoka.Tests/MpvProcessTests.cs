@@ -34,6 +34,69 @@ internal static class MpvProcessTests
             return;
         }
 
+        Test("外部状态发布：阻塞旧订阅者时新快照仍入队，订阅者同序且异常不阻断", () =>
+        {
+            using var process = new Process();
+            var handle = new MpvProcessHandle(process);
+            using var entered = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            var observations = new ConcurrentQueue<string>();
+            var logs = new RingBufferLogSink();
+            var update = typeof(MpvProcessHandle).GetMethod("Update", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            void Publish(bool network, bool paused) => update.Invoke(handle, [(Func<PlayerStatus, PlayerStatus>)(status =>
+                status with { NetworkSource = network, Paused = paused })]);
+            handle.StatusChanged += status =>
+            {
+                if (!status.NetworkSource) return;
+                entered.Set();
+                if (!release.Wait(TimeSpan.FromSeconds(4))) throw new TimeoutException("匿名状态交错未释放");
+            };
+            handle.StatusChanged += _ => throw new InvalidOperationException("匿名故障订阅者");
+            handle.StatusChanged += status => observations.Enqueue($"status:{status.NetworkSource}/{status.Paused}");
+            handle.PauseChanged += paused => observations.Enqueue($"pause:{paused}");
+            Task? older = null;
+            Task? newer = null;
+            Log.UseSink(logs);
+            try
+            {
+                older = Task.Run(() => Publish(true, true));
+                Assert.True(entered.Wait(TimeSpan.FromSeconds(4)), "旧快照未进入真实订阅者");
+                newer = Task.Run(() => Publish(false, false));
+                var admitted = newer.Wait(TimeSpan.FromSeconds(2));
+                // Record before releasing the subscriber; no subscriber may run under _statusGate.
+                var newestStored = !handle.Status.NetworkSource && !handle.Status.Paused;
+                release.Set();
+                Task.WhenAll(older, newer).GetAwaiter().GetResult();
+                Assert.True(admitted && newestStored, "旧回调阻塞时新状态不能入账，可能持锁通知");
+                Assert.Equal("status:True/True,pause:True,status:False/False,pause:False", string.Join(',', observations));
+                Assert.True(logs.Snapshot().Count(entry => entry.Detail?.Contains("匿名故障订阅者", StringComparison.Ordinal) == true) >= 2,
+                    "订阅者失败没有留下可观察日志");
+                Publish(false, true);
+                Assert.Equal("pause:True", observations.Last(), "异常后没有继续发布状态通知");
+            }
+            finally
+            {
+                release.Set();
+                older?.GetAwaiter().GetResult();
+                newer?.GetAwaiter().GetResult();
+                Log.UseSink(NullLogSink.Instance);
+            }
+        });
+
+        Test("外部状态发布：订阅者重入更新排在当前快照全部通知之后", () =>
+        {
+            using var process = new Process();
+            var handle = new MpvProcessHandle(process);
+            var observations = new List<bool>();
+            var update = typeof(MpvProcessHandle).GetMethod("Update", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            void Publish(bool network) => update.Invoke(handle, [(Func<PlayerStatus, PlayerStatus>)(status => status with { NetworkSource = network })]);
+            handle.StatusChanged += status => { if (status.NetworkSource) Publish(false); };
+            handle.StatusChanged += status => observations.Add(status.NetworkSource);
+            Publish(true);
+            Assert.Equal("True,False", string.Join(',', observations));
+            Assert.False(handle.Status.NetworkSource);
+        });
+
         Test("外部轨道事件：直接按通知次序消费快照，不异步重读旧列表", () =>
         {
             using var process = new Process();
@@ -67,9 +130,41 @@ internal static class MpvProcessTests
             Assert.Null(tracks[2].FfmpegIndex);
         });
 
+        Test("外部网速事件：接受已知零，未知或非法值清空且停播不回填", () =>
+        {
+            using var process = new Process();
+            var handle = new MpvProcessHandle(process);
+            var observed = new List<double?>();
+            handle.StatusChanged += status => observed.Add(status.NetworkBytesPerSecond);
+            var dispatch = typeof(MpvProcessHandle).GetMethod("OnPropertyChanged", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            void Rate(string data)
+            {
+                Assert.True(MpvIpcMessage.TryParse($"{{\"event\":\"property-change\",\"name\":\"cache-speed\",\"data\":{data}}}", out var message));
+                dispatch.Invoke(handle, ["cache-speed", message]);
+            }
+
+            Rate("12500000");
+            Assert.Equal(12500000d, handle.Status.NetworkBytesPerSecond);
+            Rate("0");
+            Assert.Equal(0d, handle.Status.NetworkBytesPerSecond);
+            foreach (var invalid in new[] { "null", "-1", "1e999", "\"NaN\"", "{}" })
+            {
+                Rate("2500");
+                Rate(invalid);
+                Assert.Null(handle.Status.NetworkBytesPerSecond, invalid);
+            }
+            Rate("5000");
+            handle.StopAsync().GetAwaiter().GetResult();
+            Assert.Null(handle.Status.NetworkBytesPerSecond);
+            Rate("10000");
+            Assert.Null(handle.Status.NetworkBytesPerSecond);
+            Assert.True(observed.Contains(0d), "已知零必须通知界面");
+        });
+
         Test("安全起播：管道 PID 不匹配时零命令，拒绝冒名服务端", () => IdentityAsync().GetAwaiter().GetResult());
         Test("安全起播：逐步确认头、外挂字幕和续播点，再加载；关闭进度不开放控制", () => SuccessAsync(false).GetAwaiter().GetResult());
         Test("安全起播：打开 IPC 才观察属性和轮询位置", () => SuccessAsync(true).GetAwaiter().GetResult());
+        Test("外部网速生命周期：EOF 后清空，新文件接受新速率，断线后不保留", () => InputRateLifecycleAsync().GetAwaiter().GetResult());
         Test("安全起播：取消未确认的认证设置会停止子进程", () => CancelAsync().GetAwaiter().GetResult());
         Test("安全起播：断线后停止子进程，不留空闲播放器", () => FailureAsync("disconnect", 1).GetAwaiter().GetResult());
         Test("安全起播：子进程未建立管道就退出时明确失败", () => FailureAsync("exit", 0).GetAwaiter().GetResult());
@@ -140,7 +235,7 @@ internal static class MpvProcessTests
         await audit.Completion;
         audit.Check();
         Assert.Equal(4, audit.Events.Count(e => e.StartsWith("stage:", StringComparison.Ordinal)));
-        Assert.Equal(control ? 14 : 0, audit.Events.Count(e => e == "observe"));
+        Assert.Equal(control ? 15 : 0, audit.Events.Count(e => e == "observe"));
         Assert.Equal(control, audit.Events.Contains("get"));
         Assert.Equal(control, audit.Events.Contains("control"));
         Assert.True(audit.Events.Contains("quit"));
@@ -168,6 +263,55 @@ internal static class MpvProcessTests
         {
             Log.UseSink(NullLogSink.Instance);
         }
+    }
+
+    private static async Task InputRateLifecycleAsync()
+    {
+        await using var audit = new Audit();
+        await using var handle = await Backend(true).StartAsync(Request(audit.Name, "rates"), audit.Token);
+        var player = (IPlayerControl)handle;
+        foreach (var (step, expected, network) in new (string, double?, bool)[]
+        {
+            ("first", 2500000, true), ("same-start", 2750000, false),
+            ("local-start", 0, false), ("local-confirm", 0, false),
+            ("network-again", 2600000, true), ("stale-read", 0, false), ("stale-observation", 0, false),
+            ("end", null, false), ("next", 3000000, false),
+            ("error-read", 3000000, false), ("close-read", null, false)
+        })
+        {
+            await handle.GetNumberAsync("network-rate-fixture-" + step, audit.Token);
+            if (step == "close-read")
+            {
+                await AwaitNetworkReadAsync();
+                break;
+            }
+            Assert.Equal(expected, player.Status.NetworkBytesPerSecond, step);
+            Assert.Equal(network, player.Status.NetworkSource, step);
+            if (step is "same-start" or "local-start")
+            {
+                var expectedNetwork = step == "same-start";
+                await handle.GetNumberAsync("network-rate-fixture-loaded", audit.Token);
+                await AwaitNetworkReadAsync();
+                Assert.Equal(expectedNetwork, player.Status.NetworkSource, "file-loaded 必须读取本文件来源");
+                Assert.Equal(2800000d, player.Status.NetworkBytesPerSecond);
+            }
+            if (step is "stale-read" or "stale-observation" or "error-read")
+            {
+                await AwaitNetworkReadAsync();
+                Assert.False(player.Status.NetworkSource, "迟到网络来源不得覆盖新文件或更新的属性事件");
+            }
+        }
+        var exit = await handle.WaitForExitAsync(audit.Token);
+        Assert.Equal(PlaybackEndReason.Unknown, exit.Reason, "新文件不能继承前一个文件的 EOF");
+        Assert.Null(player.Status.NetworkBytesPerSecond);
+        Assert.False(player.Status.NetworkSource);
+        await audit.Completion;
+        audit.Check();
+        Assert.Equal(6, audit.Events.Count(entry => entry == "network-source-read"), "每个 file-loaded 只读一次，不附加轮询");
+        audit.AssertExited();
+
+        Task AwaitNetworkReadAsync() => ((Task)handle.GetType().GetField("_networkSourceRead",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(handle)!).WaitAsync(audit.Token);
     }
 
     private static async Task CancelAsync()
@@ -309,6 +453,11 @@ internal static class MpvProcessTests
         await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
         var pending = reader.ReadLineAsync(lifetime.Token).AsTask();
         var stage = 0;
+        var networkSource = false;
+        var staleNetworkRead = false;
+        var staleNetworkObservation = false;
+        var errorNetworkRead = false;
+        var closeNetworkRead = false;
         while (await pending is { } request)
         {
             using var json = JsonDocument.Parse(request);
@@ -361,6 +510,85 @@ internal static class MpvProcessTests
             else
             {
                 await audit.WriteLineAsync(verb is "get_property" or "get_property_string" ? "get" : "control");
+                if (mode == "rates" && verb == "get_property")
+                {
+                    switch (command[1].GetString())
+                    {
+                        case "network-rate-fixture-first":
+                            networkSource = true;
+                            await writer.WriteLineAsync("""{"event":"start-file"}""");
+                            await writer.WriteLineAsync("""{"event":"property-change","name":"demuxer-via-network","data":true}""");
+                            await writer.WriteLineAsync("""{"event":"property-change","name":"cache-speed","data":2500000}""");
+                            break;
+                        case "network-rate-fixture-same-start":
+                            await writer.WriteLineAsync("""{"event":"start-file"}""");
+                            await writer.WriteLineAsync("""{"event":"property-change","name":"cache-speed","data":2750000}""");
+                            break;
+                        case "network-rate-fixture-local-start":
+                            networkSource = false;
+                            await writer.WriteLineAsync("""{"event":"start-file"}""");
+                            await writer.WriteLineAsync("""{"event":"property-change","name":"cache-speed","data":0}""");
+                            break;
+                        case "network-rate-fixture-loaded":
+                            await writer.WriteLineAsync("""{"event":"file-loaded"}""");
+                            break;
+                        case "network-rate-fixture-local-confirm":
+                            await writer.WriteLineAsync("""{"event":"property-change","name":"demuxer-via-network","data":false}""");
+                            await writer.WriteLineAsync("""{"event":"property-change","name":"cache-speed","data":0}""");
+                            break;
+                        case "network-rate-fixture-network-again":
+                            networkSource = true;
+                            await writer.WriteLineAsync("""{"event":"start-file"}""");
+                            await writer.WriteLineAsync("""{"event":"property-change","name":"demuxer-via-network","data":true}""");
+                            await writer.WriteLineAsync("""{"event":"property-change","name":"cache-speed","data":2600000}""");
+                            break;
+                        case "network-rate-fixture-stale-read":
+                            staleNetworkRead = true;
+                            await writer.WriteLineAsync("""{"event":"file-loaded"}""");
+                            await writer.WriteLineAsync("""{"event":"start-file"}""");
+                            await writer.WriteLineAsync("""{"event":"property-change","name":"cache-speed","data":0}""");
+                            break;
+                        case "network-rate-fixture-stale-observation":
+                            staleNetworkRead = false;
+                            staleNetworkObservation = true;
+                            await writer.WriteLineAsync("""{"event":"property-change","name":"demuxer-via-network","data":true}""");
+                            await writer.WriteLineAsync("""{"event":"file-loaded"}""");
+                            await writer.WriteLineAsync("""{"event":"property-change","name":"demuxer-via-network","data":false}""");
+                            break;
+                        case "network-rate-fixture-error-read":
+                            errorNetworkRead = true;
+                            await writer.WriteLineAsync("""{"event":"file-loaded"}""");
+                            break;
+                        case "network-rate-fixture-close-read":
+                            closeNetworkRead = true;
+                            await writer.WriteLineAsync("""{"event":"file-loaded"}""");
+                            break;
+                        case "demuxer-via-network":
+                            await audit.WriteLineAsync("network-source-read");
+                            if (closeNetworkRead) return 0;
+                            if (errorNetworkRead)
+                            {
+                                await writer.WriteLineAsync(JsonSerializer.Serialize(new { request_id = id, error = "property unavailable", data = true }));
+                                continue;
+                            }
+                            // The reply is consumed by the real asynchronous refresh. Emit a distinct
+                            // rate first so the status subscriber can wait for its final application.
+                            if (!staleNetworkRead && !staleNetworkObservation)
+                                await writer.WriteLineAsync("""{"event":"property-change","name":"cache-speed","data":2800000}""");
+                            await writer.WriteLineAsync(JsonSerializer.Serialize(new { request_id = id, error = "success", data = networkSource }));
+                            continue;
+                        case "network-rate-fixture-end":
+                            await writer.WriteLineAsync("""{"event":"end-file","reason":"eof"}""");
+                            await writer.WriteLineAsync("""{"event":"property-change","name":"cache-speed","data":9000000}""");
+                            break;
+                        case "network-rate-fixture-next":
+                            await writer.WriteLineAsync("""{"event":"start-file"}""");
+                            await writer.WriteLineAsync("""{"event":"property-change","name":"cache-speed","data":3000000}""");
+                            break;
+                        case "network-rate-fixture-close":
+                            return 0;
+                    }
+                }
             }
             await writer.WriteLineAsync(JsonSerializer.Serialize(new { request_id = id, error = "success", data = 1234.5 }));
             if (stage == 4 && mode is "eof" or "error")

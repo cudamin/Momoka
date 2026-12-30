@@ -114,6 +114,20 @@ public static class PlayerMenuCatalog
                 Shortcut = BackgroundClickShortcut,
                 State = new PlayerMenuState(ActivationClickSettingProperty, PlayerMenuMatch.Bool)
             },
+            new PlayerMenuNode(PlayerMenuKind.Command, "显示实时网速", [], "", [])
+            {
+                HostAction = NetworkSpeedAction,
+                Shortcut = NetworkSpeedAction,
+                AutomationId = "PlayerNetworkSpeedToggle",
+                State = new PlayerMenuState(NetworkSpeedSettingProperty, PlayerMenuMatch.Bool)
+            },
+            new PlayerMenuNode(PlayerMenuKind.Command, "显示文件信息", [], "", [])
+            {
+                HostAction = FileInfoAction,
+                Shortcut = FileInfoAction,
+                AutomationId = "PlayerFileInfoToggle",
+                State = new PlayerMenuState(FileInfoSettingProperty, PlayerMenuMatch.Bool)
+            },
             Item("skip-to-silence", "跳到下一个静音位置", "", "script-message-to", MpvAnalysis.ScriptName, "silence")
                 with { Requirement = PlayerMenuRequirement.SilenceDetection,
                     RequireProperties = [MpvAnalysis.ReadyProperty, MpvAnalysis.SilenceProperty] },
@@ -442,6 +456,16 @@ public static class PlayerMenuCatalog
     /// </summary>
     public const string ActivationClickSettingProperty = "momoka/settings/activation-click";
 
+    /// <summary>Host action and setting key for the current video download-rate readout.</summary>
+    public const string NetworkSpeedAction = "toggle-network-speed";
+
+    public const string NetworkSpeedSettingProperty = "momoka/settings/network-speed";
+
+    /// <summary>Host action and setting key for the file metadata subline.</summary>
+    public const string FileInfoAction = "toggle-file-info";
+
+    public const string FileInfoSettingProperty = "momoka/settings/file-info";
+
     /// <summary>
     /// 目录行右列要显示的快捷键文字：动作 Id → 当前生效键的屏上写法。取自 <see cref="ShortcutCatalog.Resolve"/>，
     /// 所以设置页重绑后这里跟着变；显式解绑的动作不进表，那一行就不显示右列，而不是显示一个按下去没用的键。
@@ -455,8 +479,9 @@ public static class PlayerMenuCatalog
     /// The distinct property keys any row's <see cref="PlayerMenuNode.State"/> reads, deduplicated — 解码方式's
     /// eight rows share one 「hwdec」 read. The client reads exactly these when the 画面菜单 opens and ticks each
     /// row against the answers（<see cref="PlayerMenuNode.IsCheckedBy"/>）, so the read cost is one round trip
-    /// per property however many rows use it. 唯一例外是 <see cref="ActivationClickSettingProperty"/>：它不是
-    /// mpv 属性，宿主填设置值；读表时先认它，别发给 mpv。
+    /// per property however many rows use it. Host setting keys such as
+    /// <see cref="ActivationClickSettingProperty"/>, <see cref="NetworkSpeedSettingProperty"/> and
+    /// <see cref="FileInfoSettingProperty"/> are filled from preferences rather than queried from mpv.
     /// </summary>
     public static IReadOnlyList<string> CheckProperties { get; } =
         [.. Flatten(Root)

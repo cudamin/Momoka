@@ -89,12 +89,6 @@ public abstract record DanmakuCommand
 
     public sealed record PanelState(long Generation, long? FileGeneration, DanmakuPanelState State) : DanmakuCommand;
 
-    public sealed record InputState(bool Visible, bool CanSend, bool Busy, string Context, bool PreserveDraft)
-        : DanmakuCommand;
-
-    public sealed record InputResult(string Context, string RequestId, bool Success, string Message)
-        : DanmakuCommand;
-
     public sealed record ShowText(string Message, int DurationMilliseconds, DanmakuFileTarget? Target = null)
         : DanmakuCommand;
 }
@@ -158,7 +152,7 @@ public sealed record DanmakuPanelState(
 
 /// <summary>
 /// 弹幕会话与桌面壳之间的唯一高层次接缝：播放快照与代次核验、媒体元数据查询、
-/// 图层/原生面板/原生输入指令派发，以及界面通知与偏好广播。
+/// 图层/原生面板指令派发，以及界面通知与偏好广播。
 /// </summary>
 public interface IDanmakuPlaybackHost
 {

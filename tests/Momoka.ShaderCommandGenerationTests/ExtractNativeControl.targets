@@ -5,6 +5,7 @@
       <BackendSource ParameterType="System.String" Required="true" />
       <NativeSource ParameterType="System.String" Required="true" />
       <UiSource ParameterType="System.String" Required="true" />
+      <DisplaySource ParameterType="System.String" Required="true" />
       <ServiceSource ParameterType="System.String" Required="true" />
       <OutputDirectory ParameterType="System.String" Required="true" />
     </ParameterGroup>
@@ -23,6 +24,7 @@
         var backend = File.ReadAllText(BackendSource).Replace("\r\n", "\n");
         var native = File.ReadAllText(NativeSource).Replace("\r\n", "\n");
         var ui = File.ReadAllText(UiSource).Replace("\r\n", "\n");
+        var display = File.ReadAllText(DisplaySource).Replace("\r\n", "\n");
         var imports = backend.Substring(0, unique(backend, "namespace Momoka.Playback;"));
         var handleStart = unique(backend, "internal sealed class LibMpvHandle(");
         var gateStart = unique(backend, "internal sealed class LibMpvLifetimeGate\n");
@@ -46,8 +48,8 @@
             using (var sha = System.Security.Cryptography.SHA256.Create())
                 return BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(file))).Replace("-", "");
         };
-        var inputPaths = new[] { BackendSource, NativeSource, UiSource, ServiceSource };
-        var proofFields = new[] { "Backend", "Native", "Ui", "Service" };
+        var inputPaths = new[] { BackendSource, NativeSource, UiSource, ServiceSource, DisplaySource };
+        var proofFields = new[] { "Backend", "Native", "Ui", "Service", "Display" };
         var proofCode = "#nullable enable\nnamespace Momoka.Tests;\ninternal static class ProductionProof\n{\n";
         var proofJson = "{\n";
         for (var i = 0; i < inputPaths.Length; i++)
@@ -73,11 +75,18 @@
             "    private const string Category = \"mpv\";\n" +
             backend.Substring(runStart, runEnd - runStart) + "\n}\n");
         var uiStart = unique(ui, "    private Task QueuePictureCommand(Func<Task> action)");
-        unique(ui, "    private Task ChangeShaderGroupAsync(ShaderGroup? group, bool pinned, bool automatic = false)");
+        var queueEnd = unique(ui, "    private Task ChangeShaderGroupAsync(ShaderGroup? group, bool pinned, bool automatic = false)");
         var uiEnd = unique(ui, "\n    /// <summary>\n    /// Runs one 画面 menu row:");
         if (uiEnd <= uiStart) throw new InvalidOperationException("Invalid shader UI boundary order");
         save("ShaderChoice.g.cs", header + "using Momoka.Mpv;\nusing Momoka.Playback;\nnamespace Momoka.Tests;\n" +
             "internal sealed partial class ShaderChoiceBoundary\n{\n" + ui.Substring(uiStart, uiEnd - uiStart) + "\n}\n");
+        var displayMarker = unique(display, "Task PushPlayerDisplayAsync()");
+        var displayStart = display.LastIndexOf('\n', displayMarker) + 1;
+        var displayEnd = display.LastIndexOf("\n}", StringComparison.Ordinal);
+        if (queueEnd <= uiStart || displayEnd <= displayStart) throw new InvalidOperationException("Invalid player display boundary order");
+        save("PlayerDisplayBoundary.g.cs", header + "using Momoka.Diagnostics;\nusing Momoka.Mpv;\nnamespace Momoka.Tests;\n" +
+            "internal sealed partial class PlayerDisplayBoundary\n{\n" + ui.Substring(uiStart, queueEnd - uiStart) +
+            display.Substring(displayStart, displayEnd - displayStart) + "\n}\n");
         save("LibMpvAbi.g.cs", header + "using System.Runtime.InteropServices;\nnamespace Momoka.Mpv;\n" +
             "internal static partial class LibMpvNative\n{\n" + native.Substring(formats, nativeEnd - formats) + "\n}\n");
       ]]></Code>
@@ -89,12 +98,14 @@
       ServiceSource="$(ShaderServiceSource)"
       NativeSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Core\Mpv\LibMpvNative.cs"
       UiSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\ViewModels\PlayerViewModel.Mpv.cs"
+      DisplaySource="$(ShaderDisplaySource)"
       OutputDirectory="$(IntermediateOutputPath)R051" />
     <ItemGroup>
       <Compile Include="$(IntermediateOutputPath)R051\LibMpvHandle.g.cs" />
       <Compile Include="$(IntermediateOutputPath)R051\LibMpvCommand.g.cs" />
       <Compile Include="$(IntermediateOutputPath)R051\LibMpvAbi.g.cs" />
       <Compile Include="$(IntermediateOutputPath)R051\ShaderChoice.g.cs" />
+      <Compile Include="$(IntermediateOutputPath)R051\PlayerDisplayBoundary.g.cs" />
       <Compile Include="$(IntermediateOutputPath)R051\ProductionProof.g.cs" />
     </ItemGroup>
   </Target>

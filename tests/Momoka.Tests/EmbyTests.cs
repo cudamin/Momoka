@@ -1422,6 +1422,55 @@ internal static class EmbyTests
             Assert.Equal("599.1MB", PlaybackTitles.Subline(new MediaSource { Size = 628_201_882L }));
         });
 
+        Test("电影文件信息：组名按字段独立展示，剧集及详情保持完整信息", () =>
+        {
+            var source = new MediaSource
+            {
+                Path = @"D:\media\Movie.2160p.x265-Studio · GreenTea.mkv",
+                Size = 9_010_000_000L,
+                MediaStreams =
+                {
+                    new MediaStream { Type = "Video", Codec = "hevc", Height = 2160 },
+                    new MediaStream { Type = "Audio", Codec = "aac" }
+                }
+            };
+            const string info = "8.4GB  ·  4K  ·  x265  ·  AAC";
+            const string group = "Studio · GreenTea";
+            Assert.Equal(info, PlaybackTitles.DisplaySubline(source, movie: true));
+            Assert.Equal(group, PlaybackTitles.Group(source, movie: true));
+            Assert.Equal(info + "  ·  " + group, PlaybackTitles.DisplaySubline(source, movie: false));
+            Assert.Equal("", PlaybackTitles.Group(source, movie: false));
+            Assert.Equal(info + "  ·  " + group, PlaybackTitles.Subline(source));
+            Assert.Equal(source.ToFileInfoLabel(compactSize: true), PlaybackTitles.Subline(source));
+
+            // 组名中也可出现文件信息分隔符，拆分只跳过组名字段，不裁剪拼好的文字。
+            source.Path = @"D:\media\Movie-Studio  ·  GreenTea.mkv";
+            Assert.Equal("8.4GB  ·  4K  ·  HEVC  ·  AAC", PlaybackTitles.DisplaySubline(source, movie: true));
+            Assert.Equal("Studio  ·  GreenTea", PlaybackTitles.Group(source, movie: true));
+        });
+
+        Test("电影文件信息：无组名与仅组名分别收起空块，换源不保留旧值", () =>
+        {
+            foreach (var path in new string?[] { null, "", @"D:\media\Movie.mkv", @"D:\media\Movie- .mkv" })
+            {
+                var source = new MediaSource { Path = path, Size = 628_201_882L };
+                Assert.Equal("599.1MB", PlaybackTitles.DisplaySubline(source, movie: true));
+                Assert.Equal("", PlaybackTitles.Group(source, movie: true));
+            }
+            var groupOnly = new MediaSource { Path = @"D:\media\Movie-组名.mkv" };
+            Assert.Equal("", PlaybackTitles.DisplaySubline(groupOnly, movie: true));
+            Assert.Equal("组名", PlaybackTitles.Group(groupOnly, movie: true));
+            Assert.Equal("组名", PlaybackTitles.DisplaySubline(groupOnly, movie: false));
+            groupOnly.Path = @"D:\media\Movie-另一组.mkv";
+            Assert.Equal("另一组", PlaybackTitles.Group(groupOnly, movie: true));
+            groupOnly.Path = @"D:\media\Movie.mkv";
+            Assert.Equal("", PlaybackTitles.Group(groupOnly, movie: true));
+            Assert.Equal("", PlaybackTitles.DisplaySubline(null, movie: true));
+            Assert.Equal("", PlaybackTitles.Group(null, movie: true));
+            Assert.Equal("", PlaybackTitles.DisplaySubline(null, movie: false));
+            Assert.Equal("", PlaybackTitles.Group(null, movie: false));
+        });
+
         Test("文件信息行：名字里写明 x264/x265 时用那个写法", () =>
         {
             // 文件名写了 x265：HEVC 那一格改读 x265（用户令 2026-10-23）。

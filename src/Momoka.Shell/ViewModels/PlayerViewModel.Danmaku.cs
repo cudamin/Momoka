@@ -1,5 +1,4 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using Momoka.Configuration;
 using Momoka.Danmaku;
 using Momoka.Emby;
@@ -21,17 +20,6 @@ public sealed partial class PlayerViewModel
     [ObservableProperty]
     public partial string DanmakuStatus { get; set; } = "弹幕来源：弹弹play；搜索作品后选择对应剧集。";
 
-    [ObservableProperty]
-    public partial string DanmakuDraft { get; set; } = "";
-
-    [ObservableProperty]
-    public partial string DanmakuSendStatus { get; set; } = "";
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DanmakuSendButtonText))]
-    [NotifyPropertyChangedFor(nameof(DanmakuSendEnabled))]
-    public partial bool DanmakuSending { get; set; }
-
     internal event Action? DanmakuRequested;
     internal event Action<string>? DanmakuMatchFailed;
 
@@ -43,7 +31,6 @@ public sealed partial class PlayerViewModel
     internal DanmakuHeat DanmakuHeatmap => _danmaku.Heatmap;
     public bool DanmakuHeatVisible => _danmaku.HeatVisible;
     public string DanmakuToggleLabel => DanmakuShown ? "关闭弹幕" : "开启弹幕";
-    public bool DanmakuSendSupported => _danmaku.SendSupported;
     internal string DanmakuSearchTitle => _danmaku.SearchTitle;
     internal string DanmakuSearchEpisode => _danmaku.SearchEpisode;
     internal string DanmakuSearchSeason => _danmaku.SearchSeason;
@@ -61,14 +48,6 @@ public sealed partial class PlayerViewModel
     internal IReadOnlyList<DanmakuSourceOption> DanmakuSearchSources() => _danmaku.SearchSources();
 
     internal bool DanmakuSourceReady(DanmakuSource source) => _danmaku.SourceReady(source);
-
-    public bool DanmakuInputVisible => _danmaku.InputVisible;
-    public Visibility DanmakuInputVisibility => DanmakuInputVisible ? Visibility.Visible : Visibility.Collapsed;
-    public bool DanmakuCanSend => _danmaku.CanSend;
-    public Visibility DanmakuSendVisibility => DanmakuCanSend ? Visibility.Visible : Visibility.Collapsed;
-    public bool DanmakuSendEnabled => _danmaku.SendEnabled;
-    public string DanmakuInputPlaceholder => Localization.UiText.Translate(_danmaku.InputPlaceholder);
-    public string DanmakuSendButtonText => Localization.UiText.Translate(_danmaku.SendButtonText);
 
     internal Task<string> DanmakuEntryAirDateAsync() => _danmaku.EntryAirDateAsync(_lifetime.Token);
 
@@ -114,18 +93,12 @@ public sealed partial class PlayerViewModel
         _danmaku.AutoMatchAsync(item, keep?.Select(selection =>
             new DanmakuSelection(selection.Source, selection.Episode)).ToArray());
 
-    [RelayCommand]
-    private Task SendDanmakuAsync() => _danmaku.SendAsync();
-
-    internal void ResetDanmakuInput(bool preserveDraft = false) => _danmaku.ResetInput(preserveDraft);
-
     internal void RefreshDanmakuProperties() => _danmaku.OnSettingsChanged();
 
     internal void ResetDanmaku(EmbyItem? item) => _danmaku.Reset(item, item is null ? null : _parent);
 
     internal void DanmakuScriptReady(long serial) => _danmaku.OnScriptReady(serial);
     private void DanmakuScriptLoaded(string receipt) => _danmaku.OnScriptLoaded(receipt);
-    private Task SendNativeDanmakuAsync(string payload) => _danmaku.SendNativeAsync(payload);
 
     private Task HandleNativeDanmakuPanelAsync(string payload) =>
         MpvDanmaku.ParsePanelRequest(payload) is { } request
@@ -160,35 +133,6 @@ public sealed partial class PlayerViewModel
                 if (_danmaku.Heatmap.IsEmpty) DanmakuHeatCaption = null;
                 OnPropertyChanged(nameof(DanmakuHeatmap));
                 break;
-            case nameof(DanmakuSession.SendSupported):
-                OnPropertyChanged(nameof(DanmakuSendSupported));
-                break;
-            case nameof(DanmakuSession.InputVisible):
-                OnPropertyChanged(nameof(DanmakuInputVisible));
-                OnPropertyChanged(nameof(DanmakuInputVisibility));
-                break;
-            case nameof(DanmakuSession.CanSend):
-                OnPropertyChanged(nameof(DanmakuCanSend));
-                OnPropertyChanged(nameof(DanmakuSendVisibility));
-                break;
-            case nameof(DanmakuSession.SendEnabled):
-                OnPropertyChanged(nameof(DanmakuSendEnabled));
-                break;
-            case nameof(DanmakuSession.InputPlaceholder):
-                OnPropertyChanged(nameof(DanmakuInputPlaceholder));
-                break;
-            case nameof(DanmakuSession.Sending):
-                DanmakuSending = _danmaku.Sending;
-                break;
-            case nameof(DanmakuSession.SendButtonText):
-                OnPropertyChanged(nameof(DanmakuSendButtonText));
-                break;
-            case nameof(DanmakuSession.SendStatus):
-                DanmakuSendStatus = Localization.UiText.Translate(_danmaku.SendStatus);
-                break;
-            case nameof(DanmakuSession.Draft):
-                DanmakuDraft = _danmaku.Draft;
-                break;
             case nameof(DanmakuSession.Status):
                 DanmakuStatus = _danmaku.Status;
                 break;
@@ -200,6 +144,4 @@ public sealed partial class PlayerViewModel
                 break;
         }
     }
-
-    partial void OnDanmakuDraftChanged(string value) => _danmaku.Draft = value;
 }

@@ -132,12 +132,6 @@ internal sealed partial class ShellNavigationProbe
             Require(DanmakuRows(page).OfType<SettingFontRow>().Any(row => row.Label == "弹幕字体"), "未接入本机字体选择");
             await SaveProbeScreenAsync($"settings-danmaku-on-{width}-screen.png");
 
-            var inputToggle = Descendants(page).OfType<ToggleSwitch>().Single(control => AutomationProperties.GetName(control) == "显示弹幕输入栏");
-            // 2026-11-08 出厂关（「把当前的系统设置设为默认」）：这一行验的是开关写回，不再假设初始是开。
-            Require(!inputToggle.IsOn, "出厂输入栏不是关闭");
-            inputToggle.IsOn = true;
-            await LayoutAsync(page);
-            Require(fixture.Settings.Danmaku.ShowInput && fixture.Settings.Danmaku.Show, "打开输入栏影响了弹幕显示或未保存偏好");
             var heatToggle = Descendants(page).OfType<ToggleSwitch>()
                 .Single(control => AutomationProperties.GetName(control) == "在进度条显示弹幕热力");
             Require(heatToggle.IsOn && fixture.Settings.Danmaku.ShowHeatmap, "热力开关默认值或自动化定位不一致");
@@ -156,7 +150,6 @@ internal sealed partial class ShellNavigationProbe
             ((IToggleProvider)new ToggleSwitchAutomationPeer(show).GetPattern(PatternInterface.Toggle)).Toggle();
             await UntilAsync(() => page.IsContentMotionSettled);
             await LayoutAsync(page);
-            Require(fixture.Settings.Danmaku.ShowInput && DanmakuRows(page).OfType<SettingToggleRow>().Any(row => row.Label == "显示弹幕输入栏"), "恢复弹幕未保留输入栏偏好或未恢复开关");
             heatToggle = Descendants(page).OfType<ToggleSwitch>()
                 .Single(control => AutomationProperties.GetName(control) == "在进度条显示弹幕热力");
             Require(!heatToggle.IsOn && !fixture.Settings.Danmaku.ShowHeatmap, "恢复弹幕后热力行未保留关闭偏好");
@@ -382,13 +375,6 @@ internal sealed partial class ShellNavigationProbe
             RequireSearchRadius(Get<TextBox>(panel, "TitleBox"));
             RequirePanelText(Get<TextBox>(panel, "TitleBox"), NativePanelContrast);
             await DanmakuPanelTmdbSearchAsync(panel, vm, transport, width);
-            Require(!fixture.Settings.Danmaku.ShowInput && !vm.DanmakuInputVisible, "合并模式默认应隐藏发送栏");
-            vm.ChangeDanmakuPreferences(settings => settings.ShowInput = true);
-            Require(vm.DanmakuInputVisible, "合并模式开启输入栏后未显示发送栏");
-            vm.ChangeDanmakuPreferences(settings => settings.Source = DanmakuSourceMode.DanmuApi);
-            Require(!vm.DanmakuInputVisible, "danmu_api 来源仍显示发送栏");
-            vm.ChangeDanmakuPreferences(settings => settings.Source = DanmakuSourceMode.Both);
-            Require(vm.DanmakuInputVisible, "回到合并模式没有恢复发送栏");
             tabs.SelectedItem = Get<SelectorBarItem>(panel, "DisplayTab");
             await LayoutAsync(panel);
             var opacity = Get<Slider>(panel, "OpacitySlider");

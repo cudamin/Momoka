@@ -9,9 +9,8 @@ namespace DanmakuReview;
 
 internal static class Program
 {
-    private static async Task<int> Main()
+    private static int Main()
     {
-        var sendProbeFailures = await SendProbeTests.RunAsync();
         PrivacyTests.Register();
         SessionBoundaryTests.Register();
         Momoka.Tests.TestHarness.Test("TMDB 面板搜索：意外失败有提示且按钮恢复，不逸出UI事件", () =>
@@ -431,22 +430,6 @@ internal static class Program
             Momoka.Tests.Assert.Equal(0, panel.Count);
             Momoka.Tests.Assert.True(panel.SearchEnabled);
         });
-        foreach (var pipeline in new[] { VideoPipelineKind.Integrated, VideoPipelineKind.Standalone })
-            foreach (var source in new[] { DanmakuSourceMode.DandanPlay, DanmakuSourceMode.DanmuApi, DanmakuSourceMode.Both })
-                Momoka.Tests.TestHarness.Test($"danmaku input preference {pipeline} {source}", () =>
-                {
-                    var settings = Settings();
-                    settings.Danmaku.Source = source;
-                    settings.Mpv.Pipeline = pipeline;
-                    settings.Danmaku.ShowInput = true;
-                    Momoka.Tests.Assert.Equal(DanmakuSourceRules.CanSend(source), new SettingsRows(settings).Labels().Contains("显示弹幕输入栏"));
-                    settings.Danmaku.Show = false;
-                    Momoka.Tests.Assert.False(new SettingsRows(settings).Labels().Contains("显示弹幕输入栏"));
-                    settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
-                    settings.Danmaku.Show = true;
-                    Momoka.Tests.Assert.True(new SettingsRows(settings).Labels().Contains("显示弹幕输入栏"));
-                    Momoka.Tests.Assert.True(settings.Danmaku.ShowInput);
-                });
         Momoka.Tests.TestHarness.Test("review settings probe registration and restoration contract", () =>
         {
             var root = new DirectoryInfo(AppContext.BaseDirectory);
@@ -458,13 +441,13 @@ internal static class Program
                 Momoka.Tests.Assert.Contains($"ReviewSettingsAvailabilityAsync({width}), 60, section: ShellProbeSections.Settings", runner);
             foreach (var contract in new[] { "CreateMotionSettingsPage", "BeginSettingsFixtureVisit", "SelectRow", "AssertRow", "FrameInterpolationMode.Smooth",
                 "FrameInterpolationMode.Off", "DanmakuSourceMode.DanmuApi", "DanmakuSourceMode.DandanPlay", "settings.Video.VideoSync == \"audio\"",
-                "settings.Danmaku.ShowInput", "new RejectNetwork()", "SaveProbeScreenAsync", "MountProbePage(page, restoreWindow: true)" })
+                "new RejectNetwork()", "SaveProbeScreenAsync", "MountProbePage(page, restoreWindow: true)" })
                 Momoka.Tests.Assert.Contains(contract, probe);
             Momoka.Tests.Assert.Contains("private void RemoveProbePage<T>", runner);
             Momoka.Tests.Assert.Contains("page.Release();", runner);
             Momoka.Tests.Assert.DoesNotContain("PlayAsync(", probe);
         });
-        return Momoka.Tests.TestHarness.Run() == 0 && sendProbeFailures == 0 ? 0 : 1;
+        return Momoka.Tests.TestHarness.Run();
     }
 
     private static AppSettings Settings()
@@ -664,27 +647,4 @@ internal sealed partial class Panel(PanelEndpoint endpoint)
     { Results.SelectedItem = _dandanResults.First(); OnLoad(this, new()); }
     internal void LoadCustomFirst()
     { CustomResults.SelectedItem = _customResults.First(); OnLoad(this, new()); }
-}
-
-// 2026-12-20：来源边界不再切片 PlayerViewModel.Danmaku*.cs；本类型只作为发送探针夹具的
-// PlayerViewModel 薄适配器替身，承接探针直接调用的内部转发入口（ResetDanmakuInput、AutoMatchDanmakuAsync）。
-internal sealed partial class Host
-{
-    internal Host(AppSettings settings) => _ = settings;
-    internal string DanmakuDraft { get; set; } = "";
-    internal int AutoMatches { get; private set; }
-    internal IReadOnlyList<(DanmakuSource Source, DandanPlayEpisode Episode)> KeptSelections { get; private set; } = [];
-
-    internal void ResetDanmakuInput(bool preserveDraft = false)
-    {
-        if (!preserveDraft) DanmakuDraft = "";
-    }
-
-    internal Task AutoMatchDanmakuAsync(EmbyItem item,
-        IReadOnlyList<(DanmakuSource Source, DandanPlayEpisode Episode)>? keep = null)
-    {
-        AutoMatches++;
-        KeptSelections = keep ?? [];
-        return Task.CompletedTask;
-    }
 }

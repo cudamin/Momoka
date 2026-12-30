@@ -50,9 +50,33 @@ internal sealed partial class ShellNavigationProbe
                 var scroller = Get<ScrollView>(home, "Scroller");
                 var repeater = Get<ItemsRepeater>(home, "ShelfRepeater");
                 var line = ((ValueTuple<double, bool>)Call(home, "MeasureCoversLine")!).Item1;
-                await LayoutAtClientSizeAsync(home, width, (int)Math.Ceiling(_root.ActualHeight + line + 10 - scroller.ActualHeight));
+                var requestedHeight = (int)Math.Ceiling(_root.ActualHeight + line + 10 - scroller.ActualHeight);
+                var requestedScrollerHeight = scroller.ActualHeight + requestedHeight - _root.ActualHeight;
+                RecordHomeReturnPrerequisites("navigation-before-resize", frame, home, repeater, width, requestedHeight, line);
+                await LayoutAtClientSizeAsync(home, width, requestedHeight);
+                try
+                {
+                    await UntilAsync(() =>
+                    {
+                        _root.UpdateLayout();
+                        var scale = _root.XamlRoot.RasterizationScale;
+                        return Interop.Native.GetClientRect(_window!.Handle, out var client)
+                            && Math.Abs(client.Width - Math.Round(width * scale)) <= 1
+                            && Math.Abs(client.Height - Math.Round(requestedHeight * scale)) <= 1
+                            && Math.Abs(_root.ActualWidth - width) < 1
+                            && Math.Abs(_root.ActualHeight - requestedHeight) < 1
+                            && Math.Abs(scroller.ActualHeight - requestedScrollerHeight) < 1;
+                    });
+                }
+                catch (TimeoutException error)
+                {
+                    throw new InvalidOperationException("主页阈值夹具尺寸未落定："
+                        + RecordHomeReturnPrerequisites("navigation-resize-failed", frame, home, repeater, width, requestedHeight, line), error);
+                }
+                RecordHomeReturnPrerequisites("navigation-after-resize", frame, home, repeater, width, requestedHeight, line);
                 fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.Auto;
                 Call(home, "UpdateLibraryOverlay");
+                RecordHomeReturnPrerequisites("navigation-before-threshold", frame, home, repeater, width, requestedHeight, line);
                 Require(!home.ViewModel.LibraryOnBanner && scroller.ActualHeight > line,
                     "默认档夹具没有落在媒体库下方的阈值边缘");
 
@@ -126,5 +150,22 @@ internal sealed partial class ShellNavigationProbe
             RemoveProbeFrame(frame);
             ResizeProbeClient(1420, 980);
         }
+    }
+
+    private string RecordHomeReturnPrerequisites(string stage, Frame frame, HomePage home, ItemsRepeater repeater,
+        int requestedWidth = 0, int requestedHeight = 0, double line = double.NaN)
+    {
+        var nativeRead = Interop.Native.GetClientRect(_window!.Handle, out var client);
+        var scroller = Get<ScrollView>(home, "Scroller");
+        var foldPlacedAt = Get<long>(home, "_foldPlacedAt");
+        var reading = $"stage={stage}; requested={requestedWidth}x{requestedHeight}; nativeRead={nativeRead}; native={client.Width}x{client.Height}; "
+            + $"scale={_root.XamlRoot.RasterizationScale:0.###}; root={_root.ActualWidth:0.###}x{_root.ActualHeight:0.###}; "
+            + $"content={frame.Content?.GetType().Name ?? "null"}; currentHome={ReferenceEquals(frame.Content, home)}; xamlRoot={home.XamlRoot is not null}; loaded={home.IsLoaded}; "
+            + $"home={home.ActualWidth:0.###}x{home.ActualHeight:0.###}; scroller={scroller.ActualWidth:0.###}x{scroller.ActualHeight:0.###}; "
+            + $"line={line:0.###}; libraryOnBanner={home.ViewModel.LibraryOnBanner}; foldPlacedAt={foldPlacedAt}; foldAge={Environment.TickCount64 - foldPlacedAt}; "
+            + $"targets={ShelfTargets(repeater).Count()}; animationsEnabled={HomeMotion.AnimationsEnabled}";
+        File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "home-return-prerequisites.txt"),
+            reading + Environment.NewLine);
+        return reading;
     }
 }

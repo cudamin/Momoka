@@ -2,7 +2,7 @@ using Momoka.Configuration;
 
 namespace Momoka.Danmaku;
 
-/// <summary>来源模式、可用性、发送能力与手动搜索可选来源的唯一判据。</summary>
+/// <summary>来源模式、可用性与手动搜索可选来源的唯一判据。</summary>
 public static class DanmakuSourceRules
 {
     public static bool Includes(DanmakuSourceMode mode, DanmakuSource source) => source switch
@@ -17,8 +17,6 @@ public static class DanmakuSourceRules
 
     public static bool IncludesDanmuApi(DanmakuSourceMode mode) =>
         mode is DanmakuSourceMode.DanmuApi or DanmakuSourceMode.Both;
-
-    public static bool CanSend(DanmakuSourceMode mode) => IncludesDandanPlay(mode);
 
     /// <summary>只有内置 libmpv 后端能渲染弹幕；外部播放器后端由外部自行负责。</summary>
     public static bool CanRender(MpvSettings settings) => settings.Backend == MpvBackendKind.BuiltInLibMpv;

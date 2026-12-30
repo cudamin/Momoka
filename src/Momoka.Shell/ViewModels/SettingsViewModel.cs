@@ -711,6 +711,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         ShellPrefs.ApplySubtitleTranslation();
         // 独占模式那个开关同样住在视频窗脚本里：恢复默认／恢复配置把这一格盖回去之后也要推一次。
         ShellPrefs.ApplyActivationClick();
+        ShellPrefs.ApplyPlayerDisplay();
 
         // 建行同步完成，后续 Task 只等字体/设备：在 await 前保留本次启动初读错误，不能借另一轮的读数。
         var reload = ReloadAsync();

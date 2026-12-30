@@ -170,7 +170,7 @@ internal static partial class ShortcutTests
         });
         Test("快捷键表：新增动作保留原有动作，Id 不重复、组内默认键不重复、没有一个默认落在保留键上", () =>
         {
-            Assert.Equal(155, ShortcutCatalog.Actions.Count);
+            Assert.Equal(157, ShortcutCatalog.Actions.Count);
 
             var ids = ShortcutCatalog.Actions.Select(a => a.Id).ToList();
             Assert.Equal(ids.Count, ids.Distinct(StringComparer.Ordinal).Count(), "动作 Id 有重复");

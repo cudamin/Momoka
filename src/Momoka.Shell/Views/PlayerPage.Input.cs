@@ -210,7 +210,7 @@ public sealed partial class PlayerPage : IWin32KeySink
     /// </summary>
     private void OnPointerWheel(object sender, PointerRoutedEventArgs e)
     {
-        if (!Attached || e.Handled || _inputSuspended || DanmakuInputFocused) return;
+        if (!Attached || e.Handled || _inputSuspended) return;
         var point = e.GetCurrentPoint(Root);
         var delta = point.Properties.MouseWheelDelta;
         if (delta == 0) return;
@@ -294,9 +294,7 @@ public sealed partial class PlayerPage : IWin32KeySink
     /// </summary>
     private bool OnStripControl(Point point) =>
         Covers(BackButton, point)
-        || Covers(WindowButtons, point)
-        || Covers(DanmakuInputBar, point)
-        || Covers(DanmakuReceiptViewer, point);
+        || Covers(WindowButtons, point);
 
     /// <summary>
     /// One step of the drag, from wherever the OS says the cursor is. Asked of the OS rather than read off

@@ -350,6 +350,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         ShellPrefs.ShortcutsChanged += NativeShortcutsChanged;
         ShellPrefs.DanmakuChanged += RefreshDanmakuProperties;
         ShellPrefs.ActivationClickChanged += NoteActivationClick;
+        ShellPrefs.PlayerDisplayChanged += NotePlayerDisplay;
         _session.SourcesChanged += OnVersionSourcesChanged;
     }
 
@@ -388,6 +389,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         _nativeShortcutLayoutTimer?.Stop();
         ShellPrefs.DanmakuChanged -= RefreshDanmakuProperties;
         ShellPrefs.ActivationClickChanged -= NoteActivationClick;
+        ShellPrefs.PlayerDisplayChanged -= NotePlayerDisplay;
         _danmaku.PropertyChanged -= OnDanmakuPropertyChanged;
         _danmaku.Dispose();
         _session.SourcesChanged -= OnVersionSourcesChanged;
@@ -547,41 +549,14 @@ public sealed partial class PlayerViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(EpisodeControlsVisibility))]
     public partial bool EpisodeControlsVisible { get; set; }
 
-    /// <summary>
-    /// 这个条目挂了几版文件 —— 有第二版才有了「版本」按钮（<see cref="VersionControlsVisibility"/>）。
-    /// <para>
-    /// Emby 上一个条目挂两版是常态（4K 与 1080p、剧场版与导演剪辑版），而绝大多数条目只有一版：
-    /// 一个常年摆在那里、点开只有一行的按钮比没有这个按钮更烦人，所以它按这个数露面。
-    /// 独占模式视频窗里那条菜单项不受这里管 —— uosc 的控件表是静态的，见
-    /// <see cref="PushVersionMenuAsync"/>。
-    /// </para>
-    /// <para>
-    /// **只由「手上这个条目」算出来，不从别处推**（2026-09-21）。它的三个写点全都在
-    /// <see cref="CurrentItem"/> 上，于是无论谁先后动 —— 媒体信息先到、还是单集列表先补齐 —— 这一格
-    /// 都是那次赋值的副产品，两处不可能互相矛盾。原先它是 <c>OnNowPlayingChanged</c> 按
-    /// <c>item.MediaSources.Count</c> 直接写的，而 <see cref="LoadSeriesEpisodesAsync"/> 那个 await 之后又
-    /// 把「手上这个条目」换成了服务器的记录；两边一旦换了次序，控制条上就会出现一颗点开只有
-    /// 「没有可切换的版本」的按钮（自检逮到过，见 <c>ProbeNarration</c> 的 <c>VersionButton</c>）。
-    /// </para>
-    /// <para>
-    /// 与 <see cref="Episodes"/> 之间没有这样的引用关系：那两个按钮由
-    /// <see cref="EpisodeControlsVisible"/> 管，而它在补齐单集列表时是被明写的一行，因为「这个条目是不是
-    /// 单集」本来就不该由列表长度推——剧集详情里只有一集也是单集。
-    /// </para>
-    /// </summary>
+    /// <summary>多版本显隐随 <see cref="CurrentItem"/> 重算，避免晚到详情与菜单不一致（ProbeNarration.VersionButton）；uosc 经 <see cref="NoteVersionCount"/> 同步。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VersionControlsVisibility))]
     public partial bool VersionControlsVisible { get; set; }
 
     /// <summary>
-    /// 手上这个条目 —— 正在播的那一条，带媒体信息与媒体源。三个写点：
-    /// <see cref="PlayerViewModel.Transport.StartPlaybackAsync"/> 拿到详情之后一次，
-    /// <see cref="PlayerViewModel.Transport.LoadSeriesEpisodesAsync"/> 等待服务器记录之后一次（与
-    /// <see cref="Episodes"/> 同一拍），<see cref="PlayerViewModel.Transport.SwitchVersion"/> 换版之后一次。
-    /// <para>
-    /// 它存在的理由是让 <see cref="VersionControlsVisible"/> 无懈可击：列表与「有几版」是同一次赋值的
-    /// 两个结果，没有第二个人需要记得跟着改。见那一格的注释。
-    /// </para>
+    /// 当前条目及媒体源；起播详情、全剧列表补齐和换版时更新。
+    /// 版本显隐与电影文件信息布局在同一次赋值中更新。
     /// </summary>
     internal EmbyItem? CurrentItem
     {
@@ -589,13 +564,14 @@ public sealed partial class PlayerViewModel : ObservableObject
         set
         {
             _currentItem = value;
+            OnPropertyChanged(nameof(IsMovieFileInfo));
+            OnPropertyChanged(nameof(FileInfoPrefix));
+            OnPropertyChanged(nameof(FileGroup));
+            OnPropertyChanged(nameof(FileGroupVisibility));
             _versions = MediaVersionDiscovery.Local(value);
             VersionControlsVisible = _versions.Count > 1;
 
-            // 独占模式视频窗里那颗「版本」按钮吃的是同一个数（用户令 2026-09-23「只有一个版本的情况下
-            // 不显示…」）：uosc 的控件表是静态的，露不露面得宿主把答案告诉它。写在同一格里，「有几版」
-            // 与「那颗按钮该不该在」就是同一次赋值的两个结果，两处不可能互相矛盾 —— 与上面那一格的
-            // 理由一模一样。
+            // uosc 不读取设置或条目，按钮显隐与同一份版本列表一起推送。
             NoteVersionCount();
         }
     }
@@ -664,7 +640,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ChapterStillVisibility))]
     public partial BitmapImage? ChapterStill { get; set; }
 
-    public Visibility SubtitleVisibility => Show(Subtitle is { Length: > 0 });
+    public Visibility SubtitleVisibility => Show(ShowFileInfo && Subtitle is { Length: > 0 });
 
     public Visibility EpisodeControlsVisibility => Show(EpisodeControlsVisible);
 

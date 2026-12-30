@@ -93,6 +93,38 @@ internal static class Program
         foreach (var standalone in new[] { false, true })
         {
             var mode = standalone ? "独占边界" : "合成边界";
+            Test(mode + "：同为网络的新文件没有属性变更也恢复，本地与未知不误报", async () =>
+            {
+                await using var f = new HandleFixture(standalone);
+                const string property = "demuxer-via-network";
+                f.Native.Flags[property] = true;
+                f.Ready();
+                Assert.True(f.Handle.Status.NetworkSource);
+                f.Integer(19, 2500000);
+                Assert.Equal(2500000d, f.Handle.Status.NetworkBytesPerSecond);
+
+                // mpv may suppress true -> true. No ObserveNetwork event is dispatched here.
+                f.Dispatch(LibMpvNative.EventStartFile);
+                Assert.False(f.Handle.Status.NetworkSource);
+                Assert.Null(f.Handle.Status.NetworkBytesPerSecond);
+                f.Integer(19, 3000000);
+                Assert.False(f.Handle.Status.NetworkSource, "加载新文件之前不能借用旧网络身份");
+                f.Dispatch(LibMpvNative.EventFileLoaded);
+                Assert.True(f.Handle.Status.NetworkSource);
+                Assert.Equal(3000000d, f.Handle.Status.NetworkBytesPerSecond);
+
+                f.Native.Flags[property] = false;
+                f.Dispatch(LibMpvNative.EventStartFile);
+                f.Integer(19, 0);
+                Assert.False(f.Handle.Status.NetworkSource);
+                f.Dispatch(LibMpvNative.EventFileLoaded);
+                Assert.False(f.Handle.Status.NetworkSource, "本地文件的零速率不能当网络读数");
+                f.Native.Flags.Remove(property);
+                f.Dispatch(LibMpvNative.EventStartFile);
+                f.Dispatch(LibMpvNative.EventFileLoaded);
+                Assert.False(f.Handle.Status.NetworkSource);
+                Assert.Equal(4, f.Native.Reads.Count(name => name == property), "每个 file-loaded 只读一次网络来源");
+            });
             Test(mode + "：REDIRECT 保持 Exit pending、位置和输出、不发 quit/destroy", async () =>
             {
                 await using var f = new HandleFixture(standalone);

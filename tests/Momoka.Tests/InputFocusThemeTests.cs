@@ -150,18 +150,6 @@ internal static class InputFocusThemeTests
             Assert.Contains("label.Text == \"Ctrl+K\" && shortcut.Combo == label.Text", source);
         });
 
-        Test("输入底色：播放器输入沿用画面玻璃背景，不被普通表单底色覆盖", () =>
-        {
-            var player = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "PlayerPage.xaml"));
-            var input = player.Descendants().Single(element => element.Attribute(Xaml + "Name")?.Value == "DanmakuInputBox");
-            Assert.Equal("{StaticResource PlayerDanmakuInputBrush}", input.Attribute("Background")?.Value);
-            foreach (var dictionary in Painted(new XDocument(new XElement(input))))
-                foreach (var key in new[] { "TextControlBackgroundPointerOver", "TextControlBackgroundFocused" })
-                    Assert.Equal("PlayerDanmakuInputBrush", dictionary.Elements().Single(element =>
-                        element.Attribute(Xaml + "Key")?.Value == key).Attribute("ResourceKey")?.Value);
-            Assert.Equal(2, Painted(new XDocument(new XElement(input))).Count());
-        });
-
         Test("输入焦点：高对比度保留系统颜色与框架输入焦点", () =>
         {
             var contrast = Palette().Descendants().Single(element => element.Name.LocalName == "ResourceDictionary"

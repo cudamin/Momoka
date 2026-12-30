@@ -53,7 +53,6 @@ public sealed partial class DanmakuSession
         _warning = "";
         _sourceSummary = string.Join(" + ",
             selections.Select(selection => DanmakuSourceRules.SourceName(selection.Source)));
-        ResetInput(preserveDraft: true);
         _transfer++;
         SetStatus($"正在加载{_sourceSummary} 弹幕：{_label}…");
         await ClearLayerAsync().ConfigureAwait(true);
@@ -130,7 +129,6 @@ public sealed partial class DanmakuSession
         Raise(nameof(Warning));
         Raise(nameof(SourceSummary));
         Raise(nameof(Transfer));
-        RefreshInput();
         if (_serial == 0)
         {
             SetStatus("弹幕已下载，正在等待播放器图层就绪…");

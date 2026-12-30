@@ -480,8 +480,6 @@
   "播放页的弹幕按钮和 D 快捷键可以随时开关；关闭不丢失外观与屏蔽偏好。": "Toggle at any time with the player's danmaku button or D shortcut. Hiding preserves appearance and blocking preferences.",
   "在进度条显示弹幕热力": "Show danmaku heatmap on seek bar",
   "用已加载弹幕的密度在进度条上画热力条；不额外请求弹幕服务。": "Draw density from loaded danmaku without additional requests to the service.",
-  "显示弹幕输入栏": "Show danmaku input",
-  "在播放器顶部影片标题右侧显示输入栏；关闭不影响观看弹幕。": "Show an input beside the title at the top of the player. Hiding it does not affect viewing danmaku.",
   "弹幕随窗口缩放": "Scale danmaku with window",
   "按播放窗口所在显示器的分辨率等比缩放字号，1080p、1440p、4K 等都会自动适配；普通窗口、最大化与全屏保持一致；极小窗口按画面高度缩小；关闭时保持固定像素字号。": "Scale the font size proportionally to the resolution of the monitor containing the playback window, adapting automatically to 1080p, 1440p, 4K, and other resolutions. Normal, maximized, and full-screen windows keep the same size; very small windows shrink with the picture height. When disabled, keep a fixed pixel size.",
   "防挡字幕": "Keep subtitles clear",

@@ -144,15 +144,7 @@ public sealed partial class PlayerPage
     }
 
     /// <summary>
-    /// 记下指针此刻在画面里的位置，并顺手把左上角那三块玻璃的浓度推到位。
-    /// <para>
-    /// 前两句原来是抄成两份的 —— 十赫兹那条轮询路 <see cref="ReseedPointer(bool)"/> 一份，输入那一侧的
-    /// <c>Moved</c>（WinUI 事件路）一份；2026-09-27 傍晚起它们还各有一句玻璃要说，于是并到这一处。
-    /// </para>
-    /// <para>
-    /// 玻璃写在这里而不是写在 <see cref="Render"/> 里：<c>Render</c> 只在显隐规则改了主意的时候跑，
-    /// 而指针在顶部带里上下走的时候规则什么都不改 —— 「越靠上越深」要的正是那种时候。
-    /// </para>
+    /// 共用轮询与指针事件读数，并立即刷新顶部玻璃：带内移动未必触发 <see cref="Render"/>。
     /// </summary>
     private void NotePointer(Point point, ChromePart part)
     {
@@ -162,12 +154,7 @@ public sealed partial class PlayerPage
     }
 
     /// <summary>
-    /// 左上角那三块玻璃此刻该有多深，0..1（<see cref="ChromeReveal.TopGlassDepth"/> 那条直线）。
-    /// <para>
-    /// 两处答 0：指针读数还没有过（<c>_pointerAt</c> 是 NaN，页面刚构造完正是这一档），或者画面还没排过版
-    /// （高度 0，换算不出来）。这两处那几块要么不在屏上、要么是钉住露出来的（开着菜单、<c>--show-osd</c>
-    /// 拍照那一路），该停在最浅那一档 —— 不能凭空给一块最深的底。
-    /// </para>
+    /// 顶部玻璃深度，按 <see cref="ChromeReveal.TopGlassDepth"/> 换算；未知指针或零高度保持最浅档。
     /// </summary>
     private double TopGlassDepth()
     {
@@ -177,18 +164,8 @@ public sealed partial class PlayerPage
     }
 
     /// <summary>
-    /// 左上角那几块玻璃「深到底」那条线在画面高度的哪个位置 —— 也就是「鼠标走到哪就算靠到顶了」。
-    /// <para>
-    /// 用户令 2026-09-27 傍晚第四批「左上角的颜色深度在鼠标移动到剧名下方那条线之前一点的时候达到最大」：
-    /// 量的是左簇里**最下面那块玻璃**的下沿（有剧名时就是剧名那块 —— 那句话里的「剧名下方那条线」；
-    /// 没有剧名时退到标题那块与返回键里靠下的那一个），再往上让
-    /// <see cref="ChromeReveal.TopGlassFullInset"/> 那么多像素。**量出来的而不是写死的**：剧名的字号、
-    /// 有没有剧名、返回键长多高，任何一样改了它都跟着走。
-    /// </para>
-    /// <para>
-    /// 条子收起时那几个元素还留着上一次排版的高度，这里照量 —— 算出来的仍是「那几块玻璃的下沿」，
-    /// 而真正用得上这个值的时候条子都在屏上（指针就在带子里）。
-    /// </para>
+    /// 以可见标题、文件信息与返回键的最低下沿减 <see cref="ChromeReveal.TopGlassFullInset"/> 作为满深线。
+    /// 收起时沿用布局读数；电影组名同排、文件信息副行和字号变化均由实际几何决定。
     /// </summary>
     private double TopGlassFullAt()
     {
@@ -207,50 +184,16 @@ public sealed partial class PlayerPage
     }
 
     /// <summary>
-    /// 左上角标题簇（返回键、标题框、第二行文件信息框）的**两档尺寸**（用户令 2026-09-28
-    /// 「参考独占模式为集成模式的窗口和全屏设置不一样的标题尺寸」；更晚「把独占模式的标题复刻到集成模式」
-    /// 把两档的数改成照独占的公式推）。
-    /// <para>
-    /// <b>哪一档由窗口形态定：全屏**或最大化**都是大档，只有普通窗口才是小档</b>（用户令 2026-09-28
-    /// 更晚「你就不能跟独占模式一样，全屏的时候放大，窗口化的时候缩小吗」＋「包括进度条上方的按钮」）。
-    /// 独占那一头正是这样：`state.scale = hidpi * (fullormaxed and scale_fullscreen or scale)`
-    /// —— `fullormaxed` 把最大化一起算进 1.3 那一档。判据只有一处：<see cref="BigChrome"/>。
-    /// 这一处摆的也不只是标题簇：<see cref="ApplyTransportScale"/>（进度条上面那一行）与
-    /// <see cref="ApplyWindowGlyphScale"/>（右上三颗窗口命令）都由它带上。
-    /// </para>
-    /// 独占 uosc 顶栏的尺寸全由一个 <c>top_bar_size</c> 推出来（<c>elements/TopBar.lua</c>）：
-    /// 字号 <c>floor((size - ceil(size*0.25)*2) * font_scale)</c>、内缩 <c>margin = floor((size-font_size)/4)</c>、
-    /// 玻璃 <c>size - 2*margin</c> 见方、两行之间的缝 <c>title_spacing = round(1 * scale)</c>、
-    /// 第二行高 <c>alt_title_size = round(font_size * 1.2)</c>、第二行字号 <c>round(alt_title_size * 0.71)</c>
-    /// （2026-09-29 从 0.77 收小，用户令「元数据缩小一点点」，见 TopBar.lua 的 <c>MOMOKA[topbar-subline-size]</c>）、
-    /// 左右内边距 <c>round(font_size / 2)</c>；全屏档把 size 从 40 提到 52（<c>scale_fullscreen = 1.3</c>）。
-    /// 两档数出来是：
+    /// 标题簇随 <see cref="BigChrome"/> 取两档：普通窗口为小档，全屏或最大化为大档。
+    /// 独占 uosc 的 <c>elements/TopBar.lua</c> 由 top_bar_size 40/52 推算几何；文件信息字号
+    /// 取 round(alt_title_size * 0.71)，两管线同步修改见 <c>MOMOKA[topbar-subline-size]</c>。
     /// </summary>
     /// <remarks>
-    /// <list type="bullet">
-    /// <item>窗口档 size 40 / 字号 20 / margin 5 —— 返回键玻璃 30 见方、四周各让 5；标题玻璃高 30、上沿 5、
-    /// 左缘＝返回键玻璃右缘＋<see cref="TitleGap"/>（＝36）；第二行左缘 5、上沿 36（＝返回键玻璃下沿 35＋1）、
-    /// 高 24、左右内边距 10。</item>
-    /// <item>全屏档 size 52 / 字号 26 / margin 6 —— 玻璃 40 见方、让 6；标题玻璃高 40、上沿 6、左缘 47；
-    /// 第二行左缘 6、上沿 47、高 31、左右内边距 13。</item>
-    /// </list>
-    /// <para>
-    /// <b>字号是两套刻度，不是同一个数。</b>几何（玻璃、内缩、缝、行高）照抄 uosc 的值就对，唯独字号要乘
-    /// <b>0.75</b>：uosc 的 `\fs` 按 <b>72 DPI 的 pt</b> 渲染，WinUI 的 <c>FontSize</c> 是 <b>96 DPI 的 px</b>
-    /// （72/96 ＝ 0.75）。实测为证（两头同串）：独占窗口档 `\fs18` 屏上墨迹宽 292、全屏档 `\fs24` 宽 388
-    /// （比值 1.33 ＝ 字号比，说明换算是线性的），而集成照抄 18px 画出来是 385。
-    /// 所以第二行的字号是 <b>12.75 / 16.5</b>（＝ 17×0.75 ／ 22×0.75；第一行的 20 / 26 同样偏大，用户那一轮
-    /// 只点了第二行，见 PROGRESS）。用户令 2026-09-28 更晚「集成模式下面的元数据体积太大了，与独占模式
-    /// 不一致」修的是换算这一条；用户令 2026-09-29「元数据缩小一点点，集成模式和独占模式大小要一致」
-    /// 把独占那头的因子 0.77 收到 0.71（两档 `\fs` 18→17、24→22），这里跟着落 12.75 / 16.5 —— 两头的数
-    /// 必须一起改（TopBar.lua 的 <c>MOMOKA[topbar-subline-size]</c> 有同一份清单）。
-    /// </para>
-    /// <para>
-    /// 窗口档的数就是 XAML 里写的那些，进页面先按窗口档归位（退场那一路直接改
-    /// <c>HostWindow.Fullscreen</c> 不经过 <see cref="ApplyFullscreen"/>，所以这里幂等、进页面就摆一次）。
-    /// 字号不再按「窗口档基准 ×1.3」推：那一版窗口档是 20/16，16×1.3 取整只有 21，而独占全屏那一档是 24
-    /// —— 复刻之后两档都照上表写死，原来那两个基准字段随之退役。
-    /// </para>
+    /// 窗口档：返回键 30、边距 5；标题高 30、上沿 5；剧集副行高 24、上沿 36、内边距 10。
+    /// 大档：返回键 40、边距 6；标题高 40、上沿 6；剧集副行高 31、上沿 47、内边距 13。
+    /// 电影组名由 <see cref="ArrangePlayerFileInfo"/> 放到片名右边并对齐底边，文件信息副行左缘跟返回键对齐。
+    /// libass 的字号单位是 72 DPI pt，WinUI 是 96 DPI px；文件信息乘 0.75 后为 12.75/16.5。
+    /// XAML 初值与窗口档一致，进入页面幂等重摆，兼容退场时直接改变窗口形态。
     /// </remarks>
     private const double WindowTitleFont = 20;
     private const double WindowSubtitleFont = 12.75;
@@ -268,19 +211,10 @@ public sealed partial class PlayerPage
     private const double FullscreenTransportGlyph = 21.75;
 
     /// <summary>
-    /// 右上角那三颗窗口命令（最小化／最大化／关闭）的图标字号，窗口档（＝独占 <c>top_bar_size</c> 40 里可见底
-    /// 35 的一半 ＝ 17.5，`\fs` 是 72 DPI 的 pt ⇒ × 0.75 ＝ 13.125）与全屏档（独占整条顶栏按
-    /// `state.scale`＝1.3 放大：size 52、margin 6、可见底 46、图标 23 ⇒ 17.25）。两档由
-    /// <see cref="ApplyWindowGlyphScale"/> 摆上；来历与实拍读数见 <c>PlayerPage.xaml</c> 里
-    /// <c>WindowGlyphStyle</c> 那段标记。
-    /// <para>
-    /// <b>2026-09-28 深夜第五批用户令「把集成模式右上角的四个图标还有这四个图标的背景改成跟独占模式的
-    /// 窗口模式下右上角的一样大」把「缩小 1.3 倍」那一笔整段撤销</b>：那两个数各自乘 1.3 回到
-    /// <b>13.125 / 17.25</b>（曾经是 10.096 / 13.269），置顶那颗也不再是「16 见方 ÷ 1.3 的 12.31」——
-    /// 它换成了独占同一支字体的同一颗图钉，尺寸另行给出（见 <see cref="WindowPinGlyph"/>）。
-    /// 同一条令的另一半是**背景**：四颗的可见底从 40 见方收进 35（＝独占 `size 40 − margin 5`，
-    /// 落的格与步进写在 <c>PlayerPage.xaml</c> 那一栏的标记里）。
-    /// </para>
+    /// 右上三颗窗口命令的字号来自 uosc 可见底的一半：窗口档 35/2、大档 46/2，
+    /// 按 72 DPI pt → 96 DPI px 乘 0.75，得到 13.125/17.25。
+    /// <see cref="ApplyWindowGlyphScale"/> 同步字号与格；XAML 的 WindowGlyphStyle 保持窗口档初值。
+    /// 置顶用独立几何显示框，见 <see cref="WindowPinGlyph"/>。
     /// </summary>
     private const double WindowCommandGlyph = 13.125;
 
@@ -450,10 +384,8 @@ public sealed partial class PlayerPage
     internal void ApplyChromeScale() => ApplyTitleScale(BigChrome);
 
     /// <summary>
-    /// 窗口形态变了（全屏进出、最大化／还原、Aero Snap、双击标题）就按新形态重摆两档。
-    /// 形态变化没有一条统一的通知路：全屏那两条走 <c>ApplyFullscreen</c>、最大化那颗按钮走
-    /// <c>RequestMaximize</c>，而系统那几条（双击、Win+↑、拖到顶）谁都不经过 —— 它们共同留下的痕迹只有
-    /// <c>WM_SIZE</c>，所以兜底摆在 <see cref="OnGeometryChanged"/> 里。
+    /// 窗口形态改变即按 <see cref="BigChrome"/> 重摆；系统最大化、Snap 等由 WM_SIZE 的
+    /// <see cref="OnGeometryChanged"/> 兜底，不能只依赖页面的窗口命令。
     /// </summary>
     private void SyncChromeScale()
     {
@@ -467,26 +399,20 @@ public sealed partial class PlayerPage
         if (Attached) ViewModel.SetDanmakuWindowForm(fullscreen, _window?.MonitorSize().Height ?? 0);
         RefreshBackShortcutHint();
 
-        // 与标题簇同一批的还有五处（2026-09-28 起逐批并档，更晚「复刻独占模式的控件放大策略到集成模式」
-        // 收齐，2026-11-17 补上暂停/播放徽标）：进度条上面那一行（图标＋按钮格，ApplyTransportScale）、
-        // 右上四颗（ApplyWindowGlyphScale）、右缘音量条（ApplyRailScale）、跳过按钮（ApplySkipScale）、
-        // 暂停/播放徽标（ApplyPulseScale）。进出全屏与进页面这几条路都只调这一个方法，六处一起摆 ——
-        // 分开写迟早会漏掉一条。
-        // 先摆图标：它们只是字号，不动布局；标题那五个数里有几项会改行高。
+        // 标题、控制行、窗口键、音量、跳过与徽标共用一档；先摆图标，再更新标题行几何。
         ApplyTransportScale(fullscreen);
         ApplyWindowGlyphScale(fullscreen);
         ApplyRailScale(fullscreen);
         ApplySkipScale(fullscreen);
         ApplyPulseScale(fullscreen);
 
-        // 宽度分档与高度公式那两处（倍速条宽度档、音量轨上限）按新档重算一遍：形态变了但 Root 尺寸
-        // 恰好没变的路（最大化↔全屏尺寸相同时）没有 SizeChanged 来替它跑。没进页面时它自己会早退，
-        // XAML 初值（窗口档）接着用 —— 与本方法其余各档一致。
+        // 形态变化即使未改变 Root 尺寸，也须重算倍速条宽度和音量轨上限。
         ArrangeTransport();
 
-        // 每一档把五个数一次摆全：返回键（含它所在格子的内缩）、标题框（高/上沿/左右内边距）、第二行
-        // （上沿/高/左右内边距）、两行字号。逐档写死而不是抽成一个公式 —— summary 里那两个整数的来历
-        // 比算式本身重要，照公式现推一遍反而看不出「哪个数是哪来的」。
+        // 组名与片名同排，文件信息留在副行；两档共用文字测量排版。
+        FileGroupBox.Height = fullscreen ? 31 : 24;
+        FileGroupBox.Padding = new Thickness(fullscreen ? 13 : 10, 0, fullscreen ? 13 : 10, 0);
+        FileGroupText.FontSize = fullscreen ? FullscreenSubtitleFont : WindowSubtitleFont;
         if (!fullscreen)
         {
             BackButton.Width = BackButton.Height = BackButton.MinWidth = 30;
@@ -502,7 +428,8 @@ public sealed partial class PlayerPage
 
             TitleText.FontSize = WindowTitleFont;
             SubtitleText.FontSize = WindowSubtitleFont;
-            ArrangeDanmakuInput();
+            ApplyNetworkSpeedScale(fullscreen);
+            ArrangePlayerHeader();
             return;
         }
 
@@ -519,7 +446,8 @@ public sealed partial class PlayerPage
 
         TitleText.FontSize = FullscreenTitleFont;
         SubtitleText.FontSize = FullscreenSubtitleFont;
-        ArrangeDanmakuInput();
+        ApplyNetworkSpeedScale(fullscreen);
+        ArrangePlayerHeader();
     }
 
     /// <summary>
@@ -954,7 +882,6 @@ public sealed partial class PlayerPage
     {
         var top = TitleStrip.MinHeight;
         var bar = BarHeight();
-        if (TransportRow.Visibility == Visibility.Visible) _danmakuBarHeight = bar;
         var rise = WindowSkipRowGap * ChromeFactor - TransportRow.Margin.Top;
         var gap = OverlayGap * ChromeFactor;
         // 多留一格空隙给放大文字。优先平移轨道，矮窗才缩短滑杆，静音键保持整格。
@@ -968,7 +895,6 @@ public sealed partial class PlayerPage
         if (Rail.Margin != rail) Rail.Margin = rail;
         var margin = new Thickness(0, 0, Rail.Margin.Right + layout.SkipOffset, bar + rise);
         if (SkipButton.Margin != margin) SkipButton.Margin = margin;
-        if (Attached && ViewModel.DanmakuInputVisible) ArrangeDanmakuInput();
         // 只拖动窗口高度时，进度条和按钮本身可能都没有 SizeChanged，预览仍需跟随新的行顶。
         RealignVisibleChapterPeek();
     }
@@ -1123,9 +1049,9 @@ public sealed partial class PlayerPage
         if (!ReferenceEquals(node, Root)) return false;
 
         var origin = OriginIn(element);
-        // 换行回执可越过原拖窗带。扩展部分只认实际交互控件，空白仍属于影片和右侧音量轨。
+        // 拖窗带下方的文件信息只展示文字，指针继续交给影片。
         if (ReferenceEquals(element, TitleStrip) && point.Y > origin.Y + TitleStrip.MinHeight)
-            return Covers(DanmakuInputBar, point) || Covers(DanmakuReceiptViewer, point);
+            return false;
         return point.X >= origin.X && point.X <= origin.X + element.ActualWidth
             && point.Y >= origin.Y && point.Y <= origin.Y + element.ActualHeight;
     }
@@ -1179,9 +1105,11 @@ public sealed partial class PlayerPage
             _chromeMilliseconds = milliseconds;
             _titleStripInput.Finish();
             _barInput.Finish();
+            _networkSpeedStrip?.Finish();
         }
         var duration = TimeSpan.FromMilliseconds(milliseconds);
         Apply(TitleStrip);
+        Apply(NetworkSpeedLayer);
         Apply(TransportRow);
         Apply(Rail);
 
@@ -1205,6 +1133,8 @@ public sealed partial class PlayerPage
         _rowInput.AllowInput(false);
         _railInput.AllowInput(false);
         FadeStrip(TitleStrip, 0);
+        _networkSpeedStrip?.Present(false, 0);
+        NetworkSpeedLayer.Opacity = 0;
         FadeStrip(TransportRow, 0);
         FadeRail(0);
     }
@@ -1239,6 +1169,7 @@ public sealed partial class PlayerPage
         // 进度条按同一条底边强度长高。State 那三个布尔仍旧只管「该不该出现」——收起时把它们收干净、且不吃
         // 命中，与音量条 FadeRail 同法。
         FadeStrip(TitleStrip, titleShown ? _chrome.TitleStrength : 0);
+        RenderNetworkSpeed(titleShown ? _chrome.TitleStrength : 0);
         FadeStrip(TransportRow, state.Bar && !_timelineHovering ? _chrome.BarStrength : 0);
         GrowTimeline(state.Bar ? _chrome.BarStrength : 0);
         FadeRail(state.Rail && !menuOpen && RailRoom() ? _chrome.RailStrength : 0);
@@ -1336,18 +1267,8 @@ public sealed partial class PlayerPage
     }
 
     /// <summary>
-    /// 工具用（<c>--show-osd [pinned|paused|playing]</c>）：把播放浮层摆到屏上留着，好让 <c>tools/shot.ps1</c>
-    /// 拍一张。一个字节的视频都不播 —— <see cref="Render"/> 只读显隐规则，不问在放什么。
-    /// <para>
-    /// 不是探针，所以不住 <c>SelfCheck.*</c> 里。它存在的理由和 <c>--show-menu</c> 一模一样：这几层只有指针走到
-    /// 对应的位置才浮上来，而这台机器上注不进鼠标事件，于是浮层上任何看得见的改动本来都拍不到照 —— 而浮层正是
-    /// 用户最常盯着看的一片。
-    /// </para>
-    /// <para>
-    /// 用 <see cref="ChromeHold"/> 钉住而不是靠 <c>WakeFully</c>：后者只撑一个宽限期，一秒多之后浮层自己就收了，
-    /// 而拍照要等窗口稳下来。音量条走 <see cref="ChromeReveal.FlashRail"/> —— 那是滚轮调音量走的同一条路，一律
-    /// 给足强度。徽标停在满亮上而不是让它跑那 0.2 秒的动画：0.2 秒里拍不到任何一帧。
-    /// </para>
+    /// --show-osd [pinned|paused|playing] 的匿名取景入口，不播放视频；tools/shot.ps1 可据此拍摄浮层。
+    /// <see cref="ChromeHold.Shot"/> 保持控制栏，音量条走正常 FlashRail 路径，暂停徽标停在满亮。
     /// </summary>
     internal void ShowChromeForShot(string? state, bool sampleMinimize = true)
     {
@@ -1358,12 +1279,8 @@ public sealed partial class PlayerPage
         {
             SetPinned(true);
 
-            // 钉住浮层这一条路上 ViewModel 是空的 —— 标题与第二行那两块玻璃会缩成最小尺寸、第二行干脆
-            // 收起（Subtitle 空串＝SubtitleVisibility 收起），照片上量不出「有字时」的样子。
-            // 于是这里摆一行真数据：用户令 2026-09-28「集成模式下面的元数据体积太大了，与独占模式不一致」
-            // 那一轮需要一张两头同串的对照照片，而这是唯一能拍到集成这一头的路（真播放会写进观看历史，
-            // 不走）。摆的串与 `ProbeClearance` 那一关、以及独占探针 `work/probe-topbar-look.py` 的
-            // SUBLINE 是同一份 —— 同串才比得出两边的玻璃与墨迹。
+            // 空 ViewModel 采用固定匿名文字，使标题与文件信息可测；与 ProbeClearance 和独占
+            // work/probe-topbar-look.py 的 SUBLINE 同串，便于比较墨迹与几何。
             if (ViewModel.Title is not { Length: > 0 })
             {
                 ViewModel.Title = "本地动画验证";
@@ -1780,8 +1697,7 @@ public sealed partial class PlayerPage
 
         Timeline = 32,
 
-        Speed = 64,
-        DanmakuInput = 128
+        Speed = 64
     }
 
     /// <summary>
@@ -1803,7 +1719,7 @@ public sealed partial class PlayerPage
     /// </summary>
     private void Hold(bool held, ChromeHold reason, long? now = null)
     {
-        if (held && (reason is ChromeHold.Menu or ChromeHold.Dialog or ChromeHold.DanmakuInput))
+        if (held && (reason is ChromeHold.Menu or ChromeHold.Dialog))
             _pendingModifierShortcut = null;
         var before = _holds;
         _holds = held ? _holds | reason : _holds & ~reason;

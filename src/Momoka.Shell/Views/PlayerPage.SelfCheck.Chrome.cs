@@ -704,12 +704,8 @@ public sealed partial class PlayerPage
 
         Want("返回与片名之间是那条 1px 的缝", Math.Abs((box.Left - back.Right) - TitleGap) < GeometrySlack);
 
-        // 第二行**自己一块**（用户令 2026-09-27「下方的剧名单独一个框」，2026-09-28 把内容换成文件信息那四段）。
-        // 独占模式里正是两块：主标题一个框、副标题另起一个框画在**返回键的正下方**（TopBar.lua 的
-        // Main title / Alt title）。2026-09-28 更晚「复刻标题」把这一块的字与落点也照独占办了 —— 斜体、
-        // 中性浅灰（不再是亮白）、前面缀「└ 」、左缘跟返回键玻璃同一条、上沿＝返回键玻璃下沿＋1。
-        // 2026-11-29 令「真斜体」：斜体要有真斜体字面 —— 雅黑只有合成倾斜，所以这一行单独用 Arial
-        // （Styles.xaml 的 EgSublineFontFamily），与独占 TopBar.lua 的 MOMOKA[topbar-subline-font] 同值。
+        // 文件信息独立表面：电影与剧集都在返回键下方。Arial 真斜体与独占
+        // TopBar.lua 的 MOMOKA[topbar-subline-font] 保持一致。
         const double SubtitleFontSize = 12.75;
 
         var subText = BoundsOf(SubtitleText);
@@ -724,18 +720,12 @@ public sealed partial class PlayerPage
             && subBox.Width > 0 && subBox.Height > 0);
         Want("剧名那块玻璃比它的字大", subBox.Height > subText.Height && subBox.Width > subText.Width);
         Want("剧名那块玻璃不与标题那块重叠", !Overlaps(subBox, box));
-        Want("剧名那块玻璃在标题之下", subBox.Top >= box.Bottom - GeometrySlack);
-
-        // 落点照独占：左缘＝返回键玻璃左缘；上沿＝返回键玻璃下沿＋1，那条缝就是同一个 `title_spacing`。
+        Want("文件信息那块玻璃在标题之下", subBox.Top >= box.Bottom - GeometrySlack);
         Want("第二行挂在返回键玻璃正下方（左缘同一条、上沿＝它的下沿＋1）",
             Math.Abs(subBox.Left - back.Left) < GeometrySlack
             && Math.Abs(subBox.Top - (back.Bottom + TitleGap)) < GeometrySlack);
 
-        // 字（用户令 2026-09-28 晚「元数据的字体加点灰色」＋「标题下方的视频元数据改为斜体」）：色是那一档
-        // 中性浅灰、与独占同一个值；斜体照独占。**字号是 12.75 不是 18**：独占 uosc 那一行是
-        // `round(alt_title_size * 0.71)` ＝ `\fs` 17（2026-09-29 令「缩小一点点」从 0.77/18 收小），
-        // 而 libass 的 `\fs` 按 72 DPI 的 pt 渲染、这里的 FontSize 是 96 DPI 的 px，乘 0.75 才等大
-        // （用户令 2026-09-28 更晚「集成模式下面的元数据体积太大了」修的换算）。
+        // 文件信息统一中性浅灰与真斜体；libass 的 17pt 按 72/96 换为 WinUI 的 12.75px。
         Want("剧名的字是那一档中性浅灰（与独占同一个值）",
             ReferenceEquals(SubtitleText.Foreground, Resources["PlayerInkMetaBrush"]));
         Want("剧名的字走斜体", SubtitleText.FontStyle == Windows.UI.Text.FontStyle.Italic);
@@ -743,10 +733,7 @@ public sealed partial class PlayerPage
             SubtitleText.FontFamily.Source.StartsWith("Arial", StringComparison.Ordinal));
         Want("剧名的字是自己那一档字号", Math.Abs(SubtitleText.FontSize - SubtitleFontSize) < GeometrySlack);
 
-        // 前缀「└」单独一支字（用户令 2026-11-30「让└和旁边的字体看上去一样斜」）：Arial 的斜体字面把框线
-        // U+2514 按**正体**设计（框线要能竖着拼接），跟着正文一起走就只剩它一个端正 —— 前缀换成没有斜体字面的
-        // 雅黑，由 DirectWrite 合成倾斜（实测与 Arial 真斜体同向、略陡），与独占 TopBar.lua 的
-        // MOMOKA[topbar-subline-prefix-italic] 走同一条路，两模式观感一致。
+        // Arial 的 U+2514 为正体，前缀单用雅黑合成倾斜，与独占保持同向。
         var prefixRun = SubtitleText.Inlines.Count > 0 ? SubtitleText.Inlines[0] as Microsoft.UI.Xaml.Documents.Run : null;
         Want("「└」前缀自己走合成倾斜的那支字（雅黑，不是正文的 Arial）",
             prefixRun is not null
@@ -754,12 +741,7 @@ public sealed partial class PlayerPage
             && (prefixRun.FontFamily?.Source ?? string.Empty).StartsWith("Microsoft YaHei UI", StringComparison.Ordinal)
             && prefixRun.FontStyle == Windows.UI.Text.FontStyle.Italic);
 
-        // 「深到底」那条线（用户令 2026-09-27 傍晚第四批「左上角的颜色深度在鼠标移动到剧名下方那条线之前
-        // 一点的时候达到最大」）。两个数要一起看：**线在哪**（页面按左簇最下面那块玻璃的下沿量出来的）
-        // 与**线之上是不是真的满了**（页面那条接线：指针 Y → 深度）。
-        // 它必须在「两行字还摆着」这一段里量 —— 下面的收场把剧名收回之后，左簇最下面那块玻璃就变成返回键
-        // 那颗，线跟着上移（返回键玻璃 30 高、上沿 5），量的就不是这句话说的那条线了。
-        // 量法：把指针读数临时换成几个合成位置，走页面自己的 <see cref="TopGlassDepth"/>，量完原样放回去。
+        // 文件信息仍可见时，量最低表面下沿的满深线，再暂换指针位置验证 Y→深度接线；量完恢复。
         var wasPointer = _pointerAt;
         var fullAt = TopGlassFullAt();
         var fullPx = fullAt * Root.ActualHeight;

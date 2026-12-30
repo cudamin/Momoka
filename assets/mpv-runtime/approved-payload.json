@@ -38,8 +38,8 @@
     {
       "path": "THIRD-PARTY-NOTICES.md",
       "source": "THIRD-PARTY-NOTICES.md",
-      "size": 24237,
-      "sha256": "eb59923c50a4dd86b33811d13cc188bfd4e8571e15d609aed5428d2e5a44a8ad"
+      "size": 25115,
+      "sha256": "d4e8bb9548d7e59bc935a577ea88830d06be7967adaf3943de70cd970f4fb833"
     },
     {
       "path": "LICENSE.Apache-2.0.txt",
@@ -150,12 +150,6 @@
       "sha256": "e49e20110bf84d852ce4d85f26e36a24330ef9a54f28f0886cc658352e09aa75"
     },
     {
-      "path": "mpv-ui/scripts/uosc/elements/DanmakuInput.lua",
-      "source": "assets/mpv-ui/scripts/uosc/elements/DanmakuInput.lua",
-      "size": 11693,
-      "sha256": "2afcdba810e89ac9fb7c3d69da4ea1359ebb7f5feae2e0e49f729c213deee85d"
-    },
-    {
       "path": "mpv-ui/scripts/uosc/elements/DanmakuPanel.lua",
       "source": "assets/mpv-ui/scripts/uosc/elements/DanmakuPanel.lua",
       "size": 20365,
@@ -182,8 +176,8 @@
     {
       "path": "mpv-ui/scripts/uosc/elements/Menu.lua",
       "source": "assets/mpv-ui/scripts/uosc/elements/Menu.lua",
-      "size": 88348,
-      "sha256": "5771ca05ef541d88eaee4f7e9fcf9bbdb07b9837ab3547e02217df660beee1f4"
+      "size": 88320,
+      "sha256": "040120f37be8d5b0b364d8e3d81e543dbd3966f14d598ee7e522826469e4ae8f"
     },
     {
       "path": "mpv-ui/scripts/uosc/elements/PauseIndicator.lua",
@@ -212,8 +206,8 @@
     {
       "path": "mpv-ui/scripts/uosc/elements/TopBar.lua",
       "source": "assets/mpv-ui/scripts/uosc/elements/TopBar.lua",
-      "size": 25169,
-      "sha256": "3fb93f890fe29faef7d81748a9fba1149ad70f03993f6d28de548e49f2b12f19"
+      "size": 29257,
+      "sha256": "3a91e1b1c8e4626d348c57397a2791c3203720520ca462d247b27bd7f3bb2e6d"
     },
     {
       "path": "mpv-ui/scripts/uosc/elements/Volume.lua",
@@ -320,8 +314,8 @@
     {
       "path": "mpv-ui/scripts/uosc/lib/cursor.lua",
       "source": "assets/mpv-ui/scripts/uosc/lib/cursor.lua",
-      "size": 23896,
-      "sha256": "e8f9f079e3fc008bd14927f5fbc7abc05f9307f478cc8f2043c50edbda0a8e9f"
+      "size": 23804,
+      "sha256": "b6a9f5a553a701d85ee88eeb4cb5c817c6f4aeb2f40affa905762ddbc4e6470f"
     },
     {
       "path": "mpv-ui/scripts/uosc/lib/fzy.lua",
@@ -344,8 +338,8 @@
     {
       "path": "mpv-ui/scripts/uosc/lib/momoka_shortcuts.lua",
       "source": "assets/mpv-ui/scripts/uosc/lib/momoka_shortcuts.lua",
-      "size": 7178,
-      "sha256": "3bacb00630f91db2db22917877539f12e34d2afc1bc4defbde8b8f8cf46069c6"
+      "size": 7142,
+      "sha256": "431924a7dc793fb20b390f3320aacf4eb4426f0f8ce556a591caa6eb484e4b02"
     },
     {
       "path": "mpv-ui/scripts/uosc/lib/std.lua",
@@ -374,8 +368,8 @@
     {
       "path": "mpv-ui/scripts/uosc/main.lua",
       "source": "assets/mpv-ui/scripts/uosc/main.lua",
-      "size": 92814,
-      "sha256": "72683be97083a625717ef77147459d5cabf451895298a9b15519370570883674"
+      "size": 93371,
+      "sha256": "bd8153f7a740bb3a40c193a8ac5f0850256b2c461e65a43f7738450a40423743"
     },
     {
       "path": "mpv-ui/scripts/momoka_analysis.lua",

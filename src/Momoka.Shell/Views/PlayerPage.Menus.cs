@@ -599,9 +599,14 @@ public sealed partial class PlayerPage
                             _ = ViewModel.RunMenuNodeAsync(picked);
                             // 「导航」里的后台单击开关是设置行，不是 mpv 属性行：宿主同步翻完值，这里当场把勾
                             // 拨到新档，不等下一次开菜单（填值的那次读数发生在打开时）。
-                            if (picked.HostAction == PlayerMenuCatalog.ActivationClickAction
-                                && source is ToggleMenuFlyoutItem toggle)
-                                toggle.IsChecked = ViewModel.BlockInactiveClickPlayback;
+                            if (source is ToggleMenuFlyoutItem toggle)
+                                toggle.IsChecked = picked.HostAction switch
+                                {
+                                    PlayerMenuCatalog.ActivationClickAction => ViewModel.BlockInactiveClickPlayback,
+                                    PlayerMenuCatalog.NetworkSpeedAction => ViewModel.ShowNetworkSpeed,
+                                    PlayerMenuCatalog.FileInfoAction => ViewModel.ShowFileInfo,
+                                    _ => toggle.IsChecked
+                                };
                         }
                     };
 

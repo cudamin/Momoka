@@ -709,6 +709,12 @@ public sealed class PlaybackSettings
     /// </summary>
     public bool AutoFullscreenOnPlayback { get; set; }
 
+    /// <summary>Show the current video download rate below the playback window controls.</summary>
+    public bool ShowNetworkSpeed { get; set; } = true;
+
+    /// <summary>Show file metadata and the separate movie release group; the title remains visible.</summary>
+    public bool ShowFileInfo { get; set; } = true;
+
     /// <summary>
     /// 非前台窗口无法点击画面播放/暂停（用户令 2026-12-11：「按钮改名还有功能改为，非前台窗口无法点击画面
     /// 播放/暂停，默认打开」）。开着（装机默认）时，从别的窗口回来点画面的第一下只把播放窗口带到前台，

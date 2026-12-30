@@ -92,7 +92,7 @@ public sealed partial class PlayerPage
     }
 
     private bool CanHandlePlaybackShortcuts => Attached && _window is not null && Visibility == Visibility.Visible
-        && !_inputSuspended && !DanmakuInputFocused && !_holds.HasFlag(ChromeHold.Menu) && !_chrome.PictureMenuOpen;
+        && !_inputSuspended && !_holds.HasFlag(ChromeHold.Menu) && !_chrome.PictureMenuOpen;
 
     internal void OnPreviewShortcut(object sender, KeyRoutedEventArgs e)
     {
@@ -263,7 +263,6 @@ public sealed partial class PlayerPage
     bool IWin32KeySink.Handle(int virtualKey, bool extended, bool released)
     {
         var key = (VirtualKey)virtualKey;
-        if (!released && key == VirtualKey.Escape && LeaveDanmakuEditor()) return true;
         if (!CanHandlePlaybackShortcuts)
         {
             _pendingModifierShortcut = null;

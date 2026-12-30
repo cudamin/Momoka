@@ -1,3 +1,6 @@
+using System.Text.Json;
+using Momoka.Configuration;
+using Momoka.Infrastructure;
 using Momoka.Mpv;
 using Momoka.Playback;
 using static Momoka.Tests.TestHarness;
@@ -8,6 +11,95 @@ internal static partial class ShortcutTests
 {
     private static void RegisterNativeMenu()
     {
+        Test("播放辅助信息快捷键：两项默认独立，不占用原有播放信息和统计键", () =>
+        {
+            var bindings = Empty();
+            foreach (var (action, key, label) in new[]
+            {
+                (PlayerMenuCatalog.NetworkSpeedAction, "N", "实时网速显示开关"),
+                (PlayerMenuCatalog.FileInfoAction, "F", "文件信息显示开关")
+            })
+            {
+                var stroke = Key(key, ctrl: true);
+                Assert.Equal(stroke, ShortcutCatalog.Resolve(bindings)[action]);
+                Assert.Equal(action, ShortcutCatalog.Lookup(bindings, stroke));
+                Assert.Equal(label, ShortcutCatalog.Label(action));
+                Assert.Equal(action, VideoWindowShortcuts.Bindings(bindings)["Ctrl+" + key.ToLowerInvariant()]);
+                Assert.Null(AdditionalShortcuts.Command(action));
+            }
+            Assert.True(ShortcutCatalog.DefaultsAreUnique());
+            Assert.Equal("show-playback-info", ShortcutCatalog.Lookup(bindings, Key("I", ctrl: true)));
+            Assert.Equal("show-stats", ShortcutCatalog.Lookup(bindings, Key("I")));
+            Assert.Equal("toggle-stats", ShortcutCatalog.Lookup(bindings, Key("I", shift: true)));
+            Assert.Equal("next-episode", ShortcutCatalog.Lookup(bindings, Key("N")));
+            Assert.Equal("toggle-fullscreen", ShortcutCatalog.Lookup(bindings, Key("F")));
+        });
+        Test("播放辅助信息快捷键：逐项改绑、解绑和恢复默认同时更新两种播放器映射", () =>
+        {
+            foreach (var (action, key, other) in new[]
+            {
+                (PlayerMenuCatalog.NetworkSpeedAction, "N", PlayerMenuCatalog.FileInfoAction),
+                (PlayerMenuCatalog.FileInfoAction, "F", PlayerMenuCatalog.NetworkSpeedAction)
+            })
+            {
+                var original = Key(key, ctrl: true);
+                var next = Key("F23", ctrl: true);
+                var pending = ShortcutCatalog.Rebind(Empty(), action, next);
+                Assert.Null(pending.Conflict);
+                var saved = ShortcutCatalog.Clean(pending.Bindings);
+                Assert.Equal(action, ShortcutCatalog.Lookup(saved, next));
+                Assert.Null(ShortcutCatalog.Lookup(saved, original));
+                Assert.Equal(action, VideoWindowShortcuts.Bindings(saved)["Ctrl+F23"]);
+                Assert.Equal("", VideoWindowShortcuts.Bindings(saved)["Ctrl+" + key.ToLowerInvariant()]);
+                Assert.Equal(ShortcutCatalog.Resolve(Empty())[other], ShortcutCatalog.Resolve(saved)[other]);
+                var cleared = ShortcutCatalog.Clean(ShortcutCatalog.Clear(saved, action));
+                Assert.Equal("", cleared[action]);
+                Assert.Null(ShortcutCatalog.Lookup(cleared, next));
+                Assert.True(ShortcutCatalog.Resolve(cleared)[action].IsEmpty);
+                Assert.False(VideoWindowShortcuts.Bindings(cleared).Values.Contains(action));
+                var restored = ShortcutCatalog.Rebind(cleared, action, original);
+                Assert.Null(restored.Conflict);
+                Assert.False(restored.Bindings.ContainsKey(action));
+                Assert.Equal(action, ShortcutCatalog.Lookup(restored.Bindings, original));
+            }
+        });
+        Test("播放辅助信息快捷键：旧配置中的用户绑定优先，保存重读不抢新默认键", () =>
+        {
+            var settings = SettingsMigration.FromJson(
+                """{"SchemaVersion":30,"Shortcuts":{"Bindings":{"toggle-pause":"Ctrl+N","toggle-mute":"Ctrl+F"}}}""",
+                PassthroughSecretProtector.Instance);
+            var restarted = SettingsMigration.FromJson(JsonSerializer.Serialize(settings), PassthroughSecretProtector.Instance);
+            var bindings = restarted.Shortcuts.Bindings;
+            Assert.Equal("toggle-pause", ShortcutCatalog.Lookup(bindings, Key("N", ctrl: true)));
+            Assert.Equal("toggle-mute", ShortcutCatalog.Lookup(bindings, Key("F", ctrl: true)));
+            var resolved = ShortcutCatalog.Resolve(bindings);
+            Assert.True(resolved[PlayerMenuCatalog.NetworkSpeedAction].IsEmpty);
+            Assert.True(resolved[PlayerMenuCatalog.FileInfoAction].IsEmpty);
+            var native = VideoWindowShortcuts.Bindings(bindings);
+            Assert.Equal("toggle-pause", native["Ctrl+n"]);
+            Assert.Equal("toggle-mute", native["Ctrl+f"]);
+            var hints = PlayerMenuCatalog.ShortcutTexts(bindings);
+            Assert.False(hints.ContainsKey(PlayerMenuCatalog.NetworkSpeedAction));
+            Assert.False(hints.ContainsKey(PlayerMenuCatalog.FileInfoAction));
+        });
+        Test("播放辅助信息菜单：当前快捷键提示跟随改绑和解绑，宿主动作保持一致", () =>
+        {
+            foreach (var (action, key) in new[]
+            {
+                (PlayerMenuCatalog.NetworkSpeedAction, "N"),
+                (PlayerMenuCatalog.FileInfoAction, "F")
+            })
+            {
+                var row = PlayerMenuCatalog.Commands.Single(node => node.HostAction == action);
+                Assert.Equal(action, row.Shortcut);
+                Assert.Equal(0, row.Commands.Count);
+                Assert.Equal("Ctrl + " + key, PlayerMenuCatalog.ShortcutTexts(Empty())[row.Shortcut!]);
+                var rebound = ShortcutCatalog.Rebind(Empty(), action, Key("F23", ctrl: true));
+                Assert.Equal("Ctrl + F23", PlayerMenuCatalog.ShortcutTexts(rebound.Bindings)[row.Shortcut!]);
+                var cleared = ShortcutCatalog.Clear(rebound.Bindings, action);
+                Assert.False(PlayerMenuCatalog.ShortcutTexts(cleared).ContainsKey(row.Shortcut!));
+            }
+        });
         Test("独占窗口将 Shift 加数字和标点作为单独的字符绑定", () =>
         {
             var bindings = VideoWindowShortcuts.Bindings(new Dictionary<string, string>
@@ -114,8 +206,8 @@ internal static partial class ShortcutTests
         {
             var bound = PlayerMenuCatalog.Commands.Where(node => node.Shortcut != null)
                 .ToDictionary(node => node.Shortcut!, StringComparer.Ordinal);
-            Assert.Equal(116, bound.Count);
-            foreach (var row in PlayerMenuCatalog.Commands.Where(node => node.Shortcut == null))
+            Assert.Equal(118, bound.Count);
+            foreach (var row in PlayerMenuCatalog.Commands.Where(node => node.Shortcut == null && node.HostAction is null))
             {
                 Assert.True(row.State is { Radio: true }, row.Label);
                 Assert.Equal($"set|{row.State!.Property}|{row.State.Value}", string.Join('|', row.Commands.Single()), row.Label);

@@ -15,17 +15,11 @@ internal static class DanmakuLoadOwnershipTests
         new() { Id = name, Name = name, Type = EmbyItemType.Movie, ProductionYear = 2025 };
     internal static void Register()
     {
-        Test("PERF-05 宿主真实加载方法：同片重选保稿参数送达输入边界", () =>
+        Test("PERF-05 宿主真实加载方法：加载评论后显示实际来源与条数", () =>
         {
             using var fixture = new DanmakuFixture(DanmakuFixture.Body(40));
             using var model = new DanmakuSessionTestFixture(fixture.Client, fixture.Settings) { HeadlessPlayback = true };
-            model.Session.Draft = "未发送草稿";
             model.LoadDanmakuAsync(Episode).GetAwaiter().GetResult();
-            Assert.Equal("未发送草稿", model.Session.Draft);
-            var inputStates = model.Host.Commands.OfType<DanmakuCommand.InputState>().ToArray();
-            Assert.True(inputStates.Length > 0, "同片重选必须把输入状态送到输入边界");
-            foreach (var state in inputStates)
-                Assert.True(state.PreserveDraft, "同片重选必须把保稿标记送到输入边界");
             Assert.Equal(40, model.Applied.Count);
             Assert.Equal(1, model.Pushes);
             model.ConfirmLastCommitForFixture(40);

@@ -12,6 +12,86 @@ internal static class BackendLifecycleTests
 {
     public static void Register()
     {
+        Test("内置网速事件：整数零可见、不可用清空，文件边界不残留", () =>
+        {
+            var handle = new LibMpvHandle(IntPtr.Zero, null, null, null);
+            var dispatch = typeof(LibMpvHandle).GetMethod("OnPropertyChange", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var processEvent = typeof(LibMpvHandle).GetMethod("ProcessEvent", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var observer = (ulong)typeof(LibMpvHandle).GetField("ObserveCacheSpeed", BindingFlags.Static | BindingFlags.NonPublic)!.GetRawConstantValue()!;
+            var networkObserver = (ulong)typeof(LibMpvHandle).GetField("ObserveNetwork", BindingFlags.Static | BindingFlags.NonPublic)!.GetRawConstantValue()!;
+            var number = Marshal.AllocHGlobal(sizeof(long));
+            var property = Marshal.AllocHGlobal(Marshal.SizeOf<LibMpvNative.MpvEventProperty>());
+            var ended = Marshal.AllocHGlobal(Marshal.SizeOf<LibMpvNative.MpvEventEndFile>());
+            try
+            {
+                void Rate(long? value, int format = LibMpvNative.FormatInt64)
+                {
+                    if (value is { } bytes) Marshal.WriteInt64(number, bytes);
+                    Marshal.StructureToPtr(new LibMpvNative.MpvEventProperty
+                    {
+                        Format = format,
+                        Data = value.HasValue ? number : IntPtr.Zero
+                    }, property, false);
+                    dispatch.Invoke(handle, [new LibMpvNative.MpvEvent { ReplyUserData = observer, Data = property }]);
+                }
+                void Network(bool network)
+                {
+                    Marshal.WriteInt32(number, network ? 1 : 0);
+                    Marshal.StructureToPtr(new LibMpvNative.MpvEventProperty
+                    {
+                        Format = LibMpvNative.FormatFlag,
+                        Data = number
+                    }, property, false);
+                    dispatch.Invoke(handle, [new LibMpvNative.MpvEvent { ReplyUserData = networkObserver, Data = property }]);
+                }
+                Rate(12500000);
+                Assert.Equal(12500000d, handle.Status.NetworkBytesPerSecond);
+                Rate(0);
+                Assert.Equal(0d, handle.Status.NetworkBytesPerSecond);
+                foreach (var invalid in new long?[] { -1, null })
+                {
+                    Rate(2500);
+                    Rate(invalid);
+                    Assert.Null(handle.Status.NetworkBytesPerSecond);
+                }
+                Rate(2500, LibMpvNative.FormatString);
+                Assert.Null(handle.Status.NetworkBytesPerSecond);
+                Rate(5000);
+                Network(true);
+                Assert.True(handle.Status.NetworkSource);
+                processEvent.Invoke(handle, [new LibMpvNative.MpvEvent { EventId = LibMpvNative.EventStartFile }]);
+                Assert.Null(handle.Status.NetworkBytesPerSecond);
+                Assert.False(handle.Status.NetworkSource);
+                Rate(6000);
+                Assert.Equal(6000d, handle.Status.NetworkBytesPerSecond);
+                Assert.False(handle.Status.NetworkSource, "本地新文件的速率先到时不能继承网络来源");
+                Network(false);
+                Assert.False(handle.Status.NetworkSource);
+                Network(true);
+                Marshal.StructureToPtr(new LibMpvNative.MpvEventEndFile { Reason = LibMpvNative.EndFileRedirect }, ended, false);
+                processEvent.Invoke(handle, [new LibMpvNative.MpvEvent { EventId = LibMpvNative.EventEndFile, Data = ended }]);
+                Assert.Null(handle.Status.NetworkBytesPerSecond);
+                Assert.False(handle.Status.NetworkSource);
+                Rate(6500);
+                Assert.Equal(6500d, handle.Status.NetworkBytesPerSecond, "播放列表展开不是本次播放结束");
+                Network(true);
+                typeof(LibMpvHandle).GetMethod("Finish", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(handle, [PlaybackEndReason.EndOfFile, 0]);
+                Assert.Null(handle.Status.NetworkBytesPerSecond);
+                Assert.False(handle.Status.NetworkSource);
+                Rate(7000);
+                Assert.Null(handle.Status.NetworkBytesPerSecond);
+                Network(true);
+                Assert.False(handle.Status.NetworkSource, "播放结束后的迟到网络属性不能回填");
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(property);
+                Marshal.FreeHGlobal(number);
+                Marshal.FreeHGlobal(ended);
+            }
+        });
+
         Test("内置起播：预取消优先于DLL定位和原生初始化", () =>
         {
             var backend = new LibMpvBackend(new MpvSettings { ExecutablePath = "absent/mpv.exe" },

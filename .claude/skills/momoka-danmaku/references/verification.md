@@ -53,7 +53,6 @@
 | --- | --- | --- |
 | 四张设置卡、来源切换、显隐与恢复、快捷键、关于 | `settings` | 「弹弹play 设置、凭据、显隐、快捷键与关于（宽窗）」「…（窄窗）」 |
 | 播放页弹幕面板、过期交互、窄窗 | `playback` | 「播放弹幕面板与过期交互（宽窗）」「…（窄窗）」 |
-| 输入栏、发送回执、截断搜索 | `playback` | 「弹幕输入栏、发送回执与截断搜索」 |
 | 进度条热力、实屏、悬停读数 | `playback` | 「弹幕热力正式加载、宽窄实屏与悬停读数」 |
 
 检查台里可以单独跑其中一项（例如只查热力）：
@@ -83,7 +82,7 @@
 & "$HOME/.dotnet/dotnet.exe" run --project ./tests/Momoka.DanmakuPerformanceTests/Momoka.DanmakuPerformanceTests.csproj -c Release --no-build --no-restore -- --output ./work/perf-danmaku/cache-final-new
 ```
 
-`Momoka.DanmakuSourceBoundaryTests` 覆盖来源边界与发送授权，同样按 README。
+`Momoka.DanmakuSourceBoundaryTests` 覆盖来源边界，同样按 README。
 
 Lua 渲染与独占面板控件用两个脚本，输出目录必须尚不存在：
 
@@ -92,7 +91,7 @@ py tools/test-danmaku.py --output work/danmaku-lua-new
 py tools/test-uosc.py --output work/uosc-new
 ```
 
-真实服务器读取弹幕、真实发送、真实播放走 [播放验证三档](../../../../docs/rules/验证与交付.md#播放相关改动的验证三档)，需要当轮明确授权；发送会写真实弹幕并消耗共享额度，不能用它做「只是看看」的探测。
+真实服务器读取弹幕与真实播放走 [播放验证三档](../../../../docs/rules/验证与交付.md#播放相关改动的验证三档)，需要当轮明确授权。
 
 ## Evidence
 
@@ -113,9 +112,8 @@ py tools/test-uosc.py --output work/uosc-new
 | --- | --- | --- | --- |
 | 自动匹配与零条兜底 | 播放后弹幕自动出现，或面板给出原因 | 离线 `danmaku-fixture` + `Momoka.DanmakuPerformanceTests` 的匹配工作流用例 | 选行正确、换片/失败/空结果分支有对应断言，日志四项一致 |
 | 手动搜索与选行 | 播放页弹幕面板两栏搜索 | `playback` 分区面板用例 + `Momoka.DanmakuPanelTests` | 草稿、搜索代次、失败恢复、身份失效都按当前来源生效 |
-| 来源与聚合 | 设置「来源与聚合」卡 | `settings` 分区 | 单源/合并切换后行显隐、关联弹幕开关、发送入口都跟着变 |
+| 来源与聚合 | 设置「来源与聚合」卡 | `settings` 分区 | 单源/合并切换后行显隐、关联弹幕开关都跟着变 |
 | 外观与类型屏蔽 | 弹幕实际观感 | `settings` 分区 + Lua 脚本 | 外观字段真实下发、渲染选项与设置一致 |
 | 进度条热力 | 滑杆上的热度条 | `playback` 分区热力用例 | 宽窄两档实屏与读数，关闭与恢复清层 |
-| 发送 | 输入栏发出自己的弹幕 | `playback` 发送用例 + 授权后的真实验证 | 回执三条件成立、失败不重发、只写本应用私有库 |
 
 功能清单是索引，不是覆盖表：某条没有实窗用例时，如实写「仅离线」或「未验证」，不要用相邻功能的通过顶替。

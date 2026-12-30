@@ -47,24 +47,9 @@ public sealed partial class PlayerViewModel
     });
 
     /// <summary>
-    /// 独占模式视频窗里 Lua UI（uosc 嵌入版）的请求。五条业务消息：换集（±1，走 Emby 的单集导航，
-    /// 与控制窗的上一集/下一集同一句话）；要选集菜单（宿主把本季单集经 open-menu 推回给 uosc 画，
-    /// 这一项是宿主唯一的数据源）；点选菜单里的某集（1 起算的序号）；要版本菜单与点选某一版（同一个形状，
-    /// 数据源是条目自己的媒体源表）。就绪握手由句柄侧记档。
-    /// 进度条拖动不在此列 —— uosc 直接对 mpv 发 seek，宿主从属性观察收到结果，不必经手。
-    /// 消息从 mpv 的事件线程直接进来，先落界面线程；换集与换版交给
-    /// <see cref="StepEpisodeAsync"/>/<see cref="SwitchEpisode"/>/<see cref="SwitchVersion"/> 自己的守卫，
-    /// 这里不再另设一层 —— 双保险比一层保险更难排障。
-    /// <para>
-    /// 2026-09-29 统一右键菜单后又添三条（见 <see cref="PushPictureMenuAsync"/>）：跳过档位
-    /// （<see cref="VideoWindowContract.SkipMode"/>）、连播开关（<see cref="VideoWindowContract.AutoPlayNext"/>）
-    /// 与播放信息（<see cref="VideoWindowContract.MediaInfo"/>）—— 集成模式右键菜单里「更多」那一棵
-    /// 在独占模式的同款行，点中回宿主执行。
-    /// </para>
-    /// <para>
-    /// 2026-10-01 再添一条：菜单末尾的「去设置里改」入口回 <see cref="VideoWindowContract.OpenSettings"/>，
-    /// 值是 <see cref="PlayerSettingsLinks"/> 的令牌，宿主把那扇设置窗口开在该行那张卡上。
-    /// </para>
+    /// uosc 业务消息先切回 UI 线程并核对播放代次，换集/换版继续使用各自入口的守卫。
+    /// 菜单按快照选择条目；<see cref="VideoWindowContract.OpenSettings"/> 只接受 <see cref="PlayerSettingsLinks"/> 令牌。
+    /// seek 由 uosc 直发 mpv，状态通过属性观察回到宿主；就绪握手由句柄侧记档。
     /// </summary>
     private void OnVideoWindowMessage(PlaybackUpdate<(string Key, string Value)> update) => OnUi(() =>
     {
@@ -73,7 +58,6 @@ public sealed partial class PlayerViewModel
         if (key == MpvStats.Visible) { StatsVisible = value == "yes"; return; }
         if (key == MpvDanmaku.Ready) { DanmakuScriptReady(long.Parse(value, CultureInfo.InvariantCulture)); return; }
         if (key == MpvDanmaku.Loaded) { DanmakuScriptLoaded(value); return; }
-        if (key == MpvDanmaku.Send) { _ = SendNativeDanmakuAsync(value); return; }
         if (key == MpvDanmaku.Menu) { RequestDanmaku(); return; }
         if (key == MpvDanmaku.Panel) { _ = HandleNativeDanmakuPanelAsync(value); return; }
         // 装载握手先于「在播」那一问：uosc 是在 mpv_initialize 时装上的，而文件在那之后才打开 ——
@@ -91,6 +75,7 @@ public sealed partial class PlayerViewModel
             // 「非前台窗口无法点击画面播放/暂停」的开关（2026-11-20 新增，2026-12-11 改名并反向）：uosc 的判定里
             // 没有设置文件，握手这一拍先把值摆对，之后拨开关由 ShellPrefs.ApplyActivationClick 再推。
             NoteActivationClick();
+            NotePlayerDisplay();
             _ = PushNativeShortcutsAsync(force: true);
             _danmaku.PushOverlayState();
             return;
@@ -358,9 +343,13 @@ public sealed partial class PlayerViewModel
                 "user-data/momoka-analysis-crop-available", "user-data/momoka-analysis-silence-available" }).Distinct(StringComparer.Ordinal))
         {
             if (!IsCurrentInteraction(context)) return new Dictionary<string, string?>(StringComparer.Ordinal);
-            values[property] = property == PlayerMenuCatalog.ActivationClickSettingProperty
-                ? BlockInactiveClickPlayback ? "yes" : "no"
-                : await _playback.GetTextAsync(property).ConfigureAwait(true);
+            values[property] = property switch
+            {
+                PlayerMenuCatalog.ActivationClickSettingProperty => BlockInactiveClickPlayback ? "yes" : "no",
+                PlayerMenuCatalog.NetworkSpeedSettingProperty => ShowNetworkSpeed ? "yes" : "no",
+                PlayerMenuCatalog.FileInfoSettingProperty => ShowFileInfo ? "yes" : "no",
+                _ => await _playback.GetTextAsync(property).ConfigureAwait(true)
+            };
         }
 
         if (IsCurrentInteraction(context))
@@ -478,17 +467,8 @@ public sealed partial class PlayerViewModel
     }
 
     /// <summary>
-    /// 把「正在放的是不是单集」告诉独占模式的视频窗 —— uosc 那颗「选集」按钮按它露面，播电影时
-    /// 它压根不在控制条上（2026-09-26 用户令「播放电影的时候不要显示这个按钮」）。
-    /// <para>
-    /// 与 <see cref="NoteVersionCount"/> 同一个形状：值就是 <see cref="EpisodeControlsVisible"/> 那一格 ——
-    /// 集成模式的按钮归外壳、独占模式的按钮归 uosc，而 uosc 的控件表是静态的，露不露面只能由宿主把
-    /// 答案送过去（门在 Lua 那侧，<c>state.has_episodes</c>，见 assets/mpv-ui/scripts/uosc/main.lua 的
-    /// MOMOKA[episode-count]）。调用点都是「那一格刚被写过」的时刻：
-    /// <c>OnNowPlayingChanged</c>（每一场开播都明写一遍）与 <c>LoadSeriesEpisodesAsync</c>（全剧列表补齐、
-    /// 明写 true），外加视频窗装载握手的应答 —— 后一条管的是「画面还没出来就摆对」。
-    /// 发不出去不算错：起播前那一次赋值天然还没有会话，静默。
-    /// </para>
+    /// 起播、全剧列表补齐及握手时，把 <see cref="EpisodeControlsVisible"/> 送给 uosc。
+    /// Lua 的 <c>MOMOKA[episode-count]</c> 控制独占「选集」按钮；电影隐藏，集成按钮仍由 XAML 管理。
     /// </summary>
     private void NoteEpisodeCount() => _ = PushEpisodeCountAsync();
 
@@ -506,15 +486,8 @@ public sealed partial class PlayerViewModel
     private void NoteSubline() => _ = PushSublineAsync();
 
     /// <summary>
-    /// 把「非前台窗口无法点击画面播放/暂停」推给独占模式的视频窗 —— 那一道判定住在 uosc 的
-    /// <c>MOMOKA[click-pause-wake]</c> 里（assets/mpv-ui/scripts/uosc/main.lua），它读不到设置文件，只能由宿主
-    /// 把答案送过去：值是 <c>'1'</c>（开着，叫醒那一下仍被拦下）或 <c>'0'</c>（关着，第一下直接播放/暂停）。
-    /// <para>
-    /// 调用点与 <see cref="NoteVersionCount"/> 同一套：uosc 装载握手的应答（画面还没出来就摆对）、右键菜单里
-    /// 拨动 <see cref="VideoWindowContract.ActivationClickToggle"/> 那一下，以及恢复默认／恢复配置之后经
-    /// <see cref="ShellPrefs.ApplyActivationClick"/> 的那一声。集成模式不经过这里 —— 页面下一次按下现读同一个
-    /// 设置单例，不需要通知管线。
-    /// </para>
+    /// 向 uosc <c>MOMOKA[click-pause-wake]</c> 同步后台点击设置：1 拦下激活点击，0 直接播放/暂停。
+    /// 握手、菜单和 <see cref="ShellPrefs.ApplyActivationClick"/> 后重推；集成输入直接读同一设置单例。
     /// </summary>
     private void NoteActivationClick() => _ = PushActivationClickAsync();
 
@@ -529,25 +502,17 @@ public sealed partial class PlayerViewModel
     }
 
     /// <summary>
-    /// 把左上角第二行那句文件信息（<see cref="PlaybackTitles.Subline"/> ＝「文件大小 · 分辨率 · 视频编码 ·
-    /// 音频格式 · 组名」）推给独占模式视频窗的 uosc 顶栏，画成返回按钮正下方的副标题。集成模式那一行是 XAML 的
-    /// <c>SubtitleBox</c>（绑 <see cref="Subtitle"/>），不走这里 —— 两模式同源、显示一致（用户令 2026-09-27，
-    /// 内容与位置 2026-09-28 跟进）。
-    /// <para>
-    /// 与 <see cref="NoteVersionCount"/>/<see cref="NoteEpisodeCount"/> 同一个形状、同样的调用时机（uosc 握手
-    /// ＋ 每场 <c>OnNowPlayingChanged</c>）。取的是正在放那一版的媒体源（<see cref="PlayingSourceOrFirst"/>）—— 与
-    /// 集成模式那一行、进度条中间那条画质读数同一份。握手那一下条目多半还没落定，<see cref="PlayingSourceOrFirst"/>
-    /// 给 null、值是空串（uosc 那头＝先不画副标题），文件开起来后 <c>OnNowPlayingChanged</c> 再推一次真值。
-    /// 发不出去不算错：起播前那一次天然还没有会话，静默。
-    /// </para>
+    /// 握手和开播时推送文件信息与独立电影组名，媒体源与集成 <see cref="Subtitle"/> 同源。
+    /// 源未就绪时发送空串，起播前无会话可丢弃本次推送。
     /// </summary>
     private async Task PushSublineAsync()
     {
         if (!HeadlessPlayback) return;
+        var source = PlayingSourceOrFirst(_nowPlaying);
+        var movie = _nowPlaying?.Type == EmbyItemType.Movie;
+        var value = PlaybackTitles.DisplaySubline(source, movie);
 
-        var value = PlaybackTitles.Subline(PlayingSourceOrFirst(_nowPlaying));
-
-        if (!await _playback.CommandAsync("script-message", VideoWindowContract.Subline, value).ConfigureAwait(true))
+        if (!await _playback.CommandAsync("script-message", VideoWindowContract.Subline, value, PlaybackTitles.Group(source, movie)).ConfigureAwait(true))
             Log.Debug(Category, "左上角第二行的文件信息没能送到视频窗 —— uosc 还没起来？");
     }
 
@@ -786,12 +751,7 @@ public sealed partial class PlayerViewModel
             return;
         }
 
-        // 左上角主标题＝headline（**带剧名**：单集＝「剧名 SxxExx 集名」，电影＝片名）；第二行是文件信息
-        // 「文件大小 · 分辨率 · 视频编码 · 音频格式 · 组名」（用户令 2026-09-27「电视剧左上角标题要用 SxxExx 集名，
-        // 下方的片名改为视频编码+音轨+组名」；2026-09-28 前置分辨率并挪到返回按钮正下方；**同日更晚用户令
-        // 「标题前面加上剧名」，09-27 那版「剧名让给第二行」被翻案** —— 第二行如今只剩文件大小/分辨率/编码/
-        // 音频/组名，剧名不在那儿）。两条管线同源、显示一致（独占那两行由 uosc 顶栏画，NoteSubline 把第二行
-        // 推过去；主标题走 force-media-title＝同一个 ToPlaybackHeadline）。
+        // 主标题使用 ToPlaybackHeadline；文件信息与独立电影组名共用 PlaybackTitles。
         if (_pendingPlayback is { } pending && ReferenceEquals(pending.Item, item))
         {
             _parent = pending.Parent;
@@ -808,7 +768,7 @@ public sealed partial class PlayerViewModel
         PlayingItemId = item.Id;
         Title = item.ToPlaybackHeadline();
         AdoptShaderLaunch(item);
-        Subtitle = PlaybackTitles.Subline(PlayingSourceOrFirst(item));
+        Subtitle = PlaybackTitles.DisplaySubline(PlayingSourceOrFirst(item), item.Type == EmbyItemType.Movie);
 
         // 控制条中间那行读数是**正在放的那一版**的，见 PlayingSourceLabel。
         SourceLabel = PlayingSourceLabel(item);
@@ -824,13 +784,7 @@ public sealed partial class PlayerViewModel
         // 走 XAML）。换集 / 换版都经这里重算，组名与编码跟着走。
         NoteSubline();
 
-        // 有没有第二版可换。「版本」按钮只在这一格为真时露面（控制条上那个按钮绑的就是它），
-        // 独占模式视频窗里的那条菜单项则不受它管 —— uosc 的控件列表是静态的，露出与否由
-        // 那一份菜单自己说（只有一版时回一行「没有可切换的版本」）。
-        //
-        // 这一格跟着「手上这个条目」走，不在这里自己算（2026-09-21）。拿到的 item 可能是初始化对象
-        // （浏览级元数据没有媒体源），而 LoadSeriesEpisodesAsync 后来会把服务器那条更全的换上去；
-        // 两边各算各的就会打架，见 CurrentItem 与 VersionControlsVisible 的注释。
+        // 版本显隐与电影文件信息布局都由 CurrentItem 的同次赋值重算。
         CurrentItem = item;
 
         // 每一次单集开播都重读一次「全剧、按播出时间排」的列表（2026-11-03）：季页递来的那份只有一季，
@@ -850,6 +804,7 @@ public sealed partial class PlayerViewModel
         // 换片/换集也重推一次（同快捷键那一句）：握手那次若落在 uosc 装载之前，命令会落空；
         // 这一句保证下一集起播时视频窗里的「非前台窗口无法点击画面播放/暂停」开关仍是设置里的值。
         NoteActivationClick();
+        NotePlayerDisplay();
 
         _ = PopulateTracksAsync(_generation);
         _ = RefineChapterMarksAsync(_generation);
@@ -1090,6 +1045,7 @@ public sealed partial class PlayerViewModel
     {
         var previous = Status;
         Status = status;
+        UpdateNetworkSpeed();
         _danmaku.RefreshHeat();
         if (status.Loaded && status.Chapters is { } chapters)
         {

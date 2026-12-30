@@ -93,9 +93,6 @@ public sealed partial class SettingsViewModel
             {
                 displayRows.Add(Toggle("在进度条显示弹幕热力", "用已加载弹幕的密度在进度条上画热力条；不额外请求弹幕服务。",
                     () => settings.ShowHeatmap, value => settings.ShowHeatmap = value, after: ApplyDanmakuSettings));
-                if (DanmakuSourceRules.CanSend(settings.Source))
-                    displayRows.Add(Toggle("显示弹幕输入栏", "在播放器顶部影片标题右侧显示输入栏；关闭不影响观看弹幕。",
-                        () => settings.ShowInput, value => settings.ShowInput = value, after: RefreshDanmakuRows));
                 displayRows.Add(Toggle("弹幕随窗口缩放", "按播放窗口所在显示器的分辨率等比缩放字号，1080p、1440p、4K 等都会自动适配；普通窗口、最大化与全屏保持一致；极小窗口按画面高度缩小；关闭时保持固定像素字号。",
                     () => settings.ScaleWithWindow, value => settings.ScaleWithWindow = value, after: ApplyDanmakuSettings));
                 displayRows.Add(Toggle("防挡字幕", "字幕可见时为底部预留 20% 的画面；关闭字幕后自动恢复显示区域。",

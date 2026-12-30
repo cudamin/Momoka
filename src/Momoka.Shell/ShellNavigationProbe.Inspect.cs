@@ -79,6 +79,11 @@ internal sealed partial class ShellNavigationProbe
             controls.Children.Add(button);
         }
         AddCheck("InspectPlayerSpeed", "播放倍速与跳章", () => PlayerSpeedAsync(inspect: true), ShellProbeSections.Playback, 740);
+        AddCheck("InspectPlayerDisplayShortcuts", "播放信息快捷键", async () =>
+        {
+            inspectKeyboardStarted.TrySetResult();
+            await PlayerDisplayAsync(inspect: true);
+        }, ShellProbeSections.Playback, 740);
         Add("InspectHome", "首页", () =>
         {
             frame.Navigate(typeof(HomePage), new HomeRequest(fixture.Services,
@@ -127,7 +132,6 @@ internal sealed partial class ShellNavigationProbe
             inspectKeyboardStarted.TrySetResult();
             await InspectMoreFormsInputAsync();
         }, ShellProbeSections.MoreForms, timeoutSeconds: 900);
-        AddCheck("InspectDanmakuInput", "极窄播放与弹幕输入", InspectDanmakuInputAsync, ShellProbeSections.Playback, timeoutSeconds: 420);
         AddCheck("InspectFilterInput", "筛选键鼠往返", () => FilterJourneyAsync(manual: true), timeoutSeconds: 420);
         AddCheck("InspectLibraryCache", "媒体库缓存往返", PerformanceLibraryCacheAsync);
         AddCheck("InspectLibraryCollections", "合集移除与权限", LibraryCollectionsAsync);

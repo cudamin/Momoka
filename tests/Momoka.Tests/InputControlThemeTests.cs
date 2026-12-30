@@ -637,19 +637,6 @@ internal static class InputControlThemeTests
                 }
             }
         });
-        Test("输入主题：播放器悬浮输入区仍沿用玻璃背景，不强制改成普通表单底色", () =>
-        {
-            var player = Read("src/Momoka.Shell/Views/PlayerPage.xaml");
-            var input = player.Descendants(Xaml + "TextBox")
-                .Single(element => (string?)element.Attribute(X + "Name") == "DanmakuInputBox");
-            Assert.Equal("{StaticResource PlayerDanmakuInputBrush}", (string?)input.Attribute("Background"));
-            var themes = input.Descendants(Xaml + "ResourceDictionary")
-                .Where(dictionary => (string?)dictionary.Attribute(X + "Key") is "Dark" or "Light").ToArray();
-            Assert.Equal(2, themes.Length);
-            foreach (var dictionary in themes)
-                foreach (var key in new[] { "TextControlBackgroundPointerOver", "TextControlBackgroundFocused" })
-                    Assert.Equal("PlayerDanmakuInputBrush", (string?)Resource(dictionary, key).Attribute("ResourceKey"));
-        });
         Test("输入主题：快捷键抓键框静止用官方控件面，抓键中回侧栏色和中性焦点", () =>
         {
             var capture = Read("src/Momoka.Shell/Views/ShortcutCaptureBox.xaml");
@@ -818,16 +805,6 @@ internal static class InputControlThemeTests
             var missingNumber = new XDocument(shared);
             ImplicitStyle(missingNumber, "NumberBox").Remove();
             Assert.Throws<AssertionException>(() => AssertGlobalInputStyles(missingNumber));
-            const string playerPath = "src/Momoka.Shell/Views/PlayerPage.xaml";
-            var player = Read(playerPath);
-            var overlay = Named(player, "DanmakuInputBox");
-            AssertProductInputRadii(playerPath, player, shared);
-            Assert.Throws<AssertionException>(() => AssertProductInputRadii("SettingsPage.xaml", player, shared));
-            overlay.SetAttributeValue(X + "Name", "OtherInput");
-            Assert.Throws<AssertionException>(() => AssertProductInputRadii(playerPath, player, shared));
-            overlay.SetAttributeValue(X + "Name", "DanmakuInputBox");
-            overlay.SetAttributeValue("CornerRadius", SearchRadius);
-            Assert.Throws<AssertionException>(() => AssertProductInputRadii(playerPath, player, shared));
             var login = Read("src/Momoka.Shell/Views/SignInPage.xaml");
             Named(login, "ServerBox").SetAttributeValue("CornerRadius", "8");
             Assert.Throws<AssertionException>(() => AssertProductInputRadii("SignInPage.xaml", login, shared));
@@ -1274,12 +1251,7 @@ internal static class InputControlThemeTests
                 || element.Name.LocalName is "EgPicker"))
         {
             var radius = (string?)control.Attribute("CornerRadius");
-            // 弹幕输入和发送键在画面上组成一组。仅该控件跟随播放器圆角，其他输入仍跟随表单。
-            if (path == "src/Momoka.Shell/Views/PlayerPage.xaml" && control.Name == Xaml + "TextBox"
-                && (string?)control.Attribute(X + "Name") == "DanmakuInputBox")
-                Assert.Equal("{StaticResource EgPlayerControlCornerRadius}", radius, "弹幕输入应随发送键调整圆角");
-            else
-                Assert.True(radius is null || IsSharedRadius(radius), path + "/" + control.Name.LocalName + " 自设旧圆角");
+            Assert.True(radius is null || IsSharedRadius(radius), path + "/" + control.Name.LocalName + " 自设旧圆角");
             var style = (string?)control.Attribute("Style");
             if (style is not null) Assert.True(StyleHasSharedRadius(style, document, shared, []), path + "/" + style);
         }

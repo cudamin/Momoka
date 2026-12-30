@@ -13,7 +13,7 @@ public interface IMpvDanmakuCommandReceiver
 
 /// <summary>
 /// 无 UI 的 mpv 线协议适配器：把 <see cref="DanmakuCommand"/> 的强类型渲染选项、分片弹幕、窗口形态、
-/// 可见性/显示状态、清理/探活与面板/输入指令翻译成既有 mpv 脚本消息和命令参数。
+/// 可见性/显示状态、清理/探活与面板指令翻译成既有 mpv 脚本消息和命令参数。
 /// </summary>
 public sealed class MpvDanmakuWire(IMpvDanmakuCommandReceiver receiver)
 {
@@ -49,10 +49,6 @@ public sealed class MpvDanmakuWire(IMpvDanmakuCommandReceiver receiver)
         DanmakuCommand.Shown shown => ["script-message", MpvDanmaku.Shown, shown.Visible ? "yes" : "no"],
         DanmakuCommand.PanelState panel => ["script-message", MpvDanmaku.PanelState,
             MpvDanmaku.SerializePanelState(panel.State)],
-        DanmakuCommand.InputState input => ["script-message", MpvDanmaku.InputState,
-            MpvDanmaku.SerializeInputState(input.Visible, input.CanSend, input.Busy, input.Context, input.PreserveDraft)],
-        DanmakuCommand.InputResult result => ["script-message", MpvDanmaku.InputResult,
-            MpvDanmaku.SerializeInputResult(result.Context, result.RequestId, result.Success, result.Message)],
         DanmakuCommand.ShowText text => ["show-text", text.Message,
             text.DurationMilliseconds.ToString(CultureInfo.InvariantCulture)],
         _ => throw new ArgumentOutOfRangeException(nameof(command), command, null)
