@@ -7,15 +7,72 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
-# 2026-12-30 热门订阅筛选与媒体库统一（分支待合并）
+# 2026-12-30 热门订阅筛选与媒体库统一（已合入本地 master）
 
-- 工作树 `C:/Users/89400/.codex/worktrees/e39a/Momoka`，分支 `codex/popular-filter-collapse`，基点 `2a6f04a2`，产品变更随本条所在提交保存。用户已授权通过检查后合入本地 master。
+- 工作树 `C:/Users/89400/.codex/worktrees/e39a/Momoka`，分支 `codex/popular-filter-collapse`，基点 `2a6f04a2`，按用户授权将产品提交 `d028d327` 与主树 `6df44044` 整合，保留两侧进展与台账，未推送。
 - 排序和风格各用一个带当前值的媒体库式菜单。评分独立常驻，星标、读数和滑块同处圆角条，跟随媒体库底色和主题强调色。滑到最左显示全部，停下 350 ms 后应用。窄窗整组换行。
 - Release/x64 构建 0 警告、0 错误，相关主测试 121/121，页面契约 776/776，架构 17/17。探针门禁自测 175 条路径、验证技能 91 项通过。首次标记编译因评分文字与海报字段同名失败，命名分离后通过。
-- 主屏离线 `moviepilot-popular` 分区 1/1。选择时间和动作，连续调到 2、6、10、7 只触发一次评分查询，滑到 8 立即切历史再返回仍为 8，420 DIP 下评分另起一行。浅色电视剧重置条件，选择列表末段再打开可见勾选。热门读取 8 次，写入 0 次。实屏和报告在 `artifacts/popular-filter-menus/themed/`。早期行内方案 39/44 的失败报告保留在 `artifacts/popular-filter-collapse/runtime/`，旧方案不计入本轮结论。
+- 主屏离线 `moviepilot-popular` 分区 1/1。选择时间和动作，连续调到 2、6、10、7 只触发一次评分查询，滑到 8 立即切历史再返回仍为 8，420 DIP 下评分另起一行。浅色电视剧重置条件，选择列表末段再打开可见勾选。释放页面后未提交的评分未生效。热门读取 8 次，写入 0 次。实屏和报告在 `artifacts/popular-filter-menus/final/`。早期行内方案 39/44 的失败报告保留在 `artifacts/popular-filter-collapse/runtime/`，旧方案不计入本轮结论。
 - 未跑全量、真实服务器、播放、物理键鼠、读屏及跨 DPI。合并归档见主树 `artifacts/merged-popular-filters-20261230-e39a/`，后续交付范围见台账。
 
+# 2026-12-30 合并设置与快捷键搜索框文字居中（用户自行验收）
+
+- 按用户令「合并」，以主树 `cc1de576` 为前件，在隔离工作树整合产品提交 `f38bdb26`；保留主树全屏按钮、音量条样式及两侧进展记录。产品无冲突，仅处理 PROGRESS 顶部追加记录冲突；未推送。
+- 按用户要求自行验收，AI 未运行测试或探针，不为合并补验或发布；主树发布件与主快捷方式沿用原状。
+- 分支体验件归档到主树 `artifacts/merged-settings-search-center-20261230-f38bdb26/`，历史 `artifacts/<路径>` 相对归档根保留；归档摘要清单见 `archive-manifest.json`。合并后按标准 `tools/remove-worktree.ps1` 清理临时分支、工作树及「搜索框居中」快捷方式，实际结果见该归档根 `merge-result.json`、`cleanup.log` 和 `cleanup-receipt.json`。历史体验件对应分支修复，不作为整合代码验收结论。
+
+# 2026-12-30 合并全屏按钮常亮与音量条圆角（用户自行验收）
+
+- 按用户令「合并」，将分支 `fix/fullscreen-button-active` 的 `159eee02`、`8114dc6b`、`e0485517` 整合到本地 master。先在本工作树整合主树前件 `56337143`，保留主树控制台修复、播放浮层测试及两侧全部进展记录；产品无冲突，仅合并 PROGRESS 顶部追加记录。主树本机配置不纳入提交，未推送。
+- 最终范围为真实全屏时右下角按钮常亮，以及集成音量侧轨外框、内部白色填充上下角和静音键统一圆角；窗口 2 DIP，最大化／全屏 3 DIP。按用户要求自行验收，AI 未运行测试或探针，不为合并补验或发布，主树发布件与主快捷方式保留原状。
+- 分支日志和历史验收程序归档到主树 `artifacts/merged-fullscreen-controls-20261230-e0485517/`，历史 `artifacts/<路径>` 相对该归档根保留。归档摘要清单和实际合并结果见同根 `archive-manifest.json`、`merge-result.json`；标准 `tools/remove-worktree.ps1` 同次清理已合入工作树、临时分支与「全屏按钮常亮」快捷方式，实际清理结果见 `cleanup.log`、`cleanup-receipt.json`。历史程序仅对应分支 `e0485517`，不作最终主树验收结论。
+
+# 2026-12-30 补齐音量填充内部圆角（用户自行验收）
+
+- 本树 `C:/Users/89400/.codex/worktrees/dedd/Momoka`，分支 `fix/fullscreen-button-active`，前件 `8114dc6b`；本条所属提交待合并，未推送。用户截图指出上一轮仅处理外轮廓，白色填充顶部与静音键正上方的底角仍为直角。
+- 垂直滑块轨道与填充保留既有 Rectangle 命名部件，半径绑定音量控件圆角；填充上下四角与外框、静音键共用窗口 2 DIP／最大化和全屏 3 DIP。首次布局和模式变化均同步音量控件圆角，水平时间轴与倍速条模板不变。同步前端一致性说明。
+- 按用户要求自行验收，AI 未运行测试或探针，未启动程序、操作界面或截图。标准发布 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/publish.ps1 -NoArchive -Shortcut -ShortcutName '全屏按钮常亮'` 退出 0，日志 `artifacts/volume-inner-rounded/publish.log`；发布完整性检查通过，545 个文件、290.2 MB，资源、许可及批准载荷检查通过。
+- 桌面 `C:/Users/89400/Desktop/全屏按钮常亮.lnk` 已刷新并在实际桌面用户环境回读，目标为本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录为同一 `win-x64` 目录。内部圆角效果由用户自行验收，不追加统一验证任务。
+
+# 2026-12-30 集成播放音量条圆角（用户自行验收）
+
+- 本树 `C:/Users/89400/.codex/worktrees/dedd/Momoka`，分支 `fix/fullscreen-button-active`，前件 `159eee02`；本条所属提交待合并，未推送。
+- 音量侧轨外框与底部静音键共用 `EgPlayerControlCornerRadius` 和 `PlayerControlCorners`，窗口 2 DIP，最大化／全屏取整到 3 DIP。侧轨内容使用既有合成圆角裁切写法，覆盖满音量填充与静音键状态底色；尺寸变化与档位变化同步更新，避免子层露出直角。同步前端一致性说明。
+- 按用户要求自行验收，AI 未运行测试或探针，未启动程序、操作界面或截图。只读审阅完整差异后，运行生成验收程序必需的标准发布：`powershell -NoProfile -ExecutionPolicy Bypass -File tools/publish.ps1 -NoArchive -Shortcut -ShortcutName '全屏按钮常亮'`。首次受沙箱回收站写入权限限制，日志 `artifacts/volume-rounded/publish.log`；在桌面用户环境沿用同一入口重跑退出 0，日志 `artifacts/volume-rounded/publish-user.log`。发布完整性检查通过，545 个文件、290.2 MB，资源、许可与批准载荷检查通过。
+- 沿用桌面 `C:/Users/89400/Desktop/全屏按钮常亮.lnk`，已在实际桌面用户环境回读：目标为本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录为同一 `win-x64` 目录。保留此前全屏键常亮改动，圆角效果由用户自行验收，不追加统一验证任务。
+
+# 2026-12-30 全屏按钮常亮（用户自行验收）
+
+- 本树 `C:/Users/89400/.codex/worktrees/dedd/Momoka`，分支 `fix/fullscreen-button-active`，基点 `2a6f04a2`；本条所属提交待合并，未推送。
+- 集成播放页右下角全屏键加入既有统计／弹幕按钮的激活态刷新，真实全屏时沿用悬停底色与图标前景，退出全屏清除局部画刷，最大化不点亮。自动全屏与重新进入播放页复用现有排版刷新；独占 uosc 已有对应激活态，本次沿用。同步前端一致性说明。
+- 按用户要求自行验收，AI 未运行测试或探针，未启动程序、操作界面或截图。仅运行生成验收程序必需的标准发布：`powershell -NoProfile -ExecutionPolicy Bypass -File tools/publish.ps1 -NoArchive -Shortcut -ShortcutName '全屏按钮常亮'`，退出 0；发布完整性检查通过，545 个文件、290.2 MB，批准载荷与许可检查通过。日志 `artifacts/fullscreen-button/publish.log`。本树显式带入与固定批准摘要一致的主树根目录原生依赖，不复用他树编译产物。
+- 桌面 `C:/Users/89400/Desktop/全屏按钮常亮.lnk` 已创建，并在桌面用户环境回读：目标为本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录为同一 `win-x64` 目录。视觉效果由用户自行验收，不追加统一验证任务。
+
+# 2026-12-30 设置与快捷键搜索框文字垂直居中（分支 codex/settings-search-center）
+
+- 工作树 `C:/Users/89400/.codex/worktrees/ea35/Momoka`，分支 `codex/settings-search-center`，基点 `56337143`；未合并、未推送，修复提交为本节所在提交。
+- 按用户两张截图读取左栏 `SettingsSearchBox`、快捷键页 `ShortcutSearchBox` 与 WinUI 2.7.0 原生模板。两处共用 `EgSearchBoxStyle`，原生外层默认 `VerticalContentAlignment=Stretch` 并将其传给内部文字框、输入区与占位文字。共享样式改为显式 `Center`，左侧图标搜索文字内边距由 `32,6,8,6` 改为 `32,0,8,0`，同步前端一致性参数；其他共用该外层样式的搜索入口也采用垂直居中。
+- 按用户要求自行验收，AI 未运行测试或探针，未启动应用、操作界面或截图取证；不自动追加待统一验证任务。
+- 本地体验入口由 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '搜索框居中'` 生成，退出 0，545 文件／192.1 MB，资源、许可与依赖校验通过。桌面「搜索框居中」指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`；不含 libmpv，仅供本轮界面自行验收。
+
+# 2026-12-30 合并 Emby 控制台显示修复（已合入本地 master，未推送）
+
+- 按用户令「合并」，在隔离工作树以主树最新 `cd594569` 为前件整合产品提交 `026a6829`，保留主树并行会话刚提交的播放浮层测试与进展记录；六个变更文件自动合并，无产品冲突。主树本机配置不纳入本次提交。
+- 本轮仅合并，不触发全量验证、探针或发布。先前 20 项契约与 34 项匿名 DOM 通过仍只证明分支代码，真实 WebView2／原生启动未验状态与第 340 条开放状态保留。主树发布件与主快捷方式沿用原状。
+- 分支证据、匿名静态源码和本地体验产物归档到主树 `artifacts/merged-dashboard-display-20261230-026a6829/`，历史路径相对该目录保留；按文件摘要核对归档，并通过标准 `tools/remove-worktree.ps1` 同次清理临时工作树、分支和「控制台显示修复」快捷方式。清理结果保存在归档根 `cleanup.log`／`cleanup-receipt.json`。
+
+# 2026-12-30 Emby 控制台播放卡片与标题图标修复（分支历史 codex/fix-dashboard-display）
+
+- 工作树 `C:/Users/89400/.codex/worktrees/78f7/Momoka`，基点 `2a6f04a2`，未合并、未推送，登记批次 340。按截图核对 Emby 4.10.3.0 的无鉴权静态 `dashboard/dashboard.html`、`dashboard/dashboard.css`、`modules/cardbuilder/cardbuilder.js`／`card.css` 和 `modules/emby-elements/emby-button/emby-button.js`，资源摘要见 `artifacts/dashboard-display/upstream-source-hashes.json`；未登录、播放或写服务器。
+- 撤掉媒体卡 `.visualCardBox` 被通用面板规则加入的内边距，保留其表面与圆角，让会话海报与绝对定位进度条继续共用原点。辅助文字与按钮的字体规则排除图标类，活动日志的 `md-icon secondaryText` 箭头恢复网页图标字族，普通说明与文字按钮保留 Momoka 字体。
+- TDD 先在旧生产代码运行新增回归：浏览器 32/34，失败 2、跳过 0；箭头实际用了正文字体，进度条比海报底部高 20px。修复后 `tests/Momoka.ServerSettingsTabs.Tests/Run-Fixture.ps1`（本机 Node、Playwright 与 Edge）服务器契约 20/20、匿名 DOM 34/34，失败 0、跳过 0、外部请求 0、页面错误 0；Release Core 与测试构建 0 警告、0 错误。
+- 红绿报告、实际命令对应的构建／契约／浏览器日志、字体读数、几何 JSON 与深浅主题 1000／360px 四张截图保存在 `artifacts/dashboard-display/red/`、`green/`。截图是匿名浏览器渲染，不等于真实 WebView2 实屏；字体测试核对计算字族，未验证真实图标字体加载。真实服务器界面、原生 WebView2、其他 DPI／高对比度保留补验入口，未运行全量闸门。
+- 本地体验入口：`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '控制台显示修复'` 退出 0，545 文件／192.1 MB，资源、许可与依赖校验通过，未携带 libmpv。桌面「控制台显示修复」已在真实用户环境回读，目标和工作目录指向本树 `artifacts/desktop-preview/publish/win-x64/`，空参数，回执 `artifacts/dashboard-display/shortcut-receipt.json`。这不是完整闸门 3 或发行件。
+- 原生启动取证 Doctor 检出另一工作树的 Momoka 实例占用单实例，按规则未启动、未结束已有进程；首份检查保留 `artifacts/dashboard-display/native-launch/plan.json`。本轮未取得原生启动／控制台实屏通过，正常关闭现有实例后可通过上述独立快捷方式补验。
+
 # 2026-12-30 待交付副屏验收：原生事件测试遵守生命周期闸门
+
+- 首次冻结回归 79/80 套通过，主测试 6568/6569、跳过 0，唯一失败是标题浮层旧源码接线断言未跟随菜单立即收起语义；原日志保留 artifacts/delivery/20261230-secondary/regressions-frozen/Momoka.Tests/run.log。仅更新相关测试接线并在现有动效夹具逐字链接 PlayerChromeStrip，补 Full／Reduced／Off 输入与焦点收尾、零时长打断和迟到回调 4 项行为回归；未改生产。Release 构建 0 警告 0 错误，PlayerInteractionTests 40/40、Momoka.UiMotionTests 540/540，文档、Agent 文档、文档命令与差异检查通过，证据在 artifacts/delivery/20261230-secondary/title-strip-fix/；本条不代替新冻结点的完整回归或副屏探针。
 
 - 首轮完整回归的主测试在音乐 FileLoaded 用例以 0xC0000005 退出：旧夹具先销毁生命周期闸门，再反射绕过闸门调用生产 dispatcher，空上下文进入新增的原生网络属性读取。生产 EventLoop 唯一调用点本就通过 `Guard`／`_apiGate.Run` 串行分派，本次不改生产。首份崩溃栈保留 `artifacts/delivery/20261230-secondary/regressions/Momoka.Tests/run.log`。
 - 主测试改为走真实闸门并断言销毁后不进入 dispatcher、不发布 Loaded 或视频窗口状态；有效纯音频加载覆盖移到逐字链接生产实现的 `Momoka.LibMpvEndFileTests` 托管原生边界，新增加载、首次加载前销毁和加载后销毁共 3 项，核对网络身份、零视频兜底读写、迟到事件零读取／发布及只销毁一次。未删除有效加载行为覆盖，也未以空句柄触碰真实 DLL。

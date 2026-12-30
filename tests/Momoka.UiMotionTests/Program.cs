@@ -926,6 +926,7 @@ internal static class Program
         SurfaceCleanupTests.Register();
         ShelfFocusTests.Register();
         ViewDebounceTests.Register();
+        PlayerChromeStripTests.Register();
         CardPreviewMotionTests.Register();
         BannerPointerGlowTests.Register();
         SidebarMotionTests.Register();

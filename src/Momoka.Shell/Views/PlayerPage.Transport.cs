@@ -1,5 +1,7 @@
+using Microsoft.UI.Xaml.Hosting;
 using Momoka.Playback;
 using Momoka.Shell.ViewModels;
+using System.Numerics;
 using Windows.Foundation;
 using Momoka.Shell.Presentation;
 
@@ -50,6 +52,20 @@ public sealed partial class PlayerPage
     }
 
     private void OnVolumeTrackResized(object sender, SizeChangedEventArgs e) => PaintTransportReadouts();
+
+    private void OnRailStackResized(object sender, SizeChangedEventArgs e) => ClipRailContent();
+
+    private void ClipRailContent()
+    {
+        if (Rail is null || RailStack is null || RailStack.ActualWidth <= 0 || RailStack.ActualHeight <= 0) return;
+        // 连同满音量填充和静音键状态底色一起裁切，避免子层盖住侧轨的圆角。
+        var visual = ElementCompositionPreview.GetElementVisual(RailStack);
+        var compositor = visual.Compositor;
+        var geometry = compositor.CreateRoundedRectangleGeometry();
+        geometry.Size = new Vector2((float)RailStack.ActualWidth, (float)RailStack.ActualHeight);
+        geometry.CornerRadius = new Vector2((float)Rail.CornerRadius.TopLeft);
+        visual.Clip = compositor.CreateGeometricClip(geometry);
+    }
 
     private void OnTransportResized(object sender, SizeChangedEventArgs e) => ArrangeTransport();
 

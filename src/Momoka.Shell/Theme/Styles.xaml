@@ -1465,12 +1465,13 @@
         <Setter Property="MinWidth" Value="0" />
     </Style>
     <Style x:Key="EgSearchLeadingTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource AutoSuggestBoxTextBoxStyle}">
-        <Setter Property="Padding" Value="32,6,8,6" />
+        <Setter Property="Padding" Value="32,0,8,0" />
         <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
     </Style>
     <Style x:Key="EgSearchBoxStyle" TargetType="AutoSuggestBox" BasedOn="{StaticResource DefaultAutoSuggestBoxStyle}">
         <Setter Property="MinHeight" Value="{StaticResource EgSearchMinHeight}" />
         <Setter Property="MinWidth" Value="0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
         <Setter Property="TextBoxStyle" Value="{StaticResource EgSearchLeadingTextBoxStyle}" />
     </Style>

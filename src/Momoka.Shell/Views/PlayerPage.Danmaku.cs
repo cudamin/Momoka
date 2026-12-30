@@ -55,14 +55,16 @@ public sealed partial class PlayerPage
         ViewModel.ToggleDanmaku();
     }
 
-    private bool TransportActive(Button button) => Attached && (ReferenceEquals(button, TransportStatsButton)
-        ? ViewModel.StatsVisible : ReferenceEquals(button, DanmakuToggleButton) && ViewModel.DanmakuShown);
+    private bool TransportActive(Button button) => Attached && (ReferenceEquals(button, FullscreenButton)
+        ? _window?.Fullscreen == true
+        : ReferenceEquals(button, TransportStatsButton)
+            ? ViewModel.StatsVisible : ReferenceEquals(button, DanmakuToggleButton) && ViewModel.DanmakuShown);
 
-    // 统计与弹幕开启时沿用悬停底色和图标色；文字模板跟随按钮前景，图标沿模板状态换色。
+    // 统计、弹幕与全屏开启时沿用悬停底色和图标色；最大化不点亮全屏键。
     private void RefreshTransportToggles()
     {
         if (!Attached) return;
-        foreach (var button in new[] { TransportStatsButton, DanmakuToggleButton })
+        foreach (var button in new[] { TransportStatsButton, DanmakuToggleButton, FullscreenButton })
         {
             if (TransportActive(button))
             {
