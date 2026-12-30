@@ -774,12 +774,14 @@ internal sealed partial class ShellNavigationProbe
                         || boxes.Any(box => box.Left < bounds.Left - 1 || box.Right > bounds.Right + 1)) issues.Add("越界");
                     // 只为滚动条留带，不能在两列短标签旁再空出一大片。长站名依旧按自身宽度换行。
                     if (total == 20 && (columns != 2 || trailing > 24 || scroll.ScrollableHeight <= 0)) issues.Add("列宽");
+                    var fonts = buttons.Select(button => Label(button).FontSize).ToArray();
+                    if (fonts.Any(size => Math.Abs(size - ThemeHost.CurrentProfile.FontSize) > 0.1)) issues.Add("字号");
                     if (Math.Abs(caption.FontSize - ThemeHost.CurrentProfile.FontSize) > 0.1 || caption.IsTextTrimmed || text.Left < -1
                         || text.Right > first.ActualWidth + 1 || text.Top < -1 || text.Bottom > first.ActualHeight + 1
                         || (sample == "long" && (text.Height <= caption.FontSize * 2 || caption.TextWrapping != TextWrapping.Wrap))) issues.Add("文字");
                     var flags = issues.Count == 0 ? "ok" : string.Join("+", issues);
                     if (issues.Count > 0) popupIssues.Add($"{sample}/{stage}/{flags}");
-                    await File.AppendAllTextAsync(record, $"{sample} {stage} name={picker.Name} anchor={opener} reanchored={reanchored} surface={bounds} panel={Bounds(panel, _root)} content={Bounds(content, _root)} first={boxes[0]} text={text} font={caption.FontSize} count={total} columns={columns} trailing={trailing} scroll={scroll.ScrollableWidth},{scroll.ScrollableHeight} moved={moved} hit={hit} checked={first.IsChecked} rows={vm.Rows.Count} flags={flags}\n");
+                    await File.AppendAllTextAsync(record, $"{sample} {stage} name={picker.Name} anchor={opener} reanchored={reanchored} surface={bounds} panel={Bounds(panel, _root)} content={Bounds(content, _root)} first={boxes[0]} text={text} font={caption.FontSize} count={total} columns={columns} trailing={trailing} scroll={scroll.ScrollableWidth},{scroll.ScrollableHeight} moved={moved} hit={hit} checked={first.IsChecked} rows={vm.Rows.Count} fonts={string.Join(",", fonts)} flags={flags}\n");
                     if (stage != "clear") await SaveProbeScreenAsync($"resource-flyout-{sample}-{stage}-screen.png", popup);
                 }
             }

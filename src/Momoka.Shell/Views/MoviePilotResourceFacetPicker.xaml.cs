@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using CommunityToolkit.WinUI;
 using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
@@ -19,6 +20,17 @@ public sealed partial class MoviePilotResourceFacetPicker : UserControl
     {
         Facet = new MoviePilotResourceFacet("", "", "", () => { });
         InitializeComponent();
+        FacetChoices.Loaded += OnChoicesLoaded;
+    }
+
+    private static void OnChoicesLoaded(object sender, RoutedEventArgs args)
+    {
+        // 弹层卸载会还原基础字号。重开复用的模板时，逐项补齐没有重新登记的文字，避免同一列混用两种字号。
+        if (sender is not ItemsControl { ItemsPanelRoot: { } panel }) return;
+        foreach (var container in panel.Children)
+            if (container.FindDescendantOrSelf<ToggleButton>()?.Content is Grid content
+                && content.Children.OfType<TextBlock>().FirstOrDefault() is { } label)
+                InterfaceTypography.PrepareForMeasurement(label);
     }
 
     private bool _compact;

@@ -1164,7 +1164,7 @@ internal static class ResourceFilterCardTests
                 Assert.True(!string.IsNullOrWhiteSpace(Named(dialog, name).Attribute("Content")?.Value));
         });
 
-        Test("快捷筛选：重开前等待关闭事件和旧面板卸载，重开后仍核对全部选项及选中状态", () =>
+        Test("快捷筛选：重开前等待旧面板卸载，每次展开都核对全部选项字号与选中状态", () =>
         {
             var probe = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchCards.cs"));
             var start = probe.IndexOf("async Task CheckFacetPopupAsync(", StringComparison.Ordinal);
@@ -1181,6 +1181,10 @@ internal static class ResourceFilterCardTests
                 Assert.True(index >= 0, step);
                 offset = index + step.Length;
             }
+            var inspect = probe[end..probe.IndexOf("async Task CheckScalarFiltersAsync()", end, StringComparison.Ordinal)];
+            Assert.Contains("buttons.Select(button => Label(button).FontSize)", inspect);
+            Assert.Contains("fonts.Any(size => Math.Abs(size - ThemeHost.CurrentProfile.FontSize) > 0.1)", inspect);
+            Assert.Contains("""fonts={string.Join(",", fonts)}""", inspect);
         });
 
         Test("资源卡说明和定向实跑入口保持一致", () =>
