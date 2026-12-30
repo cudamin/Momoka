@@ -37,16 +37,33 @@ public sealed partial class PlayerPage
     /// </summary>
     private readonly List<(MenuFlyoutItem Item, PlayerMenuNode Node)> _pictureShortcuts = [];
 
-    private void OpenSelectionMenu(bool subtitles)
+    private void OpenSelectionMenu(string action)
     {
         if (!CanHandlePlaybackShortcuts || !ViewModel.PictureInHostWindow
-            || !subtitles && !ViewModel.EpisodeControlsVisible) return;
+            || !ViewModel.SelectionMenus.CanOpen(action)) return;
         // 控制条淡出后会折叠并拒绝焦点。先恢复布局，窄窗仍收起按钮时用底栏定位。
         if (_chrome.WakeFully(Now)) Render();
         UpdateLayout();
-        var button = subtitles ? SubtitleButton : EpisodeButton;
-        var menu = subtitles ? SubtitleMenu : EpisodeMenu;
+        if (action == "open-danmaku-menu")
+        {
+            DanmakuButton.Focus(FocusState.Keyboard);
+            OpenDanmakuPanel();
+            return;
+        }
+        Control speedControl = SpeedStrip.Visibility == Visibility.Visible ? InlineSpeedSlider : SpeedButton;
+        (Control Button, MenuFlyout Menu) picker = action switch
+        {
+            "open-subtitle-menu" => (SubtitleButton, SubtitleMenu),
+            "open-episode-menu" => (EpisodeButton, EpisodeMenu),
+            "open-audio-menu" => (AudioButton, AudioMenu),
+            "open-chapter-menu" => (ChapterButton, ChapterMenu),
+            "open-version-menu" => (VersionButton, VersionMenu),
+            "open-speed-menu" => (speedControl, BuildSpeedMenu()),
+            _ => throw new ArgumentOutOfRangeException(nameof(action))
+        };
+        var (button, menu) = picker;
         FrameworkElement anchor = button.Visibility == Visibility.Visible && button.Focus(FocusState.Keyboard) ? button : Bar;
+        if (menu == _speedMenu) FitMenuToWindow(menu, anchor);
         menu.ShowAt(anchor, new FlyoutShowOptions { ShowMode = FlyoutShowMode.Standard });
     }
 
@@ -88,7 +105,7 @@ public sealed partial class PlayerPage
     {
         if (!Attached) return;
 
-        FitMenuToWindow(EpisodeMenu, EpisodeButton);
+        FitMenuToWindow(EpisodeMenu, EpisodeButton.Visibility == Visibility.Visible ? EpisodeButton : Bar);
         EpisodeMenu.Items.Clear();
 
         if (ViewModel.Episodes.Count == 0)
@@ -274,11 +291,25 @@ public sealed partial class PlayerPage
         }
     }
 
-    // ---- 倍速 --------------------------------------------------------------------
-    //
-    // 倍速不再是菜单（2026-09-25 用户令「改为竖置的滚动条滚轮，刻度居中，使用鼠标滚轮翻动或者鼠标左键
-    // 长按拖拽」）：按钮开的是 SpeedWheelFlyout 那只轮盘，刻度与手势的接线在 PlayerPage.SpeedWheel.cs，
-    // 算术在 Core 的 SpeedWheel。这里原先是 OnSpeedMenuOpening —— 八行 RadioMenuFlyoutItem 的旧路。
+    // 鼠标继续操作倍速尺和窄窗轮盘。键盘入口用原生单选菜单，方向键只移动焦点，确认时才改速。
+    private readonly MenuFlyout _speedMenu = new() { Placement = FlyoutPlacementMode.Top };
+
+    private MenuFlyout BuildSpeedMenu()
+    {
+        _speedMenu.Items.Clear();
+        _speedMenu.MenuFlyoutPresenterStyle = (Style)Resources["PlayerMenuPresenterStyle"];
+        var context = ViewModel.CaptureInteraction();
+        foreach (var speed in ViewModel.SelectionMenus.SpeedChoices())
+        {
+            var row = new RadioMenuFlyoutItem { Text = WheelTickText(speed), Tag = speed, IsChecked = speed == ViewModel.SpeedValue };
+            row.Click += (_, _) =>
+            {
+                if (Attached && ViewModel.IsCurrentInteraction(context)) ViewModel.SetSpeed(speed);
+            };
+            _speedMenu.Items.Add(row);
+        }
+        return _speedMenu;
+    }
 
     // ---- ⚙更多 -------------------------------------------------------------------
     //

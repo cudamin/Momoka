@@ -374,8 +374,8 @@ internal sealed partial class ShellNavigationProbe
             await moviePilot.PrepareDensityAsync();
             var requestsBeforeRefresh = moviePilot.CalendarReads;
             var refresh = menu.Items.OfType<MenuFlyoutItem>().Single(item => item.Name == "RefreshCalendar");
-            Require(page.KeyboardAccelerators.Any(key => key.IsEnabled && key.Key == Windows.System.VirtualKey.F5)
-                && refresh.IsEnabled && refresh.KeyboardAcceleratorTextOverride == "F5", "日历刷新命令或 F5 快捷键未就绪");
+            Require(!page.KeyboardAccelerators.Any(key => key.IsEnabled && key.Key == Windows.System.VirtualKey.F5)
+                && refresh.IsEnabled && refresh.KeyboardAcceleratorTextOverride == "F5", "日历刷新提示未更新或仍重复注册 F5");
             await InvokeMenuAsync("RefreshCalendar", capture: true);
             await UntilAsync(() => moviePilot.CalendarReads == requestsBeforeRefresh + 1 && !page.ViewModel.Busy && !notice.IsOpen);
 
