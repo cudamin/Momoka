@@ -17,6 +17,8 @@ public sealed partial class CardItem
     /// 预设开着时不再走导航卡自己的合成封面，免得把同一张合成图复制九份。
     /// </summary>
     private bool _homeLibraryCoverFromOwner;
+    // 容器回收只清显示列表；属主交来的来源保留到关闭覆盖、换图或弃卡，供重入时恢复。
+    private IReadOnlyList<BitmapImage> _homeLibraryCoverOwnerImages = [];
 
     public string? HomeLibraryCoverPreset => _homeLibraryCoverPreset;
     public IReadOnlyList<BitmapImage> HomeLibraryCoverImages => _homeLibraryCoverImages;
@@ -30,6 +32,7 @@ public sealed partial class CardItem
         _loading?.Cancel();
         _loading = null;
         _homeLibraryCoverFromOwner = false;
+        _homeLibraryCoverOwnerImages = [];
         if (preset is not null)
         {
             Poster = null;
@@ -53,10 +56,12 @@ public sealed partial class CardItem
     {
         preset = preset is null ? null : HomeLibraryCoverPresets.Normalize(preset);
         if (_homeLibraryCoverPreset == preset && _homeLibraryCoverFromOwner
+            && _homeLibraryCoverOwnerImages.SequenceEqual(images)
             && _homeLibraryCoverImages.SequenceEqual(images)) return;
         _loading?.Cancel();
         _loading = null;
         _homeLibraryCoverFromOwner = preset is not null;
+        _homeLibraryCoverOwnerImages = preset is not null ? images.ToArray() : [];
         if (preset is not null)
         {
             Poster = null;
@@ -67,8 +72,7 @@ public sealed partial class CardItem
         _missingHomeLibraryCoverImages.Clear();
         _failedAt = default;
         ClearHomeLibraryCoverImages();
-        if (preset is not null)
-            foreach (var image in images) _homeLibraryCoverImages.Add(image);
+        _homeLibraryCoverImages.AddRange(_homeLibraryCoverOwnerImages);
         Raise(nameof(HomeLibraryCoverPreset));
         Raise(nameof(HomeLibraryCoverImages));
         RaiseImagePending();
@@ -133,6 +137,13 @@ public sealed partial class CardItem
         }
         bool Current() => !loading.IsCancellationRequested && ReferenceEquals(_loading, loading)
             && scope.IsAvailable && preset == _homeLibraryCoverPreset && ReferenceEquals(artwork, _homeLibraryCoverArtwork);
+    }
+
+    private void RestoreHomeLibraryCoverImages()
+    {
+        if (_homeLibraryCoverImages.Count > 0 || _homeLibraryCoverOwnerImages.Count == 0) return;
+        _homeLibraryCoverImages.AddRange(_homeLibraryCoverOwnerImages);
+        Raise(nameof(HomeLibraryCoverImages));
     }
 
     private void ClearHomeLibraryCoverImages()

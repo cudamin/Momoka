@@ -17,6 +17,7 @@ internal static class MusicArtworkProgram
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         Register();
+        HomeLibraryCoverLifecycleTests.Register();
         return TestHarness.Run();
     }
 

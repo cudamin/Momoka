@@ -29,7 +29,7 @@ internal static class HomeLibraryCoverStaticTests
                     "CheckEntry(entry);", "strip.FocusOn(movieIndex)", "await UntilAsync(",
                     "scroll.State == ScrollingInteractionState.Idle", "Math.Abs(scroll.HorizontalOffset - strip.Requested) < 1",
                     "CheckEntry(card);", "mp-library-{placement}-{width}-screen.png");
-                CheckOrder(Block(sizes, "void CheckEntry(CardItem entry)"), "ReferenceEquals(poster.Card, entry)",
+                CheckOrder(Block(sizes, "Task CheckEntry(CardItem entry)"), "ReferenceEquals(poster.Card, entry)",
                     "Bounds(poster, strip)", "poster.ActualWidth > 0", "rect.Left >= -1", "rect.Right <= strip.ActualWidth + 1");
             }
         });
@@ -169,7 +169,7 @@ internal static class HomeLibraryCoverStaticTests
             Assert.Contains("MoviePilotLibraryArtwork.CoverPosters", subscriptions);
             Assert.Contains("MoviePilotLibraryEntry", subscriptions);
             Assert.Contains("_settledLibraryRows.Add(load.Row.Key)", Read("src/Momoka.Shell/ViewModels/HomeViewModel.cs"));
-            Assert.Contains("if (_homeLibraryCoverFromOwner) return;", PresentationSource("CardItem.cs"));
+            Assert.Contains("RestoreHomeLibraryCoverImages();", PresentationSource("CardItem.cs"));
             Assert.Contains("LoadTilesAsync", Read("src/Momoka.Shell/Media/MoviePilotLibraryCoverLoader.cs"));
         });
     }

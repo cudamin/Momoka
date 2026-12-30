@@ -7,6 +7,13 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 订阅库覆盖封面回收后恢复（工作树 f5e1/Momoka）
+
+- 分支 `codex/fix-subscription-cover-override`，基线 `636baec6`，修复提交以本分支 HEAD 为准；尚未合入 master，未推送。订阅导航卡覆盖媒体库封面后，容器回收会清空显示图片，而原来的 owner 标记使重入加载提前返回，最终只剩文字渐变。现在保留 owner 图片来源引用，重入时恢复同组位图和顺序，不重新下载或解码；关闭覆盖、换预设或来源、弃卡时清理来源，避免旧图复活。
+- 新增 `HomeLibraryCoverLifecycleTests` 并注册 MusicArtwork 入口，覆盖暂离树、换容器、离屏改宽、主动释放后恢复，以及换预设、同预设空来源、关闭覆盖和弃卡边界。有效旧代码红灯 48 项中 44 过、4 失败，均命中重入未恢复同组海报；最终 MusicArtwork 48/48，带当前 Shell 的主页封面专项 38/38、页面契约 768/768、程序集架构 17/17，均无失败或跳过。Shell Release/x64 与受影响测试工程 Release 构建均为 0 警告 0 错误。证据根 `artifacts/subscription-cover/`，分别见 `red.log`、`green.log`、`home-covers-with-shell-final.log`、`page-contract.log`、`architecture.log` 和各 `build-*.log`；早先 NuGet 漏洞源不可达的 NU1900 仅在本次还原用 `-p:NuGetAudit=false` 隔离，不作漏洞审计通过依据。
+- 本树匿名检查台 `InspectHomeMoviePilotLibrary` 已执行并清理，证据根 `artifacts/verification/20261230-040458-c3401fc8e3384e47930c648e0ca70690/`。`home-subscription-covers` 六行回执覆盖 Wall／FilmDrift／Stack 三预设的电影与电视剧两卡，电影 3 张、电视剧 2 张，均为 `recycled=true`、`restored=true`、`extraImageReads=0`；同时覆盖 1280／760 DIP、媒体库位于轮播下方与轮播上的布局。日志确认窗口位于两块屏幕中的主屏，`shell-probe.json` 唯一用例 `Passed=true`；已目视三预设、关闭覆盖及 `OnCarousel760` 主屏图均有订阅卡海报。760 DIP 最后同帧只完整显示电影卡，电视剧右沿部分超出画面，其先前独立位置的 bounds 回执通过，不据此宣称窄窗同帧全卡可见。`CleanupStatus=complete` 且匿名 ProbeRoot 已不存在。
+- 本次只使用匿名服务，未接触真实账号、未播放或向服务器写入；真实高对比度、跨 DPI、物理鼠标／键盘和读屏未覆盖。标准 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '订阅封面修复'` 已通过：546 文件、192.2 MB，资源、许可和依赖校验通过；体验件省略 libmpv，不作完整发布或播放验证。桌面「订阅封面修复」的目标和工作目录已回读为本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe` 及所在目录，参数为空，详见 `publish-preview.log` 与 `shortcut-receipt.json`；台账第 337 条保持开放，分支证据不代替最终整合验证。
+
 # 2026-12-30 明确用户自行验收时直接提供结果
 
 - 用户要求自己验收时，改好直接给结果，不测试、不跑探针。在 CLAUDE 新增优先于所有本仓库验收门槛的明确例外；产品、文档、规则和工具改动均适用，不强制补写测试，不启动测试、探针、自检、截图或其他自动验收，合并不补跑，不自动追加统一验证。只保留必要产物生成、标准发布完整性与安全清理，仍如实记录由用户验收。
