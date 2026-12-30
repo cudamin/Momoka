@@ -7,6 +7,13 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 集成播放音量条圆角（用户自行验收）
+
+- 本树 `C:/Users/89400/.codex/worktrees/dedd/Momoka`，分支 `fix/fullscreen-button-active`，前件 `159eee02`；本条所属提交待合并，未推送。
+- 音量侧轨外框与底部静音键共用 `EgPlayerControlCornerRadius` 和 `PlayerControlCorners`，窗口 2 DIP，最大化／全屏取整到 3 DIP。侧轨内容使用既有合成圆角裁切写法，覆盖满音量填充与静音键状态底色；尺寸变化与档位变化同步更新，避免子层露出直角。同步前端一致性说明。
+- 按用户要求自行验收，AI 未运行测试或探针，未启动程序、操作界面或截图。只读审阅完整差异后，运行生成验收程序必需的标准发布：`powershell -NoProfile -ExecutionPolicy Bypass -File tools/publish.ps1 -NoArchive -Shortcut -ShortcutName '全屏按钮常亮'`。首次受沙箱回收站写入权限限制，日志 `artifacts/volume-rounded/publish.log`；在桌面用户环境沿用同一入口重跑退出 0，日志 `artifacts/volume-rounded/publish-user.log`。发布完整性检查通过，545 个文件、290.2 MB，资源、许可与批准载荷检查通过。
+- 沿用桌面 `C:/Users/89400/Desktop/全屏按钮常亮.lnk`，已在实际桌面用户环境回读：目标为本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录为同一 `win-x64` 目录。保留此前全屏键常亮改动，圆角效果由用户自行验收，不追加统一验证任务。
+
 # 2026-12-30 全屏按钮常亮（用户自行验收）
 
 - 本树 `C:/Users/89400/.codex/worktrees/dedd/Momoka`，分支 `fix/fullscreen-button-active`，基点 `2a6f04a2`；本条所属提交待合并，未推送。
