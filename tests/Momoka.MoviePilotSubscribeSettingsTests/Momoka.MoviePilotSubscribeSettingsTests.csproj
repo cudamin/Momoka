@@ -20,6 +20,10 @@
         <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotSubscribeReport.cs" Link="Production\MoviePilotSubscribeReport.cs" />
         <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotMediaViewModel.cs" Link="Production\MoviePilotMediaViewModel.cs" />
         <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotMediaViewModel.Related.cs" Link="Production\MoviePilotMediaViewModel.Related.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotSubscriptionsViewModel.cs" Link="Production\MoviePilotSubscriptionsViewModel.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotSubscriptionsViewModel.Wall.cs" Link="Production\MoviePilotSubscriptionsViewModel.Wall.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotSubscriptionEpisodeRow.cs" Link="Production\MoviePilotSubscriptionEpisodeRow.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Presentation\MoviePilotSubscriptionText.cs" Link="Production\MoviePilotSubscriptionText.cs" />
         <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotEpisodeGroupRow.cs" Link="Production\MoviePilotEpisodeGroupRow.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\MoviePilotSeasonPicker.xaml.cs" Link="Production\MoviePilotSeasonPicker.xaml.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\MoviePilotDialog.cs" Link="Production\MoviePilotDialog.cs" />

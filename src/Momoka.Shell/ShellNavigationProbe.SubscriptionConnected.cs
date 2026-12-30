@@ -187,11 +187,10 @@ internal sealed partial class ShellNavigationProbe
                 }
                 var sourceImage = card.Poster;
                 sourceBounds = SubscriptionMarkerBounds(sourceSurface);
-                if (hasPoster)
-                {
-                    server.ImageGate = imageGate;
-                    server.ImageGateUrl = posterUrl;
-                }
+                // 刚到图场景已读取一次来源封面，仅计算本次打开详情新增的同址请求。
+                server.ImageGate = imageGate;
+                server.ImageGateUrl = posterUrl;
+                var posterReadsBeforeOpen = Volatile.Read(ref server.GatedPortraitRequestCount);
                 if (connected && !arriving)
                 {
                     region = captureRegion;
@@ -271,6 +270,10 @@ internal sealed partial class ShellNavigationProbe
                 }
                 if (connected) Require(ReferenceEquals(detail!.MediaViewModel.Poster, sourceImage)
                     && ReferenceEquals(targetBrush.ImageSource, sourceImage), "关联海报落定后没有持续保留来源位图");
+                await UntilAsync(() => detail!.ViewModel.IsReady && !detail.ViewModel.Busy);
+                Require(detail!.ViewModel.Episodes.Count == 1, "订阅文件统计未加载，无法核对详情双路取图");
+                var posterReads = Volatile.Read(ref server.GatedPortraitRequestCount) - posterReadsBeforeOpen;
+                Require(posterReads == (hasPoster && !connected ? 1 : 0), $"订阅详情封面额外读取 {posterReads} 次，关联={connected}，有图={hasPoster}");
                 await SaveProbeScreenAsync(prefix + "-final-screen.png", deferred: imageWrites);
                 evidence.Add(new
                 {
@@ -287,6 +290,7 @@ internal sealed partial class ShellNavigationProbe
                     reusedImmediately,
                     opened,
                     transport.DetailReads,
+                    posterReads,
                     writes = server.Writes.Count,
                     receipts,
                     sampled = pixels.Count

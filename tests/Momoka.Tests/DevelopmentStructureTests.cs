@@ -354,6 +354,7 @@ internal static class DevelopmentStructureTests
             var root = Root();
             var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
             Assert.Contains("../GLOSSARY.md#moviepilot-订阅文件统计", overview);
+            Assert.Contains("../GLOSSARY.md#moviepilot-订阅详情头图", overview);
             Assert.Contains("../src/Momoka.Core/MoviePilot/MoviePilotSubscription.cs", overview);
             Assert.Contains("../src/Momoka.Shell/ViewModels/MoviePilotSubscriptionsViewModel.cs", overview);
             Assert.Contains("保留整季统计和原有的可播目标", overview);
