@@ -53,12 +53,16 @@ internal sealed partial class ShellNavigationProbe
                 // 在 560 高的窗口上确实被第一屏裁掉；980 高的窗口媒体库整排放得下，按新规则留在轮播下方。
                 await LayoutAtWindowSizeAsync(shell, width, width == 1000 ? 560 : 980);
                 await Task.Delay(800);
+                var prerequisites = RecordHomeReturnPrerequisites("playback-before-entrance", frame, home, repeater);
+                Require(ReferenceEquals(frame.Content, home) && home.XamlRoot is not null && home.IsLoaded,
+                    "主页在入场正对照前离树：" + prerequisites);
                 Require(home.ViewModel.Shelves.Count >= 3, "主页夹具未实现足够货架");
 
                 // 正常进场的正对照，随后在同一拍切出、返回，必须收掉仍在运行的动画。
                 // 上一批的已播标记会阻止回收时重播。正对照另起一批，再验证返回能中断它。
                 HomeMotion.StopEnter(repeater);
                 HomeMotion.Enter(home, repeater, home.ViewModel.Shelves.Count);
+                RecordHomeReturnPrerequisites("playback-after-entrance", frame, home, repeater);
                 if (HomeMotion.AnimationsEnabled)
                     Require(ShelfTargets(repeater).Any(target => HomeMotion.CurrentBoard(target) is not null
                         && target.Opacity < 1), "正常入场正对照没有开始");

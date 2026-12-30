@@ -79,6 +79,38 @@ internal static class ConnectedProbeSourceTests
                 Assert.True(stop >= 0 && enter > stop && active > enter && settled > active);
             }
         });
+        Test("播放返回正对照先确认主页仍在树上，失败保留具体前件", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.PlaybackReturn.cs"));
+            var record = probe.IndexOf("RecordHomeReturnPrerequisites(\"playback-before-entrance\"", StringComparison.Ordinal);
+            var attached = probe.IndexOf("Require(ReferenceEquals(frame.Content, home) && home.XamlRoot is not null && home.IsLoaded,", StringComparison.Ordinal);
+            var enter = probe.IndexOf("HomeMotion.Enter(home, repeater,", StringComparison.Ordinal);
+            Assert.True(record >= 0 && attached > record && enter > attached);
+            Assert.Contains("主页在入场正对照前离树：", probe[attached..enter]);
+            Assert.Contains("RecordHomeReturnPrerequisites(\"playback-after-entrance\"", probe[enter..]);
+        });
+        Test("导航返回先等原生和页面尺寸落定，再切自动档且保留原阈值断言", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.HomeReturn.cs"));
+            var resize = probe.IndexOf("await LayoutAtClientSizeAsync(home, width, requestedHeight);", StringComparison.Ordinal);
+            var wait = probe.IndexOf("await UntilAsync(() =>", resize, StringComparison.Ordinal);
+            var auto = probe.IndexOf("fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.Auto;", wait, StringComparison.Ordinal);
+            var threshold = probe.IndexOf("Require(!home.ViewModel.LibraryOnBanner && scroller.ActualHeight > line,", auto, StringComparison.Ordinal);
+            Assert.True(resize >= 0 && wait > resize && auto > wait && threshold > auto);
+            foreach (var guard in new[] { "GetClientRect(_window!.Handle, out var client)",
+                "Math.Abs(client.Width - Math.Round(width * scale)) <= 1",
+                "Math.Abs(client.Height - Math.Round(requestedHeight * scale)) <= 1",
+                "Math.Abs(_root.ActualHeight - requestedHeight) < 1",
+                "Math.Abs(scroller.ActualHeight - requestedScrollerHeight) < 1" })
+                Assert.Contains(guard, probe[wait..auto]);
+            Assert.Contains("RecordHomeReturnPrerequisites(\"navigation-resize-failed\"", probe[wait..auto]);
+            Assert.Contains("File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, \"home-return-prerequisites.txt\"),", probe);
+            foreach (var reading in new[] { "frame.Content?.GetType().Name", "ReferenceEquals(frame.Content, home)",
+                "home.XamlRoot is not null", "home.IsLoaded", "client.Width", "client.Height",
+                "_root.ActualWidth", "_root.ActualHeight", "scroller.ActualHeight",
+                "Get<long>(home, \"_foldPlacedAt\")", "ShelfTargets(repeater).Count()" })
+                Assert.Contains(reading, probe);
+        });
         Test("Plex 先等实际卡片加载，再独立断言初始状态并点击已看", () =>
         {
             var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.PlexState.cs"));
