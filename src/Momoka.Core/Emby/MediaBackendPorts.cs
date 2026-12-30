@@ -70,6 +70,14 @@ public interface IMediaBackendPlayback
     Task ReportStoppedAsync(PlaybackReport report, CancellationToken cancellationToken);
 }
 
+/// <summary>仅视频来源实现。能力读取不创建会话，关闭独立于观看进度上报。</summary>
+internal interface IMediaBackendTranscoding
+{
+    Task<IReadOnlyList<Media.VideoQuality>> GetVideoQualitiesAsync(string itemId, MediaSource source, CancellationToken cancellationToken);
+    Task<Media.TranscodeStream> OpenTranscodeAsync(Media.TranscodeInput input, CancellationToken cancellationToken);
+    Task CloseTranscodeAsync(Media.TranscodeStream stream, CancellationToken cancellationToken);
+}
+
 /// <summary>管理操作端口（账号凭据变更等）。</summary>
 public interface IMediaBackendManagement
 {

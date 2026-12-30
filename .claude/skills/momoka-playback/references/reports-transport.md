@@ -3,7 +3,7 @@
 ## Progress reports
 
 - Endpoints: `Sessions/Playing`, `Sessions/Playing/Progress`, `Sessions/Playing/Stopped`, through `EmbyClient`.
-- **One body shape serves all three** (`Emby/PlaybackReport.cs`) because Emby ignores unknown fields. `EventName` is `timeupdate` / `pause` / `unpause`; `PlayMethod` is always `DirectStream`.
+- **One body shape serves all three** (`Emby/PlaybackReport.cs`) because Emby ignores unknown fields. `EventName` is `timeupdate` / `pause` / `unpause`; `PlayMethod` is `DirectStream` for original files and `Transcode` for explicit server renditions. Use the negotiated session ID for start, progress and stop.
 - Final-stop `Failed` comes from `PlaybackExit.IsFailure`, true only for `PlaybackEndReason.Error`. User quit, client stop and EOF are not failures.
 - Reports have a five-second cancellation deadline; this is not server-side idempotency and does not prove a timed-out write was rejected. Per attempt, progress/pause/threshold-stop/final-stop reports are serialized; a successful threshold stop suppresses later ones.
 - `MarkedWatched` reflects a successful write-back, not merely the threshold decision.
@@ -27,8 +27,9 @@
 - External startup verifies the child PID before IPC loading and never puts resources in process arguments; failed startup transport stops startup and never falls back to credentials in arguments or temporary files.
 - Range/If-Range and relevant length/range/content metadata are forwarded without whole-file buffering. A native disconnect cancels that single upstream request; Stop/Dispose cancel transport before waiting for native shutdown.
 - Inline swap assigns a fresh file owner and retires the prior transport after the replacement load command. Track reads/events reverse-map external filenames to the service's original subtitle identity; dynamic HTTP `sub-add`/`audio-add` use the same owner.
-- Authenticated HLS, DASH and nested playlists are unsupported. Recognized extensions, content types and cleartext signatures fail instead of exposing relative loopback resources or restoring credentials to absolute references.
-- Upstream uses .NET system proxy/certificate validation; custom mpv HTTP options do not configure it. This is not real-server acceptance or support for authenticated nested streams.
+- Direct media rejects nested manifests and DASH. Only an explicit `TranscodeMedia` session accepts HLS. `TranscodePlaylist` rebuilds supported tags, maps variants and segments to anonymous loopback paths and rejects foreign origins, redirects, path escapes and encrypted resources. Never forward a server-supplied playlist or credential-bearing URL to mpv.
+- The bitrate picker sits immediately before Subtitles in both control bars. `PlayerBitrateMenu` discards stale choices on file or permission changes. Verification uses `TranscodingTests`, `transcode-native-probe`, the playback section of `probe-gate.ps1` and the uosc interaction tests.
+- Upstream uses .NET system proxy/certificate validation; custom mpv HTTP options do not configure it. Live transcoding requires separate authorization and verification.
 
 ## External IPC
 

@@ -65,6 +65,7 @@ public sealed partial class PlayerViewModel
         // 出来之前就摆对，所以这一条不能让它被下面的闸挡掉（其余几条都是「播放中的请求」，照旧要闸）。
         if (key == VideoWindowContract.Ready)
         {
+            Bitrates.SyncNative();
             NoteVersionCount();
             // 选集按钮同一个道理（2026-09-26 用户令「播放电影的时候不要显示这个按钮」）：画面还没出来
             // 就把「现在放的是不是单集」告诉 uosc，别等 OnNowPlayingChanged。
@@ -134,6 +135,14 @@ public sealed partial class PlayerViewModel
 
             case VideoWindowContract.VersionIndex:
                 SelectVersionMenu(value);
+                break;
+            case VideoWindowContract.Bitrates:
+                if (HeadlessPlayback && Bitrates.OpenNative() is { } snapshot)
+                    _ = _playback.CommandForActiveFileAsync(update.Generation, _playback.ActiveFileGeneration,
+                        "script-message", "open-menu", BitrateMenuJson(Bitrates.Rows, snapshot));
+                break;
+            case VideoWindowContract.BitrateIndex:
+                if (HeadlessPlayback) Bitrates.SelectNative(value);
                 break;
 
             case VideoWindowContract.PictureMenu:
@@ -546,6 +555,11 @@ public sealed partial class PlayerViewModel
         await SendMenuAsync("versions", "版本", items).ConfigureAwait(true);
     }
 
+    internal static string BitrateMenuJson(IReadOnlyList<BitrateRow> rows, VideoMenuSnapshot<BitrateRow> snapshot) =>
+        JsonSerializer.Serialize(new UoscMenu("bitrates", Localization.UiText.Translate("选择码率"), rows.Select((row, index) =>
+            new UoscMenuItem(row.Label, $"script-message {VideoWindowContract.BitrateIndex} {snapshot.ValueAt(index)}",
+                true, row.Selected)).ToArray()), UoscMenuJson.Options);
+
     /// <summary>
     /// 一份 uosc 菜单的推送。uosc 的 <c>open-menu</c> 吃一份 JSON（type/title/items），点中一项时它把该项的
     /// <c>value</c> 当 mpv 命令执行 —— 所以每一项的 value 就是一条回宿主的 <c>script-message</c>，
@@ -627,6 +641,7 @@ public sealed partial class PlayerViewModel
         if (update.AudioOnly) return;
         if (update.Generation != _playback.Generation || !_playback.IsPlaying) return;
         _statusGeneration = update.Generation;
+        if (update.Value.Loaded) Bitrates.FileLoaded(update.Generation);
         ApplyStatus(update.Value);
     });
 

@@ -93,6 +93,7 @@ public sealed partial class PlayerPage
         VersionButton.Visibility = tiny ? Visibility.Collapsed : ViewModel.VersionControlsVisibility;
         AudioButton.Visibility = minimal ? Visibility.Collapsed : Visibility.Visible;
         SubtitleButton.Visibility = AudioButton.Visibility;
+        BitrateButton.Visibility = !minimal && ViewModel.Bitrates.Visible ? Visibility.Visible : Visibility.Collapsed;
         // 倍速条宽度档 × 档位倍率（复刻独占 scale 策略的动态两处之一）：窗口档照旧 100/146，
         // 大档（全屏或最大化）×1.3。形态一变这里会被 ApplyTitleScale 与 OnRootResized 各请一遍。
         SpeedStrip.Width = (compact ? 100 : 146) * ChromeFactor;
@@ -103,6 +104,7 @@ public sealed partial class PlayerPage
         var cell = BigChrome ? FullscreenTransportCell : WindowTransportCell;
         var gap = BigChrome ? FullscreenTransportGap : WindowTransportGap;
         var narrowSlots = (PlayButton.Visibility == Visibility.Visible ? cell : 0)
+            + (BitrateButton.Visibility == Visibility.Visible ? cell + gap : 0)
             + (DanmakuButton.Visibility == Visibility.Visible ? cell + gap : 0)
             + (DanmakuToggleButton.Visibility == Visibility.Visible ? cell + gap : 0)
             + (minimal ? cell : cell * 4) + gap * 5;

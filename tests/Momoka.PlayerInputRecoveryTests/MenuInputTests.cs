@@ -59,7 +59,7 @@ internal static class MenuInputTests
             var page = new PlayerPage();
             page.HoldTimeline(true);
             foreach (var menu in new FlyoutBase[] { page.ChapterMenu, page.EpisodeMenu, page.VersionMenu,
-                page.AudioMenu, page.SubtitleMenu, page.SpeedWheelFlyout })
+                page.BitrateMenu, page.AudioMenu, page.SubtitleMenu, page.SpeedWheelFlyout })
             {
                 var before = page.RenderCount;
                 menu.Show();
@@ -71,6 +71,32 @@ internal static class MenuInputTests
             }
             page.HoldTimeline(false);
             Assert.True(page.FallbackKey(VirtualKey.Space));
+        });
+
+        Test("底栏菜单：码率接替版本菜单，重入后迟到的码率关闭不影响新弹幕面板", () =>
+        {
+            var page = new PlayerPage();
+            page.VersionMenu.Show();
+            page.BitrateMenu.Show();
+            page.VersionMenu.Hide();
+            page.TickPastGrace();
+            Assert.Equal(new ChromeState(true, false, false), page.Presented);
+            page.PreviewKey(VirtualKey.Space);
+            Assert.Equal(1, page.FocusedDefaults);
+            Assert.False(page.FallbackKey(VirtualKey.Space));
+            Assert.Equal(0, page.Actions.Count);
+
+            page.Reenter();
+            Assert.False(page.BitrateMenu.IsOpen);
+            var panel = new DanmakuPanel();
+            var menu = page.OpenDanmaku(panel);
+            page.BitrateMenu.NotifyClosed();
+            Assert.Equal(0, panel.CloseCount);
+            Assert.False(page.FallbackKey(VirtualKey.Space));
+            menu.Hide();
+            Assert.Equal(1, panel.CloseCount);
+            Assert.True(page.FallbackKey(VirtualKey.Space));
+            Assert.True(page.Actions.SequenceEqual(["toggle-pause"]));
         });
 
         Test("底栏菜单：弹幕与常驻菜单交接，迟到关闭不会释放新面板", () =>

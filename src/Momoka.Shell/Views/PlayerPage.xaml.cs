@@ -302,7 +302,7 @@ public sealed partial class PlayerPage : UserControl
         _rowInput = new PlayerChromeStrip(TransportRow, this,
             [PreviousButton, PlayButton, NextButton, TransportStatsButton, DanmakuButton, DanmakuToggleButton,
                 ChapterButton, EpisodeButton, VersionButton, PreviousChapterButton, InlineSpeedSlider, SpeedButton,
-                NextChapterButton, SubtitleButton, AudioButton, FullscreenButton]);
+                NextChapterButton, BitrateButton, SubtitleButton, AudioButton, FullscreenButton]);
         _railInput = new PlayerChromeStrip(Rail, this, [VolumeSlider, MuteButton]);
         WireButtonBrushes();
 

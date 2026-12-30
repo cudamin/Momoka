@@ -229,6 +229,7 @@
     <Compile Remove="ShellNavigationProbe.PlayerSpeed.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerTransport.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerVersionMenu.cs" />
+    <Compile Remove="ShellNavigationProbe.PlayerBitrate.cs" />
     <Compile Remove="ShellNavigationProbe.PlexMenu.cs" />
     <Compile Remove="ShellNavigationProbe.PlexState.cs" />
     <Compile Remove="ShellNavigationProbe.PreviewHeading.cs" />

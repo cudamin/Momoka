@@ -535,6 +535,30 @@ do
 				require_equal(#commands, before, 'wheel leaked into volume')
 				up()
 			end)
+			test('bitrate button appears immediately before subtitles only for this supported file', function()
+				speed_bar(1)
+				local available = assert(fixture_messages['momoka-bitrate-available'])
+				local open = assert(fixture_bindings['momoka-ui-bitrates'])
+				local function button()
+					for i, control in ipairs(Elements.controls.layout) do
+						if control.element and control.element.tooltip == '选择码率' then
+							local subtitles = Elements.controls.layout[i + 1].element
+							require_equal(subtitles.tooltip, t('Subtitles'))
+							require_equal(subtitles.ax - round(control.element.bx), options.controls_spacing)
+							return control.element
+						end
+					end
+				end
+				assert(not button()); open()
+				available('invalid'); assert(not button())
+				available('yes'); local item = assert(button()); assert(item.enabled)
+				point_at(item); down(); up(); advance(0.02)
+				require_equal(count_command('command', 'script-binding uosc/momoka-ui-bitrates'), 1)
+				open(); require_equal(commands[#commands][3], 'open')
+				available('no'); assert(not button()); open()
+				available('yes'); assert(button()); emit('start-file'); assert(not button()); open()
+				require_equal(count_command('script-message', 'momoka-bitrates'), 1)
+			end)
 			local function chapter_controls(count)
 				local chapters = {}
 				for index = 1, count do chapters[index] = {time = index * 60} end

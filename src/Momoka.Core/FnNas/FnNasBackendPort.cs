@@ -1,5 +1,6 @@
 using System.Net;
 using Momoka.Emby;
+using Momoka.Media;
 using Momoka.Music;
 
 namespace Momoka.FnNas;
@@ -50,7 +51,7 @@ internal sealed class FnNasBackendAuthentication(EmbyHttp http) : IMediaBackendA
 }
 
 /// <summary>飞牛影视的浏览、详情与用户状态、播放端口实现。</summary>
-internal sealed class FnNasBackendSession : IMediaBackendBrowse, IMediaBackendDetail, IMediaBackendPlayback,
+internal sealed class FnNasBackendSession : IMediaBackendBrowse, IMediaBackendDetail, IMediaBackendPlayback, IMediaBackendTranscoding,
     IMediaBackendManagement, IMediaBackendSession
 {
     private readonly FnNasClient _client;
@@ -137,6 +138,16 @@ internal sealed class FnNasBackendSession : IMediaBackendBrowse, IMediaBackendDe
 
     public Task ReportStartAsync(PlaybackReport report, CancellationToken cancellationToken) =>
         _media.ReportPlaybackAsync(report, cancellationToken);
+
+    public Task<IReadOnlyList<VideoQuality>> GetVideoQualitiesAsync(string itemId, MediaSource source, CancellationToken token) =>
+        string.IsNullOrWhiteSpace(source.PrimaryVideoStream?.ProviderId) || source.Container?.Equals("strm", StringComparison.OrdinalIgnoreCase) == true
+            ? Task.FromResult<IReadOnlyList<VideoQuality>>([]) : _client.GetVideoQualitiesAsync(_fnNasConnection, source.Id, token);
+
+    public Task<TranscodeStream> OpenTranscodeAsync(TranscodeInput input, CancellationToken token) =>
+        _client.OpenTranscodeAsync(_fnNasConnection, input, token);
+
+    public Task CloseTranscodeAsync(TranscodeStream stream, CancellationToken token) =>
+        _client.CloseTranscodeAsync(_fnNasConnection, stream, token);
 
     public Task ReportProgressAsync(PlaybackReport report, CancellationToken cancellationToken) =>
         _media.ReportPlaybackAsync(report, cancellationToken);

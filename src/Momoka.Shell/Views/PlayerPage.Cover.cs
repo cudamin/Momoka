@@ -76,6 +76,10 @@ public sealed partial class PlayerPage
             case nameof(PlayerViewModel.SpeedValue):
                 if (_speedDrag is null) RenderSpeedNotches();
                 break;
+            case nameof(PlayerViewModel.Bitrates):
+                BitrateMenu.Hide();
+                ArrangeTransport();
+                break;
             case nameof(PlayerViewModel.EpisodeControlsVisible):
             case nameof(PlayerViewModel.VersionControlsVisible):
                 ArrangeTransport();

@@ -9,6 +9,28 @@ internal static class SearchInputTests
 {
     internal static void Register(List<(string Name, Func<Task> Run)> cases)
     {
+        cases.Add(("搜索快捷键只在搜索页可用且未被资源面板或多选占用时聚焦输入框", () =>
+        {
+            var page = new LibraryPage();
+            page.FilterOverlay.Visibility = page.SettingsOverlay.Visibility = Visibility.Collapsed;
+            page.ResourceSearchHost.Children.Add(new());
+            Check.False(page.FocusSearchInput());
+            page.ResourceSearchHost.Children.Clear();
+            page._selecting = true;
+            Check.False(page.FocusSearchInput());
+            page._selecting = false;
+            page.SearchInput.IsLoaded = false;
+            Check.False(page.FocusSearchInput());
+            page.SearchInput.IsLoaded = true;
+            Check.Null(page.SearchInput.XamlRoot!.Focused);
+            Check.True(page.FocusSearchInput());
+            Check.Same(page.SearchInput, page.SearchInput.XamlRoot.Focused);
+            page.SavedSearch.IsSearch = false;
+            Check.False(page.FocusSearchInput());
+            return Task.CompletedTask;
+        }
+        ));
+
         cases.Add(("搜索结果只在新查询首批进场，空结果、追加、取消和切来源不补播", () =>
         {
             var page = new LibraryPage();

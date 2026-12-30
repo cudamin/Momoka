@@ -74,6 +74,7 @@ namespace Momoka.Shell.Views
         internal MenuFlyout ChapterMenu { get; } = new();
         internal MenuFlyout EpisodeMenu { get; } = new();
         internal MenuFlyout VersionMenu { get; } = new();
+        internal MenuFlyout BitrateMenu { get; } = new();
         internal MenuFlyout SubtitleMenu { get; } = new();
         internal MenuFlyout AudioMenu { get; } = new();
         internal FlyoutBase SpeedWheelFlyout { get; } = new();

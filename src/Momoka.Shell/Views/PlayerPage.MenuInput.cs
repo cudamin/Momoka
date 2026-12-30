@@ -16,7 +16,7 @@ public sealed partial class PlayerPage
 
     private void WireTransportMenus()
     {
-        _transportMenus = [ChapterMenu, EpisodeMenu, VersionMenu, AudioMenu, SubtitleMenu, SpeedWheelFlyout];
+        _transportMenus = [ChapterMenu, EpisodeMenu, VersionMenu, BitrateMenu, AudioMenu, SubtitleMenu, SpeedWheelFlyout];
         foreach (var flyout in _transportMenus)
         {
             flyout.Opened += (_, _) => RefreshTransportMenuHold();

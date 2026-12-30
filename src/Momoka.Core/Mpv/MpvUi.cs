@@ -161,6 +161,10 @@ public static class VideoWindowContract
     /// <summary>版本菜单里点中的一项，值是 1 起算的版本序号（对应宿主推送菜单时的次序）。</summary>
     public const string VersionIndex = "momoka-version-index";
 
+    public const string BitrateAvailable = "momoka-bitrate-available";
+    public const string Bitrates = "momoka-bitrates";
+    public const string BitrateIndex = "momoka-bitrate-index";
+
     /// <summary>
     /// 请求弹出「画面菜单」（值保留）——右键点画面就发它。宿主把 <see cref="PlayerMenuCatalog"/>
     /// （集成模式右键那张同一份树）经 open-menu 推给 uosc 画出来，所以两条管线的画面菜单是同一个数据源、
@@ -382,6 +386,8 @@ public static class VideoWindowContract
             return value is "off" or "auto" || ShaderGroupCatalog.Ids.Contains(value, StringComparer.Ordinal)
                 ? new VideoWindowMessage(key, value) : null;
         if (key == Episode) return value is "-1" or "1" ? new VideoWindowMessage(key, value) : null;
+        if (key == Bitrates) return arguments.Count == 2 && value == "open" ? new(key, value) : null;
+        if (key == BitrateIndex) return arguments.Count == 2 && VideoMenuSnapshot<string>.IsSelection(value) ? new(key, value) : null;
         if (key is EpisodeIndex or VersionIndex or MenuIndex)
         {
             return VideoMenuSnapshot<string>.IsSelection(value)

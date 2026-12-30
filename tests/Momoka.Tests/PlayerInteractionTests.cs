@@ -32,6 +32,28 @@ internal static class PlayerInteractionTests
 
     internal static void Register()
     {
+        TestHarness.Test("播放码率文档：支持范围、菜单位置、数据用途和离线验收入口一致", () =>
+        {
+            string Read(string path) => File.ReadAllText(Path.Combine(RepositoryRoot(), path));
+            foreach (var path in new[] { "README.md", "docs/后端能力矩阵.md" })
+                Assert.Contains("播放菜单与工具.md#选择码率", Read(path));
+            var menu = Read("docs/播放菜单与工具.md");
+            foreach (var phrase in new[] { "## 选择码率", "字幕左侧", "原画直放", "隐藏且不占位", "720p · 4 Mbps", "保留当前播放位置和暂停状态" })
+                Assert.Contains(phrase, menu);
+            foreach (var path in new[] { "README.md", "docs/Jellyfin支持.md", "docs/Plex支持.md", "docs/飞牛影视.md" })
+            {
+                Assert.Contains("字幕左侧", Read(path));
+                Assert.Contains("离线", Read(path));
+            }
+            Assert.Contains("immediately left of Subtitles", Read("README_EN.md"));
+            Assert.Contains("关闭进度上报后仍需这些播放请求", Read("PRIVACY.md"));
+            Assert.Contains("temporary loopback URLs", Read("PRIVACY.md"));
+            var guide = Read("docs/开发与验证.md");
+            foreach (var command in new[] { "--group TranscodingTests", "transcode-native-probe", "-Section playback -SingleScreen -CopyScreenshots",
+                "player-bitrate.json", "tools/test-uosc.py" }) Assert.Contains(command, guide);
+            Assert.Contains("player-bitrate.json", Read(".claude/skills/momoka-runtime-proof/features/playback.md"));
+        });
+
         TestHarness.Test("播放页实时网速：十进制单位、零读数和未知值分别呈现", () =>
         {
             foreach (var (rate, expected) in new (double Rate, string Expected)[]
@@ -361,7 +383,13 @@ internal static class PlayerInteractionTests
                 .SelectMany(name => Named(name).Elements(ui + "Button")).ToArray();
             Assert.Equal("PreviousButton,PlayButton,NextButton,TransportStatsButton,DanmakuButton,DanmakuToggleButton,"
                 + "ChapterButton,EpisodeButton,VersionButton,PreviousChapterButton,SpeedButton,NextChapterButton,"
-                + "SubtitleButton,AudioButton,FullscreenButton", string.Join(',', buttons.Select(b => b.Attribute(x + "Name")!.Value)));
+                + "BitrateButton,SubtitleButton,AudioButton,FullscreenButton", string.Join(',', buttons.Select(b => b.Attribute(x + "Name")!.Value)));
+            Assert.Equal("Collapsed", (string?)Named("BitrateButton").Attribute("Visibility"));
+            Assert.Equal(Named("BitrateMenu"), Named("BitrateButton").Element(ui + "Button.Flyout")?.Element(ui + "MenuFlyout"));
+            Assert.Equal("OnBitrateMenuOpening", (string?)Named("BitrateMenu").Attribute("Opening"));
+            Assert.Equal("{StaticResource PlayerMenuPresenterStyle}", (string?)Named("BitrateMenu").Attribute("MenuFlyoutPresenterStyle"));
+            Assert.Equal((string?)Named("SubtitleMenu").Attribute("MenuFlyoutPresenterStyle"),
+                (string?)Named("BitrateMenu").Attribute("MenuFlyoutPresenterStyle"));
             Assert.Equal("{x:Bind ViewModel.SpeedLabel, Mode=OneWay}", (string?)Named("SpeedButton").Attribute("Content"));
             foreach (var button in buttons.Concat([Named("PinButton"), Named("MinimizeButton"), Named("MaximizeButton")]))
                 Assert.Null(button.Element(ui + "Button.Resources"), button.Attribute(x + "Name")!.Value);
@@ -439,7 +467,8 @@ internal static class PlayerInteractionTests
             Assert.Equal(2, chromeSlice.Split("CheckMuteShape(40, 2);").Length - 1);
             Assert.Contains("CheckMuteShape(52, 3);", chromeSlice);
             Assert.Contains("wrongSizeRejected && wrongRadiusRejected", chromeSlice);
-            Assert.Contains("comparedStates == 100 && neighborMismatchRejected", chromeSlice);
+            Assert.Contains("transport.Contains(BitrateButton)", chromeSlice);
+            Assert.Contains("comparedStates == glyphSets.Count * 5 && neighborMismatchRejected", chromeSlice);
         });
 
         TestHarness.Test("播放控件取景接管并恢复框架三键，匿名图保留正常输入，命令行仍可采样悬停态", () =>
@@ -468,13 +497,37 @@ internal static class PlayerInteractionTests
             }
         });
 
-        TestHarness.Test("集成播放页构造时接入底栏菜单，画面右键仍走独立规则", () =>
+        TestHarness.Test("集成播放页的七个底栏菜单各注册一次，画面右键仍走独立规则", () =>
         {
             var views = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views");
             var page = File.ReadAllText(Path.Combine(views, "PlayerPage.xaml.cs"));
             Assert.Contains("WireTransportMenus();", page);
             Assert.Contains("PictureMenu.Opened += (_, _) => HoldPictureMenu(true);", page);
             Assert.Contains("PictureMenu.Closed += (_, _) => HoldPictureMenu(false);", page);
+
+            var markup = XDocument.Load(Path.Combine(views, "PlayerPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var bar = markup.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "Bar");
+            var menus = bar.Descendants(bar.Name.Namespace + "Button.Flyout")
+                .Select(element => element.Elements().Single().Attribute(x + "Name")!.Value).Order(StringComparer.Ordinal);
+            var input = File.ReadAllText(Path.Combine(views, "PlayerPage.MenuInput.cs"));
+            var wire = input.Split("private void WireTransportMenus()", StringSplitOptions.None)[1].Split("\n    }", StringSplitOptions.None)[0];
+            var registered = wire.Split("_transportMenus = [", StringSplitOptions.None)[1].Split(']')[0]
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Order(StringComparer.Ordinal);
+            const string expected = "AudioMenu,BitrateMenu,ChapterMenu,EpisodeMenu,SpeedWheelFlyout,SubtitleMenu,VersionMenu";
+            Assert.Equal(expected, string.Join(',', menus));
+            Assert.Equal(expected, string.Join(',', registered));
+            Assert.Contains("flyout.Opened += (_, _) => RefreshTransportMenuHold();", wire);
+            Assert.Contains("flyout.Closed += (_, _) => RefreshTransportMenuHold();", wire);
+        });
+
+        TestHarness.Test("集成码率菜单：本次打开的选项经统一输入检查后再切换码率", () =>
+        {
+            var menus = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views", "PlayerPage.Menus.cs"));
+            var opening = menus.Split("private void OnBitrateMenuOpening(", StringSplitOptions.None)[1].Split("\n    }", StringSplitOptions.None)[0];
+            Assert.Contains("var input = BeginMenuInput(BitrateMenu);", opening);
+            Assert.Contains("input.Bind(row, () => ViewModel.Bitrates.Select(choice));", opening);
+            Assert.DoesNotContain(".Click +=", opening);
         });
 
         TestHarness.Test("字幕和选集先唤醒控制条再定位菜单，窄窗仍可从底栏打开", () =>

@@ -170,6 +170,21 @@ namespace Momoka.Shell.Views
 
     public sealed partial class ShellPage
     {
+        internal sealed record Session(bool IsSignedIn);
+        internal sealed record SearchPanel(bool IsOpen);
+        internal bool IsEnabled { get; set; } = true;
+        internal bool _closing { get; set; }
+        internal bool Starting { get; set; }
+        internal object? _services { get; set; } = new();
+        internal object? _settings { get; set; } = new();
+        internal Session? _session { get; set; } = new(true);
+        internal bool SignInVisible { get; set; }
+        internal bool _musicPageOpen { get; set; }
+        internal FrameworkElement Chrome { get; } = new();
+        internal FrameworkElement ContentHost { get; } = new();
+        internal FrameworkElement Player { get; } = new() { Visibility = Visibility.Collapsed };
+        internal SearchPanel MoviePilotSearch { get; set; } = new(false);
+        internal bool BrowsingShortcutsEnabled => CanHandleBrowsingShortcuts;
         private readonly Microsoft.UI.Xaml.Controls.Frame ContentFrame = new();
         private readonly FrameworkElement TitleSearchBox = new();
         public LibraryPage? Page { get => ContentFrame.Content as LibraryPage; set => ContentFrame.Content = value; }

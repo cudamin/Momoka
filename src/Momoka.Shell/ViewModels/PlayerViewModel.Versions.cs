@@ -8,6 +8,27 @@ public sealed partial class PlayerViewModel
 {
     private CancellationTokenSource? _versionLoad;
 
+    private void OnBitratePlaybackChanged(PlaybackUpdate<EmbyItem?> update) => OnUi(() =>
+    {
+        if (!update.AudioOnly && update.Generation == _playback.Generation)
+            Bitrates.Refresh(update.Value is not null && _playback.IsPlaying);
+    });
+
+    private void OnBitratePermissionsChanged(object? sender, EmbySessionScope scope) => OnUi(() =>
+    {
+        if (_nowPlaying is not null && _playbackScope?.Key == scope.Key) Bitrates.Refresh(scope.IsAvailable);
+    });
+
+    private async Task ReplaceBitrateAsync(PlaybackChoice choice)
+    {
+        // 长按快退的方向恢复可能异步完成，期间如果用户换片或停止，不再取得播放所有权。
+        await ResetSeekHoldForPlaybackAsync().ConfigureAwait(true);
+        if (_nowPlaying is { } item && _playbackScope is { IsAvailable: true } scope && _startIntent.IsCurrent(_activeIntent)
+            && ReferenceEquals(PlayingSource, choice.Source) && _versionSwitchTarget is null && _episodeSwitchTargetId is null
+            && choice.QualityChange is { } quality && _playback.IsCurrentMenu(quality.Menu))
+            await StartPlaybackAsync(item, _parent, choice, Episodes, replaceExisting: true, identity: scope).ConfigureAwait(true);
+    }
+
     private void OnVersionSourcesChanged(object? sender, EventArgs e) => OnUi(() =>
     {
         UpdateQueueAvailability();
