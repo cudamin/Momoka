@@ -117,14 +117,20 @@ namespace Momoka.Shell.Media
     internal static class HeroPictureLoader
     {
         public sealed record HeroPixels(byte[] Pixels, int Width, int Height);
+        internal static Func<byte[], int, CancellationToken, Task<HeroPixels?>>? DecodeEndpoint { get; set; }
         public static Task<HeroPixels?> DecodePixelsAsync(byte[] bytes, int maxWidth, CancellationToken token) =>
-            throw new InvalidOperationException("Subscription picker fixture must not decode backdrop pixels");
+            DecodeEndpoint?.Invoke(bytes, maxWidth, token)
+            ?? throw new InvalidOperationException("Subscription picker fixture must not decode backdrop pixels");
     }
 
     internal static class PosterLoader
     {
-        internal static Task<Microsoft.UI.Xaml.Media.Imaging.BitmapImage?> DecodeAsync(byte[] bytes, int width) =>
-            Task.FromResult<Microsoft.UI.Xaml.Media.Imaging.BitmapImage?>(bytes.Length == 0 ? null : new() { DecodePixelWidth = width });
+        internal static Action<int>? Decoding { get; set; }
+        internal static Task<Microsoft.UI.Xaml.Media.Imaging.BitmapImage?> DecodeAsync(byte[] bytes, int width)
+        {
+            Decoding?.Invoke(width);
+            return Task.FromResult<Microsoft.UI.Xaml.Media.Imaging.BitmapImage?>(bytes.Length == 0 ? null : new() { DecodePixelWidth = width });
+        }
     }
 }
 

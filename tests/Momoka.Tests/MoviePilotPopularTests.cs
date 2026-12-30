@@ -49,6 +49,31 @@ internal static class MoviePilotPopularTests
             Assert.Contains("ConnectedMotionTicket.cs", map);
         });
 
+        Test("订阅封面落位修复文档：同图契约代价与用户手验边界一致", () =>
+        {
+            var root = FindRoot();
+            foreach (var relative in new[] { "docs/封面关联动画.md",
+                ".claude/skills/momoka-verification/features/detail-view.md" })
+            {
+                var document = File.ReadAllText(Path.Combine(root, relative));
+                foreach (var contract in new[] { "UseConnectedPoster", "首载正文和封面均为空",
+                    "同地址关联封面保留同一位图", "不升级来源解码尺寸", "同地址原地换图需重新进入详情",
+                    "本次未运行探针、Doctor 或 prove", "效果待用户", "第 335 条仍开放" })
+                    Assert.Contains(contract, document);
+            }
+            foreach (var relative in new[] { "PROGRESS.md", "docs/待交付批次.md" })
+            {
+                var document = File.ReadAllText(Path.Combine(root, relative));
+                foreach (var boundary in new[] { "电影订阅封面落位闪烁修复（用户手验待回传）",
+                    "同地址关联封面保留同一位图", "同地址原地换图需重新进入详情",
+                    "本次未运行探针、Doctor 或 prove", "第 335 条仍开放" })
+                    Assert.Contains(boundary, document);
+            }
+            var roles = File.ReadAllText(Path.Combine(root, "docs/前端一致性.md"));
+            Assert.Contains("同地址关联封面保留同一位图", roles);
+            Assert.Contains("普通入口和背景图仍正常加载", roles);
+        });
+
         Test("热门订阅封面：保留流光与普通打开，不准备详情关联票据", () =>
         {
             var root = FindRoot();
@@ -160,9 +185,20 @@ internal static class MoviePilotPopularTests
             Assert.Contains("Require(opened == 1 && server.Writes.Count == 0,", navigation);
             Assert.Contains("receipts.Count(receipt => receipt.Terminal) == 1", navigation);
             Assert.Contains("Completed: true, TimedOut: false, Reason: ConnectedMotionReason.None", navigation);
+            Assert.Contains("if (hasPoster && !connected)\n                    await UntilAsync(() => Volatile.Read(ref server.GatedPortraitRequestCount) >= 1);", navigation);
+            var release = navigation.IndexOf("imageGate.TrySetResult(true);", StringComparison.Ordinal);
+            var retained = navigation.IndexOf("if (connected)", release, StringComparison.Ordinal);
+            var frames = navigation.IndexOf("await WaitForDiagnosticsFrameAsync();", retained, StringComparison.Ordinal);
+            var samePoster = navigation.IndexOf("Require(ReferenceEquals(detail.MediaViewModel.Poster, sourceImage)", frames, StringComparison.Ordinal);
+            var sameBrush = navigation.IndexOf("ReferenceEquals(targetBrush.ImageSource, sourceImage) && !detail.MediaViewModel.PosterPending", samePoster, StringComparison.Ordinal);
+            var ordinary = navigation.IndexOf("else if (hasPoster)", sameBrush, StringComparison.Ordinal);
+            var replacement = navigation.IndexOf("!ReferenceEquals(replacement, sourceImage) && ReferenceEquals(targetBrush.ImageSource, replacement)", ordinary, StringComparison.Ordinal);
+            Assert.True(release >= 0 && retained > release && frames > retained && samePoster > frames
+                && sameBrush > samePoster && ordinary > sameBrush && replacement > ordinary,
+                "关联入口放行后须跨帧保留同一海报，普通入口仍须等待真实新图");
         });
 
-        Test("订阅封面连续性探针：真实Shell双入口在点击前采样并验至高清接替之后", () =>
+        Test("订阅封面连续性探针：真实Shell双入口在点击前采样并验至同图落定之后", () =>
         {
             var root = FindRoot();
             var path = Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.SubscriptionConnected.cs");
@@ -190,18 +226,25 @@ internal static class MoviePilotPopularTests
             var beforeClick = source.IndexOf("Volatile.Read(ref captured) >= 3", StringComparison.Ordinal);
             var invoke = source.IndexOf("InvokeSubscriptionButton(button);", StringComparison.Ordinal);
             var release = source.IndexOf("imageGate.TrySetResult(true);", invoke, StringComparison.Ordinal);
-            var replacement = source.IndexOf("!ReferenceEquals(replacement, sourceImage)", release, StringComparison.Ordinal);
+            var retained = source.IndexOf("if (connected) Require(ReferenceEquals(detail!.MediaViewModel.Poster, sourceImage)", release, StringComparison.Ordinal);
+            var ordinary = source.IndexOf("else if (hasPoster) await UntilAsync(", retained, StringComparison.Ordinal);
+            var replacement = source.IndexOf("!ReferenceEquals(replacement, sourceImage)", ordinary, StringComparison.Ordinal);
+            var frame = source.IndexOf("await WaitForDiagnosticsFrameAsync();", replacement, StringComparison.Ordinal);
             var settled = source.IndexOf("coverageUntil = settledAt;", replacement, StringComparison.Ordinal);
             var collected = source.IndexOf("await sampler;", settled, StringComparison.Ordinal);
             var readings = source.IndexOf("pixels.Select(sample => ReadSubscriptionMarker(sample.Timing, sample.Frame, region!.Area)).ToArray()", collected, StringComparison.Ordinal);
             var evaluate = source.IndexOf("ConnectedPosterContinuity.Evaluate(readings,", readings, StringComparison.Ordinal);
+            var retainedAfterSampling = source.IndexOf("if (connected) Require(ReferenceEquals(detail!.MediaViewModel.Poster, sourceImage)", evaluate, StringComparison.Ordinal);
             Assert.True(sampling >= 0 && beforeClick > sampling && invoke > beforeClick && release > invoke
-                && replacement > release && settled > replacement && collected > settled && readings > collected && evaluate > readings,
-                "采样须先于控件点击，高清实际替换后收齐全部帧再判断，不能只验精选截图");
+                && retained > release && ordinary > retained && replacement > ordinary && frame > replacement
+                && settled > frame && collected > settled && readings > collected && evaluate > readings && retainedAfterSampling > evaluate,
+                "采样须先于控件点击，关联入口持续保留同图、普通入口实际到图后继续采样并收齐全部帧，不能只验精选截图");
             foreach (var guard in new[] { "ReferenceEquals(detail.MediaViewModel.Poster, sourceImage)",
                 "sourceRetainedAfterNavigation && reusedImmediately", "receipts.Single(value => value.Terminal)",
                 "Started: true, Completed: true, TimedOut: false, Reason: ConnectedMotionReason.None",
+                "ReferenceEquals(detail!.MediaViewModel.Poster, sourceImage)",
                 "ReferenceEquals(targetBrush.ImageSource, sourceImage) && !imageGate.Task.IsCompleted",
+                "关联海报落定后没有持续保留来源位图",
                 "transport.DetailReads == 1 && server.Writes.Count == 0",
                 "!prepared && !reusedImmediately && receipts.All(value => !value.Started)",
                 "arrivalRunningAtClick && sourceSurface.Opacity is >= 0 and < 1",

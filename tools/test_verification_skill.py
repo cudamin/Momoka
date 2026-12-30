@@ -189,7 +189,7 @@ def moviepilot_poster_doc_issues(index: str, recipe: str) -> list[str]:
          "popular loading outcomes"),
         (flow, r"CheckPopularNavigationAsync.*完整和关闭两档.*prepared=false.*不接力源海报.*正常详情取图.*只打开一次详情",
          "popular ordinary navigation"),
-        (flow, r"CheckSubscriptionPosterConnectedAsync.*暂缓响应.*Frame\.Navigate.*同一个已解码海报.*Started.*Completed.*终态唯一.*完成到详情图到达.*保留源图.*放行后才换成新位图",
+        (flow, r"CheckSubscriptionPosterConnectedAsync.*暂缓响应.*Frame\.Navigate.*同一个已解码海报.*Started.*Completed.*终态唯一.*动画完成后同图持续保留.*放行边界后详情模型与画刷仍引用来源位图.*同地址不重复取图或解码",
          "subscription connected outcomes"),
         (flow, r"关闭动画和缺图.*只打开一次详情.*无已启动的关联动画.*不播种源海报.*正常详情取图.*缺图字形.*服务写入为零",
          "subscription fallback outcomes"),
@@ -227,7 +227,7 @@ def subscription_continuity_architecture_doc_issues(documents: dict[str, str]) -
              "navigation cancellation retains presentation"),
             (r"Attach.*Release.*(?:清理|释放)", "final presentation cleanup"),
             (r"SubscriptionConnectedShellAsync.*ConnectedPosterContinuity", "shell continuity probe roles"),
-            (r"(?=.*稳定有图)(?=.*UIA)(?=.*(?:采屏先于.*UIA|点击前))(?=.*连续(?:采屏|采样))(?=.*高清.*替换)",
+            (r"(?=.*稳定有图)(?=.*UIA)(?=.*(?:采屏先于.*UIA|点击前))(?=.*连续(?:采屏|采样))(?=.*落位后同图持续保留)",
              "stable full screen capture"),
             (r"刚到图.*不跑连续采样.*不能充当连续性通过", "arrival excludes continuity"),
             (r"本轮开发件 8 态及稳定图连续采样通过，候选连续性仍未验证", "development pass and candidate pending"),
@@ -270,7 +270,7 @@ def subscription_continuity_doc_issues(documents: dict[str, str]) -> list[str]:
     recipe = documents["recipe"]
     for pattern, issue in (
         (r"SubscriptionConnectedShellAsync.*正式.*Shell.*HomePage.*MoviePilotSubscriptionsPage", "shell production entries"),
-        (r"采屏.*UIA Invoke.*高清图已实际替换.*采样", "shell capture interval"),
+        (r"采屏.*UIA Invoke.*落位后同图持续保留.*采样", "shell capture interval"),
         (r"mp-subscription-shell-connected\.json.*mp-\{home,wall\}-shell-full-continuity\.json", "shell continuity artifacts"),
         (r"采样.*不代表.*DWM.*自然帧率", "sampled evidence boundary"),
     ):
@@ -287,7 +287,7 @@ def subscription_continuity_doc_issues(documents: dict[str, str]) -> list[str]:
          "effective full native requirement"),
         (r"25\s*ms[^。\n]*上限[^。\n]*(?:不放宽|不得放宽|不能放宽)[^。\n]*超限[^。\n]*未验证",
          "fixed capture gap ceiling"),
-        (r"稳定有图[^。\n]*Full[^。\n]*采屏先于 UIA Invoke[^。\n]*高清图已实际替换[^。\n]*采样",
+        (r"稳定有图[^。\n]*Full[^。\n]*采屏先于 UIA Invoke[^。\n]*落位后同图持续保留[^。\n]*采样",
          "stable full capture interval"),
         (r"刚到图[^。\n]*不跑连续采样[^。\n]*不能充当连续性通过",
          "arrival evidence excludes continuity"),
@@ -302,7 +302,7 @@ def subscription_continuity_doc_issues(documents: dict[str, str]) -> list[str]:
     if not all(re.search(pattern, arrival) for pattern in (
         r"CurrentBoard\(sourceSurface\)!=null.*sourceSurface\.Opacity<1.*立即UIAInvoke",
         r"Prepare后.*CurrentBoard==null.*Opacity==1",
-        r"源卡片.*位图.*画刷保留.*详情立即复用同一位图.*Started.*Completed.*高清替换",
+        r"源卡片.*位图.*画刷保留.*详情立即复用同一位图.*Started.*Completed.*落位后同图持续保留",
     )):
         issues.append("arrival immediate handoff observations")
     for name in ("progress", "batches"):
@@ -694,6 +694,8 @@ class VerificationSkillTests(unittest.TestCase):
             ("三列发生变化", "一列发生变化", "popular loading outcomes"),
             ("prepared=false", "prepared=true", "popular ordinary navigation"),
             ("终态唯一", "终态可重复", "subscription connected outcomes"),
+            ("动画完成后同图持续保留", "动画完成后换成新位图", "subscription connected outcomes"),
+            ("同地址不重复取图或解码", "同地址仍重复取图和解码", "subscription connected outcomes"),
             ("服务写入为零", "服务写入不限", "subscription fallback outcomes"),
             ("mp-subscription-connected-handoff-screen.png", "stale-handoff.png",
              "moviepilot evidence file: mp-subscription-connected-handoff-screen.png"),
@@ -759,7 +761,7 @@ class VerificationSkillTests(unittest.TestCase):
                 ("ConnectedPosterContinuity", "ReceiptOnly", "shell continuity probe roles"),
                 ("稳定有图", "只有缺图", "stable full screen capture"),
                 ("UIA", "内部调用", "stable full screen capture"),
-                ("高清", "低清", "stable full screen capture"),
+                ("落位后同图持续保留", "落位后替换新图", "stable full screen capture"),
                 ("刚到图", "等待稳定", "arrival excludes continuity"),
                 ("不跑连续采样", "也跑连续采样", "arrival excludes continuity"),
                 ("不能充当连续性通过", "可以充当连续性通过", "arrival excludes continuity"),
@@ -806,7 +808,7 @@ class VerificationSkillTests(unittest.TestCase):
             ("recipe", "保留源卡片集合与已解码", "清空源卡片集合与已解码", "recipe retained source presentation"),
             ("recipe", "再次 Attach 或最终 Release 时才清", "离页时立即清", "recipe final presentation release"),
             ("recipe", "SubscriptionConnectedShellAsync", "直接调用 Prepare", "shell production entries"),
-            ("recipe", "高清图已实际替换", "等待高清图请求开始", "shell capture interval"),
+            ("recipe", "落位后同图持续保留", "等待高清图请求开始", "shell capture interval"),
             ("recipe", "mp-subscription-shell-connected.json", "stale-connected.json", "shell continuity artifacts"),
             ("recipe", "不代表穷尽 DWM 呈现帧或自然帧率", "证明所有帧与自然帧率", "sampled evidence boundary"),
         ):
@@ -837,6 +839,7 @@ class VerificationSkillTests(unittest.TestCase):
             ("recipe", "上限不放宽", "上限可以放宽", "fixed capture gap ceiling"),
             ("recipe", "采屏先于 UIA Invoke", "采屏晚于 UIA Invoke", "stable full capture interval"),
             ("recipe", "sourceSurface.Opacity < 1", "sourceSurface.Opacity == 1", "arrival immediate handoff observations"),
+            ("recipe", "落位后同图持续保留", "落位后换成新位图", "arrival immediate handoff observations"),
             ("recipe", "刚到图不跑连续采样", "刚到图也跑连续采样", "arrival evidence excludes continuity"),
             ("recipe", "不能充当连续性通过", "可以充当连续性通过", "arrival evidence excludes continuity"),
             ("recipe", "时钟开始前", "时钟开始后", "prepared frame evidence limits"),

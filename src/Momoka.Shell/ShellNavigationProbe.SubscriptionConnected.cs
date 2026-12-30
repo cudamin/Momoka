@@ -233,13 +233,16 @@ internal sealed partial class ShellNavigationProbe
                     Require(receipts.Single(value => value.Terminal) is
                     { Started: true, Completed: true, TimedOut: false, Reason: ConnectedMotionReason.None },
                         "Shell订阅关联动画未正常落定");
-                    Require(ReferenceEquals(targetBrush.ImageSource, sourceImage) && !imageGate.Task.IsCompleted,
-                        "高清图未到时关联海报接替丢失");
+                    Require(ReferenceEquals(detail!.MediaViewModel.Poster, sourceImage)
+                        && ReferenceEquals(targetBrush.ImageSource, sourceImage) && !imageGate.Task.IsCompleted,
+                        "关联海报落定时没有保留来源位图");
                 }
                 else Require(!prepared && !reusedImmediately && receipts.All(value => !value.Started),
                     "关闭动画或缺图时仍执行关联动画");
                 imageGate.TrySetResult(true);
-                if (hasPoster) await UntilAsync(() => detail!.MediaViewModel.Poster is { PixelWidth: > 0 } replacement
+                if (connected) Require(ReferenceEquals(detail!.MediaViewModel.Poster, sourceImage)
+                    && ReferenceEquals(targetBrush.ImageSource, sourceImage), "同地址关联海报被重复替换");
+                else if (hasPoster) await UntilAsync(() => detail!.MediaViewModel.Poster is { PixelWidth: > 0 } replacement
                     && !ReferenceEquals(replacement, sourceImage) && ReferenceEquals(targetBrush.ImageSource, replacement));
                 await WaitForDiagnosticsFrameAsync();
                 settledAt = clock.Elapsed.TotalMilliseconds;
@@ -266,6 +269,8 @@ internal sealed partial class ShellNavigationProbe
                     RetainFlightImages();
                     Require(decision.Outcome == "passed", $"订阅封面连续实屏验收 {decision.Outcome}: {decision.Reason}");
                 }
+                if (connected) Require(ReferenceEquals(detail!.MediaViewModel.Poster, sourceImage)
+                    && ReferenceEquals(targetBrush.ImageSource, sourceImage), "关联海报落定后没有持续保留来源位图");
                 await SaveProbeScreenAsync(prefix + "-final-screen.png", deferred: imageWrites);
                 evidence.Add(new
                 {

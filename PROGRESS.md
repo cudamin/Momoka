@@ -7,6 +7,16 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 电影订阅封面落位闪烁修复（用户手验待回传）
+
+- 用户报告：电影订阅库点击封面进入详情，封面到位后闪一下；主页与电视剧订阅库未观察到。离线实际行为红证明旧实现会把来源封面替换成同地址的第二张位图，日志 `artifacts/poster-landing-flash/red-behavior.log`（116 项、115 过、1 败、0 跳过）；这证明二次交接存在，不能单凭离线测试确定电影独有的视觉根因。
+- 修复：同地址关联封面保留同一位图。页面通过 `UseConnectedPoster` 在首载正文和封面均为空时同步接图，核对当前连接、作品、类型、季、地址和有效像素；详情到达后若地址与引用未变，不再重复取图或解码。地址改变、引用替换或清空、像素失效、Cancel 与重新 Attach 撤销复用资格；普通入口和背景图照常加载。详情已返回且封面请求在途时拒绝迟到种子，避免旧请求完成后再换一次；该边界红测 128 项、127 过、1 败、0 跳过，日志 `artifacts/poster-landing-flash/late-seed-red.log`。
+- 取舍：本次停留不升级来源解码尺寸，来源较小时详情可能较软；同地址原地换图需重新进入详情。图片地址变化仍正常重新加载；同步更新两个现有探针的同图保留契约和普通取图分支，未执行探针。
+- 离线结果：订阅真实模型回归 128/128、关联动画 226/226、图片到达 111/111，失败 0、跳过 0；分别见 `artifacts/poster-landing-flash/subscribe-green.log`、`connected-green.log`、`arrival-green.log`。这些结果不代替原生动画与实屏验收。
+- 编译与离线检查：Shell Release/x64 与主测试编译均 0 警告、0 错误，`shell-build.log`、`main-build.log`；主测试 MoviePilotPopularTests／DevelopmentStructureTests 46/46、架构 17/17，`main-green.log`、`architecture.log`。文档技能测试 88/88；链接、代理文档、命令语法、脚本格式、差异、策略自测均退出 0，凭据扫描 0 可疑值；定向空白检查退出 0，有工作区加载警告，未把该警告称作无警告构建。日志均在 `artifacts/poster-landing-flash/`。
+- 普通候选：`tools/publish.ps1 -NoArchive -OutputRoot artifacts/candidates/poster-landing-flash-20261230 -DotnetPath <本机 SDK>` 退出 0，546 文件、290.2 MB 通过发布校验，日志 `artifacts/poster-landing-flash/publish.log`；来源为 `22a6ed96` 加本轮未提交差异，产品源码在打包期间冻结，`source-facts.json` 和 `candidate-source.patch` 保留路径、摘要及差异。候选 `Momoka.dll` SHA256 为 `D5748A758188D22FFABBD69E341F66688D935402696160AF4E7508CE18F79D8F`；非探针版本，未生成验证件，未改正式发布目录。
+- 用户接管验收：本次未运行探针、Doctor 或 prove，也未自动启动程序或结束用户进程；效果待用户通过桌面「热门订阅动画」快捷方式复验电影订阅库，并对照主页与电视剧库。快捷方式已指向上述候选，目标、工作目录、空参数及候选摘要均在实际用户环境回读匹配，回执 `artifacts/poster-landing-flash/manual-shortcut-receipt.json`；首次沙箱 COM 回读将用户路径重映射，未据此判定真实快捷方式错误。工作树 `.claude/worktrees/popular-shimmer`，分支 `fix/popular-shimmer`，未合并、未推送，第 335 条仍开放。
+
 # 2026-12-30 MoviePilot 主页与订阅库封面连续性补验（开发件已验，候选待验）
 
 - 本轮范围：主页订阅与订阅库「详情」海报墙共用媒体库的连接动画生命周期；热门订阅仅保留加载流光，封面点击走普通导航。主页封面经 `MoviePilotSubscriptionsView`，订阅库封面经 `MoviePilotSubscriptionPosterWallView`，均沿原有订阅打开路径进入详情。

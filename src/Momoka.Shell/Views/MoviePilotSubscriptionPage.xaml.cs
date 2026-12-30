@@ -49,9 +49,9 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
 
     internal void SeedConnectedPoster(MoviePilotSubscriptionRequest request, Microsoft.UI.Xaml.Media.Imaging.BitmapImage picture)
     {
-        if (!ReferenceEquals(_request, request)) return;
+        if (!ReferenceEquals(_request, request) || (request.Subscription?.Media ?? request.Media) is not { } media
+            || !MediaViewModel.UseConnectedPoster(media, picture)) return;
         _posterArrival?.Suppress();
-        MediaViewModel.Poster ??= picture;
         DetailPosterBrush.ImageSource = MediaViewModel.Poster;
     }
 

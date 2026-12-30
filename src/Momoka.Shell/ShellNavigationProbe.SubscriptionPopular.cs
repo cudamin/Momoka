@@ -357,7 +357,7 @@ internal sealed partial class ShellNavigationProbe
                 sourceSurface = source;
                 var sourceBounds = Bounds(source, _root);
                 if (connected) await SaveProbeScreenAsync("mp-subscription-connected-source-screen.png");
-                // 来源解码后才扣住详情图；正常导航必须重新取图，关联导航在放行前接力源位图。
+                // 来源解码后才扣住详情图；正常导航重新取图，关联导航持续保留同地址的源位图。
                 if (hasPoster)
                 {
                     server.ImageGate = imageGate;
@@ -372,7 +372,7 @@ internal sealed partial class ShellNavigationProbe
                 var targetBrush = Get<ImageBrush>(detail, "DetailPosterBrush");
                 Require(prepared == connected && frame.CanGoBack && transport.DetailReads == 1,
                     $"{entry} {phase} 导航准备、返回栈或详情读取次数错误");
-                if (hasPoster)
+                if (hasPoster && !connected)
                     await UntilAsync(() => Volatile.Read(ref server.GatedPortraitRequestCount) >= 1);
                 if (connected)
                 {
@@ -402,7 +402,14 @@ internal sealed partial class ShellNavigationProbe
                             && detail.MediaViewModel.PosterEmptyVisibility == Visibility.Visible, $"{entry}缺图进入详情后没有正常缺图回退");
                 }
                 imageGate.TrySetResult(true);
-                if (hasPoster)
+                if (connected)
+                {
+                    await WaitForDiagnosticsFrameAsync();
+                    Require(ReferenceEquals(detail.MediaViewModel.Poster, sourceImage)
+                        && ReferenceEquals(targetBrush.ImageSource, sourceImage) && !detail.MediaViewModel.PosterPending,
+                        "订阅详情分区封面落定后没有持续保留同地址的源位图");
+                }
+                else if (hasPoster)
                     await UntilAsync(() => detail.MediaViewModel.Poster is { PixelWidth: > 0 } replacement
                         && !ReferenceEquals(replacement, sourceImage) && ReferenceEquals(targetBrush.ImageSource, replacement)
                         && !detail.MediaViewModel.PosterPending);

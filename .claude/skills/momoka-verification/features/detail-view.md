@@ -11,8 +11,8 @@
 - `mp-subscription-detail` 核对入库提示与封面位置，关闭选季后立即重开，检查搜索资源和更多菜单。
 - `mp-popular-loading` 核对热门海报等待、到图、失败、缺图与离页迟到，以及完整、精简和关闭动画的占位。
 - `mp-popular-navigation` 从热门海报进入详情，完整和关闭两档都只普通导航、正常取图，不准备封面关联动画。
-- `mp-subscription-connected` 从订阅库「详情」海报墙进入详情，核对源图接力、原生前进动画完成及详情图替换，另验关闭动画与缺图回退。
-- `mp-subscription-shell-connected` 从正式 Shell 的主页订阅与订阅库「详情」海报墙进入详情，采样覆盖离页至高清图接替，核对来源保留、原生前进动画与关闭／缺图回退；本轮开发件 8 态及稳定图连续采样通过，候选连续性仍未验证。
+- `mp-subscription-connected` 从订阅库「详情」海报墙进入详情，核对源图接力、原生前进动画完成及落位后持续保留同一位图，另验关闭动画与缺图回退。
+- `mp-subscription-shell-connected` 从正式 Shell 的主页订阅与订阅库「详情」海报墙进入详情，采样覆盖离页至落位后同图持续保留，核对来源保留、原生前进动画与关闭／缺图回退；历史开发件与候选结论见下文，本轮修复效果待用户手验。
 
 ## How to get to it (user POV)
 
@@ -41,6 +41,8 @@ Preconditions:
 
 ### MoviePilot 热门加载与订阅海报进详情
 
+电影订阅封面落位闪烁修复（用户手验待回传）：同地址关联封面保留同一位图。`UseConnectedPoster` 仅在首载正文和封面均为空、连接戳、媒体身份、季号、封面地址及有效像素匹配时接收来源封面；同地址且引用未变时不重复取图、解码或替换。地址改变、外部替换或清空、像素失效、`Cancel` 或重新 `Attach` 恢复正常加载；普通入口和背景图继续正常加载。代价是本次停留不升级来源解码尺寸，同地址原地换图需重新进入详情。本次未运行探针、Doctor 或 prove，也未执行自动桌面验收；视觉根因和修复效果待用户从「热门订阅动画」快捷方式手验，第 335 条仍开放。以下保留自动验收配方及历史实证，均不能替代本次手验结果。
+
 该匿名原生用例使用当前树的带探针验证件，独占主屏运行 `moviepilot` 分区。热门入口从真实 `MoviePilotSubscriptionsPage` 的 `PopularTabButton` 发出 UIA Toggle，再对当前作品的 `OpenCard` 发出 UIA Invoke，进入详情只普通导航，不准备关联动画。关联动画则从订阅库「详情」的 `DetailTabButton` 发出 UIA Toggle，再对 `PosterWall` 中当前订阅的 `SubscriptionCover` 发出 UIA Invoke；封面沿原有 `Open(subscription)` 生产调用链进入真实 `Frame.Navigate` 与详情页 `Attach`，不由探针直接调用 `Prepare` 或 `Attach`。`InspectMoviePilotDetail` 直接挂详情，不能代替此入口。
 
 ```powershell
@@ -53,7 +55,7 @@ if ($LASTEXITCODE -ne 0) { throw 'MoviePilot 分区验证失败。' }
 
 1. **加载流光。** `CheckPopularLoadingAsync` 在匿名回环图片请求到达后暂缓响应：完整档且系统允许动画时，海报位置有静态底和 Composition 流光，三次主屏扫描至少三列发生变化；精简和关闭档只留静态占位，关闭档两次扫描一致。恢复完整档后扫光恢复。到图或失败后停止，缺图不启动，切标签释放后迟到图片不能复活卡片。核对 `mp-popular-loading-shimmer.json` 与 `mp-popular-loading-full-{first,second,third}-screen.png`、`mp-popular-loading-off-{first,second}-screen.png`。
 2. **热门普通导航。** `CheckPopularNavigationAsync` 核对完整和关闭两档均为 `prepared=false`，不接力源海报，沿正常详情取图流程等待，且只打开一次详情、读取一次详情。核对 `mp-popular-navigation.json`，不能用订阅海报墙的关联回执代替此反向断言。
-3. **订阅海报前进接图。** `CheckSubscriptionPosterConnectedAsync` 在详情图片请求处暂缓响应：完整档且系统允许时，`Frame.Navigate` 返回即复用源卡同一个已解码海报，原生回执有 `Started`、`Completed` 且终态唯一；动画完成到详情图到达之间仍保留源图，放行后才换成新位图。来源 `Picture` 保留 `ArtworkArrival` 的普通晚到图淡入；关联快照准备前、同图回填后和保护释放后三处由 `ArtworkArrival.Stop` 结束淡入并恢复不透明。该三处的离线回归通过不等于本轮原生 UI 已通过；须核对 `mp-subscription-connected.json`、`mp-subscription-connected-source-screen.png`、`mp-subscription-connected-handoff-screen.png` 与 `mp-subscription-connected-full-final-screen.png`。
+3. **订阅海报前进接图。** `CheckSubscriptionPosterConnectedAsync` 在图片加载边界设置暂缓响应：完整档且系统允许时，`Frame.Navigate` 返回即复用源卡同一个已解码海报，原生回执有 `Started`、`Completed` 且终态唯一；动画完成后同图持续保留，放行边界后详情模型与画刷仍引用来源位图，同地址不重复取图或解码。来源 `Picture` 保留 `ArtworkArrival` 的普通晚到图淡入；关联快照准备前、同图回填后和保护释放后三处由 `ArtworkArrival.Stop` 结束淡入并恢复不透明。该三处的离线回归通过不等于本轮原生 UI 已通过；须核对 `mp-subscription-connected.json`、`mp-subscription-connected-source-screen.png`、`mp-subscription-connected-handoff-screen.png` 与 `mp-subscription-connected-full-final-screen.png`。
 4. **订阅海报普通导航回退。** 关闭动画和缺图分别仍只打开一次详情，无已启动的关联动画，也不播种源海报；关闭档沿正常详情取图流程等待，缺图显示缺图字形。核对同一 JSON 的 `off`、`missing` 阶段，以及 `mp-subscription-connected-off-final-screen.png`、`mp-subscription-connected-missing-final-screen.png`。所有阶段服务写入为零。
 
 本轮共同契约：主页订阅与订阅库「详情」海报墙共用媒体库的连接动画生命周期；热门订阅仅保留加载流光，封面点击走普通导航。离页立即取消请求、图片加载和操作权限，保留源卡片集合与已解码封面供平台捕获；再次 Attach 或最终 Release 时才清理上一趟呈现。
@@ -62,11 +64,11 @@ if ($LASTEXITCODE -ne 0) { throw 'MoviePilot 分区验证失败。' }
 
 主页与订阅库都分别覆盖稳定有图，以及刚到图的真实淡入仍在运行时立即 UIA 点击：前者测连续飞行，后者专门测淡入交接，不将两种证据互换。
 
-稳定有图的 Full 采屏先于 UIA Invoke 开始，并持续到高清图已实际替换后的落位采样；核对离页后源卡片、源位图及画刷仍保留，详情立即复用同一位图，原生 Started／Completed 且终态唯一。source／target 分别由控件几何独立投影到屏幕像素，不能用首末采样反推期望位置；须同时核对投影值、捕获区域、DPI、UniformToFill 的缩放与裁剪。Full 且系统动画有效时必须完成真实原生飞行验收，静态回退不能冒充 Full 通过；系统动画无效时记完整动画未验证，并单列静态回退结果。
+稳定有图的 Full 采屏先于 UIA Invoke 开始，并持续到落位后同图持续保留的采样；核对离页后源卡片、源位图及画刷仍保留，详情立即复用同一位图，原生 Started／Completed 且终态唯一，采样收齐后模型与目标画刷仍持有来源位图。source／target 分别由控件几何独立投影到屏幕像素，不能用首末采样反推期望位置；须同时核对投影值、捕获区域、DPI、UniformToFill 的缩放与裁剪。Full 且系统动画有效时必须完成真实原生飞行验收，静态回退不能冒充 Full 通过；系统动画无效时记完整动画未验证，并单列静态回退结果。
 
 连续性要求有效采样不缺图且观察到封面位于端点之间的实际飞行帧；平台 Gravity 弧线是允许的原生轨迹，不得因偏离端点直线而误拒，也不能把源位置直接跳到目标位置当通过。最大采样间隔及单次捕获耗时的 25 ms 上限不放宽，超限记未验证，不因采屏慢而放宽判据。核对 `mp-subscription-shell-connected.json`、`mp-{home,wall}-shell-full-continuity.json`，以及各入口的 `-source-screen.png`、`-flight-*-screen.png` 和 `-final-screen.png`。
 
-刚到图场景须先暂缓真实图片响应，放行后观察 `ArtworkArrival.CurrentBoard(sourceSurface) != null` 且 `sourceSurface.Opacity < 1`，在真实淡入仍在运行时立即 UIA Invoke；Prepare 后须 `CurrentBoard == null` 且 `Opacity == 1`，并核对源卡片／位图／画刷保留、详情立即复用同一位图、原生 Started／Completed 且终态唯一、高清替换。读取总回执中 `mp-{home,wall}-shell-arriving` 的 `arrivalRunningAtClick`、`arrivalStoppedByPreparation` 和接图证据；刚到图不跑连续采样，不能充当连续性通过，淡入初期的截图也不能替代稳定图的连续飞行实证。Off 与缺图各自核对普通导航、单次打开和读取、零服务写入。
+刚到图场景须先暂缓真实图片响应，放行后观察 `ArtworkArrival.CurrentBoard(sourceSurface) != null` 且 `sourceSurface.Opacity < 1`，在真实淡入仍在运行时立即 UIA Invoke；Prepare 后须 `CurrentBoard == null` 且 `Opacity == 1`，并核对源卡片／位图／画刷保留、详情立即复用同一位图、原生 Started／Completed 且终态唯一、落位后同图持续保留。读取总回执中 `mp-{home,wall}-shell-arriving` 的 `arrivalRunningAtClick`、`arrivalStoppedByPreparation` 和接图证据；刚到图不跑连续采样，不能充当连续性通过，淡入初期的截图也不能替代稳定图的连续飞行实证。Off 与缺图各自核对普通导航、单次打开和读取、零服务写入。
 
 订阅连续性探针在整流程首个场景前按真实窗口尺寸和原 ROI 公式，在采屏时钟开始前建立两个独立缓冲池，各 256 个独立像素帧；每池 128 MiB 仅限制预分配。两池由强引用保留到流程退出，耗尽后继续分配并保留全部帧，不强制或禁止 GC，最大间隔与单次捕获的 25 ms 门槛不变。261×491 像素区域双池像素为 250.294921875 MiB，含保守预算元数据为 250.330322265625 MiB，这是预算估算，非实测私有内存，也不是总采样内存上限。全部帧仍交给原判定器，不能提前停止、丢弃或重复使用旧帧。`f70af261` 两轮失败均保留；`40afb276` 候选整分区 42/44、两项失败，候选连续性仍未验证，仅执行订阅库四态与主页稳定 Full，主页后三态未执行。采屏失败维持 `Win32Exception`，记录阶段、`NativeErrorCode`、`observedLastError`；`GetDC` 没有最后错误语义，记录 0／unavailable，其余值仅为当时观察，不能据此确定根因。新缓冲回归不等于新候选通过，历史与待验入口见 [PROGRESS](../../../../PROGRESS.md)。
 
