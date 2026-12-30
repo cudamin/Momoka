@@ -1189,8 +1189,26 @@ internal static class SubscribeSettingsTests
                 }
                 Check.Equal(0, f.Http.Writes);
             });
+            Test(type + "连接封面与详情地址不同仍在本次停留直接复用且零取图零解码", async () =>
+            {
+                using var f = new SubscriptionFixture(); await f.ConnectAsync();
+                using var h = new ConnectedPosterFixture(f, type);
+                var seed = new BitmapImage { PixelWidth = 170, PixelHeight = 255 };
+                Check.True(UseConnectedPoster(h.ViewModel, h.Media, seed));
+                h.PosterUrl = "https://images.invalid/different-detail-poster.jpg";
+                for (var reload = 0; reload < 2; reload++)
+                {
+                    await h.ViewModel.ReloadAsync();
+                    Check.Equal(h.PosterUrl, h.ViewModel.Detail?.Media.PosterUrl);
+                    Check.True(ReferenceEquals(seed, h.ViewModel.Poster), "本次停留须一直显示点击时的有效来源封面");
+                    Check.True(h.ViewModel.HasConnectedPoster, "详情地址变化不能撤销原生转场的来源图资格");
+                    Check.False(h.ViewModel.PosterPending);
+                    Check.Equal(0, h.Fetched.Count); Check.Equal(0, h.Decodes);
+                }
+                Check.Equal(0, f.Http.Writes);
+            });
         }
-        Test("连接封面地址改变正常取图，回到原地址也不能恢复旧种子资格", async () =>
+        Test("连接封面异址仍复用，重新绑定后正常取图且不能恢复旧种子资格", async () =>
         {
             using var f = new SubscriptionFixture(); await f.ConnectAsync();
             using var h = new ConnectedPosterFixture(f, "电影");
@@ -1198,6 +1216,10 @@ internal static class SubscribeSettingsTests
             Check.True(UseConnectedPoster(h.ViewModel, h.Media, seed));
             await h.ViewModel.ReloadAsync();
             h.PosterUrl = "https://images.invalid/revised-poster.jpg";
+            await h.ViewModel.ReloadAsync();
+            Check.True(ReferenceEquals(seed, h.ViewModel.Poster));
+            Check.Equal(0, h.Fetched.Count); Check.Equal(0, h.Decodes);
+            h.ViewModel.Attach(f.Service, h.Media); h.InstallFetchBoundary();
             await h.ViewModel.ReloadAsync();
             Check.True(h.Fetched.SequenceEqual(new[] { h.PosterUrl })); Check.Equal(1, h.Decodes);
             Check.True(h.ViewModel.Poster is not null && !ReferenceEquals(seed, h.ViewModel.Poster));
@@ -1336,6 +1358,7 @@ internal static class SubscribeSettingsTests
         {
             using var f = new SubscriptionFixture(); await f.ConnectAsync();
             using var h = new ConnectedPosterFixture(f, "电影");
+            h.PosterUrl = "https://images.invalid/different-detail-poster.jpg";
             h.BackdropUrl = "https://images.invalid/connected-backdrop.jpg";
             var seed = new BitmapImage { PixelWidth = 170, PixelHeight = 255 };
             Check.True(UseConnectedPoster(h.ViewModel, h.Media, seed));
@@ -1351,6 +1374,7 @@ internal static class SubscribeSettingsTests
             try
             {
                 await h.ViewModel.ReloadAsync();
+                Check.Equal(h.PosterUrl, h.ViewModel.Detail?.Media.PosterUrl);
                 Check.True(ReferenceEquals(seed, h.ViewModel.Poster));
                 Check.True(h.Fetched.SequenceEqual(new[] { h.BackdropUrl })); Check.Equal(1, h.Decodes); Check.Equal(1, pixelDecodes);
                 Check.True(h.ViewModel.Backdrop is { DecodePixelWidth: 1200 });

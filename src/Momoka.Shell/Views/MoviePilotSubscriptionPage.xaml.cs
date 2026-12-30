@@ -58,7 +58,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     internal bool IsConnectedPosterCurrent(MoviePilotSubscriptionRequest request, MoviePilotMedia media) =>
         ReferenceEquals(_request, request) && request.Service.IsCurrentConnection(media.ConnectionStamp)
         && MediaViewModel.Poster is { PixelWidth: > 0, PixelHeight: > 0 }
-        && (MediaViewModel.Detail is null || MediaViewModel.Detail.Media.PosterUrl == media.PosterUrl);
+        && (MediaViewModel.HasConnectedPoster || MediaViewModel.Detail is null || MediaViewModel.Detail.Media.PosterUrl == media.PosterUrl);
 
     internal void ForceConnectedPosterLayout()
     {

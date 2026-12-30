@@ -558,6 +558,25 @@ def subscription_deferred_candidate_runs_doc_issues(documents: dict[str, str]) -
     return issues
 
 
+def subscription_poster_reuse_doc_issues(documents: dict[str, str]) -> list[str]:
+    """Keep the user's whole-visit reuse contract separate from the visual diagnosis."""
+    issues = []
+    for name, content in documents.items():
+        reuse = next((line for line in content.splitlines() if "异址封面直接复用" in line), "")
+        boundary = next((line for line in content.splitlines() if "电影封面手验边界" in line), "")
+        for section, pattern, issue in (
+            (reuse, r"用户明确要求.*直接复用图片，不换图.*本次详情停留.*来源位图", "user requested whole-visit source reuse"),
+            (reuse, r"列表.*poster.*详情.*poster_path.*不同.*不取图、不解码、不替换", "different-address detail cannot replace the source"),
+            (reuse, r"有效像素.*同一来源引用.*Cancel.*重新 Attach.*外部替换或清空.*像素失效.*撤销复用资格.*正常加载", "source reuse has explicit invalidation boundaries"),
+            (reuse, r"保持来源解码尺寸.*本次停留不采纳详情封面 URL 变化.*封面更新需重新进入详情.*背景图.*正常加载", "reuse tradeoff and backdrop loading remain explicit"),
+            (boundary, r"主页电影.*订阅库电影.*短暂消失.*电视剧正常.*只证明.*异址详情.*换图.*未实屏确认.*视觉根因.*效果", "visual root cause remains unverified"),
+            (boundary, r"未运行探针、Doctor 或 prove.*热门订阅动画.*335 条仍开放", "manual verification remains the delivery boundary"),
+        ):
+            if not re.search(pattern, section.replace("`", "")):
+                issues.append(name + " " + issue)
+    return issues
+
+
 class VerificationSkillTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -566,6 +585,42 @@ class VerificationSkillTests(unittest.TestCase):
         cls.recipes = sorted(path for path in FEATURES.glob("*.md") if path.name != "README.md")
         cls.example = FEATURES / "dialogs.md"
         cls.example_text = read(cls.example)
+
+    def test_subscription_poster_reuse_contract_and_manual_boundary(self) -> None:
+        documents = {
+            "recipe": read(FEATURES / "detail-view.md"),
+            "animation": read(ROOT / "docs/封面关联动画.md"),
+            "roles": read(ROOT / "docs/前端一致性.md"),
+        }
+        self.assertEqual([], subscription_poster_reuse_doc_issues(documents))
+
+    def test_subscription_poster_reuse_rejects_weakened_contracts(self) -> None:
+        documents = {
+            "recipe": read(FEATURES / "detail-view.md"),
+            "animation": read(ROOT / "docs/封面关联动画.md"),
+            "roles": read(ROOT / "docs/前端一致性.md"),
+        }
+        mutations = (
+            ("直接复用图片，不换图", "动画结束后换图", "user requested whole-visit source reuse"),
+            ("本次详情停留一直保留来源位图", "仅飞行期间保留来源位图", "user requested whole-visit source reuse"),
+            ("不取图、不解码、不替换", "照常取图解码并替换", "different-address detail cannot replace the source"),
+            ("有效像素", "非空对象", "source reuse has explicit invalidation boundaries"),
+            ("外部替换或清空", "忽略外部换图", "source reuse has explicit invalidation boundaries"),
+            ("像素失效", "仍未失效", "source reuse has explicit invalidation boundaries"),
+            ("保持来源解码尺寸", "自动升级来源解码尺寸", "reuse tradeoff and backdrop loading remain explicit"),
+            ("本次停留不采纳详情封面 URL 变化", "本次停留立即采纳详情封面 URL 变化", "reuse tradeoff and backdrop loading remain explicit"),
+            ("封面更新需重新进入详情", "封面更新当场生效", "reuse tradeoff and backdrop loading remain explicit"),
+            ("未实屏确认视觉根因与效果", "已实屏确认视觉根因与效果", "visual root cause remains unverified"),
+            ("未运行探针、Doctor 或 prove", "已经完成自动桌面验收", "manual verification remains the delivery boundary"),
+            ("335 条仍开放", "335 条已关闭", "manual verification remains the delivery boundary"),
+        )
+        for name, content in documents.items():
+            for original, replacement, issue in mutations:
+                with self.subTest(name=name, original=original):
+                    self.assertIn(original, content, "mutation no longer applies")
+                    mutated = dict(documents)
+                    mutated[name] = content.replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_poster_reuse_doc_issues(mutated))
 
     def test_motion_history_links_reproductions_to_a_unique_batch(self) -> None:
         branch = "codex/ui-motion-9e7f"

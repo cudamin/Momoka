@@ -7,6 +7,16 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 订阅详情直接复用来源封面（用户手验待回传）
+
+- 用户反馈上一版电影订阅库与主页电影进详情时，封面快到位会短暂消失，电视剧正常；明确要求直接复用图片、不换图，并先对照 Emby 动画尽量复用代码。已核对 `CardDetailTransition` → `ConnectedMotionTicket`／`ConnectedSurfaceTicket` → `DetailViewModel.UseConnectedPoster`；订阅继续沿用现有公共原生票据，本轮未改三种动画票据或增加动画实现。
+- 本次修复只调整订阅的图片复用资格：`HasConnectedPoster` 要求有效像素与同一来源位图引用，列表 `poster` 与详情 `poster_path` 即使不同，本次停留仍零封面取图、零解码、不替换；页面起跑资格也认可该来源图。取消、重新 Attach、外部替换或清空、像素失效仍撤销复用。普通入口和背景图照常加载。代价是保留来源解码尺寸，本次停留不采纳详情封面地址变化，封面更新需重新进入详情。
+- TDD 实证：旧产品上 `reuse-red.log` 130 项、126 过、4 败、0 跳过，分别捕获电影／电视剧异址图被替换、当前停留异址复用失败、背景加载时异址封面仍被替换；修复后 `reuse-green.log` 130/130。新增两项与扩展用例检查连续两次 Reload 同一引用、零封面请求／解码、重新 Attach 后可正常加载新地址及背景仍加载。离线测试证明换图路径被消除，不能证明用户实屏闪烁根因或效果。
+- 本次检查：关联动画 226/226、图片到达 111/111、主测试 MoviePilotPopularTests／DevelopmentStructureTests 46/46、架构 17/17、文档技能 90/90，均 0 失败、0 跳过；Shell Release/x64 与主测试、受影响专项编译均 0 警告、0 错误。定向空白检查退出 0，仍有工作区加载警告，未将其称作无警告格式检查。证据均在 `artifacts/poster-flight-handoff/`；最终测试与本轮行为红分别使用 `reuse-green.log` 和 `reuse-red.log`，其他试验记录不替代这组实证。
+- 普通候选：`tools/publish.ps1 -NoArchive -OutputRoot artifacts/candidates/poster-source-reuse-20261230 -DotnetPath <本机 SDK>` 退出 0，546 文件、304308377 字节（290.2 MiB）通过发布校验，日志 `artifacts/poster-flight-handoff/publish.log`；来源为 `a7f191bc` 加本轮差异，两个产品文件在打包期间冻结，摘要和差异见同目录 `source-facts.json`、`candidate-source.patch`。候选 `Momoka.dll` SHA256 为 `ECC8C8018FB24CF9D1680B480208BB39F822EDAFD3F9FFF204096592AC44B502`；未生成带探针验证件，未改正式发布目录。
+- 快捷方式：已用 `tools/shortcut.ps1 -Exe <本轮候选> -Name 热门订阅动画` 更新桌面原入口，并在实际用户环境清空参数后回读目标、工作目录与空参数，均匹配上述候选；回执 `artifacts/poster-flight-handoff/manual-shortcut-receipt.json` 同时保留 EXE、Shell 与 Core 的摘要。候选未自动运行，用户关闭旧版后通过该入口复验电影订阅库、主页电影，并对照电视剧订阅库。
+- 按用户要求，本次未运行探针、Doctor 或 prove，未自动启动程序或结束进程；实际效果待桌面「热门订阅动画」手验。分支 `fix/popular-shimmer`，工作树 `.claude/worktrees/popular-shimmer`，未合并、未推送，第 335 条仍开放。
+
 # 2026-12-30 电影订阅封面落位闪烁修复（用户手验待回传）
 
 - 用户报告：电影订阅库点击封面进入详情，封面到位后闪一下；主页与电视剧订阅库未观察到。离线实际行为红证明旧实现会把来源封面替换成同地址的第二张位图，日志 `artifacts/poster-landing-flash/red-behavior.log`（116 项、115 过、1 败、0 跳过）；这证明二次交接存在，不能单凭离线测试确定电影独有的视觉根因。

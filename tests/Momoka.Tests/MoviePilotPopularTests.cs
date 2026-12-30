@@ -57,8 +57,8 @@ internal static class MoviePilotPopularTests
             {
                 var document = File.ReadAllText(Path.Combine(root, relative));
                 foreach (var contract in new[] { "UseConnectedPoster", "首载正文和封面均为空",
-                    "同地址关联封面保留同一位图", "不升级来源解码尺寸", "同地址原地换图需重新进入详情",
-                    "本次未运行探针、Doctor 或 prove", "效果待用户", "第 335 条仍开放" })
+                    "本次详情停留一直保留来源位图", "不取图、不解码、不替换", "保持来源解码尺寸", "封面更新需重新进入详情",
+                    "本次未运行探针、Doctor 或 prove", "未实屏确认视觉根因与效果", "第 335 条仍开放" })
                     Assert.Contains(contract, document);
             }
             foreach (var relative in new[] { "PROGRESS.md", "docs/待交付批次.md" })
@@ -70,8 +70,10 @@ internal static class MoviePilotPopularTests
                     Assert.Contains(boundary, document);
             }
             var roles = File.ReadAllText(Path.Combine(root, "docs/前端一致性.md"));
-            Assert.Contains("同地址关联封面保留同一位图", roles);
+            Assert.Contains("本次详情停留一直保留来源位图", roles);
             Assert.Contains("普通入口和背景图仍正常加载", roles);
+            var page = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/Views/MoviePilotSubscriptionPage.xaml.cs"));
+            Assert.Contains("MediaViewModel.HasConnectedPoster || MediaViewModel.Detail is null", page);
         });
 
         Test("热门订阅封面：保留流光与普通打开，不准备详情关联票据", () =>
