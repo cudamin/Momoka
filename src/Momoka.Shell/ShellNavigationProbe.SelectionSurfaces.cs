@@ -1,4 +1,6 @@
+using System.Numerics;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
@@ -356,6 +358,9 @@ internal sealed partial class ShellNavigationProbe
         var items = surface is null ? Array.Empty<object>() : Descendants(surface).OfType<ComboBoxItem>()
             .Where(item => item.IsLoaded && item.ActualWidth > 0 && item.ActualHeight > 0).Select(Row).ToArray();
         Require(!open || items.Length > 0, key + " 展开后没有实际可见行");
+        var backdropElement = surface is null ? null : Descendants(surface).OfType<SystemBackdropElement>().SingleOrDefault();
+        var material = backdropElement?.SystemBackdrop ?? popup.SystemBackdrop;
+        var veil = (backdropElement?.Parent as Grid)?.Children.OfType<Border>().SingleOrDefault();
         return new
         {
             key,
@@ -376,6 +381,12 @@ internal sealed partial class ShellNavigationProbe
             neighbor = neighbor is null ? null : Closed(neighbor),
             card = card is null ? null : Frame(card),
             popup = surface is null ? null : Frame(surface),
+            backdropTarget = backdropElement?.GetType().Name,
+            backdrop = material?.GetType().Name,
+            micaKind = (material as MicaBackdrop)?.Kind.ToString(),
+            veil = Paint(veil?.Background),
+            backdropRect = backdropElement is null ? null : Box(Bounds(backdropElement, surfaceRoot)),
+            constrainToRoot = popup.ShouldConstrainToRootBounds,
             items
         };
 
@@ -442,8 +453,24 @@ internal sealed partial class ShellNavigationProbe
             opacity = frame.Opacity,
             background = Paint(frame.Background),
             border = Paint(frame.BorderBrush),
-            radius = new[] { frame.CornerRadius.TopLeft, frame.CornerRadius.TopRight, frame.CornerRadius.BottomRight, frame.CornerRadius.BottomLeft }
+            radius = new[] { frame.CornerRadius.TopLeft, frame.CornerRadius.TopRight, frame.CornerRadius.BottomRight, frame.CornerRadius.BottomLeft },
+            shadow = frame.Shadow?.GetType().Name,
+            translation = Translation(frame)
         };
+        // 官方 ComboBox 在打开时对 Popup 子元素 ApplyElevationEffect：挂 ThemeShadow 并给 Z 轴抬升。
+        // 这里读元素实际值；没有则记录 null，不在探针里补造。
+        static object Translation(UIElement element)
+        {
+            try
+            {
+                Vector3 value = element.Translation;
+                return new { x = value.X, y = value.Y, z = value.Z };
+            }
+            catch (Exception error) when (error is COMException or InvalidCastException or NotSupportedException)
+            {
+                return new { error = error.GetType().Name, message = error.Message };
+            }
+        }
         static object Box(Rect rect) => new { x = rect.X, y = rect.Y, width = rect.Width, height = rect.Height };
         static object? Paint(Brush? brush) => brush is null ? null : new
         {

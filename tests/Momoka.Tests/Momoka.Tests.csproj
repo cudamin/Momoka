@@ -53,6 +53,7 @@
     <Compile Include="..\..\src\Momoka.Shell\SubscriptionShelfProbeEvidence.cs" Link="Shell\SubscriptionShelfProbeEvidence.cs" />
     <!-- Actual Shell color policy, without a WinUI dependency or a copied test model. -->
     <Compile Include="..\..\src\Momoka.Shell\Theme\InputControlTheme.cs" Link="Shell\InputControlTheme.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Theme\SettingsCardPopupMaterial.cs" Link="Shell\SettingsCardPopupMaterial.cs" />
     <!-- Single-thread context the FnNas error-classification cases pump to completion; the same file other suites link. -->
     <Compile Include="..\Momoka.SubtitleDialogTests\UiQueue.cs" Link="Shared\UiQueue.cs" />
     <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />

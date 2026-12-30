@@ -16,6 +16,7 @@ internal static class Program
     private static int Main()
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
+        SettingsCardPopupTests.Register(Case);
         Case("主岛：不支持时无controller且窗口保留浏览意图", () =>
         {
             MaterialFaults.MicaSupported = false;

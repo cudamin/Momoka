@@ -45,6 +45,11 @@ internal static class SelectionSurfacesContractTests
                 "dropdown.Collapse();", "ChooseAnimationProbeItemAsync(", "ui.CarouselMedia == CarouselMediaType.Movies",
                 "media.SelectedIndex == 0 && ui.CarouselMedia == CarouselMediaType.All", "CapturePickerSurfaceAsync(", "SettingsSectionCard",
                 "PopupBorder", "LayoutRoot", "CheckGlyph", "Pill", "GetBoundingRectangle()", "ReferenceEquals(beforeFocus, focus)",
+                "frame.Shadow?.GetType().Name", "Translation(frame)", "element.Translation", "ApplyElevationEffect",
+                "OfType<SystemBackdropElement>().SingleOrDefault()", "backdropElement?.SystemBackdrop ?? popup.SystemBackdrop",
+                "backdropTarget = backdropElement?.GetType().Name", "backdrop = material?.GetType().Name",
+                "material as MicaBackdrop", "veil = Paint(veil?.Background)", "Box(Bounds(backdropElement, surfaceRoot))",
+                "popup.ShouldConstrainToRootBounds",
                 "SaveProbeScreenAsync(file, allowed)", "foregroundAfter", "OpenAsync(\"layout-open\"", "SeparateModes", "restore();" })
                 Assert.Contains(Squash(step), Squash(code));
             foreach (var step in new[] { "extras: true", "media.IsEnabled = false", "SwitchSkinAsync", "SameOpenItem()",

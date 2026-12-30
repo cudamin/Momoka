@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 设置卡片下拉材质与原生阴影（工作树 db25/Momoka）
+
+- 分支 `codex/settings-card-popup-db25`，基线 `0635709e`。设置卡片内的下拉展开面在原生 `PopupBorder` 内组合 `SystemBackdropElement` 和实际卡片／画布叠层，独立设置窗取 Mica Base，页内设置取 BaseAlt；保留原生 `ThemeShadow` 与 Z 抬升，窄窗分类选择器和普通表单不接入。关闭透明、底材不支持或连接失败时合成不透明回退，高对比度保留系统色。
+- 新增材质决策与合成、加载／卸载、订阅释放、连接失败后重开、同一 Popup 换边框和高对比度资源切换回归。证据根 `artifacts/verification/20261230-card-popup-final/`：最终 Shell Release/x64 构建 0 警告 0 错误（`build-final.log`），相关主测试 126/126、材质生命周期 73/73、页面契约 768/768，均无失败或跳过；分别见 `test-controls-final.log`、`test-lifecycle-final.log`、`test-pages-current.log`。合并准备时补齐架构还原与构建，0 警告 0 错误，对本次体验件只读检查 17/17，通过日志 `merge-architecture-test.log`；早先缺 assets 的失败日志保留。
+- 已有匿名主屏展开面实拍在该证据根 `bounded-inspect-initial/`，深浅两图分别为 `selection-dark-open-screen.png`、`selection-light-open-screen.png`；此后两个边界修补已编译并通过上述单测，但最终双宿主实屏未补齐。按用户令停止探针，改由用户自行验收；本轮合并不启动程序、不补跑实窗、不声明统一交付通过。
+- 本树标准本地体验发布通过：546 文件，192.2 MB，资源／许可／依赖通过；省略 `libmpv-2.dll`，未验播放。`publish-preview.log` 与 `shortcut-receipt.json` 已核对桌面「设置选择栏验收」指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，工作目录为其所在目录，原版快捷方式未覆盖。
+- 用户已要求合入本地 master，不推送、不重发产物；台账第 336 条保留最终整合代码的补验入口。为保留用户自行验收入口和未归档的本轮证据，工作树、分支与快捷方式暂留待清理。
+
 # 2026-12-28 浏览定位、三档动画与播放控件（分支开发记录）
 
 - `9e7f/Momoka` 的 `codex/ui-motion-9e7f`。截至 `0771c4dd`，相对 `f8b22cc5` 已有 82 个提交。待交付批次第 332 条，已合入本地 `master`，待统一验收。以下路径相对 `artifacts/ui-9e7f/`，开发构建含各自的工作区差异。

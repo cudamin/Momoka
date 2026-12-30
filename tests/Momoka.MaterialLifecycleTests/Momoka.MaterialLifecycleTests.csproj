@@ -12,5 +12,7 @@
     <Compile Include="../../src/Momoka.Shell/Windowing/HostWindow.Backdrop.cs" Link="Production/HostWindow.Backdrop.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/DetailMenuBackdrop.cs" Link="Production/DetailMenuBackdrop.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/DetailMenuSurface.cs" Link="Production/DetailMenuSurface.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/ComboBoxPopupChrome.cs" Link="Production/ComboBoxPopupChrome.cs" />
+    <Compile Include="../../src/Momoka.Shell/Theme/SettingsCardPopupMaterial.cs" Link="Production/SettingsCardPopupMaterial.cs" />
   </ItemGroup>
 </Project>
