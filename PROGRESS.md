@@ -7,6 +7,13 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 设置与快捷键搜索框文字垂直居中（分支 codex/settings-search-center）
+
+- 工作树 `C:/Users/89400/.codex/worktrees/ea35/Momoka`，分支 `codex/settings-search-center`，基点 `56337143`；未合并、未推送，修复提交为本节所在提交。
+- 按用户两张截图读取左栏 `SettingsSearchBox`、快捷键页 `ShortcutSearchBox` 与 WinUI 2.7.0 原生模板。两处共用 `EgSearchBoxStyle`，原生外层默认 `VerticalContentAlignment=Stretch` 并将其传给内部文字框、输入区与占位文字。共享样式改为显式 `Center`，左侧图标搜索文字内边距由 `32,6,8,6` 改为 `32,0,8,0`，同步前端一致性参数；其他共用该外层样式的搜索入口也采用垂直居中。
+- 按用户要求自行验收，AI 未运行测试或探针，未启动应用、操作界面或截图取证；不自动追加待统一验证任务。
+- 本地体验入口由 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '搜索框居中'` 生成，退出 0，545 文件／192.1 MB，资源、许可与依赖校验通过。桌面「搜索框居中」指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`；不含 libmpv，仅供本轮界面自行验收。
+
 # 2026-12-30 合并 Emby 控制台显示修复（已合入本地 master，未推送）
 
 - 按用户令「合并」，在隔离工作树以主树最新 `cd594569` 为前件整合产品提交 `026a6829`，保留主树并行会话刚提交的播放浮层测试与进展记录；六个变更文件自动合并，无产品冲突。主树本机配置不纳入本次提交。
