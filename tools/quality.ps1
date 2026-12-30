@@ -103,6 +103,7 @@ try {
     }
 
     Invoke-ChildScript 'PowerShell 脚本检查' 'tools/check-scripts.ps1' @()
+    Invoke-ChildScript '合并后工作树、分支与快捷方式清理' 'tools/test-remove-worktree.ps1' @()
 
     Invoke-Step '文档链接检查（相对路径、锚点与技能索引）' {
         $log = Join-Path $evidence 'docs-links.log'

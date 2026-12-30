@@ -7,13 +7,19 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 合并后统一清理分支、工作树和快捷方式
+
+- 用户纠正本次合并后以保留验收入口为由留下分支、工作树和快捷方式。已有协作规则要求条件齐全立即清理；历史 12 月 19 日也出现过树与分支已删除而三个快捷方式残留，说明三个独立入口没有共同收尾。采用结构调整：扩展唯一清理入口 `tools/remove-worktree.ps1`，自动推断分支、核对桌面目标并先删关联快捷方式，主入口和含糊工作目录依赖在任何删除前拒绝；原有合入、干净、锁定与整目录移出保护保留。
+- 本轮只验证清理工具，播放和界面由用户自行验收，未再次构建、发布或起播。匿名 Git 仓库和桌面的回归 39/39，覆盖隐藏／断目标关联链接、无关及相似路径保留、拒绝前入口保留与默认删除分支；当前用户回收站条目 8854→8854。旧工具在主快捷方式保护和省略分支参数两个真实遗漏反例均失败。质量入口接入与 Windows CI 相同的 `tools/test-remove-worktree.ps1`；规则检查 1067 个反例、233 文档链接与命令、89 个脚本语法及差异格式检查通过。
+- 原修复的 14 个日志和本次 3 个工具红绿日志已归档主树 `artifacts/pin-cleanup-e36acee5/`，17 文件逐一核对大小与 SHA256，清单 `manifest.json`。可播放包是本次临时验收产物，随工作树清理，不复制构建缓存。第 335 条继续只记录尚无实窗验收结果，不因清理销账；清理实际回执归档同目录。
+
 # 2026-12-30 集成置顶切换不再唤出进度条（工作树 58ae/Momoka）
 
 - 分支 `codex/fix-integrated-pin-flash`，基于 `a7701fb0`，修复提交 `e36acee5`；本轮按用户令合入本地 master（合并前 `6c9b6f43`），未推送。点击置顶或取消置顶时，`PlayerPage.OnPointerPressed` 原先会执行 `WakeFully`，把底栏与音量条短暂唤出；现在图钉按下沿用跳过按钮的提前返回方式，不标记事件已处理，保留按钮 Click、窗口置顶与偏好保存路径。
 - TDD：`Momoka.PlayerInputRecoveryTests` 构建时逐字提取本树按下处理器，使用真实 `ChromeReveal`；置顶和取消置顶两个用例在旧代码上均失败，底栏／音量条实际为显示；修复后该专项 46/46、相邻四组回归 63/63、程序集架构 17/17 通过，均无跳过。Shell Release/x64 构建 0 警告 0 错误。证据在分支树 `58ae/Momoka` 的 `artifacts/pin-tdd/`，红绿日志分别为 `red.log`、`green.log`。
 - 合并代码复验：主树 `Momoka.PlayerInputRecoveryTests` 46/46、相邻四组回归 63/63、程序集架构 17/17 通过，均无失败或跳过；Shell Release/x64 构建 0 警告 0 错误。日志在主树 `artifacts/pin-merge-e36acee5/`。本轮仅合并，未运行实窗探针或刷新主快捷方式；第 335 条仍开放。
 - 初轮实窗未验证：`playback` 主屏探针等待 30 秒后因前方其他任务占用超时，未启动本次界面、未取得截图；禁止把匿名按下环当作 WinUI 点击实证。当时工作树根缺少 `libmpv-2.dll`，未运行实际解码或完整发布、未刷新快捷方式。补验入口和范围见待交付批次第 335 条。
-- 后续按用户令提供自行验收入口：从主树根供应与批准清单大小／SHA-256 一致的原生 DLL，再由本树 `tools/publish.ps1 -NoArchive` 从 `e36acee5` 生成 `artifacts/pin-acceptance-e36acee5/publish/win-x64`。发布校验通过（546 文件、290.2 MB），桌面 `置顶修复.lnk` 的目标、工作目录和空参数已在实际用户身份下回读一致；回执在本树 `artifacts/pin-tdd/playable-shortcut.json`，发布日志为 `playable-publish.log`。用户提出合并，尚无实窗验收结果记录。为保留该验收入口和本轮证据，分支、工作树与快捷方式暂留待清理。
+- 后续按用户令提供自行验收入口：从主树根供应与批准清单大小／SHA-256 一致的原生 DLL，再由本树 `tools/publish.ps1 -NoArchive` 从 `e36acee5` 生成 `artifacts/pin-acceptance-e36acee5/publish/win-x64`。发布校验通过（546 文件、290.2 MB），桌面 `置顶修复.lnk` 的目标、工作目录和空参数已在实际用户身份下回读一致；回执在本树 `artifacts/pin-tdd/playable-shortcut.json`，发布日志为 `playable-publish.log`。用户提出合并，尚无实窗验收结果记录。该验收入口曾被错误地作为合并后保留理由；用户随后要求清理，日志已归档主树，按统一入口删除分支、工作树与快捷方式，实际回执见 `artifacts/pin-cleanup-e36acee5/cleanup.log`。
 
 # 2026-12-30 订阅库前端页面家族防漏检查
 

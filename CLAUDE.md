@@ -34,6 +34,7 @@ Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户
 | C# 测试临时目录交给 `FixtureDirectory` 按作用域清理，禁止在原地递归删除 | `tools/check-main-tree-policy.py --self-test` 指出文件、行号和替代类型。`TestHarnessTests` 验证整目录移出、身份核对、失败恢复与重试 |
 | 用例中断时由外层调度器收回本轮图片和下载目录，独立运行也要清理 | Windows CI 的页面、音乐与条目状态专项覆盖 `CardImageContext` 和 `ItemUserStateContext`。详情与继续观看分别运行 `detail-action-readiness-fixture` 和 `library-resume-paging-fixture`，目录残留时检查 `FixtureDirectory` 的持有者和释放顺序 |
 | 清理工作树只走 `tools/remove-worktree.ps1`，未合入、未提交、被占用或检查失败即停。禁止强删、原地递归删除或用空目录镜像清空 | `tools/check-main-tree-policy.py --self-test` 拦截文档和脚本中的危险命令，`tools/test-remove-worktree.ps1` 验证拒绝、恢复与回收站条目数 |
+| 已合并临时树的分支、关联桌面快捷方式由同一次清理负责，不能因为当前聊天目录或验收入口继续保留 | `tools/remove-worktree.ps1` 自动推断分支并核对快捷方式目标，`tools/test-remove-worktree.ps1` 在质量入口和 Windows CI 验证三者一起清理及无关入口保留 |
 | 发布目录、打包暂存和切换后的旧目录先校验路径，再用 `Move-WorktreeToDeleteHolding` 整目录移出 | `tools/check-main-tree-policy.py --self-test` 指出违规脚本和行号。`tools/test-maintenance.ps1` 与 `tools/test-release-maintenance.ps1` 验证占用、保留和切换 |
 
 ## 按改动内容查阅规则
