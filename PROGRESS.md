@@ -7,6 +7,13 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 Windows CI 红灯修复：音乐页关闭键颜色与置顶按下测试切片
+
+- 主树 `636baec6` 的 Windows CI 失败两项：`MusicPlayerPage.xaml` 关闭键的四处十六进制颜色让硬编码颜色从 0 增至 8；`Momoka.PlayerInputRecoveryTests` 新增的 Roslyn 源码切片让生产切片测试工程达到 20，超过 19 上限。
+- 音乐页关闭键悬停/按下底色改由 `PlayerPalette.CloseRed` / `CloseRedPressed` 在代码写入 `MusicWindowCloseHoverBrush` / `MusicWindowClosePressedBrush`，前景复用 `EgOnScrimBrush`（高对比度仍用系统色）；`MusicPlayerPage.xaml` 硬编码颜色回到 0。`ToolbarIconTests` 增加接线与零硬编码颜色断言。
+- 置顶按下处理器与 `PressOnSkipButton` 从 `PlayerPage.Input.cs` 提炼到可直引分部 `PlayerPage.Press.cs`；`Momoka.PlayerInputRecoveryTests` 删除 Roslyn 提取任务并直接链接生产分部，夹具合并到现有 `Momoka.Shell.Views.PlayerPage` 并继续使用真实 `ChromeReveal`。生产切片测试工程计数回到 19，PlayerPage 类型族总行数 14596（预算 14599）。
+- 验证：`dotnet build .\Momoka.sln -c Release --no-restore -warnaserror` 0 警告 0 错误；`DevelopmentStructureTests AgreementsTests ToolbarIconTests` 50/50；相关主测试分组 465/465；`Momoka.PageContractTests` 768/768；`Momoka.MusicViewModelTests` 120/120；`Momoka.PlayerInputRecoveryTests` 46/46。全量主测试 6510/6526，仅 16 项自检互斥用例因并行会话占用跨树自检锁被 `SelfCheckRun.Create` 拒绝（已有当前用户的自检运行中），与本轮改动无关。仅提交本地 master，未推送。
+
 # 2026-12-30 明确用户自行验收时直接提供结果
 
 - 用户要求自己验收时，改好直接给结果，不测试、不跑探针。在 CLAUDE 新增优先于所有本仓库验收门槛的明确例外；产品、文档、规则和工具改动均适用，不强制补写测试，不启动测试、探针、自检、截图或其他自动验收，合并不补跑，不自动追加统一验证。只保留必要产物生成、标准发布完整性与安全清理，仍如实记录由用户验收。

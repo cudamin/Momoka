@@ -139,6 +139,9 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
         <SolidColorBrush x:Key="MusicPageTransparentBrush" Color="Transparent" />
+        <StaticResource x:Key="MusicWindowCloseInkBrush" ResourceKey="EgOnScrimBrush" />
+        <SolidColorBrush x:Key="MusicWindowCloseHoverBrush" />
+        <SolidColorBrush x:Key="MusicWindowClosePressedBrush" />
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -204,16 +207,12 @@
                             <ResourceDictionary>
                                 <ResourceDictionary.ThemeDictionaries>
                                     <ResourceDictionary x:Key="Dark">
-                                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FFC42B1C" />
-                                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#FFB02719" />
-                                        <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFFFF" />
-                                        <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFFFFFFF" />
+                                        <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="MusicWindowCloseInkBrush" />
+                                        <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="MusicWindowCloseInkBrush" />
                                     </ResourceDictionary>
                                     <ResourceDictionary x:Key="Light">
-                                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FFC42B1C" />
-                                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#FFB02719" />
-                                        <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFFFF" />
-                                        <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFFFFFFF" />
+                                        <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="MusicWindowCloseInkBrush" />
+                                        <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="MusicWindowCloseInkBrush" />
                                     </ResourceDictionary>
                                     <ResourceDictionary x:Key="HighContrast">
                                         <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
@@ -222,6 +221,8 @@
                                         <SolidColorBrush x:Key="ButtonForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
                                     </ResourceDictionary>
                                 </ResourceDictionary.ThemeDictionaries>
+                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="MusicWindowCloseHoverBrush" />
+                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="MusicWindowClosePressedBrush" />
                             </ResourceDictionary>
                         </Button.Resources>
                         <FontIcon x:Name="CloseGlyph" Glyph="&#xE8BB;" Style="{StaticResource MusicWindowGlyphStyle}" />

@@ -388,6 +388,44 @@ internal static class ToolbarIconTests
             Assert.Contains("music-player-fullwindow", probe);
             Assert.DoesNotContain("new ButtonAutomationPeer(homeButton)", probe);
         });
+        TestHarness.Test("音乐播放页全窗口：关闭键红色复用播放器关闭角色，XAML 不留硬编码颜色", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var path = Path.Combine(views, "MusicPlayerPage.xaml");
+            var text = File.ReadAllText(path);
+            Assert.False(System.Text.RegularExpressions.Regex.IsMatch(text, "#[0-9A-Fa-f]{6,8}"),
+                "音乐播放页 XAML 不应再写死颜色值，应走主题角色或代码刷色");
+            var page = XDocument.Load(path);
+            XElement Keyed(string key) => page.Descendants().Single(element =>
+                (string?)element.Attribute(Xaml + "Key") == key);
+            Assert.Equal("SolidColorBrush", Keyed("MusicWindowCloseHoverBrush").Name.LocalName);
+            Assert.Null(Keyed("MusicWindowCloseHoverBrush").Attribute("Color"));
+            Assert.Equal("SolidColorBrush", Keyed("MusicWindowClosePressedBrush").Name.LocalName);
+            Assert.Null(Keyed("MusicWindowClosePressedBrush").Attribute("Color"));
+            Assert.Equal("EgOnScrimBrush", (string?)Keyed("MusicWindowCloseInkBrush").Attribute("ResourceKey"));
+
+            var resources = Named(page, "CloseButton").Elements().Single(element => element.Name.LocalName == "Button.Resources")
+                .Elements().Single(element => element.Name.LocalName == "ResourceDictionary");
+            string ResourceKey(XElement parent, string key) => (string?)parent.Elements()
+                .Single(element => (string?)element.Attribute(Xaml + "Key") == key).Attribute("ResourceKey") ?? "";
+            Assert.Equal("MusicWindowCloseHoverBrush", ResourceKey(resources, "ButtonBackgroundPointerOver"));
+            Assert.Equal("MusicWindowClosePressedBrush", ResourceKey(resources, "ButtonBackgroundPressed"));
+            var themes = resources.Elements().Single(element => element.Name.LocalName == "ResourceDictionary.ThemeDictionaries");
+            foreach (var theme in new[] { "Dark", "Light" })
+            {
+                var dictionary = themes.Elements().Single(element => (string?)element.Attribute(Xaml + "Key") == theme);
+                Assert.Equal("MusicWindowCloseInkBrush", ResourceKey(dictionary, "ButtonForegroundPointerOver"), theme);
+                Assert.Equal("MusicWindowCloseInkBrush", ResourceKey(dictionary, "ButtonForegroundPressed"), theme);
+            }
+            var contrast = themes.Elements().Single(element => (string?)element.Attribute(Xaml + "Key") == "HighContrast");
+            foreach (var key in new[] { "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonForegroundPointerOver", "ButtonForegroundPressed" })
+                Assert.True(contrast.Elements().Any(element => (string?)element.Attribute(Xaml + "Key") == key), "高对比度保留系统色 " + key);
+
+            var code = File.ReadAllText(Path.Combine(views, "MusicPlayerPage.xaml.cs"));
+            Assert.Contains("using Momoka.Playback;", code);
+            Assert.Contains("((SolidColorBrush)Resources[\"MusicWindowCloseHoverBrush\"]).Color = ThemeHost.ToColor(PlayerPalette.CloseRed);", code);
+            Assert.Contains("((SolidColorBrush)Resources[\"MusicWindowClosePressedBrush\"]).Color = ThemeHost.ToColor(PlayerPalette.CloseRedPressed);", code);
+        });
     }
 
     private static XElement Named(XDocument document, string name) => document.Descendants().Single(element =>

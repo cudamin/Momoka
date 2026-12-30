@@ -10,37 +10,6 @@
     <Compile Include="../Momoka.Tests/ResizeFreezeTests.cs" Link="ResizeFreezeTests.cs" />
     <Compile Include="../../src/Momoka.Shell/ViewModels/PlayerViewModel.InputRecovery.cs" Link="Production/PlayerViewModel.InputRecovery.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/PlayerPage.InputRecovery.cs" Link="Production/PlayerPage.InputRecovery.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/PlayerPage.Press.cs" Link="Production/PlayerPage.Press.cs" />
   </ItemGroup>
-  <UsingTask TaskName="ExtractPlayerPointerPress" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup>
-      <Source ParameterType="System.String" Required="true" />
-      <Output ParameterType="System.String" Required="true" />
-    </ParameterGroup>
-    <Task>
-      <Using Namespace="System" /><Using Namespace="System.IO" /><Using Namespace="System.Text" />
-      <Code Type="Fragment" Language="cs"><![CDATA[
-        string input = File.ReadAllText(Source).Replace("\r\n", "\n");
-        const string start = "    private void OnPointerPressed(";
-        const string finish = "\n    // ---- 拖动标题栏移动窗口";
-        int at = input.IndexOf(start, StringComparison.Ordinal);
-        int end = at < 0 ? -1 : input.IndexOf(finish, at, StringComparison.Ordinal);
-        if (at < 0 || end < 0 || input.IndexOf(start, at + start.Length, StringComparison.Ordinal) >= 0)
-          throw new InvalidOperationException("Missing/ambiguous production pointer press handler");
-        string source = "#nullable enable\nusing System; using Momoka.Diagnostics; using Momoka.Playback;\n" +
-          "namespace Momoka.Tests.PinPressFixture { internal sealed partial class PlayerPage {\n" +
-          input.Substring(at, end - at) + "\n} }\n";
-        Directory.CreateDirectory(Path.GetDirectoryName(Output));
-        File.WriteAllText(Output, source, new UTF8Encoding(false));
-      ]]></Code>
-    </Task>
-  </UsingTask>
-  <ItemGroup>
-    <Compile Include="$(IntermediateOutputPath)PlayerPointerPress.g.cs" />
-  </ItemGroup>
-  <Target Name="ExtractPlayerPointerPressHandler" BeforeTargets="CoreCompile"
-          Inputs="$(MSBuildProjectFullPath);$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/PlayerPage.Input.cs"
-          Outputs="$(IntermediateOutputPath)PlayerPointerPress.g.cs">
-    <ExtractPlayerPointerPress Source="$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/PlayerPage.Input.cs"
-                              Output="$(IntermediateOutputPath)PlayerPointerPress.g.cs" />
-  </Target>
 </Project>

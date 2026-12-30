@@ -4,6 +4,7 @@ using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Music;
+using Momoka.Playback;
 using Microsoft.UI.Input;
 using Momoka.Shell.Interop;
 using Momoka.Shell.Localization;
@@ -48,6 +49,8 @@ public sealed partial class MusicPlayerPage : UserControl
     public MusicPlayerPage()
     {
         InitializeComponent();
+        ((SolidColorBrush)Resources["MusicWindowCloseHoverBrush"]).Color = ThemeHost.ToColor(PlayerPalette.CloseRed);
+        ((SolidColorBrush)Resources["MusicWindowClosePressedBrush"]).Color = ThemeHost.ToColor(PlayerPalette.CloseRedPressed);
         CardArtwork.SuppressArrival(Ambient);
         CardArtwork.SetRealized(Ambient, false);
         VolumeButton.Click += (_, _) => VolumeToolTip.IsOpen = false;

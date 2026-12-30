@@ -50,6 +50,7 @@ namespace Momoka.Shell.ViewModels
         public bool Paused { get; set; }
         public bool NativeWindowPlayback => false;
         public bool PictureInHostWindow { get; set; } = true;
+        public bool BlockInactiveClickPlayback => true;
         public bool SkipOffered { get; set; }
         public Dictionary<string, string> ShortcutBindings { get; } = new();
         public List<string> AdditionalActions { get; } = [];
@@ -71,7 +72,7 @@ namespace Momoka.Shell.ViewModels
 
 namespace Momoka.Shell.Views
 {
-    public sealed class Window { public bool Fullscreen { get; set; } public IntPtr Handle => (IntPtr)1; }
+    public sealed class Window { public bool Fullscreen { get; set; } public IntPtr Handle => (IntPtr)1; public bool PlaybackTitleBar => true; public bool OccupiesScreen => false; public bool TopMost { get; set; } }
     public interface IWin32KeySink { bool Handle(int virtualKey, bool extended, bool released = false); }
     public sealed partial class PlayerPage : IWin32KeySink
     {
@@ -88,7 +89,7 @@ namespace Momoka.Shell.Views
         private long _handoffMutedAt;
         private static long Now => Environment.TickCount64;
         private readonly Dictionary<string, Action> ShortcutHandlers = [];
-        private readonly Chrome _chrome = new();
+        private readonly ChromeReveal _chrome = new();
         private readonly bool _inputSuspended = false;
         private readonly bool _cursorHidden = false;
         private string? _woke;
@@ -115,13 +116,13 @@ namespace Momoka.Shell.Views
         }
         public bool PictureMenuOpen
         {
-            set => _chrome.PictureMenuOpen = value;
+            set => _ = _chrome.SetPictureMenu(value, Now);
         }
         private static bool WakesChrome(string action) => false;
         private bool? FullscreenWanted => null;
         public bool Fullscreen { get => _window!.Fullscreen; set => _window!.Fullscreen = value; }
         private void SetFullscreen(bool on) => Fullscreen = on;
-        private void Render() => _ = _woke;
+        private void Render() { _ = _woke; RenderCount++; }
         public PlayerPage()
         {
             ViewModel.Playback.PauseApplied = paused => { ViewModel.Paused = paused; Pauses.Add(paused); };
@@ -163,11 +164,6 @@ namespace Momoka.Shell.Views
         private enum ChromeHold { None, Menu }
     }
     public sealed class PlayerSlider : Slider { }
-    public sealed class Chrome
-    {
-        public bool PictureMenuOpen { get; set; }
-        public bool WakeFully(long now) => false;
-    }
 }
 
 namespace Microsoft.UI.Xaml
@@ -200,7 +196,15 @@ namespace Windows.System
 }
 namespace Momoka.Shell.Interop
 {
-    public static class Native { public static bool CtrlHeld { get; set; } public static bool AltHeld => false; public static bool ShiftHeld => false; }
+    public static class Native
+    {
+        public static bool CtrlHeld { get; set; }
+        public static bool AltHeld => false;
+        public static bool ShiftHeld => false;
+        public static IntPtr GetForegroundWindow() => new(1);
+        public static bool GetCursorPos(out NativePoint point) { point = new(500, 500); return true; }
+    }
+    public readonly record struct NativePoint(int X, int Y);
     public static class KeyStrokeInterop
     {
         public static string? Token(VirtualKey key, bool extended = false) => Momoka.Playback.ShortcutKeyCatalog.Token((int)key, extended);

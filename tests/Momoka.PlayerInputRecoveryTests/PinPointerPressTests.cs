@@ -1,5 +1,6 @@
 using Momoka.Playback;
-using Momoka.Tests.PinPressFixture;
+using Momoka.Shell.Views;
+using Windows.Foundation;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -11,7 +12,7 @@ internal static class PinPointerPressTests
         foreach (var pinned in new[] { false, true })
             Test($"集成置顶按下：{(pinned ? "取消置顶" : "置顶")}不唤出进度条或音量条", () =>
             {
-                var page = new PinPressFixture.PlayerPage();
+                var page = new PlayerPage();
                 page.PrepareTitle(pinned);
                 Assert.Equal(new ChromeState(false, true, false), page.State);
                 page.Press(page.PinCenter);
@@ -24,7 +25,7 @@ internal static class PinPointerPressTests
 
         Test("集成置顶按下：普通标题控件仍提供完整操作反馈", () =>
         {
-            var page = new PinPressFixture.PlayerPage();
+            var page = new PlayerPage();
             page.PrepareTitle(false);
             page.Press(new Point(90, 20));
             Assert.Equal(new ChromeState(true, true, true), page.State);
@@ -35,7 +36,7 @@ internal static class PinPointerPressTests
         {
             foreach (var point in new[] { new Point(60, 850), new Point(500, 500) })
             {
-                var page = new PinPressFixture.PlayerPage();
+                var page = new PlayerPage();
                 page.PrepareAt(point);
                 Assert.False(page.State.Bar);
                 page.Press(point);

@@ -9,3 +9,5 @@
 原红：resize-red5项3失败，stats-red2 7项5失败；最终input-receipt11/11和stats-receipt7/7。初Lua options缺假script-opts、Service夹具缺active及接口成员等过程失败保留，不计产品红。Shell实际最终Release/x64编译0警告0错误，尚未真实WinUI运行或主树交付。
 
 自审新增慢暂停命令500ms实际端点等待，旧190ms状态轮询会先恢复、晚暂停（pause-order-red3 17项1红）。冻结与恢复现在等待file-scoped命令确认，拒绝不取得恢复责任；不能将等待状态轮询当命令顺序。最终18/18、Shell pause-complete-shell-build.log 0警告0错误。老源码接线检查因出口变更原16项1红，改为真实file-scoped出口且保留规则，全部通过。
+
+集成置顶按下：`PlayerPage.OnPointerPressed` 与 `PressOnSkipButton` 提炼到可直引分部 `PlayerPage.Press.cs`，本工程直接链接该生产文件并以真实 `ChromeReveal` 驱动，不再在构建时从 `PlayerPage.Input.cs` 裁取源码。夹具共用 `Momoka.Shell.Views.PlayerPage` 生产分部替身，`PinPointerPressTests` 4 项覆盖置顶/取消置顶不唤出进度条、普通标题按下的完整反馈，以及跳过按钮和画面点击继续收起。
