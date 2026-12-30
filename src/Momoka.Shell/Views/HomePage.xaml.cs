@@ -1462,6 +1462,8 @@ public sealed partial class HomePage : Page, IShellContent
         _overlayAgain = false;
         _timing = null;
         _homeSettings = null;
+        // 先结束主页代次，订阅属主清行时的通知才不会把暖返回要用的库卡和海报当成删除。
+        ViewModel.Cancel();
         Subscriptions.Release();
         ShellPrefs.Changed -= OnShellPrefsChanged;
         ShellPrefs.CarouselDwellChanged -= OnCarouselDwellChanged;
@@ -1478,8 +1480,6 @@ public sealed partial class HomePage : Page, IShellContent
         // 缓存页可能在 Unloaded 之前就被复用。离页时结束旧入场和待加载监听，暖返回直接显示终态。
         HomeMotion.StopEnter(ShelfRepeater);
         CancelFold();
-
-        ViewModel.Cancel();
     }
 
     /// <summary>

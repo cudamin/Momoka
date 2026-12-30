@@ -1059,14 +1059,17 @@ public sealed partial class CardItem : INotifyPropertyChanged
         if (_homeLibraryCoverPreset is not null)
         {
             if (!Configuration.HomeLibraryCoverPresets.RequiresArtwork(_homeLibraryCoverPreset)) return;
+            // 订阅海报由属主提供；容器回收后恢复已有来源，不重新合成或请求图片。
+            if (_homeLibraryCoverFromOwner)
+            {
+                RestoreHomeLibraryCoverImages();
+                return;
+            }
             if (!IsNavigation)
             {
                 await EnsureHomeLibraryCoverAsync(presentation).ConfigureAwait(true);
                 return;
             }
-            // 订阅入口的预设海报由主页取好直接交进来（见 ApplyHomeLibraryCoverImages），
-            // 不再退回那张会被九宫格复制九份的合成封面；其他导航卡仍走自己那张封面。
-            if (_homeLibraryCoverFromOwner) return;
         }
 
         if (FolderCollage || LibraryWall)
@@ -1433,6 +1436,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
     /// </summary>
     public void AbandonPoster()
     {
+        _homeLibraryCoverOwnerImages = [];
         _presentation = null;
         _holder = null;
         _otherHolders = null;

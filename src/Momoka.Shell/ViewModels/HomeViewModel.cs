@@ -408,6 +408,7 @@ public sealed partial class HomeViewModel : PageViewModel
         _watchBusy = false;
         _watchBaseline = Task.CompletedTask;
         StartRealtime();
+        SyncMoviePilotLibrary();
         SyncLibraryCovers();
         return true;
     }
@@ -455,6 +456,7 @@ public sealed partial class HomeViewModel : PageViewModel
     private void ClearRetainedContent()
     {
         _retainedFingerprint = null;
+        ClearMoviePilotLibraries();
         foreach (var (_, shelf) in _all) shelf.Clear();
         Shelves.Clear();
         _settledLibraryRows.Clear();
@@ -1879,7 +1881,7 @@ public sealed partial class HomeViewModel : PageViewModel
         _active = false;
         foreach (var (_, shelf) in _all)
             foreach (var card in shelf.Cards.Materialized) card.ReleaseHomeLibraryCover();
-        foreach (var entry in _moviePilotLibraries.Values) entry.Release();
+        foreach (var entry in _moviePilotLibraries.Values) entry.Suspend();
         // 这一页走了，实时通道一起收：它听的是这一页上的数据，页都不在了没人接这个结果。
         _realtime.Release();
         _fnNasTasks.Release();
@@ -1900,6 +1902,7 @@ public sealed partial class HomeViewModel : PageViewModel
     {
         _disposed = true;
         Cancel();
+        ClearMoviePilotLibraries();
         base.Dispose();
     }
 

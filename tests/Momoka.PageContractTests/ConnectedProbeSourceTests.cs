@@ -24,7 +24,7 @@ internal static class ConnectedProbeSourceTests
         Test("首页 MP 探针定位待打开的电影卡，滚动到位后核对完整边界再截图", () =>
         {
             var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.HomeMoviePilotLibrary.cs"));
-            var last = source.IndexOf("strip.FocusOn(home.ViewModel.LibraryShelf.Cards.Count - 1)", StringComparison.Ordinal);
+            var last = source.IndexOf("strip.FocusOn(home.ViewModel.LibraryShelf!.Cards.Count - 1)", StringComparison.Ordinal);
             var fits = source.IndexOf("var fitsPair = scroll.ViewportWidth + 1 >= navigation.Sum(item => item.CardWidth) + strip.ItemSpacing;", StringComparison.Ordinal);
             var focus = source.IndexOf("strip.FocusOn(movieIndex);", StringComparison.Ordinal);
             var settled = source.IndexOf("scroll.State == ScrollingInteractionState.Idle", focus, StringComparison.Ordinal);
@@ -33,7 +33,7 @@ internal static class ConnectedProbeSourceTests
             Assert.True(last >= 0 && fits > last && focus > fits && settled > focus && bounds > settled && capture > bounds);
             Assert.Contains("if (!fitsPair && ReferenceEquals(entry, card)) continue;", source[fits..focus]);
             Assert.Contains("CheckEntry(entry);", source[fits..focus]);
-            Assert.Contains("var movieIndex = home.ViewModel.LibraryShelf.Cards.IndexOf(card);", source);
+            Assert.Contains("var movieIndex = home.ViewModel.LibraryShelf!.Cards.IndexOf(card);", source);
             Assert.Contains("Math.Abs(scroll.HorizontalOffset - strip.Requested) < 1", source[settled..bounds]);
             Assert.Contains("rect.Left >= -1 && rect.Right <= strip.ActualWidth + 1", source);
             Assert.Contains("new[] { 1280, 760 }", source);

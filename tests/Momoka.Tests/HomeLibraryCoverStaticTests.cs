@@ -7,6 +7,99 @@ internal static class HomeLibraryCoverStaticTests
 {
     internal static void Register()
     {
+        Test("主页订阅封面：离页先停主页代次，订阅清行不能删除暖返回图片", () =>
+        {
+            var release = Block(Source("HomePage.xaml.cs"), "public void Release()");
+            CheckOrder(release, "ViewModel.Cancel();", "Subscriptions.Release();");
+            Assert.Throws<AssertionException>(() => CheckOrder(
+                release.Replace("ViewModel.Cancel();", "", StringComparison.Ordinal),
+                "ViewModel.Cancel();", "Subscriptions.Release();"));
+        });
+        Test("主页订阅封面探针：覆盖开启时真实进退，断图返回验原引用且恢复服务", () =>
+        {
+            var source = Read("src/Momoka.Shell/ShellNavigationProbe.HomeMoviePilotLibrary.cs");
+            var check = Block(source, "Task HomeMoviePilotLibraryAsync()");
+            VerifySubscriptionNavigation(check);
+            foreach (var step in new[]
+            {
+                "ui.HomeLibraryCoverOverride = true;",
+                "new ButtonAutomationPeer(open).GetPattern(PatternInterface.Invoke)).Invoke();",
+                "await UntilAsync(() => subscriptions.ViewModel.IsReady && !subscriptions.ViewModel.Busy);",
+                "if (unavailable)", "server.ImageReplies[url] = [];",
+                "new ButtonAutomationPeer(back).GetPattern(PatternInterface.Invoke)).Invoke();",
+                "navigation = NavigationCards();", "if (navigation.Length != 2) return false;",
+                "if (!ScrollReady(strip)) return false;", "VisibleInStrip(strip, item)",
+                "SubscriptionCoverReady(poster, preset)",
+                "Require(!unavailable || navigation.All(item => item.HomeLibraryCoverImages.SequenceEqual(previousPictures[item.Item.Id]))",
+                "foreach (var reply in savedReplies) server.ImageReplies[reply.Key] = reply.Value;",
+                "holders.Length > 0", "poster.ActualWidth > 0 && rect.Left >= -1 && rect.Right <= strip.ActualWidth + 1",
+                "host.Content is not Viewbox || host.Opacity != 1", "image.Source is BitmapImage bitmap",
+                "entry.HomeLibraryCoverImages.Contains(bitmap) && image.Opacity == 1",
+                "images.Select(image => image.Source).Distinct().Count() == PosterCount(entry)",
+                "scroll.ViewportWidth > 0 && scroll.State == ScrollingInteractionState.Idle",
+                "CardItem[] NavigationCards() => home.ViewModel.LibraryShelf?.Cards.Where(item => item.IsNavigation).ToArray() ?? [];"
+            })
+                Assert.Throws<AssertionException>(() => VerifySubscriptionNavigation(check.Replace(step, "", StringComparison.Ordinal)), step);
+
+            const string restore = "foreach (var reply in savedReplies) server.ImageReplies[reply.Key] = reply.Value;";
+            var earlyRestore = check.Replace(restore, "", StringComparison.Ordinal)
+                .Replace("var restored = false;", restore + "\nvar restored = false;", StringComparison.Ordinal);
+            Assert.Throws<AssertionException>(() => VerifySubscriptionNavigation(earlyRestore), "恢复服务必须放在 finally");
+            const string back = "((IInvokeProvider)new ButtonAutomationPeer(back).GetPattern(PatternInterface.Invoke)).Invoke();";
+            foreach (var repair in new[] { "home.ViewModel.ApplyLibraryCovers(ui);", "card.EnsurePoster();", "ui.HomeLibraryCoverOverride = false;" })
+                Assert.Throws<AssertionException>(() => VerifySubscriptionNavigation(
+                    check.Replace(back, back + "\n" + repair, StringComparison.Ordinal)), repair);
+
+            static void VerifySubscriptionNavigation(string method)
+            {
+                var presets = Block(method, "foreach (var preset in new[] { HomeLibraryCoverPresets.Wall, HomeLibraryCoverPresets.FilmDrift, HomeLibraryCoverPresets.Stack })");
+                CheckOrder(presets, "ui.HomeLibraryCoverOverride = true;", "home.ViewModel.ApplyLibraryCovers(ui);",
+                    "foreach (var unavailable in preset == HomeLibraryCoverPresets.FilmDrift ? new[] { false, true } : new[] { false })",
+                    "foreach (var libraryId in new[] { HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries })");
+                var navigation = Block(presets, "foreach (var libraryId in new[] { HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries })");
+                CheckOrder(navigation, "var previousPictures = navigation.ToDictionary",
+                    "var open = Descendants(strip).OfType<Button>().Single", "ReferenceEquals(poster.Card, entry)",
+                    "new ButtonAutomationPeer(open).GetPattern(PatternInterface.Invoke)).Invoke();",
+                    "await UntilAsync(() => shell.Pages.Content is MoviePilotSubscriptionsPage);",
+                    "await UntilAsync(() => subscriptions.ViewModel.IsReady && !subscriptions.ViewModel.Busy);",
+                    "var savedReplies =", "try", "if (unavailable)", "server.ImageReplies[url] = [];",
+                    "var back = Get<Button>(shell, \"BackButton\");", "Require(back.IsEnabled",
+                    "new ButtonAutomationPeer(back).GetPattern(PatternInterface.Invoke)).Invoke();",
+                    "await UntilAsync(() => shell.Pages.Content is HomePage returned && returned.IsReady);",
+                    "home = (HomePage)shell.Pages.Content;", "Require(ReferenceEquals(home, previousHome)",
+                    "await LayoutAsync(home);",
+                    "Require(!unavailable || navigation.All(item => item.HomeLibraryCoverImages.SequenceEqual(previousPictures[item.Item.Id]))",
+                    "finally");
+                Assert.DoesNotContain("HomeLibraryCoverOverride = false", navigation);
+                var returned = Block(navigation[navigation.IndexOf("var restored = false;", StringComparison.Ordinal)..], "try");
+                returned = returned[(returned.IndexOf("var back = Get<Button>", StringComparison.Ordinal))..];
+                foreach (var repair in new[] { ".Apply", ".Ensure", ".RestoreHomeLibraryCoverImages(" })
+                    Assert.DoesNotContain(repair, returned);
+                var wait = Block(returned[returned.IndexOf("await LayoutAsync(home);", StringComparison.Ordinal)..], "await UntilAsync(() =>");
+                CheckOrder(wait, "navigation = NavigationCards();", "if (navigation.Length != 2) return false;",
+                    "var currentStrip = Descendants(home).OfType<ShelfStrip>().FirstOrDefault",
+                    "ReferenceEquals(candidate.ItemsSource, home.ViewModel.LibraryShelf!.Cards)",
+                    "if (currentStrip is null) return false;", "strip = currentStrip;",
+                    "if (!ScrollReady(strip)) return false;", "VisibleInStrip(strip, item)",
+                    "navigation.All(item => Descendants(strip).OfType<PosterCard>()",
+                    "ReferenceEquals(poster.Card, item)", "SubscriptionCoverReady(poster, preset)");
+                Assert.Contains("foreach (var reply in savedReplies) server.ImageReplies[reply.Key] = reply.Value;",
+                    Block(Block(navigation, "finally"), "finally"));
+                Assert.Contains("CardItem[] NavigationCards() => home.ViewModel.LibraryShelf?.Cards.Where(item => item.IsNavigation).ToArray() ?? [];", method);
+                Assert.Contains("scroll.ViewportWidth > 0 && scroll.State == ScrollingInteractionState.Idle", Block(method, "bool ScrollReady("));
+                CheckOrder(Block(method, "bool VisibleInStrip("), "ReferenceEquals(poster.Card, entry)",
+                    "holders.Length > 0", "Bounds(poster, strip)",
+                    "poster.ActualWidth > 0 && rect.Left >= -1 && rect.Right <= strip.ActualWidth + 1");
+                CheckOrder(Block(method, "bool SubscriptionCoverReady("), "entry.HomeLibraryCoverPreset != preset",
+                    "entry.HomeLibraryCoverImages.Count != PosterCount(entry)",
+                    "var host = Get<ContentPresenter>(poster, \"LibraryCoverHost\");",
+                    "host.Content is not Viewbox || host.Opacity != 1",
+                    "var images = Descendants(host).OfType<Image>().ToArray();",
+                    "images.Length > 0", "image.Source is BitmapImage bitmap",
+                    "entry.HomeLibraryCoverImages.Contains(bitmap) && image.Opacity == 1",
+                    "images.Select(image => image.Source).Distinct().Count() == PosterCount(entry)");
+            }
+        });
         Test("主页 MP 库卡验收：聚焦末卡后等横向滚动到位，再查两张订阅卡的可见边界", () =>
         {
             var source = Read("src/Momoka.Shell/ShellNavigationProbe.HomeMoviePilotLibrary.cs");
@@ -20,18 +113,32 @@ internal static class HomeLibraryCoverStaticTests
             {
                 var sizes = Block(method, "foreach (var width in new[] { 1280, 760 })");
                 // 宽窗须在同一帧检查两卡。窄窗先查末卡，再等待电影卡滚动落定后单独检查。
-                CheckOrder(sizes, "strip.FocusOn(home.ViewModel.LibraryShelf.Cards.Count - 1)",
+                CheckOrder(sizes, "strip.FocusOn(home.ViewModel.LibraryShelf!.Cards.Count - 1)",
                     "await UntilAsync(", "scroll.State == ScrollingInteractionState.Idle",
                     "Math.Abs(scroll.HorizontalOffset - scroll.ScrollableWidth) < 1",
-                    "var movieIndex = home.ViewModel.LibraryShelf.Cards.IndexOf(card)",
+                    "var movieIndex = home.ViewModel.LibraryShelf!.Cards.IndexOf(card)",
                     "var fitsPair = scroll.ViewportWidth + 1 >= navigation.Sum(item => item.CardWidth) + strip.ItemSpacing",
                     "foreach (var entry in navigation)", "if (!fitsPair && ReferenceEquals(entry, card)) continue;",
                     "CheckEntry(entry);", "strip.FocusOn(movieIndex)", "await UntilAsync(",
                     "scroll.State == ScrollingInteractionState.Idle", "Math.Abs(scroll.HorizontalOffset - strip.Requested) < 1",
                     "CheckEntry(card);", "mp-library-{placement}-{width}-screen.png");
-                CheckOrder(Block(sizes, "void CheckEntry(CardItem entry)"), "ReferenceEquals(poster.Card, entry)",
+                CheckOrder(Block(sizes, "Task CheckEntry(CardItem entry)"), "ReferenceEquals(poster.Card, entry)",
                     "Bounds(poster, strip)", "poster.ActualWidth > 0", "rect.Left >= -1", "rect.Right <= strip.ActualWidth + 1");
             }
+        });
+        Test("主页订阅封面文档：暖返回保图与真正失效清理边界可查", () =>
+        {
+            foreach (var file in new[] { "开发与验证.md", "后端能力矩阵.md" })
+            {
+                var text = Read("docs", file);
+                foreach (var boundary in new[] { "关闭失败提示仍保留", "成功空列表、断连或换图片来源", "清除旧图" })
+                    Assert.Contains(boundary, text);
+            }
+            var verification = Read("docs", "开发与验证.md");
+            foreach (var step in new[] { "Cancel → TryReactivate → UseMoviePilotLibrary", "InspectHomeMoviePilotLibrary",
+                "图片服务不可用，必须复用原图引用", "home-subscription-covers.txt", "reusedImages", "extraImageReads",
+                "mp-library-cover-*-return-screen.png", "回收卡片的检查不代替真实导航返回" })
+                Assert.Contains(step, verification);
         });
         Test("主页媒体库悬停：覆盖封面共用绘制，换卡和收起释放监听", () =>
         {
@@ -169,7 +276,7 @@ internal static class HomeLibraryCoverStaticTests
             Assert.Contains("MoviePilotLibraryArtwork.CoverPosters", subscriptions);
             Assert.Contains("MoviePilotLibraryEntry", subscriptions);
             Assert.Contains("_settledLibraryRows.Add(load.Row.Key)", Read("src/Momoka.Shell/ViewModels/HomeViewModel.cs"));
-            Assert.Contains("if (_homeLibraryCoverFromOwner) return;", PresentationSource("CardItem.cs"));
+            Assert.Contains("RestoreHomeLibraryCoverImages();", PresentationSource("CardItem.cs"));
             Assert.Contains("LoadTilesAsync", Read("src/Momoka.Shell/Media/MoviePilotLibraryCoverLoader.cs"));
         });
     }
