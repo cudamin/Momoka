@@ -21,6 +21,7 @@ internal sealed class ToastPresence
     private readonly Action _close;
     private bool _hovered;
     private bool _focused;
+    private bool _lastShown;
 
     internal ToastPresence(FrameworkElement surface, DispatcherTimer timer, Action close)
     {
@@ -35,11 +36,20 @@ internal sealed class ToastPresence
 
     // 退场动画期间 InfoBar.IsOpen 仍为真，下一次按键已经可以交还播放器。
     internal bool IsShown => _motion.IsShown;
+    internal event Action? ShownChanged;
+
+    private void NotifyShownChanged()
+    {
+        if (_lastShown == IsShown) return;
+        _lastShown = IsShown;
+        ShownChanged?.Invoke();
+    }
 
     /// <summary>新提示（InfoBar 已打开）：显示着就原地换文字、不重播进场；倒计时重新给满。</summary>
     internal void Show()
     {
         _motion.Enter(offset: -SurfaceMotion.EnterOffset);
+        NotifyShownChanged();
         Restart();
     }
 
@@ -51,6 +61,7 @@ internal sealed class ToastPresence
     {
         _timer.Stop();
         _motion.Exit(offset: -SurfaceMotion.ExitOffset, landed: _close);
+        NotifyShownChanged();
         return _motion.IsAnimating;
     }
 
@@ -59,6 +70,7 @@ internal sealed class ToastPresence
     {
         _timer.Stop();
         _motion.Exit(milliseconds: 0, landed: _close);
+        NotifyShownChanged();
     }
 
     /// <summary>
@@ -70,6 +82,7 @@ internal sealed class ToastPresence
         _timer.Stop();
         _hovered = _focused = false;
         _motion.Collapse();
+        NotifyShownChanged();
     }
 
     internal void Hover(bool over)

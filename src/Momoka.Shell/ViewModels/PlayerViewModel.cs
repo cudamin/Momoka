@@ -312,6 +312,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         _ui = ui;
         _dandanPlay = dandanPlay;
         _playerCapabilities = playerCapabilities;
+        SelectionMenus = new(this);
         Bitrates = new(playback, () => OnPropertyChanged(nameof(Bitrates)), () => HeadlessPlayback,
             ReplaceBitrateAsync, message => Noticed?.Invoke(message, InfoBarSeverity.Warning), _lifetime.Token);
         DanmakuMatches = danmakuMatches;

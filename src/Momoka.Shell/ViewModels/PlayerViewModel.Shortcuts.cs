@@ -3,6 +3,7 @@ using System.Text.Json;
 using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Shell.Interop;
+using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -113,16 +114,20 @@ public sealed partial class PlayerViewModel
 
     private void RunNativeShortcut(string action)
     {
-        if (!HeadlessPlayback || !_playback.CanControl) return;
+        if (!HeadlessPlayback || !_playback.CanControl || !SelectionMenus.CanOpen(action)) return;
         CancelSeekHold();
         if (VideoWindowShortcuts.SelectionMenuBinding(action) is { } menu)
         {
-            if (action != "open-episode-menu" || EpisodeControlsVisible)
-                _ = _playback.CommandAsync("script-binding", menu);
+            _ = _playback.CommandAsync("script-binding", menu);
             return;
         }
         switch (action)
         {
+            case "open-shortcuts": OpenNativeShortcutGuide(); break;
+            case "open-queue-menu": RequestQueueManagement(); break;
+            case "open-speed-menu":
+                _ = SendMenuAsync("speed", UiText.Translate("打开倍速选择"), SelectionMenus.OpenNativeSpeedMenu());
+                break;
             case ShortcutCatalog.ExitPlayback: ExitNativeFullscreenOrStop(); break;
             case ShortcutCatalog.DismissSkip: DismissSkip(); break;
             case ShortcutCatalog.TakeSkip when SkipOffered: TakeSkip(); break;

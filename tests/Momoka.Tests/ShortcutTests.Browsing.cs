@@ -9,6 +9,48 @@ internal static partial class ShortcutTests
     private static void RegisterBrowsing()
     {
         RegisterBrowseSession();
+        Test("浏览与播放扩展：速查在两处独立改绑，已有普通动作优先于新增默认键", () =>
+        {
+            var keys = new Dictionary<string, string>
+            {
+                ["browse-play"] = "Ctrl+Enter",
+                ["browse-home"] = "Alt+Home",
+                ["browse-filter"] = "Ctrl+Shift+F",
+                ["browse-refresh"] = "F5",
+                ["browse-music"] = "Ctrl+Shift+M",
+                ["browse-shortcuts"] = "F1",
+                ["open-shortcuts"] = "F1",
+                ["open-audio-menu"] = "Ctrl+A",
+                ["open-chapter-menu"] = "C",
+                ["open-version-menu"] = "Ctrl+B",
+                ["open-danmaku-menu"] = "Ctrl+M",
+                ["open-queue-menu"] = "Ctrl+Q",
+                ["open-speed-menu"] = "Ctrl+E"
+            };
+            foreach (var (id, token) in keys)
+            {
+                Assert.True(ShortcutCatalog.TryParse(token, out var stroke));
+                var browsing = id.StartsWith("browse-", StringComparison.Ordinal);
+                string? Lookup(IReadOnlyDictionary<string, string> map, KeyStroke key) => browsing
+                    ? ShortcutCatalog.LookupBrowsing(map, key) : ShortcutCatalog.Lookup(map, key);
+                Assert.Equal(id, Lookup(Empty(), stroke));
+                var oldId = browsing ? ShortcutCatalog.BrowseSearch : "toggle-pause";
+                var upgraded = ShortcutCatalog.Clean(new Dictionary<string, string> { [oldId] = token });
+                Assert.Equal(oldId, Lookup(upgraded, stroke));
+                Assert.True(ShortcutCatalog.Resolve(upgraded)[id].IsEmpty);
+                var changed = ShortcutCatalog.Rebind(Empty(), id, Key("F20"));
+                Assert.Null(changed.Conflict);
+                Assert.Null(Lookup(changed.Bindings, stroke));
+                Assert.Equal(id, Lookup(changed.Bindings, Key("F20")));
+                Assert.Null(Lookup(ShortcutCatalog.Clear(changed.Bindings, id), Key("F20")));
+            }
+            var cleared = ShortcutCatalog.Clear(Empty(), "browse-shortcuts");
+            Assert.Null(ShortcutCatalog.LookupBrowsing(cleared, Key("F1")));
+            Assert.Equal("open-shortcuts", VideoWindowShortcuts.Bindings(cleared)["F1"]);
+            var noPlayerHelp = ShortcutCatalog.Clear(Empty(), "open-shortcuts");
+            Assert.Equal("browse-shortcuts", ShortcutCatalog.LookupBrowsing(noPlayerHelp, Key("F1")));
+            Assert.Equal("", VideoWindowShortcuts.Bindings(noPlayerHelp)["F1"]);
+        });
         Test("浏览快捷键：默认搜索与设置独立派发，播放键不穿入浏览", () =>
         {
             Assert.Equal(ShortcutCatalog.BrowseSearch, ShortcutCatalog.LookupBrowsing(Empty(), Key("K", ctrl: true)));

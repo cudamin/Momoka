@@ -162,6 +162,30 @@ namespace Momoka.Tests
                 Assert.False(page.ContractPopularActive);
                 Assert.Equal(Visibility.Visible, page.ContractWallVisibility);
             });
+            Test("订阅库刷新快捷键只重读当前标签，加载和离页时不接收", () =>
+            {
+                var page = new MoviePilotSubscriptionsPage();
+                page.Attach(Request(HomeLayout.MoviePilotMovies));
+                var reads = page.ViewModel.Reloads;
+                page.RefreshShortcut!.Invoke();
+                page.ContractClickTab("subscriptions");
+                page.RefreshShortcut!.Invoke();
+                page.ContractClickTab("popular");
+                page.ContractPopular.LoadingMore = true;
+                Assert.True(page.RefreshShortcut is null);
+                page.ContractPopular.LoadingMore = false;
+                page.RefreshShortcut!.Invoke();
+                page.ContractClickTab("history");
+                page.ContractHistory.Busy = true;
+                Assert.True(page.RefreshShortcut is null);
+                page.ContractHistory.Busy = false;
+                page.RefreshShortcut!.Invoke();
+                Assert.Equal(reads + 2, page.ViewModel.Reloads);
+                Assert.Equal(1, page.ContractPopular.Retries);
+                Assert.Equal(1, page.ContractHistory.Reloads);
+                page.Release();
+                Assert.True(page.RefreshShortcut is null);
+            });
             Test("订阅库换标签：新露面的那一块淡入，进页、返回与点已选中的标签不播", () =>
             {
                 HomeMotion.Reveals.Clear();

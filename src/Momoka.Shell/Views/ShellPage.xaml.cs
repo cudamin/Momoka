@@ -227,6 +227,7 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
             CompleteNavigation();
             // Frame.Navigated 早于页面 OnNavigatedTo；等该页接完依赖后再转交标题输入。
             var navigatedPage = ContentFrame.Content;
+            if (navigatedPage is MoviePilotCalendarPage calendar) calendar.ShortcutSettings = _settings;
             DispatcherQueue.TryEnqueue(() =>
             {
                 if (ReferenceEquals(ContentFrame.Content, navigatedPage)) SyncTitleSearch();
@@ -261,7 +262,9 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
         TitleSearchBox.AddHandler(PointerPressedEvent,
             new PointerEventHandler(OnTitleSearchPointerPressed), handledEventsToo: true);
         _ = new BrowseShortcutInput(this, () => _settings?.Settings.Shortcuts.Bindings,
-            () => ContentFrame.Content, () => CanHandleBrowsingShortcuts, OpenSearch, () => ShowSettings());
+            () => _musicPageOpen ? MusicPlayer : ContentFrame.Content, () => CanHandleBrowsingShortcuts,
+            new(OpenSearch, () => ShowSettings(), () => HomeButton.IsEnabled ? ReturnHome : null,
+                () => _musicBarShown && _music?.Visible == true ? OpenMusicPage : null));
         PreviewKeyDown += OnShellPreviewKeyDown;
 
         // 面包屑那一行的墨：字是我们那个格子自己画的（模板里绑的就是这一支画刷），中间那个人字尖归框架的
@@ -311,6 +314,7 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
         AggregateModeItem.Loaded += (_, _) => EnsureAccountToggleOffState();
 
         _toastPresence = ToastBar.Attach(Toast, _toast);
+        _toastPresence.ShownChanged += () => NoticeChanged?.Invoke();
         Toast.Closed += (_, _) =>
         {
             if (_pendingUpdate is not null) DispatcherQueue.TryEnqueue(ShowPendingUpdate);
@@ -1213,6 +1217,7 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
         if (_shutdownTask is null) Notify(message, InfoBarSeverity.Warning);
     }
 
+    internal event Action? NoticeChanged;
     internal bool NoticeShown => Toast.IsOpen && _toastPresence.IsShown;
     internal void DismissNotice() => _toastPresence.Hide();
     internal void NotifyDanmakuMatchFailed(string message) => ShowNotice(message, InfoBarSeverity.Warning, "FrostedNotice");
@@ -2612,12 +2617,9 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
         _ = EnterShellAsync();
     }
 
-    /// <summary>
-    /// 需求 6 的那颗「主页」：回到主页那一屏。顶上标签栏 2026-09-08 删掉之后，回主页只此一颗
-    /// （在主页上它自己变暗，见 <see cref="SyncChrome"/>）。<see cref="GoTo"/> 里 <c>_current == "home"</c>
-    /// 那道门保证「已经在主页又点一次」什么都不做。
-    /// </summary>
-    private void OnHomeClicked(object sender, RoutedEventArgs e)
+    private void OnHomeClicked(object sender, RoutedEventArgs e) => ReturnHome();
+
+    private void ReturnHome()
     {
         NavigationTiming.Click("home-button");
         if (SignInVisible && _session?.IsSignedIn == true)

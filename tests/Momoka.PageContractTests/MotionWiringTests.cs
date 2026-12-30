@@ -885,7 +885,7 @@ internal static class MotionWiringTests
             Assert.Contains("MoviePilotCalendarLayout.RevealOffset(month, _renderedMonth,", reveal);
             Assert.Contains("if (across != 0) HomeMotion.RevealHorizontally(MonthGrid, 0, 150, across);", reveal);
             Assert.Contains("else if (rise != 0) HomeMotion.Reveal(MonthGrid, 0, 150, rise);", reveal);
-            foreach (var quiet in new[] { "    private void OnChanged()", "    internal void Attach(", "    private void OnRefreshKey(", "    private void RefreshMonth(" })
+            foreach (var quiet in new[] { "    private void OnChanged()", "    internal void Attach(", "    private void OnCalendarMenuOpening(", "    internal void RefreshMonth(" })
                 Assert.False(Between(source, quiet, "\n    }\n").Contains("HomeMotion", StringComparison.Ordinal), quiet.Trim() + " 不该播翻月淡入");
         });
         Test("商店预告取消时先换代，失败时先读取登录状态，登录返回只重试当前页的原条目", () =>
