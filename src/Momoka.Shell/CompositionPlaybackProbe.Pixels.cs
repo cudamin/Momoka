@@ -28,7 +28,8 @@ internal static partial class CompositionPlaybackProbe
         double ReadBoundsMs, double GuardMs, double CopyMs, double AfterBoundsMs,
         int Gen0Collections, int Gen1Collections, int Gen2Collections);
 
-    internal static MotionScreenFrame CaptureMotionFrame(IntPtr handle, long at, MotionCaptureRegion? region)
+    internal static MotionScreenFrame CaptureMotionFrame(IntPtr handle, long at, MotionCaptureRegion? region,
+        MotionFrameBuffers? buffers = null)
     {
         var gen0 = GC.CollectionCount(0);
         var gen1 = GC.CollectionCount(1);
@@ -42,7 +43,7 @@ internal static partial class CompositionPlaybackProbe
         GuardVisible(handle, bounds.ScreenLeft, bounds.ScreenTop, bounds.Width, bounds.Height);
         var guardedAt = Stopwatch.GetTimestamp();
         ScreenPixels screen;
-        try { screen = CopyScreen(bounds.ScreenLeft, bounds.ScreenTop, bounds.Width, bounds.Height); }
+        try { screen = CopyScreen(bounds.ScreenLeft, bounds.ScreenTop, bounds.Width, bounds.Height, buffers); }
         catch (InvalidOperationException) when (!SameRect(before, ReadScreenClientRect(handle)))
         {
             return new(new(bounds.Width, bounds.Height, [], false, at), bounds, region);
@@ -269,9 +270,10 @@ internal static partial class CompositionPlaybackProbe
         }
     }
 
-    private static ScreenPixels CopyScreen(int x, int y, int width, int height)
+    private static ScreenPixels CopyScreen(int x, int y, int width, int height, MotionFrameBuffers? buffers = null)
     {
         ProbeDisplay.RequireOn();
+        var prepared = buffers?.Take(width, height);
         var screen = Native.GetDC(IntPtr.Zero);
         var memory = IntPtr.Zero;
         var bitmap = IntPtr.Zero;
@@ -296,7 +298,7 @@ internal static partial class CompositionPlaybackProbe
             if (!BitBlt(memory, 0, 0, width, height, screen, x, y, 0x00CC0020))
                 throw new Win32Exception();
             if (!GdiFlush()) throw new Win32Exception();
-            var bytes = new byte[checked(width * height * 4)];
+            var bytes = prepared ?? new byte[checked(width * height * 4)];
             Marshal.Copy(bits, bytes, 0, bytes.Length);
             ProbeDisplay.RequireOn();
             return new ScreenPixels(width, height, bytes) { OriginX = x, OriginY = y };

@@ -52,7 +52,7 @@ internal sealed partial class ShellNavigationProbe
             var frame = shell.Pages;
             var receipts = new List<CardDetailTransitionReceipt>();
             var pixels = new List<(MotionCaptureTiming Timing, CompositionPlaybackProbe.ResizeScreenFrame Frame,
-                MotionCaptureBounds Bounds, CompositionPlaybackProbe.MotionCaptureDiagnostic? Diagnostic)>();
+                MotionCaptureBounds Bounds, CompositionPlaybackProbe.MotionCaptureDiagnostic? Diagnostic)>(256);
             var clock = new Stopwatch();
             using var stopping = new CancellationTokenSource();
             var imageGate = Pending<bool>();
@@ -156,10 +156,11 @@ internal sealed partial class ShellNavigationProbe
                     var size = window.ClientSize;
                     region = new MotionCaptureRegion(new(240, 70, Math.Min(size.Width / 2, 500), Math.Min(size.Height - 1, 560)), 0);
                     var handle = window.Handle;
+                    var buffers = new MotionFrameBuffers(region.Area.Right - region.Area.Left + 1, region.Area.Bottom - region.Area.Top + 1, 256);
                     clock.Start();
                     // 先开始真实采屏，再调用控件；覆盖离页释放与平台下一帧快照之间的窗口。
                     sampler = MotionScreenSampler.RunAsync(
-                        () => CompositionPlaybackProbe.CaptureMotionFrame(handle, Stopwatch.GetTimestamp(), region),
+                        () => CompositionPlaybackProbe.CaptureMotionFrame(handle, Stopwatch.GetTimestamp(), region, buffers),
                         (sample, timing) =>
                         {
                             pixels.Add((timing, sample.Pixels, sample.Bounds, sample.Diagnostic));

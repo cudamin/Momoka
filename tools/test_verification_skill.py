@@ -230,7 +230,7 @@ def subscription_continuity_architecture_doc_issues(documents: dict[str, str]) -
             (r"(?=.*稳定有图)(?=.*UIA)(?=.*(?:采屏先于.*UIA|点击前))(?=.*连续(?:采屏|采样))(?=.*高清.*替换)",
              "stable full screen capture"),
             (r"刚到图.*不跑连续采样.*不能充当连续性通过", "arrival excludes continuity"),
-            (r"本轮开发件 8 态及稳定图连续采样通过，候选产物未验", "development pass and candidate pending"),
+            (r"本轮开发件 8 态及稳定图连续采样通过，候选连续性仍未验证", "development pass and candidate pending"),
         ):
             if not any(re.search(pattern, paragraph, re.DOTALL) for paragraph in paragraphs):
                 issues.append(name + " " + issue)
@@ -253,7 +253,7 @@ def subscription_continuity_doc_issues(documents: dict[str, str]) -> list[str]:
         if not re.search(r"热门订阅[^。\n]*加载流光[^。\n]*普通导航", content):
             issues.append(name + " popular ordinary navigation")
     for name, content in documents.items():
-        if "本轮开发件 8 态及稳定图连续采样通过，候选产物未验" not in content:
+        if "本轮开发件 8 态及稳定图连续采样通过，候选连续性仍未验证" not in content:
             issues.append(name + " development pass and candidate pending")
     for name in ("progress", "batches"):
         content = documents[name]
@@ -291,6 +291,8 @@ def subscription_continuity_doc_issues(documents: dict[str, str]) -> list[str]:
          "stable full capture interval"),
         (r"刚到图[^。\n]*不跑连续采样[^。\n]*不能充当连续性通过",
          "arrival evidence excludes continuity"),
+        (r"订阅连续性探针[^\n]*时钟开始前[^\n]*256 个独立像素帧[^\n]*128 MiB[^\n]*仅限制预分配[^\n]*耗尽后继续分配[^\n]*全部帧[^\n]*25 ms 门槛不变",
+         "prepared frame evidence limits"),
     ):
         if not re.search(pattern, recipe):
             issues.append(issue)
@@ -349,7 +351,7 @@ def subscription_capture_diagnostic_doc_issues(documents: dict[str, str]) -> lis
             (r"首 3 帧[^。\n]*305 ms[^。\n]*Stable=false", "v5 unstable raw frames"),
             (r"旧原始数据[^。\n]*未保留[^。\n]*before/after[^。\n]*诊断[^。\n]*不能定位[^。\n]*原因", "v5 missing diagnostic boundary"),
             (r"v6 诊断补验[^\n]*MotionCaptureBounds[^\n]*before/after[^\n]*原始几何[^\n]*Evaluate[^\n]*全帧[^\n]*不筛选[^\n]*25 ms[^\n]*不变", "v6 raw geometry and unchanged evaluator"),
-            (r"本轮开发件 8 态及稳定图连续采样通过，候选产物未验", "v7 development pass and candidate pending"),
+            (r"本轮开发件 8 态及稳定图连续采样通过，候选连续性仍未验证", "v7 development pass and candidate pending"),
             (r"v7 开发件原生补验[^\n]*shell-probe-20261230-050736700-19372[^\n]*8 态全部通过[^\n]*整分区最终 44/44[^\n]*失败 0[^\n]*退出 0[^\n]*screenFailure=false[^\n]*continuity-debug-v7/summary\.json", "v7 final partition evidence"),
             (r"v7 订阅库稳定 Full[^\n]*161 帧[^\n]*42 个中段[^\n]*0 空白[^\n]*(?<![\d.])17\.7031 ms[^\n]*passed[^\n]*(?<![\d.])17\.6900 ms", "v7 wall sampled evidence"),
             (r"v7 主页稳定 Full[^\n]*119 帧[^\n]*42 个中段[^\n]*0 空白[^\n]*(?<![\d.])8\.6134 ms[^\n]*passed[^\n]*(?<![\d.])8\.6051 ms", "v7 home sampled evidence"),
@@ -375,6 +377,36 @@ def subscription_capture_diagnostic_doc_issues(documents: dict[str, str]) -> lis
             (r"335[^。\n]*仍开放", "diagnostic batch remains open"),
         ):
             if not re.search(pattern, plain):
+                issues.append(name + " " + issue)
+    return issues
+
+
+def subscription_candidate_failure_doc_issues(documents: dict[str, str]) -> list[str]:
+    """Keep the two published-candidate capture failures distinct from development green."""
+    issues = []
+    for name, content in documents.items():
+        if name == "progress":
+            content = content.partition(
+                "# 2026-12-30 MoviePilot 主页与订阅库封面连续性补验")[2].partition("\n# ")[0]
+        else:
+            content = content.partition("### 335.")[2].partition("#### 首次范围历史")[0]
+        section = content.partition("f70af261 发布候选两轮历史")[2].partition("- 早期 dev")[0].replace("`", "")
+        for pattern, issue in (
+            (r"f70af26178c63e21613e6d0efd623dd36e07bb8d[^\n]*干净[^\n]*546 文件[^\n]*continuity-candidate-hashes-f70af261\.json", "published candidate identity"),
+            (r"首轮[^\n]*shell-probe-20261230-052631970-11396[^\n]*43/44[^\n]*失败 1、退出 1[^\n]*continuity-candidate-f70af261/summary\.json", "first candidate partition failure"),
+            (r"首轮订阅库[^\n]*166 帧、43 个中段、0 空白[^\n]*19\.9518 ms[^\n]*passed[^\n]*主页[^\n]*117 帧、43 个中段、0 空白[^\n]*151\.2335 ms[^\n]*未验证", "first candidate sampled results"),
+            (r"原样复跑[^\n]*shell-probe-20261230-053652181-3748[^\n]*43/44[^\n]*失败 1、退出 1[^\n]*continuity-candidate-f70af261-retry/summary\.json", "retry candidate partition failure"),
+            (r"复跑订阅库[^\n]*166 帧、43 个中段、0 空白[^\n]*16\.0633 ms[^\n]*passed[^\n]*主页[^\n]*115 帧、43 个中段、0 空白[^\n]*155\.4231 ms[^\n]*未验证", "retry candidate sampled results"),
+            (r"两轮[^\n]*订阅库四态与主页稳定 Full[^\n]*主页后 3 态[^\n]*未执行[^\n]*不能记为候选 8 态通过", "candidate partial execution"),
+            (r"慢帧[^\n]*151\.2240/155\.4153 ms[^\n]*CopyMs[^\n]*151\.0011/155\.2490 ms[^\n]*GC[^\n]*1/1/1[^\n]*同窗[^\n]*不能确定唯一根因", "candidate diagnostic cause boundary"),
+            (r"原始 JSON[^\n]*raw-evidence/[^\n]*continuity-candidate-retry-log-review\.json", "candidate raw evidence retention"),
+            (r"普通候选[^\n]*Doctor 5 项[^\n]*prove 11 项[^\n]*pass[^\n]*1729 ms[^\n]*501\.9 MB[^\n]*continuity-proof-home-f70af261/manifest\.json[^\n]*不能代替[^\n]*新候选[^\n]*快捷方式", "ordinary startup evidence boundary"),
+            (r"独立帧预分配[^\n]*真实采屏时钟前[^\n]*256[^\n]*每个缓冲只交出一次[^\n]*128 MiB 只限预分配[^\n]*耗尽后继续分配并保留全部帧[^\n]*25 ms[^\n]*不变[^\n]*不滤帧", "frame buffer evidence boundary"),
+            (r"缓冲红测 52 项、44 过、8 败、0 跳过[^\n]*motion-frame-buffers/red-tests\.log[^\n]*三组 92/92[^\n]*green-tests\.log[^\n]*四组 118/118[^\n]*main-regression\.log[^\n]*编译 0 警告、0 错误[^\n]*green-build\.log", "frame buffer targeted regression evidence"),
+            (r"缓冲 Shell 构建 0 警告、0 错误[^\n]*2:29\.19[^\n]*motion-frame-buffers/shell-build\.log[^\n]*格式检查 exit 0[^\n]*format\.log[^\n]*架构 17/17[^\n]*architecture-with-shell\.log[^\n]*无参启动 exit 2[^\n]*architecture\.log[^\n]*不计作用例失败", "frame buffer shell validation evidence"),
+            (r"新双候选仍待构建与实屏验证[^\n]*335 条仍开放", "replacement candidate remains pending"),
+        ):
+            if not re.search(pattern, section):
                 issues.append(name + " " + issue)
     return issues
 
@@ -586,7 +618,7 @@ class VerificationSkillTests(unittest.TestCase):
                 ("不能充当连续性通过", "可以充当连续性通过", "arrival excludes continuity"),
                 ("本轮开发件 8 态", "本轮开发件 1 态", "development pass and candidate pending"),
                 ("连续采样通过", "连续采样待验", "development pass and candidate pending"),
-                ("候选产物未验", "候选产物已通过", "development pass and candidate pending"),
+                ("候选连续性仍未验证", "候选连续性已经通过", "development pass and candidate pending"),
             ):
                 with self.subTest(name=name, original=original):
                     self.assertTrue(original in documents[name], "mutation no longer applies: " + original)
@@ -621,7 +653,7 @@ class VerificationSkillTests(unittest.TestCase):
             ("readme", "主页订阅", "其他入口", "readme subscription entry scope"),
             ("roles", "共用媒体库的连接动画生命周期", "使用独立动画", "roles subscription entry scope"),
             ("readme", "普通导航", "关联导航", "readme popular ordinary navigation"),
-            ("progress", "候选产物未验", "候选产物已通过", "progress development pass and candidate pending"),
+            ("progress", "候选连续性仍未验证", "候选连续性已经通过", "progress development pass and candidate pending"),
             ("batches", "335 条仍开放", "335 条已关闭", "batches open batch"),
             ("progress", "历史，不能代表本轮", "本轮最终验收", "progress historical evidence boundary"),
             ("recipe", "保留源卡片集合与已解码", "清空源卡片集合与已解码", "recipe retained source presentation"),
@@ -660,6 +692,10 @@ class VerificationSkillTests(unittest.TestCase):
             ("recipe", "sourceSurface.Opacity < 1", "sourceSurface.Opacity == 1", "arrival immediate handoff observations"),
             ("recipe", "刚到图不跑连续采样", "刚到图也跑连续采样", "arrival evidence excludes continuity"),
             ("recipe", "不能充当连续性通过", "可以充当连续性通过", "arrival evidence excludes continuity"),
+            ("recipe", "时钟开始前", "时钟开始后", "prepared frame evidence limits"),
+            ("recipe", "256 个独立像素帧", "256 帧共用一个缓冲", "prepared frame evidence limits"),
+            ("recipe", "仅限制预分配", "限制全部采样", "prepared frame evidence limits"),
+            ("recipe", "耗尽后继续分配", "耗尽后停止采样", "prepared frame evidence limits"),
             ("progress", "43/44", "44/44", "progress first native failure"),
             ("batches", "42/44", "44/44", "batches second native unverified"),
             ("progress", "Gravity", "其他配置", "progress second native unverified"),
@@ -731,7 +767,7 @@ class VerificationSkillTests(unittest.TestCase):
                 ("全帧、不筛选", "筛除不稳定帧", "v6 raw geometry and unchanged evaluator"),
                 ("25 ms 门槛不变", "100 ms 门槛放宽", "v6 raw geometry and unchanged evaluator"),
                 ("本轮开发件 8 态", "本轮开发件 1 态", "v7 development pass and candidate pending"),
-                ("候选产物未验", "候选产物已通过", "v7 development pass and candidate pending"),
+                ("候选连续性仍未验证", "候选连续性已经通过", "v7 development pass and candidate pending"),
                 ("v6 Shell Release/x64 构建 0 警告、0 错误", "v6 Shell Release/x64 构建 1 警告、0 错误", "v6 shell build evidence"),
                 ("continuity-native-v6-build.log", "continuity-native-v4-build.log", "v6 shell build evidence"),
                 ("-2147024846", "0", "v6 launch failure boundary"),
@@ -815,6 +851,66 @@ class VerificationSkillTests(unittest.TestCase):
                     mutated = dict(documents)
                     mutated[name] = content.replace(original, replacement)
                     self.assertIn(name + " " + issue, subscription_capture_diagnostic_doc_issues(mutated))
+
+    def test_subscription_candidate_failures_preserve_native_evidence_boundaries(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+        }
+        self.assertEqual(subscription_candidate_failure_doc_issues(documents), [])
+
+    def test_subscription_candidate_failures_reject_overclaims_and_changed_measurements(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+        }
+        mutations = (
+            ("f70af26178c63e21613e6d0efd623dd36e07bb8d", "old-commit", "published candidate identity"),
+            ("546 文件", "547 文件", "published candidate identity"),
+            ("shell-probe-20261230-052631970-11396", "old-run", "first candidate partition failure"),
+            ("continuity-candidate-f70af261/summary.json", "old-summary.json", "first candidate partition failure"),
+            ("19.9518 ms", "29.9518 ms", "first candidate sampled results"),
+            ("151.2335 ms", "15.2335 ms", "first candidate sampled results"),
+            ("shell-probe-20261230-053652181-3748", "old-run", "retry candidate partition failure"),
+            ("失败 1、退出 1", "失败 0、退出 0", "retry candidate partition failure"),
+            ("16.0633 ms", "26.0633 ms", "retry candidate sampled results"),
+            ("155.4231 ms", "15.4231 ms", "retry candidate sampled results"),
+            ("主页后 3 态因断言中止而未执行", "主页后 3 态已经通过", "candidate partial execution"),
+            ("不能记为候选 8 态通过", "可以记为候选 8 态通过", "candidate partial execution"),
+            ("151.2240/155.4153 ms", "没有慢捕获", "candidate diagnostic cause boundary"),
+            ("151.0011/155.2490 ms", "没有慢复制", "candidate diagnostic cause boundary"),
+            ("不能确定唯一根因", "已经确定唯一根因", "candidate diagnostic cause boundary"),
+            ("continuity-candidate-retry-log-review.json", "old-review.json", "candidate raw evidence retention"),
+            ("Doctor 5 项", "Doctor 4 项", "ordinary startup evidence boundary"),
+            ("prove 11 项", "prove 10 项", "ordinary startup evidence boundary"),
+            ("1729 ms", "1000 ms", "ordinary startup evidence boundary"),
+            ("501.9 MB", "400 MB", "ordinary startup evidence boundary"),
+            ("不能代替新候选启动与快捷方式", "可以代替新候选启动与快捷方式", "ordinary startup evidence boundary"),
+            ("256 个独立像素帧", "128 个独立像素帧", "frame buffer evidence boundary"),
+            ("真实采屏时钟前", "真实采屏时钟后", "frame buffer evidence boundary"),
+            ("每个缓冲只交出一次", "复用已保留帧", "frame buffer evidence boundary"),
+            ("128 MiB 只限预分配", "128 MiB 限制全部采样", "frame buffer evidence boundary"),
+            ("耗尽后继续分配并保留全部帧", "耗尽后停止采样", "frame buffer evidence boundary"),
+            ("不滤帧", "筛除慢帧", "frame buffer evidence boundary"),
+            ("缓冲红测 52 项、44 过、8 败、0 跳过", "缓冲红测全部通过", "frame buffer targeted regression evidence"),
+            ("三组 92/92", "三组 93/93", "frame buffer targeted regression evidence"),
+            ("四组 118/118", "四组 119/119", "frame buffer targeted regression evidence"),
+            ("green-build.log", "red-build.log", "frame buffer targeted regression evidence"),
+            ("缓冲 Shell 构建 0 警告、0 错误", "缓冲 Shell 构建 1 警告、0 错误", "frame buffer shell validation evidence"),
+            ("2:29.19", "2:30.00", "frame buffer shell validation evidence"),
+            ("格式检查 exit 0", "格式检查 exit 1", "frame buffer shell validation evidence"),
+            ("architecture-with-shell.log", "architecture-old.log", "frame buffer shell validation evidence"),
+            ("不计作用例失败", "计作用例失败", "frame buffer shell validation evidence"),
+            ("新双候选仍待构建与实屏验证", "新双候选已经通过", "replacement candidate remains pending"),
+            ("335 条仍开放", "335 条已关闭", "replacement candidate remains pending"),
+        )
+        for name, content in documents.items():
+            for original, replacement, issue in mutations:
+                with self.subTest(name=name, original=original):
+                    self.assertIn(original, content, "mutation no longer applies")
+                    mutated = dict(documents)
+                    mutated[name] = content.replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_candidate_failure_doc_issues(mutated))
 
     def test_subscription_guidance_distinguishes_files_account_and_playback(self) -> None:
         detail = read(ROOT / "docs/MoviePilot订阅.md")

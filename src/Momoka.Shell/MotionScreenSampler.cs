@@ -5,6 +5,43 @@ internal readonly record struct MotionCaptureTiming(int Index, double StartMs, d
 
 internal sealed record MotionCaptureRegion(MotionMarkerRegion Area, double MeasuredAtMs);
 
+/// <summary>采样前预备独立像素帧；128MiB仅限制预分配，耗尽后继续分配并保留每一帧，不能截断证据。</summary>
+internal sealed class MotionFrameBuffers
+{
+    private const long MaximumPreparedBytes = 128L * 1024 * 1024;
+    // 覆盖x64数组头、对齐、引用与本对象的保守余量；预算在分配引用表和像素前统一检查。
+    private const int ArrayOverheadBytes = 64;
+    private readonly int _width;
+    private readonly int _height;
+    private readonly int _byteLength;
+    private readonly byte[][] _frames;
+    private int _next;
+
+    internal MotionFrameBuffers(int width, int height, int capacity)
+    {
+        if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
+        if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
+        if (capacity < 0) throw new ArgumentOutOfRangeException(nameof(capacity));
+        _byteLength = checked(width * height * 4);
+        var preparedBytes = checked(ArrayOverheadBytes * 2L
+            + capacity * (_byteLength + (long)ArrayOverheadBytes + IntPtr.Size));
+        if (_byteLength > MaximumPreparedBytes || preparedBytes > MaximumPreparedBytes)
+            throw new ArgumentOutOfRangeException(nameof(capacity), "动效采屏单帧或预备帧总内存超过128MiB预算");
+        _width = width;
+        _height = height;
+        _frames = new byte[capacity][];
+        for (var index = 0; index < _frames.Length; index++) _frames[index] = new byte[_byteLength];
+    }
+
+    // 仅由本会话的专用采屏线程领取；每个缓冲只交出一次，不回收复用已保留的像素。
+    internal byte[] Take(int width, int height)
+    {
+        if (width != _width || height != _height)
+            throw new ArgumentException("动效采屏尺寸与预备帧不一致");
+        return _next < _frames.Length ? _frames[_next++] : new byte[_byteLength];
+    }
+}
+
 internal sealed record MotionCaptureBounds(int ClientLeft, int ClientTop, int ClientWidth, int ClientHeight,
     MotionMarkerRegion Area)
 {

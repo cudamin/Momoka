@@ -8,6 +8,131 @@ internal static class MotionScreenCaptureTests
 {
     internal static void Register()
     {
+        Test("动效帧缓冲：预分配帧互不覆盖，耗尽后仍逐帧保留完整像素", () =>
+        {
+            var take = BufferTake(NewBuffers(3, 2, 2));
+            var frames = Enumerable.Range(0, 5).Select(index =>
+            {
+                var bytes = take(3, 2);
+                Assert.Equal(24, bytes.Length);
+                Assert.True(bytes.All(value => value == 0), "每次领取须获得独立的新帧");
+                Array.Fill(bytes, (byte)(index + 1));
+                return bytes;
+            }).ToArray();
+            for (var index = 0; index < frames.Length; index++)
+            {
+                Assert.True(frames[index].All(value => value == index + 1), "后帧覆盖了已保留的原始像素");
+                Assert.True(frames.Skip(index + 1).All(next => !ReferenceEquals(frames[index], next)));
+            }
+            frames[^1][0] = 99;
+            Assert.Equal((byte)1, frames[0][0]);
+        });
+        Test("动效帧缓冲：计时前完成像素分配，预备帧领取不再分配大数组", () =>
+        {
+            var take = BufferTake(NewBuffers(129, 221, 3));
+            _ = take(129, 221);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var first = take(129, 221);
+            var second = take(129, 221);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal(0L, allocated, "预备帧必须在真实采屏时钟开始前分配");
+            Assert.Equal(129 * 221 * 4, first.Length);
+            Assert.False(ReferenceEquals(first, second));
+        });
+        Test("动效帧缓冲：同面积异形和错误尺寸拒绝后仍能领取原尺寸", () =>
+        {
+            var take = BufferTake(NewBuffers(3, 2, 1));
+            foreach (var (width, height) in new[] { (2, 3), (6, 1), (0, 2), (3, 0), (-3, 2), (3, -2) })
+                Assert.Throws<ArgumentException>(() => take(width, height));
+            Assert.Equal(24, take(3, 2).Length);
+        });
+        Test("动效帧缓冲：零预备帧继续采样，非法参数溢出与总预算在分配前拒绝", () =>
+        {
+            var take = BufferTake(NewBuffers(1, 1, 0));
+            var first = take(1, 1);
+            var second = take(1, 1);
+            Assert.Equal(4, first.Length);
+            Assert.False(ReferenceEquals(first, second), "零预备帧不能变成零采样或复用缓冲");
+            foreach (var (width, height, capacity) in new[] { (0, 1, 1), (1, 0, 1), (-1, 1, 1), (1, -1, 1), (1, 1, -1) })
+                Assert.Throws<ArgumentOutOfRangeException>(() => NewBuffers(width, height, capacity));
+            Assert.Throws<OverflowException>(() => NewBuffers(int.MaxValue, int.MaxValue, 1));
+            Assert.Throws<OverflowException>(() => NewBuffers(int.MaxValue, 1, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => NewBuffers(1024, 1024, 33), "预分配不能超过128MiB");
+            Assert.Throws<ArgumentOutOfRangeException>(() => NewBuffers(1, 1, int.MaxValue), "小帧的引用与数组元数据也不能无限预分配");
+            Assert.Throws<ArgumentOutOfRangeException>(() => NewBuffers(1, 33554433, 0), "单帧也必须受预算限制");
+        });
+        Test("动效帧缓冲：真实捕获入口传递预备帧并保留耗尽后像素和原始时序", () =>
+        {
+            var state = NewState();
+            var buffers = NewBuffers(3, 2, 1);
+            var retained = new List<CompositionPlaybackProbe.MotionScreenFrame>();
+            for (var index = 0; index < 3; index++)
+            {
+                var source = Enumerable.Repeat((byte)(index + 1), 24).ToArray();
+                state.Frames.Enqueue(new(3, 2, source) { OriginX = 1076, OriginY = 212 });
+                var frame = CaptureWithBuffers(new(new(76, 12, 78, 13), 0), buffers, index + 1);
+                Assert.Equal(index + 1L, frame.Pixels.At);
+                Assert.True(frame.Pixels.Stable);
+                Assert.False(ReferenceEquals(source, frame.Pixels.Bytes), "边界替身须将原生像素拷入实际领取的缓冲");
+                retained.Add(frame);
+            }
+            Assert.Equal(3, state.ScreenCopies.Count);
+            for (var index = 0; index < retained.Count; index++)
+            {
+                Assert.True(retained[index].Pixels.Bytes.All(value => value == index + 1));
+                Assert.True(retained.Skip(index + 1).All(next => !ReferenceEquals(next.Pixels.Bytes, retained[index].Pixels.Bytes)));
+            }
+            retained[0].SaveAsync("anonymous-buffer-frame.png").GetAwaiter().GetResult();
+            Assert.True(ReferenceEquals(retained[0].Pixels.Bytes, state.EncodedBytes));
+        });
+        Test("动效帧缓冲：捕获尺寸不符在系统复制前失败，系统失败保持原异常且不重试", () =>
+        {
+            var state = NewState();
+            var buffers = NewBuffers(3, 2, 1);
+            Assert.Throws<ArgumentException>(() => CaptureWithBuffers(new(new(76, 12, 77, 14), 0), buffers, 1));
+            Assert.Equal(0, state.ScreenCopies.Count);
+            var failure = new IOException("actual buffered copy endpoint failed");
+            state.CaptureFailure = failure;
+            Assert.True(ReferenceEquals(failure, Assert.Catch<IOException>(() =>
+                CaptureWithBuffers(new(new(76, 12, 78, 13), 0), buffers, 2))));
+            Assert.Equal(1, state.ScreenCopies.Count);
+        });
+        Test("动效帧缓冲：停止只结束采样且保留全部已观察帧", () =>
+        {
+            var take = BufferTake(NewBuffers(3, 2, 1));
+            var frames = new List<byte[]>();
+            using var stopping = new CancellationTokenSource();
+            var elapsed = 0d;
+            MotionScreenSampler.RunAsync(() =>
+            {
+                elapsed += 10;
+                var bytes = take(3, 2);
+                Array.Fill(bytes, (byte)elapsed);
+                return bytes;
+            }, (bytes, _) =>
+            {
+                frames.Add(bytes);
+                if (frames.Count == 2) stopping.Cancel();
+            }, () => elapsed, 250, 1, stopping.Token).GetAwaiter().GetResult();
+            Assert.Equal(2, frames.Count);
+            Assert.True(frames[0].All(value => value == 10));
+            Assert.True(frames[1].All(value => value == 20));
+        });
+        Test("动效帧缓冲：订阅连续采屏在真实时钟前预备256帧，保持原范围和全帧判定", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(FindRoot(), "src/Momoka.Shell/ShellNavigationProbe.SubscriptionConnected.cs"));
+            var prepared = source.IndexOf("new MotionFrameBuffers(", StringComparison.Ordinal);
+            var clock = source.IndexOf("clock.Start();", StringComparison.Ordinal);
+            Assert.True(prepared >= 0 && clock > prepared, "全部预备像素须在原始采屏时钟启动前分配");
+            Assert.Contains("new MotionFrameBuffers(region.Area.Right - region.Area.Left + 1, region.Area.Bottom - region.Area.Top + 1, 256)", source);
+            Assert.Contains("MotionCaptureBounds Bounds, CompositionPlaybackProbe.MotionCaptureDiagnostic? Diagnostic)>(256);", source);
+            Assert.Contains("CaptureMotionFrame(handle, Stopwatch.GetTimestamp(), region, buffers)", source);
+            Assert.Contains("new(240, 70, Math.Min(size.Width / 2, 500), Math.Min(size.Height - 1, 560))", source);
+            Assert.Contains("TotalMilliseconds, 250, 1, stopping.Token", source);
+            Assert.Contains("pixels.Add((timing, sample.Pixels, sample.Bounds, sample.Diagnostic));", source);
+            Assert.DoesNotContain("GC.Collect", source);
+            Assert.DoesNotContain("NoGCRegion", source);
+        });
         Test("动效真实裁切：同次采屏分段耗时与GC计数只作诊断且不改像素和稳定判定", () =>
         {
             var state = NewState();
@@ -232,5 +357,46 @@ internal static class MotionScreenCaptureTests
         ProbeEvidenceNative.State = state;
         ProbeDisplay.Observe(1);
         return state;
+    }
+
+    private static string FindRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            if (File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) return directory.FullName;
+        throw new DirectoryNotFoundException("未找到当前 Momoka 工作树");
+    }
+
+    private static object NewBuffers(int width, int height, int capacity)
+    {
+        var type = typeof(MotionScreenSampler).Assembly.GetType("Momoka.Shell.MotionFrameBuffers");
+        Assert.NotNull(type, "连续采屏仍在真实时钟内为每一帧分配大数组，缺少有界预备帧");
+        return Unwrap(() => Activator.CreateInstance(type!, System.Reflection.BindingFlags.Instance
+            | System.Reflection.BindingFlags.NonPublic, null, [width, height, capacity], null)!);
+    }
+
+    private static Func<int, int, byte[]> BufferTake(object buffers)
+    {
+        var method = buffers.GetType().GetMethod("Take", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(method);
+        return method!.CreateDelegate<Func<int, int, byte[]>>(buffers);
+    }
+
+    private static CompositionPlaybackProbe.MotionScreenFrame CaptureWithBuffers(MotionCaptureRegion region, object buffers, long at)
+    {
+        var method = typeof(CompositionPlaybackProbe).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+            .SingleOrDefault(value => value.Name == "CaptureMotionFrame" && value.GetParameters().Length == 4);
+        Assert.NotNull(method, "真实采屏入口未接入可选预备帧");
+        Assert.True(method!.GetParameters()[3].IsOptional, "其他采屏调用必须保留默认行为");
+        return (CompositionPlaybackProbe.MotionScreenFrame)Unwrap(() => method.Invoke(null, [ProbeEvidenceState.Own, at, region, buffers])!);
+    }
+
+    private static object Unwrap(Func<object> invoke)
+    {
+        try { return invoke(); }
+        catch (System.Reflection.TargetInvocationException error) when (error.InnerException is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error.InnerException).Throw();
+            throw;
+        }
     }
 }

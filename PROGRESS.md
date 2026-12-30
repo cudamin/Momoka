@@ -13,11 +13,19 @@
 - 生命周期：离页立即取消请求、图片加载和操作权限，保留源卡片集合与已解码封面供平台下一帧捕获；再次 Attach 或最终 Release 时才清理上一趟呈现。主页同时退订可用性通知，旧代次排队回调不能清空保留的源图。
 - 验证入口：新增 `SubscriptionConnectedShellAsync` 从正式 Shell 的 HomePage 和 MoviePilotSubscriptionsPage 两个页面，经 `SubscriptionCover` 的 UIA Invoke 进入生产 `OpenSubscription` 与真实详情。两入口都覆盖稳定有图，以及刚到图的真实淡入仍在运行时立即 UIA 点击。稳定有图的 Full 从调用控件前连续采屏到高清图替换后；刚到图只验淡入正在运行且不透明度小于 1、Prepare 停止淡入并恢复不透明、源图保留、详情立即复用、原生 Started／Completed 及高清替换，不跑连续采样，不能充当连续性通过。关闭动画与缺图分别检查普通导航回退。
 - 连续性判据：source／target 由控件几何独立投影到屏幕像素，不能用首末采样反推期望位置；允许平台原生 Gravity 弧线，但必须观察到端点之间的实际飞行帧。Full 且系统动画有效时必须完成原生验收，静态回退不能冒充 Full 通过；最大采样间隔与单次捕获耗时的 25 ms 上限不放宽，超限记未验证。
-- 本轮状态：本轮开发件 8 态及稳定图连续采样通过，候选产物未验。第 335 条仍开放，未合并、未推送。
-- v7 开发件原生补验：运行 `shell-probe-20261230-050736700-19372`，主页与订阅库各自稳定 Full、刚到图、Off、缺图共 8 态全部通过；MoviePilot 主屏整分区最终 44/44，失败 0、退出 0，`screenFailure=false`，报告 `artifacts/popular-shimmer/continuity-debug-v7/summary.json`。此处只确认本轮开发件，不代表最终带探针／普通候选、prove 或快捷方式已复验。
+- 本轮状态：本轮开发件 8 态及稳定图连续采样通过，候选连续性仍未验证。第 335 条仍开放，未合并、未推送。
+- v7 开发件原生补验：运行 `shell-probe-20261230-050736700-19372`，主页与订阅库各自稳定 Full、刚到图、Off、缺图共 8 态全部通过；MoviePilot 主屏整分区最终 44/44，失败 0、退出 0，`screenFailure=false`，报告 `artifacts/popular-shimmer/continuity-debug-v7/summary.json`。该次只确认开发件，发布候选与普通启动结果分别见下项，不能复用此数字代表候选通过。
 - v7 订阅库稳定 Full：161 帧、42 个中段、0 空白，最大起点间隔 17.7031 ms，判定 `passed`，最大单次捕获 17.6900 ms。v7 主页稳定 Full：119 帧、42 个中段、0 空白，最大起点间隔 8.6134 ms，判定 `passed`，最大单次捕获 8.6051 ms。全部帧 Stable=true；两入口均从 UIA Invoke 前采样至高清替换后的落位，25 ms 门槛不变。
 - v7 两入口刚到图：`arrivalRunningAtClick`、`arrivalStoppedByPreparation` 均为 true，源图保留、详情立即复用、Started／Completed 与高清替换均经断言；刚到图不跑连续采样。v7 Off／缺图均打开与读取各一次、零服务写入，沿普通导航正确回退。原始证据为该 run 的 `logs/mp-{wall,home}-shell-full-continuity.json` 与 `logs/mp-subscription-shell-connected.json`；运行截图在同目录，刚到图高清替换由记录落盘前的断言确认。
 - v7 Shell Release/x64 构建 0 警告、0 错误，耗时 2:37.38，日志 `artifacts/popular-shimmer/continuity-native-v7-build.log`；程序集 `Momoka.dll` 的 SHA256 为 `9A5B3B9E7FFBFF2EC58C4BB7EE41006030D03842FD5B45331F14ED5B8485F337`。v7 架构 17/17，失败 0、跳过 0，日志 `artifacts/popular-shimmer/continuity-stage-final-architecture.log`。
+- f70af261 发布候选两轮历史：同源码提交 `f70af26178c63e21613e6d0efd623dd36e07bb8d`、工作区干净生成普通与带探针候选，两份均为 546 文件且发布校验通过；身份清单 `artifacts/popular-shimmer/continuity-candidate-hashes-f70af261.json`，独立目录为 `artifacts/candidates/popular-shimmer-f70af261/publish/win-x64/` 与 `artifacts/probe-candidates/popular-shimmer-f70af261/win-x64/`。
+- 候选首轮 `shell-probe-20261230-052631970-11396`：主屏整分区 43/44，失败 1、退出 1，`screenFailure=false`，报告 `artifacts/popular-shimmer/continuity-candidate-f70af261/summary.json`。首轮订阅库稳定 Full 为 166 帧、43 个中段、0 空白，最大间隔 19.9518 ms，判定 passed；主页为 117 帧、43 个中段、0 空白，最大间隔 151.2335 ms，判定 `unverified: capture-gap-exceeds-limit`，仍未验证。
+- 候选原样复跑 `shell-probe-20261230-053652181-3748`：同一候选主屏整分区仍为 43/44，失败 1、退出 1，`screenFailure=false`，报告 `artifacts/popular-shimmer/continuity-candidate-f70af261-retry/summary.json`。复跑订阅库稳定 Full 为 166 帧、43 个中段、0 空白，最大间隔 16.0633 ms，判定 passed；主页为 115 帧、43 个中段、0 空白，最大间隔 155.4231 ms，仍未验证。两轮均仅执行订阅库四态与主页稳定 Full，主页后 3 态因断言中止而未执行，不能记为候选 8 态通过。
+- 候选慢帧诊断：主页两轮单次捕获分别为 151.2240/155.4153 ms，`CopyMs` 分别为 151.0011/155.2490 ms，GC 计数差值均为 1/1/1；复制阶段与回收同窗，不能确定唯一根因。两轮已捕获帧均无空白，仍因超过 25 ms 拒绝通过；不以像素无空白替代连续性实证。原始 JSON 保留在两轮归档的 `raw-evidence/`，复跑日志审阅为 `artifacts/popular-shimmer/continuity-candidate-f70af261-retry/continuity-candidate-retry-log-review.json`，失败现场不删。
+- f70af261 普通候选启动：Doctor 5 项、prove 11 项均通过，主屏 `pass`，窗口出现 1729 ms、工作集 501.9 MB，报告 `artifacts/popular-shimmer/continuity-proof-home-f70af261/manifest.json`，本轮实屏已核正常；该次只能证明此普通候选启动，不能代替新候选启动与快捷方式核对。新双候选仍待构建与实屏验证，第 335 条仍开放。
+- 订阅连续性探针独立帧预分配：在真实采屏时钟前预备 256 个独立像素帧与观测列表容量，每个缓冲只交出一次；128 MiB 只限预分配（计入数组与引用开销），耗尽后继续分配并保留全部帧，尺寸不符或预算溢出明确拒绝。此处不改变生产封面导航、像素和几何采样，25 ms 门槛不变、不滤帧、不重复使用旧帧。
+- 缓冲红测 52 项、44 过、8 败、0 跳过，日志 `artifacts/motion-frame-buffers/red-tests.log`；修复后三组 92/92，日志 `artifacts/motion-frame-buffers/green-tests.log`；根扩四组 118/118，失败 0、跳过 0，日志 `artifacts/motion-frame-buffers/main-regression.log`；主测编译 0 警告、0 错误，日志 `artifacts/motion-frame-buffers/green-build.log`。这些定向回归不能代替新候选连续性实屏验收。
+- 缓冲 Shell 构建 0 警告、0 错误，耗时 2:29.19，日志 `artifacts/motion-frame-buffers/shell-build.log`；定向格式检查 exit 0，日志 `artifacts/motion-frame-buffers/format.log`；传入本次 Shell 的架构 17/17，日志 `artifacts/motion-frame-buffers/architecture-with-shell.log`；首次无参启动 exit 2 保留于 `artifacts/motion-frame-buffers/architecture.log`，未执行用例，不计作用例失败。
 - 早期 dev 结果历史：首轮 43/44，探针服务接线已修；第二轮 42/44，连续性检查器将原生 Gravity 弧线误拒，且采屏有大间隙，因此当时连续性仍记未验证；另一取消后重新订阅用例被 Chrome 遮挡，不能算当轮实屏通过。原始失败保留，不以本次八态通过改写旧结果。
 - v5 原生补验：主屏 MoviePilot 分区 43/44，唯一红项为正式 Shell 的封面连续进入详情，判定 `unverified: invalid-or-unstable-capture`，连续性仍未验证；归档 `artifacts/popular-shimmer/continuity-debug-v5/summary.json`。161 帧原始数据中首 3 帧与约 305 ms 开始的索引 43 帧均为 `Stable=false`；旧原始数据未保留逐帧 before/after 与像素几何诊断，不能定位不稳定原因，也不能把提前拒绝时的 `MaxGapMs=0` 解释为零间隔。
 - v6 诊断补验：每帧保存 `MotionCaptureBounds`、before/after 客户区与实际像素原始几何，`captures` 连同时间与诊断完整输出；`Evaluate` 仍使用全帧、不筛选，25 ms 门槛不变。v6 原生结果按历史保留于下项；诊断扩展本身不能代替原生连续性通过，v7 开发件实屏结果见上项。
@@ -32,6 +40,7 @@
 - 诊断状态文档补验：新增直接覆盖 v5 未验证、v6 原始几何、启动失败与离线结果边界的两项测试及 52 个拒绝反例；完整验证技能测试 77/77，失败 0、跳过 0。旧状态红测、新增启动状态红测及更新后绿测保留在 `artifacts/popular-shimmer/continuity-diagnostic-docs/`；这些文档检查不能代替原生验收。
 - v6 实测与 v7 阶段诊断文档补验：扩展上述直接状态断言及 52 个拒绝反例，完整验证技能测试仍为 77/77，失败 0、跳过 0；更新前红测与更新后绿测位于 `artifacts/popular-shimmer/continuity-capture-stage-docs/`，只证明记录边界与数值匹配。
 - v7 开发件状态文档补验：新增一项 v7 测量与交付边界反例测试，扩展当前状态及历史断言；完整验证技能测试 78/78，失败 0、跳过 0。旧状态与最终分区数字更新前的红测、更新后绿测及文档检查位于 `artifacts/popular-shimmer/continuity-v7-docs/`；本次直接覆盖的 v7 新增反例为 48 项，另扩展架构当前状态反例。
+- f70af261 候选失败与缓冲文档补验：新增两项直接状态／反例测试，覆盖 76 个候选及缓冲拒绝反例，另扩展 4 个配方反例；完整验证技能测试 80/80，失败 0、跳过 0。两轮候选、缓冲行为与 Shell 实证的更新前红测及更新后绿测保留在 `artifacts/popular-shimmer/continuity-candidate-failure-docs/`；当前候选连续性仍未验证，文档检查不构成交付通过。
 - 证据边界：`d414b63a` 及其原生回执、首尾截图、候选和启动数字属于历史，不能代表本轮正式 Shell 连续性通过；下方完整保留历史记录。采样连续只说明已捕获帧中未观察到缺图，不代表穷尽 DWM 呈现帧或自然帧率。
 - 状态：工作树 `.claude/worktrees/popular-shimmer`，分支 `fix/popular-shimmer`，未合并、未推送，第 335 条仍开放；本轮开发件八态及主屏整分区已验，最终候选与统一交付仍待完成。
 

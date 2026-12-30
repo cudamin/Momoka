@@ -12,7 +12,7 @@
 - `mp-popular-loading` 核对热门海报等待、到图、失败、缺图与离页迟到，以及完整、精简和关闭动画的占位。
 - `mp-popular-navigation` 从热门海报进入详情，完整和关闭两档都只普通导航、正常取图，不准备封面关联动画。
 - `mp-subscription-connected` 从订阅库「详情」海报墙进入详情，核对源图接力、原生前进动画完成及详情图替换，另验关闭动画与缺图回退。
-- `mp-subscription-shell-connected` 从正式 Shell 的主页订阅与订阅库「详情」海报墙进入详情，采样覆盖离页至高清图接替，核对来源保留、原生前进动画与关闭／缺图回退；本轮开发件 8 态及稳定图连续采样通过，候选产物未验。
+- `mp-subscription-shell-connected` 从正式 Shell 的主页订阅与订阅库「详情」海报墙进入详情，采样覆盖离页至高清图接替，核对来源保留、原生前进动画与关闭／缺图回退；本轮开发件 8 态及稳定图连续采样通过，候选连续性仍未验证。
 
 ## How to get to it (user POV)
 
@@ -68,7 +68,9 @@ if ($LASTEXITCODE -ne 0) { throw 'MoviePilot 分区验证失败。' }
 
 刚到图场景须先暂缓真实图片响应，放行后观察 `ArtworkArrival.CurrentBoard(sourceSurface) != null` 且 `sourceSurface.Opacity < 1`，在真实淡入仍在运行时立即 UIA Invoke；Prepare 后须 `CurrentBoard == null` 且 `Opacity == 1`，并核对源卡片／位图／画刷保留、详情立即复用同一位图、原生 Started／Completed 且终态唯一、高清替换。读取总回执中 `mp-{home,wall}-shell-arriving` 的 `arrivalRunningAtClick`、`arrivalStoppedByPreparation` 和接图证据；刚到图不跑连续采样，不能充当连续性通过，淡入初期的截图也不能替代稳定图的连续飞行实证。Off 与缺图各自核对普通导航、单次打开和读取、零服务写入。
 
-本轮开发件 8 态及稳定图连续采样通过，候选产物未验。v7 运行 `shell-probe-20261230-050736700-19372` 的主页／订阅库稳定 Full、刚到图、Off、缺图八态均通过；稳定 Full 订阅库为 161 帧、42 个中段、0 空白，最大间隔 17.7031 ms，主页为 119 帧、42 个中段、0 空白，最大间隔 8.6134 ms，均为 `passed`。刚到图两入口的 `arrivalRunningAtClick`、`arrivalStoppedByPreparation` 均为 true，源图保留、立即复用、Started／Completed 与高清替换均经断言，仍不计连续采样；Off／缺图打开与读取各一次、零服务写入。MoviePilot 主屏整分区最终 44/44，失败 0、退出 0，`screenFailure=false`，报告 `artifacts/popular-shimmer/continuity-debug-v7/summary.json`。早期 dev 首轮 43/44 的探针服务接线已修；第二轮 42/44 的 Gravity 弧线误拒与大间隙、取消重新订阅的 Chrome 遮挡，以及 v4／v5／v6 未通过完整连续性验收的记录均按历史保留，详见 [PROGRESS](../../../../PROGRESS.md)。采样连续只说明已捕获帧中未观察到缺图，不代表穷尽 DWM 呈现帧或自然帧率；间隔过大、端点或中间位置未观察到时应记未验证。
+订阅连续性探针在采屏时钟开始前预备 256 个独立像素帧，128 MiB 仅限制预分配；每帧独立保留，耗尽后继续分配，不能因此提前停止或丢弃帧。全部帧仍交给原判定器，最大间隔与单次捕获的 25 ms 门槛不变。`f70af261` 发布候选两次均因主页采样超限记未验证，仅执行订阅库四态与主页稳定 Full；新缓冲回归不等于新候选通过，历史与待验入口见 [PROGRESS](../../../../PROGRESS.md)。
+
+本轮开发件 8 态及稳定图连续采样通过，候选连续性仍未验证。v7 运行 `shell-probe-20261230-050736700-19372` 的主页／订阅库稳定 Full、刚到图、Off、缺图八态均通过；稳定 Full 订阅库为 161 帧、42 个中段、0 空白，最大间隔 17.7031 ms，主页为 119 帧、42 个中段、0 空白，最大间隔 8.6134 ms，均为 `passed`。刚到图两入口的 `arrivalRunningAtClick`、`arrivalStoppedByPreparation` 均为 true，源图保留、立即复用、Started／Completed 与高清替换均经断言，仍不计连续采样；Off／缺图打开与读取各一次、零服务写入。MoviePilot 主屏整分区最终 44/44，失败 0、退出 0，`screenFailure=false`，报告 `artifacts/popular-shimmer/continuity-debug-v7/summary.json`。早期 dev 首轮 43/44 的探针服务接线已修；第二轮 42/44 的 Gravity 弧线误拒与大间隙、取消重新订阅的 Chrome 遮挡，以及 v4／v5／v6 未通过完整连续性验收的记录均按历史保留，详见 [PROGRESS](../../../../PROGRESS.md)。采样连续只说明已捕获帧中未观察到缺图，不代表穷尽 DWM 呈现帧或自然帧率；间隔过大、端点或中间位置未观察到时应记未验证。
 
 ## Gotchas
 
