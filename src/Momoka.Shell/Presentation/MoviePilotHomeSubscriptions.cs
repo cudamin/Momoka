@@ -14,6 +14,8 @@ internal sealed class MoviePilotHomeSubscriptions
     private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
     private Action<MoviePilotSubscription>? _open;
     private Action<string>? _openLibrary;
+    private int _visit;
+    private bool _active;
     internal MoviePilotService? Service { get; private set; }
     internal MoviePilotSubscriptionsViewModel ViewModel { get; } = new();
     internal MoviePilotHomeRow Movies { get; }
@@ -32,6 +34,7 @@ internal sealed class MoviePilotHomeSubscriptions
         Release();
         Service = service;
         _open = open;
+        _active = true;
         service.AvailabilityChanged += OnAvailabilityChanged;
         ViewModel.Attach(service);
         _ = ViewModel.ReloadAsync();
@@ -39,18 +42,36 @@ internal sealed class MoviePilotHomeSubscriptions
 
     internal void Release()
     {
-        if (Service is { } service) service.AvailabilityChanged -= OnAvailabilityChanged;
+        StopWork();
         Service = null;
         ViewModel.Cancel();
-        _open = null;
     }
 
-    private void OnAvailabilityChanged(object? sender, EventArgs args) => _dispatcher.TryEnqueue(() =>
+    internal void CancelForNavigation()
     {
-        if (!ReferenceEquals(sender, Service)) return;
-        ViewModel.RefreshAvailability();
-        if (Service?.Available == true && !ViewModel.Busy && !ViewModel.Working) _ = ViewModel.ReloadAsync();
-    });
+        StopWork();
+        ViewModel.CancelForNavigation();
+    }
+
+    private void StopWork()
+    {
+        _visit++;
+        _active = false;
+        if (Service is { } service) service.AvailabilityChanged -= OnAvailabilityChanged;
+        _open = null;
+        _openLibrary = null;
+    }
+
+    private void OnAvailabilityChanged(object? sender, EventArgs args)
+    {
+        var visit = _visit;
+        _dispatcher.TryEnqueue(() =>
+        {
+            if (!_active || visit != _visit || !ReferenceEquals(sender, Service)) return;
+            ViewModel.RefreshAvailability();
+            if (Service?.Available == true && !ViewModel.Busy && !ViewModel.Working) _ = ViewModel.ReloadAsync();
+        });
+    }
 
     internal void Open(MoviePilotSubscriptionCard card)
     {

@@ -175,11 +175,17 @@ public sealed partial class MoviePilotSubscriptionCard : ObservableObject
         finally { if (ReferenceEquals(_backdropLoad, pending)) _backdropLoad = null; }
     }
 
+    internal void CancelImageLoads()
+    {
+        _imageLoad?.Cancel(); _imageLoad = null;
+        _backdropLoad?.Cancel(); _backdropLoad = null;
+        _avatarLoad?.Cancel(); _avatarLoad = null;
+    }
+
     public void Release()
     {
-        _imageLoad?.Cancel(); _imageLoad = null; Poster = null;
-        _backdropLoad?.Cancel(); _backdropLoad = null; Backdrop = null;
-        _avatarLoad?.Cancel(); _avatarLoad = null; SubscriberAvatar = null;
+        CancelImageLoads();
+        Poster = null; Backdrop = null; SubscriberAvatar = null;
     }
 }
 
@@ -929,12 +935,39 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
     [RelayCommand]
     private Task RefreshAsync() => ReloadAsync();
 
-    public override void Cancel()
+    // 与普通媒体库离页一致：工作和权限立即失效，保留源集合与已解码封面，供平台捕获连接动画。
+    // 下一次 Attach 仍走完整 Cancel，最终释放上一趟呈现。
+    internal void CancelForNavigation()
+    {
+        CancelWork();
+        foreach (var card in Movies.Concat(Series)) card.CancelImageLoads();
+        Selected?.CancelImageLoads();
+        foreach (var row in _episodes) row.Retire();
+        _playbackOwner = null;
+        Working = false;
+        WallSearchBusy = false;
+        WallRefreshBusy = false;
+        WallMetadataBusy = false;
+        base.Cancel();
+        RefreshCommands();
+        RaisePermissions();
+    }
+
+    private void CancelWork()
     {
         _lifetime?.Cancel(); _lifetime?.Dispose(); _lifetime = null;
         _ownsSearchCard = null;
         _refreshSearchSubscriptions = null;
         _playbackScope = null; _play = null;
+        _search = null;
+        _wallActive = false;
+        _wallListPending = false;
+        _wallListPendingSilent = true;
+    }
+
+    public override void Cancel()
+    {
+        CancelWork();
         ClearFileResults("正在读取文件统计…");
         Working = false;
         FilterIndex = 0;

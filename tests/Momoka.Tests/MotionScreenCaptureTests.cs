@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Momoka.Shell;
 using static Momoka.Tests.TestHarness;
 
@@ -7,6 +8,74 @@ internal static class MotionScreenCaptureTests
 {
     internal static void Register()
     {
+        Test("动效真实裁切：同次采屏分段耗时与GC计数只作诊断且不改像素和稳定判定", () =>
+        {
+            var state = NewState();
+            var bytes = new byte[129 * 221 * 4];
+            state.Frames.Enqueue(new(129, 221, bytes) { OriginX = 1076, OriginY = 212 });
+            var collections = new[] { GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2) };
+            var started = Stopwatch.GetTimestamp();
+            var captured = CompositionPlaybackProbe.CaptureMotionFrame(ProbeEvidenceState.Own, 123,
+                new(new(76, 12, 204, 232), 1));
+            var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            var completedCollections = new[] { GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2) };
+            var diagnostic = captured.GetType().GetProperty("Diagnostic",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(captured);
+            Assert.NotNull(diagnostic);
+            object Read(string property)
+            {
+                var found = diagnostic!.GetType().GetProperty(property);
+                Assert.NotNull(found, $"同次捕获诊断缺少 {property}");
+                return found!.GetValue(diagnostic)!;
+            }
+            var stages = new[] { "ReadBoundsMs", "GuardMs", "CopyMs", "AfterBoundsMs" }
+                .Select(property => (double)Read(property)).ToArray();
+            Assert.True(stages.All(value => double.IsFinite(value) && value >= 0));
+            Assert.True(stages.Sum() <= elapsed + 0.001, "分段总时长不能超出同次采屏调用的外层时长");
+            for (var generation = 0; generation < collections.Length; generation++)
+            {
+                var count = (int)Read($"Gen{generation}Collections");
+                Assert.True(count >= 0 && count <= completedCollections[generation] - collections[generation],
+                    "同次捕获的GC计数必须落在外层观测范围内");
+            }
+            Assert.Equal(1, state.ScreenCopies.Count);
+            Assert.True(ReferenceEquals(bytes, captured.Pixels.Bytes));
+            Assert.True(captured.Pixels.Stable);
+        });
+        Test("动效真实裁切：同帧记录前后客户区与原始像素几何供不稳定诊断", () =>
+        {
+            foreach (var change in new[] { "stable", "move", "resize", "origin", "size" })
+            {
+                var state = NewState();
+                state.Frames.Enqueue(new(change == "size" ? 128 : 129, 221, new byte[129 * 221 * 4])
+                { OriginX = change == "origin" ? 1077 : 1076, OriginY = 212 });
+                state.AfterScreenCopy = () =>
+                {
+                    if (change == "move") state.CurrentOriginX++;
+                    if (change == "resize") state.ClientWidth--;
+                };
+                var captured = CompositionPlaybackProbe.CaptureMotionFrame(ProbeEvidenceState.Own, 123,
+                    new(new(76, 12, 204, 232), 1));
+                var diagnostic = captured.GetType().GetProperty("Diagnostic",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(captured);
+                Assert.NotNull(diagnostic, "每帧须保留稳定判定所用的原始几何，不能事后重采");
+                int Read(string property) => (int)diagnostic!.GetType().GetProperty(property)!.GetValue(diagnostic)!;
+                Assert.Equal(1000, Read("BeforeLeft"));
+                Assert.Equal(1000, Read("BeforeWidth"));
+                Assert.Equal(change == "move" ? 1001 : 1000, Read("AfterLeft"));
+                Assert.Equal(change == "resize" ? 999 : 1000, Read("AfterWidth"));
+                Assert.Equal(200, Read("BeforeTop"));
+                Assert.Equal(200, Read("AfterTop"));
+                Assert.Equal(720, Read("BeforeHeight"));
+                Assert.Equal(720, Read("AfterHeight"));
+                Assert.Equal(change == "origin" ? 1077 : 1076, Read("OriginX"));
+                Assert.Equal(212, Read("OriginY"));
+                Assert.Equal(change == "size" ? 128 : 129, Read("Width"));
+                Assert.Equal(221, Read("Height"));
+                Assert.Equal(change == "stable", captured.Pixels.Stable);
+                Assert.Equal(1, state.ScreenCopies.Count);
+            }
+        });
         Test("动效真实裁切：只拷贝已发布ROI，原客户区坐标与同帧PNG完整保留", () =>
         {
             var state = NewState();

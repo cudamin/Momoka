@@ -18,6 +18,15 @@ namespace Momoka.Tests
     {
         internal static void Register()
         {
+            Test("页面释放契约：导航立即停工作，保留呈现由下次挂载或最终释放清理", () =>
+            {
+                var contract = File.ReadAllText(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "IShellContent.cs"));
+                Assert.Contains("cancel work and revoke permissions immediately", contract);
+                Assert.Contains("lighter navigation path", contract);
+                Assert.Contains("retained presentation is cleared by the next", contract);
+                Assert.Contains("<c>Attach</c> or final release and unload", contract);
+                Assert.DoesNotContain("Every implementation is also what its <c>OnNavigatedFrom</c> runs", contract);
+            });
             Test("热门订阅：筛选行及空白、错误反馈共用已声明的视图命名空间", () =>
             {
                 var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPopularView.xaml"));
@@ -74,6 +83,27 @@ namespace Momoka.Tests
                     page.ContractNavigateTo(Request(key));
                     page.ContractNavigateFrom();
                     Assert.False(page.ContractWallActive);
+                });
+                Test("订阅封面导航：离页停工作并保留原海报墙到下次挂载 " + key, () =>
+                {
+                    var page = new MoviePilotSubscriptionsPage();
+                    var request = Request(key);
+                    page.ContractNavigateTo(request);
+                    var source = page.ViewModel;
+                    var cancellations = source.Cancels;
+
+                    page.ContractNavigateFrom();
+
+                    Assert.False(page.ContractWallActive);
+                    Assert.True(ReferenceEquals(source, page.ViewModel), "源卡片绑定的属主必须留到平台捕获封面");
+                    Assert.Equal(0, page.ContractPosterWallDetaches, "导航不能在动画捕获源前拆掉海报墙");
+                    Assert.Equal(cancellations, source.Cancels, "离页不能完整清空呈现集合");
+                    Assert.Equal(1, source.NavigationCancels, "离页必须立即取消工作");
+
+                    page.ContractNavigateTo(request);
+                    Assert.Equal(1, page.ContractPosterWallDetaches, "下次挂载完整释放上一趟呈现");
+                    page.Release();
+                    Assert.Equal(2, page.ContractPosterWallDetaches);
                 });
             }
             Test("订阅库接线：主页标题入口带着自己的媒体类型铺海报墙", () =>

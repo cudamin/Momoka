@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Momoka.Shell.Interop;
 using Momoka.Shell.Windowing;
@@ -18,26 +19,49 @@ internal static partial class CompositionPlaybackProbe
     // Motion screen ROI capture; source-linked tests replace only native bounds/BitBlt/encoder endpoints.
     internal sealed record MotionScreenFrame(ResizeScreenFrame Pixels, MotionCaptureBounds Bounds, MotionCaptureRegion? Region)
     {
+        internal MotionCaptureDiagnostic? Diagnostic { get; init; }
         internal Task SaveAsync(string path) => Pixels.SaveAsync(path);
     }
 
+    internal sealed record MotionCaptureDiagnostic(int BeforeLeft, int BeforeTop, int BeforeWidth, int BeforeHeight,
+        int AfterLeft, int AfterTop, int AfterWidth, int AfterHeight, int OriginX, int OriginY, int Width, int Height,
+        double ReadBoundsMs, double GuardMs, double CopyMs, double AfterBoundsMs,
+        int Gen0Collections, int Gen1Collections, int Gen2Collections);
+
     internal static MotionScreenFrame CaptureMotionFrame(IntPtr handle, long at, MotionCaptureRegion? region)
     {
+        var gen0 = GC.CollectionCount(0);
+        var gen1 = GC.CollectionCount(1);
+        var gen2 = GC.CollectionCount(2);
+        var started = Stopwatch.GetTimestamp();
         var before = ReadScreenClientRect(handle);
         var bounds = MotionCaptureBounds.Create(before.Left, before.Top, before.Width, before.Height, region?.Area);
+        var readBoundsAt = Stopwatch.GetTimestamp();
         // Retain whole-client ownership and additionally guard the actual sampled ROI.
         GuardVisible(handle, before.Left, before.Top, before.Width, before.Height);
         GuardVisible(handle, bounds.ScreenLeft, bounds.ScreenTop, bounds.Width, bounds.Height);
+        var guardedAt = Stopwatch.GetTimestamp();
         ScreenPixels screen;
         try { screen = CopyScreen(bounds.ScreenLeft, bounds.ScreenTop, bounds.Width, bounds.Height); }
         catch (InvalidOperationException) when (!SameRect(before, ReadScreenClientRect(handle)))
         {
             return new(new(bounds.Width, bounds.Height, [], false, at), bounds, region);
         }
+        var copiedAt = Stopwatch.GetTimestamp();
         var after = ReadScreenClientRect(handle);
+        var afterBoundsAt = Stopwatch.GetTimestamp();
         var stable = SameRect(before, after) && screen.OriginX == bounds.ScreenLeft && screen.OriginY == bounds.ScreenTop
             && screen.Width == bounds.Width && screen.Height == bounds.Height;
-        return new(new(screen.Width, screen.Height, screen.Bytes, stable, at), bounds, region);
+        return new(new(screen.Width, screen.Height, screen.Bytes, stable, at), bounds, region)
+        {
+            Diagnostic = new(before.Left, before.Top, before.Width, before.Height,
+                after.Left, after.Top, after.Width, after.Height, screen.OriginX, screen.OriginY, screen.Width, screen.Height,
+                Stopwatch.GetElapsedTime(started, readBoundsAt).TotalMilliseconds,
+                Stopwatch.GetElapsedTime(readBoundsAt, guardedAt).TotalMilliseconds,
+                Stopwatch.GetElapsedTime(guardedAt, copiedAt).TotalMilliseconds,
+                Stopwatch.GetElapsedTime(copiedAt, afterBoundsAt).TotalMilliseconds,
+                GC.CollectionCount(0) - gen0, GC.CollectionCount(1) - gen1, GC.CollectionCount(2) - gen2)
+        };
     }
 
     private static NativeRect ReadScreenClientRect(IntPtr handle)

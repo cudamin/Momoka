@@ -57,6 +57,56 @@ namespace Momoka.Tests
                 }
                 finally { home.Release(); page.Release(); }
             });
+            Test("主页订阅封面离页保留源服务与列表但撤销点击和标题入口", () =>
+            {
+                using var client = new MoviePilotClient();
+                using var service = Service(client);
+                var owner = new MoviePilotHomeSubscriptions();
+                var opens = 0;
+                owner.Attach(service, _ => opens++);
+                owner.UseLibrary(_ => opens++);
+                var card = new Momoka.Shell.ViewModels.MoviePilotSubscriptionCard(new()
+                { Id = 1, Media = new() { Title = "匿名封面" }, Data = default });
+                owner.ViewModel.Movies.Add(card);
+                owner.Open(card);
+                owner.OpenLibrary("moviepilot:movies");
+                Assert.Equal(2, opens);
+                var cancelled = owner.ViewModel.Cancels;
+
+                owner.CancelForNavigation();
+
+                Assert.True(ReferenceEquals(service, owner.Service));
+                Assert.True(ReferenceEquals(card, owner.ViewModel.Movies.Single()));
+                Assert.Equal(cancelled, owner.ViewModel.Cancels);
+                Assert.Equal(1, owner.ViewModel.NavigationCancels);
+                owner.Open(card);
+                owner.OpenLibrary("moviepilot:movies");
+                Assert.Equal(2, opens, "离页不能继续输入导航");
+                owner.Attach(service, _ => opens++);
+                Assert.True(owner.ViewModel.Cancels > cancelled);
+                owner.Release();
+                Assert.Null(owner.Service);
+            });
+            Test("订阅封面离页与同服务重入后拒绝上次访问的已排队连接通知", () =>
+            {
+                using var client = new MoviePilotClient();
+                using var service = Service(client);
+                var owner = new MoviePilotHomeSubscriptions();
+                owner.Attach(service, null);
+                var changed = typeof(MoviePilotHomeSubscriptions).GetMethod("OnAvailabilityChanged",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+                changed.Invoke(owner, [service, EventArgs.Empty]);
+                owner.CancelForNavigation();
+                owner.Attach(service, null);
+                var notifications = 0;
+                owner.Changed += () => notifications++;
+                Microsoft.UI.Dispatching.DispatcherQueue.Current.Drain();
+                Assert.Equal(0, notifications, "上次访问的通知不能借用同一服务的新访问");
+                changed.Invoke(owner, [service, EventArgs.Empty]);
+                Microsoft.UI.Dispatching.DispatcherQueue.Current.Drain();
+                Assert.Equal(1, notifications, "当前访问的通知仍正常分发");
+                owner.Release();
+            });
         }
 
         private static MoviePilotService Service(MoviePilotClient client) => new(client,

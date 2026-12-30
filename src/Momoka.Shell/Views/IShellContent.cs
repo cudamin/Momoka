@@ -18,9 +18,11 @@ internal interface IShellContent
     object? NavigationRequest { get; }
 
     /// <summary>
-    /// Drops everything this page is holding: in-flight loads, event subscriptions, open flyouts.
-    /// Every implementation is also what its <c>OnNavigatedFrom</c> runs, so a page has one teardown
-    /// body rather than two that drift.
+    /// Performs final cleanup of page work and presentation: in-flight loads, event subscriptions,
+    /// open flyouts and retained content. Both this entry point and <c>OnNavigatedFrom</c> must
+    /// cancel work and revoke permissions immediately. A lighter navigation path may keep the source
+    /// visual tree available for a connected animation; retained presentation is cleared by the next
+    /// <c>Attach</c> or final release and unload.
     /// <para>
     /// It exists as a separate entry point because signing out and switching accounts do not navigate —
     /// they drop the page by assigning <c>ContentFrame.Content = null</c>, and that assignment does not

@@ -7,7 +7,35 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
-# 2026-12-30 MoviePilot 封面动画范围更正（独立工作树，本分支体验完成）
+# 2026-12-30 MoviePilot 主页与订阅库封面连续性补验（开发件已验，候选待验）
+
+- 本轮范围：主页订阅与订阅库「详情」海报墙共用媒体库的连接动画生命周期；热门订阅仅保留加载流光，封面点击走普通导航。主页封面经 `MoviePilotSubscriptionsView`，订阅库封面经 `MoviePilotSubscriptionPosterWallView`，均沿原有订阅打开路径进入详情。
+- 生命周期：离页立即取消请求、图片加载和操作权限，保留源卡片集合与已解码封面供平台下一帧捕获；再次 Attach 或最终 Release 时才清理上一趟呈现。主页同时退订可用性通知，旧代次排队回调不能清空保留的源图。
+- 验证入口：新增 `SubscriptionConnectedShellAsync` 从正式 Shell 的 HomePage 和 MoviePilotSubscriptionsPage 两个页面，经 `SubscriptionCover` 的 UIA Invoke 进入生产 `OpenSubscription` 与真实详情。两入口都覆盖稳定有图，以及刚到图的真实淡入仍在运行时立即 UIA 点击。稳定有图的 Full 从调用控件前连续采屏到高清图替换后；刚到图只验淡入正在运行且不透明度小于 1、Prepare 停止淡入并恢复不透明、源图保留、详情立即复用、原生 Started／Completed 及高清替换，不跑连续采样，不能充当连续性通过。关闭动画与缺图分别检查普通导航回退。
+- 连续性判据：source／target 由控件几何独立投影到屏幕像素，不能用首末采样反推期望位置；允许平台原生 Gravity 弧线，但必须观察到端点之间的实际飞行帧。Full 且系统动画有效时必须完成原生验收，静态回退不能冒充 Full 通过；最大采样间隔与单次捕获耗时的 25 ms 上限不放宽，超限记未验证。
+- 本轮状态：本轮开发件 8 态及稳定图连续采样通过，候选产物未验。第 335 条仍开放，未合并、未推送。
+- v7 开发件原生补验：运行 `shell-probe-20261230-050736700-19372`，主页与订阅库各自稳定 Full、刚到图、Off、缺图共 8 态全部通过；MoviePilot 主屏整分区最终 44/44，失败 0、退出 0，`screenFailure=false`，报告 `artifacts/popular-shimmer/continuity-debug-v7/summary.json`。此处只确认本轮开发件，不代表最终带探针／普通候选、prove 或快捷方式已复验。
+- v7 订阅库稳定 Full：161 帧、42 个中段、0 空白，最大起点间隔 17.7031 ms，判定 `passed`，最大单次捕获 17.6900 ms。v7 主页稳定 Full：119 帧、42 个中段、0 空白，最大起点间隔 8.6134 ms，判定 `passed`，最大单次捕获 8.6051 ms。全部帧 Stable=true；两入口均从 UIA Invoke 前采样至高清替换后的落位，25 ms 门槛不变。
+- v7 两入口刚到图：`arrivalRunningAtClick`、`arrivalStoppedByPreparation` 均为 true，源图保留、详情立即复用、Started／Completed 与高清替换均经断言；刚到图不跑连续采样。v7 Off／缺图均打开与读取各一次、零服务写入，沿普通导航正确回退。原始证据为该 run 的 `logs/mp-{wall,home}-shell-full-continuity.json` 与 `logs/mp-subscription-shell-connected.json`；运行截图在同目录，刚到图高清替换由记录落盘前的断言确认。
+- v7 Shell Release/x64 构建 0 警告、0 错误，耗时 2:37.38，日志 `artifacts/popular-shimmer/continuity-native-v7-build.log`；程序集 `Momoka.dll` 的 SHA256 为 `9A5B3B9E7FFBFF2EC58C4BB7EE41006030D03842FD5B45331F14ED5B8485F337`。v7 架构 17/17，失败 0、跳过 0，日志 `artifacts/popular-shimmer/continuity-stage-final-architecture.log`。
+- 早期 dev 结果历史：首轮 43/44，探针服务接线已修；第二轮 42/44，连续性检查器将原生 Gravity 弧线误拒，且采屏有大间隙，因此当时连续性仍记未验证；另一取消后重新订阅用例被 Chrome 遮挡，不能算当轮实屏通过。原始失败保留，不以本次八态通过改写旧结果。
+- v5 原生补验：主屏 MoviePilot 分区 43/44，唯一红项为正式 Shell 的封面连续进入详情，判定 `unverified: invalid-or-unstable-capture`，连续性仍未验证；归档 `artifacts/popular-shimmer/continuity-debug-v5/summary.json`。161 帧原始数据中首 3 帧与约 305 ms 开始的索引 43 帧均为 `Stable=false`；旧原始数据未保留逐帧 before/after 与像素几何诊断，不能定位不稳定原因，也不能把提前拒绝时的 `MaxGapMs=0` 解释为零间隔。
+- v6 诊断补验：每帧保存 `MotionCaptureBounds`、before/after 客户区与实际像素原始几何，`captures` 连同时间与诊断完整输出；`Evaluate` 仍使用全帧、不筛选，25 ms 门槛不变。v6 原生结果按历史保留于下项；诊断扩展本身不能代替原生连续性通过，v7 开发件实屏结果见上项。
+- v6 Shell Release/x64 构建 0 警告、0 错误，耗时 2:51.30，日志 `artifacts/popular-shimmer/continuity-native-v6-build.log`。随后沙箱 alias 路径启动失败，PID 3392 退出 -2147024846，未产生本轮唯一日志、未执行新原生用例，不能判为产品动画失败或通过；保留该次启动失败，随后从真实绝对路径重跑，结果见下项。
+- v6 真实路径运行 `shell-probe-20261230-045458849-15488`：订阅库稳定 Full 为 98 帧、22 个中段、0 空白，最大间隔 24.6971 ms，判定 passed；主页稳定 Full 为 60 帧、13 个中段、0 空白，判定 `unverified: capture-gap-exceeds-limit`，仍未验证。主页单次捕获耗时为 119.1084/108.1416/133.4891 ms，最大开始间隔 133.4971 ms；两份原始 `mp-{wall,home}-shell-full-continuity.json` 均在该次运行的 `logs/`。所有帧的前后几何一致，首个慢捕获在点击前结束、与本次导航无关，不能归因 GC 或具体采屏阶段。
+- v6 执行边界：仅执行订阅库四态及主页稳定 Full，主页后 3 态因断言中止而未执行；订阅库刚到图只验证淡入交接，不计作连续性采样通过。`mp-subscription-shell-connected.json` 保留已执行状态；v6 全分区最终 44 项、43 过、1 红，退出 1，唯一新增红为主页采样间隔超限，报告 `artifacts/popular-shimmer/continuity-debug-v6-retry/summary.json`，不得扩写为双入口全部状态通过。
+- v7 同次采屏阶段诊断：新增 `ReadBoundsMs`、`GuardMs`、`CopyMs`、`AfterBoundsMs` 与三代 GC 计数差值，只读诊断，不改变像素和稳定判定；继续完整保存原始帧，不筛除慢帧，25 ms 门槛不变。阶段诊断红测为 44 项、43 过、1 败，缺少 `ReadBoundsMs`，日志 `artifacts/popular-shimmer/continuity-capture-stage-red.log`；阶段诊断四组主测 110/110，失败 0、跳过 0，日志 `artifacts/popular-shimmer/continuity-capture-stage-green.log`；阶段诊断主测编译 0 警告、0 错误，日志 `artifacts/popular-shimmer/continuity-capture-stage-green-build.log`，不能代替 v7 原生验收。
+- 原始诊断归档：v5 两份与 v6 三份 JSON 分别保留到 `artifacts/popular-shimmer/continuity-debug-v5/raw-evidence/`、`artifacts/popular-shimmer/continuity-debug-v6-retry/raw-evidence/`；逐份凭据检查为 0 可疑值，源／目标 SHA256 全部一致，未覆盖已有文件，回执 `artifacts/popular-shimmer/continuity-capture-stage-docs/raw-evidence-copy-facts.json`。
+- 本轮离线证据：`Momoka.SubscriptionIdentityTests` 67/67，失败 0、跳过 0；图片请求返回与图片解码返回两个迟到窗口分别覆盖，取消后不回填三路图片。在线 restore 与 clean build 均 0 警告、0 错误，日志为 `artifacts/popular-shimmer/navigation-image-decode/online-restore.log`、`clean-build.log`、`clean-tests.log`；此前缺少取消的反向控制实际失败及恢复后的日志保留在同目录。本轮 `Momoka.ConnectedAnimationTests` 226/226，失败 0、跳过 0，日志 `artifacts/popular-shimmer/continuity-projection-green.log`；v4 Shell Release/x64 构建 0 警告、0 错误，日志 `artifacts/popular-shimmer/continuity-native-v4-build.log`。这些离线与编译结果不代表原生连续性通过，v7 开发件原生证据另列于上项。
+- 主测诊断回归：仅定向运行 MoviePilotPopular、DevelopmentStructure、MotionProbeEvidence 与 ProbeEvidence，109/109，失败 0、跳过 0，日志 `artifacts/popular-shimmer/continuity-diagnostic-green.log`；主测诊断编译 0 警告、0 错误，日志 `artifacts/popular-shimmer/continuity-diagnostic-main-build.log`。新增逐帧原始数据接线与捕获诊断两项回归的旧实现失败分别保留在 `continuity-bounds-red.log`、`continuity-capture-diagnostic-red.log`，均位于同一证据目录，不能由定向通过推导原生通过。
+- 本轮文档实证：验证技能测试 75/75，失败 0、跳过 0；协议、离线结果与架构入口三部分新增的反例分别为 20、24、37 项，更新前的预期失败与更新后通过日志保留在 `artifacts/popular-shimmer/continuity-protocol-docs/`。封面动画说明与源码结构已补主页入口、导航取消保图和正式 Shell 双入口探针，旧 `d414b63a` 结果明确标为历史。文档链接 233 文件无断链、规则路由、主树政策 1060 个拒绝反例、支持矩阵、凭据、7 份文档的 4 个命令块语法及 8 文件差异检查通过，汇总为 `artifacts/popular-shimmer/continuity-map-docs/summary.json`；此前 72 项的阶段证据仍保留在 `artifacts/popular-shimmer/shell-continuity-docs-round2/summary.json`，这些检查均不代表原生动画已通过。
+- 诊断状态文档补验：新增直接覆盖 v5 未验证、v6 原始几何、启动失败与离线结果边界的两项测试及 52 个拒绝反例；完整验证技能测试 77/77，失败 0、跳过 0。旧状态红测、新增启动状态红测及更新后绿测保留在 `artifacts/popular-shimmer/continuity-diagnostic-docs/`；这些文档检查不能代替原生验收。
+- v6 实测与 v7 阶段诊断文档补验：扩展上述直接状态断言及 52 个拒绝反例，完整验证技能测试仍为 77/77，失败 0、跳过 0；更新前红测与更新后绿测位于 `artifacts/popular-shimmer/continuity-capture-stage-docs/`，只证明记录边界与数值匹配。
+- v7 开发件状态文档补验：新增一项 v7 测量与交付边界反例测试，扩展当前状态及历史断言；完整验证技能测试 78/78，失败 0、跳过 0。旧状态与最终分区数字更新前的红测、更新后绿测及文档检查位于 `artifacts/popular-shimmer/continuity-v7-docs/`；本次直接覆盖的 v7 新增反例为 48 项，另扩展架构当前状态反例。
+- 证据边界：`d414b63a` 及其原生回执、首尾截图、候选和启动数字属于历史，不能代表本轮正式 Shell 连续性通过；下方完整保留历史记录。采样连续只说明已捕获帧中未观察到缺图，不代表穷尽 DWM 呈现帧或自然帧率。
+- 状态：工作树 `.claude/worktrees/popular-shimmer`，分支 `fix/popular-shimmer`，未合并、未推送，第 335 条仍开放；本轮开发件八态及主屏整分区已验，最终候选与统一交付仍待完成。
+
+# 2026-12-30 MoviePilot 封面动画范围更正（独立工作树，以下为本次补验前的历史记录）
 
 - 用户范围更正：热门订阅只保留加载流光，封面点击恢复普通导航；封面移动进入详情改到订阅库「详情」分区的海报墙。工作树与分支仍为 `.claude/worktrees/popular-shimmer`、`fix/popular-shimmer`，仍未合入 master、未推送，第 335 条继续开放。
 - `6305e9c6` 及此前旧范围的实现、候选与 43/43 探针验收完整保留在下方历史记录，不能作为新范围已通过的依据；旧桌面快捷方式和候选也不代表范围更正后的产物。热门加载 Shimmer 的第一提交 `3cbdbaa49266c4a72a17fdc7b53df00f24c99c69` 保留。

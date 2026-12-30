@@ -112,6 +112,7 @@ await CheckSearchManagementAsync(failures);
 await CheckSubscriptionRefreshAsync(failures);
 var statisticsCases = await CheckStatisticsAsync(failures);
 var playbackCases = await Momoka.SubscriptionWallFixture.PlaybackOwnerTests.RunAsync(failures);
+var navigationCases = await Momoka.SubscriptionWallFixture.NavigationPresentationTests.RunAsync(failures);
 Console.WriteLine(JsonSerializer.Serialize(new { production = "Actual subscription VM/card/episode row, actual MediaSeasonsView, verbatim media row source; inert WinUI and metadata owner", network = "none", observations }, new JsonSerializerOptions { WriteIndented = true }));
 
 Console.WriteLine($"{observations.Count} identity edit cases; {failures.Count} failures");
@@ -123,7 +124,8 @@ if (failures.Count > 0) throw new InvalidOperationException(string.Join("; ", fa
 
 Console.WriteLine($"{statisticsCases} detail file statistics cases completed (states, filters, failure, recovery, release).");
 Console.WriteLine($"{playbackCases} playback owner cases completed (movie and series commands, queue, user/permission revisions, retired scope).");
-var passed = observations.Count + ownershipCases + wallCases + statisticsCases + playbackCases + 2; // Search management and subscription refresh.
+Console.WriteLine($"{navigationCases} navigation presentation cases completed (source artwork, access cancellation, late image completion and next-attach cleanup).");
+var passed = observations.Count + ownershipCases + wallCases + statisticsCases + playbackCases + navigationCases + 2; // Search management and subscription refresh.
 Console.WriteLine($"TOTAL {passed}; PASS {passed}; FAIL 0; SKIP 0");
 
 static int? HostSeason(MoviePilotMediaViewModel media) => media.Seasons.SingleOrDefault(row => row.Files is not null)?.Season.Number;

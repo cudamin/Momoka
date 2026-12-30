@@ -91,10 +91,17 @@ public sealed partial class MoviePilotSubscriptionsView : UserControl
         Row?.Key == MoviePilotSubscriptionsRequest.LibraryKey ? Visibility.Collapsed : visibility;
     private void OnPosterOpen(object? sender, EventArgs args)
     {
-        if (sender is not MoviePilotSubscriptionPoster { Card: { } card }) return;
+        var source = Source;
+        if (sender is not MoviePilotSubscriptionPoster { Card: { } card } poster
+            || !source.ViewModel.Owns(card)) return;
         // 2026-11-29 用户令「首页订阅列表点封面改为进媒体详情页」：编辑订阅留在悬停预览的「编辑订阅」
         // 和「更多」菜单里，封面本身不再直接弹编辑框。
-        Open(card);
+        Page? page = null;
+        for (var parent = VisualTreeHelper.GetParent(this); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+            if (parent is Page owner) { page = owner; break; }
+        if (page is null) { source.Open(card); return; }
+        MoviePilotPosterTransition.Navigate(page, poster.ConnectedPosterSurface, poster.ConnectedPosterBrush, card.Subscription.Media,
+            () => source.Open(card));
     }
     private void OnLibraryRequested(object sender, EventArgs args) => Row?.OpenLibrary();
     private void OnPosterRequested(object? sender, EventArgs args)

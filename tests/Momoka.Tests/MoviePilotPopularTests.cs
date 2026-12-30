@@ -88,6 +88,34 @@ internal static class MoviePilotPopularTests
             Assert.Equal("OnPosterDetailsRequested", (string?)poster.Attribute("DetailsRequested"));
         });
 
+        Test("主页订阅：普通封面入口复用关联导航并保留来源与连接守卫", () =>
+        {
+            var root = FindRoot();
+            var source = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/Views/MoviePilotSubscriptionsView.xaml.cs"));
+            var start = source.IndexOf("private void OnPosterOpen(", StringComparison.Ordinal);
+            var end = source.IndexOf("private void OnLibraryRequested(", start, StringComparison.Ordinal);
+            Assert.True(start >= 0 && end > start, "主页订阅缺少普通封面入口");
+            var open = source[start..end];
+            Assert.Contains("var source = Source;", open);
+            Assert.Contains("!source.ViewModel.Owns(card)", open);
+            Assert.True(open.IndexOf("source.ViewModel.Owns(card)", StringComparison.Ordinal)
+                < open.IndexOf("MoviePilotPosterTransition.Navigate(", StringComparison.Ordinal),
+                "只有当前来源且连接有效的封面才能准备关联");
+            Assert.Contains("if (page is null) { source.Open(card); return; }", open);
+            Assert.Contains("MoviePilotPosterTransition.Navigate(", open);
+            Assert.Contains("poster.ConnectedPosterSurface", open);
+            Assert.Contains("poster.ConnectedPosterBrush", open);
+            Assert.Contains("card.Subscription.Media", open);
+            Assert.Contains("() => source.Open(card)", open);
+            Assert.DoesNotContain("MoviePilotPosterTransition", source[..start] + source[end..],
+                "悬停预览详情、编辑与菜单入口保持普通导航");
+            Assert.Contains("private void Open(MoviePilotSubscriptionCard card) => Source.Open(card);", source);
+            var view = XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Views/MoviePilotSubscriptionsView.xaml"));
+            var poster = view.Descendants().Single(element => element.Name.LocalName == "MoviePilotSubscriptionPoster");
+            Assert.Equal("OnPosterOpen", (string?)poster.Attribute("OpenRequested"));
+            Assert.Equal("OnPosterDetailsRequested", (string?)poster.Attribute("DetailsRequested"));
+        });
+
         Test("订阅库详情分区：关联端点只包含带圆角的封面图片", () =>
         {
             var root = FindRoot();
@@ -132,6 +160,93 @@ internal static class MoviePilotPopularTests
             Assert.Contains("Require(opened == 1 && server.Writes.Count == 0,", navigation);
             Assert.Contains("receipts.Count(receipt => receipt.Terminal) == 1", navigation);
             Assert.Contains("Completed: true, TimedOut: false, Reason: ConnectedMotionReason.None", navigation);
+        });
+
+        Test("订阅封面连续性探针：真实Shell双入口在点击前采样并验至高清接替之后", () =>
+        {
+            var root = FindRoot();
+            var path = Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.SubscriptionConnected.cs");
+            Assert.True(File.Exists(path), "缺少从真实Shell执行的订阅封面连续性探针");
+            var source = File.ReadAllText(path);
+            var runner = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.cs"));
+            Assert.Contains("SubscriptionConnectedShellAsync, 60, ShellProbeSections.MoviePilot)", runner);
+            var controls = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.Subscriptions.cs"));
+            var invokeHelper = controls.IndexOf("private static void InvokeSubscriptionButton(Button button)", StringComparison.Ordinal);
+            Assert.True(invokeHelper >= 0, "控件点击入口缺失");
+            Assert.Contains("new ButtonAutomationPeer(button)", controls[invokeHelper..]);
+            Assert.Contains("peer.GetPattern(PatternInterface.Invoke)).Invoke()", controls[invokeHelper..]);
+            foreach (var entry in new[] { "foreach (var home in new[] { false, true })",
+                "CheckAsync(home, UiAnimationLevel.Full, hasPoster: true)",
+                "CheckAsync(home, UiAnimationLevel.Full, hasPoster: true, arriving: true)",
+                "CheckAsync(home, UiAnimationLevel.Off, hasPoster: true)",
+                "CheckAsync(home, UiAnimationLevel.Full, hasPoster: false)",
+                "var shell = DiscoveryShell(fixture);", "var frame = shell.Pages;",
+                "Field(shell, \"_moviePilotService\", service);", "connected = ConnectedPosterContinuity.RequireAnimationEnabled(level == UiAnimationLevel.Full,",
+                "Call(shell, \"OpenSubscription\", subscription)", "frame.Navigate(typeof(HomePage)",
+                "frame.Navigate(typeof(MoviePilotSubscriptionsPage)", "\"DetailTabButton\"",
+                "Get<Button>(poster, \"SubscriptionCover\")" })
+                Assert.Contains(entry, source);
+            var sampling = source.IndexOf("sampler = MotionScreenSampler.RunAsync(", StringComparison.Ordinal);
+            var beforeClick = source.IndexOf("Volatile.Read(ref captured) >= 3", StringComparison.Ordinal);
+            var invoke = source.IndexOf("InvokeSubscriptionButton(button);", StringComparison.Ordinal);
+            var release = source.IndexOf("imageGate.TrySetResult(true);", invoke, StringComparison.Ordinal);
+            var replacement = source.IndexOf("!ReferenceEquals(replacement, sourceImage)", release, StringComparison.Ordinal);
+            var settled = source.IndexOf("coverageUntil = settledAt;", replacement, StringComparison.Ordinal);
+            var collected = source.IndexOf("await sampler;", settled, StringComparison.Ordinal);
+            var readings = source.IndexOf("pixels.Select(sample => ReadSubscriptionMarker(sample.Timing, sample.Frame, region!.Area)).ToArray()", collected, StringComparison.Ordinal);
+            var evaluate = source.IndexOf("ConnectedPosterContinuity.Evaluate(readings,", readings, StringComparison.Ordinal);
+            Assert.True(sampling >= 0 && beforeClick > sampling && invoke > beforeClick && release > invoke
+                && replacement > release && settled > replacement && collected > settled && readings > collected && evaluate > readings,
+                "采样须先于控件点击，高清实际替换后收齐全部帧再判断，不能只验精选截图");
+            foreach (var guard in new[] { "ReferenceEquals(detail.MediaViewModel.Poster, sourceImage)",
+                "sourceRetainedAfterNavigation && reusedImmediately", "receipts.Single(value => value.Terminal)",
+                "Started: true, Completed: true, TimedOut: false, Reason: ConnectedMotionReason.None",
+                "ReferenceEquals(targetBrush.ImageSource, sourceImage) && !imageGate.Task.IsCompleted",
+                "transport.DetailReads == 1 && server.Writes.Count == 0",
+                "!prepared && !reusedImmediately && receipts.All(value => !value.Started)",
+                "arrivalRunningAtClick && sourceSurface.Opacity is >= 0 and < 1",
+                "if (arriving) Require(arrivalStoppedByPreparation",
+                "sourceBounds = SubscriptionMarkerBounds(sourceSurface);",
+                "targetBounds = SubscriptionMarkerBounds(detail!.ConnectedPosterSurface);",
+                "sourceBounds, targetBounds, invokeAt, settledAt",
+                "ConnectedPosterContinuity.ProjectMarker(bounds.Left, bounds.Top, bounds.Width, bounds.Height",
+                "Require(decision.Outcome == \"passed\"" })
+                Assert.Contains(guard, source);
+            Assert.Contains("timing.StartMs, timing.EndMs", source);
+            Assert.Contains("TotalMilliseconds, 250, 1, stopping.Token", source,
+                "专用采屏线程保持连续捕获，不能因等待系统定时器丢失交接帧");
+            Assert.DoesNotContain("MoviePilotPosterTransition.Prepare(", source, "真实入口探针不能直接准备票据代替点击");
+        });
+
+        Test("订阅封面连续性探针：逐帧保留原始采屏边界且全帧使用25ms门槛", () =>
+        {
+            var root = FindRoot();
+            var source = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.SubscriptionConnected.cs"));
+            Assert.Contains("MotionCaptureBounds Bounds", source, "每次原生捕获须保留当帧实际采屏边界");
+            Assert.Contains("CompositionPlaybackProbe.MotionCaptureDiagnostic? Diagnostic", source,
+                "每次原生捕获须保留完整采屏诊断");
+            Assert.Contains("pixels.Add((timing, sample.Pixels, sample.Bounds, sample.Diagnostic));", source,
+                "原始时间、像素、边界和诊断必须成组保留，不能事后重建采屏位置");
+            var readings = source.IndexOf("var readings = pixels.Select(sample => ReadSubscriptionMarker(", StringComparison.Ordinal);
+            Assert.True(readings >= 0, "缺少全部原始采样的标记读数");
+            var screenshots = source.IndexOf("foreach (var index in Enumerable.Range(0, pixels.Count)", readings, StringComparison.Ordinal);
+            Assert.True(screenshots > readings, "完整采样须先判断和写诊断，再抽取展示截图");
+            var diagnostic = source[readings..screenshots];
+            var compact = string.Concat(diagnostic.Where(character => !char.IsWhiteSpace(character)));
+            Assert.Contains("ConnectedPosterContinuity.Evaluate(readings,sourceBounds,targetBounds,invokeAt,settledAt);", compact,
+                "连续性判断必须使用全部原始读数，并沿用默认门槛");
+            Assert.Contains("frames=readings", compact, "诊断须包含全部原始标记读数");
+            Assert.Contains("timings=pixels.Select(sample=>sample.Timing)", compact, "诊断须包含全部原始采样时间");
+            Assert.Contains("captures=pixels.Select(sample=>new{sample.Timing,sample.Bounds,sample.Diagnostic})", compact,
+                "诊断须逐帧输出未经筛选的原始时间、边界和采屏诊断");
+            var write = source.IndexOf("await WritePerformanceEvidenceAsync(prefix + \"-continuity.json\"", readings, StringComparison.Ordinal);
+            var require = source.IndexOf("Require(decision.Outcome == \"passed\"", readings, StringComparison.Ordinal);
+            Assert.True(write > readings && write < screenshots && require > write,
+                "判定失败也须先落盘完整原始诊断");
+            foreach (var filter in new[] { ".Where(", ".Skip(", ".SkipLast(", ".Take(", ".TakeLast(", ".Distinct(", ".OrderBy(", ".OrderByDescending(", ".Reverse(" })
+                Assert.DoesNotContain(filter, diagnostic, "判断和诊断不能过滤、截断或重排原始帧");
+            var evaluator = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ConnectedPosterContinuityProbe.cs"));
+            Assert.Contains("double maxFrameGapMs = 25", evaluator, "不得放宽25ms原生采样门槛");
         });
 
         Test("热门订阅查询：默认按热度、全部风格、评分不限", () =>

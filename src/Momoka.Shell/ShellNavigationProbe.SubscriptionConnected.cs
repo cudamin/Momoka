@@ -1,0 +1,304 @@
+using System.Diagnostics;
+using Momoka.Configuration;
+using Momoka.Emby;
+using Momoka.MoviePilot;
+using Momoka.Shell.ViewModels;
+using Momoka.Shell.Views;
+
+namespace Momoka.Shell;
+
+internal sealed partial class ShellNavigationProbe
+{
+    private async Task SubscriptionConnectedShellAsync()
+    {
+        using var motion = new ProbeMotionScope();
+        var evidence = new List<object>();
+        try
+        {
+            foreach (var home in new[] { false, true })
+            {
+                await CheckAsync(home, UiAnimationLevel.Full, hasPoster: true);
+                await CheckAsync(home, UiAnimationLevel.Full, hasPoster: true, arriving: true);
+                await CheckAsync(home, UiAnimationLevel.Off, hasPoster: true);
+                await CheckAsync(home, UiAnimationLevel.Full, hasPoster: false);
+            }
+        }
+        finally { await WritePerformanceEvidenceAsync("mp-subscription-shell-connected.json", evidence); }
+
+        async Task CheckAsync(bool homeEntry, UiAnimationLevel level, bool hasPoster, bool arriving = false)
+        {
+            var prefix = $"mp-{(homeEntry ? "home" : "wall")}-shell-{(arriving ? "arriving" : hasPoster ? level.ToString().ToLowerInvariant() : "missing")}";
+            var png = await CoverMarkedImageAsync(260, 375);
+            const string posterUrl = "https://poster.invalid/1.png";
+            using var server = new SubscriptionProbeServer { Poster = png };
+            var sourceGate = Pending<bool>();
+            if (arriving) { server.ImageGate = sourceGate; server.ImageGateUrl = posterUrl; }
+            foreach (var id in server.Items.Keys.Where(id => id != 1).ToArray()) server.Items.Remove(id);
+            server.Items[1]["poster"] = hasPoster ? posterUrl : "";
+            server.Items[1]["backdrop"] = "";
+            using var transport = new PosterNavigationDetailServer(server, "1", hasPoster ? posterUrl : "");
+            using var fixture = await CreateFixture(transport).SelectDefaultAsync();
+            fixture.Settings.Ui.ShowHomeBanner = false;
+            fixture.Settings.Ui.HomeRows =
+            [
+                new() { Key = HomeLayout.MoviePilotMovies },
+                new() { Key = HomeLayout.Libraries, Visible = false },
+                new() { Key = HomeLayout.Resume, Visible = false },
+                new() { Key = HomeLayout.NextUp, Visible = false }
+            ];
+            var service = await ConnectMoviePilotAsync(fixture);
+            var shell = DiscoveryShell(fixture);
+            Field(shell, "_moviePilotService", service);
+            var frame = shell.Pages;
+            var receipts = new List<CardDetailTransitionReceipt>();
+            var pixels = new List<(MotionCaptureTiming Timing, CompositionPlaybackProbe.ResizeScreenFrame Frame,
+                MotionCaptureBounds Bounds, CompositionPlaybackProbe.MotionCaptureDiagnostic? Diagnostic)>();
+            var clock = new Stopwatch();
+            using var stopping = new CancellationTokenSource();
+            var imageGate = Pending<bool>();
+            Task? sampler = null;
+            Action? detach = null;
+            Page? sourcePage = null;
+            MoviePilotSubscriptionPoster? poster = null;
+            MoviePilotSubscriptionCard? card = null;
+            var opened = 0;
+            var captured = 0;
+            var prepared = false;
+            var sourceRetainedAfterNavigation = false;
+            var reusedImmediately = false;
+            double? coverageUntil = null;
+            var invokeAt = 0d;
+            var settledAt = 0d;
+            var window = _window!;
+            var topMost = window.TopMost;
+            var connected = false;
+            var recorded = false;
+            var arrivalRunningAtClick = false;
+            var arrivalStoppedByPreparation = false;
+            PosterContinuityBounds sourceBounds = default;
+            PosterContinuityBounds targetBounds = default;
+            MotionCaptureRegion? region = null;
+            void Open(MoviePilotSubscription subscription)
+            {
+                opened++;
+                Call(shell, "OpenSubscription", subscription);
+            }
+            void Navigating(object sender, Microsoft.UI.Xaml.Navigation.NavigatingCancelEventArgs args)
+            {
+                if (args.Parameter is not MoviePilotSubscriptionRequest) return;
+                prepared = MoviePilotPosterTransition.IsPrepared(frame, args.Parameter);
+                detach = MoviePilotPosterTransition.Observe(frame, receipts.Add);
+            }
+            frame.Navigating += Navigating;
+            _root.Children.Add(shell);
+            try
+            {
+                ResizeProbeClient(1280, 850);
+                HomeMotion.ApplyPreference(level, HomeMotion.GpuPreferenceEnabled);
+                connected = ConnectedPosterContinuity.RequireAnimationEnabled(level == UiAnimationLevel.Full,
+                    hasPoster, HomeMotion.ConnectedAnimationsEnabled);
+                if (homeEntry)
+                {
+                    Require(frame.Navigate(typeof(HomePage), new HomeRequest(fixture.Services, [], window, Open),
+                        new SuppressNavigationTransitionInfo()), "主页订阅正式入口无法导航");
+                    var home = (HomePage)frame.Content;
+                    sourcePage = home;
+                    await UntilAsync(() => home.IsReady && home.Subscriptions.ViewModel.Movies.Count == 1);
+                }
+                else
+                {
+                    Require(frame.Navigate(typeof(MoviePilotSubscriptionsPage),
+                        new MoviePilotSubscriptionsRequest(service, HomeLayout.MoviePilotMovies, Open),
+                        new SuppressNavigationTransitionInfo()), "订阅库正式入口无法导航");
+                    var library = (MoviePilotSubscriptionsPage)frame.Content;
+                    sourcePage = library;
+                    await LayoutAsync(library);
+                    ((IToggleProvider)new ToggleButtonAutomationPeer(Get<ToggleButton>(library, "DetailTabButton"))
+                        .GetPattern(PatternInterface.Toggle)).Toggle();
+                }
+                await UntilAsync(() =>
+                {
+                    sourcePage.UpdateLayout();
+                    poster = Descendants(sourcePage).OfType<MoviePilotSubscriptionPoster>()
+                        .FirstOrDefault(value => value.Card?.Subscription.Id == 1
+                            && CardDetailTransition.ArrangedSurface(value.ConnectedPosterSurface));
+                    return poster?.Card is { } found && (hasPoster && !arriving ? found.Poster is { PixelWidth: > 0 } : found.Poster is null);
+                }, attempts: 240);
+                card = poster!.Card!;
+                var sourceBrush = poster.ConnectedPosterBrush;
+                var sourceSurface = poster.ConnectedPosterSurface;
+                var button = Get<Button>(poster, "SubscriptionCover");
+                await LayoutAsync(sourcePage);
+                await UntilAsync(() => ArtworkArrival.CurrentBoard(sourceSurface) is null
+                    && HomeMotion.CurrentBoard(sourcePage) is null);
+                window.TopMost = true;
+                await WaitForDiagnosticsFrameAsync();
+                if (!arriving) await SaveProbeScreenAsync(prefix + "-source-screen.png");
+                if (arriving)
+                {
+                    await UntilAsync(() => !HoverScrollGate.ScrollingRecently()
+                        && !Descendants(sourcePage).OfType<FrameworkElement>().Any(element => HomeMotion.CurrentBoard(element) is not null));
+                    sourceGate.TrySetResult(true);
+                    await UntilAsync(() => card.Poster is { PixelWidth: > 0 }
+                        && ArtworkArrival.CurrentBoard(sourceSurface) is not null);
+                    // 使用真实图片请求到图的淡入，尚未结束即从生产按钮进入详情。
+                    await Task.Delay(30);
+                }
+                var sourceImage = card.Poster;
+                sourceBounds = SubscriptionMarkerBounds(sourceSurface);
+                if (hasPoster)
+                {
+                    server.ImageGate = imageGate;
+                    server.ImageGateUrl = posterUrl;
+                }
+                if (connected && !arriving)
+                {
+                    var size = window.ClientSize;
+                    region = new MotionCaptureRegion(new(240, 70, Math.Min(size.Width / 2, 500), Math.Min(size.Height - 1, 560)), 0);
+                    var handle = window.Handle;
+                    clock.Start();
+                    // 先开始真实采屏，再调用控件；覆盖离页释放与平台下一帧快照之间的窗口。
+                    sampler = MotionScreenSampler.RunAsync(
+                        () => CompositionPlaybackProbe.CaptureMotionFrame(handle, Stopwatch.GetTimestamp(), region),
+                        (sample, timing) =>
+                        {
+                            pixels.Add((timing, sample.Pixels, sample.Bounds, sample.Diagnostic));
+                            Interlocked.Increment(ref captured);
+                        }, () => clock.Elapsed.TotalMilliseconds, 250, 1, stopping.Token, () => coverageUntil);
+                    await UntilAsync(() => Volatile.Read(ref captured) >= 3);
+                    invokeAt = clock.Elapsed.TotalMilliseconds;
+                }
+                arrivalRunningAtClick = ArtworkArrival.CurrentBoard(sourceSurface) is not null;
+                if (arriving) Require(arrivalRunningAtClick && sourceSurface.Opacity is >= 0 and < 1,
+                    "刚到图场景未在真实淡入过程中点击");
+                InvokeSubscriptionButton(button);
+                arrivalStoppedByPreparation = ArtworkArrival.CurrentBoard(sourceSurface) is null && sourceSurface.Opacity == 1;
+                if (arriving) Require(arrivalStoppedByPreparation, "关联准备未恢复刚到图封面的不透明度");
+                sourceRetainedAfterNavigation = ReferenceEquals(poster.Card, card)
+                    && (!hasPoster || ReferenceEquals(card.Poster, sourceImage)
+                        && ReferenceEquals(sourceBrush?.ImageSource, sourceImage));
+                var detail = frame.Content as MoviePilotSubscriptionPage;
+                reusedImmediately = detail is not null && sourceImage is not null
+                    && ReferenceEquals(detail.MediaViewModel.Poster, sourceImage);
+                Require(detail is not null && opened == 1 && prepared == connected && frame.CanGoBack,
+                    $"Shell订阅封面入口状态错误：detail={detail is not null}, opened={opened}, prepared={prepared}, connected={connected}, back={frame.CanGoBack}");
+                await UntilAsync(() => detail!.MediaViewModel.Detail?.Media.MediaId == "1" && !detail.MediaViewModel.Busy);
+                var targetBrush = Get<ImageBrush>(detail!, "DetailPosterBrush");
+                Require(transport.DetailReads == 1 && server.Writes.Count == 0, "Shell订阅详情重复读取或产生写入");
+                if (connected)
+                {
+                    Require(sourceRetainedAfterNavigation && reusedImmediately, "正式离页清空了待抓取的源封面或详情没有立即接图");
+                    await UntilAsync(() => receipts.Any(value => value.Terminal));
+                    Require(receipts.Single(value => value.Terminal) is
+                    { Started: true, Completed: true, TimedOut: false, Reason: ConnectedMotionReason.None },
+                        "Shell订阅关联动画未正常落定");
+                    Require(ReferenceEquals(targetBrush.ImageSource, sourceImage) && !imageGate.Task.IsCompleted,
+                        "高清图未到时关联海报接替丢失");
+                }
+                else Require(!prepared && !reusedImmediately && receipts.All(value => !value.Started),
+                    "关闭动画或缺图时仍执行关联动画");
+                imageGate.TrySetResult(true);
+                if (hasPoster) await UntilAsync(() => detail!.MediaViewModel.Poster is { PixelWidth: > 0 } replacement
+                    && !ReferenceEquals(replacement, sourceImage) && ReferenceEquals(targetBrush.ImageSource, replacement));
+                await WaitForDiagnosticsFrameAsync();
+                settledAt = clock.Elapsed.TotalMilliseconds;
+                coverageUntil = settledAt;
+                targetBounds = SubscriptionMarkerBounds(detail!.ConnectedPosterSurface);
+                if (sampler is not null)
+                {
+                    await sampler;
+                    var readings = pixels.Select(sample => ReadSubscriptionMarker(sample.Timing, sample.Frame, region!.Area)).ToArray();
+                    var decision = ConnectedPosterContinuity.Evaluate(readings,
+                        sourceBounds, targetBounds, invokeAt, settledAt);
+                    await WritePerformanceEvidenceAsync(prefix + "-continuity.json", new
+                    {
+                        decision,
+                        invokeAt,
+                        settledAt,
+                        sourceBounds,
+                        targetBounds,
+                        region,
+                        frames = readings,
+                        timings = pixels.Select(sample => sample.Timing),
+                        captures = pixels.Select(sample => new { sample.Timing, sample.Bounds, sample.Diagnostic })
+                    });
+                    foreach (var index in Enumerable.Range(0, pixels.Count).Where(index => index % 6 == 0 || index == pixels.Count - 1))
+                        await pixels[index].Frame.SaveAsync(Path.Combine(_options.Paths.LogDirectory, $"{prefix}-flight-{index:000}-screen.png"));
+                    Require(decision.Outcome == "passed", $"订阅封面连续实屏验收 {decision.Outcome}: {decision.Reason}");
+                }
+                await SaveProbeScreenAsync(prefix + "-final-screen.png");
+                evidence.Add(new
+                {
+                    prefix,
+                    homeEntry,
+                    level,
+                    hasPoster,
+                    arriving,
+                    arrivalRunningAtClick,
+                    arrivalStoppedByPreparation,
+                    connected,
+                    prepared,
+                    sourceRetainedAfterNavigation,
+                    reusedImmediately,
+                    opened,
+                    transport.DetailReads,
+                    writes = server.Writes.Count,
+                    receipts,
+                    sampled = pixels.Count
+                });
+                recorded = true;
+            }
+            finally
+            {
+                sourceGate.TrySetResult(true);
+                imageGate.TrySetResult(true);
+                stopping.Cancel();
+                try { if (sampler is not null) await sampler; }
+                finally
+                {
+                    if (!recorded) evidence.Add(new { prefix, prepared, sourceRetainedAfterNavigation, reusedImmediately, opened, receipts });
+                    detach?.Invoke();
+                    frame.Navigating -= Navigating;
+                    MoviePilotPosterTransition.Cancel(frame);
+                    Call(shell, "ReleaseContent");
+                    (sourcePage as IShellContent)?.Release();
+                    frame.Content = null;
+                    frame.BackStack.Clear();
+                    Get<DispatcherTimer>(shell, "_toast").Stop();
+                    _root.Children.Remove(shell);
+                    window.TopMost = topMost;
+                }
+            }
+        }
+    }
+
+    private PosterContinuityBounds SubscriptionMarkerBounds(FrameworkElement surface)
+    {
+        var bounds = surface.TransformToVisual(_root).TransformBounds(new(0, 0, surface.ActualWidth, surface.ActualHeight));
+        return ConnectedPosterContinuity.ProjectMarker(bounds.Left, bounds.Top, bounds.Width, bounds.Height,
+            surface.XamlRoot.RasterizationScale);
+    }
+
+    private static PosterContinuityFrame ReadSubscriptionMarker(MotionCaptureTiming timing, CompositionPlaybackProbe.ResizeScreenFrame frame, MotionMarkerRegion region)
+    {
+        var valid = frame.Stable && frame.Width > 0 && frame.Height > 0
+            && frame.Bytes.LongLength == (long)frame.Width * frame.Height * 4;
+        var left = frame.Width;
+        var top = frame.Height;
+        var right = -1;
+        var bottom = -1;
+        var count = 0;
+        for (var y = 0; valid && y < frame.Height; y++)
+            for (var x = 0; x < frame.Width; x++)
+            {
+                var offset = (y * frame.Width + x) * 4;
+                if (frame.Bytes[offset + 2] < 170 || frame.Bytes[offset + 1] > 65 || frame.Bytes[offset] > 65) continue;
+                count++;
+                left = Math.Min(left, x);
+                top = Math.Min(top, y);
+                right = Math.Max(right, x);
+                bottom = Math.Max(bottom, y);
+            }
+        return new(timing.StartMs, timing.EndMs, left + region.Left, top + region.Top, right + region.Left, bottom + region.Top, count, valid);
+    }
+}

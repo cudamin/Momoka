@@ -186,6 +186,7 @@ internal sealed partial class ShellNavigationProbe
             }
             await CaseAsync("媒体与订阅封面操作按钮悬停不触发预览", PreviewButtonDwellAsync, 90, section: ShellProbeSections.PosterPress, requiresPointer: true);
             // 多分区也先看原生过渡和海报飞行。多轮整窗截图后的回收暂停会吞掉整段中间帧。
+            await CaseAsync("MoviePilot 主页与订阅库封面连续进入详情", SubscriptionConnectedShellAsync, 60, ShellProbeSections.MoviePilot);
             await CaseAsync("动效：原生页面过渡候选实帧与中断评估", MotionPageTransitionsAsync, 90, ShellProbeSections.Motion);
             await CaseAsync("动效：海报前进、正式返回与失败回退", CardDetailConnectedAnimationAsync, 120, ShellProbeSections.Motion);
             await CaseAsync("微动效：搜索结果、空态与重试", SearchMotionAsync, 60, ShellProbeSections.MicroMotion);
