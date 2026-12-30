@@ -145,17 +145,25 @@ internal static class MusicPlaybackTests
             Assert.Null(handle.PictureInHostWindow);
         });
 
-        Test("音乐原生事件：纯音频加载不触发视频窗口兜底", () =>
+        Test("音乐原生事件：已销毁的闸门拒绝迟到加载，不触碰原生上下文", () =>
         {
-            // Destruction gate prevents native calls. The real FileLoaded path must still publish
-            // music loading and leave its force-window latch untouched.
+            // EventLoop enters the lifetime gate before dispatching. Valid audio FileLoaded behavior
+            // is covered by LibMpvEndFileTests with managed native endpoints, never a null context.
             var handle = new LibMpvHandle(IntPtr.Zero, null, null, null) { AudioOnly = true };
             var gate = (LibMpvLifetimeGate)typeof(LibMpvHandle).GetField("_apiGate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(handle)!;
             gate.Destroy(() => { });
-            typeof(LibMpvHandle).GetMethod("ProcessEvent", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(handle, [new LibMpvNative.MpvEvent { EventId = LibMpvNative.EventFileLoaded }]);
+            var dispatched = false;
+            var completed = gate.Run(() =>
+            {
+                dispatched = true;
+                return (bool)typeof(LibMpvHandle).GetMethod("ProcessEvent", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(handle, [new LibMpvNative.MpvEvent { EventId = LibMpvNative.EventFileLoaded }])!;
+            });
+            Assert.True(gate.IsDestroyed);
+            Assert.False(dispatched, "已销毁的闸门不能进入 FileLoaded 或原生属性读取");
+            Assert.False(completed);
             Assert.False((bool)typeof(LibMpvHandle).GetField("_windowHeld", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(handle)!);
-            Assert.True(handle.Status.Loaded);
+            Assert.False(handle.Status.Loaded);
         });
 
         Case("音乐上报：影视阈值与已观看写入不介入歌曲会话", async () =>

@@ -17,6 +17,7 @@ internal static class Program
         }
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         Register();
+        MusicFileLoadedTests.Register(Test);
         CaptureLifecycleTests.Register(Test);
         NativeResourcePerformanceTests.Register(Test);
         var passed = 0;

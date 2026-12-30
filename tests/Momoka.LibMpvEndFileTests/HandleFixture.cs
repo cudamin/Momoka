@@ -23,13 +23,13 @@ internal sealed class HandleFixture : IAsyncDisposable
     internal bool LeaveLoop => Field<bool>("_leaveLoop");
     internal int StatusListeners => Field<Action<PlayerStatus>?>("StatusChanged")?.GetInvocationList().Length ?? 0;
 
-    internal HandleFixture(bool standalone = false, IDisposable? lease = null, MpvCustomConfig? config = null)
+    internal HandleFixture(bool standalone = false, IDisposable? lease = null, MpvCustomConfig? config = null, bool audioOnly = false)
     {
         LibMpvNative.Boundary = Native;
-        var signature = standalone ? new PlaybackLaunchSignature(VideoPipelineKind.Standalone, [], [], [], []) : null;
-        Handle = new LibMpvHandle(new IntPtr(48), standalone ? null : Surface, signature,
+        var signature = standalone && !audioOnly ? new PlaybackLaunchSignature(VideoPipelineKind.Standalone, [], [], [], []) : null;
+        Handle = new LibMpvHandle(new IntPtr(48), standalone || audioOnly ? null : Surface, signature,
             signature is null ? null : _ => signature)
-        { SvpLease = lease, CustomConfig = config };
+        { SvpLease = lease, CustomConfig = config, AudioOnly = audioOnly };
         Handle.StatusChanged += Published.Add;
         Exit = Field<TaskCompletionSource<PlaybackExit>>("_exit").Task;
         Waiter = Handle.WaitForExitAsync(CancellationToken.None);
