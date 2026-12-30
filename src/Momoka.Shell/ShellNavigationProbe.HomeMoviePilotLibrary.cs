@@ -103,10 +103,18 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => navigation.All(entry => entry.HomeLibraryCoverPreset == preset
                     && entry.HomeLibraryCoverImages.Count == PosterCount(entry)));
                 var strip = Descendants(home).OfType<ShelfStrip>()
-                    .First(candidate => ReferenceEquals(candidate.ItemsSource, home.ViewModel.LibraryShelf.Cards));
-                strip.FocusOn(home.ViewModel.LibraryShelf.Cards.Count - 1);
-                await LayoutAsync(strip);
+                    .First(candidate => ReferenceEquals(candidate.ItemsSource, home.ViewModel.LibraryShelf!.Cards));
                 await UntilAsync(() => ScrollReady(strip));
+                strip.FocusOn(home.ViewModel.LibraryShelf!.Cards.Count - 1);
+                await LayoutAsync(strip);
+                await UntilAsync(() =>
+                {
+                    if (!ScrollReady(strip)) return false;
+                    if (navigation.All(item => VisibleInStrip(strip, item))) return true;
+                    strip.FocusOn(home.ViewModel.LibraryShelf!.Cards.Count - 1);
+                    strip.UpdateLayout();
+                    return false;
+                });
                 foreach (var entry in navigation)
                 {
                     var holders = Descendants(home).OfType<PosterCard>().Where(poster => ReferenceEquals(poster.Card, entry)).ToArray();
@@ -132,6 +140,126 @@ internal sealed partial class ShellNavigationProbe
                 }
                 await LayoutAsync(home);
                 await SaveProbeScreenAsync("mp-library-cover-" + preset + "-screen.png");
+                // 保持覆盖开启，从真实库卡进入再用标题栏返回。布局设置此时尚未切换，
+                // 才会经过缓存主页的重新激活；返回后不能手动重设封面掩盖生命周期缺陷。
+                foreach (var unavailable in preset == HomeLibraryCoverPresets.FilmDrift ? new[] { false, true } : new[] { false })
+                    foreach (var libraryId in new[] { HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries })
+                    {
+                        var previousHome = home;
+                        navigation = NavigationCards();
+                        var previousCards = navigation.ToDictionary(item => item.Item.Id);
+                        var previousPictures = navigation.ToDictionary(item => item.Item.Id, item => item.HomeLibraryCoverImages.ToArray());
+                        Require(navigation.Length == 2 && navigation.All(item => previousPictures[item.Item.Id].Length == PosterCount(item)),
+                            "订阅库导航前没有取齐覆盖封面");
+                        var entry = navigation.Single(item => item.Item.Id == libraryId);
+                        strip = Descendants(home).OfType<ShelfStrip>()
+                            .First(candidate => ReferenceEquals(candidate.ItemsSource, home.ViewModel.LibraryShelf!.Cards));
+                        await UntilAsync(() => ScrollReady(strip));
+                        strip.FocusOn(home.ViewModel.LibraryShelf!.Cards.IndexOf(entry));
+                        await LayoutAsync(strip);
+                        await UntilAsync(() =>
+                        {
+                            if (!ScrollReady(strip)) return false;
+                            if (VisibleInStrip(strip, entry)) return true;
+                            strip.FocusOn(home.ViewModel.LibraryShelf!.Cards.IndexOf(entry));
+                            strip.UpdateLayout();
+                            return false;
+                        });
+                        var open = Descendants(strip).OfType<Button>().Single(button => button.Content is PosterCard poster
+                            && ReferenceEquals(poster.Card, entry));
+                        var openBounds = Bounds(open, strip);
+                        Require(open.ActualWidth > 0 && openBounds.Left >= -1 && openBounds.Right <= strip.ActualWidth + 1,
+                            "待打开的覆盖封面订阅卡没有完整进入视口：" + libraryId);
+                        ((IInvokeProvider)new ButtonAutomationPeer(open).GetPattern(PatternInterface.Invoke)).Invoke();
+                        await UntilAsync(() => shell.Pages.Content is MoviePilotSubscriptionsPage);
+                        var subscriptions = (MoviePilotSubscriptionsPage)shell.Pages.Content;
+                        await UntilAsync(() => subscriptions.ViewModel.IsReady && !subscriptions.ViewModel.Busy);
+                        await LayoutAsync(subscriptions);
+                        Require(shell.CurrentTag == libraryId
+                            && Get<TextBlock>(shell, "AppTitleLabel").Text == HomeLayout.FixedTitle(libraryId),
+                            "覆盖封面订阅卡没有进入对应分类：" + preset + " " + libraryId);
+                        RequireSubscriptionDetail(subscriptions);
+                        var series = libraryId == HomeLayout.MoviePilotSeries;
+                        var wall = Get<MoviePilotSubscriptionPosterWallView>(subscriptions, "PosterWall");
+                        Require(Descendants(wall).OfType<MoviePilotSubscriptionPoster>().Any(poster =>
+                                poster.ActualWidth > 0 && poster.Card?.Subscription.IsSeries == series),
+                            "订阅分类详情没有画出对应海报：" + libraryId);
+                        var savedReplies = Enumerable.Range(1, 5).Select(id => "https://poster.invalid/" + id + ".png")
+                            .ToDictionary(url => url, url => server.ImageReplies[url]);
+                        var imageReads = server.ImageRequests.Count;
+                        var suffix = (series ? "series" : "movies") + (unavailable ? "-unavailable" : "");
+                        var restored = false;
+                        try
+                        {
+                            // 详情已经就绪后才中断服务：返回必须复用主页已成功显示过的原图，
+                            // 不能依赖这次重新下载成功，让网络正常的夹具掩盖离页时丢图。
+                            if (unavailable)
+                                foreach (var url in savedReplies.Keys) server.ImageReplies[url] = [];
+                            var back = Get<Button>(shell, "BackButton");
+                            Require(back.IsEnabled, "订阅库标题栏返回按钮不可用");
+                            ((IInvokeProvider)new ButtonAutomationPeer(back).GetPattern(PatternInterface.Invoke)).Invoke();
+                            await UntilAsync(() => shell.Pages.Content is HomePage returned && returned.IsReady);
+                            home = (HomePage)shell.Pages.Content;
+                            Require(ReferenceEquals(home, previousHome), "订阅库返回没有复用缓存主页");
+                            await LayoutAsync(home);
+                            await UntilAsync(() =>
+                            {
+                                // 返回过程可能先发布空 urls 占位卡；每次观察当前货架，不能一直等旧卡。
+                                navigation = NavigationCards();
+                                if (navigation.Length != 2) return false;
+                                var currentStrip = Descendants(home).OfType<ShelfStrip>().FirstOrDefault(candidate =>
+                                    ReferenceEquals(candidate.ItemsSource, home.ViewModel.LibraryShelf!.Cards));
+                                if (currentStrip is null) return false;
+                                strip = currentStrip;
+                                if (!ScrollReady(strip)) return false;
+                                if (!navigation.All(item => VisibleInStrip(strip, item)))
+                                {
+                                    strip.FocusOn(home.ViewModel.LibraryShelf!.Cards.Count - 1);
+                                    strip.UpdateLayout();
+                                    return false;
+                                }
+                                return navigation.All(item => Descendants(strip).OfType<PosterCard>()
+                                    .Where(poster => ReferenceEquals(poster.Card, item))
+                                    .All(poster => SubscriptionCoverReady(poster, preset)));
+                            }, attempts: 320);
+                            Require(!unavailable || navigation.All(item => item.HomeLibraryCoverImages.SequenceEqual(previousPictures[item.Item.Id])),
+                                "图片服务不可用时返回没有保留原覆盖图片引用：" + libraryId);
+                            card = MovieCard();
+                            var title = Get<TextBlock>(shell, "AppTitleLabel");
+                            Require(title.Text == "Momoka" && AutomationProperties.GetHeadingLevel(title) == AutomationHeadingLevel.None,
+                                "覆盖开启时退出订阅库后标题栏没有恢复");
+                            await SaveProbeScreenAsync($"mp-library-cover-{preset}-{suffix}-return-screen.png");
+                            restored = true;
+                        }
+                        finally
+                        {
+                            try
+                            {
+                                navigation = NavigationCards();
+                                File.AppendAllLines(Path.Combine(_options.Paths.LogDirectory, "home-subscription-covers.txt"),
+                                    navigation.Select(item =>
+                                    {
+                                        var holders = Descendants(strip).OfType<PosterCard>()
+                                            .Where(poster => ReferenceEquals(poster.Card, item)).ToArray();
+                                        var hosts = holders.Select(poster => Get<ContentPresenter>(poster, "LibraryCoverHost")).ToArray();
+                                        var images = hosts.SelectMany(host => Descendants(host).OfType<Image>()).ToArray();
+                                        return $"{preset} {libraryId} -> {item.Item.Id}: imageServiceUnavailable={unavailable}, returned={restored},"
+                                            + $" retainedCard={ReferenceEquals(item, previousCards[item.Item.Id])}, reusedImages={item.HomeLibraryCoverImages.SequenceEqual(previousPictures[item.Item.Id])},"
+                                            + $" extraImageReads={server.ImageRequests.Count - imageReads},"
+                                            + $" preset={item.HomeLibraryCoverPreset ?? "null"}, posters={item.HomeLibraryCoverImages.Count}, holders={holders.Length},"
+                                            + $" hosts={string.Join(",", hosts.Select(host => host.Content?.GetType().Name ?? "null"))},"
+                                            + $" sources={images.Length}, distinctSources={images.Select(image => image.Source).Distinct().Count()},"
+                                            + $" sourcesMatch={images.All(image => image.Source is BitmapImage bitmap && item.HomeLibraryCoverImages.Contains(bitmap))}";
+                                    }));
+                                if (!restored)
+                                    await SaveProbeScreenAsync($"mp-library-cover-{preset}-{suffix}-return-failed-screen.png");
+                            }
+                            finally
+                            {
+                                foreach (var reply in savedReplies) server.ImageReplies[reply.Key] = reply.Value;
+                            }
+                        }
+                    }
             }
             ui.HomeLibraryCoverPreset = HomeLibraryCoverPresets.FilmDrift;
             home.ViewModel.ApplyLibraryCovers(ui);
@@ -145,10 +273,10 @@ internal sealed partial class ShellNavigationProbe
                     Call(home, "UpdateLibraryOverlay");
                     await LayoutAsync(home);
                     var holder = placement == HomeLibraryPlacement.OnCarousel ? (FrameworkElement)Get<Border>(home, "LibraryOverlay") : home;
-                    var strip = Descendants(holder).OfType<ShelfStrip>().First(strip => ReferenceEquals(strip.ItemsSource, home.ViewModel.LibraryShelf.Cards));
+                    var strip = Descendants(holder).OfType<ShelfStrip>().First(strip => ReferenceEquals(strip.ItemsSource, home.ViewModel.LibraryShelf!.Cards));
                     var scroll = Get<ScrollView>(strip, "Scroller");
                     var initial = scroll.HorizontalOffset;
-                    strip.FocusOn(home.ViewModel.LibraryShelf.Cards.Count - 1);
+                    strip.FocusOn(home.ViewModel.LibraryShelf!.Cards.Count - 1);
                     await LayoutAsync(strip);
                     await UntilAsync(() => scroll.ViewportWidth > 0 && scroll.State == ScrollingInteractionState.Idle
                         && Math.Abs(scroll.HorizontalOffset - scroll.ScrollableWidth) < 1);
@@ -156,7 +284,7 @@ internal sealed partial class ShellNavigationProbe
                         Require(Math.Abs(scroll.ViewportWidth
                             - Math.Min(660, Get<HomeBanner>(home, "Banner").ActualWidth - holder.Margin.Left - holder.Margin.Right)) < 1,
                             "订阅入口所在的轮播媒体库没有收窄到三库宽度");
-                    var movieIndex = home.ViewModel.LibraryShelf.Cards.IndexOf(card);
+                    var movieIndex = home.ViewModel.LibraryShelf!.Cards.IndexOf(card);
                     Require(movieIndex >= 0, "刷新后找不到待打开的电影订阅卡");
                     // 窄窗不足以并排放下两卡时，先验末卡，再滚到电影卡。能同时容纳时仍查同一帧的两卡。
                     var fitsPair = scroll.ViewportWidth + 1 >= navigation.Sum(item => item.CardWidth) + strip.ItemSpacing;
@@ -250,11 +378,22 @@ internal sealed partial class ShellNavigationProbe
 
             static int PosterCount(CardItem entry) => entry.Item.Id == HomeLayout.MoviePilotMovies ? 3 : 2;
 
+            CardItem[] NavigationCards() => home.ViewModel.LibraryShelf?.Cards.Where(item => item.IsNavigation).ToArray() ?? [];
+
             static bool ScrollReady(ShelfStrip strip)
             {
                 var scroll = Get<ScrollView>(strip, "Scroller");
-                return scroll.ViewportWidth > 0 && scroll.State == ScrollingInteractionState.Idle
-                    && Math.Abs(scroll.HorizontalOffset - scroll.ScrollableWidth) < 1;
+                return scroll.ViewportWidth > 0 && scroll.State == ScrollingInteractionState.Idle;
+            }
+
+            static bool VisibleInStrip(ShelfStrip strip, CardItem entry)
+            {
+                var holders = Descendants(strip).OfType<PosterCard>().Where(poster => ReferenceEquals(poster.Card, entry)).ToArray();
+                return holders.Length > 0 && holders.All(poster =>
+                {
+                    var rect = Bounds(poster, strip);
+                    return poster.ActualWidth > 0 && rect.Left >= -1 && rect.Right <= strip.ActualWidth + 1;
+                });
             }
 
             static bool SubscriptionCoverReady(PosterCard poster, string preset)

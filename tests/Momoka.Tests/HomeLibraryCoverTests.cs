@@ -2,10 +2,12 @@ using System.Buffers.Binary;
 using System.Collections;
 using System.Collections.Specialized;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
+using Momoka.MoviePilot;
 using static Momoka.Tests.LibraryResumePagingTests;
 using static Momoka.Tests.TestHarness;
 
@@ -625,6 +627,61 @@ internal static class HomeLibraryCoverTests
             }
             finally { ((IDisposable)home).Dispose(); }
         });
+        foreach (var preset in new[] { HomeLibraryCoverPresets.Stack, HomeLibraryCoverPresets.Wall, HomeLibraryCoverPresets.FilmDrift })
+        {
+            Case("主页订阅封面导航：" + preset + " 同连接返回在列表重读或失败时恢复已成图", async () =>
+            {
+                using var fixture = new SubscriptionCoverNavigationFixture(shell, preset);
+                await fixture.LoadAsync();
+                foreach (var failed in new[] { false, true })
+                {
+                    fixture.Leave();
+                    fixture.Attach(ready: failed, failed: failed);
+                    fixture.Return();
+                    Assert.True(fixture.Images.SequenceEqual(Values(shell, fixture.Card, "HomeLibraryCoverImages"), ReferenceEqualityComparer.Instance),
+                        "同一连接已显示的海报应跨真实 Cancel/TryReactivate/Use 恢复，不能退回渐变");
+                    if (failed)
+                    {
+                        fixture.CloseNotice();
+                        Assert.True(fixture.Images.SequenceEqual(Values(shell, fixture.Card, "HomeLibraryCoverImages"), ReferenceEqualityComparer.Instance),
+                            "关闭失败提示不能把已保留的海报当成成功空列表清除");
+                    }
+                    Assert.Equal(fixture.ImageReadsBeforeLeaving, fixture.ImageReads, "暖返回应复用已成图，不依赖再次取图成功");
+                }
+            });
+        }
+        foreach (var transition in new[] { "empty", "fetch", "disconnected" })
+        {
+            Case("主页订阅封面导航：" + transition + " 不恢复上一批图片", async () =>
+            {
+                using var fixture = new SubscriptionCoverNavigationFixture(shell, HomeLibraryCoverPresets.Wall);
+                await fixture.LoadAsync();
+                fixture.Leave();
+                if (transition == "fetch") fixture.ChangeImageFetcher();
+                if (transition != "disconnected") fixture.Attach(ready: transition == "empty");
+                fixture.Return();
+                Assert.True(fixture.LibraryCards.All(card => Values(shell, card, "HomeLibraryCoverImages").Length == 0),
+                    "成功的空列表、图片来源变化或断连必须清除旧图");
+                Assert.True(shell.Get<object?>(fixture.Entry, "Tiles") is null, "失效入口应释放保留的图片");
+            });
+        }
+        Case("主页订阅封面导航：离页取消请求并保留已成图，释放主页彻底清理", async () =>
+        {
+            using var fixture = new SubscriptionCoverNavigationFixture(shell, HomeLibraryCoverPresets.Wall);
+            await fixture.LoadAsync();
+            var tiles = shell.Get<object>(fixture.Entry, "Tiles");
+            using var pending = new CancellationTokenSource();
+            shell.Set(fixture.Entry, "TileLifetime", pending);
+            fixture.Leave();
+            Assert.True(pending.IsCancellationRequested, "真实离页必须取消当前订阅封面请求");
+            Assert.True(shell.Get<object?>(fixture.Entry, "TileLifetime") is null, "离页后不再持有在途请求");
+            Assert.True(ReferenceEquals(tiles, shell.Get<object?>(fixture.Entry, "Tiles")),
+                "暂时离页保留已解码图片，供同连接返回");
+            Assert.Equal(0, Values(shell, fixture.Card, "HomeLibraryCoverImages").Length, "离页应撤下卡片显示");
+            fixture.DisposeHome();
+            Assert.True(shell.Get<object?>(fixture.Entry, "Tiles") is null, "永久释放主页必须放掉保留图片");
+            Assert.Equal(0, fixture.EntryCount, "永久释放主页必须清空订阅入口属主");
+        });
         return TestHarness.Run();
     }
 
@@ -671,6 +728,127 @@ internal static class HomeLibraryCoverTests
                 .Select(index => Sample(uri.Host[0] + "-sample-" + index))))
         };
         return fixture;
+    }
+
+    private sealed class SubscriptionCoverNavigationFixture : IDisposable
+    {
+        private readonly ShellFixture _shell;
+        private readonly Fixture _media;
+        private readonly HistoryFixture _moviePilot = new();
+        private readonly object _home;
+        private readonly object _owner;
+        private readonly object _subscriptions;
+        private readonly Action<string> _open = _ => { };
+        private bool _homeDisposed;
+        internal object Card { get; private set; } = null!;
+        internal object Entry { get; private set; } = null!;
+        internal object[] Images { get; private set; } = [];
+        internal int ImageReads { get; private set; }
+        internal int ImageReadsBeforeLeaving { get; private set; }
+        internal int EntryCount => ((IDictionary)Field(_home, "_moviePilotLibraries")!).Count;
+        internal object[] LibraryCards => Values(_shell, _shell.Get<object>(_home, "LibraryShelf"), "Cards");
+
+        internal SubscriptionCoverNavigationFixture(ShellFixture shell, string preset)
+        {
+            _shell = shell;
+            _media = new Fixture(shell, 3, firstKind: MediaServerKind.Plex);
+            var ui = _media.Settings.Settings.Ui;
+            ui.HomeLibraryCoverOverride = true;
+            ui.HomeLibraryCoverPreset = preset;
+            _home = _media.CreateLoadingHome();
+            foreach (var row in ui.HomeRows)
+                row.Visible = row.Key is HomeLayout.Libraries or HomeLayout.Resume || HomeLayout.LibraryId(row.Key) is not null;
+            shell.Invoke(_home, "BuildShelves");
+            var dispatcher = _home.GetType().GetField("_dispatcher", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            dispatcher.SetValue(_home, DispatchProxy.Create(dispatcher.FieldType, typeof(HomeReactivationDispatcher)));
+            var ownerType = _home.GetType().Assembly.GetType("Momoka.Shell.Presentation.MoviePilotHomeSubscriptions", true)!;
+            _owner = Activator.CreateInstance(ownerType, nonPublic: true)!;
+            _subscriptions = shell.Get<object>(_owner, "ViewModel");
+            ((System.ComponentModel.INotifyPropertyChanged)_subscriptions).PropertyChanged += (_, _) =>
+                shell.Invoke(_home, "RefreshMoviePilotLibrary");
+            ChangeImageFetcher();
+        }
+
+        internal async Task LoadAsync()
+        {
+            await Load(_shell, _home);
+            Attach(ready: true);
+            using var data = JsonDocument.Parse("""
+                {"id":1,"name":"匿名电影订阅","type":"电影","poster":"https://images.invalid/subscription"}
+                """);
+            var subscription = MoviePilotSubscription.Parse(data.RootElement)!;
+            subscription = (MoviePilotSubscription)typeof(MoviePilotSubscription)
+                .GetMethod("WithConnection", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(subscription, [_moviePilot.Service.ConnectionStamp, false, ""])!;
+            var cardType = _home.GetType().Assembly.GetType("Momoka.Shell.ViewModels.MoviePilotSubscriptionCard", true)!;
+            var row = Activator.CreateInstance(cardType, subscription)!;
+            _shell.Invoke(row, "BindImages", _moviePilot.Service.CaptureImageFetcher());
+            ((IList)_shell.Get<object>(_subscriptions, "Movies")).Add(row);
+            _shell.Invoke(_home, "UseMoviePilotLibrary", _owner, _open);
+            Entry = ((IDictionary)Field(_home, "_moviePilotLibraries")!)[HomeLayout.MoviePilotMovies]!;
+            Card = _shell.Get<object>(Entry, "Card");
+            var imageType = Card.GetType().GetProperty("HomeLibraryCoverImages")!.PropertyType.GenericTypeArguments.Single();
+            // 原生图片解码是系统边界；只以两个引用哨兵断言真实 VM 如何持有和重新发布已解码图片。
+            Images = [RuntimeHelpers.GetUninitializedObject(imageType), RuntimeHelpers.GetUninitializedObject(imageType)];
+            var tiles = Array.CreateInstance(imageType, Images.Length);
+            for (var index = 0; index < Images.Length; index++) tiles.SetValue(Images[index], index);
+            _shell.Set(Entry, "Tiles", tiles);
+            _shell.Invoke(_home, "SyncLibraryCovers");
+            Assert.True(Images.SequenceEqual(Values(_shell, Card, "HomeLibraryCoverImages"), ReferenceEqualityComparer.Instance),
+                "离页前封面必须确实已发布");
+            ImageReadsBeforeLeaving = ImageReads;
+        }
+
+        internal void Leave()
+        {
+            _shell.Invoke(_home, "Cancel");
+            _shell.Invoke(_owner, "Release");
+        }
+
+        internal void Attach(bool ready, bool failed = false)
+        {
+            _shell.Set(_owner, "Service", _moviePilot.Service);
+            _shell.Invoke(_subscriptions, "Attach", _moviePilot.Service);
+            _shell.Set(_subscriptions, "IsReady", ready);
+            _subscriptions.GetType().GetField("_wallListFailed", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(_subscriptions, failed);
+            _shell.Set(_subscriptions, "NoticeOpen", failed);
+        }
+
+        internal void CloseNotice() => _shell.Set(_subscriptions, "NoticeOpen", false);
+
+        internal void Return()
+        {
+            Assert.True((bool)_shell.Invoke(_home, "TryReactivate", Field(_home, "_actions"), Field(_home, "_libraryViews"),
+                Field(_home, "_settings"), Field(_home, "_session"), Field(_home, "_images"), Field(_home, "_dispatcher"))!,
+                "同一主页配置应走真实暖返回入口");
+            _shell.Invoke(_home, "UseMoviePilotLibrary", _owner, _open);
+        }
+
+        internal void ChangeImageFetcher() => typeof(MoviePilotService)
+            .GetField("_imageFetcher", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(_moviePilot.Service, new Func<string, CancellationToken, Task<byte[]>>(MissingImage));
+
+        private Task<byte[]> MissingImage(string url, CancellationToken token)
+        {
+            ImageReads++;
+            return Task.FromResult(Array.Empty<byte>());
+        }
+
+        internal void DisposeHome()
+        {
+            if (_homeDisposed) return;
+            _homeDisposed = true;
+            ((IDisposable)_home).Dispose();
+        }
+
+        public void Dispose()
+        {
+            DisposeHome();
+            _shell.Invoke(_owner, "Release");
+            _moviePilot.Dispose();
+            _media.Dispose();
+        }
     }
 
     private static async Task Load(ShellFixture shell, object home)

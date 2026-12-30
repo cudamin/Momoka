@@ -15,7 +15,7 @@ public sealed partial class HomeViewModel
 
     /// <summary>
     /// 一张订阅入口卡和它那份海报来源。封面预设要的逐张海报与合成封面共用同一组去重后的地址；
-    /// 取图任务随卡片一起取消，离页时不留下没人接收的图片。
+    /// 取图任务随卡片一起取消；临时离页保留已解码图片，换连接或弃卡时整份释放。
     /// </summary>
     private sealed class MoviePilotLibraryEntry(string key, CardItem card, IReadOnlyList<string> urls,
         Func<string, CancellationToken, Task<byte[]>> fetch)
@@ -44,25 +44,34 @@ public sealed partial class HomeViewModel
             TileLoad = null;
         }
 
-        /// <summary>离页、换连接或这张入口不再需要时整份放掉。</summary>
-        internal void Release()
+        /// <summary>暂时离页只停止请求和显示，已解码海报留给同一连接的暖返回。</summary>
+        internal void Suspend()
         {
             CancelTiles();
-            Tiles = null;
             Card.AbandonPoster();
+        }
+
+        /// <summary>换连接或这张入口不再需要时整份放掉。</summary>
+        internal void Release()
+        {
+            Suspend();
+            Tiles = null;
         }
     }
 
     internal void UseMoviePilotLibrary(MoviePilotHomeSubscriptions subscriptions, Action<string>? open)
     {
         if (!ReferenceEquals(subscriptions, _librarySubscriptions))
-        {
-            foreach (var entry in _moviePilotLibraries.Values) entry.Release();
-            _moviePilotLibraries.Clear();
-        }
+            ClearMoviePilotLibraries();
         _librarySubscriptions = subscriptions;
         _openSubscriptionLibrary = open;
         RefreshMoviePilotLibrary();
+    }
+
+    private void ClearMoviePilotLibraries()
+    {
+        foreach (var entry in _moviePilotLibraries.Values) entry.Release();
+        _moviePilotLibraries.Clear();
     }
 
     internal void RefreshMoviePilotLibrary()
@@ -95,10 +104,15 @@ public sealed partial class HomeViewModel
             foreach (var key in new[] { HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries })
             {
                 var current = rowsByKey[key];
+                _moviePilotLibraries.TryGetValue(key, out var kept);
                 // 合成封面只要前四张；九宫格预设最多要九张。两组地址同源，卡片按预设各取所需。
-                var urls = MoviePilotLibraryArtwork.Select(current.Select(row => row.Subscription),
-                    MoviePilotLibraryArtwork.WallPosters);
-                if (!_moviePilotLibraries.TryGetValue(key, out var kept)
+                // Attach 会先清空订阅行再重读。这个过渡空态不能抹掉同连接已成功的封面；
+                // 成功读回的空分类仍按空列表更新，换连接也绝不借用上一份图片。
+                var urls = current.Length == 0 && kept is not null && ReferenceEquals(kept.Fetch, fetch)
+                    && (!owner.ViewModel.IsReady || owner.ViewModel.WallListFailed) ? kept.Urls
+                    : MoviePilotLibraryArtwork.Select(current.Select(row => row.Subscription),
+                        MoviePilotLibraryArtwork.WallPosters);
+                if (kept is null
                     || !kept.Urls.SequenceEqual(urls, StringComparer.Ordinal) || !ReferenceEquals(kept.Fetch, fetch))
                 {
                     kept?.Release();
