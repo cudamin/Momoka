@@ -53,6 +53,10 @@ internal sealed partial class ShellNavigationProbe
         var stops = 0;
         var opens = 0;
         var unexpected = 0;
+        var menuOpened = 0;
+        var menuClosed = 0;
+        menu.Opened += OnMenuOpened;
+        menu.Closed += OnMenuClosed;
         fixture.Transport.Reply = (request, token) =>
         {
             token.ThrowIfCancellationRequested();
@@ -146,6 +150,11 @@ internal sealed partial class ShellNavigationProbe
             await SelectAsync("Bitrate_720_4000000", "BitrateOriginal", "direct");
             await UntilAsync(() => opens == 1 && stops == 1 && !vm.CoverUp && notices.Count > 0);
             Require(backend.Starts.Count == 1 && service.IsPlaying && vm.Bitrates.Visible, "转码准备失败后未保留原播放");
+            stage = "reopen";
+            var beforeReopen = probes;
+            await SelectAsync("BitrateOriginal", "BitrateOriginal");
+            Require(probes == beforeReopen && backend.Starts.Count == 1 && service.IsPlaying && vm.Bitrates.Visible,
+                "换流失败后重开菜单选择当前原画触发了额外请求或中断播放");
             stage = "forbidden";
             forbidden = true;
             await SelectAsync("Bitrate_720_4000000", "BitrateOriginal");
@@ -228,6 +237,8 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
+            menu.Opened -= OnMenuOpened;
+            menu.Closed -= OnMenuClosed;
             menu.Hide();
             _window.TopMost = originalTop;
             page.Detach();
@@ -241,6 +252,8 @@ internal sealed partial class ShellNavigationProbe
                 completed,
                 stage,
                 trace,
+                menuOpened,
+                menuClosed,
                 probes,
                 opens,
                 stops,
@@ -251,6 +264,9 @@ internal sealed partial class ShellNavigationProbe
             });
         }
         Require(stops == 3 && unexpected == 0, "退出未收回转码会话或发生非预期写入");
+
+        void OnMenuOpened(object? sender, object args) => menuOpened++;
+        void OnMenuClosed(object? sender, object args) => menuClosed++;
 
         static HttpResponseMessage Info(bool supported = true) => Json(new
         {
@@ -290,11 +306,14 @@ internal sealed partial class ShellNavigationProbe
 
         async Task<RadioMenuFlyoutItem> OpenAsync(string target, string selected)
         {
+            await UntilAsync(() => !menu.IsOpen && menuClosed == menuOpened && OpenMenuPopups().Length == 0);
             page.ShowChromeForShot(null, sampleMinimize: false);
             await LayoutAsync(page);
             Require(button.Focus(FocusState.Keyboard), "码率按钮无法取得焦点");
+            var next = menuOpened + 1;
             new ButtonAutomationPeer(button).Invoke();
-            await UntilAsync(() => menu.IsOpen && menu.Items.OfType<RadioMenuFlyoutItem>().Any(row => row.Name == target && row.IsLoaded));
+            await UntilAsync(() => menuOpened == next && menu.IsOpen && menu.Items.OfType<RadioMenuFlyoutItem>()
+                .Any(row => row.Name == target && row.IsLoaded && row.IsEnabled));
             var rows = menu.Items.OfType<RadioMenuFlyoutItem>().ToArray();
             Require(rows[0].Text == UiText.Translate("原画直放") && rows.Single(row => row.IsChecked).Name == selected,
                 "原画位置或当前档位勾选错误");
@@ -317,6 +336,12 @@ internal sealed partial class ShellNavigationProbe
             }
             new MenuFlyoutItemAutomationPeer(row).Invoke();
             await UntilAsync(() => !menu.IsOpen);
+            // IsOpen 先于弹层退场变为 false。等本次 Closed 和旧行卸载后才能再次操作按钮。
+            var closing = menuClosed != menuOpened;
+            var loaded = row.IsLoaded;
+            await UntilAsync(() => menuClosed == menuOpened && !row.IsLoaded && OpenMenuPopups().Length == 0);
+            await WaitForDiagnosticsFrameAsync();
+            trace.Add(new { stage, closing, loaded, menuClosed });
         }
     }
 
