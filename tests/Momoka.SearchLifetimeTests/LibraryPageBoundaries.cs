@@ -137,6 +137,8 @@ namespace Momoka.Shell.Views
         internal Microsoft.UI.Xaml.Controls.TextBox SearchUnavailableTitle { get; } = new();
         internal Microsoft.UI.Xaml.Controls.TextBox SearchUnavailableMessage { get; } = new();
         internal Microsoft.UI.Xaml.Controls.TextBox SearchInput { get; } = new();
+        internal PanelBoundary ResourceSearchHost { get; } = new();
+        internal bool _selecting;
         internal string? SavedSearchTerm => _request.SearchTerm;
         internal Momoka.Shell.ViewModels.MoviePilotSearchSnapshot? SavedMoviePilotSearch => _request.MoviePilotSearch;
         private double ContentScrollOffset => _request.IsSearch ? 73 : 0;
@@ -228,6 +230,7 @@ namespace Momoka.Shell.Views
     }
     internal sealed class PanelBoundary : Microsoft.UI.Xaml.FrameworkElement
     {
+        internal List<FrameworkElement> Children { get; } = [];
         internal int Releases { get; private set; }
         public void Release() { Releases++; }
         // 缓存预读属于真实 MoviePilotVersionsView；这一份边界只证明来源切换接上了它。
