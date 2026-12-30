@@ -81,7 +81,8 @@ internal sealed partial class ShellNavigationProbe
             transport.Type = "电影";
             dialog = new MoviePilotMediaManagementDialog(service, fixture.Session.Capture(), Subject(EmbyItemType.Movie), MoviePilotHistoryAction.DeleteAll) { XamlRoot = _root.XamlRoot };
             var showing = dialog.ShowAsync().AsTask();
-            await UntilAsync(() => dialog.IsPrimaryButtonEnabled);
+            // 匿名响应可能早于 ContentDialog 第一帧，不能把数据就绪当作窗口已经排版。
+            await UntilAsync(() => dialog.IsPrimaryButtonEnabled && PanelVisible(dialog));
             Require(dialog.DefaultButton == ContentDialogButton.Close && transport.Writes == 0, "准备范围时发出删除或默认 Enter 确认删除");
             Require(dialog.Records.All(row => row.Media.Selected && row.SourceStatus == "将删除"), "确认没有默认全选或源文件范围错误");
             ResizeInspect(1040, 800);
@@ -105,7 +106,7 @@ internal sealed partial class ShellNavigationProbe
 
             dialog = new MoviePilotMediaManagementDialog(service, fixture.Session.Capture(), Subject(EmbyItemType.Movie), MoviePilotHistoryAction.DeleteAll) { XamlRoot = _root.XamlRoot };
             showing = dialog.ShowAsync().AsTask();
-            await UntilAsync(() => dialog.IsPrimaryButtonEnabled);
+            await UntilAsync(() => dialog.IsPrimaryButtonEnabled && PanelVisible(dialog));
             await InvokeDialogAsync(dialog, "PrimaryButton");
             await UntilAsync(() => transport.Writes == 1 && dialog.PrimaryButtonText.Length == 0);
             Require(dialog.LibraryFilesRemovalSubmitted, "删除媒体库文件后没有通知外壳刷新页面");
@@ -118,7 +119,7 @@ internal sealed partial class ShellNavigationProbe
             transport.Type = "电视剧";
             dialog = new MoviePilotMediaManagementDialog(service, fixture.Session.Capture(), Subject(EmbyItemType.Series), MoviePilotHistoryAction.SmartReorganize) { XamlRoot = _root.XamlRoot };
             showing = dialog.ShowAsync().AsTask();
-            await UntilAsync(() => dialog.IsPrimaryButtonEnabled);
+            await UntilAsync(() => dialog.IsPrimaryButtonEnabled && PanelVisible(dialog));
             Require(Equals(dialog.Title, "智能批量整理") && transport.Writes == 1, "剧集确认前就提交或措辞不正确");
             RequirePosterControls(dialog, "mp-smart-series-confirm.png");
             await SaveProbeScreenAsync("mp-smart-series-confirm.png", PopupContaining(dialog));
