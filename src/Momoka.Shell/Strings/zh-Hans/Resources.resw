@@ -3763,9 +3763,6 @@
   <data name="SettingsPage_UnsavedSettingsNotice.Title" xml:space="preserve">
     <value>设置尚未保存</value>
   </data>
-  <data name="SettingsPage_UnsavedSettingsNotice.Message" xml:space="preserve">
-    <value>修改仍在本次运行中生效，但关闭程序后可能丢失。请检查磁盘空间和目录权限后重试。</value>
-  </data>
   <data name="SettingsPage_RetrySaveSettingsButton.Content" xml:space="preserve">
     <value>重试保存</value>
   </data>

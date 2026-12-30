@@ -315,6 +315,16 @@ internal static class DevelopmentStructureTests
             Assert.Contains("library-alpha-failure-760-screen.png", guide);
             Assert.Contains("library-alpha-retry-760-screen.png", guide);
         });
+        Test("开发结构：设置暂停保存的入口说明区分重启与重试", () =>
+        {
+            var root = Root();
+            var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
+            Assert.Contains("../GLOSSARY.md#设置暂停保存", overview);
+            Assert.Contains("SettingsStore.SavePause", overview);
+            Assert.Contains("## 设置暂停保存", File.ReadAllText(Path.Combine(root, "GLOSSARY.md")));
+            Assert.Contains("收起重试按钮", File.ReadAllText(Path.Combine(root, "docs", "前端一致性.md")));
+        });
+
         Test("开发结构：Plex 媒体库目录能从架构总览追到术语、会话和刷新规则", () =>
         {
             var root = Root();

@@ -241,16 +241,8 @@ public partial class App : Application
 
     internal static void NotifySettingsRecovery(ShellPage shell, SettingsStore? store)
     {
-        if (store?.LegacyCredentialRecoveryPending == true)
-        {
-            shell.Notify(UiText.Translate("无法加密旧版账号凭据，已保留原设置，本次暂停保存。请检查 Windows 用户环境后重启 Momoka。"),
-                InfoBarSeverity.Warning);
-        }
-        else if (store?.RecoveryReadBlocked == true)
-        {
-            shell.Notify(UiText.Translate("无法读取或保留原设置，本次暂停保存。请检查文件占用和权限后重启 Momoka。"),
-                InfoBarSeverity.Warning);
-        }
+        if (store is not null && SettingsViewModel.SavePauseMessage(store.SavePause) is { } message)
+            shell.Notify(message, InfoBarSeverity.Warning);
     }
 
     private async Task StartAsync(ShellPage shell)

@@ -264,7 +264,7 @@ internal static partial class SettingsTests
                 }
 
                 loaded.Playback.SeekForwardSeconds = 17;
-                Assert.True(store.RecoveryReadBlocked);
+                Assert.Equal(SettingsSavePause.OriginalUnavailable, store.SavePause);
                 Assert.Throws<IOException>(() => store.Save(loaded));
                 store.RegisterDeferredChange();
                 Assert.False(store.TrySaveSnapshot(store.CapturePendingSave(loaded)!));
@@ -276,7 +276,7 @@ internal static partial class SettingsTests
                 var reloaded = store.Load();
                 AssertR007ReadDependencies(reloaded, protector);
                 Assert.Equal("device-main", reloaded.DeviceId);
-                Assert.False(store.RecoveryReadBlocked);
+                Assert.Equal(SettingsSavePause.None, store.SavePause);
                 store.Save(reloaded);
                 Assert.False(store.HasUnsavedChanges);
                 Assert.Equal(main, File.ReadAllText(store.Paths.SettingsBackupFile));
@@ -289,11 +289,11 @@ internal static partial class SettingsTests
                 AppSettings fallback;
                 using (File.Open(store.Paths.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.Read))
                     fallback = store.Load();
-                Assert.True(store.RecoveryReadBlocked);
+                Assert.Equal(SettingsSavePause.OriginalUnavailable, store.SavePause);
                 Assert.Throws<IOException>(() => store.Save(fallback));
                 Assert.Equal("{", File.ReadAllText(store.Paths.SettingsFile));
                 store.Save(store.Load());
-                Assert.False(store.RecoveryReadBlocked);
+                Assert.Equal(SettingsSavePause.None, store.SavePause);
             }));
 
         Test("存储：唯一的恢复副本暂被锁住时不能用默认值覆盖", () =>

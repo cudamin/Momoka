@@ -7,6 +7,9 @@ using Momoka.Infrastructure;
 
 namespace Momoka.Configuration;
 
+/// <summary>本次加载仍需保护的原件。只有重新加载才能解除，区别于可重试的普通写入失败。</summary>
+public enum SettingsSavePause { None, OriginalUnavailable, LegacyProtection }
+
 /// <summary>
 /// Loads and saves settings.json. Load never throws: a corrupt file is preserved
 /// under a new name and the app starts on defaults rather than refusing to launch.
@@ -22,7 +25,8 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
     private long _editVersion;
     private long _savedVersion;
     private bool _hasUnsavedChanges;
-    internal bool RecoveryReadBlocked { get; private set; }
+    private volatile SettingsSavePause _savePause;
+    public SettingsSavePause SavePause => _savePause;
 
     /// <summary>包括会话直接保存的失败；所有页面读取同一份状态，而非各自记最后一次保存。</summary>
     public bool HasUnsavedChanges
@@ -34,8 +38,11 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
 
     public AppPaths Paths { get; } = paths;
 
-    /// <summary>A legacy credential could not be protected. Keep the original intact until the next load.</summary>
-    internal bool LegacyCredentialRecoveryPending { get; private set; }
+    private void PreserveUnreadableOriginal()
+    {
+        // 恢复副本也打不开时，仍优先提示旧版凭据保护失败。
+        if (_savePause == SettingsSavePause.None) _savePause = SettingsSavePause.OriginalUnavailable;
+    }
 
     /// <summary>普通启动先确定当前可恢复配置，再考虑旧产品数据目录；不用于只读自检。</summary>
     public string? PrepareStartupData(IEnumerable<string> priorRoots)
@@ -45,7 +52,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
             if (File.Exists(Paths.SettingsFile)) return null;
             // 只读检查当前恢复副本；旧凭据暂时无法保护时也保留其恢复优先级。
             if ((File.Exists(Paths.SettingsBackupFile)
-                    && (TryRead(Paths.SettingsBackupFile, out _) || LegacyCredentialRecoveryPending))
+                    && (TryRead(Paths.SettingsBackupFile, out _) || SavePause == SettingsSavePause.LegacyProtection))
                 || (File.Exists(Paths.SettingsLegacyRecoveryFile) && TryRead(Paths.SettingsLegacyRecoveryFile, out _)))
                 return null;
             return Paths.MigrateFromAny(priorRoots);
@@ -56,8 +63,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
     {
         lock (_gate)
         {
-            LegacyCredentialRecoveryPending = false;
-            RecoveryReadBlocked = false;
+            _savePause = SettingsSavePause.None;
             _legacyRecovery.Clear();
             return LoadSettings();
         }
@@ -234,9 +240,9 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
     private void WriteSnapshot(SettingsSaveSnapshot snapshot)
     {
         // Saving a fallback from this run would replace the original even if protection now works.
-        if (LegacyCredentialRecoveryPending) throw new LegacySettingsProtectionException();
+        if (SavePause == SettingsSavePause.LegacyProtection) throw new LegacySettingsProtectionException();
         // 解锁不代表内存中的回退值已经追上原件。只有重新加载才能解除保护。
-        if (RecoveryReadBlocked) throw new IOException("启动时无法读取原设置，已暂停保存。请确认文件可读后重启应用。");
+        if (SavePause != SettingsSavePause.None) throw new IOException("启动时无法读取原设置，已暂停保存。请确认文件可读后重启应用。");
         var document = snapshot.Document.Deserialize<AppSettings>(SettingsSerializer.ReadOptions)
             ?? throw new InvalidDataException("无法创建设置保存快照");
         var mainVersion = ReadSchemaVersion(Paths.SettingsFile);
@@ -261,7 +267,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         }
         catch (LegacySettingsProtectionException)
         {
-            LegacyCredentialRecoveryPending = true;
+            _savePause = SettingsSavePause.LegacyProtection;
             throw;
         }
         _legacyRecovery.Clear();
@@ -398,14 +404,14 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         }
         catch (LegacySettingsProtectionException error)
         {
-            LegacyCredentialRecoveryPending = true;
+            _savePause = SettingsSavePause.LegacyProtection;
             Log.Warn(Category, error.Message);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             if (error is not (FileNotFoundException or DirectoryNotFoundException))
             {
-                RecoveryReadBlocked = true;
+                PreserveUnreadableOriginal();
                 Log.Warn(Category, "设置文件暂不可读，保留原件并暂停保存", error);
             }
         }
@@ -440,7 +446,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         }
         catch (Exception error)
         {
-            RecoveryReadBlocked = true;
+            PreserveUnreadableOriginal();
             Log.Warn(Category, "无法隔离损坏的设置文件，已暂停保存", error);
         }
     }

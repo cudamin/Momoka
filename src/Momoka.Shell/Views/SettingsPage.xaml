@@ -1369,10 +1369,11 @@
                 IsOpen="{x:Bind ViewModel.HasUnsavedChanges, Mode=OneWay}"
                 Severity="Warning"
                 Title="设置尚未保存"
-                Message="修改仍在本次运行中生效，但关闭程序后可能丢失。请检查磁盘空间和目录权限后重试。"
+                Message="{x:Bind ViewModel.UnsavedMessage, Mode=OneWay}"
                 Visibility="{x:Bind ViewModel.UnsavedVisibility, Mode=OneWay}">
                 <InfoBar.ActionButton>
-                    <Button x:Uid="SettingsPage_RetrySaveSettingsButton" x:Name="RetrySaveSettingsButton" Content="重试保存" Command="{x:Bind ViewModel.RetrySaveCommand}" />
+                    <Button x:Uid="SettingsPage_RetrySaveSettingsButton" x:Name="RetrySaveSettingsButton" Content="重试保存"
+                        Visibility="{x:Bind ViewModel.RetrySaveVisibility, Mode=OneWay}" Command="{x:Bind ViewModel.RetrySaveCommand}" />
                 </InfoBar.ActionButton>
             </InfoBar>
         </StackPanel>

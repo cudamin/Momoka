@@ -82,7 +82,7 @@ internal static partial class SettingsTests
                 try
                 {
                     var fallback = fixture.Store.Load();
-                    Assert.True(fixture.Store.LegacyCredentialRecoveryPending);
+                    Assert.Equal(SettingsSavePause.LegacyProtection, fixture.Store.SavePause);
                     Assert.Null(fallback.ResolveLastAccount());
                     if (grouped) Assert.Equal("compatible-backup", fallback.DeviceId);
                     var error = Assert.Catch<IOException>(() => fixture.Store.Save(fallback));
@@ -97,7 +97,7 @@ internal static partial class SettingsTests
                 fixture.Secrets.Failure = null;
                 var store = new SettingsStore(fixture.Paths, fixture.Secrets);
                 var retry = store.Load();
-                Assert.False(store.LegacyCredentialRecoveryPending);
+                Assert.Equal(SettingsSavePause.None, store.SavePause);
                 if (!grouped)
                 {
                     fixture.AssertAccount(retry);

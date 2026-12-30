@@ -3742,9 +3742,6 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="SettingsPage_UnsavedSettingsNotice.Title" xml:space="preserve">
     <value>Settings not saved</value>
   </data>
-  <data name="SettingsPage_UnsavedSettingsNotice.Message" xml:space="preserve">
-    <value>Changes remain active for this session but may be lost after closing. Check disk space and directory permissions, then retry.</value>
-  </data>
   <data name="SettingsPage_RetrySaveSettingsButton.Content" xml:space="preserve">
     <value>Retry save</value>
   </data>

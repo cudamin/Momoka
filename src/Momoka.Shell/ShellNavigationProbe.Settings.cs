@@ -38,7 +38,9 @@ internal sealed partial class ShellNavigationProbe
         }
 
         var store = new SettingsStore(blocked, PassthroughSecretProtector.Instance);
-        using (File.Open(blocked.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.None)) _ = store.Load();
+        AppSettings fallback;
+        var original = File.ReadAllBytes(blocked.SettingsFile);
+        using (File.Open(blocked.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.None)) fallback = store.Load();
         var shell = new ShellPage();
         _root.Children.Add(shell);
         try
@@ -56,6 +58,29 @@ internal sealed partial class ShellNavigationProbe
         {
             shell.DismissNotice();
             _root.Children.Remove(shell);
+        }
+
+        using var fixture = CreateFixture();
+        using var moviePilot = new MoviePilotClient(new RejectNetwork());
+        using var service = new SettingsService(store, fallback);
+        var page = new SettingsPage();
+        AttachObservedSettings(page.ViewModel, fixture, moviePilot, blocked, service, null);
+        using (MountProbePage(page, restoreWindow: true))
+        {
+            BeginSettingsFixtureVisit(page);
+            await page.ViewModel.ReloadAsync();
+            page.SelectedCategory = "字幕";
+            await LayoutAtClientSizeAsync(page, 1100, 800);
+            await WaitForSettingsSettledAsync(page);
+            var slider = Descendants(page).OfType<Slider>().Single(item => AutomationProperties.GetName(item) == "字幕字号");
+            slider.Value = slider.Value == slider.Minimum ? slider.Maximum : slider.Minimum;
+            var notice = Get<InfoBar>(page, "UnsavedSettingsNotice");
+            var retry = Get<Button>(page, "RetrySaveSettingsButton");
+            await UntilAsync(() => notice.IsOpen && notice.ActualHeight > 0 && retry.Visibility == Visibility.Collapsed);
+            Require(notice.Message.Contains("重启", StringComparison.Ordinal) && !page.ViewModel.RetrySaveCommand.CanExecute(null)
+                && fallback.Playback.SubtitleFontSize == (int)slider.Value && original.SequenceEqual(File.ReadAllBytes(blocked.SettingsFile)),
+                "启动回退后编辑没有保持原件、提示重启并撤下重试");
+            await SaveProbeScreenAsync("settings-save-paused-screen.png");
         }
     }
 

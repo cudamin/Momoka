@@ -89,6 +89,7 @@
   "例如 D:\\影屏截图": "For example, D:\\Screenshots",
   "跟随系统默认设备": "Follow system default device",
   "设置保存失败，修改仍在本次运行中生效；请重试保存。": "Settings could not be saved. Your changes still apply for this session; please try saving again.",
+  "修改仍在本次运行中生效，但关闭程序后可能丢失。请检查磁盘空间和目录权限后重试。": "Changes remain active for this session but may be lost after closing. Check disk space and directory permissions, then retry.",
   "设置已保存。": "Settings saved.",
   "播放后端": "Playback backend",
   "mpv.exe 路径": "mpv.exe path",
