@@ -7,6 +7,13 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 全屏按钮常亮（用户自行验收）
+
+- 本树 `C:/Users/89400/.codex/worktrees/dedd/Momoka`，分支 `fix/fullscreen-button-active`，基点 `2a6f04a2`；本条所属提交待合并，未推送。
+- 集成播放页右下角全屏键加入既有统计／弹幕按钮的激活态刷新，真实全屏时沿用悬停底色与图标前景，退出全屏清除局部画刷，最大化不点亮。自动全屏与重新进入播放页复用现有排版刷新；独占 uosc 已有对应激活态，本次沿用。同步前端一致性说明。
+- 按用户要求自行验收，AI 未运行测试或探针，未启动程序、操作界面或截图。仅运行生成验收程序必需的标准发布：`powershell -NoProfile -ExecutionPolicy Bypass -File tools/publish.ps1 -NoArchive -Shortcut -ShortcutName '全屏按钮常亮'`，退出 0；发布完整性检查通过，545 个文件、290.2 MB，批准载荷与许可检查通过。日志 `artifacts/fullscreen-button/publish.log`。本树显式带入与固定批准摘要一致的主树根目录原生依赖，不复用他树编译产物。
+- 桌面 `C:/Users/89400/Desktop/全屏按钮常亮.lnk` 已创建，并在桌面用户环境回读：目标为本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录为同一 `win-x64` 目录。视觉效果由用户自行验收，不追加统一验证任务。
+
 # 2026-12-30 待交付副屏验收：原生事件测试遵守生命周期闸门
 
 - 首轮完整回归的主测试在音乐 FileLoaded 用例以 0xC0000005 退出：旧夹具先销毁生命周期闸门，再反射绕过闸门调用生产 dispatcher，空上下文进入新增的原生网络属性读取。生产 EventLoop 唯一调用点本就通过 `Guard`／`_apiGate.Run` 串行分派，本次不改生产。首份崩溃栈保留 `artifacts/delivery/20261230-secondary/regressions/Momoka.Tests/run.log`。
