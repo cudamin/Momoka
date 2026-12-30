@@ -32,6 +32,28 @@ internal static class PlayerInteractionTests
 
     internal static void Register()
     {
+        TestHarness.Test("播放码率文档：支持范围、菜单位置、数据用途和离线验收入口一致", () =>
+        {
+            string Read(string path) => File.ReadAllText(Path.Combine(RepositoryRoot(), path));
+            foreach (var path in new[] { "README.md", "docs/后端能力矩阵.md" })
+                Assert.Contains("播放菜单与工具.md#选择码率", Read(path));
+            var menu = Read("docs/播放菜单与工具.md");
+            foreach (var phrase in new[] { "## 选择码率", "字幕左侧", "原画直放", "隐藏且不占位", "720p · 4 Mbps", "保留当前播放位置和暂停状态" })
+                Assert.Contains(phrase, menu);
+            foreach (var path in new[] { "README.md", "docs/Jellyfin支持.md", "docs/Plex支持.md", "docs/飞牛影视.md" })
+            {
+                Assert.Contains("字幕左侧", Read(path));
+                Assert.Contains("离线", Read(path));
+            }
+            Assert.Contains("immediately left of Subtitles", Read("README_EN.md"));
+            Assert.Contains("关闭进度上报后仍需这些播放请求", Read("PRIVACY.md"));
+            Assert.Contains("temporary loopback URLs", Read("PRIVACY.md"));
+            var guide = Read("docs/开发与验证.md");
+            foreach (var command in new[] { "--group TranscodingTests", "transcode-native-probe", "-Section playback -SingleScreen -CopyScreenshots",
+                "player-bitrate.json", "tools/test-uosc.py" }) Assert.Contains(command, guide);
+            Assert.Contains("player-bitrate.json", Read(".claude/skills/momoka-runtime-proof/features/playback.md"));
+        });
+
         TestHarness.Test("播放页实时网速：十进制单位、零读数和未知值分别呈现", () =>
         {
             foreach (var (rate, expected) in new (double Rate, string Expected)[]
@@ -362,7 +384,11 @@ internal static class PlayerInteractionTests
                 .SelectMany(name => Named(name).Elements(ui + "Button")).ToArray();
             Assert.Equal("PreviousButton,PlayButton,NextButton,TransportStatsButton,DanmakuButton,DanmakuToggleButton,"
                 + "ChapterButton,EpisodeButton,VersionButton,PreviousChapterButton,SpeedButton,NextChapterButton,"
-                + "SubtitleButton,AudioButton,FullscreenButton", string.Join(',', buttons.Select(b => b.Attribute(x + "Name")!.Value)));
+                + "BitrateButton,SubtitleButton,AudioButton,FullscreenButton", string.Join(',', buttons.Select(b => b.Attribute(x + "Name")!.Value)));
+            Assert.Equal("Collapsed", (string?)Named("BitrateButton").Attribute("Visibility"));
+            Assert.Equal("OnBitrateMenuOpening", (string?)Named("BitrateMenu").Attribute("Opening"));
+            Assert.Equal((string?)Named("SubtitleMenu").Attribute("MenuFlyoutPresenterStyle"),
+                (string?)Named("BitrateMenu").Attribute("MenuFlyoutPresenterStyle"));
             Assert.Equal("{x:Bind ViewModel.SpeedLabel, Mode=OneWay}", (string?)Named("SpeedButton").Attribute("Content"));
             foreach (var button in buttons.Concat([Named("PinButton"), Named("MinimizeButton"), Named("MaximizeButton")]))
                 Assert.Null(button.Element(ui + "Button.Resources"), button.Attribute(x + "Name")!.Value);
@@ -440,7 +466,8 @@ internal static class PlayerInteractionTests
             Assert.Equal(2, chromeSlice.Split("CheckMuteShape(40, 2);").Length - 1);
             Assert.Contains("CheckMuteShape(52, 3);", chromeSlice);
             Assert.Contains("wrongSizeRejected && wrongRadiusRejected", chromeSlice);
-            Assert.Contains("comparedStates == 100 && neighborMismatchRejected", chromeSlice);
+            Assert.Contains("transport.Contains(BitrateButton)", chromeSlice);
+            Assert.Contains("comparedStates == glyphSets.Count * 5 && neighborMismatchRejected", chromeSlice);
         });
 
         TestHarness.Test("播放控件取景接管并恢复框架三键，匿名图保留正常输入，命令行仍可采样悬停态", () =>

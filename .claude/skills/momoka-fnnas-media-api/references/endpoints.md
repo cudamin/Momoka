@@ -83,6 +83,10 @@
 
 ## 播放与进度
 
+2026-12-30 手动选码率，离线协议覆盖。`POST api/v1/play/quality` 用 `media_guid` 查询，保留实际 `resolution` 和正整数 `bitrate`（bit/s）。`POST api/v1/play/play` 带媒体及轨道 GUID、编码和目标档位，读取 `play_link`。进度记录附 `play_link`，结束单独 `POST api/v1/media/p`，用 `req=media.quit` 和 `playLink` 释放。已见 `/v/media/`、`/v/api/v1/play/` 两种清单前缀。
+
+交叉核对 `thshu/fnos-tv-web` 的 `084773748c79`（`VideoPlayer.vue`）、`synctv-org/synctv` 的 `8c7e06017fce`（`fnos/media.rs`）与 `FNOSP/AniBox` 的 `6663ac8fe5b2`（`proxy/pkg/fnapi`）。这是公开客户端证据，真实服务器转码待验。
+
 | 方法 | 路径 | 用途 | 来源 |
 | --- | --- | --- | --- |
 | POST | `/api/v1/play/info` | 取播放信息：`media_guid`、`video_guid`、`audio_guid`、`subtitle_guid`、续播 `ts`、`item` | 抓包 |
@@ -97,7 +101,7 @@
 `POST /stream` 属历史协议研究，当前用户明确排除全部网盘功能，客户端不实现或调用此接口。下面保留来源说明用于辨认未实现协议：
 
 - `qualities[]`：服务端转码/渐进流（`bitrate`、`resolution`、`progressive`）。
-- 0.9.9 网页错误表中，`-7015` 表示 STRM 链接无播放权限，`-7050` 表示不允许生成进度预览图。收到这些拒绝或 HTTP 403 时使用本地提示，禁止按临时故障跳过或按令牌失效重登。仅处理已接入的请求，不新增直链、截图或转码接口。
+- 0.9.9 网页错误表中，`-7015` 表示 STRM 链接无播放权限，`-7050` 表示不允许生成进度预览图。收到这些拒绝或 HTTP 403 时使用本地提示，禁止按临时故障跳过或按令牌失效重登。访问被拒后不自动改用转码、直链或截图接口。
 - `direct_link_qualities[].url`：**云盘直链**（外部网盘地址）；`cloud_storage_info.cloud_storage_type == 9001` 表示 strm 文件（网盘串流）。
 - 直链属**外部来源**，播放前按 CLAUDE.md 的来源边界处理。
 

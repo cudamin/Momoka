@@ -412,6 +412,12 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="PlayerPage_SpeedButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Playback speed</value>
   </data>
+  <data name="PlayerPage_BitrateButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Select bitrate</value>
+  </data>
+  <data name="PlayerPage_BitrateButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Select bitrate</value>
+  </data>
   <data name="PlayerPage_SubtitleButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Subtitles</value>
   </data>

@@ -30,7 +30,7 @@ Policy lives in [CLAUDE.md](../../../CLAUDE.md): playback authorization and prob
 
 ## Reporting, resume, watched
 
-- Reports go through `EmbyClient`; one body shape serves the three `Sessions/Playing*` endpoints, and `PlayMethod` is always `DirectStream`. Cadence lives in `PlaybackReportCadence` and is pinned by `PlaybackTests`; body/transport detail: [reports and transport](references/reports-transport.md).
+- Reports go through `EmbyClient`; one body shape serves the three `Sessions/Playing*` endpoints, with `PlayMethod=DirectStream` for the original file and `Transcode` for a server rendition. Cadence lives in `PlaybackReportCadence` and is pinned by `PlaybackTests`; body/transport detail: [reports and transport](references/reports-transport.md).
 - **A control channel does not prove volume is known.** Report `VolumeLevel` only from a live `IPlayerControl` with `HasControlChannel` and `VolumeKnown` true plus a finite value; otherwise null. The initial 100 must never masquerade as a reading; `IsMuted` ignores `VolumeKnown`.
 - Resume uses item user data; barely-started and nearly-finished both mean "nothing to resume". `EmbyItem.HasResumePosition` is the rule; `EmbyTests` covers both ends.
 - Watched thresholds: global `MarkWatchedPercent` and `DonghuaMarkWatchedPercent`. `DonghuaRule` needs an animation genre/tag plus a matching studio from item or parent metadata; don't infer translated aliases. EOF marks watched regardless of percent.

@@ -66,6 +66,7 @@ internal static class Program
         (nameof(StubTransportTests), StubTransportTests.Register),
         (nameof(ActivationListenerTests), ActivationListenerTests.Register),
         (nameof(PlaybackHttpTransportTests), PlaybackHttpTransportTests.Register),
+        (nameof(TranscodingTests), TranscodingTests.Register),
         (nameof(PlaybackTests), PlaybackTests.Register),
         (nameof(MediaSessionTests), MediaSessionTests.Register),
         (nameof(MusicPlaybackTests), MusicPlaybackTests.Register),

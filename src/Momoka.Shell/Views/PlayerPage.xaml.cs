@@ -302,7 +302,7 @@ public sealed partial class PlayerPage : UserControl
         _rowInput = new PlayerChromeStrip(TransportRow, this,
             [PreviousButton, PlayButton, NextButton, TransportStatsButton, DanmakuButton, DanmakuToggleButton,
                 ChapterButton, EpisodeButton, VersionButton, PreviousChapterButton, InlineSpeedSlider, SpeedButton,
-                NextChapterButton, SubtitleButton, AudioButton, FullscreenButton]);
+                NextChapterButton, BitrateButton, SubtitleButton, AudioButton, FullscreenButton]);
         _railInput = new PlayerChromeStrip(Rail, this, [VolumeSlider, MuteButton]);
         WireButtonBrushes();
 
@@ -399,7 +399,7 @@ public sealed partial class PlayerPage : UserControl
         // 倍速那一颗 2026-09-25 起开的是轮盘（SpeedWheelFlyout），不是 MenuFlyout —— Opened/Closed 是
         // FlyoutBase 上的事件，五颗共用菜单开关事件。2026-09-27 晚右下角那颗「更多」按钮撤下后，它挂的
         // `MoreMenu` 随之不在 XAML 里（那一棵改由右键画面菜单拼装，见 OnMoreMenuOpening 的注释）。
-        foreach (var flyout in new FlyoutBase[] { EpisodeMenu, VersionMenu, AudioMenu, SubtitleMenu, SpeedWheelFlyout })
+        foreach (var flyout in new FlyoutBase[] { EpisodeMenu, VersionMenu, BitrateMenu, AudioMenu, SubtitleMenu, SpeedWheelFlyout })
         {
             flyout.Opened += (_, _) => Hold(true, ChromeHold.Menu);
             flyout.Closed += (_, _) => Hold(false, ChromeHold.Menu);

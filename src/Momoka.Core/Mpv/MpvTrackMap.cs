@@ -42,7 +42,7 @@ public sealed class MpvTrackMap
 
         // Container order, which is what mpv sees. Emby normally sends streams in index
         // order already, but a sort makes the mapping independent of that.
-        foreach (var stream in source.MediaStreams.Where(stream => !stream.IsExternal).OrderBy(stream => stream.Index))
+        foreach (var stream in source.MediaStreams.Where(stream => !stream.IsExternal).OrderBy(stream => stream.PlexFileIndex ?? stream.Index))
         {
             if (stream.IsAudio) map._audioIds[stream.Index] = ++internalAudio;
             else if (stream.IsSubtitle) map._subtitleIds[stream.Index] = ++internalSubtitles;

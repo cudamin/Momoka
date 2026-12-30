@@ -36,7 +36,7 @@ public sealed partial class PlayerPage
                 UpdateLayout();
                 var controls = new FrameworkElement[] { PreviousButton, PlayButton, NextButton, TransportStatsButton, DanmakuButton, DanmakuToggleButton,
                     ChapterButton, EpisodeButton, VersionButton, PreviousChapterButton, SpeedStrip,
-                    SpeedButton, NextChapterButton, SubtitleButton, AudioButton, FullscreenButton };
+                    SpeedButton, NextChapterButton, BitrateButton, SubtitleButton, AudioButton, FullscreenButton };
                 Rect? previous = null;
                 foreach (var control in controls.Where(control => control.Visibility == Visibility.Visible))
                 {

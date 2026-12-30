@@ -11,6 +11,18 @@ namespace Momoka.Playback;
 /// </summary>
 public sealed record PlaybackTicket
 {
+    internal VideoQualityChange? QualityChange { get; init; }
+
+    public PlaybackTicket WithChoice(PlaybackChoice? choice) => choice is null ? this : this with
+    {
+        AudioStreamIndex = choice.AudioStreamIndex,
+        SubtitleStreamIndex = choice.SubtitleStreamIndex,
+        SubtitlesDisabled = choice.SubtitlesDisabled,
+        StartTicks = choice.StartTicks,
+        ExactStart = choice.ExactStart,
+        QualityChange = choice.QualityChange
+    };
+
     /// <summary>Music has no video surface, window or video configuration.</summary>
     public bool AudioOnly { get; init; }
 
@@ -115,6 +127,7 @@ public sealed record PlaybackChoice(
     bool SubtitlesDisabled,
     long StartTicks)
 {
+    internal VideoQualityChange? QualityChange { get; init; }
     public bool ExactStart { get; init; }
 }
 
@@ -136,6 +149,9 @@ public sealed record LaunchRecord(
 /// </summary>
 public sealed record PlaybackRequest
 {
+    internal TranscodeMedia? Transcode { get; init; }
+    internal bool StartPaused { get; init; }
+
     public bool AudioOnly { get; init; }
 
     internal Mpv.HdrPreferences? Hdr { get; init; }

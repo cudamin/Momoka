@@ -455,6 +455,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("播放弹幕面板与过期交互（窄窗）", () => DanmakuPanelAsync(360), 30, section: TabSection(ShellProbeSections.Playback));
             await CaseAsync("播放控制条宽窄布局与负向溢出", PlayerTransportAsync, 30, section: ShellProbeSections.Playback);
             await CaseAsync("播放版本与字幕菜单、快捷键交接和换片旧回调", PlayerVersionMenuAsync, 45, section: ShellProbeSections.Playback);
+            await CaseAsync("播放码率菜单、换流失败恢复和不支持时隐藏", PlayerBitrateAsync, 60, section: ShellProbeSections.Playback);
             await CaseAsync("集成倍速尺、时间轴底色与前后跳章", () => PlayerSpeedAsync(inspect: false), 30, section: ShellProbeSections.Playback);
             await CaseAsync("置顶图钉中空轮廓与跟随影子", PlayerPinInkAsync, 30, section: ShellProbeSections.Playback);
             await CaseAsync("播放辅助信息开关与实时网速", PlayerDisplayAsync, 90, section: ShellProbeSections.Playback);

@@ -8,7 +8,7 @@ description: "自动查询 MoviePilot、Emby、Jellyfin、飞牛影视、飞牛�
 先读 [项目规则](../../../CLAUDE.md) 和 [六大服务筛选边界与取证规则](references/service-rules.md)。本技能维护 [基线版本表](references/baseline.json)，所有查询、筛选、实机抓包与适配都必须遵守以下硬性边界：
 
 - **MoviePilot**：只适配 Momoka 当前已有功能及其子功能；当前项目未添加进去的大型独立功能一律默认不添加。
-- **Emby / Jellyfin / 飞牛影视 / Plex**：服务端转码功能暂时全部不做。
+- **Emby / Jellyfin / 飞牛影视 / Plex**：维护已接入的手动选码率、HLS 播放与会话回收。自动自适应、后台转换与硬件管理仍排除。
 - **飞牛音乐**：只保证正常使用（兼容性与破坏性变更修复），暂不新增功能。
 - **执行节奏**：**先输出筛选清单**，明确标出纳入、排除和待确认项；遇到边界模糊的改动（`needs_user_decision`）**必须停下来问用户**，不自行拍板。
 
@@ -52,7 +52,7 @@ py -X utf8 .claude/skills/momoka-upstream-sync/scripts/check_upstream.py check -
 1. 核对每个服务的「当前基线 → 最新正式版」及中间所有未适配版本的更新条目。
 2. 对照 [筛选边界](references/service-rules.md) 复核脚本预分类：
    - 明确兼容修复 / 已有功能子功能 → `in_scope`
-   - 转码相关（Emby/Jellyfin/飞牛影视/Plex）→ `excluded_transcoding`
+   - 超出当前手动选码率范围的转码新功能（Emby/Jellyfin/飞牛影视/Plex）→ `excluded_transcoding`
    - 飞牛音乐新功能 / MoviePilot 未接入的大型独立功能 → `excluded_no_new_features`
    - 边界模糊项 → `needs_user_decision`
    - 公开日志缺接口细节（尤其飞牛影视/飞牛音乐）→ `needs_live_capture`

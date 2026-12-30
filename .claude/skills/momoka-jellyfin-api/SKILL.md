@@ -38,6 +38,8 @@ Jellyfin 规格只登记一个安全方案：`Authorization` 头，值为 `Media
 
 Emby 有客户端在用、规格未登记的缺口；Jellyfin 反过来：12.0 明确说未列在 OpenAPI 的端点不应使用。旧 `/Users/{userId}/…` 形状仍可能回答（有第三方客户端在用），但那是未记录别名，服务器升级可以不告而别。优先用文档化路由；没有文档化路由时，记下实测的服务器版本，别悄悄依赖别名。`/Library/SelectableMediaFolders` 就是“能回答但本仓未验证”的例子。
 
+手动选择播放码率时使用 `PlaybackInfo` 协商当前版本，转码清单和分片仍用当前来源的认证头。参考[接口清单](references/endpoints.md)，原画实测与转码离线验证分开记录。
+
 ## 版本与证据
 
 服务器根 `GET /openapi.json`；`GET /System/Info/Public` 匿名返回 `ProductName`、`Version`、`Id`，是“这是不是 Jellyfin、哪一版”的便宜入口（`ProductName` 与 `"Jellyfin"` 忽略大小写比较）。本技能依据的 12.2.0 快照 294 条路径，sha256 `bd31bb194443d1c57616fa0a8521e099b17d096b92794e471c0e0725c50949c8`，与官方 `jellyfin-openapi-stable.json` 逐字节相同；**这是观测不是常量**。12.0 用 Swashbuckle v10 重生成文档并移除路由；对 pre-12 服务器，§3 的表格会反过来。快照、官方发行说明原文与旧路由清单见 [端点映射](references/endpoints.md#version-drift-and-what-it-costs)。

@@ -25,6 +25,12 @@ prelude = '''local fixture_mp = require('mp')
 fixture_events = {}
 fixture_messages = {}
 fixture_observers = {}
+fixture_bindings = {}
+local fixture_binding = fixture_mp.add_key_binding
+fixture_mp.add_key_binding = function(key, name, callback, ...)
+    if name then fixture_bindings[name] = callback end
+    return fixture_binding(key, name, callback, ...)
+end
 local fixture_observe = fixture_mp.observe_property
 fixture_mp.observe_property = function(name, kind, callback)
     fixture_observers[name] = callback
