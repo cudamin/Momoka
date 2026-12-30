@@ -165,76 +165,10 @@ function New-Archive([string]$Label) {
     return $base
 }
 
-function Get-ScreenLine([string]$RunDirectory) {
-    # 探针宿主把「主窗口开在第 N 块屏幕（共 M 块，主屏/非主屏）」写进本轮 logs/app-*.log；
-    # 归档里留下这一行，报告才说得出实屏证据拍在哪块屏上。
-    $logs = Join-Path $RunDirectory 'logs'
-    if (-not (Test-Path -LiteralPath $logs -PathType Container)) { return '' }
-    # 同一轮可能跨午夜，次日的日志通常没有开窗行。只在本轮目录内由新到旧查找。
-    $files = Get-ChildItem -LiteralPath $logs -File -Filter 'app-*.log' -ErrorAction Stop |
-        Sort-Object LastWriteTimeUtc, Name -Descending
-    foreach ($file in $files) {
-        $line = Select-String -LiteralPath $file.FullName -Pattern '主窗口开在第' -Encoding utf8 -ErrorAction Stop |
-            Select-Object -Last 1
-        if ($line) { return ([string]$line.Line -replace '^.*主窗口开在第', '主窗口开在第').Trim() }
-    }
-    return ''
-}
-
-function Read-ArchivedRun($Evidence) {
-    $path = Join-Path $Evidence.Directory 'summary.json'
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
-    $summary = Get-Content -LiteralPath $path -Raw -Encoding utf8 | ConvertFrom-Json
-    if ($summary.kind -ne 'probe-gate') { throw "不是探针门禁回执：$path" }
-    if ($summary.schemaVersion -eq 2) {
-        if ($Evidence.ReportSha256 -cne $summary.reportSha256 -or $Evidence.ScopeSha256 -cne $summary.scopeSha256) {
-            throw "归档报告或分区清单与运行回执不一致：$path"
-        }
-        return $summary.originalRun
-    }
-    if ($summary.schemaVersion -ne 1) { throw "不支持的探针门禁回执版本：$path" }
-
-    # 旧版 run 会记录退出码，旧版 analyze 一律留空。
-    if ($null -eq $summary.hostExitCode) { return $null }
-    return [pscustomobject]@{
-        directory = $summary.sourceDirectory
-        processId = $null
-        executable = $null
-        executableSha256 = $null
-        assemblySha256 = $null
-        exitCode = $summary.hostExitCode
-        screen = $summary.screen
-        screenActual = $summary.screenActual
-        verdict = $summary.verdict
-    }
-}
-
-function Get-ArchivedScreenLine([string]$Directory) {
-    $path = Join-Path $Directory 'screen.txt'
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return Get-ScreenLine $Directory }
-    $line = Select-String -LiteralPath $path -Pattern '^实际：(主窗口开在第 .+)$' -Encoding utf8 | Select-Object -Last 1
-    if ($null -eq $line) { return '' }
-    return $line.Matches[0].Groups[1].Value
-}
-
-function Test-ProbeScreenRequest([string]$Request, [string]$Actual) {
-    $observed = [regex]::Match($Actual,
-        '^主窗口开在第 (?<index>[1-9]\d*) 块屏幕（共 (?<count>[1-9]\d*) 块，(?<role>主屏|非主屏)）(?:，.*)?$')
-    if (-not $observed.Success -or [int]$observed.Groups['index'].Value -gt [int]$observed.Groups['count'].Value) {
-        return $false
-    }
-    if ($Request -ceq '主屏（--screen=-2，按 Windows 的 IsPrimary 认）') {
-        return $observed.Groups['role'].Value -ceq '主屏'
-    }
-    $enumerated = [regex]::Match($Request, '^枚举第 (?<index>[1-9]) 块（--screen=\k<index>）$')
-    return $enumerated.Success -and $enumerated.Groups['index'].Value -ceq $observed.Groups['index'].Value
-}
-
-function Invoke-Analysis($Evidence, [string]$Label, $OriginalRun, [string]$ScreenActual) {
+function Invoke-Analysis($Evidence, [string]$Label, $OriginalRun) {
     $RunDirectory = $Evidence.Directory
     $Selected = $Evidence.Sections
     $hostExitCode = if ($OriginalRun) { $OriginalRun.exitCode } else { $null }
-    $screenNote = if ($OriginalRun) { $OriginalRun.screen } else { '' }
     if ($OriginalRun -and ($hostExitCode -isnot [int] -and $hostExitCode -isnot [long])) {
         throw "探针门禁回执缺少有效的宿主退出码：$RunDirectory"
     }
@@ -245,7 +179,7 @@ function Invoke-Analysis($Evidence, [string]$Label, $OriginalRun, [string]$Scree
     $hostCheckFailed = ($failed | ForEach-Object { $_.Name }) -contains '探针宿主'
     $hostFailure = $OriginalRun -and ($hostExitCode -notin @(0, 1) -or $hostCheckFailed -or
         ($hostExitCode -eq 0 -and $failed.Count -gt 0) -or ($hostExitCode -eq 1 -and $failed.Count -eq 0))
-    $screenFailure = $OriginalRun -and -not (Test-ProbeScreenRequest $screenNote $ScreenActual)
+    $screenFailure = $OriginalRun -and -not $Evidence.ScreenMatches
     $evidenceFailure = if (-not $OriginalRun) { '缺少带宿主退出码的原始运行回执，归档仅供排查。' }
         elseif ($hostFailure) { "宿主退出码 $hostExitCode 或宿主失败记录与完整用例结果不符。" }
         elseif ($screenFailure) { '原运行缺少有效选屏记录，或实际屏幕与原请求不符。' }
@@ -278,15 +212,15 @@ function Invoke-Analysis($Evidence, [string]$Label, $OriginalRun, [string]$Scree
     if ($OriginalRun -and -not $OriginalRun.verdict) { $OriginalRun.verdict = $verdict }
 
     $archive = New-Archive $Label
-    Write-ProbeEvidence $Evidence $archive $screenNote $ScreenActual
+    Write-ProbeEvidence $Evidence $archive
     $summary = [ordered]@{
         schemaVersion = 2
         kind = 'probe-gate'
         generatedAt = [DateTime]::UtcNow.ToString('o')
         sourceDirectory = [IO.Path]::GetFullPath($RunDirectory)
         sections = @($Selected)
-        screen = $screenNote
-        screenActual = $ScreenActual
+        screen = $Evidence.Screen
+        screenActual = $Evidence.ScreenActual
         originalRun = $OriginalRun
         reportSha256 = $Evidence.ReportSha256
         scopeSha256 = $Evidence.ScopeSha256
@@ -380,8 +314,7 @@ function Get-LiveMomoka {
 }
 
 function Invoke-RunAnalysis($Run, [string]$Label, [string[]]$Selected) {
-    $evidence = Read-ProbeEvidence $Run.Directory $Selected
-    $actual = Get-ScreenLine $Run.Directory
+    $evidence = Read-ProbeEvidence $Run.Directory $Selected -Request $Run.Screen
     $receipt = [pscustomobject]@{
         directory = $Run.Directory
         processId = $Run.ProcessId
@@ -389,8 +322,8 @@ function Invoke-RunAnalysis($Run, [string]$Label, [string[]]$Selected) {
         executableSha256 = $Run.ExecutableSha256
         assemblySha256 = $Run.AssemblySha256
         exitCode = $Run.ExitCode
-        screen = $Run.Screen
-        screenActual = $actual
+        screen = $evidence.Screen
+        screenActual = $evidence.ScreenActual
         verdict = $null
     }
     if ($Run['Queue']) {
@@ -403,7 +336,7 @@ function Invoke-RunAnalysis($Run, [string]$Label, [string[]]$Selected) {
             firstBusyPid = $Run.Queue.FirstBusyPid
         }
     }
-    return Invoke-Analysis $evidence $Label $receipt $actual
+    return Invoke-Analysis $evidence $Label $receipt
 }
 
 function Get-FreshProbeDirectory([string]$LogRoot, [string[]]$Before, [int]$ProcessId, [int]$ExitCode, [string]$NameHash = '') {
@@ -429,21 +362,19 @@ function Get-ProbeBuild([string]$Target) {
 function Invoke-Run($RunPlan) {
     $target = $RunPlan.Target
     $build = $RunPlan.Build
-    $Screen = $RunPlan.Screen
+    $screenRequest = Get-ProbeScreenRequest $RunPlan.Screen
     $Selected = $RunPlan.Primary
     $Secondary = $RunPlan.Secondary
     $queuePlan = $RunPlan.Queue
-    $screenArgument = if ($Screen -eq 0) { '--screen=-2' } else { "--screen=$Screen" }
-    $screenNote = if ($Screen -eq 0) { '主屏（--screen=-2，按 Windows 的 IsPrimary 认）' } else { "枚举第 $Screen 块（--screen=$Screen）" }
 
     $logRoot = Join-Path $env:LOCALAPPDATA 'Momoka/logs'
     [IO.Directory]::CreateDirectory($logRoot) | Out-Null
     # 全量走无 --probe-section 的默认入口：应用只在没选分区时把 defaultOff 用例记为
     # 「默认不跑」。显式列出所有分区会绕过这条判定，把商店预告等长期既有红拖进全量。
     $arguments = if ($Selected.Count -eq $allSections.Count) {
-        @('--probe-shell', $screenArgument)
+        @('--probe-shell', $screenRequest.Argument)
     } else {
-        @('--probe-shell', '--probe-section', ($Selected -join ','), $screenArgument)
+        @('--probe-shell', '--probe-section', ($Selected -join ','), $screenRequest.Argument)
     }
     # Windows PowerShell 5.1 的 ProcessStartInfo 没有 ArgumentList；用 Arguments 组装命令行时
     # 逐项转义，--screen=-2 才能作为一个完整参数交给 Momoka（PowerShell 的 & 会把它拆开）。
@@ -527,7 +458,7 @@ function Invoke-Run($RunPlan) {
         Queue = $queued
         Directory = $runDirectory
         ExitCode = $queued.Result.exitCode
-        Screen = $screenNote
+        Screen = $screenRequest.Note
         ProcessId = $queued.Result.processId
         Executable = $target
         BuildSha256 = $build.Hash
@@ -553,6 +484,11 @@ if ($Mode -eq 'selftest') {
     $primaryNote = '主屏（--screen=-2，按 Windows 的 IsPrimary 认）'
     $primaryScreen = '主窗口开在第 2 块屏幕（共 2 块，主屏），工作区 2560x1440 @ 0,0'
     $otherScreen = '主窗口开在第 1 块屏幕（共 2 块，非主屏），工作区 1920x1080 @ 2560,0'
+    $invalidPrimary = $primaryScreen.Replace('第 2 块', '第 3 块')
+    $invalidSecondary = $otherScreen.Replace('第 1 块', '第 3 块')
+    $zeroSecondary = $otherScreen.Replace('第 1 块', '第 0 块')
+    $firstPrimary = $primaryScreen.Replace('第 2 块', '第 1 块')
+    $lastSecondary = $otherScreen.Replace('第 1 块', '第 2 块')
     function Check([bool]$Condition, [string]$Message) {
         if (-not $Condition) { throw $Message }
     }
@@ -776,7 +712,8 @@ if ($Mode -eq 'selftest') {
     Check ($summary.screenActual -eq $otherScreen -and $summary.screenFailure -and
         $summary.verdict -eq 'fail') '主屏请求的副屏证据在归档重判中被放行或丢失。'
     $noScreen = Write-Report 'no-screen' @('甲','乙') @($true,$true) ''
-    $null = Invoke-RunCase 'run-no-screen' $noScreen 0 1
+    $missingRun = Invoke-RunCase 'run-no-screen' $noScreen 0 1
+    $null = Invoke-ProbeCase 'replay-no-screen' @('-Mode','analyze','-ReportDirectory',$missingRun,'-Section','shell') 1
     $enumeratedNote = '枚举第 1 块（--screen=1）'
     $enumeratedRun = Invoke-RunCase 'run-enumerated-secondary' $wrongScreen 0 0 -FixtureScreen $enumeratedNote
     $archive = Invoke-ProbeCase 'analyze-enumerated-secondary' @('-Mode', 'analyze', '-ReportDirectory', $enumeratedRun,
@@ -793,15 +730,27 @@ if ($Mode -eq 'selftest') {
     $null = Invoke-RunCase 'run-enumerated-no-screen' $noScreen 0 1 -FixtureScreen $enumeratedNote
     $null = Invoke-RunCase 'run-enumerated-primary' $green 0 0 -FixtureScreen '枚举第 2 块（--screen=2）'
     $null = Invoke-RunCase 'run-enumerated-inconsistent-request' $wrongScreen 0 1 -FixtureScreen '枚举第 1 块（--screen=2）'
+    $zeroScreen = Write-Report 'screen-zero' @('甲') @($true) $zeroSecondary
+    $null = Invoke-RunCase 'run-screen-zero' $zeroScreen 0 1 -FixtureScreen $enumeratedNote
+    $lastScreen = Write-Report 'screen-last' @('甲') @($true) $lastSecondary
+    $null = Invoke-RunCase 'run-screen-last' $lastScreen 0 0 -FixtureScreen '枚举第 2 块（--screen=2）'
+    $outOfRange = Write-Report 'screen-out-of-range' @('甲') @($true) $invalidSecondary
+    $invalidRun = Invoke-RunCase 'run-screen-out-of-range' $outOfRange 0 1 -FixtureScreen '枚举第 3 块（--screen=3）'
+    $null = Invoke-ProbeCase 'reanalyze-screen-out-of-range' @('-Mode','analyze','-ReportDirectory',$invalidRun,'-Section','shell') 1
+    $soleScreen = Write-Report 'sole-screen' @('甲') @($true) '主窗口开在第 1 块屏幕（共 1 块，主屏）'
+    $null = Invoke-RunCase 'run-sole-screen' $soleScreen 0 0 -FixtureScreen $enumeratedNote
+    $soleSecondary = Write-Report 'sole-secondary' @('甲') @($true) '主窗口开在第 1 块屏幕（共 1 块，非主屏）'
+    $null = Invoke-RunCase 'run-sole-secondary' $soleSecondary 0 1 -FixtureScreen $enumeratedNote
 
     $legacy = Join-Path $testRoot 'legacy'
     [IO.Directory]::CreateDirectory($legacy) | Out-Null
     Copy-Item -LiteralPath (Join-Path $greenRun 'shell-probe.json'), (Join-Path $greenRun 'shell-probe-scope.txt') -Destination $legacy
-    [IO.File]::WriteAllText((Join-Path $legacy 'screen.txt'), "请求：$primaryNote`n实际：$otherScreen`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $legacy 'screen.txt'), "请求：$primaryNote`n实际：$primaryScreen`n实际：$otherScreen`n", $utf8)
     $archive = Invoke-ProbeCase 'legacy-no-receipt' @('-Mode', 'analyze', '-ReportDirectory', $legacy, '-Section', 'shell') 1
     $summary = Read-Summary $archive
     Check ($summary.screenActual -eq $otherScreen -and $null -eq $summary.originalRun -and
-        $summary.verdict -eq 'unverified') '只剩报告和截屏记录的旧目录应保留实屏诊断且无法通过。'
+        $summary.verdict -eq 'unverified') '只剩报告和截屏记录的旧目录应保留最后一条实屏诊断且无法通过。'
+    [IO.File]::WriteAllText((Join-Path $legacy 'screen.txt'), "请求：$primaryNote`n实际：$otherScreen`n", $utf8)
 
     $legacyReceipt = [ordered]@{
         schemaVersion = 1; kind = 'probe-gate'; sourceDirectory = $green
@@ -810,6 +759,22 @@ if ($Mode -eq 'selftest') {
     $legacyReceiptPath = Join-Path $legacy 'summary.json'
     [IO.File]::WriteAllText($legacyReceiptPath, (ConvertTo-Json -InputObject $legacyReceipt), $utf8)
     $null = Invoke-ProbeCase 'contradictory-screen-records' @('-Mode', 'analyze', '-ReportDirectory', $legacy, '-Section', 'shell') 2
+    $receiptOnly = Join-Path $testRoot 'legacy-receipt-only'
+    [IO.Directory]::CreateDirectory($receiptOnly) | Out-Null
+    foreach ($file in @('summary.json','shell-probe.json','shell-probe-scope.txt')) {
+        Copy-Item -LiteralPath (Join-Path $legacy $file) -Destination $receiptOnly
+    }
+    $null = Invoke-ProbeCase 'legacy-no-screen-file' @('-Mode','analyze','-ReportDirectory',$receiptOnly,'-Section','shell') 0
+    $conflicts = [ordered]@{
+        'request' = "请求：$enumeratedNote`n实际：$primaryScreen`n"
+        'no-record' = "请求：$primaryNote`n实际：没有开屏记录`n"
+        'incomplete' = "请求：$primaryNote`n"
+        'duplicate' = "请求：$primaryNote`n实际：$otherScreen`n实际：$primaryScreen`n"
+    }
+    foreach ($kind in $conflicts.Keys) {
+        [IO.File]::WriteAllText((Join-Path $legacy 'screen.txt'), $conflicts[$kind], $utf8)
+        $null = Invoke-ProbeCase "legacy-screen-$kind" @('-Mode','analyze','-ReportDirectory',$legacy,'-Section','shell') 2
+    }
     [IO.File]::WriteAllText((Join-Path $legacy 'screen.txt'), "请求：$primaryNote`n实际：$primaryScreen`n", $utf8)
     $archive = Invoke-ProbeCase 'legacy-run-primary' @('-Mode', 'analyze', '-ReportDirectory', $legacy, '-Section', 'shell') 0
     $summary = Read-Summary $archive
@@ -966,8 +931,17 @@ if ($Mode -eq 'selftest') {
         }
         $cases.Add([pscustomobject]@{ name = 'dual-screen-selection'; passed = $true })
 
-        foreach ($scenario in @('pass', 'same-display', 'wrong-display', 'no-overlap', 'excess-overlap', 'child-exit', 'child-red',
-            'missing-render', 'empty-render', 'real-screen')) {
+        # 归档开始时屏幕日志已被替换。判定、回执和 screen.txt 仍须对应同一份快照。
+        $reserve = (Get-Command New-Archive -CommandType Function).ScriptBlock
+        function New-Archive([string]$Label) {
+            $destination = & $reserve $Label
+            if ($scenario -eq 'pass') {
+                [IO.File]::WriteAllText((Join-Path $side 'logs/app-fixture.log'), "$primaryScreen，显示器 21", $utf8)
+            }
+            return $destination
+        }
+        foreach ($scenario in @('secondary-zero', 'secondary-index', 'primary-index', 'wrong-role', 'missing-display', 'pass', 'same-display',
+            'wrong-display', 'no-overlap', 'excess-overlap', 'child-exit', 'child-red', 'missing-render', 'empty-render', 'real-screen')) {
             $name = "dual-screen-$scenario"
             $ArchiveDirectory = Join-Path $testRoot "archive-$name"
             $pair = @{
@@ -981,8 +955,21 @@ if ($Mode -eq 'selftest') {
                 'child-exit' { $pair.secondaryExit = 7 }
             }
             $display = if ($scenario -eq 'wrong-display') { '42' } else { $pair.secondaryDisplay }
-            $main = Write-Report "$name/shell-probe-20261224-123456000-1234" @('甲') @($true) "$primaryScreen，显示器 21" $split.Primary
-            $side = Write-Report "$name/$($pair.secondaryDirectory)" @('乙') @($scenario -ne 'child-red') "$otherScreen，显示器 $display" $split.Secondary
+            $primaryLine = switch ($scenario) {
+                'primary-index' { "$invalidPrimary，显示器 21" }
+                'pass' { "$firstPrimary，显示器 21" }
+                default { "$primaryScreen，显示器 21" }
+            }
+            $secondaryLine = switch ($scenario) {
+                'pass' { "$lastSecondary，显示器 $display" }
+                'secondary-zero' { "$zeroSecondary，显示器 $display" }
+                'secondary-index' { "$invalidSecondary，显示器 $display" }
+                'wrong-role' { "$primaryScreen，显示器 $display" }
+                'missing-display' { $otherScreen }
+                default { "$otherScreen，显示器 $display" }
+            }
+            $main = Write-Report "$name/shell-probe-20261224-123456000-1234" @('甲') @($true) $primaryLine $split.Primary
+            $side = Write-Report "$name/$($pair.secondaryDirectory)" @('乙') @($scenario -ne 'child-red') $secondaryLine $split.Secondary
             if ($scenario -ne 'missing-render') {
                 $contents = if ($scenario -eq 'empty-render') { '' } else { 'render' }
                 [IO.File]::WriteAllText((Join-Path $side 'logs/fixture-render.png'), $contents)
@@ -996,6 +983,9 @@ if ($Mode -eq 'selftest') {
             }
             $code = Write-DualScreenResult $run $split
             $result = Read-Summary $ArchiveDirectory
+            $screenText = [IO.File]::ReadAllText((Join-Path $ArchiveDirectory 'secondary/screen.txt'))
+            Check ($result.reports.secondary.screenActual -ceq $secondaryLine -and
+                $screenText.Contains("实际：$secondaryLine")) "副屏开窗记录与回执或归档不一致：$name"
             $expected = if ($scenario -eq 'pass') { 'pass' } else { 'fail' }
             Check ($code -eq [int]($expected -eq 'fail') -and $result.verdict -ceq $expected -and
                 $result.kind -ceq 'probe-dual-screen' -and $result.total -eq 2 -and $result.overlapMs -eq $pair.overlapMs -and
@@ -1093,6 +1083,38 @@ if ($Mode -eq 'selftest') {
         }
         $pair = @{ primaryPid = 1234; secondaryPid = 1235; secondaryDirectory = 'shell-probe-20261224-123456000-1235'
             primaryDisplay = '21'; secondaryDisplay = '33'; secondaryExit = 0; overlapMs = 100; executionMs = 100 }
+        $logRoot = Join-Path $testRoot 'dispatch'
+        $main = Write-Report 'dispatch/shell-probe-20261224-123456000-1234' @('主') @($true) "$firstPrimary，显示器 21"
+        $child = Write-Report "dispatch/$($pair.secondaryDirectory)" @('副') @($true) "$lastSecondary，显示器 33" @('search-state')
+        [IO.File]::WriteAllText((Join-Path $child 'logs/probe-secondary.json'),
+            '{"isSecondary":true,"primaryPid":1234,"secondaryPid":1235}', $utf8)
+        $ticket = @{ Started = (Get-ProbeClockMs) - 1000; Id = 'fixture'; Ids = @('fixture') }
+        $result = Read-ProbeSecondaryResult $pair $ticket @{ Id = 1234 } $logRoot @()
+        $run = @{ Directory = $child; Side = $result; ExitCode = 0; Queue = @{ QueueWaitMs = 10 }
+            Executable = $fixtureExe; BuildSha256 = 'A' * 64 }
+        foreach ($scenario in @('pass','secondary-zero','secondary-index','wrong-role','wrong-display')) {
+            $line = switch ($scenario) {
+                'secondary-zero' { "$zeroSecondary，显示器 33" }
+                'secondary-index' { "$invalidSecondary，显示器 33" }
+                'wrong-role' { "$primaryScreen，显示器 33" }
+                'wrong-display' { "$lastSecondary，显示器 42" }
+                default { "$lastSecondary，显示器 33" }
+            }
+            [IO.File]::WriteAllText((Join-Path $child 'logs/app-fixture.log'), $line, $utf8)
+            $ArchiveDirectory = Join-Path $testRoot "archive-dispatch-$scenario"
+            $code = Write-ProbeSecondary $run @('search-state')
+            $summary = Read-Summary $ArchiveDirectory
+            $expected = if ($scenario -eq 'pass') { 'pass' } else { 'fail' }
+            Check ($code -eq [int]($expected -eq 'fail') -and $summary.verdict -ceq $expected -and
+                $summary.screenActual -ceq $line -and $summary.failed -eq 0) "独立副屏选屏判定错误：$scenario"
+            $cases.Add([pscustomobject]@{ name = "dispatch-$scenario"; passed = $true })
+        }
+        [IO.File]::WriteAllText((Join-Path $main 'logs/app-fixture.log'), "$invalidPrimary，显示器 21", $utf8)
+        $rejected = $false
+        try { $null = Read-ProbeSecondaryResult $pair $ticket @{ Id = 1234 } $logRoot @() }
+        catch { $rejected = $_.Exception.Message.Contains('主屏位置') }
+        Check $rejected '主屏序号超过屏幕总数时不能派发成功回执。'
+        $cases.Add([pscustomobject]@{ name = 'dispatch-primary-index'; passed = $true })
         foreach ($duration in @(0, 101, 999999)) {
             $pair.overlapMs = $duration
             $rejected = $false
@@ -1135,6 +1157,8 @@ if ($Mode -eq 'selftest') {
     Check ($glossary.Contains('## 副屏接单资格') -and $guide.Contains('../GLOSSARY.md#副屏接单资格') -and
         $guide.Contains('shaders,plex-state') -and $guide.Contains('无需让行')) '缺少副屏接单资格与分区冲突示例。'
     Check ($glossary.Contains('## 探针证据快照') -and $guide.Contains('../GLOSSARY.md#探针证据快照') -and
+        $glossary.Contains('选屏请求和开窗记录') -and $guide.Contains('屏幕编号必须在 1 到屏幕总数之间') -and
+        $guide.Contains('主副屏角色与显示器标识') -and $guide.Contains('重判沿用原始选屏请求') -and
         $guide.Contains('reportSha256') -and $guide.Contains('scopeSha256')) '缺少探针证据快照或重判摘要说明。'
     foreach ($term in @('显式 `-Screen 1..9`', '实际序号与原请求严格相同', '错屏或缺记录仍拒绝',
         '继承原运行回执的选屏请求', '副屏结果只覆盖实际执行范围', '页面自身的主屏、遮挡、屏外和输入守卫保持不变')) {
@@ -1192,15 +1216,9 @@ try {
         if (-not $ReportDirectory) { throw '-Mode analyze 需要 -ReportDirectory。' }
         $selected = @(Resolve-Selection $PSBoundParameters)
         $directory = [IO.Path]::GetFullPath($ReportDirectory)
-        $evidence = Read-ProbeEvidence $directory $selected
+        $evidence = Read-ProbeEvidence $directory $selected -Replay
         $label = if ($Profile) { $Profile } else { ($selected -join '-') }
-        $receipt = Read-ArchivedRun $evidence
-        $archivedScreen = Get-ArchivedScreenLine $directory
-        if ($receipt -and $archivedScreen -and $archivedScreen -cne $receipt.screenActual) {
-            throw "归档开屏记录与运行回执不一致：$directory"
-        }
-        $actual = if ($receipt) { $receipt.screenActual } else { $archivedScreen }
-        $code = Invoke-Analysis $evidence $label $receipt $actual
+        $code = Invoke-Analysis $evidence $label $evidence.OriginalRun
         exit $code
     }
 } catch {
