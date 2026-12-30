@@ -260,6 +260,8 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
         // 标题搜索框的两种用户到访：指针按下（内层 TextBox 会先把事件标掉），以及 Tab 把焦点送进来。
         TitleSearchBox.AddHandler(PointerPressedEvent,
             new PointerEventHandler(OnTitleSearchPointerPressed), handledEventsToo: true);
+        _ = new BrowseShortcutInput(this, () => _settings?.Settings.Shortcuts.Bindings,
+            () => ContentFrame.Content, () => CanHandleBrowsingShortcuts, OpenSearch, () => ShowSettings());
         PreviewKeyDown += OnShellPreviewKeyDown;
 
         // 面包屑那一行的墨：字是我们那个格子自己画的（模板里绑的就是这一支画刷），中间那个人字尖归框架的
@@ -2833,7 +2835,11 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
     {
         if (_services is null) return;
 
-        if (_current == LibraryRequest.SearchTag) return;
+        if (_current == LibraryRequest.SearchTag)
+        {
+            TitleSearchPage?.FocusSearchInput();
+            return;
+        }
 
         Log.Info(Category, "打开搜索页");
 

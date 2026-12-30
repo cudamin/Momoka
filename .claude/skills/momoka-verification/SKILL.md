@@ -123,6 +123,8 @@ For documentation-only skill changes, check routing, links, source assertions an
 
 ## Change batches and delivery
 
+Choose the [probe scope](../../../docs/rules/验证与交付.md#探针范围与复验) separately from the four gates. Follow the [probe commands](../../../docs/开发与验证.md#探针门禁按改动面交付前) for smoke, affected sections or a full run. Keep both receipts when a failure disappears on a targeted rerun.
+
 Use [tests and delivery for every change](../../../CLAUDE.md#每次修改的测试与交付) to choose the cases to add or extend and the evidence to collect, then select the applicable commands and runtime scenarios below.
 
 Select the required checks in the [delivery table](../../../docs/rules/验证与交付.md#四道闸门与日常交付). When the change triggers the high-risk XAML check, the anonymous minimal load must instantiate the affected production view and apply its template. Record the view, theme, result and isolation. Use the [pending ledger](../../../docs/待交付批次.md) for the remaining visual and input checks.

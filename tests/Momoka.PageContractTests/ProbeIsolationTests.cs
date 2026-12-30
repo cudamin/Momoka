@@ -91,12 +91,80 @@ internal static class ProbeIsolationTests
                 .ToArray();
             Assert.Equal(listed.Length, listed.Distinct(StringComparer.Ordinal).Count(), "排除清单存在重复项");
             Assert.True(listed.Contains("ShellNavigationProbe.PageTabs.cs", StringComparer.Ordinal), "文字页签实窗探针不得进入精简构建");
+            Assert.True(listed.Contains("ShellNavigationProbe.BrowseShortcuts.cs", StringComparer.Ordinal), "浏览快捷键真实输入探针不得进入精简构建");
             var missing = expected.Except(listed, StringComparer.Ordinal).ToArray();
             Assert.True(missing.Length == 0, $"精简构建遗漏了探针排除项：{string.Join("、", missing)}");
             Assert.Equal(string.Join('\n', expected), string.Join('\n', listed));
             foreach (var relative in listed)
                 Assert.True(File.Exists(Path.Combine(shell, relative.Replace('/', Path.DirectorySeparatorChar))), $"排除清单列出了不存在的文件：{relative}");
             Assert.DoesNotContain("<Compile Remove=\"ProbeEntry.Disabled.cs\" />", props);
+        });
+        Test("快捷键真实输入只在初始主屏聚焦无操作文字，失败或结束也先归还指针再移除目标", () =>
+        {
+            var playback = Read("src/Momoka.Shell/ShellNavigationProbe.Shortcuts.cs");
+            var focus = playback.Split("private async Task FocusShortcutWindowAsync()", StringSplitOptions.None)[1]
+                .Split("private async Task SettingsShortcutSearchAsync(", StringSplitOptions.None)[0];
+            Assert.Contains("Name = \"ShortcutFocusTarget\"", focus);
+            Assert.Contains("IsTextSelectionEnabled = false", focus);
+            var host = focus.IndexOf("Require(IsBrowsePointerHost()", StringComparison.Ordinal);
+            var added = focus.IndexOf("_root.Children.Add(label);", StringComparison.Ordinal);
+            var input = focus.IndexOf("await FocusPointerWindowAsync(pointer, label);", StringComparison.Ordinal);
+            Assert.True(host >= 0 && added > host && input > added, "聚焦输入前必须先核对主屏宿主，再附加独立的无操作文字");
+            Assert.Contains("pointer.PinAfterFocus() && pointer.CheckPosition()", focus);
+            Assert.Contains("Native.GetForegroundWindow() == window.Handle", focus);
+            var cleanup = focus[focus.IndexOf("finally", StringComparison.Ordinal)..];
+            Assert.True(cleanup.IndexOf("pointer.Dispose();", StringComparison.Ordinal)
+                < cleanup.IndexOf("_root.Children.Remove(label);", StringComparison.Ordinal), "聚焦目标移除前必须释放并按所有权归还指针");
+            Assert.Contains("shortcut-focus.txt", cleanup);
+            Assert.Contains("beforePid={beforeProcess}", cleanup);
+            Assert.Contains("afterPid={afterProcess}", cleanup);
+            foreach (var forbidden in new[] { "MusicVolumeInput.", "Native.SetCursorPos", "Native.MovePointerTo", "SendInput(" })
+                Assert.DoesNotContain(forbidden, focus);
+            Assert.Contains("await FocusShortcutWindowAsync();", playback);
+            var browse = Read("src/Momoka.Shell/ShellNavigationProbe.BrowseShortcuts.cs");
+            var hostFlow = Read("src/Momoka.Shell/ShellNavigationProbe.cs");
+            var settings = hostFlow.IndexOf("() => SettingsShortcutSearchAsync(1100)", StringComparison.Ordinal);
+            foreach (var journey in new[] { "PlayerAdditionalShortcutsAsync,", "BrowseShortcutsAsync," })
+            {
+                var firstInput = hostFlow.IndexOf(journey, StringComparison.Ordinal);
+                Assert.True(firstInput >= 0 && firstInput < settings, "主窗实键应在独立设置实拍前完成");
+            }
+            Assert.Contains("Get<Window>(settingsWindow, \"_window\").Content", browse);
+            var ready = browse.IndexOf("await LayoutSettingsAsync(shell.SettingsRoot!);", StringComparison.Ordinal);
+            var rendered = browse.IndexOf("await WaitForDiagnosticsFrameAsync();", ready, StringComparison.Ordinal);
+            var capture = browse.IndexOf("SaveSettingsScreenAsync(settingsWindow.Handle, windowRoot,", StringComparison.Ordinal);
+            Assert.True(ready >= 0 && rendered > ready && capture > rendered, "正式设置窗须等正文稳定且完成渲染再拍摄完整客户区");
+            var press = browse.Split("private static async Task PressShortcutAsync(", StringSplitOptions.None)[1]
+                .Split("private static partial class ShortcutInput", StringSplitOptions.None)[0];
+            Assert.Contains("foreground == targetWindow", press);
+            Assert.Contains("process == Environment.ProcessId", press);
+            Assert.Contains("Native.IsWindowEnabled(targetWindow) && Native.IsWindowVisible(targetWindow)", press);
+            Assert.Contains("!Native.CtrlHeld && !Native.AltHeld && !Native.ShiftHeld", press);
+            Assert.DoesNotContain("FocusShortcutWindowAsync", press);
+            Assert.DoesNotContain("Activate()", press);
+        });
+        Test("播放快捷键实键流程在菜单关闭并归还输入后才进入下一步", () =>
+        {
+            var flow = Read("src/Momoka.Shell/ShellNavigationProbe.Shortcuts.cs")
+                .Split("async Task CheckSelectionMenuShortcutsAsync()", StringSplitOptions.None)[1]
+                .Split("async Task CheckNativeSeekInputAsync()", StringSplitOptions.None)[0];
+            Assert.Contains("await FocusPlayerAsync();", flow);
+            var focus = flow.Split("async Task FocusPlayerAsync()", StringSplitOptions.None)[1]
+                .Split("async Task WaitForSelectionAsync(", StringSplitOptions.None)[0];
+            var rendered = focus.IndexOf("await WaitForDiagnosticsFrameAsync();", StringComparison.Ordinal);
+            Assert.True(rendered >= 0 && focus.IndexOf("Native.GetForegroundWindow() == _window.Handle && page.Focus(",
+                StringComparison.Ordinal) > rendered, "播放实键只在呈现后且窗口仍在前台时聚焦");
+            Assert.Contains("FocusManager.GetFocusedElement(page.XamlRoot), page)", flow);
+            Assert.Contains("CanHandlePlaybackShortcuts", flow);
+            Assert.Contains("await WaitForSelectionAsync(PlayerAcceptsKeys);", flow);
+            foreach (var menu in new[] { "subtitleMenu", "episodeMenu" })
+            {
+                var closes = flow.Split($"{menu}.Hide();", StringSplitOptions.None);
+                Assert.True(closes.Length >= 4, "默认键、改绑键和清理都要关闭菜单");
+                foreach (var next in closes.Skip(1).SkipLast(1))
+                    Assert.True(next.TrimStart().StartsWith($"await WaitForSelectionAsync(() => !{menu}.IsOpen && PlayerAcceptsKeys());",
+                        StringComparison.Ordinal), "菜单仍持有按键时不能发下一次输入");
+            }
         });
         Test("设置动画专项区分匿名兼容输入与真实档位选择，正式窗口中途关闭或隐藏后重入", () =>
         {

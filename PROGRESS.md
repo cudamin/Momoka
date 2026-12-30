@@ -7,6 +7,55 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-31 待交付核对：56337143
+
+- 12 月 30 日从本地 master 冻结 `56337143d6af3661be73b6561547eff020b1c254`，跟踪文件干净。[台账](docs/待交付批次.md) 中纳入的 54 条关闭 0 条。证据根 `artifacts/delivery/20261230-secondary/frozen-56337143/`，逐项见 `delivery-results.md` 和同名 JSON。
+- `tools/quality.ps1` 14/14，Release 构建零警告、零错误。首次两轮回归分别过 78、79 套；共享锁冲突后同构建分轮核对：主测试 233 组 6569/6569，含外部 DOM 的其余套件 79/79。完整命令与初次失败见交付单及 `history-after-notification.json`。普通与带探针候选各 545 个文件，均通过发布校验，见 `candidate-pair.json`。
+- `tools/probe-gate.ps1` 逐区指定 `-Screen 2 -SingleScreen -NoCoalesce -Strict -CopyScreenshots`，首批 19/52 个分区均回执非主屏，11 个通过、8 个未通过（用例 161 通过、16 失败）。`covers` 前台超时，`design-tokens` 要求主屏，`detail-cards`、`detail-layout` 取样越界或指针切换，`fnnas-menu` 取样受遮挡，`library`、`library-controls` 存在菜单、焦点和悬停失败。`metadata` 用例 16/16，退出时系统事件 1000 记录 Microsoft.UI.Xaml.dll 异常 0xC000027B，保留为失败。
+- 第 19 区首次排队超时未启动，延长队列等待后 `micro-motion` 12/12；音乐退场 0 和 70 毫秒旧页均不接收点击，底栏封面可命中。后续结果以 `secondary-probes-index.json` 为准。闸门 3 受阻，未切换正式目录、未刷新快捷方式。冻结树 `Momoka-delivery-20261230` 在验收期间保留，收齐证据并归档后复核清理条件。
+
+# 2026-12-30 浏览搜索、设置与播放菜单快捷键（已合入本地 master，未推送）
+
+- 按用户要求新建工作树 `C:/Users/89400/Momoka-shortcuts-20261230`，分支 `codex/shortcut-entrypoints-20261230`，基点 `56337143d6af3661be73b6561547eff020b1c254`；第 343 批代码与测试见 `611dd976f68c32331663b0ad68137ed932c1ae9c`，按用户要求合入本地 master（合并前 `2cbbff7879ac40f6cb3e5cb598eb62af5d4e74f8`），未推送。主树已有本机设置未改。
+- 新增 Ctrl+K 打开并聚焦搜索、Ctrl+, 打开设置、Ctrl+J 打开字幕列表、Ctrl+P 打开选集列表，均支持改绑、解绑与恢复默认。浏览和播放各自派发并允许共键；输入框、菜单与原生控件优先。电影不打开选集，独占宿主复用现有 uosc 选择器消息。
+- 用户要求新增快捷键不要放第一个：字幕与选集入口追加到所属分组末尾；浏览导航追加在原有功能分组后，退出/跳过/恢复默认继续收尾。设置真实 VM 顺序回归保留原首项并断言新增入口在组尾。
+- 浏览状态拆为 Core 的 `BrowseShortcutSession` 与随页面生命周期持有的 `BrowseShortcutInput`；不增加 ShellPage partial、不提高冻结预算。补按下/松开、修饰键候选、重复按键、改绑失效、焦点与弹层所有权回归。真实输入探针仅向核对过的本进程前台窗口发送完整按下/松开；初次需要聚焦时复用现有无操作文字检查台，按所有权归还指针。
+- 分支证据已归档至主树 `artifacts/shortcuts-20261230-15b1f903/shortcut-entrypoints/`。首份构建、格式、结构、桌面排队和真实输入失败日志均保留；设置流程曾因新增分组导致旧首行假设失败，后改为检查当前首行。精简发布首次发现新探针文件未入显式剥离清单，已补清单和隔离回归。
+- 分支定向验证。Release 下 Momoka.Tests 的 StartupArgsTests、ShortcutTests、PlayerInteractionTests、ShortcutDocumentationTests、DevelopmentStructureTests 与 ToolbarIconTests 共 203/203，页面契约 778/778，设置搜索真实 VM 25/25，设置状态与本地化 95/95，精简程序集架构 17/17。见 `main-resume5.log`、`page-resume6.log`、`settings-search-order-final.log`、`settings-state-final.log`、`architecture-resume6.log`。最后的探针调整只涉及实测时序和隔离回归。定向格式检查退出 0（Shell 有工作区加载提示），重复率 0.19%，36 段在预算内。文档、规则、差异与凭据检查见同目录 `review6-*.log`、`scan-20261230-231229-shortcuts-15b1f903.log`；验证技能 91/91 见 `final-docs-order-20261230-202737/summary.json`。
+- 暂停前见 `20261230-202620-shortcuts-15b2024a`（0/4，遮挡、失焦、聚焦超时）。按用户令继续，保留 `20261230-222050-shortcuts-c9779ba6`（3/4，浏览失焦）及后续前台切换、窄窗筛选失败记录。播放器先唤醒收起的控制条再定位菜单，实测先确认播放页持有焦点；独立设置窗按完整客户区等正文呈现后实拍。主屏 `tools/probe-gate.ps1 -Section shortcuts -SingleScreen -WaitSeconds 1800 -NoCoalesce` 传入本树验证件，最终 4/4，见 `artifacts/shortcuts-20261230-15b1f903/probes/20261230-231229-shortcuts-15b1f903/summary.json` 和 `shortcuts-probe-resumed-19.log`。首轮及重试均未结束他人进程、放宽前台或遮挡保护。
+- `ui-20261230-231229-shortcuts-15b1f903/` 保留实拍与回执。匿名主窗的 Windows 模拟按键覆盖搜索聚焦、保留词、编辑和弹层优先、侧栏 Enter、独立设置窗开关、改绑与解绑共 11 步，播放次数为 0。播放页 Ctrl+J 打开字幕并通过真实菜单行的自动化接口选择编号为 4 的字幕轨，匿名后端收到 `set|sid|4`；Ctrl+P 显示两集，电影不弹出，测试改绑 F22/F23 与窄窗；独占部分核对宿主发出的两条 uosc 命令。宽 1100 与 760 的设置实窗首项均为播放 / 暂停。
+- 同一源码用 `tools/publish.ps1` 生成精简候选（`-NoArchive`）与验证件（`-WithProbes`），输出根分别为 `artifacts/candidates/shortcut-entrypoints-resume-6` 和 `artifacts/probe-candidates/shortcut-entrypoints-resume-6`，均通过发布校验。见 `source-facts-shortcut-entrypoints-resume-6.json`；已用 `tools/promote-publish.ps1` 将精简候选原样切换至分支发布目录，复核 545 个文件的目录摘要一致。用户随后要求直接合并，未建临时桌面入口。
+- 本轮结果只覆盖本分支；真实服务器、物理键盘、外部 mpv 与真实独占 uosc 窗口均未验，不代表最终 master 的统一验证。
+
+# 2026-12-30 合并界面主题预设与配色预览
+
+- 按用户授权将主题提交 `463d7e83` 先与 `6df44044` 整合为 `4e3130bb`，随后跟进本地 master `01699773`。保留两边进展、主线第 340 条控制台修复及第 341 条热门订阅，主题使用第 342 条。仅进展和台账顶部追加冲突。首次整合复现输入控件测试 50/51、验证地图 90/91；主线后续 `48777696` 已同步搜索框样式与检查，最终保留主线版本。
+- 首次整合源码的 Shell x64 和相关测试 Release 构建均为零警告、零错误；7 组主测试（含搜索框垂直居中检查）384/384、设置 101/101、架构 17/17、页面契约 777/777、补帧设置行 50/50 及回归 31/31。构建初次遇到沙箱中间文件写入权限及两项依赖目录不匹配，用本机用户重建并还原依赖后通过，保留 `integration-*.log`。本轮主屏实拍使用下述主题分支构建。
+- 合入主线前件 `01699773` 后，重新构建 Shell x64、主测试、页面契约及补帧专项，Release 均零警告、零错误。六组离线复验 384 + 101 + 17 + 777 + 50 + 31 = 1360/1360，零跳过；见 `merged-*.log`。仅合并不重跑实屏探针。
+- 分支实屏、测试与本地界面体验件按原有相对路径归档到主树 `artifacts/merged-theme-presets-20261230-463d7e83/`，以归档目录内的 `artifacts/theme-presets/verification.md` 为索引；合并与标准清理回执另存归档根。下方历史记录仅代表各自分支版本。未推送。
+
+# 2026-12-30 界面主题预设与配色预览（ce54／codex/theme-presets）
+
+- 以 `2a6f04a2` 为基点，在 `.codex/worktrees/ce54/Momoka` 的「设置 → 界面 → 主题预设」提供 28 套成对深浅配色，显示中文或对应英文名称（晴空蓝／Sky Blue、深海蓝／Deep Sea Blue、雾蓝／Mist Blue 等），已有标识不变。展开、收起均显示左侧 Aa 和名称右侧的背景、卡片、正文、强调色。预设只替换活动档的颜色，保留字体、模式、透明效果；微调后显示自定义，恢复颜色回到该预设。用户已授权本地合并；本节记录分支验收，台账 342 仍开放。
+- 本轮 `artifacts/theme-presets/` 的 `palette-*.log`：x64 Release Shell 和相关测试构建零警告、零错误；主测试七组 384、设置状态 101、架构 17、页面契约 777、补帧源码提取专项 50 和回归 31，共 1360 项全部通过。中英文设置行实际逐项核对。格式检查退出 0（工作区加载有提示），政策自测 20 文档、1132 个拒绝反例，验证地图 91/91。
+- 匿名主屏 `shell-probe-20261230-130327973-29388` 的 `settings` 分区 33/33，退出 0，无屏幕失败。见 `probe-palette/summary.json`、同目录外观与开窗回执及 `screens/logs/`。96 DPI、文字缩放 1、系统深色。28 套逐个切深浅、检查色样与四个实际画刷、保存重读；展开首中尾配色条宽 120，520 窄窗收起宽 49。颜色取消、无效值、自定义与恢复均通过。搜索探针先等待目标行进入视口并获得焦点，再输入下一条，原空态焦点断言保留。
+- 历史：八套版 `probe-final/` 为 30/33（两处遮挡、搜索超时），25 套版 `probe-expanded/` 为 33/33，只有 Aa 的版本 `probe-complete/` 为 32/33（搜索焦点）。首次自定义色测试误套内置 4.5:1 门槛；改为内置 Aa ≥ 4.5:1、自定义遵循实际强调色 ≥ 3:1。失败日志均保留。实屏为中文；真实键鼠、读屏、系统浅色跟随、高对比度、跨 DPI 及英文实屏另验。
+
+# 2026-12-30 热门订阅筛选与媒体库统一（已合入本地 master）
+
+- 工作树 `C:/Users/89400/.codex/worktrees/e39a/Momoka`，分支 `codex/popular-filter-collapse`，基点 `2a6f04a2`，按用户授权将产品提交 `d028d327` 与主树 `6df44044` 整合，保留两侧进展与台账，未推送。
+- 排序和风格各用一个带当前值的媒体库式菜单。评分独立常驻，星标、读数和滑块同处圆角条，跟随媒体库底色和主题强调色。滑到最左显示全部，停下 350 ms 后应用。窄窗整组换行。
+- Release/x64 构建 0 警告、0 错误，相关主测试 121/121，页面契约 776/776，架构 17/17。探针门禁自测 175 条路径、验证技能 91 项通过。首次标记编译因评分文字与海报字段同名失败，命名分离后通过。
+- 主屏离线 `moviepilot-popular` 分区 1/1。选择时间和动作，连续调到 2、6、10、7 只触发一次评分查询，滑到 8 立即切历史再返回仍为 8，420 DIP 下评分另起一行。浅色电视剧重置条件，选择列表末段再打开可见勾选。释放页面后未提交的评分未生效。热门读取 8 次，写入 0 次。实屏和报告在 `artifacts/popular-filter-menus/final/`。早期行内方案 39/44 的失败报告保留在 `artifacts/popular-filter-collapse/runtime/`，旧方案不计入本轮结论。
+- 未跑全量、真实服务器、播放、物理键鼠、读屏及跨 DPI。合并归档见主树 `artifacts/merged-popular-filters-20261230-e39a/`，后续交付范围见台账。
+- 整合主树探针预设 `c401ed46` 时保留热门订阅独立入口。主树设置搜索框居中后的旧断言已复现，单独在 `48777696` 同步文档和样式检查，输入控件 51/51、验证技能 91/91，设置界面未改。
+
+# 2026-12-30 按改动风险选择发版探针并增加核心冒烟预设
+
+- 工作树 `8dd7/Momoka`，分支 `codex/probe-risk-policy`，基于 `6df44044` 的同名提交，待合并。未推送，未发布。普通发版保留四闸，核心冒烟覆盖启动导航、搜索状态恢复和播放控件，再补受影响分区。大规模重构、框架升级或明确要求时才跑全量。按用户要求取消定时安排。
+- `powershell -NoProfile -ExecutionPolicy Bypass -File tools/probe-gate.ps1 -Mode selftest` 通过 179 条路径。新增匿名回执覆盖冒烟成功、检查失败、分区缺失和冒烟冒充全量，另核对主屏运行计划。初次沙箱自测在回收夹具时被拒，本机复验通过，见 `artifacts/probe-gate-tests/74b3b4b5e24f49548a4512559f026134/results.json`。
+- `py -3 -B tools/check-main-tree-policy.py --self-test` 核对 20 份文件并拒绝 1129 个反例，含普通发版与全量条件互换、删除按需检查限制。文档、命令和脚本检查输出在 `artifacts/probe-policy-check/`。本次只改验收规则、工具和说明，未启动应用或测量实窗耗时。
+
 # 2026-12-30 合并设置与快捷键搜索框文字居中（用户自行验收）
 
 - 按用户令「合并」，以主树 `cc1de576` 为前件，在隔离工作树整合产品提交 `f38bdb26`；保留主树全屏按钮、音量条样式及两侧进展记录。产品无冲突，仅处理 PROGRESS 顶部追加记录冲突；未推送。

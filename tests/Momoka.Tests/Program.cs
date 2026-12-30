@@ -115,6 +115,7 @@ internal static class Program
         (nameof(ServerAccessTests), ServerAccessTests.Register),
         (nameof(ServerOrderingTests), ServerOrderingTests.Register),
         (nameof(ShortcutTests), ShortcutTests.Register),
+        (nameof(ShortcutDocumentationTests), ShortcutDocumentationTests.Register),
         (nameof(SeekKeyTests), SeekKeyTests.Register),
         (nameof(ServiceTests), ServiceTests.Register),
         (nameof(FontTests), FontTests.Register),

@@ -13,6 +13,7 @@ using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Mpv;
 using Momoka.Services;
+using Momoka.Theming;
 
 namespace Momoka.Tests;
 
@@ -342,7 +343,7 @@ internal static class SettingsPageStateTests
             var cardEnd = source.IndexOf("private SettingToggleRow TransparencyRow(", cardStart, StringComparison.Ordinal);
             Assert.True(cardStart >= 0 && cardEnd > cardStart, "找不到界面卡建卡入口");
             var card = source[cardStart..cardEnd];
-            Assert.Contains("_appearance.Mode, TransparencyRow(ui), .. _appearance.Colors", card);
+            Assert.Contains("_appearance.Mode, _appearance.Preset, TransparencyRow(ui), .. _appearance.Colors", card);
             Assert.Contains("vm.Sections.Add(vm._appearance!.Advanced)", source);
             Assert.Contains("vm.Sections.Add(vm.InterfacePreferencesCard())", source);
             Assert.Contains("Choice(\"UI 动画\"", card);
@@ -615,6 +616,243 @@ internal static class SettingsPageStateTests
             Assert.Equal(Momoka.Theming.UiThemes.System(false).Colors.Accent.ToRgbHex(), fixture.Get<string>(row, "Color"));
             Assert.Equal("", ui.Appearance.Light!.Accent);
             Assert.Equal("", ui.Appearance.Dark!.Accent);
+        });
+        TestHarness.Test("主题预设真实行：二十八套中文名称完整显示，英文界面逐项翻译并按稳定标识选择", () =>
+        {
+            var expected = new (string Id, string Chinese, string English)[]
+            {
+                ("", "默认", "Default"), ("terracotta", "赤陶", "Terracotta"), ("ayu", "暖砂", "Warm Sand"),
+                ("catppuccin", "奶油猫", "Cream Cat"), ("dracula", "莓果粉", "Berry Pink"), ("everforest", "常绿森林", "Evergreen Forest"),
+                ("github", "晴空蓝", "Sky Blue"), ("gruvbox", "复古暖棕", "Retro Brown"), ("indigo", "靛蓝", "Indigo"),
+                ("coral", "珊瑚红", "Coral Red"), ("material", "青瓷", "Celadon"), ("matrix", "矩阵", "Matrix"),
+                ("monokai", "青柠", "Lime"), ("night-owl", "夜枭", "Night Owl"), ("nord", "北境", "Nordic"),
+                ("notion", "暖灰", "Warm Gray"), ("og", "松石绿", "Turquoise"), ("one", "暮蓝", "Twilight Blue"),
+                ("oscurange", "暮橙", "Dusk Orange"), ("raycast", "流光", "Radiance"), ("rose-pine", "玫瑰松", "Rose Pine"),
+                ("sentry", "紫水晶", "Amethyst"), ("solarized", "日光", "Sunlight"), ("temple", "古寺", "Ancient Temple"),
+                ("tokyo-night", "东京之夜", "Tokyo Night"), ("vercel", "极简黑白", "Monochrome"),
+                ("vscode-plus", "深海蓝", "Deep Sea Blue"), ("xcode", "雾蓝", "Mist Blue")
+            };
+            foreach (var language in new[] { UiLanguages.Chinese, UiLanguages.English })
+                fixture.WithUiLanguage(language, () =>
+                {
+                    var ui = new UiSettings();
+                    var saves = 0;
+                    var state = fixture.NewRow("AppearanceSettings", ui, (Action)(() => saves++),
+                        (Action<UiSettings>)(_ => { }), (Func<bool>)(() => true));
+                    var row = fixture.Get<object>(state, "Preset");
+                    var choices = fixture.List(row, "Choices").Cast<object>().ToArray();
+                    Assert.Equal(expected.Length, choices.Length);
+                    for (var index = 0; index < expected.Length; index++)
+                    {
+                        var item = expected[index];
+                        var display = language == UiLanguages.English ? item.English : item.Chinese;
+                        Assert.Equal(item.Chinese, fixture.Get<string>(choices[index], "Label"));
+                        Assert.Equal(display, fixture.Get<string>(choices[index], "DisplayLabel"));
+                        AssertChoiceSwatch(fixture, choices[index], AppearancePresets.Resolve(item.Id).For(true).Colors);
+                        fixture.Set(row, "Selected", choices[index]);
+                        Assert.Equal(item.Id, ui.Appearance.Shared.Preset);
+                        Assert.Equal(display, fixture.Get<string>(fixture.Get<object>(row, "Selected"), "DisplayLabel"));
+                    }
+                    Assert.Equal(expected.Length - 1, saves);
+                    var weight = fixture.List(fixture.Get<object>(state, "Advanced"), "Rows")[3]!;
+                    foreach (var choice in fixture.List(weight, "Choices").Cast<object>())
+                    {
+                        Assert.Null(fixture.Get<object?>(choice, "Swatch"));
+                        Assert.Equal("Collapsed", fixture.Get<object>(choice, "SwatchVisibility").ToString());
+                        Assert.Null(fixture.Get<object?>(choice, "SwatchBackground"));
+                        Assert.Null(fixture.Get<object?>(choice, "SwatchForeground"));
+                        Assert.Null(fixture.Get<object?>(choice, "SwatchSurface"));
+                        Assert.Null(fixture.Get<object?>(choice, "SwatchText"));
+                    }
+                });
+        });
+        TestHarness.Test("主题预设四角色色样：深浅换档同步全部预览，返回旧档复用选项，自定义使用实际配色", () =>
+        {
+            var dark = true;
+            var saves = 0;
+            var ui = new UiSettings { AppearanceMode = UiThemes.ModeSystem };
+            var state = fixture.NewRow("AppearanceSettings", ui, (Action)(() => saves++),
+                (Action<UiSettings>)(_ => { }), (Func<bool>)(() => dark));
+            var row = fixture.Get<object>(state, "Preset");
+            var darkChoices = fixture.List(row, "Choices").Cast<object>().ToArray();
+            foreach (var (preset, choice) in AppearancePresets.All.Zip(darkChoices))
+                AssertChoiceSwatch(fixture, choice, preset.For(true).Colors);
+            ChooseAppearancePreset(fixture, state, "奶油猫");
+            dark = false;
+            fixture.Invoke(state, "Refresh");
+            var lightChoices = fixture.List(row, "Choices").Cast<object>().ToArray();
+            foreach (var (preset, choice) in AppearancePresets.All.Zip(lightChoices))
+                AssertChoiceSwatch(fixture, choice, preset.For(false).Colors);
+            Assert.False(ReferenceEquals(darkChoices[0], lightChoices[0]));
+            Assert.Equal("奶油猫", fixture.Get<string>(fixture.Get<object>(row, "Selected"), "Label"));
+            fixture.Set(row, "Selected", darkChoices[1]);
+            Assert.Equal("catppuccin", ui.Appearance.Shared.Preset);
+            Assert.Equal("奶油猫", fixture.Get<string>(fixture.Get<object>(row, "Selected"), "Label"));
+            Assert.Equal(1, saves);
+            dark = true;
+            fixture.Invoke(state, "Refresh");
+            Assert.True(darkChoices.Zip(fixture.List(row, "Choices").Cast<object>()).All(pair => ReferenceEquals(pair.First, pair.Second)));
+            Assert.Equal(1, saves);
+            var accent = fixture.List(state, "Colors")[0]!;
+            fixture.Invoke(accent, "BeginEdit");
+            fixture.Set(accent, "Color", "#123456");
+            Assert.True((bool)fixture.Invoke(accent, "CommitEdit")!);
+            var custom = fixture.Get<object>(row, "Selected");
+            Assert.Equal("自定义", fixture.Get<string>(custom, "Label"));
+            AssertChoiceSwatch(fixture, custom, AppearancePalette.Resolve(ui, true).Colors);
+            fixture.Invoke(state, "Refresh");
+            Assert.True(ReferenceEquals(custom, fixture.Get<object>(row, "Selected")));
+            dark = false;
+            fixture.Invoke(state, "Refresh");
+            var lightCustom = fixture.Get<object>(row, "Selected");
+            AssertChoiceSwatch(fixture, lightCustom, AppearancePalette.Resolve(ui, false).Colors);
+            Assert.False(ReferenceEquals(custom, lightCustom));
+            Assert.Equal(2, saves);
+        });
+        foreach (var dark in new[] { false, true })
+            TestHarness.Test($"主题预设真实行：{(dark ? "深色" : "浅色")}逐项选择、颜色同步及保存重读，保留字体和透明偏好", () =>
+            {
+                using var temp = new FixtureDirectory();
+                var store = new SettingsStore(new AppPaths(temp.FullName), PassthroughSecretProtector.Instance);
+                var settings = store.Load();
+                var ui = settings.Ui;
+                ui.AppearanceMode = dark ? UiThemes.ModeDark : UiThemes.ModeLight;
+                ui.TransparencyEffects = false;
+                var original = new UiAppearanceProfile
+                {
+                    Accent = "#ABCDEF",
+                    Background = "#123456",
+                    Foreground = "#FEDCBA",
+                    FontFamily = "Segoe UI",
+                    FontSize = 19,
+                    FontWeight = UiAppearanceProfile.Medium
+                };
+                ui.Appearance = new() { Shared = original };
+                var saves = 0;
+                var applied = 0;
+                var state = fixture.NewRow("AppearanceSettings", ui, (Action)(() => { store.Save(settings); saves++; }),
+                    (Action<UiSettings>)(_ => applied++), (Func<bool>)(() => !dark));
+                var row = fixture.Get<object>(state, "Preset");
+                Assert.Equal("自定义", fixture.Get<string>(fixture.Get<object>(row, "Selected"), "Label"));
+                Assert.Equal(AppearancePresets.All.Count + 1, fixture.List(row, "Choices").Count);
+                foreach (var preset in AppearancePresets.All)
+                {
+                    ChooseAppearancePreset(fixture, state, preset.Name);
+                    var expected = original with { Preset = preset.Id, Accent = "", Background = "", Foreground = "" };
+                    Assert.Equal(expected, ui.Appearance.Shared);
+                    Assert.Equal(expected, store.LoadStrict().Ui.Appearance.Shared);
+                    Assert.Equal(preset.Name, fixture.Get<string>(fixture.Get<object>(row, "Selected"), "Label"));
+                    Assert.Equal(AppearancePresets.All.Count, fixture.List(row, "Choices").Count);
+                    AssertAppearanceColors(fixture, state, preset.For(dark).Colors);
+                    var before = saves;
+                    ChooseAppearancePreset(fixture, state, preset.Name);
+                    fixture.Invoke(state, "Refresh");
+                    Assert.Equal(before, saves);
+                }
+                Assert.Equal(AppearancePresets.All.Count, saves);
+                Assert.Equal(saves, applied);
+                Assert.Equal(dark ? UiThemes.ModeDark : UiThemes.ModeLight, ui.AppearanceMode);
+                Assert.False(ui.TransparencyEffects);
+            });
+        TestHarness.Test("主题预设真实行：共用预设随系统换档，颜色草稿取消不改选择，完成与默认同步自定义项", () =>
+        {
+            var dark = true;
+            var ui = new UiSettings { AppearanceMode = UiThemes.ModeSystem };
+            var saves = 0;
+            var state = fixture.NewRow("AppearanceSettings", ui, (Action)(() => saves++),
+                (Action<UiSettings>)(_ => { }), (Func<bool>)(() => dark));
+            var preset = AppearancePresets.All.Single(item => item.Id == "catppuccin");
+            ChooseAppearancePreset(fixture, state, preset.Name);
+            var profile = ui.Appearance.Shared;
+            AssertAppearanceColors(fixture, state, preset.For(true).Colors);
+            dark = false;
+            fixture.Invoke(state, "Refresh");
+            AssertAppearanceColors(fixture, state, preset.For(false).Colors);
+            Assert.Equal(profile, ui.Appearance.Shared);
+            Assert.Equal(1, saves);
+            var choice = fixture.Get<object>(state, "Preset");
+            var color = fixture.List(state, "Colors")[0]!;
+            fixture.Invoke(color, "BeginEdit");
+            fixture.Set(color, "Color", "#123456");
+            Assert.Equal(preset.Name, fixture.Get<string>(fixture.Get<object>(choice, "Selected"), "Label"));
+            fixture.Invoke(color, "CancelEdit");
+            Assert.Equal(profile, ui.Appearance.Shared);
+            Assert.Equal(1, saves);
+            fixture.Invoke(color, "BeginEdit");
+            fixture.Set(color, "Color", "#123456");
+            Assert.True((bool)fixture.Invoke(color, "CommitEdit")!);
+            Assert.Equal(profile with { Accent = "#123456" }, ui.Appearance.Shared);
+            Assert.Equal("自定义", fixture.Get<string>(fixture.Get<object>(choice, "Selected"), "Label"));
+            Assert.Equal(AppearancePresets.All.Count + 1, fixture.List(choice, "Choices").Count);
+            fixture.Invoke(color, "BeginEdit");
+            fixture.Invoke(color, "PreviewDefault");
+            fixture.Invoke(color, "CancelEdit");
+            Assert.Equal("#123456", ui.Appearance.Shared.Accent);
+            Assert.Equal(2, saves);
+            fixture.Invoke(color, "BeginEdit");
+            fixture.Invoke(color, "PreviewDefault");
+            Assert.True((bool)fixture.Invoke(color, "CommitEdit")!);
+            Assert.Equal(profile, ui.Appearance.Shared);
+            Assert.Equal(preset.Name, fixture.Get<string>(fixture.Get<object>(choice, "Selected"), "Label"));
+            Assert.Equal(AppearancePresets.All.Count, fixture.List(choice, "Choices").Count);
+            AssertAppearanceColors(fixture, state, preset.For(false).Colors);
+            Assert.Equal(3, saves);
+            fixture.Invoke(color, "BeginEdit");
+            fixture.Set(color, "Color", "#ABCDEF");
+            Assert.True((bool)fixture.Invoke(color, "CommitEdit")!);
+            ChooseAppearancePreset(fixture, state, preset.Name);
+            Assert.Equal(profile, ui.Appearance.Shared);
+            Assert.Equal(AppearancePresets.All.Count, fixture.List(choice, "Choices").Count);
+            Assert.Equal(5, saves);
+            fixture.Invoke(color, "BeginEdit");
+            fixture.Set(color, "Color", "#FEDCBA");
+            ChooseAppearancePreset(fixture, state, "北境");
+            Assert.False(fixture.Get<bool>(color, "IsEditing"));
+            Assert.False((bool)fixture.Invoke(color, "CommitEdit")!);
+            Assert.Equal("nord", ui.Appearance.Shared.Preset);
+            Assert.Equal("", ui.Appearance.Shared.Accent);
+            Assert.Equal(6, saves);
+            Assert.Equal(UiThemes.ModeSystem, ui.AppearanceMode);
+        });
+        TestHarness.Test("主题预设真实行：独立档只改当前预设，恢复默认和共用开关保留其他档", () =>
+        {
+            var dark = true;
+            var shared = new UiAppearanceProfile { Preset = "ayu", FontFamily = "Segoe UI", FontSize = 18 };
+            var ui = new UiSettings
+            {
+                AppearanceMode = UiThemes.ModeSystem,
+                Appearance = new UiAppearance { Shared = shared }.WithSeparateModes(true)
+            };
+            var saves = 0;
+            var state = fixture.NewRow("AppearanceSettings", ui, (Action)(() => saves++),
+                (Action<UiSettings>)(_ => { }), (Func<bool>)(() => dark));
+            ChooseAppearancePreset(fixture, state, "莓果粉");
+            var savedDark = shared with { Preset = "dracula" };
+            Assert.Equal(savedDark, ui.Appearance.Dark);
+            Assert.Equal(shared, ui.Appearance.Light);
+            Assert.Equal(shared, ui.Appearance.Shared);
+            dark = false;
+            fixture.Invoke(state, "Refresh");
+            Assert.Equal("暖砂", fixture.Get<string>(fixture.Get<object>(fixture.Get<object>(state, "Preset"), "Selected"), "Label"));
+            Assert.Equal(1, saves);
+            ChooseAppearancePreset(fixture, state, "北境");
+            Assert.Equal(shared with { Preset = "nord" }, ui.Appearance.Light);
+            Assert.Equal(savedDark, ui.Appearance.Dark);
+            var advanced = fixture.List(fixture.Get<object>(state, "Advanced"), "Rows").Cast<object>().ToArray();
+            fixture.Command(advanced.Single(row => fixture.Get<string>(row, "Label") == "恢复当前外观"), "RunCommand").Execute(null);
+            Assert.Equal(new UiAppearanceProfile(), ui.Appearance.Light);
+            Assert.Equal(savedDark, ui.Appearance.Dark);
+            Assert.Equal(shared, ui.Appearance.Shared);
+            fixture.Set(advanced[0], "IsOn", false);
+            Assert.Equal(shared, ui.Appearance.For(false));
+            fixture.Set(advanced[0], "IsOn", true);
+            Assert.Equal(new UiAppearanceProfile(), ui.Appearance.For(false));
+            dark = true;
+            fixture.Invoke(state, "Refresh");
+            Assert.Equal(savedDark, ui.Appearance.For(true));
+            Assert.Equal("莓果粉", fixture.Get<string>(fixture.Get<object>(fixture.Get<object>(state, "Preset"), "Selected"), "Label"));
+            Assert.Equal(5, saves);
+            Assert.Equal(UiThemes.ModeSystem, ui.AppearanceMode);
         });
         TestHarness.Test("外观模式和高级设置：切换档案、字号复位、字体选择、系统切换和恢复当前档", () =>
         {
@@ -1137,6 +1375,34 @@ internal static class SettingsPageStateTests
             Assert.Equal(0, settings.TrySaveCalls);
             Assert.False(fixture.Get<bool>(vm, "NoticeOpen"));
         });
+    }
+
+    private static void ChooseAppearancePreset(ShellFixture fixture, object state, string label)
+    {
+        var row = fixture.Get<object>(state, "Preset");
+        var selected = fixture.List(row, "Choices").Cast<object>().Single(choice => fixture.Get<string>(choice, "Label") == label);
+        fixture.Set(row, "Selected", selected);
+    }
+
+    private static void AssertChoiceSwatch(ShellFixture fixture, object choice, UiPalette colors)
+    {
+        var swatch = fixture.Get<object>(choice, "Swatch");
+        Assert.Equal("Visible", fixture.Get<object>(choice, "SwatchVisibility").ToString());
+        Assert.Equal(colors.Window.ToRgbHex(), fixture.Get<string>(swatch, "BackgroundHex"));
+        Assert.Equal(colors.Accent.ToRgbHex(), fixture.Get<string>(swatch, "ForegroundHex"));
+        Assert.Equal(colors.Surface.ToRgbHex(), fixture.Get<string>(swatch, "SurfaceHex"));
+        Assert.Equal(colors.Text.ToRgbHex(), fixture.Get<string>(swatch, "TextHex"));
+    }
+
+    private static void AssertAppearanceColors(ShellFixture fixture, object state, UiPalette colors)
+    {
+        var rows = fixture.List(state, "Colors");
+        var values = new[] { colors.Accent, colors.Window, colors.Text };
+        for (var index = 0; index < values.Length; index++)
+        {
+            Assert.Equal(values[index].ToRgbHex(), fixture.Get<string>(rows[index]!, "Color"));
+            Assert.Equal(values[index].ToRgbHex(), fixture.Get<string>(rows[index]!, "EffectiveHex"));
+        }
     }
 
     private static void RestoreWarnings(ShellFixture fixture, bool english)

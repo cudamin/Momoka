@@ -1,11 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   订阅库「热门订阅」标签。版式照网页端 SubscribePopularView.vue（MoviePilot-Frontend 1da0317）：
-  排序（时间／热度／评分）、风格胶囊、评分下限，下面是 30 条一页的海报墙，滚到底续页。
-  排序与风格是互斥的单选胶囊；评分用滑块，0 表示「不限」。
-
-  选中的胶囊用主题里的强调柔光底＋强调墨，与媒体库筛选项一致；这套三态只在这一块里覆盖，
-  不往全局 ToggleButton 主题写，免得把别处的开关也改成胶囊色。
+  排序与风格使用单选菜单，评分下限用带实时读数的滑块。
+  下面是 30 条一页的海报墙，滚到底续页。
 -->
 <UserControl
     x:Class="Momoka.Shell.Views.MoviePilotSubscriptionPopularView"
@@ -16,45 +13,14 @@
     xmlns:vm="using:Momoka.Shell.ViewModels">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Dark">
-                    <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="EgAccentSoftBrush" />
-                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="EgAccentSoftBrush" />
-                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="EgAccentSoftBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgAccentBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgAccentBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgAccentBrush" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="Light">
-                    <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="EgAccentSoftBrush" />
-                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="EgAccentSoftBrush" />
-                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="EgAccentSoftBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgAccentBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgAccentBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgAccentBrush" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="HighContrast">
-                    <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="{ThemeResource SystemColorHighlightColor}" />
-                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
-                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="{ThemeResource SystemColorHighlightColor}" />
-                    <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                </ResourceDictionary>
-            </ResourceDictionary.ThemeDictionaries>
-
-            <!-- 一颗「正在生效的筛选」：30 高、发丝边，选中有强调柔光底（网页端 V-chip 的样子）。 -->
-            <Style x:Key="PopularChipStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
-                <Setter Property="Height" Value="30" />
-                <Setter Property="MinWidth" Value="0" />
-                <Setter Property="Padding" Value="12,0,12,2" />
-                <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
-                <Setter Property="Background" Value="Transparent" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
-                <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-            </Style>
+            <DataTemplate x:Key="PopularChoiceTemplate" x:DataType="local:PopularFilterChoice">
+                <Grid ColumnDefinitions="18,*" ColumnSpacing="8" MinWidth="168"
+                    automation:AutomationProperties.AutomationId="{x:Bind AutomationId}" automation:AutomationProperties.Name="{x:Bind Label}">
+                    <FontIcon Style="{StaticResource EgMenuCheckIconStyle}" Visibility="{x:Bind CheckVisibility}" />
+                    <TextBlock Grid.Column="1" Style="{StaticResource EgBodyStyle}" Text="{x:Bind Label}"
+                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </Grid>
+            </DataTemplate>
 
             <DataTemplate x:Key="PopularCardTemplate" x:DataType="vm:MoviePilotPopularCard">
                 <!-- 宽度/高度跟着墙摊出来的格宽走（code-behind ApplyWallMetrics），列距行距交给版面。 -->
@@ -92,26 +58,79 @@
     </UserControl.Resources>
 
     <StackPanel x:Name="PopularRoot" SizeChanged="OnRootSizeChanged" Spacing="{StaticResource EgSpaceL}">
-        <!-- 筛选条 -->
-        <StackPanel Spacing="{StaticResource EgSpaceM}">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" HorizontalAlignment="Center">
-                <TextBlock x:Uid="MoviePilotSubscriptionPopularView_SortLabel" Text="排序" Style="{StaticResource EgDataStyle}" VerticalAlignment="Center" />
-                <local:WrapRow x:Name="SortChips" Grid.Column="1" Spacing="8" RowSpacing="8" CenterRows="True" />
+        <local:WrapRow x:Name="PopularFilters" Spacing="8" RowSpacing="8" CenterRows="True">
+            <Button x:Uid="MoviePilotSubscriptionPopularView_SortButton" x:Name="SortButton"
+                Style="{StaticResource EgLibraryPillStyle}" ToolTipService.ToolTip="排序" AutomationProperties.Name="排序">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE8CB;" />
+                    <TextBlock x:Name="SortButtonText" VerticalAlignment="Center" />
+                    <FontIcon x:Name="SortChevron" FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE70D;" />
+                </StackPanel>
+                <Button.Flyout>
+                    <Flyout x:Name="SortMenu" Placement="Bottom" Opening="OnMenuOpening" Closed="OnMenuClosed"
+                        FlyoutPresenterStyle="{StaticResource EgMenuFlyoutPresenterStyle}">
+                        <ListView x:Name="SortList" Width="200" MaxHeight="468" SelectionMode="None"
+                            IsItemClickEnabled="True" ItemClick="OnChoiceClick"
+                            ItemContainerStyle="{StaticResource EgMenuRowStyle}" ItemTemplate="{StaticResource PopularChoiceTemplate}" />
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+            <Button x:Uid="MoviePilotSubscriptionPopularView_GenreButton" x:Name="GenreButton"
+                Style="{StaticResource EgLibraryPillStyle}" ToolTipService.ToolTip="风格" AutomationProperties.Name="风格">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE71C;" />
+                    <TextBlock x:Name="GenreButtonText" VerticalAlignment="Center" />
+                    <FontIcon x:Name="GenreChevron" FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE70D;" />
+                </StackPanel>
+                <Button.Flyout>
+                    <Flyout x:Name="GenreMenu" Placement="Bottom" Opening="OnMenuOpening" Closed="OnMenuClosed"
+                        FlyoutPresenterStyle="{StaticResource EgMenuFlyoutPresenterStyle}">
+                        <ListView x:Name="GenreList" Width="200" MaxHeight="468" SelectionMode="None"
+                            IsItemClickEnabled="True" ItemClick="OnChoiceClick"
+                            ItemContainerStyle="{StaticResource EgMenuRowStyle}" ItemTemplate="{StaticResource PopularChoiceTemplate}" />
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+            <Grid x:Name="RatingFilter" ColumnDefinitions="Auto,*" ColumnSpacing="12" Height="32" MaxWidth="340">
+                <TextBlock x:Uid="MoviePilotSubscriptionPopularView_RatingLabel" Text="评分" VerticalAlignment="Center"
+                    Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextBrush}" FontWeight="SemiBold" />
+                <Border x:Name="RatingPill" Grid.Column="1" Padding="12,0,16,0" MaxWidth="304"
+                    CornerRadius="{StaticResource EgSegmentedTrackCornerRadius}" Background="{ThemeResource EgSurfaceHoverBrush}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" MinWidth="52" Spacing="4">
+                            <FontIcon Glyph="&#xE735;" Foreground="{ThemeResource EgAccentBrush}" FontSize="{StaticResource EgCaptionFontSize}" />
+                            <TextBlock x:Name="RatingReadout" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Slider x:Uid="MoviePilotSubscriptionPopularView_RatingSlider" x:Name="RatingSlider" Grid.Column="1"
+                            MinWidth="0" Minimum="0" Maximum="10" StepFrequency="1" SmallChange="1" LargeChange="1"
+                            AutomationProperties.AutomationId="PopularRating" AutomationProperties.Name="评分下限"
+                            IsThumbToolTipEnabled="False" ValueChanged="OnRatingChanged" VerticalAlignment="Center"
+                            Background="{ThemeResource EgAccentMutedBrush}" Foreground="{ThemeResource EgAccentBrush}">
+                            <Slider.Resources>
+                                <x:Double x:Key="SliderTrackThemeHeight">4</x:Double>
+                                <x:Double x:Key="SliderPreContentMargin">14</x:Double>
+                                <x:Double x:Key="SliderPostContentMargin">14</x:Double>
+                                <x:Double x:Key="SliderHorizontalThumbWidth">20</x:Double>
+                                <x:Double x:Key="SliderHorizontalThumbHeight">20</x:Double>
+                                <x:Double x:Key="SliderInnerThumbWidth">20</x:Double>
+                                <x:Double x:Key="SliderInnerThumbHeight">20</x:Double>
+                                <SolidColorBrush x:Key="SliderOuterThumbBackground" Color="Transparent" />
+                                <SolidColorBrush x:Key="SliderThumbBorderBrush" Color="Transparent" />
+                                <StaticResource x:Key="SliderThumbBackground" ResourceKey="EgAccentBrush" />
+                                <StaticResource x:Key="SliderThumbBackgroundPointerOver" ResourceKey="EgAccentHoverBrush" />
+                                <StaticResource x:Key="SliderThumbBackgroundPressed" ResourceKey="EgAccentPressedBrush" />
+                                <StaticResource x:Key="SliderTrackValueFill" ResourceKey="EgAccentBrush" />
+                                <StaticResource x:Key="SliderTrackValueFillPointerOver" ResourceKey="EgAccentHoverBrush" />
+                                <StaticResource x:Key="SliderTrackValueFillPressed" ResourceKey="EgAccentPressedBrush" />
+                                <StaticResource x:Key="SliderTrackFill" ResourceKey="EgAccentMutedBrush" />
+                                <StaticResource x:Key="SliderTrackFillPointerOver" ResourceKey="EgAccentMutedBrush" />
+                                <StaticResource x:Key="SliderTrackFillPressed" ResourceKey="EgAccentMutedBrush" />
+                            </Slider.Resources>
+                        </Slider>
+                    </Grid>
+                </Border>
             </Grid>
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" HorizontalAlignment="Center">
-                <TextBlock x:Uid="MoviePilotSubscriptionPopularView_GenreLabel" Text="风格" Style="{StaticResource EgDataStyle}" VerticalAlignment="Center" />
-                <local:WrapRow x:Name="GenreChips" Grid.Column="1" Spacing="8" RowSpacing="8" CenterRows="True" />
-            </Grid>
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" MaxWidth="288">
-                <TextBlock x:Uid="MoviePilotSubscriptionPopularView_RatingLabel" Text="评分" Style="{StaticResource EgDataStyle}" VerticalAlignment="Center" />
-                <Slider x:Uid="MoviePilotSubscriptionPopularView_RatingSlider" x:Name="RatingSlider" Grid.Column="1" MinWidth="0" MaxWidth="200"
-                    Minimum="0" Maximum="10" StepFrequency="1"
-                    AutomationProperties.AutomationId="PopularRating" AutomationProperties.Name="评分下限"
-                    ValueChanged="OnRatingChanged" />
-                <TextBlock Grid.Column="2" Text="{x:Bind ViewModel.MinRatingLabel, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
-                    Foreground="{ThemeResource EgTextDimBrush}" VerticalAlignment="Center" MinWidth="40" />
-            </Grid>
-        </StackPanel>
+        </local:WrapRow>
 
         <!-- 结果 -->
         <StackPanel Spacing="{StaticResource EgSpaceM}">

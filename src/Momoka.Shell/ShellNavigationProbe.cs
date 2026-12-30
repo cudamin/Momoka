@@ -16,10 +16,10 @@ using Momoka.MoviePilot;
 using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Platform;
+using Momoka.Shell.Presentation;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Shell.Windowing;
-using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 
@@ -433,7 +433,8 @@ internal sealed partial class ShellNavigationProbe
             // 默认限时不够了 —— 与视频基础输出用例同款理由（多轮控件切换与截图设 45 秒）。
             await CaseAsync("Anime4K 固定配置组选择与恢复（宽窗）", () => SettingsVideoAvailabilityAsync(1100, anime4KOnly: true), 30, section: ShellProbeSections.Shaders);
             await CaseAsync("Anime4K 固定配置组选择与恢复（窄窗）", () => SettingsVideoAvailabilityAsync(760, anime4KOnly: true), 30, section: ShellProbeSections.Shaders);
-            await CaseAsync("聚合设置窗口首开与缓存重开", SettingsOpeningAsync, 90, section: ShellProbeSections.Settings);
+            // 每套预设都要深浅重绘和保存重读，另有列表分段和代表性配色实拍。
+            await CaseAsync("聚合设置窗口首开与缓存重开", SettingsOpeningAsync, 180, section: ShellProbeSections.Settings);
             await CaseAsync("可选目录故障与设置读取受阻提示", SettingsDirectoryRecoveryAsync, section: ShellProbeSections.Settings);
             await CaseAsync("性能：匿名设置长页往返滚动、三轮帧节奏与UI线程成本", PerformanceSettingsScrollAsync, 120, section: ShellProbeSections.SettingsScroll);
             await CaseAsync("设置分类动效与快速切换", SettingsEntranceAsync, 45, section: ShellProbeSections.Settings);
@@ -442,10 +443,12 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("关闭 MoviePilot 后仍可调整 AniBT 开关", SettingsMoviePilotAniBtAsync, 45, section: ShellProbeSections.Settings);
             await CaseAsync("全站输入框五主题中性焦点与窄窗", InputFocusControlsAsync, 90, section: ShellProbeSections.Search);
             await CaseAsync("字幕实时翻译的服务显隐、密钥及宽窄布局", SettingsTranslationAsync, 90, section: ShellProbeSections.Settings);
+            // 先在同一主窗完成实键流程，避免两轮设置实拍结束时再向桌面申请前台。
+            await CaseAsync("新增快捷键命令、失败回执与队列隔离", PlayerAdditionalShortcutsAsync, 30, section: ShellProbeSections.Shortcuts);
+            await CaseAsync("浏览搜索与设置快捷键、改绑解绑和输入层所有权", BrowseShortcutsAsync, 60, section: ShellProbeSections.Shortcuts);
             // 两档都要建独立设置窗、跑三主题对比并逐张拍屏：2026-12-29 实测宽窗约 73 秒、窄窗约 85 秒，均完整通过，180 秒留足余量。
             await CaseAsync("快捷键搜索、改绑、空态与恢复（宽窗）", () => SettingsShortcutSearchAsync(1100), 180, section: ShellProbeSections.Shortcuts);
             await CaseAsync("快捷键搜索、改绑、空态与恢复（窄窗）", () => SettingsShortcutSearchAsync(760), 180, section: ShellProbeSections.Shortcuts);
-            await CaseAsync("新增快捷键命令、失败回执与队列隔离", PlayerAdditionalShortcutsAsync, 30, section: ShellProbeSections.Shortcuts);
             await CaseAsync("弹弹play 设置、凭据、显隐、快捷键与关于（宽窗）", () => SettingsDanmakuAsync(1100), 60, section: ShellProbeSections.Settings);
             // 长期无信号：窄窗这一档在台账里连续多轮记为既有超时；宽窗仍照常进全量。
             await CaseAsync("弹弹play 设置、凭据、显隐、快捷键与关于（窄窗）", () => SettingsDanmakuAsync(760), 60, section: ShellProbeSections.Settings, defaultOff: true);
@@ -497,6 +500,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Jellyfin 字幕未知上传只读恢复", JellyfinUploadRecoveryAsync, 60,
                 section: ShellProbeSections.JellyfinUpload);
             await CaseAsync("MoviePilot 订阅分区、封面与管理操作", MoviePilotSubscriptionsAsync, 30, section: ShellProbeSections.MoviePilot);
+            await CaseAsync("MoviePilot 热门订阅排序、风格菜单和评分滑块", MoviePilotPopularFiltersAsync, 60, ShellProbeSections.MoviePilotPopular);
             await CaseAsync("MoviePilot 热门订阅封面常态显示与打开详情", MoviePilotPopularPosterAsync, 60, ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 订阅首屏、季内统计与异常恢复", SubscriptionScenesAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             await CaseAsync("MoviePilot 订阅操作排连续调宽与预告菜单", SubscriptionActionsAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);

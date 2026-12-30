@@ -1,4 +1,6 @@
+using Microsoft.Extensions.DependencyInjection;
 using Momoka.Configuration;
+using Momoka.Infrastructure;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Theming;
@@ -9,8 +11,9 @@ namespace Momoka.Shell;
 internal sealed partial class ShellNavigationProbe
 {
     /// <summary>从独立设置窗口操作生产控件。只替换系统字体目录，所有变更保存在本次匿名夹具里。</summary>
-    private async Task SettingsAppearanceAsync(SettingsPage page, SettingsWindow window, AppSettings settings)
+    private async Task SettingsAppearanceAsync(SettingsPage page, SettingsWindow window, Fixture fixture)
     {
+        var settings = fixture.Settings;
         var ui = settings.Ui;
         var original = (ui.BackdropColor, ui.ControlBackgroundColor, settings.Playback.SubtitleFontFamily, settings.Danmaku.FontFamily);
         var log = Path.Combine(_options.Paths.LogDirectory, "settings-appearance-evidence.txt");
@@ -29,7 +32,7 @@ internal sealed partial class ShellNavigationProbe
             .Where(section => section.Category == "界面" && section.DisplayTitle is "颜色与显示" or "高级").ToArray();
         Require(appearanceSections.Length == 2, "界面外观或高级分组缺失");
         var appearanceRows = appearanceSections.SelectMany(section => section.Rows).ToHashSet();
-        Require(appearanceRows.Count == 10 && appearanceRows.All(row => row.DividerThickness.Top == 0), "分组缺行或默认出现行间分隔线");
+        Require(appearanceRows.Count == 11 && appearanceRows.All(row => row.DividerThickness.Top == 0), "分组缺行或默认出现行间分隔线");
         var transparency = Named<ToggleSwitch>(page, "透明效果");
         var initialTransparency = transparency.IsOn;
         var modes = Descendants(page).OfType<RadioButton>().Where(item => item.GroupName == "AppearanceMode").ToArray();
@@ -40,6 +43,67 @@ internal sealed partial class ShellNavigationProbe
         var bodySize = label.FontSize;
         var noteSize = note.FontSize;
         Require(titleSize > bodySize && bodySize > noteSize && label.IsTextScaleFactorEnabled, "标题、正文与辅助文字层级或文字缩放丢失");
+        var presets = Named<ComboBox>(page, "主题预设");
+        Require(presets.Items.Count == AppearancePresets.All.Count, "主题预设目录缺项");
+        foreach (var preset in AppearancePresets.All)
+        {
+            await TopAsync();
+            presets.SelectedItem = presets.Items.OfType<SettingChoice>().Single(choice => choice.Label == preset.Name);
+            await UntilAsync(() => ui.Appearance.Shared.Preset == preset.Id);
+            foreach (var dark in new[] { true, false })
+            {
+                await ModeAsync(dark ? "深色" : "浅色", dark ? UiThemes.ModeDark : UiThemes.ModeLight);
+                Require(ThemeHost.Current.Colors == preset.For(dark).Colors, $"{preset.Name} 深色={dark} 配色没有应用");
+                foreach (var row in appearanceRows.OfType<SettingColorRow>())
+                {
+                    var colors = preset.For(dark).Colors;
+                    var expected = row.Label switch
+                    {
+                        "强调色" => colors.Accent,
+                        "应用背景色" => colors.Window,
+                        _ => colors.Text
+                    };
+                    Require(row.Color == expected.ToRgbHex() && row.EffectiveHex == row.Color, $"{preset.Name} 的{row.Label}与预设颜色不同步");
+                }
+                Require(presets.SelectedItem is SettingChoice selected && selected.Label == preset.Name, "预设下拉选择丢失");
+                CheckPresetSwatch(presets, preset.For(dark).Colors);
+                if (preset.Id is "catppuccin" or "everforest" or "github" or "matrix" or "rose-pine" or "tokyo-night")
+                    await CaptureAsync($"preset-{preset.Id}-{(dark ? "dark" : "light")}");
+            }
+            var saved = new SettingsStore(fixture.Services.GetRequiredService<AppPaths>(), PassthroughSecretProtector.Instance).LoadStrict();
+            Require(saved.Ui.Appearance.Shared.Preset == preset.Id, $"{preset.Name} 未保存到匿名设置");
+            Record($"预设 {preset.Name} 深浅配色、Aa 色样、四段配色条、颜色行和保存重读通过");
+        }
+        var last = presets.Items.Count - 1;
+        foreach (var (index, name, dark) in new[]
+        {
+            (0, "preset-list-light", false), (0, "preset-list-dark", true),
+            (last / 2, "preset-list-middle-dark", true), (last, "preset-list-last-dark", true)
+        })
+        {
+            if (ThemeHost.Current.IsDark != dark) await ModeAsync(dark ? "深色" : "浅色", dark ? UiThemes.ModeDark : UiThemes.ModeLight);
+            presets.SelectedItem = presets.Items[index];
+            presets.IsDropDownOpen = true;
+            await LayoutSettingsAsync(page);
+            var popup = VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot)
+                .SelectMany(item => Descendants(item.Child)).OfType<ScrollViewer>()
+                .Single(item => Descendants(item).OfType<ComboBoxItem>().Any(row => row.IsLoaded));
+            popup.ChangeView(null, popup.ScrollableHeight * index / last, null, true);
+            await LayoutSettingsAsync(page);
+            var container = presets.ContainerFromIndex(index) as FrameworkElement
+                ?? throw new InvalidOperationException("预设列表未生成目标行");
+            container.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0.5 });
+            await LayoutSettingsAsync(page);
+            var bounds = container.TransformToVisual(popup).TransformBounds(new Rect(0, 0, container.ActualWidth, container.ActualHeight));
+            Require(bounds.Height > 0 && bounds.Top >= -1 && bounds.Bottom <= popup.ActualHeight + 1, $"目标预设未完整进入列表视口 {bounds}");
+            await CaptureAsync(name, popup: true);
+            var paletteWidth = CheckPresetSwatch(container, AppearancePresets.All[index].For(dark).Colors);
+            Record($"列表 {index + 1}/{presets.Items.Count} {AppearancePresets.All[index].Name} Aa 及配色条宽={paletteWidth:0.##}，滚动={popup.VerticalOffset:0.##}");
+            presets.IsDropDownOpen = false;
+            await LayoutSettingsAsync(page);
+        }
+        presets.SelectedItem = presets.Items.OfType<SettingChoice>().Single(choice => choice.Label == AppearancePresets.All[0].Name);
+        await UntilAsync(() => ui.Appearance.Shared == new UiAppearanceProfile());
         foreach (var width in new[] { 1100, 760 })
         {
             await ResizeSettingsProbeWindowAsync(host, width, 760);
@@ -67,8 +131,11 @@ internal sealed partial class ShellNavigationProbe
             "极窄窗口中颜色模式没有排到说明下方，或预览被裁切");
         Record($"520×760 说明={Box(note)} 预览={Box(modes[0])} 至 {Box(modes[2])}");
         await CaptureAsync("dark-520");
+        var narrowWidth = CheckPresetSwatch(presets, ThemeHost.Current.Colors);
+        Record($"520×760 选中项配色条宽={narrowWidth:0.##}");
         await ResizeSettingsProbeWindowAsync(host, 760, 760);
         await LayoutSettingsAsync(page);
+        Require(CheckPresetSwatch(presets, ThemeHost.Current.Colors) > narrowWidth, "预设配色条没有随窗口宽度调整");
         Record("从主页全局搜索常驻高级分组的界面基础字号");
         await LayoutSettingsAsync(page, "主页");
         Require(search.Focus(FocusState.Keyboard), "设置搜索不能聚焦");
@@ -263,6 +330,8 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(picker);
             }
         }
+        Require(presets.SelectedItem is SettingChoice { Label: "自定义" }, "更改颜色后未显示自定义");
+        CheckPresetSwatch(presets, ThemeHost.Current.Colors);
         await CaptureAsync("custom-1100");
         Require(original == (ui.BackdropColor, ui.ControlBackgroundColor, settings.Playback.SubtitleFontFamily, settings.Danmaku.FontFamily), "影响了详情、字幕或弹幕设置");
         var defaults = Descendants(advanced).OfType<Button>().Single(button => AutomationProperties.GetName(button).StartsWith("恢复当前外观", StringComparison.Ordinal));
@@ -276,6 +345,35 @@ internal sealed partial class ShellNavigationProbe
         await CaptureAsync("advanced-1100");
         await TopAsync();
         Record("高级使用常驻分组，当前外观、透明效果与共用设置恢复通过");
+
+        static double CheckPresetSwatch(FrameworkElement root, UiPalette colors)
+        {
+            var circle = Descendants(root).OfType<Border>().Single(item => item.Name == "PresetSwatch"
+                && item.Visibility == Visibility.Visible && item.ActualWidth > 0);
+            var letters = Descendants(circle).OfType<TextBlock>().Single(item => item.Name == "PresetSwatchText");
+            Require(circle.ActualWidth >= 20 && Math.Abs(circle.ActualWidth - circle.ActualHeight) < 0.1
+                && circle.CornerRadius.TopLeft >= circle.ActualWidth / 2, "主题配色预览不是可见圆形");
+            Require(circle.Background is Microsoft.UI.Xaml.Media.SolidColorBrush background
+                && background.Color == ThemeHost.ToColor(colors.Window)
+                && letters.Text == "Aa" && letters.Foreground is Microsoft.UI.Xaml.Media.SolidColorBrush foreground
+                && foreground.Color == ThemeHost.ToColor(colors.Accent), "Aa 配色预览未使用当前预设的背景与强调色");
+            Require(!circle.IsHitTestVisible && AutomationProperties.GetAccessibilityView(circle)
+                == Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw, "装饰色样截获输入或重复读屏");
+            var palette = Descendants(root).OfType<Grid>().Single(item => item.Name == "PresetPalette" && item.Visibility == Visibility.Visible);
+            var segments = palette.Children.OfType<Border>().OrderBy(item => Grid.GetColumn(item)).ToArray();
+            var roles = new[] { colors.Window, colors.Surface, colors.Text, colors.Accent };
+            Require(segments.Length == roles.Length && !palette.IsHitTestVisible && AutomationProperties.GetAccessibilityView(palette)
+                == Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw, "预设配色条缺段或截获了输入");
+            var left = palette.TransformToVisual(root).TransformPoint(new Point()).X;
+            Require(palette.ActualWidth >= (root.ActualWidth > 250 ? 90 : 20) && left >= root.ActualWidth * .45
+                && left + palette.ActualWidth <= root.ActualWidth + 1,
+                $"预设配色条未在右侧完整显示，行宽={root.ActualWidth}，左={left}，条宽={palette.ActualWidth}");
+            for (var index = 0; index < roles.Length; index++)
+                Require(Grid.GetColumn(segments[index]) == index && segments[index].ActualWidth > 0
+                    && segments[index].Background is SolidColorBrush brush && brush.Color == ThemeHost.ToColor(roles[index]),
+                    $"预设配色条第 {index + 1} 段与实际颜色不符");
+            return palette.ActualWidth;
+        }
 
         async Task<ListViewItem> FontItemAsync(FontOption candidate)
         {
