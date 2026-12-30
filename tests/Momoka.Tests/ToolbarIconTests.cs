@@ -144,7 +144,8 @@ internal static class ToolbarIconTests
 
             var header = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "LibraryPage.Header.cs"));
             Assert.Contains("var detailLibrary = ViewModel.IsLibraryDetailPage;", header);
-            Assert.Contains("LibraryTitle.Visibility = search || folderDrillDown || detailLibrary ? Visibility.Collapsed : Visibility.Visible;", header);
+            Assert.Contains("var globalFavorites = _request?.IsFavorites == true;", header);
+            Assert.Contains("detailLibrary || globalFavorites ? Visibility.Collapsed : Visibility.Visible;", header);
 
             // 主页「最近添加 · 库名」牌子与库卡片共用同一个进库入口，因此都落到上述库详情页。
             var home = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels", "HomeViewModel.cs"));

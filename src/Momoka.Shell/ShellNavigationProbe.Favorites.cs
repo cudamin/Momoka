@@ -15,6 +15,29 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private static void RequireFavoritesHeader(LibraryPage page, bool wrapped = false)
+    {
+        var title = Get<TextBlock>(page, "LibraryTitle");
+        var toolbar = Get<WrapRow>(page, "Toolbar");
+        var content = Get<Grid>(page, "EmbyContent");
+        var top = Top(toolbar, page);
+        var gap = Top(content, page) - top - toolbar.ActualHeight;
+        Require(title.Visibility == Visibility.Collapsed && Math.Abs(top - 32) <= 1 && Math.Abs(gap - 20) <= 1,
+            $"收藏页标题或留白异常，标题 {title.Visibility}，工具栏距顶 {top:0.0}，距内容 {gap:0.0} DIP");
+        // 直接量每行首尾控件的边界，避免仅容器居中、换行后按钮仍贴在左边。
+        var rows = toolbar.Children.OfType<FrameworkElement>()
+            .Where(child => child.Visibility == Visibility.Visible && child.ActualWidth > 0)
+            .GroupBy(child => Math.Round((Top(child, toolbar) + child.ActualHeight / 2) / 8)).ToArray();
+        Require(rows.Length >= (wrapped ? 2 : 1), $"收藏工具栏未按预期显示或换行，页宽 {page.ActualWidth}，行数 {rows.Length}");
+        foreach (var row in rows)
+        {
+            var left = row.Min(child => Left(child, page));
+            var right = page.ActualWidth - row.Max(child => Left(child, page) + child.ActualWidth);
+            Require(left >= 0 && right >= 0 && Math.Abs(left - right) <= 3,
+                $"收藏工具栏没有逐行居中，页宽 {page.ActualWidth}，左右留白 {left:0.0}/{right:0.0} DIP");
+        }
+    }
+
     private async Task FavoritesNavigationAsync()
     {
         static void Invoke(Button button)
@@ -123,6 +146,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     await LayoutAtClientSizeAsync(shell, width, 760);
                     RequireTitle(expected);
+                    if (shell.Pages.Content is LibraryPage favorites) RequireFavoritesHeader(favorites);
                     await SaveProbeScreenAsync($"favorites-{stage}-{width}-screen.png");
                 }
             }
@@ -171,6 +195,7 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAtClientSizeAsync(shell, width, 760);
                 Require(ReferenceEquals(sidebar.SelectedItem, favoritesItem), "收藏页未选中侧栏收藏项");
                 RequireTitle(favoritesTitle);
+                RequireFavoritesHeader(page);
                 await SaveReturnFrameAsync(shell, $"favorites-{width}.png");
                 await SaveProbeScreenAsync($"favorites-{width}-screen.png");
             }
@@ -373,11 +398,13 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             var button = Get<Button>(page, "FavoriteAccountButton");
             Require(button.Visibility == Visibility.Visible, "账号筛选按钮没有显示");
+            RequireFavoritesHeader(page);
+            Require(button.Focus(FocusState.Keyboard), "收藏账号按钮无法获取键盘焦点");
             var entries = page.BuildFavoriteAccountMenu();
             Require(string.Join(',', entries.Select(entry => entry.Label)) == "全部账号,a.invalid · 账号甲,b.invalid · 账号乙",
                 "账号筛选菜单顺序或文字不对");
             Require(entries.Count(entry => entry.IsChecked) == 1 && entries[0].IsChecked, "账号筛选默认勾错了");
-            page.ShowFavoriteAccountMenu();
+            InvokeButton(button);
             await LayoutAsync(page);
             await UntilAsync(() => OpenMenuPopups().Length > 0);
             await LayoutAsync(page);
@@ -402,7 +429,13 @@ internal sealed partial class ShellNavigationProbe
                 "账号筛选菜单没有勾中选中账号");
             Require(reads.Skip(before).All(read => read.Host == "b.invalid"), "按账号筛选后仍向其他来源发请求");
             await LayoutAsync(page);
+            RequireFavoritesHeader(page);
             await SaveProbeScreenAsync("favorites-accounts-filtered-screen.png");
+            await LayoutAtClientSizeAsync(page, 440, 760);
+            RequireFavoritesHeader(page, wrapped: true);
+            await SaveProbeScreenAsync("favorites-accounts-wrapped-screen.png");
+            await LayoutAtClientSizeAsync(page, 1280, 900);
+            RequireFavoritesHeader(page);
 
             await page.ViewModel.ChooseFavoriteAccountAsync("missing");
             Require(page.ViewModel.Cards.Count == 1 && page.ViewModel.FavoriteAccountLabel == "b.invalid · 账号乙",

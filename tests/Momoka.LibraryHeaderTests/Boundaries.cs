@@ -142,6 +142,7 @@ namespace Momoka.Shell.Views
     public sealed class HeaderRequest
     {
         public bool IsSearch { get; set; }
+        public bool IsFavorites { get; set; }
         public Momoka.Emby.HomeLayout.HomeRowTarget? Row { get; set; }
     }
     public sealed class HeaderViewModel
@@ -243,9 +244,10 @@ namespace Momoka.Shell.Views
         private void RefreshWallMetrics() { }
         public void ApplyGridView() => ApplyAlphaResize();
 
-        public void Apply(bool search = false, bool attaching = false, bool resume = false)
+        public void Apply(bool search = false, bool attaching = false, bool resume = false, bool favorites = false)
         {
             _request.IsSearch = search;
+            _request.IsFavorites = favorites;
             _request.Row = resume ? Momoka.Emby.HomeLayout.HomeRowTarget.Resume : null;
             _attaching = attaching;
             ApplyHeaderLayout();
