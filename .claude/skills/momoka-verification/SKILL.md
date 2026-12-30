@@ -5,6 +5,8 @@ description: "Drive and verify the Momoka Windows WinUI desktop app through real
 
 # Momoka — verification evidence
 
+先适用 [用户自行验收](../../../CLAUDE.md#用户自行验收)。用户明确自行验收时不执行本技能的测试、探针、自检、实窗操作或截图步骤，改好直接提供用户所需结果。
+
 **Policy lives in [CLAUDE.md](../../../CLAUDE.md); commands and report paths live in [docs/开发与验证.md](../../../docs/开发与验证.md).** This skill explains what measurements mean, not a second gate schedule. Architecture is `momoka-winui-shell`; playback is `momoka-playback`; shaders are `mpv-shader-quality`.
 
 ## Launch

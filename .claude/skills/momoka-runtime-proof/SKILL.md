@@ -5,6 +5,8 @@ description: "Prove a Momoka change by running the real published program and ca
 
 # Momoka — 实跑取证
 
+先适用 [用户自行验收](../../../CLAUDE.md#用户自行验收)。用户明确自行验收时不启动本技能的程序、探针、截图或测量流程，改好直接提供用户所需结果。
+
 按[交付规则](../../../CLAUDE.md#每次修改的测试与交付)和[验证技能](../momoka-verification/SKILL.md)选择证据。测试报告只证明用例覆盖的行为。需要实屏或性能证据时，用 `tools/prove.ps1` 运行本树程序。缺证据的项目标为「未验证」，写明阻碍。
 
 ## 选场景并预检

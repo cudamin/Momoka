@@ -5,6 +5,8 @@ description: "Plan, implement or review Momoka C# and WinUI XAML: native control
 
 # Momoka — WinUI shell
 
+先适用 [用户自行验收](../../../CLAUDE.md#用户自行验收)。用户明确自行验收时，以下行为测试、最小加载和实窗验证要求不触发；改好直接提供用户所需结果。
+
 Read [CLAUDE.md](../../../CLAUDE.md), [架构与代码规范](../../../docs/rules/架构与代码规范.md) (especially [project configuration checks](../../../docs/rules/架构与代码规范.md#动手前核对项目配置) and [UI material & platform-conflict confirmation](../../../docs/rules/架构与代码规范.md#界面材质与平台冲突确认)), and [前端一致性](../../../docs/前端一致性.md) before proposing or editing a UI change. Versions and runtime behavior come from the current worktree, not old comments or this skill. Enumerate affected views instead of assuming an old inventory is complete.
 
 ## Before editing
