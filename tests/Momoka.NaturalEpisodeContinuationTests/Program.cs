@@ -10,6 +10,24 @@ internal static class Program
     private static int Main()
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
+        Case("R046 shared extraction verifies current sources and fences display updates after file changes", async () =>
+        {
+            ProductionProof.Verify();
+            var display = new PlayerDisplayBoundary();
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var blocker = display.HoldAsync(release.Task);
+            var expired = display.PushAsync();
+            display.Playback.ActiveFileGeneration++;
+            release.SetResult();
+            await Task.WhenAll(blocker, expired);
+            Assert.Equal(0, display.Playback.Calls.Count, "display updates queued for A must not reach B");
+            display.ShowFileInfo = false;
+            await display.PushAsync();
+            Assert.Equal(1, display.Playback.Calls.Count);
+            var call = display.Playback.Calls[0];
+            Assert.Equal(display.Playback.ActiveFileGeneration, call.File);
+            Assert.Equal("script-message|momoka-player-display|no|yes|yes", string.Join('|', call.Arguments));
+        });
         Case("batch5 explicit pending video retains EOF with automatic episode playback disabled", async () =>
         {
             await using var f = new ServiceFixture();

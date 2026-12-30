@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 待交付副屏验收：修复接续测试夹具遗漏
+
+- 用户要求处理待交付销账并将探针放在副屏。本轮目标包含播放辅助信息合并 `eab66394`，记录提交 `f647bfca`；原有自行验收记录保留为历史，本轮按新的 AI 验收要求执行。开放批次 280～337 中 51 条及已合入的 338 逐条计划见 `artifacts/delivery/20261230-secondary/ledger-plan.md`、`ledger-plan.json`，不以历史分支报告代替最终整合验证。
+- 质量入口实跑发现两处测试夹具漏接新展示调用：caller 源链接保留了 `NotePlayerDisplay` 调用但缺展示边界，另一共享提取调用者遗漏必填 `DisplaySource` 和边界文件。仅补测试工程的边界／提取接线，保留生产实现及预算；同时修正原生事件夹具的一处格式错误。
+- caller 先独立复现 CS0103，新增真实 Start→NowPlaying 的条目与来源提交顺序、跨来源同 ID 换片、过期／仅音频／停止不误发回执，最终 Release 0 警告 0 错误，90/90。证据 `artifacts/r046-caller/display-boundary-before-20261230/`、`display-boundary-final-20261230/`。这只证明调用到达展示边界，不证明原生显示。
+- 自然接续专项缺参反例明确触发 MSB4044；补齐同树显示源码及共享边界后验证全部源摘要，并新增旧文件排队命令隔离及新文件发送回归，Release 0 警告 0 错误，35/35，0 失败 0 跳过。证据 `artifacts/verification/continuation-build-20261230/`。无真实账号、原生播放或服务器写入。
+- 首轮质量检查遇另一会话合并而中断；首份完整失败保留 `artifacts/quality/20261230-174912/`：编译含上述漏项、旧 XAML 子进程文件占用及过长 PATH 下的工具解析问题，另有一处空白格式错误。仅按父 PID／创建时刻核对并回收本轮已结束构建的驻留节点；本轮后续进程使用 `artifacts/delivery/20261230-secondary/environment.ps1` 的短 PATH、既有 PythonLauncher 属性和禁驻留选项，不改系统环境。
+- 普通应用日志复查 32 卷、2,087,186 字节、8420 条，75 WARN、0 ERROR/FATAL；既有 231 卷缺失及末尾 1797 字节未确认记录继续保留。脱敏分类与偏移回执见 `artifacts/maintenance/20261230-delivery-log-review-findings.md`，凭据扫描 0 项。候选件、闸门与副屏探针结果须另按本轮运行编号记录。
+
 # 2026-12-30 移除弹幕发送后合并播放辅助信息分支（已合入本地 master）
 
 - 已按用户要求「删除发送弹幕的功能，然后合并」，移除集成与独占播放器的发送输入、发送设置、宿主与 HTTP 写入通道及相应现行教程；匹配、读取、显示、屏蔽和热力图功能保留。首轮实现 `d28665ab`，产品提交 `852a0250` 已通过合并提交 `eab663944bc2a163c368438a61c5c922c78d76e2` 合入本地 `master`，未推送。

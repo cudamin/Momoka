@@ -12,7 +12,7 @@
 
 ## 可执行覆盖
 
-最初 50 个动态案例按下表分组；其后有的随产品改动退役（如 2026-11-03 去掉连播提示后的两种取消时点，见 `CallerCases.cs` 注释），也陆续加入了跨季查询归属、章节跳过、会话与用户队列、跨剧父级（R10）等用例，当前共 89 项，以运行输出的 `results.json` 为准。
+最初 50 个动态案例按下表分组；其后有的随产品改动退役（如 2026-11-03 去掉连播提示后的两种取消时点，见 `CallerCases.cs` 注释），也陆续加入了跨季查询归属、章节跳过、会话与用户队列、跨剧父级（R10）等用例，当前共 90 项，以运行输出的 `results.json` 为准。
 
 | 范围 | 断言 |
 | --- | --- |
@@ -24,6 +24,7 @@
 | 正常继任 | fake 接受 B 后标记旧租约已消费，B 挂起期间显式 old Dispose 立即完成且恰一次；不等待 B 结束、不取消 B、无 Leave。B 结束后实际递归收尾 |
 | 顺序/所有权 | C/B/A 依次 release，回执 hold=3/2/1、idle 均 false；最外层 hold=0 才 Leave，Leave 时 idle 仍 false，随后 idle 完成。旧 A 回来时 B 仍播放、hold=1、idle pending、B preparation owner/令牌保留 |
 | 原行为 | following/siblings 在 Refresh 前捕获；默认源改 C 不挪走绑定 B，同 ID 跨源不混用；pending adoption 用 ReferenceEquals，同 ID 列表定位用 IdentityKey；换片预停失败只恢复原 DTO 引用；series 解析和多递归 finally 保持原路径 |
+| 展示邻接调用 | 真实 `OnNowPlayingChanged` 在提交条目和来源后到达 `NotePlayerDisplay` 的托管回执；同 ID 跨来源换片再次通知，过期、仅音频及停止通知不误发。不执行显示偏好逻辑或原生推送 |
 
 Play 的现有异常包装在内部 finally Leave 后仍可能再次 Leave；本 fixture 单独钉住既有两次调用，不在测试边界偷偷修成一次。它不是本题产品修复请求。lease release 抛错时 idle 仍在外层 finally 完成，但 cleanup 成功没有被声称。
 

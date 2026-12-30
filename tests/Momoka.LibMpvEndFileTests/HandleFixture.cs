@@ -126,7 +126,8 @@ internal sealed class HandleFixture : IAsyncDisposable
             Marshal.WriteInt64(number, value);
             Marshal.StructureToPtr(new LibMpvNative.MpvEventProperty
             {
-                Format = LibMpvNative.FormatInt64, Data = number
+                Format = LibMpvNative.FormatInt64,
+                Data = number
             }, payload, false);
             Dispatch(LibMpvNative.EventPropertyChange, payload, observer);
         }
