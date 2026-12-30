@@ -518,7 +518,10 @@ internal static class EmbyCardMenuTests
             Assert.Equal(0, scope.Handler.Count, "队列操作不写服务器播放列表");
         });
 
-        Case("Emby 封面：单集打开所属季读取季条目并跳转", async () =>
+        Case("Emby 封面：单集打开所属季读取季条目并跳转", () => OpenSeasonAsync(detail: false));
+        Case("Emby 详情：有季标识的单集保留打开所属季并跳转", () => OpenSeasonAsync(detail: true));
+
+        static async Task OpenSeasonAsync(bool detail)
         {
             await using var scope = new EmbyCardMenuFixture();
             var episode = scope.Item("ep-open-season", EmbyItemType.Episode, configure: i =>
@@ -526,7 +529,11 @@ internal static class EmbyCardMenuTests
                 i.SeriesId = "series-1";
                 i.SeasonId = "season-1";
             });
-            var menu = scope.RightClick(scope.Poster(scope.Card(episode)));
+            var card = scope.Card(episode);
+            var menu = detail
+                ? ItemCommands.Show(scope.Session, scope.Shell, scope.Owner, card, position: null, self: true)
+                : scope.RightClick(scope.Poster(card));
+            Assert.Equal("打开所属季", RowFor(menu, ItemCommand.OpenSeason).Text);
             Assert.False(menu.Items.OfType<MenuFlyoutItem>().Any(row => row.Tag is ItemCommand.OpenSeries or ItemCommand.Details));
             Click(menu, ItemCommand.OpenSeason);
 
@@ -541,7 +548,7 @@ internal static class EmbyCardMenuTests
             Assert.Equal("season-1", scope.Shell.Opened[0].Id);
             Assert.Equal(EmbyItemType.Season, scope.Shell.Opened[0].Type);
             Assert.Equal(0, scope.Shell.Notices.Count);
-        });
+        }
 
         Case("Emby 封面：单集缺少季标识时隐藏所属季与所属剧集", () =>
         {

@@ -515,11 +515,13 @@ internal static class StoreDetailLayoutTests
             Assert.Contains("restart: ViewModel.RestartVisibility == Visibility.Visible", code);
             var commands = Source("Views/ItemCommands.cs");
             Assert.Contains("Text = UiText.Translate(\"从头开始\")", commands);
-            Assert.Contains("var play = rows.FindIndex(row => row is MenuFlyoutItem { Tag: ItemCommand.PlayFromBeginning or ItemCommand.Play });", commands);
-            // 2026-11-19 起这一行和「预告片」共用同一个插入点：从头开始后插入连播，预告片接在连播后面。
+            // 飞牛继续观看卡通过 RestartPlay 清除断点，与普通从头开始共用连播插入位置。
+            Assert.Contains("Tag: ItemCommand.PlayFromBeginning or ItemCommand.RestartPlay or ItemCommand.Play", commands);
             Assert.Contains("var insert = play < 0 ? 0 : play + 1;", commands);
-            Assert.Contains("rows.Insert(insert++, entry);", commands);
-            Assert.Contains("DetailRestartMenuItem", commands);
+            var restart = commands.IndexOf("DetailRestartMenuItem", StringComparison.Ordinal);
+            var next = commands.IndexOf("rows.Insert(insert++, continueEntry);", StringComparison.Ordinal);
+            var trailer = commands.IndexOf("DetailTrailerMenuItem", StringComparison.Ordinal);
+            Assert.True(restart >= 0 && restart < next && next < trailer, "连播应在从头开始和预告片之间");
             Assert.False(Source("Strings/zh-Hans/Resources.resw").Contains("DetailPage_TextBlock1.Text", StringComparison.Ordinal),
                 "旧按钮的本地化字串没有退役");
         });
