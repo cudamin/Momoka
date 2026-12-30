@@ -766,7 +766,8 @@
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="1"
                 CornerRadius="{StaticResource EgPickerCornerRadius}"
-                Visibility="{x:Bind ViewModel.PlexFilterVisibility, Mode=OneWay}">
+                Visibility="{x:Bind ViewModel.PlexFilterVisibility, Mode=OneWay}"
+                local:VisibilityReveal.IsEnabled="True">
                 <StackPanel Spacing="12">
                     <Grid>
                         <TextBlock x:Uid="LibraryPage_Localization14" Text="筛选" Style="{StaticResource EgSubheadStyle}" VerticalAlignment="Center" />

@@ -191,7 +191,7 @@ internal static class MotionWiringTests
             ("FnNasSubtitleDialog", "DeleteConfirmation NoSearchResults NoTracks ServerFileArea"),
             ("FnNasUsersPage", "@List:-10 @Editor:12"),
             ("IdentifyDialog", "ResultsArea ApplyArea"),
-            ("LibraryPage", "@PlexFilterError @NoRecent"),
+            ("LibraryPage", "PlexFilterPanel FnNasFilterPanel @PlexFilterError @NoRecent"),
             ("MoviePilotDownloadDialog", "DownloadAdvanced DownloadMediaSearch"),
             ("MoviePilotReorganizeDialog", "MatchedPathPanel PreviewList ConfirmationPanel"),
             ("MoviePilotResourceBrowser", "SelectedFilters @NoMatches"),
@@ -1035,6 +1035,7 @@ internal static class MotionWiringTests
             Check("模板晚到图片", Number("ImageArrivalFade.cs", "DurationMs") + "ms", "LateOnly", "滚动");
             Check("侧栏媒体库预览", Number("HoverMask.cs", "ShadeOpacity"), "FadeTo", "命中");
             Check("媒体库筛选与视图设置", "离页", "CollapseFilterOverlay");
+            Check("行内筛选", "飞牛", "Plex", "160ms", "8 DIP", "VisibilityReveal");
             Check("音乐库分区", Number("MusicLibraryPage.Paging.cs", "SectionDurationMs") + "ms",
                 Number("MusicLibraryPage.Paging.cs", "SectionRise") + " DIP", "0.68→1", "分页不重播");
             Check("音乐整页退出", Number("SurfaceMotion.cs", "ExitMilliseconds") + "ms", "EndInput", "拖动");
