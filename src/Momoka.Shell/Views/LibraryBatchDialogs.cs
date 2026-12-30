@@ -123,7 +123,9 @@ internal static class LibraryBatchDialogs
                  { targets, profiles, description, custom, qualities, qualityDescription, bitrate, unwatched,
                      newContent, newContentHint, limit, limitHint, status, retry })
             panel.Children.Add(control);
-        var dialog = Create(owner, UiText.Translate("转换"), UiText.Translate("转换"), panel);
+        // The bare label “转换” names the server's Conversions section. Use the menu verb here.
+        var convert = UiText.Translate("转换…").TrimEnd('…');
+        var dialog = Create(owner, convert, convert, panel);
         AutomationProperties.SetAutomationId(dialog, "ItemConversionDialog");
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var registration = CancelDialog(owner, dialog, cancellationToken);

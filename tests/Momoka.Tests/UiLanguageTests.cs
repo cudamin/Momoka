@@ -222,6 +222,20 @@ internal static class UiLanguageTests
             }
             finally { UiText.Language = original; }
         });
+        Test("界面语言：服务器转换栏目与媒体转换操作分别使用名词和动词", () =>
+        {
+            var original = UiText.Language;
+            try
+            {
+                UiText.Language = UiLanguages.English;
+                Assert.Equal("Conversions", UiText.Translate("转换"));
+                Assert.Equal("Convert…", UiText.Translate("转换…"));
+                UiText.Language = UiLanguages.Chinese;
+                Assert.Equal("转换", UiText.Translate("转换"));
+                Assert.Equal("转换…", UiText.Translate("转换…"));
+            }
+            finally { UiText.Language = original; }
+        });
         Test("界面语言：动态词典没有空译文且格式占位符一致", () =>
         {
             var files = Directory.GetFiles(Path.Combine(Root(), "src/Momoka.Shell/Localization"), "*English.json");
