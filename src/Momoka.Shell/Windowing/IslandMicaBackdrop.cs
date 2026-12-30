@@ -127,6 +127,8 @@ internal sealed class IslandMicaBackdrop : SystemBackdrop
     protected override void OnDefaultSystemBackdropConfigurationChanged(
         ICompositionSupportsSystemBackdrop target, XamlRoot xamlRoot)
     {
+        // WinUI 切换主题时可能回传空目标，此时没有可重算的窗口配置。
+        if (target is null) return;
         try { base.OnDefaultSystemBackdropConfigurationChanged(target, xamlRoot); }
         catch (Exception error) { Log.Warn(Category, "框架重算云母默认配置失败，继续钉回宿主状态", error); }
 
