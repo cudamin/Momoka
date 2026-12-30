@@ -38,7 +38,7 @@ public sealed partial class PlayerPage
     {
         if (ViewModel is null) return;
         var eligible = ViewModel.NetworkSpeedVisibility == Visibility.Visible && !_inputSuspended
-            && !_chrome.Silenced && !_chrome.WindowDragging && !_chrome.PictureMenuOpen && !_holds.HasFlag(ChromeHold.Menu);
+            && !_chrome.Silenced && !_chrome.WindowDragging && !AnyMenuOpen;
         var buffering = ViewModel.Status is { Loaded: true, Buffering: true };
         var strength = eligible ? Math.Clamp(buffering ? 1 : titleStrength, 0, 1) : 0;
         _networkSpeedStrip?.Present(strength > 0, eligible ? _chromeMilliseconds : 0);

@@ -92,7 +92,7 @@ public sealed partial class PlayerPage
     }
 
     private bool CanHandlePlaybackShortcuts => Attached && _window is not null && Visibility == Visibility.Visible
-        && !_inputSuspended && !_holds.HasFlag(ChromeHold.Menu) && !_chrome.PictureMenuOpen;
+        && !_inputSuspended && !AnyMenuOpen;
 
     internal void OnPreviewShortcut(object sender, KeyRoutedEventArgs e)
     {

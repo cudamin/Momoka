@@ -395,26 +395,16 @@ public sealed partial class PlayerPage : UserControl
         // 心跳的看门狗（2026-10-22）：心跳停掉时页面自己说不出话，只有另一条线程上的它能留下证据。
         StartWatchdog();
 
-        // A flyout is where the pointer went, so the chrome must not read the stillness as disinterest.
-        // 倍速那一颗 2026-09-25 起开的是轮盘（SpeedWheelFlyout），不是 MenuFlyout —— Opened/Closed 是
-        // FlyoutBase 上的事件，五颗共用菜单开关事件。2026-09-27 晚右下角那颗「更多」按钮撤下后，它挂的
-        // `MoreMenu` 随之不在 XAML 里（那一棵改由右键画面菜单拼装，见 OnMoreMenuOpening 的注释）。
-        foreach (var flyout in new FlyoutBase[] { EpisodeMenu, VersionMenu, AudioMenu, SubtitleMenu, SpeedWheelFlyout })
-        {
-            flyout.Opened += (_, _) => Hold(true, ChromeHold.Menu);
-            flyout.Closed += (_, _) => Hold(false, ChromeHold.Menu);
-        }
+        WireTransportMenus();
 
-        // 右键画面菜单不在这四颗之列（2026-10-07 用户令「右键点击画面呼出菜单的时候不要自动显示其他控件」）：
-        // 它锚在画面上，开着时菜单本身就是全部界面 —— 要的是把三样控件收下去（ChromeReveal.SetPictureMenu），
-        // 而不是把它们钉在屏上；挂牌的语义（钉住＝三样全给）对它恰好相反，所以单独一路、单独一句。
-        // 关上交回给位置判据：指针在哪儿控件跟着哪儿（规则那一头已把过期的宽限清掉，不会弹回一屏）。
+        // 画面右键菜单收起全部控件，底栏菜单保留底栏。
         PictureMenu.Opened += (_, _) => HoldPictureMenu(true);
         PictureMenu.Closed += (_, _) => HoldPictureMenu(false);
 
         WireSpeedWheel();
         Unloaded += (_, _) =>
         {
+            CloseTransportMenus();
             SeekSlider.CancelDrag();
             EndSpeedDrag();
         };
@@ -434,7 +424,7 @@ public sealed partial class PlayerPage : UserControl
     /// <summary>For the self-check, which inspects the live tree from outside.</summary>
     internal bool PlayerVisible => Visibility == Visibility.Visible;
 
-    internal bool ChromeUp => _chrome.State.Any;
+    internal bool ChromeUp => PresentedChrome.Any;
 
     /// <summary>
     /// Whether the mouse pointer has been handed back to the framework. For the self-check's reset gate: a probe
@@ -531,9 +521,9 @@ public sealed partial class PlayerPage : UserControl
     /// </summary>
     internal void Shutdown()
     {
-        CloseDanmakuPanel();
         _pendingModifierShortcut = null;
         _presentationGeneration++;
+        CloseTransportMenus();
         CancelWindowChange();
         _ticker.Stop();
         StopWatchdog();
@@ -589,9 +579,9 @@ public sealed partial class PlayerPage : UserControl
     internal void Detach()
     {
         if (!Attached) return;
-        CloseDanmakuPanel();
         _pendingModifierShortcut = null;
         _presentationGeneration++;
+        CloseTransportMenus();
         // 长按 → 的临时倍速不跟着页面走：离开播放页时还原（停止播放那条路另有 StopAsync 收）。
         ViewModel.CancelSeekHold();
 
@@ -775,6 +765,7 @@ public sealed partial class PlayerPage : UserControl
         // 留下实际画出的姿势，撤掉进场时钟。否则迟到的进场完成会取消本次等待浏览页的计时器。
         CancelPageTransition();
         _inputSuspended = true;
+        CloseTransportMenus();
         ResetChromeStrips();
         EndSpeedDrag();
         _pendingModifierShortcut = null;
@@ -886,6 +877,7 @@ public sealed partial class PlayerPage : UserControl
     private void OnPlaybackStarted()
     {
         if (!Attached || !_onStage) return;
+        CloseTransportMenus();
         EndWindowDrag();
         ResetActivationDoubleClick();
         DropTapHold();

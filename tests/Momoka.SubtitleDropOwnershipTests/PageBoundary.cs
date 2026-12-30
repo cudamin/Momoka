@@ -25,7 +25,7 @@ public sealed partial class PlayerPage
     private void StopPlayerMotion() { }
     private void CompletePlayerExit() { }
     private void StopSkipCountdown() { }
-    private void CloseDanmakuPanel() { }
+    private void CloseTransportMenus() { }
     private void StopWatchdog() { }
     private void ArrangeTransport() { }
     private void RenderDanmakuHeat() { }

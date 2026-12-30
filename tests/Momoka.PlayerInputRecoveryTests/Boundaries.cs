@@ -21,6 +21,12 @@ namespace Momoka.Shell.ViewModels
         public bool RejectPause { get; set; }
         public bool Paused { get; private set; }
         public List<bool> PauseTransitions { get; } = [];
+        public Task SetPropertyAsync(string name, bool value) => throw new InvalidOperationException("菜单不应改变暂停状态");
+        public Task<bool> CommandAsync(params string[] args)
+        {
+            Commands.Add(args);
+            return Task.FromResult(true);
+        }
         public Task<string?> GetTextAsync(string name) => PendingRead?.Task ?? Task.FromResult(Scrollable);
         public async Task<bool> CommandForActiveFileAsync(long generation, long? file, params string[] args)
         {
@@ -104,11 +110,15 @@ namespace Momoka.Shell.Views
         public Slider SpeedSlider { get; } = new();
         public bool MenuOpen
         {
-            set => _holds = value ? ChromeHold.Menu : ChromeHold.None;
+            set
+            {
+                if (value) VersionMenu.Show();
+                else VersionMenu.Hide();
+            }
         }
         public bool PictureMenuOpen
         {
-            set => _ = _chrome.SetPictureMenu(value, Now);
+            set => HoldPictureMenu(value);
         }
         private static bool WakesChrome(string action) => false;
         private bool? FullscreenWanted => null;
@@ -117,6 +127,7 @@ namespace Momoka.Shell.Views
         private void Render() { _ = _woke; RenderCount++; }
         public PlayerPage()
         {
+            WireTransportMenus();
             ViewModel.Playback.PauseApplied = paused => { ViewModel.Paused = paused; Pauses.Add(paused); };
             ShortcutHandlers[ShortcutCatalog.ExitPlayback] = ExitFullscreenOrStop;
             ShortcutHandlers[ShortcutCatalog.DismissNotice] = () => { Actions.Add(ShortcutCatalog.DismissNotice); NoticeShown = false; };
@@ -153,7 +164,6 @@ namespace Momoka.Shell.Views
             return args.Handled;
         }
         public int FocusedDefaults { get; private set; }
-        private enum ChromeHold { None, Menu }
     }
     public sealed class PlayerSlider : Slider { }
 }

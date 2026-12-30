@@ -47,8 +47,6 @@ public sealed partial class PlayerPage
             TitleBox.Margin.Top + TitleBox.Height - FileGroupBox.Height, 0, 0);
     }
 
-    private Flyout? _danmakuFlyout;
-
     private void OnDanmakuToggleClick(object sender, RoutedEventArgs e)
     {
         if (!Attached || !ViewModel.DanmakuAvailable) return;
@@ -103,30 +101,7 @@ public sealed partial class PlayerPage
             // 与详情「更多」菜单共用同一份轻透系统亚克力；presenter 的实色回退经 DetailMenuSurface.Backdrop 同指这一份。
             SystemBackdrop = (SystemBackdrop)Resources["PlayerMenuBackdrop"],
         };
-        _danmakuFlyout = flyout;
-        flyout.Opened += (_, _) =>
-        {
-            if (ReferenceEquals(_danmakuFlyout, flyout)) Hold(true, ChromeHold.Menu);
-        };
-        flyout.Closed += (_, _) => OnDanmakuFlyoutClosed(flyout, panel);
+        WireDanmakuMenu(flyout, panel);
         flyout.ShowAt(DanmakuButton);
-    }
-
-    private void OnDanmakuFlyoutClosed(Flyout flyout, DanmakuPanel panel)
-    {
-        // Hide 的 Closed 可以晚于下一次打开；旧浮层不能关掉新面板或取消新搜索。
-        if (!ReferenceEquals(_danmakuFlyout, flyout)) return;
-        _danmakuFlyout = null;
-        panel.Close();
-        Hold(false, ChromeHold.Menu);
-    }
-
-    private void CloseDanmakuPanel()
-    {
-        var flyout = _danmakuFlyout;
-        _danmakuFlyout = null;
-        if (flyout?.Content is DanmakuPanel panel) panel.Close();
-        flyout?.Hide();
-        if (flyout is not null) Hold(false, ChromeHold.Menu);
     }
 }

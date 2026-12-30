@@ -163,10 +163,9 @@ internal static class PlayerInteractionTests
             var views = Path.Combine(shell, "Views");
             var chrome = File.ReadAllText(Path.Combine(views, "PlayerPage.Chrome.cs"));
             var page = File.ReadAllText(Path.Combine(views, "PlayerPage.xaml.cs"));
-            foreach (var token in new[] { "_barInput.Present(state.Bar, exit)", "var menuOpen = _holds.HasFlag(ChromeHold.Menu)",
-                "var titleShown = state.Title && !menuOpen", "_titleStripInput.Present(titleShown, menuOpen ? 0 : exit)",
-                "FadeStrip(TitleStrip, titleShown ? _chrome.TitleStrength : 0)", "RenderNetworkSpeed(titleShown ? _chrome.TitleStrength : 0)",
-                "if (changed || reason == ChromeHold.Menu) Render()",
+            foreach (var token in new[] { "_barInput.Present(state.Bar, exit)",
+                "_titleStripInput.Present(state.Title, TransportMenuOpen ? 0 : exit)",
+                "FadeStrip(TitleStrip, state.Title ? _chrome.TitleStrength : 0)", "RenderNetworkSpeed(state.Title ? _chrome.TitleStrength : 0)",
                 "SeekTrack.Opacity = seekOpacity", "!_chrome.Silenced", "!_chrome.WindowDragging", "!_chrome.PictureMenuOpen",
                 "HomeMotion.ShortFadeMilliseconds", "_railInput.AllowInput(wanted > 0)", "!_timelineAccessibility.HighContrast" })
                 Assert.Contains(token, chrome);
@@ -469,18 +468,13 @@ internal static class PlayerInteractionTests
             }
         });
 
-        TestHarness.Test("集成播放器版本与剧集菜单共同维持播放控件和快捷键归属", () =>
+        TestHarness.Test("集成播放页构造时接入底栏菜单，画面右键仍走独立规则", () =>
         {
             var views = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views");
             var page = File.ReadAllText(Path.Combine(views, "PlayerPage.xaml.cs"));
-            var start = page.IndexOf("foreach (var flyout in new FlyoutBase[]", StringComparison.Ordinal);
-            Assert.True(start >= 0);
-            var entries = page[start..page.IndexOf('}', start)];
-            foreach (var menu in new[] { "EpisodeMenu", "VersionMenu", "AudioMenu", "SubtitleMenu", "SpeedWheelFlyout" })
-                Assert.Equal(1, entries.Split([' ', ',', '{']).Count(token => token == menu), menu);
-            var handlers = page[start..page.IndexOf("\n        }", start, StringComparison.Ordinal)];
-            Assert.Contains("flyout.Opened += (_, _) => Hold(true, ChromeHold.Menu);", handlers);
-            Assert.Contains("flyout.Closed += (_, _) => Hold(false, ChromeHold.Menu);", handlers);
+            Assert.Contains("WireTransportMenus();", page);
+            Assert.Contains("PictureMenu.Opened += (_, _) => HoldPictureMenu(true);", page);
+            Assert.Contains("PictureMenu.Closed += (_, _) => HoldPictureMenu(false);", page);
         });
 
         TestHarness.Test("字幕和选集先唤醒控制条再定位菜单，窄窗仍可从底栏打开", () =>

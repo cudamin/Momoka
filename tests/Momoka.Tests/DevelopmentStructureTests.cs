@@ -315,6 +315,14 @@ internal static class DevelopmentStructureTests
             Assert.Contains("library-alpha-failure-760-screen.png", guide);
             Assert.Contains("library-alpha-retry-760-screen.png", guide);
         });
+        Test("开发结构：播放底栏菜单的归属处理器与源码入口一致", () =>
+        {
+            var root = Root();
+            var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
+            Assert.Contains("../GLOSSARY.md#播放底栏菜单", overview);
+            Assert.Contains("PlayerPage.MenuInput.cs", File.ReadAllText(Path.Combine(root, "docs", "源码结构.md")));
+        });
+
         Test("开发结构：设置暂停保存的入口说明区分重启与重试", () =>
         {
             var root = Root();

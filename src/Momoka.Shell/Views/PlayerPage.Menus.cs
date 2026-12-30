@@ -90,6 +90,7 @@ public sealed partial class PlayerPage
 
         FitMenuToWindow(EpisodeMenu, EpisodeButton);
         EpisodeMenu.Items.Clear();
+        var input = BeginMenuInput(EpisodeMenu);
 
         if (ViewModel.Episodes.Count == 0)
         {
@@ -97,7 +98,6 @@ public sealed partial class PlayerPage
             return;
         }
 
-        var context = ViewModel.CaptureInteraction();
         foreach (var episode in ViewModel.Episodes)
         {
             // No GroupName, deliberately: the menu is rebuilt on every open, so a group would accumulate
@@ -112,12 +112,7 @@ public sealed partial class PlayerPage
 
             if (episode.UserData?.Played == true) row.KeyboardAcceleratorTextOverride = UiText.Translate("已看");
 
-            row.Click += (source, args) =>
-            {
-                if (Attached && ViewModel.IsCurrentInteraction(context)
-                    && source is MenuFlyoutItem { Tag: EmbyItem picked }) ViewModel.SwitchEpisode(picked);
-            };
-
+            input.Bind(row, () => ViewModel.SwitchEpisode(episode));
             EpisodeMenu.Items.Add(row);
         }
     }
@@ -146,6 +141,7 @@ public sealed partial class PlayerPage
         if (!Attached) return;
 
         VersionMenu.Items.Clear();
+        var input = BeginMenuInput(VersionMenu);
 
         var versions = ViewModel.Versions;
         if (versions.Count == 0)
@@ -154,7 +150,6 @@ public sealed partial class PlayerPage
             return;
         }
 
-        var context = ViewModel.CaptureInteraction();
         foreach (var source in versions)
         {
             var row = new RadioMenuFlyoutItem
@@ -169,12 +164,7 @@ public sealed partial class PlayerPage
             // 所以画质在这里必须跟着——用的是两个轨道菜单同一列。
             if (source.ToQualityLabel() is { Length: > 0 } quality) row.KeyboardAcceleratorTextOverride = quality;
 
-            row.Click += (clicked, _) =>
-            {
-                if (Attached && ViewModel.IsCurrentInteraction(context)
-                    && clicked is MenuFlyoutItem { Tag: MediaSource picked }) ViewModel.SwitchVersion(picked);
-            };
-
+            input.Bind(row, () => ViewModel.SwitchVersion(source));
             VersionMenu.Items.Add(row);
         }
     }
@@ -205,7 +195,7 @@ public sealed partial class PlayerPage
     private void FillTrackMenu(MenuFlyout menu, Func<MpvTrack, bool> match, bool audio, string? offRow)
     {
         var tracks = ViewModel.Tracks.Where(match).ToList();
-        var context = ViewModel.CaptureInteraction();
+        var input = BeginMenuInput(menu);
 
         if (offRow is not null)
         {
@@ -214,10 +204,7 @@ public sealed partial class PlayerPage
                 Text = offRow,
                 IsChecked = tracks.All(track => !track.Selected || track.MainSelection == 1)
             };
-            off.Click += (_, _) =>
-            {
-                if (Attached && ViewModel.IsCurrentInteraction(context)) ViewModel.SelectTrack(audio, null);
-            };
+            input.Bind(off, () => ViewModel.SelectTrack(audio, null));
             menu.Items.Add(off);
 
             if (tracks.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
@@ -240,12 +227,7 @@ public sealed partial class PlayerPage
 
             if (track.DisplayDetail.Length > 0) row.KeyboardAcceleratorTextOverride = track.DisplayDetail;
 
-            row.Click += (source, _) =>
-            {
-                if (Attached && ViewModel.IsCurrentInteraction(context)
-                    && source is MenuFlyoutItem { Tag: int id }) ViewModel.SelectTrack(audio, id);
-            };
-
+            input.Bind(row, () => ViewModel.SelectTrack(audio, track.Id));
             menu.Items.Add(row);
         }
     }

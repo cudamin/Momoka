@@ -37,6 +37,8 @@ internal sealed partial class ShellNavigationProbe
         var page = new PlayerPage();
         var reveal = Get<ChromeReveal>(page, "_chrome");
         var transport = Get<Grid>(page, "TransportRow");
+        var title = Get<Grid>(page, "TitleStrip");
+        var rail = Get<Border>(page, "Rail");
         var version = Get<Button>(page, "VersionButton");
         var subtitles = Get<Button>(page, "SubtitleButton");
         var menu = Get<MenuFlyout>(page, "VersionMenu");
@@ -245,6 +247,9 @@ internal sealed partial class ShellNavigationProbe
             Edge(false);
             await SettleAsync();
             var active = flyout.IsOpen && row.IsLoaded && reveal.State.Bar && transport.IsHitTestVisible;
+            Require(title.Visibility == Visibility.Collapsed && !title.IsHitTestVisible
+                && rail.Visibility == Visibility.Collapsed && !rail.IsHitTestVisible,
+                $"{label} 菜单展开时标题或音量条仍可见或占用输入");
             if (!DualScreenProbe.IsSecondary && flyout.IsOpen && row.IsLoaded)
                 await SaveProbeScreenAsync($"player-version-{label}-center-screen.png", PopupContaining(row));
             History("center");

@@ -26,8 +26,6 @@ public sealed partial class PlayerPage
         VolumeSlider.ValueChanged += OnTransportValueChanged;
         foreach (var button in new ButtonBase[] { TransportStatsButton, DanmakuToggleButton, PreviousChapterButton, NextChapterButton })
             button.Click += OnChromeClick;
-        ChapterMenu.Opened += (_, _) => Hold(true, ChromeHold.Menu);
-        ChapterMenu.Closed += (_, _) => Hold(false, ChromeHold.Menu);
     }
 
     private void OnTransportValueChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -167,28 +165,4 @@ public sealed partial class PlayerPage
 
     private void OnPreviousChapter(object sender, RoutedEventArgs e) => ViewModel.StepChapter(-1, notice: false);
     private void OnNextChapter(object sender, RoutedEventArgs e) => ViewModel.StepChapter(1, notice: false);
-
-    private void OnChapterMenuOpening(object sender, object e)
-    {
-        ChapterMenu.Items.Clear();
-        if (!Attached) return;
-
-        // 章节表可以比一屏还长（一章一个文件的那种片源），与剧集列表同一条规矩：不出窗口，超出的滚动。
-        FitMenuToWindow(ChapterMenu, ChapterButton);
-        var selected = ViewModel.TimelineChapters.IndexAt(ViewModel.Status.Position);
-        for (var index = 0; index < ViewModel.TimelineChapters.Chapters.Count; index++)
-        {
-            var mark = ViewModel.TimelineChapters.Chapters[index];
-            var row = new RadioMenuFlyoutItem
-            {
-                Text = $"{TimelineScale.Clock(mark.Start, ViewModel.Status.Duration)}  {mark.Title}",
-                GroupName = "PlaybackChapters",
-                IsChecked = index == selected
-            };
-            row.Click += (_, _) => ViewModel.SeekTimelineChapter(mark.Start);
-            ChapterMenu.Items.Add(row);
-        }
-        if (ChapterMenu.Items.Count == 0)
-            ChapterMenu.Items.Add(new MenuFlyoutItem { Text = "这个文件没有章节", IsEnabled = false });
-    }
 }
