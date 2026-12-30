@@ -320,6 +320,7 @@ namespace Microsoft.UI.Xaml.Hosting
 {
     public sealed class DesktopWindowXamlSource : ICompositionSupportsSystemBackdrop, IDisposable
     {
+        public object? Content { get; set; }
         private SystemBackdrop? _assigned;
         private Windows.UI.Composition.CompositionBrush? _brush;
         public XamlRoot Root { get; } = new();
@@ -383,8 +384,12 @@ namespace Momoka.Theming
     public readonly record struct ThemeColor(byte R, byte G, byte B, byte A = 255)
     {
         public ThemeColor WithAlpha(byte alpha) => this with { A = alpha };
+        public static ThemeColor Rgb(byte r, byte g, byte b) => new(r, g, b);
     }
-    public sealed record ThemeColors(ThemeColor SurfaceAlt);
+    public sealed record ThemeColors(ThemeColor SurfaceAlt)
+    {
+        public ThemeColor Window => new(10, 20, 30);
+    }
     public sealed record UiTheme(string Id, bool IsDark, ThemeColors Colors);
 }
 namespace Momoka.Shell
@@ -430,7 +435,7 @@ namespace Momoka.Shell.Windowing
         internal Microsoft.UI.Xaml.Hosting.DesktopWindowXamlSource SourceForTest => _source ?? throw new InvalidOperationException("no source");
         internal void InitializeForTest()
         {
-            _source = new();
+            _source = new() { Content = new Microsoft.UI.Xaml.Controls.Panel() };
             FocusChanged += OnBackdropFocusChanged; // Production setup wiring; behavior remains in linked partial.
             ApplyBackdrop();
         }
@@ -473,6 +478,8 @@ namespace Microsoft.UI.Xaml
     }
     public class DependencyObject
     {
+        public DependencyObject? Parent { get; set; }
+        public object? ReadLocalValue(DependencyProperty property) => _values.GetValueOrDefault(property);
         private readonly Dictionary<DependencyProperty, object?> _values = [];
         private readonly Dictionary<long, (DependencyProperty Property, DependencyPropertyChangedHandler Handler)> _callbacks = [];
         private long _nextToken;
@@ -518,6 +525,7 @@ namespace Microsoft.UI.Xaml.Media
     public abstract class Brush { }
     public sealed class SolidColorBrush : Brush
     {
+        public double Opacity { get; set; } = 1;
         public SolidColorBrush() { }
         public SolidColorBrush(Color color) => Color = color;
         public Color Color { get; set; }
@@ -525,8 +533,15 @@ namespace Microsoft.UI.Xaml.Media
 }
 namespace Microsoft.UI.Xaml.Controls
 {
-    public class Control : DependencyObject
+    public class Control : FrameworkElement
     {
+        public static readonly DependencyProperty CornerRadiusProperty = DependencyProperty.RegisterAttached(
+            "CornerRadius", typeof(object), typeof(Control), new PropertyMetadata(null));
+        public static readonly DependencyProperty TemplateProperty = DependencyProperty.RegisterAttached(
+            "Template", typeof(object), typeof(Control), new PropertyMetadata(null));
+        public object CornerRadius => GetValue(CornerRadiusProperty);
+        public Dictionary<string, object> Parts { get; } = [];
+        protected object? GetTemplateChild(string name) => Parts.GetValueOrDefault(name);
         public static readonly DependencyProperty BackgroundProperty = DependencyProperty.RegisterAttached(
             "Background", typeof(Brush), typeof(Control), new PropertyMetadata(null));
         public Brush? Background { get => GetValue(BackgroundProperty) as Brush; set => SetValue(BackgroundProperty, value); }

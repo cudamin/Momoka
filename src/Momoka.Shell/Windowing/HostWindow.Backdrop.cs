@@ -39,6 +39,8 @@ internal sealed partial class HostWindow
     private void ApplyBackdrop()
     {
         if (_source is null) return;
+        var content = _source.Content as Microsoft.UI.Xaml.FrameworkElement;
+        if (content is not null) content.Resources[SettingsCardPopupMaterial.WindowMicaKey] = false;
         try
         {
             // 播放页撤材质与设置页的「透明效果」关掉走同一条：不挂任何系统底材，画布自己落成实色。
@@ -54,6 +56,8 @@ internal sealed partial class HostWindow
             if (ReferenceEquals(_source.SystemBackdrop, _backdrop) && !BackdropConnected)
                 _source.SystemBackdrop = null;
             _source.SystemBackdrop = _backdrop;
+            if (content is not null && BackdropConnected)
+                content.Resources[SettingsCardPopupMaterial.WindowMicaKey] = Microsoft.UI.Composition.SystemBackdrops.MicaKind.BaseAlt;
         }
         catch (Exception error)
         {

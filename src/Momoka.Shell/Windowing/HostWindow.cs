@@ -927,6 +927,9 @@ internal sealed partial class HostWindow : IDisposable
         {
             _content = value;
             if (_source is not null) _source.Content = value;
+            if (value is FrameworkElement root)
+                root.Resources[SettingsCardPopupMaterial.WindowMicaKey] = BackdropConnected
+                    ? (object)Microsoft.UI.Composition.SystemBackdrops.MicaKind.BaseAlt : false;
         }
     }
 

@@ -296,6 +296,88 @@ internal static class InputControlThemeTests
             static string? ChoiceSetter(XElement style, string property) => (string?)style.Elements(Xaml + "Setter")
                 .Single(setter => (string?)setter.Attribute("Property") == property).Attribute("Value");
         });
+        Test("选择栏：设置卡片材质规则保留高对比度与透明关闭回退", () =>
+        {
+            Assert.Equal(SettingsCardPopupMaterialMode.Native,
+                SettingsCardPopupMaterial.Resolve(highContrast: true, transparencyEnabled: true, micaSupported: true));
+            Assert.Equal(SettingsCardPopupMaterialMode.Native,
+                SettingsCardPopupMaterial.Resolve(highContrast: true, transparencyEnabled: false, micaSupported: false));
+            Assert.Equal(SettingsCardPopupMaterialMode.SolidCardBrush,
+                SettingsCardPopupMaterial.Resolve(highContrast: false, transparencyEnabled: false, micaSupported: true));
+            Assert.Equal(SettingsCardPopupMaterialMode.MicaCardVeil,
+                SettingsCardPopupMaterial.Resolve(highContrast: false, transparencyEnabled: true, micaSupported: true));
+            Assert.Equal(SettingsCardPopupMaterialMode.CompositeFallback,
+                SettingsCardPopupMaterial.Resolve(highContrast: false, transparencyEnabled: true, micaSupported: false));
+            foreach (var theme in UiThemes.All.Append(UiThemes.System(false)))
+            {
+                var card = ThemeColor.Rgb(255, 255, 255).WithAlpha(theme.IsDark ? (byte)13 : (byte)179);
+                var fallback = SettingsCardPopupMaterial.Over(theme.Colors.Window, card);
+                Assert.Equal(0xFF, fallback.A, theme.Id + " 合成回退不是实色");
+                Assert.True(ThemeColor.Contrast(theme.Colors.Text, fallback) >= 4.5, theme.Id + " 合成回退对比度不足");
+                Assert.Equal(card, SettingsCardPopupMaterial.Over(default, card));
+                Assert.Equal(theme.Colors.Window, SettingsCardPopupMaterial.Over(theme.Colors.Window, default));
+                Assert.Equal(theme.Colors.SurfaceAlt, SettingsCardPopupMaterial.Over(card, theme.Colors.SurfaceAlt));
+            }
+        });
+        Test("选择栏：设置卡片内三颗下拉接卡片材质，窄窗分类选择器不误接", () =>
+        {
+            var settings = Read("src/Momoka.Shell/Views/SettingsPage.xaml");
+            var combo = ImplicitStyle(settings, "ComboBox");
+            var setter = combo.Elements(Xaml + "Setter").Single(element =>
+                (string?)element.Attribute("Property") == "local:ComboBoxPopupChrome.SettingsCardMaterial");
+            Assert.Equal("True", (string?)setter.Attribute("Value"));
+            var category = Named(settings, "CompactCategoryNavigation");
+            Assert.Contains("True", (string?)combo.Elements(Xaml + "Setter").Single(element =>
+                (string?)element.Attribute("Property") == "local:ComboBoxPopupChrome.SettingsCardMaterial").Attribute("Value"));
+            Assert.Contains("local:ComboBoxPopupChrome.SettingsCardMaterial>False", File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "SettingsPage.xaml")));
+            Assert.Equal("ms-appx:///Theme/FormInputs.xaml", (string?)category.Element(Xaml + "ComboBox.Resources")!
+                .Elements(Xaml + "ResourceDictionary").Single().Attribute("Source"));
+            var choices = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Theme", "FormInputs.xaml"));
+            Assert.Contains("ResourceKey=" + (char)34 + "EgSurfaceHoverBrush" + (char)34, choices);
+            Assert.Contains("ResourceKey=" + (char)34 + "EgSurfaceBrush" + (char)34, choices);
+            Assert.Contains("SystemColorWindowColor", choices);
+            var dialogs = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Theme", "DialogControls.xaml"));
+            Assert.Contains("ms-appx:///Theme/FormInputs.xaml", dialogs);
+            var chrome = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ComboBoxPopupChrome.cs"));
+            Assert.Contains("SettingsCardMaterialProperty", chrome);
+            Assert.Contains("SettingsCardPopupMaterial.Resolve(", chrome);
+            Assert.Contains("mode == SettingsCardPopupMaterialMode.MicaCardVeil", chrome);
+            Assert.Contains("_backdropElement.SystemBackdrop = new MicaBackdrop", chrome);
+            Assert.Contains("new SystemBackdropElement", chrome);
+            Assert.Contains("_surface.Children.Add(_backdropElement)", chrome);
+            Assert.Contains("frame.Child = _surface", chrome);
+            Assert.Contains("_frame.Child = _content", chrome);
+            Assert.Contains("SettingsCardPopupMaterial.WindowMicaKey", chrome);
+            Assert.Contains("MicaController.IsSupported()", chrome);
+            Assert.Contains("ThemeHost.TransparencyEnabled", chrome);
+            Assert.Contains("new AccessibilitySettings().HighContrast", chrome);
+            Assert.Contains("SettingsCardPopupMaterial.Over(fill, layers[i])", chrome);
+            Assert.Contains("ThemeHost.Changed -= OnThemeChanged", chrome);
+            Assert.DoesNotContain("_border.Background =", chrome);
+            Assert.Contains("_backdropElement.SystemBackdrop = null", chrome);
+            Assert.Contains("_popup = null", chrome);
+            Assert.Contains("_combo.Unloaded += OnUnloaded", chrome);
+            Assert.Contains("_combo.ActualThemeChanged += OnActualThemeChanged", chrome);
+            Assert.Contains("_combo.DropDownOpened += OnDropDownOpening", chrome);
+            Assert.Contains("ThemeHost.Changed += OnThemeChanged", chrome);
+            Assert.DoesNotContain("DropShadow", chrome);
+            Assert.DoesNotContain("Shadow =", chrome);
+            Assert.DoesNotContain("Translation", chrome);
+            Assert.DoesNotContain("new ThemeShadow", chrome);
+        });
+        Test("选择栏：材质说明与验收文档区分底材、叠层、阴影和模拟边界", () =>
+        {
+            string Text(string path) => File.ReadAllText(Path.Combine(Root(), path));
+            var frontend = Text("docs/前端一致性.md");
+            foreach (var term in new[] { "设置卡片内下拉展开列表", "SystemBackdropElement", "ThemeShadow", "窄窗分类选择器和普通表单" })
+                Assert.Contains(term, frontend);
+            var verification = Text("docs/开发与验证.md");
+            foreach (var term in new[] { "backdropTarget", "backdropRect", "veil", "没有透出底层文字或箭头", "属性读数不是像素通过" })
+                Assert.Contains(term, verification);
+            var lifecycle = Text("tests/Momoka.MaterialLifecycleTests/README.md");
+            foreach (var term in new[] { "同一 Popup 换边框", "订阅释放", "不能拿模拟高对比度充当系统实测" })
+                Assert.Contains(term, lifecycle);
+        });
         Test("选择栏：表单菜单使用同调实心面与细边，高对比度归系统，多选保留原底", () =>
         {
             var choices = Read("src/Momoka.Shell/Theme/FormInputs.xaml").Root!;

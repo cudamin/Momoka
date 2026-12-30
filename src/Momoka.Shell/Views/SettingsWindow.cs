@@ -435,6 +435,7 @@ internal sealed partial class SettingsWindow
     /// </summary>
     private void ApplyBackdrop()
     {
+        _frame.Resources[SettingsCardPopupMaterial.WindowMicaKey] = false;
         // 不支持 Mica、设置页把「透明效果」关掉了，或者屏上是网页控制台：撤掉底材，画布落成不透明窗口色。
         // 最后那一档是这一页自己的要求（见 _micaSuspended）：网页那一半是整块网页画布，底下再透出壁纸色
         // 就与左栏分成两截；整窗实色之后两边才是同一块底。
@@ -449,7 +450,11 @@ internal sealed partial class SettingsWindow
             return;
         }
 
-        if (_mica) return;
+        if (_mica)
+        {
+            _frame.Resources[SettingsCardPopupMaterial.WindowMicaKey] = MicaKind.Base;
+            return;
+        }
 
         _lastSystemAppearance = null;
 
@@ -457,6 +462,7 @@ internal sealed partial class SettingsWindow
         {
             _window.SystemBackdrop = new MicaBackdrop { Kind = MicaKind.Base };
             _mica = true;
+            _frame.Resources[SettingsCardPopupMaterial.WindowMicaKey] = MicaKind.Base;
         }
         catch (Exception error)
         {

@@ -179,6 +179,7 @@
         <!-- 与表单共用原生条目。WinUI 管理左侧选中短线、焦点、禁用和键盘导航。 -->
         <Style TargetType="ComboBox" BasedOn="{StaticResource EgComboBoxStyle}">
             <Setter Property="ItemContainerStyle" Value="{StaticResource EgSelectionItemStyle}" />
+            <Setter Property="local:ComboBoxPopupChrome.SettingsCardMaterial" Value="True" />
         </Style>
 
         <!--
@@ -1395,7 +1396,8 @@
                     DisplayMemberPath="DisplayPickerLabel"
                     SelectedItem="{x:Bind ViewModel.SelectedEntry, Mode=TwoWay}"
                     Visibility="Collapsed">
-                    <!-- 窄窗分类栏不在右侧卡片滚动区内。 -->
+                    <!-- 窄窗分类栏不在右侧卡片滚动区内；它直接落在页面画布上，不套设置卡片的下拉材质。 -->
+                    <local:ComboBoxPopupChrome.SettingsCardMaterial>False</local:ComboBoxPopupChrome.SettingsCardMaterial>
                     <ComboBox.Resources>
                         <ResourceDictionary Source="ms-appx:///Theme/FormInputs.xaml" />
                     </ComboBox.Resources>
