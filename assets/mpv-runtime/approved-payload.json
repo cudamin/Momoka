@@ -338,8 +338,8 @@
     {
       "path": "mpv-ui/scripts/uosc/lib/momoka_shortcuts.lua",
       "source": "assets/mpv-ui/scripts/uosc/lib/momoka_shortcuts.lua",
-      "size": 7142,
-      "sha256": "431924a7dc793fb20b390f3320aacf4eb4426f0f8ce556a591caa6eb484e4b02"
+      "size": 9717,
+      "sha256": "1943c1474c6acf1c9c2545efc67a31f1729404424181a2fa4df36cfefa7f3fad"
     },
     {
       "path": "mpv-ui/scripts/uosc/lib/std.lua",

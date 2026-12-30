@@ -3,6 +3,7 @@ using System.Text.Json;
 using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Shell.Interop;
+using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -111,18 +112,45 @@ public sealed partial class PlayerViewModel
         }
     }
 
+    internal bool CanOpenSelectionMenu(string action) => action switch
+    {
+        "open-episode-menu" => EpisodeControlsVisible,
+        "open-audio-menu" => Tracks.Any(track => track.IsAudio),
+        "open-chapter-menu" => TimelineChapters.Chapters.Count > 0,
+        "open-version-menu" => VersionControlsVisible && Versions.Count > 1,
+        "open-danmaku-menu" => DanmakuAvailable,
+        "open-queue-menu" => CanArrangeQueue && HasPendingQueue,
+        _ => true
+    };
+
+    // 轮盘档位之外也列出常用小数倍和当前微调值。打开列表不改播放速度。
+    internal double[] SpeedMenuChoices() => [.. SpeedChoices.Append(1.25).Append(1.5).Append(1.75)
+        .Append(SpeedValue).Distinct().Order()];
+
+    private void OpenNativeSpeedMenu()
+    {
+        var choices = SpeedMenuChoices();
+        var snapshot = new VideoMenuSnapshot<double>(choices);
+        _speedMenu = (snapshot, CaptureInteraction());
+        _ = SendMenuAsync("speed", UiText.Translate("打开倍速选择"), choices.Select((speed, index) => new UoscMenuItem(
+            speed.ToString("0.0#", CultureInfo.InvariantCulture) + "×",
+            $"script-message {VideoWindowContract.MenuIndex} {snapshot.ValueAt(index)}", true, speed == SpeedValue)).ToArray());
+    }
+
     private void RunNativeShortcut(string action)
     {
-        if (!HeadlessPlayback || !_playback.CanControl) return;
+        if (!HeadlessPlayback || !_playback.CanControl || !CanOpenSelectionMenu(action)) return;
         CancelSeekHold();
         if (VideoWindowShortcuts.SelectionMenuBinding(action) is { } menu)
         {
-            if (action != "open-episode-menu" || EpisodeControlsVisible)
-                _ = _playback.CommandAsync("script-binding", menu);
+            _ = _playback.CommandAsync("script-binding", menu);
             return;
         }
         switch (action)
         {
+            case "open-shortcuts": OpenNativeShortcutGuide(); break;
+            case "open-queue-menu": RequestQueueManagement(); break;
+            case "open-speed-menu": OpenNativeSpeedMenu(); break;
             case ShortcutCatalog.ExitPlayback: ExitNativeFullscreenOrStop(); break;
             case ShortcutCatalog.DismissSkip: DismissSkip(); break;
             case ShortcutCatalog.TakeSkip when SkipOffered: TakeSkip(); break;

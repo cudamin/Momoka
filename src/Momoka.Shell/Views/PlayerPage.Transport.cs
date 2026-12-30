@@ -174,7 +174,8 @@ public sealed partial class PlayerPage
         if (!Attached) return;
 
         // 章节表可以比一屏还长（一章一个文件的那种片源），与剧集列表同一条规矩：不出窗口，超出的滚动。
-        FitMenuToWindow(ChapterMenu, ChapterButton);
+        FitMenuToWindow(ChapterMenu, ChapterButton.Visibility == Visibility.Visible ? ChapterButton : Bar);
+        var context = ViewModel.CaptureInteraction();
         var selected = ViewModel.TimelineChapters.IndexAt(ViewModel.Status.Position);
         for (var index = 0; index < ViewModel.TimelineChapters.Chapters.Count; index++)
         {
@@ -185,7 +186,10 @@ public sealed partial class PlayerPage
                 GroupName = "PlaybackChapters",
                 IsChecked = index == selected
             };
-            row.Click += (_, _) => ViewModel.SeekTimelineChapter(mark.Start);
+            row.Click += (_, _) =>
+            {
+                if (Attached && ViewModel.IsCurrentInteraction(context)) ViewModel.SeekTimelineChapter(mark.Start);
+            };
             ChapterMenu.Items.Add(row);
         }
         if (ChapterMenu.Items.Count == 0)

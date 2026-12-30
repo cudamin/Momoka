@@ -769,6 +769,114 @@ do
 				require_equal(keys['Ctrl+F9'], nil)
 				fixture_messages['momoka-shortcuts']('{}')
 			end)
+			test('shortcut guide searches active names and keys, closes on rebind and never dispatches playback', function()
+				local apply, show = fixture_messages['momoka-shortcuts'], fixture_messages['momoka-shortcut-guide']
+				local data = utils.format_json({title = 'Shortcuts', items = {{title = 'Audio  Ctrl + A'}, {title = 'Help  F9'}}})
+				for _, key in ipairs({'F1', 'F9'}) do
+					apply(utils.format_json({[key] = 'open-shortcuts', SPACE = 'toggle-pause'}))
+					show(data)
+					local guide = assert(Menu:is_open('shortcut-guide'))
+					guide:search_query_replace('Ctrl+A', nil, true)
+					require_equal(#guide.current.items, 1)
+					require_equal(guide.current.items[1].title, 'Audio  Ctrl + A')
+					guide:handle_shortcut(create_shortcut('enter'), {event = 'press', is_mouse = false})
+					assert(Menu:is_open('shortcut-guide'))
+					keys[key].callback()
+					assert(not Menu:is_open())
+					assert(keys.SPACE and keys[key])
+				end
+				require_equal(count_command('script-message', 'momoka-shortcut'), 0)
+				local current = menu()
+				show(data)
+				require_equal(Menu:is_open(), current)
+				Menu:close(true)
+				apply('{}')
+			end)
+			test('shortcut guide leaves search movement, deletion and Ctrl+F to the menu after rebinding', function()
+				local apply, show = fixture_messages['momoka-shortcuts'], fixture_messages['momoka-shortcut-guide']
+				local data = utils.format_json({title = 'Shortcuts', items = {{title = 'Audio track'}}})
+				for _, key in ipairs({'Ctrl+LEFT', 'Ctrl+RIGHT', 'Ctrl+BS', 'Ctrl+DEL', 'Ctrl+f'}) do
+					apply(utils.format_json({[key] = 'open-shortcuts'}))
+					show(data)
+					local guide = assert(Menu:is_open('shortcut-guide'))
+					guide:search_query_replace('Audio track', nil, true)
+					local search = guide.current.search
+					if key == 'Ctrl+RIGHT' or key == 'Ctrl+DEL' then search.cursor = 0 end
+					local before = search.cursor
+					local binding = assert(keys[key] or keys[key:lower()])
+					binding.callback({event = 'press', is_mouse = false})
+					assert(Menu:is_open() == guide, key .. ' closed the guide instead of editing')
+					if key == 'Ctrl+BS' or key == 'Ctrl+DEL' then assert(#search.query < #'Audio track')
+					elseif key ~= 'Ctrl+f' then assert(search.cursor ~= before) end
+					Menu:close(true)
+				end
+				apply('{}')
+			end)
+			test('shortcut guide preserves the query and cursor across skip offers and restores borrowed keys', function()
+				local apply, show = fixture_messages['momoka-shortcuts'], fixture_messages['momoka-shortcut-guide']
+				local normal = {F1 = 'open-shortcuts', ENTER = 'toggle-fullscreen', KP_ENTER = 'open-audio-menu'}
+				local prompt = {F1 = 'dismiss-skip', ENTER = 'take-skip', KP_ENTER = 'take-skip'}
+				local data = utils.format_json({title = 'Help', bindings = normal, items = {{title = 'Fullscreen  Enter'}, {title = 'Help  F1'}},
+					prompt = {bindings = prompt, items = {{title = 'Skip  Enter'}, {title = 'Dismiss  F1'}}}})
+				apply(utils.format_json(normal))
+				show(data)
+				local guide = assert(Menu:is_open('shortcut-guide'))
+				guide:search_query_replace('Enter', nil, true)
+				guide.current.search.cursor = 2
+				for _, map in ipairs({prompt, normal, prompt}) do
+					apply(utils.format_json(map))
+					require_equal(Menu:is_open(), guide, 'skip transition closed the guide')
+					require_equal(guide.current.search.query, 'Enter')
+					require_equal(guide.current.search.cursor, 2)
+					require_equal(#guide.current.items, 1)
+					require_equal(guide.current.items[1].title, map == prompt and 'Skip  Enter' or 'Fullscreen  Enter')
+				end
+				keys.F1.callback()
+				assert(not Menu:is_open())
+				require_equal(count_command('script-message', 'momoka-shortcut'), 0)
+				keys.F1.callback({event = 'press'})
+				require_equal(commands[#commands][3], 'dismiss-skip')
+				apply('{}')
+			end)
+			test('shortcut guide starts on the active skip rows and closes on a real rebind during the offer', function()
+				local apply, show = fixture_messages['momoka-shortcuts'], fixture_messages['momoka-shortcut-guide']
+				local normal = {F1 = 'open-shortcuts', DEL = 'chapter-remove'}
+				local prompt = {F1 = 'open-shortcuts', DEL = 'dismiss-skip'}
+				apply(utils.format_json(prompt))
+				show(utils.format_json({title = 'Help', bindings = normal, items = {{title = 'Remove  Del'}},
+					prompt = {bindings = prompt, items = {{title = 'Dismiss  Del'}}}}))
+				local guide = assert(Menu:is_open('shortcut-guide'))
+				require_equal(guide.current.items[1].title, 'Dismiss  Del')
+				apply(utils.format_json(normal))
+				require_equal(guide.current.items[1].title, 'Remove  Del')
+				apply(utils.format_json({F9 = 'open-shortcuts', DEL = 'dismiss-skip'}))
+				assert(not Menu:is_open() and not keys.F1 and keys.F9)
+				local other = menu({type = 'shortcut-guide', items = {{title = 'Another script'}}})
+				apply('{}')
+				require_equal(Menu:is_open(), other)
+				Menu:close(true)
+			end)
+			test('shortcut guide invalidates stale rows on changed bindings but keeps searches on identical pushes', function()
+				local apply, show = fixture_messages['momoka-shortcuts'], fixture_messages['momoka-shortcut-guide']
+				local data = utils.format_json({title = 'Shortcuts', items = {{title = 'Help'}}})
+				apply(utils.format_json({F1 = 'open-shortcuts', SPACE = 'toggle-pause'}))
+				show(data)
+				local guide, old = assert(Menu:is_open('shortcut-guide')), keys.F1.callback
+				guide:search_query_replace('Help', nil, true)
+				apply(utils.format_json({SPACE = 'toggle-pause', F1 = 'open-shortcuts', F2 = ''}))
+				require_equal(Menu:is_open(), guide)
+				require_equal(guide.current.search.query, 'Help')
+				apply(utils.format_json({F9 = 'open-shortcuts', SPACE = 'toggle-pause'}))
+				assert(not Menu:is_open() and not keys.F1 and keys.F9 and keys.SPACE)
+				show(data)
+				old()
+				assert(Menu:is_open('shortcut-guide'), 'a late old key closed the new guide')
+				apply(utils.format_json({F9 = 'open-shortcuts'}))
+				assert(not Menu:is_open() and not keys.SPACE)
+				show(data)
+				apply('{}')
+				assert(not Menu:is_open() and not keys.F9)
+			end)
 			test('the focused video window receives media commands only with a media shortcut', function()
 				local apply = fixture_messages['momoka-shortcuts']
 				apply(utils.format_json({f = 'toggle-fullscreen'}))
@@ -802,6 +910,27 @@ do
 				require_equal(count_command('enable-section', 'momoka-media-fallback'), 1, 'fallback was not activated')
 				require_equal(menu_releases_shield, 0, 'opening a menu removed media fallback')
 				require_equal(count_command('disable-section', 'momoka-media-fallback'), 1, 'last media unbind left fallback active')
+			end)
+			test('selection menu keys open once per press and yield to an open menu', function()
+				local apply = fixture_messages['momoka-shortcuts']
+				local pickups = {
+					['Ctrl+a'] = 'open-audio-menu', c = 'open-chapter-menu', ['Ctrl+b'] = 'open-version-menu',
+					['Ctrl+m'] = 'open-danmaku-menu', ['Ctrl+q'] = 'open-queue-menu', ['Ctrl+e'] = 'open-speed-menu',
+				}
+				apply(utils.format_json(pickups))
+				for key, action in pairs(pickups) do
+					local before = #commands
+					for _, event in ipairs({'down', 'repeat', 'up'}) do keys[key].callback({event = event}) end
+					require_equal(#commands, before + 1)
+					require_equal(commands[#commands][3], action)
+				end
+				local original = keys['Ctrl+a']
+				menu()
+				assert(keys['Ctrl+a'] ~= original, 'menu left player shortcut installed')
+				Menu:close(true)
+				keys['Ctrl+a'].callback({event = 'press'})
+				require_equal(commands[#commands][3], 'open-audio-menu')
+				apply('{}')
 			end)
 			test('rotation binds and sends its numeric action id', function()
 				fixture_messages['momoka-shortcuts'](utils.format_json({

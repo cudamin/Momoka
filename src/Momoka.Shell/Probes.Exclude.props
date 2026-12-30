@@ -258,6 +258,7 @@
     <Compile Remove="ShellNavigationProbe.SettingsRecovery.cs" />
     <Compile Remove="ShellNavigationProbe.SettingsScrollPerformance.cs" />
     <Compile Remove="ShellNavigationProbe.SettingsSearch.cs" />
+    <Compile Remove="ShellNavigationProbe.ShortcutGuide.cs" />
     <Compile Remove="ShellNavigationProbe.Shortcuts.cs" />
     <Compile Remove="ShellNavigationProbe.Sidebar.cs" />
     <Compile Remove="ShellNavigationProbe.SidebarLibraryNavigation.cs" />

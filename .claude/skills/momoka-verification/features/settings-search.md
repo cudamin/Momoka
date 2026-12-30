@@ -79,6 +79,8 @@ Preconditions:
 
 匿名主屏检查台选择「浏览搜索与设置快捷键」，AutomationId: `InspectBrowseShortcuts`，见[检查台入口](../../../../src/Momoka.Shell/ShellNavigationProbe.Inspect.cs)与[浏览流程](../../../../src/Momoka.Shell/ShellNavigationProbe.BrowseShortcuts.cs)。此入口先通过检查台的无操作文字取得前台，按所有权归还指针后再自动向本次前台窗口发送按键，执行期间不要同时输入；`shortcuts` 分区也运行同一流程。
 
+在匿名主页按 F1，按名称或当前按键筛选，输入无匹配文字后清空，再按 F1 关闭并核对焦点。进入有筛选入口的影视库按 Ctrl+Shift+F，关闭后按 F5，只刷新当前页。进入匿名详情按 Ctrl+Enter，确认请求目标只到匿名播放边界。回到浏览页按 Alt+Home 回主页，有音乐底栏时按 Ctrl+Shift+M 展开再按 Esc 收起。核对日历 F5 单次执行，改绑和解绑后旧键不再刷新。
+
 流程从未登录输入框验证快捷键不穿透，再进入匿名浏览页按 Ctrl+K，应打开搜索页并聚焦输入框。输入词后把焦点移回导航，再按 Ctrl+K，应复用搜索页并保留词。编辑框中按 Ctrl+, 不打开设置，账号弹层打开时 Ctrl+K 不穿透。回到导航焦点后按 Ctrl+, 应打开独立设置窗并保留浏览页面。匿名改绑后新键有效、旧键失效，解绑后均不执行；菜单快捷键另按[字幕与选集菜单快捷键](players.md#字幕与选集菜单快捷键)核对。
 
 核对本次 `browse-shortcuts.json` 的阶段、页面、搜索焦点、设置窗状态与 `plays=0`，并查看 `browse-shortcut-search-screen.png`。程序设焦、匿名身份准备和自动发送按键分别记录；该回执不证明真实服务器、读屏或用户手动操作。地图及文档文本检查只证明入口可定位，不算运行通过。

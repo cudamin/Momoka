@@ -171,7 +171,7 @@ internal static partial class ShortcutTests
         });
         Test("快捷键表：新增动作保留原有动作，Id 不重复、组内默认键不重复、没有一个默认落在保留键上", () =>
         {
-            Assert.Equal(161, ShortcutCatalog.Actions.Count);
+            Assert.Equal(174, ShortcutCatalog.Actions.Count);
 
             var ids = ShortcutCatalog.Actions.Select(a => a.Id).ToList();
             Assert.Equal(ids.Count, ids.Distinct(StringComparer.Ordinal).Count(), "动作 Id 有重复");
@@ -182,7 +182,7 @@ internal static partial class ShortcutTests
                 Assert.False(ShortcutCatalog.IsReserved(action.Default), $"{action.Id} 的默认键是保留键");
         });
 
-        Test("快捷键表：弹幕不可用时收起那四条，可用时一条不少，次序照旧", () =>
+        Test("快捷键表：弹幕不可用时收起全部五项，可用时一条不少，次序照旧", () =>
         {
             // 设置页卡片与自检都读这一个判据（ShortcutCatalog.Available）。两处各写一份时，
             // 2026-10-27 本机把弹幕关掉就红成「59 行（应当 63 行）」—— 卡片是对的，判据错了。
@@ -190,8 +190,8 @@ internal static partial class ShortcutTests
             var withoutDanmaku = ShortcutCatalog.Available(danmakuReady: false);
 
             Assert.Equal(ShortcutCatalog.Actions.Count, all.Count);
-            Assert.Equal(ShortcutCatalog.Actions.Count - 4, withoutDanmaku.Count);
-            Assert.Equal("toggle-danmaku,danmaku-delay-decrease,danmaku-delay-increase,danmaku-delay-reset",
+            Assert.Equal(ShortcutCatalog.Actions.Count - 5, withoutDanmaku.Count);
+            Assert.Equal("toggle-danmaku,danmaku-delay-decrease,danmaku-delay-increase,danmaku-delay-reset,open-danmaku-menu",
                 string.Join(',', all.Except(withoutDanmaku).Select(action => action.Id)));
             Assert.True(withoutDanmaku.All(action => !ShortcutCatalog.IsDanmaku(action)), "收起之后还留着弹幕动作");
             Assert.Equal(
