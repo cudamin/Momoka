@@ -134,6 +134,13 @@ public sealed partial class PlayerViewModel
     // 「非前台窗口无法点击画面播放/暂停」的 uosc 通知（2026-11-20，在 OnNowPlayingChanged 里随换集重推），
     // 与自然接续无关；独占视频窗在这套 caller-only 夹具里不存在。
     private void NoteActivationClick() { }
+    // 文件信息显示属于展示边界；只记录真实 NowPlaying caller 已提交的上下文，不发送原生命令。
+    internal Action? PlayerDisplayNoted { get; set; }
+    private void NotePlayerDisplay()
+    {
+        _tape.Add("player-display");
+        PlayerDisplayNoted?.Invoke();
+    }
     private void ApplySkipOffer() { }
     private MediaSource? PlayingSourceOrFirst(EmbyItem? item) => item?.MediaSources.FirstOrDefault();
     private static string PlayingSourceLabel(EmbyItem item) => "inert";

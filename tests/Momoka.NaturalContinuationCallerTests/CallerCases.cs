@@ -8,6 +8,7 @@ internal static class CallerCases
     internal static void Register(CaseRunner runner, string output)
     {
         ChapterSkipCases.Register(runner, output);
+        PlayerDisplayBoundaryCases.Register(runner, output);
         runner.Test("Q-015-now-playing-commits-parent-and-source-before-danmaku-reset", () => DanmakuContext(output));
         R10CallerCases.Register(runner, output);
         SessionQueueCases.Register(runner, output);
