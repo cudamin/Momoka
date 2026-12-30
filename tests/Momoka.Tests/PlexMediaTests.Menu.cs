@@ -199,6 +199,7 @@ internal static partial class PlexMediaTests
                 PlexCaps(manage: false),
                 PlexCaps(playQueue: false),
                 PlexCaps(stream: false),
+                PlexCaps(library: false),
                 PlexCaps(scrobble: false, unscrobble: false),
                 PlexCaps(playlist: false, collection: false, manage: false, playQueue: false, scrobble: false,
                     unscrobble: false),
@@ -211,7 +212,7 @@ internal static partial class PlexMediaTests
                 ItemCommand.Unfavorite, ItemCommand.HideFromResume, ItemCommand.RemoveContinueWatching,
                 ItemCommand.Download, ItemCommand.Subtitles, ItemCommand.Identify, ItemCommand.ResetMetadata,
                 ItemCommand.ManageVersions, ItemCommand.ScanLibrary, ItemCommand.RemoveFromCollection,
-                ItemCommand.PlayFromBeginning
+                ItemCommand.Convert
             };
 
             foreach (var item in items)
@@ -220,6 +221,18 @@ internal static partial class PlexMediaTests
                     var menu = ItemMenu.For(item, plex: true, plexMenu: caps);
                     var rows = menu.Where(row => !row.IsRule).ToArray();
                     var text = $"{item.Type} / {caps}";
+
+                    // 来源计划保留 Play，显示时只有能播放的单条视频才改成「从头开始」。
+                    var canRestart = caps.LibraryProvider && caps.Stream
+                        && item.Type is EmbyItemType.Movie or EmbyItemType.Episode or EmbyItemType.Video;
+                    Assert.False(rows.Any(row => row.Command == ItemCommand.PlayFromBeginning), text);
+                    Assert.Equal(canRestart, ItemMenu.Allows(ItemCommand.PlayFromBeginning, default, MediaServerKind.Plex, item, caps), text);
+                    foreach (var detail in new[] { false, true })
+                    {
+                        var display = ItemMenu.ForDisplay(menu, item, detail, MediaServerKind.Plex);
+                        Assert.Equal(canRestart ? 1 : 0, display.Count(row => row.Command == ItemCommand.PlayFromBeginning), text);
+                        if (canRestart) Assert.False(display.Any(row => row.Command == ItemCommand.Play), text);
+                    }
 
                     // 分隔线：不空头尾、不连续；所有文字不超过 7 个字符且非空。
                     Assert.False(menu.Count > 0 && (menu[0].IsRule || menu[^1].IsRule), "菜单不应以分隔线开头或结尾：" + text);
