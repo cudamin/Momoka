@@ -87,7 +87,14 @@
                         FlyoutPresenterStyle="{StaticResource EgMenuFlyoutPresenterStyle}">
                         <ListView x:Name="GenreList" Width="200" MaxHeight="468" SelectionMode="None"
                             IsItemClickEnabled="True" ItemClick="OnChoiceClick"
-                            ItemContainerStyle="{StaticResource EgMenuRowStyle}" ItemTemplate="{StaticResource PopularChoiceTemplate}" />
+                            ItemContainerStyle="{StaticResource EgMenuRowStyle}" ItemTemplate="{StaticResource PopularChoiceTemplate}">
+                            <!-- 风格是短固定表，打开时需要能直接聚焦视口外的当前行。 -->
+                            <ListView.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel />
+                                </ItemsPanelTemplate>
+                            </ListView.ItemsPanel>
+                        </ListView>
                     </Flyout>
                 </Button.Flyout>
             </Button>

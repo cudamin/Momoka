@@ -83,6 +83,8 @@ internal static class MoviePilotPopularTests
             var menu = view.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "GenreMenu");
             var list = menu.Elements().Single(element => (string?)element.Attribute(x + "Name") == "GenreList");
             Assert.Equal("OnGenreMenuOpened", (string?)menu.Attribute("Opened"));
+            var itemsPanel = list.Descendants().SingleOrDefault(element => element.Name.LocalName == "ItemsPanelTemplate");
+            Assert.Equal("StackPanel", itemsPanel?.Elements().Single().Name.LocalName);
             Assert.Equal("None", (string?)list.Attribute("SelectionMode"));
             Assert.Equal("OnChoiceClick", (string?)list.Attribute("ItemClick"));
         });
@@ -96,6 +98,7 @@ internal static class MoviePilotPopularTests
             Assert.True(ready >= 0 && ready < capture && capture < verify, "先等实际状态，截图后复查");
             Assert.Contains("mp-popular-series-reopened-screen.png", probe);
             Assert.Contains("mp-popular-series-selected-screen.png", probe);
+            Assert.Contains("row.FocusState != FocusState.Unfocused", probe);
         });
 
         Test("热门订阅封面：保留流光与普通打开，不准备详情关联票据", () =>

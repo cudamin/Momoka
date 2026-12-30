@@ -133,9 +133,11 @@ public sealed partial class MoviePilotSubscriptionPopularView : UserControl
 
     private void OnGenreMenuOpened(object sender, object e)
     {
-        // 风格列表可能比弹层高。只定位本次打开的勾选项，选择仍由点击提交。
-        if (GenreList.Items.OfType<PopularFilterChoice>().FirstOrDefault(choice => choice.IsChecked) is { } current)
-            GenreList.ScrollIntoView(current);
+        // 弹层会把焦点交给首个可见项。让焦点和勾选落在同一行，避免焦点把列表又滚回去。
+        if (GenreList.Items.OfType<PopularFilterChoice>().FirstOrDefault(choice => choice.IsChecked) is not { } current) return;
+        GenreList.UpdateLayout();
+        if (GenreList.ContainerFromItem(current) is ListViewItem row) row.Focus(FocusState.Programmatic);
+        GenreList.ScrollIntoView(current, ScrollIntoViewAlignment.Leading);
     }
 
     private FontIcon ChevronFor(object menu) => ReferenceEquals(menu, SortMenu) ? SortChevron : GenreChevron;

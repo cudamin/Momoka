@@ -214,12 +214,13 @@ internal sealed partial class ShellNavigationProbe
         bool CurrentChoiceVisible() => menu.IsOpen && list.ContainerFromItem(selected) is ListViewItem { IsLoaded: true } row
             && row.ActualHeight > 0 && Bounds(row, list).Top >= -1
             && Bounds(row, list).Bottom <= list.ActualHeight + 1
+            && (field != "Genre" || row.FocusState != FocusState.Unfocused)
             && Descendants(row).OfType<FontIcon>().Any(icon => icon.Visibility == Visibility.Visible);
         try { await UntilAsync(CurrentChoiceVisible); }
         catch (TimeoutException error)
         {
             if (menu.IsOpen && screenshot is not null) await SaveProbeScreenAsync(screenshot, OpenMenuPopup());
-            throw new TimeoutException($"{field} 菜单未显示当前选项的勾选：{selected.Label}", error);
+            throw new TimeoutException($"{field} 菜单当前行的可见性、勾选或焦点不符：{selected.Label}", error);
         }
         if (screenshot is not null) await SaveProbeScreenAsync(screenshot, OpenMenuPopup());
         Require(CurrentChoiceVisible(), $"{field} 菜单勾选行离开了视口：{selected.Label}");
