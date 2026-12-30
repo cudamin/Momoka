@@ -7,6 +7,13 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-31 待交付核对：56337143
+
+- 12 月 30 日从本地 master 冻结 `56337143d6af3661be73b6561547eff020b1c254`，跟踪文件干净。[台账](docs/待交付批次.md) 中纳入的 54 条关闭 0 条。证据根 `artifacts/delivery/20261230-secondary/frozen-56337143/`，逐项见 `delivery-results.md` 和同名 JSON。
+- `tools/quality.ps1` 14/14，Release 构建零警告、零错误。首次两轮回归分别过 78、79 套；共享锁冲突后同构建分轮核对：主测试 233 组 6569/6569，含外部 DOM 的其余套件 79/79。完整命令与初次失败见交付单及 `history-after-notification.json`。普通与带探针候选各 545 个文件，均通过发布校验，见 `candidate-pair.json`。
+- `tools/probe-gate.ps1` 逐区指定 `-Screen 2 -SingleScreen -NoCoalesce -Strict -CopyScreenshots`，首批 19/52 个分区均回执非主屏，11 个通过、8 个未通过（用例 161 通过、16 失败）。`covers` 前台超时，`design-tokens` 要求主屏，`detail-cards`、`detail-layout` 取样越界或指针切换，`fnnas-menu` 取样受遮挡，`library`、`library-controls` 存在菜单、焦点和悬停失败。`metadata` 用例 16/16，退出时系统事件 1000 记录 Microsoft.UI.Xaml.dll 异常 0xC000027B，保留为失败。
+- 第 19 区首次排队超时未启动，延长队列等待后 `micro-motion` 12/12；音乐退场 0 和 70 毫秒旧页均不接收点击，底栏封面可命中。后续结果以 `secondary-probes-index.json` 为准。闸门 3 受阻，未切换正式目录、未刷新快捷方式。冻结树 `Momoka-delivery-20261230` 在验收期间保留，收齐证据并归档后复核清理条件。
+
 # 2026-12-30 浏览搜索、设置与播放菜单快捷键（已合入本地 master，未推送）
 
 - 按用户要求新建工作树 `C:/Users/89400/Momoka-shortcuts-20261230`，分支 `codex/shortcut-entrypoints-20261230`，基点 `56337143d6af3661be73b6561547eff020b1c254`；第 343 批代码与测试见 `611dd976f68c32331663b0ad68137ed932c1ae9c`，按用户要求合入本地 master（合并前 `2cbbff7879ac40f6cb3e5cb598eb62af5d4e74f8`），未推送。主树已有本机设置未改。

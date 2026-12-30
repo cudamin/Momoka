@@ -125,6 +125,11 @@ def self_test(version: str) -> int:
 """
     missing_status = good.replace(f"- **{version} 销账状态**：发布级检查通过；真实服务器待补，本条仍开放。\n", "")
     missing_record = good.replace(f"### {version} 交付记录", "### 9.9.9 旧记录")
+    # 副屏核对只记录运行进度，不应改变同版发行记录的范围或补足缺失的逐条状态。
+    checkpoint = (
+        "### 56337143 副屏核对（首批 19 个分区）\n\n"
+        "- 第 280–340 条中 54 条仍开放，未切换正式目录。\n\n"
+    )
     previous = f"\n### {version} 交付记录（上轮）\n\n- **本轮纳入批次** 101。\n"
     mixed = (
         f"### 101. 本地复验\n\n- **{version} 销账状态** 本条关闭。\n\n"
@@ -154,6 +159,9 @@ def self_test(version: str) -> int:
             ("完整记录", good, 0),
             ("缺逐条状态", missing_status, 1),
             ("缺交付记录", missing_record, 1),
+            ("副屏阶段核对不改变发行范围", checkpoint + good, 0),
+            ("副屏阶段核对不能代替逐条结论", checkpoint + missing_status, 1),
+            ("副屏阶段核对不能代替交付记录", checkpoint + missing_record, 1),
             ("同版首轮记录同时包含开放与关闭批次", mixed, 0),
             ("同版旧记录不能掩盖新记录缺项", mixed.replace("100、101。", "100、101、102。"), 1),
             ("同一状态行结论矛盾", mixed.replace("本条关闭。", "本条关闭，本条仍开放。"), 1),
