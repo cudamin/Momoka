@@ -444,6 +444,64 @@ internal static class LibraryControlsUnifyTests
                 && element.Attribute(Xaml + "Key")?.Value == "EgSegmentedTailCornerRadius");
             Assert.Equal("0,16,16,0", tail.Value);
         });
+
+        Test("热门订阅筛选：排序和风格菜单与媒体库排序使用相同的按钮、浮层、菜单行和对勾", () =>
+        {
+            var view = View("MoviePilotSubscriptionPopularView");
+            var library = View("LibraryPage");
+            var toolbar = Named(view, "PopularFilters");
+            var sort = Named(library, "SortButton");
+            Assert.Equal(3, toolbar.Elements().Count());
+            foreach (var key in new[] { "Sort", "Genre" })
+            {
+                var button = Named(view, key + "Button");
+                Assert.True(button.Parent == toolbar);
+                Assert.Equal(sort.Attribute("Style")?.Value, button.Attribute("Style")?.Value);
+                Assert.Equal("MoviePilotSubscriptionPopularView_" + key + "Button", button.Attribute(Xaml + "Uid")?.Value);
+                Assert.True(Named(view, key + "ButtonText").Ancestors().Contains(button));
+                Assert.True(Named(view, key + "Chevron").Ancestors().Contains(button));
+                var menu = Named(view, key + "Menu");
+                Assert.True(menu.Ancestors().Contains(button));
+                Assert.Equal("Bottom", menu.Attribute("Placement")?.Value);
+                Assert.Equal(Named(library, "SortMenu").Attribute("FlyoutPresenterStyle")?.Value, menu.Attribute("FlyoutPresenterStyle")?.Value);
+                var list = Named(view, key + "List");
+                Assert.Equal(menu, list.Parent);
+                foreach (var attribute in new[] { "ItemContainerStyle", "Width", "IsItemClickEnabled", "SelectionMode" })
+                    Assert.Equal(Named(library, "SortList").Attribute(attribute)?.Value, list.Attribute(attribute)?.Value, key + attribute);
+                Assert.Equal("{StaticResource PopularChoiceTemplate}", list.Attribute("ItemTemplate")?.Value);
+            }
+            var template = view.Descendants().Single(element => element.Attribute(Xaml + "Key")?.Value == "PopularChoiceTemplate");
+            var check = template.Descendants().Single(element => element.Name.LocalName == "FontIcon");
+            Assert.Equal("{StaticResource EgMenuCheckIconStyle}", check.Attribute("Style")?.Value);
+            Assert.Equal("{x:Bind CheckVisibility}", check.Attribute("Visibility")?.Value);
+        });
+
+        Test("热门订阅筛选：评分常驻圆角条，保留星标、实时读数和可操作的原生滑块", () =>
+        {
+            var view = View("MoviePilotSubscriptionPopularView");
+            var pill = Named(view, "RatingPill");
+            Assert.Equal("32", Named(view, "RatingFilter").Attribute("Height")?.Value);
+            Assert.Equal("{StaticResource EgSegmentedTrackCornerRadius}", pill.Attribute("CornerRadius")?.Value);
+            var styles = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Theme", "Styles.xaml"));
+            var pillStyle = styles.Descendants().Single(element => element.Attribute(Xaml + "Key")?.Value == "EgLibraryPillStyle");
+            Assert.Equal(pillStyle.Elements().Single(node => node.Attribute("Property")?.Value == "Background").Attribute("Value")?.Value,
+                pill.Attribute("Background")?.Value);
+            var star = pill.Descendants().Single(node => node.Name.LocalName == "FontIcon");
+            Assert.Equal("{ThemeResource EgAccentBrush}", star.Attribute("Foreground")?.Value);
+            Assert.True(Named(view, "RatingReadout").Ancestors().Contains(pill));
+            var rating = Named(view, "RatingSlider");
+            Assert.True(rating.Ancestors().Contains(pill));
+            Assert.Equal("Slider", rating.Name.LocalName);
+            Assert.Equal("{ThemeResource EgAccentBrush}", rating.Attribute("Foreground")?.Value);
+            Assert.Equal("{ThemeResource EgAccentMutedBrush}", rating.Attribute("Background")?.Value);
+            foreach (var key in new[] { "SliderThumbBackground", "SliderTrackValueFill" })
+                Assert.Equal("EgAccentBrush", rating.Descendants().Single(node => node.Attribute(Xaml + "Key")?.Value == key).Attribute("ResourceKey")?.Value);
+            Assert.Equal("PopularRating", rating.Attribute("AutomationProperties.AutomationId")?.Value);
+            Assert.Equal("0", rating.Attribute("Minimum")?.Value);
+            Assert.Equal("10", rating.Attribute("Maximum")?.Value);
+            Assert.Equal("1", rating.Attribute("StepFrequency")?.Value);
+            Assert.Equal("OnRatingChanged", rating.Attribute("ValueChanged")?.Value);
+        });
     }
 
     private static XDocument View(string name) => XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", name + ".xaml"));

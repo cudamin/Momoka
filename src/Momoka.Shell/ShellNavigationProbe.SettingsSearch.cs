@@ -112,7 +112,12 @@ internal sealed partial class ShellNavigationProbe
                 var rows = Descendants(page).OfType<ItemsControl>().Single(list => ReferenceEquals(list.ItemsSource, result.Section!.Rows));
                 Require(rows.ContainerFromItem(result.Row) is FrameworkElement, "搜索目标行没有实际实现");
                 var target = (FrameworkElement)rows.ContainerFromItem(result.Row);
-                try { await UntilAsync(() => Box(scroll, target).Bottom > 0 && Box(scroll, target).Top < scroll.ActualHeight); }
+                // 进入视口后，搜索导航还要把焦点交给目标行。再开始下一次输入，以免两个焦点请求交叠。
+                try
+                {
+                    await UntilAsync(() => Box(scroll, target).Bottom > 0 && Box(scroll, target).Top < scroll.ActualHeight
+                        && Descendants(target).Any(node => ReferenceEquals(node, FocusManager.GetFocusedElement(page.XamlRoot))));
+                }
                 catch (TimeoutException)
                 {
                     var missed = Box(scroll, target);

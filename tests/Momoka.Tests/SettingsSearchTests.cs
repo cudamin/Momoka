@@ -166,18 +166,33 @@ internal static class SettingsSearchTests
 
             string Label(object row) => fixture.Get<string>(row, "Label");
 
-            Assert.Equal(13, sections.Count, "快捷键页应当拆成十三张分区卡（含退出、跳过与恢复默认）");
+            Assert.Equal(14, sections.Count, "快捷键页应当拆成十四张分区卡（含浏览导航和退出、跳过与恢复默认）");
             var titles = sections.Select(section => fixture.Get<string>(section, "Title")).ToArray();
             Assert.True(titles.SequenceEqual(new[]
                 {
                     "播放与进度", "播放控制", "集数与章节", "速度与循环", "字幕", "次字幕与兼容性", "音轨与音频",
-                    "画面与缩放", "画质与色彩", "视频与滤镜", "截图", "弹幕", "退出、跳过与恢复默认"
+                    "画面与缩放", "画质与色彩", "视频与滤镜", "截图", "弹幕", "浏览导航", "退出、跳过与恢复默认"
                 }),
                 "分区卡的次序就是阅读次序：" + string.Join('、', titles));
+            foreach (var (title, first, last) in new[]
+            {
+                ("字幕", "toggle-subtitle", "open-subtitle-menu"),
+                ("集数与章节", "previous-episode", "open-episode-menu")
+            })
+            {
+                var group = sections.Single(section => fixture.Get<string>(section, "Title") == title);
+                var ids = fixture.List(group, "Rows").Cast<object>().Where(row => row.GetType().Name == "SettingShortcutRow")
+                    .Select(row => fixture.Get<string>(row, "Id")).ToArray();
+                Assert.Equal(first, ids[0], "新增入口保留原有分组首项");
+                Assert.Equal(last, ids[^1], "新增入口追加到所属分组末尾");
+            }
             var shortcuts = rows.Where(row => row.GetType().Name == "SettingShortcutRow").ToList();
             Assert.Equal(expectedActions, shortcuts.Count, "每个可改动作恰好出现一次");
             Assert.Equal(expectedActions, shortcuts.Select(row => fixture.Get<string>(row, "Id")).Distinct().Count(),
                 "同一个动作不能落在两张分区卡里");
+            var browse = shortcuts.Where(row => ShortcutCatalog.IsBrowsing(fixture.Get<string>(row, "Id"))).ToArray();
+            Assert.Equal(2, browse.Length);
+            Assert.True(browse.All(row => fixture.Get<string>(row, "Note") == "此键仅在浏览界面生效。"));
             foreach (var (actionId, label) in new[]
             {
                 ("seek-backward", "快退跨度（秒）"), ("seek-forward", "快进跨度（秒）"),

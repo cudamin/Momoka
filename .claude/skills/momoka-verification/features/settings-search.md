@@ -8,9 +8,11 @@
 - `settings-search-empty` 搜索无匹配词时显示空态。
 - `settings-appearance-search` 从其他分类搜索常驻的高级项，提交后滚动到控件并交接焦点。
 - `settings-appearance-color` 选择模式，预览颜色，取消、确认与恢复默认。
+- `settings-appearance-preset` 选择主题预设，切换深浅、微调颜色并核对独立保存与字体保留。
 - `settings-appearance-profile` 调整文字，切换深浅并核对共用与独立偏好。
 - `settings-motion-search` 搜索「UI 动画」，核对三档的定位、相邻行和焦点，旧 GPU 选项始终不可达。
 - `settings-motion-preferences` 逐档选择，核对切换、中断与重开。另用匿名旧值验证六种存档组合和启动恢复。
+- `browse-shortcut-entry` 浏览时打开并聚焦搜索或打开设置，改绑和解绑立即生效。
 - `settings-shortcut-filter` 分类与当前按键取交集，空态、动作计数和从属参数同步。
 - `settings-shortcut-availability` 在匿名设置中核对弹幕分类随开关隐藏与恢复。
 - `settings-shortcut-rebind` 键盘录制、冲突取消与替换、清除绑定和恢复全部。
@@ -28,6 +30,7 @@
 - 另开匿名检查台选择「主窗内设置布局与返回」，AutomationId: `InspectSettingsInlineHost`。独立窗的侧栏入口另按[键盘登录到设置](library-search.md#键盘登录到设置)操作。
 - 设置输入框 AccessibleName: `搜索设置`，空态文本是「未找到匹配的设置项」，见 [SettingsPage](../../../../src/Momoka.Shell/Views/SettingsPage.xaml)。
 - 「界面 → 高级」与其他分组一样常驻，含 AccessibleName: `界面基础字号`，见[外观设置](../../../../src/Momoka.Shell/ViewModels/AppearanceSettings.cs)。选色浮层中的 AutomationId: `HtmlColorHexBox` 见[颜色选择器](../../../../src/Momoka.Shell/Views/HtmlColorPicker.xaml)。
+- 「界面 → 界面外观」在颜色模式后提供 AccessibleName: `主题预设`，选项来自[成对主题预设](../../../../src/Momoka.Core/Theming/AppearancePresets.cs)，选择与刷新由[外观设置](../../../../src/Momoka.Shell/ViewModels/AppearanceSettings.cs)负责。
 - 「设置 → 界面 → 界面偏好」中的下拉框 AccessibleName: `UI 动画` 提供「关闭、精简、完整」，下一行是 AccessibleName: `封面文字对齐`。核对[设置行](../../../../src/Momoka.Shell/ViewModels/SettingsViewModel.Cards.About.cs)和[英文资源](../../../../src/Momoka.Shell/Localization/SettingsEnglish.json)中的 UI animations（Off、Reduced、Full）与 Cover caption alignment。匿名新装初始为完整，旧 GPU 字段缺省时按关读取。三个档位都不提供 GPU 选项。
 - 同一分类的「详情页外观」有下拉框 AccessibleName: `右上角显示`。切换[右上角内容](../../../../src/Momoka.Shell/ViewModels/SettingsViewModel.DetailCustomization.cs)可收放「预告片」卡里的 AccessibleName: `详情页自动播放`。
 - 「快捷键」分类另有 AccessibleName: `搜索快捷键`、AccessibleName: `快捷键分类` 和 AutomationId: `ClearShortcutSearchButton`，见[快捷键行与筛选](../../../../src/Momoka.Shell/ViewModels/SettingsViewModel.Shortcuts.cs)和[按键录制](../../../../src/Momoka.Shell/Views/ShortcutCaptureBox.xaml.cs)。
@@ -59,6 +62,26 @@ Preconditions:
 - **共用 Esc。** 清空全局查询，切到「快捷键」，确认「全部」已选中，在「搜索快捷键」中输入 `Esc`。匿名默认设置应同时列出「退出全屏 / 退出播放」与「关闭提示」，后者标注仅在集成播放器生效。保存屏幕与控件树。播放器中的按键优先级另按[弹幕与快捷键](../../../../docs/弹幕与快捷键.md#验证)核对。
 - **重开。** 使用该设置窗口的关闭按钮，刷新确认窗口隐藏；重新选择主检查台窗口，点击 `SettingsOpeningReopen` 并刷新窗口列表，重新找到设置窗口。要求设置正文和搜索输入框能恢复，记录实际保留的查询和分类。
 - **结束。** 选择本次主检查台窗口，点击 `SettingsOpeningDone`，等待回到检查台，再执行主技能 Cleanup。
+
+### 主题预设
+
+在新的匿名 `InspectSettingsOpening` 设置窗中选择「界面」，确认颜色模式后能找到「主题预设」。先把字号设为 18、字重设为半粗并记下透明效果。展开下拉框，按[中文目录](../../../../docs/前端一致性.md#25-色彩和主题角色)依次选择全部 28 套，核对默认后紧接赤陶，复古暖棕后依次为靛蓝、珊瑚红，夜枭后为北境。每次查看强调色、应用背景色、主要文字颜色与当前预览，再分别切换浅色和深色。中文界面所有选项应为中文，英文界面显示对应译名；更改显示语言后已保存的预设保持不变。预设名称应保留，配色随模式切换，字号、字重和透明效果保持原值。用 Esc 关闭下拉框不应改变当前选择。
+
+选择奶油猫后打开强调色，输入 `#FFB45E` 并完成，下拉框应显示「自定义」。关闭再开设置窗，核对自定义颜色仍在。再次选择奶油猫，三项颜色应恢复预设，字体偏好保持原值。开启「分别设置浅色和深色模式」，在深色选常绿森林、浅色选晴空蓝，往返切换应各自保留；关闭后应回到原共用预设，重新开启仍有两档选择。最后使用「恢复当前外观」，只将活动档的预设、颜色和字体恢复默认。
+
+展开时核对每项左侧均有圆形 Aa 色样，圆底与字母分别对应该预设的应用背景与强调色；收起后已选项仍显示色样。切换深浅模式和自定义颜色，色样应同步，其他普通下拉不应出现圆圈或占位间距。沿列表滚动到最后一项，核对名称和色样完整显示，再用键盘选择、Esc 取消与重新打开。名称保留原生焦点、选中及高对比度文字，读屏不重复播报 Aa。
+
+核对名称右侧的四段配色预览条依次展示窗口背景、卡片底色、正文、强调色，展开列表与收起的已选项都应可见。缩窄设置窗并检查长名称和较大文字，预览条应随名称右侧剩余空间缩小，名称与原生下拉箭头仍在可用区域。切换深浅及微调颜色后核对四段同步；其他普通下拉既无预览条，也无条带占位。分别保留展开、收起与窄窗截图，装饰条不应增加读屏节点或点击目标。
+
+自动流程单跑 `settings` 分区的[外观检查](../../../../src/Momoka.Shell/ShellNavigationProbe.SettingsAppearance.cs)。它操作生产 ComboBox 和模式控件，核对 28 套预设的深浅配色、实际 Aa 色样与匿名保存重读；检查 `settings-appearance-evidence.txt` 和 `settings-appearance-preset-*-screen.png`，展开图应实际展示列表顶部、中部和底部的中文选项，并逐张核对名称右侧四段预览条。自动设置控件、实际键鼠、系统跟随与高对比度分别记证据。
+
+### 浏览导航快捷键
+
+匿名主屏检查台选择「浏览搜索与设置快捷键」，AutomationId: `InspectBrowseShortcuts`，见[检查台入口](../../../../src/Momoka.Shell/ShellNavigationProbe.Inspect.cs)与[浏览流程](../../../../src/Momoka.Shell/ShellNavigationProbe.BrowseShortcuts.cs)。此入口先通过检查台的无操作文字取得前台，按所有权归还指针后再自动向本次前台窗口发送按键，执行期间不要同时输入；`shortcuts` 分区也运行同一流程。
+
+流程从未登录输入框验证快捷键不穿透，再进入匿名浏览页按 Ctrl+K，应打开搜索页并聚焦输入框。输入词后把焦点移回导航，再按 Ctrl+K，应复用搜索页并保留词。编辑框中按 Ctrl+, 不打开设置，账号弹层打开时 Ctrl+K 不穿透。回到导航焦点后按 Ctrl+, 应打开独立设置窗并保留浏览页面。匿名改绑后新键有效、旧键失效，解绑后均不执行；菜单快捷键另按[字幕与选集菜单快捷键](players.md#字幕与选集菜单快捷键)核对。
+
+核对本次 `browse-shortcuts.json` 的阶段、页面、搜索焦点、设置窗状态与 `plays=0`，并查看 `browse-shortcut-search-screen.png`。程序设焦、匿名身份准备和自动发送按键分别记录；该回执不证明真实服务器、读屏或用户手动操作。地图及文档文本检查只证明入口可定位，不算运行通过。
 
 ### 主窗内设置
 

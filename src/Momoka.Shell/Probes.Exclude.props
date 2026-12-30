@@ -54,6 +54,7 @@
     <Compile Remove="ShellNavigationProbe.BatchCommandBar.cs" />
     <Compile Remove="ShellNavigationProbe.BrowseAccessibility.cs" />
     <Compile Remove="ShellNavigationProbe.BrowsePresentation.cs" />
+    <Compile Remove="ShellNavigationProbe.BrowseShortcuts.cs" />
     <Compile Remove="ShellNavigationProbe.Calendar.cs" />
     <Compile Remove="ShellNavigationProbe.CardDates.cs" />
     <Compile Remove="ShellNavigationProbe.ChapterPointer.cs" />

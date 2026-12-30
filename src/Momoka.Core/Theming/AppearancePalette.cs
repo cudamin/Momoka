@@ -23,11 +23,11 @@ public static class AppearancePalette
 
     public static UiTheme Compose(UiAppearanceProfile profile, bool dark, string? legacyId = null)
     {
-        var basis = dark ? UiThemes.Default : UiThemes.System(false);
-        var colors = basis.Colors;
         var values = profile.Normalize();
-        // 保留从老版本迁移的层级色差；清空自定义底色后始终回到当前出厂值。
-        if (dark && values.Background.Length > 0 && UiThemes.Find(legacyId) is { FollowsSystem: false } legacy
+        var basis = AppearancePresets.Resolve(values.Preset).For(dark);
+        var colors = basis.Colors;
+        // 只有默认预设兼容老版本迁移的层级色差；清空自定义底色后回到当前预设。
+        if (values.Preset.Length == 0 && dark && values.Background.Length > 0 && UiThemes.Find(legacyId) is { FollowsSystem: false } legacy
             && values.Background == legacy.Colors.Window.ToRgbHex()) basis = legacy;
         if (values.Background.Length == 0 && values.Accent.Length == 0 && values.Foreground.Length == 0) return basis;
 
@@ -108,7 +108,7 @@ public static class AppearancePalette
         return minimum;
     }
 
-    private static ThemeColor Adjust(ThemeColor color, ThemeColor towards, Func<ThemeColor, bool> readable)
+    internal static ThemeColor Adjust(ThemeColor color, ThemeColor towards, Func<ThemeColor, bool> readable)
     {
         if (readable(color)) return color;
         var low = 0d;

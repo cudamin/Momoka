@@ -10,11 +10,13 @@ public static class VideoWindowShortcuts
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var action in ShortcutCatalog.Actions)
-            if (action.Id != ShortcutCatalog.DismissNotice && Key(action.Default, translate) is { } key) result[key] = "";
+            if (action.Id != ShortcutCatalog.DismissNotice && !ShortcutCatalog.IsBrowsing(action.Id)
+                && Key(action.Default, translate) is { } key) result[key] = "";
         var effective = ShortcutCatalog.Resolve(bindings);
         // Two virtual keys can map to the same mpv character. Give explicit bindings priority.
         foreach (var (id, stroke) in effective.OrderBy(pair => bindings.ContainsKey(pair.Key)))
-            if (!ShortcutCatalog.IsPrompt(id) && Key(stroke, translate) is { } key) result[key] = id;
+            if (!ShortcutCatalog.IsPrompt(id) && !ShortcutCatalog.IsBrowsing(id)
+                && Key(stroke, translate) is { } key) result[key] = id;
         if (skipOffered)
         {
             // 提示的两颗键允许借用普通快捷键；提示收起后下一份映射立即恢复普通动作。
@@ -26,6 +28,14 @@ public static class VideoWindowShortcuts
         }
         return result;
     }
+
+    /// <summary>Selection menus reuse uosc's existing pickers; the host still owns the action and binding.</summary>
+    public static string? SelectionMenuBinding(string action) => action switch
+    {
+        "open-subtitle-menu" => "uosc/subtitles",
+        "open-episode-menu" => "uosc/momoka-ui-episodes",
+        _ => null
+    };
 
     public static bool CanTranslate(string token) =>
         token == "Oem8" || ShortcutKeyCatalog.StandaloneMpvKey(token) is not null;
