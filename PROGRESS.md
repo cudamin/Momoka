@@ -9,6 +9,8 @@
 
 # 2026-12-30 待交付副屏验收：原生事件测试遵守生命周期闸门
 
+- 首次冻结回归 79/80 套通过，主测试 6568/6569、跳过 0，唯一失败是标题浮层旧源码接线断言未跟随菜单立即收起语义；原日志保留 artifacts/delivery/20261230-secondary/regressions-frozen/Momoka.Tests/run.log。仅更新相关测试接线并在现有动效夹具逐字链接 PlayerChromeStrip，补 Full／Reduced／Off 输入与焦点收尾、零时长打断和迟到回调 4 项行为回归；未改生产。Release 构建 0 警告 0 错误，PlayerInteractionTests 40/40、Momoka.UiMotionTests 540/540，文档、Agent 文档、文档命令与差异检查通过，证据在 artifacts/delivery/20261230-secondary/title-strip-fix/；本条不代替新冻结点的完整回归或副屏探针。
+
 - 首轮完整回归的主测试在音乐 FileLoaded 用例以 0xC0000005 退出：旧夹具先销毁生命周期闸门，再反射绕过闸门调用生产 dispatcher，空上下文进入新增的原生网络属性读取。生产 EventLoop 唯一调用点本就通过 `Guard`／`_apiGate.Run` 串行分派，本次不改生产。首份崩溃栈保留 `artifacts/delivery/20261230-secondary/regressions/Momoka.Tests/run.log`。
 - 主测试改为走真实闸门并断言销毁后不进入 dispatcher、不发布 Loaded 或视频窗口状态；有效纯音频加载覆盖移到逐字链接生产实现的 `Momoka.LibMpvEndFileTests` 托管原生边界，新增加载、首次加载前销毁和加载后销毁共 3 项，核对网络身份、零视频兜底读写、迟到事件零读取／发布及只销毁一次。未删除有效加载行为覆盖，也未以空句柄触碰真实 DLL。
 - 当前 Release 构建 0 警告 0 错误；主测试 `--group MusicPlaybackTests BackendLifecycleTests` 33/33，`tools/run-regressions.ps1 -Suite Momoka.LibMpvEndFileTests -OutputDirectory artifacts/delivery/20261230-secondary/music-event-endfile-final` 56/56，均无失败或跳过。日志见同根 `music-event-main-build.log`、`music-event-main-groups.log` 与专项目录；这只证明托管事件边界，不证明实际播放。
