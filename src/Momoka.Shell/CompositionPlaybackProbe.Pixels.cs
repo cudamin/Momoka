@@ -280,9 +280,9 @@ internal static partial class CompositionPlaybackProbe
         var previous = IntPtr.Zero;
         try
         {
-            if (screen == IntPtr.Zero) throw new Win32Exception();
+            if (screen == IntPtr.Zero) throw ScreenCopyFailure("GetDC", null);
             memory = CreateCompatibleDC(screen);
-            if (memory == IntPtr.Zero) throw new Win32Exception();
+            if (memory == IntPtr.Zero) throw ScreenCopyFailure("CreateCompatibleDC", Marshal.GetLastPInvokeError());
             var info = new ProbeBitmapInfo
             {
                 Size = (uint)Marshal.SizeOf<ProbeBitmapInfo>(),
@@ -292,12 +292,12 @@ internal static partial class CompositionPlaybackProbe
                 BitCount = 32
             };
             bitmap = CreateDIBSection(memory, ref info, 0, out var bits, IntPtr.Zero, 0);
-            if (bitmap == IntPtr.Zero || bits == IntPtr.Zero) throw new Win32Exception();
+            if (bitmap == IntPtr.Zero || bits == IntPtr.Zero) throw ScreenCopyFailure("CreateDIBSection", Marshal.GetLastPInvokeError());
             previous = SelectObject(memory, bitmap);
-            if (previous == IntPtr.Zero || previous == new IntPtr(-1)) throw new Win32Exception();
+            if (previous == IntPtr.Zero || previous == new IntPtr(-1)) throw ScreenCopyFailure("SelectObject", Marshal.GetLastPInvokeError());
             if (!BitBlt(memory, 0, 0, width, height, screen, x, y, 0x00CC0020))
-                throw new Win32Exception();
-            if (!GdiFlush()) throw new Win32Exception();
+                throw ScreenCopyFailure("BitBlt", Marshal.GetLastPInvokeError());
+            if (!GdiFlush()) throw ScreenCopyFailure("GdiFlush", Marshal.GetLastPInvokeError());
             var bytes = prepared ?? new byte[checked(width * height * 4)];
             Marshal.Copy(bits, bytes, 0, bytes.Length);
             ProbeDisplay.RequireOn();
@@ -311,6 +311,11 @@ internal static partial class CompositionPlaybackProbe
             if (screen != IntPtr.Zero) Native.ReleaseDC(IntPtr.Zero, screen);
         }
     }
+
+    // observedLastError仅保留失败点的观察值，不能断言每个GDI API都更新它；GetDC无此约定。
+    private static Win32Exception ScreenCopyFailure(string stage, int? observedLastError) =>
+        new(observedLastError ?? 0, $"实际采屏失败 stage={stage}; NativeErrorCode={observedLastError ?? 0}; "
+            + $"observedLastError={observedLastError?.ToString() ?? "unavailable"}（仅作诊断，不作根因判定）");
 
     private sealed record ScreenPixels(int Width, int Height, byte[] Bytes)
     {

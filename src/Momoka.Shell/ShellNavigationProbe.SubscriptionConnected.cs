@@ -13,8 +13,18 @@ internal sealed partial class ShellNavigationProbe
     {
         using var motion = new ProbeMotionScope();
         var evidence = new List<object>();
+        MotionFrameBuffers? wallBuffers = null;
+        MotionFrameBuffers? homeBuffers = null;
+        MotionCaptureRegion? captureRegion = null;
         try
         {
+            ResizeProbeClient(1280, 850);
+            var size = _window!.ClientSize;
+            captureRegion = new(new(240, 70, Math.Min(size.Width / 2, 500), Math.Min(size.Height - 1, 560)), 0);
+            // 两入口各预备独立帧并一起保留；261×491时像素合计250.295MiB，每池仍受128MiB预算。
+            // 禁止在两个入口之间再次分配整池或复用旧帧，避免测量工具本身制造LOH回收压力。
+            wallBuffers = new MotionFrameBuffers(captureRegion.Area.Right - captureRegion.Area.Left + 1, captureRegion.Area.Bottom - captureRegion.Area.Top + 1, 256);
+            homeBuffers = new MotionFrameBuffers(captureRegion.Area.Right - captureRegion.Area.Left + 1, captureRegion.Area.Bottom - captureRegion.Area.Top + 1, 256);
             foreach (var home in new[] { false, true })
             {
                 await CheckAsync(home, UiAnimationLevel.Full, hasPoster: true);
@@ -23,7 +33,15 @@ internal sealed partial class ShellNavigationProbe
                 await CheckAsync(home, UiAnimationLevel.Full, hasPoster: false);
             }
         }
-        finally { await WritePerformanceEvidenceAsync("mp-subscription-shell-connected.json", evidence); }
+        finally
+        {
+            try { await WritePerformanceEvidenceAsync("mp-subscription-shell-connected.json", evidence); }
+            finally
+            {
+                GC.KeepAlive(wallBuffers);
+                GC.KeepAlive(homeBuffers);
+            }
+        }
 
         async Task CheckAsync(bool homeEntry, UiAnimationLevel level, bool hasPoster, bool arriving = false)
         {
@@ -153,10 +171,9 @@ internal sealed partial class ShellNavigationProbe
                 }
                 if (connected && !arriving)
                 {
-                    var size = window.ClientSize;
-                    region = new MotionCaptureRegion(new(240, 70, Math.Min(size.Width / 2, 500), Math.Min(size.Height - 1, 560)), 0);
+                    region = captureRegion;
                     var handle = window.Handle;
-                    var buffers = new MotionFrameBuffers(region.Area.Right - region.Area.Left + 1, region.Area.Bottom - region.Area.Top + 1, 256);
+                    var buffers = homeEntry ? homeBuffers : wallBuffers;
                     clock.Start();
                     // 先开始真实采屏，再调用控件；覆盖离页释放与平台下一帧快照之间的窗口。
                     sampler = MotionScreenSampler.RunAsync(

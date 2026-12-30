@@ -27,6 +27,29 @@ internal static class MotionScreenCaptureTests
             frames[^1][0] = 99;
             Assert.Equal((byte)1, frames[0][0]);
         });
+        Test("动效帧缓冲：两个入口独立持有整池像素，后入口与耗尽后帧均不覆盖前入口", () =>
+        {
+            var wallBuffers = NewBuffers(3, 2, 2);
+            var homeBuffers = NewBuffers(3, 2, 2);
+            var retained = new List<byte[]>();
+            foreach (var buffers in new[] { wallBuffers, homeBuffers })
+            {
+                var take = BufferTake(buffers);
+                for (var index = 0; index < 3; index++)
+                {
+                    var bytes = take(3, 2);
+                    Array.Fill(bytes, (byte)(retained.Count + 1));
+                    retained.Add(bytes);
+                }
+            }
+            for (var index = 0; index < retained.Count; index++)
+            {
+                Assert.True(retained[index].All(value => value == index + 1));
+                Assert.True(retained.Skip(index + 1).All(next => !ReferenceEquals(retained[index], next)));
+            }
+            GC.KeepAlive(wallBuffers);
+            GC.KeepAlive(homeBuffers);
+        });
         Test("动效帧缓冲：计时前完成像素分配，预备帧领取不再分配大数组", () =>
         {
             var take = BufferTake(NewBuffers(129, 221, 3));
@@ -124,7 +147,21 @@ internal static class MotionScreenCaptureTests
             var prepared = source.IndexOf("new MotionFrameBuffers(", StringComparison.Ordinal);
             var clock = source.IndexOf("clock.Start();", StringComparison.Ordinal);
             Assert.True(prepared >= 0 && clock > prepared, "全部预备像素须在原始采屏时钟启动前分配");
-            Assert.Contains("new MotionFrameBuffers(region.Area.Right - region.Area.Left + 1, region.Area.Bottom - region.Area.Top + 1, 256)", source);
+            var check = source.IndexOf("async Task CheckAsync(", StringComparison.Ordinal);
+            var firstCheck = source.IndexOf("await CheckAsync(", StringComparison.Ordinal);
+            var compact = string.Concat(source.Where(character => !char.IsWhiteSpace(character)));
+            Assert.True(prepared < firstCheck && firstCheck < check, "两个入口的整池像素必须在首个场景前一次准备");
+            Assert.Contains("wallBuffers=newMotionFrameBuffers(captureRegion.Area.Right-captureRegion.Area.Left+1,captureRegion.Area.Bottom-captureRegion.Area.Top+1,256);", compact);
+            Assert.Contains("homeBuffers=newMotionFrameBuffers(captureRegion.Area.Right-captureRegion.Area.Left+1,captureRegion.Area.Bottom-captureRegion.Area.Top+1,256);", compact);
+            Assert.Contains("homeEntry ? homeBuffers : wallBuffers", source[check..]);
+            Assert.Contains("region = captureRegion", source[check..]);
+            Assert.DoesNotContain("new MotionFrameBuffers(", source[check..], "场景之间不能再分配整池像素");
+            var write = source.IndexOf("await WritePerformanceEvidenceAsync(\"mp-subscription-shell-connected.json\", evidence);", StringComparison.Ordinal);
+            var heldWall = source.IndexOf("GC.KeepAlive(wallBuffers);", StringComparison.Ordinal);
+            var heldHome = source.IndexOf("GC.KeepAlive(homeBuffers);", StringComparison.Ordinal);
+            Assert.True(write >= 0 && heldWall > write && heldWall < check && heldHome > write && heldHome < check,
+                "外层证据写出后仍须强保留两个入口的全部独立像素");
+            Assert.Contains("finally", source[(write + 1)..Math.Min(heldWall, heldHome)], "证据写出失败也须保持像素到退出点");
             Assert.Contains("MotionCaptureBounds Bounds, CompositionPlaybackProbe.MotionCaptureDiagnostic? Diagnostic)>(256);", source);
             Assert.Contains("CaptureMotionFrame(handle, Stopwatch.GetTimestamp(), region, buffers)", source);
             Assert.Contains("new(240, 70, Math.Min(size.Width / 2, 500), Math.Min(size.Height - 1, 560))", source);
@@ -132,6 +169,39 @@ internal static class MotionScreenCaptureTests
             Assert.Contains("pixels.Add((timing, sample.Pixels, sample.Bounds, sample.Diagnostic));", source);
             Assert.DoesNotContain("GC.Collect", source);
             Assert.DoesNotContain("NoGCRegion", source);
+        });
+        Test("采屏原生失败诊断：阶段与观察错误码保留且错误不可得时明确标出", () =>
+        {
+            var method = typeof(CompositionPlaybackProbe).GetMethod("ScreenCopyFailure",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            Assert.NotNull(method, "原生采屏失败仍缺少具体失败阶段");
+            foreach (var stage in new[] { "GetDC", "CreateCompatibleDC", "CreateDIBSection", "SelectObject", "BitBlt", "GdiFlush" })
+                foreach (var code in new int?[] { null, 0, 5, 6 })
+                {
+                    var failure = Unwrap(() => method!.Invoke(null, [stage, code])!);
+                    Assert.True(failure is System.ComponentModel.Win32Exception);
+                    var error = (System.ComponentModel.Win32Exception)failure;
+                    Assert.Equal(code ?? 0, error.NativeErrorCode);
+                    Assert.Contains(stage, error.Message);
+                    Assert.Contains($"NativeErrorCode={code ?? 0}", error.Message);
+                    Assert.Contains($"observedLastError={code?.ToString() ?? "unavailable"}", error.Message);
+                }
+        });
+        Test("采屏原生失败诊断：六个现有失败点接入阶段与即时错误码且不增加重试", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(FindRoot(), "src/Momoka.Shell/CompositionPlaybackProbe.Pixels.cs"));
+            var begin = source.IndexOf("    private static ScreenPixels CopyScreen(", StringComparison.Ordinal);
+            var end = source.IndexOf("    private static Win32Exception ScreenCopyFailure(", begin, StringComparison.Ordinal);
+            Assert.True(begin >= 0 && end > begin, "缺少原生采屏失败阶段端点");
+            var copy = source[begin..end];
+            Assert.Contains("throw ScreenCopyFailure(\"GetDC\", null);", copy, "GetDC没有last-error约定，不能伪称获得即时错误码");
+            foreach (var stage in new[] { "CreateCompatibleDC", "CreateDIBSection", "SelectObject", "BitBlt", "GdiFlush" })
+                Assert.Contains($"throw ScreenCopyFailure(\"{stage}\", Marshal.GetLastPInvokeError());", copy);
+            Assert.DoesNotContain("catch (", copy, "采屏原生失败仍须直接向上传播，不能重试掩盖");
+            Assert.Contains("Marshal.Copy(bits, bytes, 0, bytes.Length);", copy);
+            Assert.Contains("finally", copy);
+            Assert.Contains("if (bitmap != IntPtr.Zero) DeleteObject(bitmap);", copy);
+            Assert.Contains("if (memory != IntPtr.Zero) DeleteDC(memory);", copy);
         });
         Test("动效真实裁切：同次采屏分段耗时与GC计数只作诊断且不改像素和稳定判定", () =>
         {

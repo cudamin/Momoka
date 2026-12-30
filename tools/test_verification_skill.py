@@ -411,6 +411,51 @@ def subscription_candidate_failure_doc_issues(documents: dict[str, str]) -> list
     return issues
 
 
+def subscription_prepared_candidate_doc_issues(documents: dict[str, str]) -> list[str]:
+    """Preserve the prepared-frame candidate failure and the next probe's limits."""
+    issues = []
+    for name, content in documents.items():
+        if name == "recipe":
+            section = content.partition("订阅连续性探针")[2].partition("\n\n本轮开发件")[0].replace("`", "")
+            requirements = (
+                (r"整流程首个场景前[^\n]*真实窗口[^\n]*原 ROI[^\n]*两个独立缓冲池[^\n]*各 256 个独立像素帧[^\n]*每池 128 MiB[^\n]*仅限制预分配", "workflow prepared pools"),
+                (r"强引用[^\n]*流程退出[^\n]*耗尽后继续分配[^\n]*全部帧[^\n]*不强制或禁止 GC[^\n]*25 ms 门槛不变", "retained pools and unchanged sampling"),
+                (r"261×491[^\n]*250\.294921875 MiB[^\n]*250\.330322265625 MiB[^\n]*不是总采样内存上限", "explicit preparation memory cost"),
+                (r"40afb276[^\n]*42/44[^\n]*两项失败[^\n]*候选连续性仍未验证", "failed prepared candidate remains unverified"),
+                (r"Win32Exception[^\n]*阶段[^\n]*NativeErrorCode[^\n]*observedLastError[^\n]*GetDC[^\n]*unavailable[^\n]*不能据此确定根因", "native failure stage boundary"),
+            )
+        else:
+            if name == "progress":
+                content = content.partition(
+                    "# 2026-12-30 MoviePilot 主页与订阅库封面连续性补验")[2].partition("\n# ")[0]
+            else:
+                content = content.partition("### 335.")[2].partition("#### 首次范围历史")[0]
+            section = content.partition("40afb276 发布候选失败")[2].partition("- 早期 dev")[0].replace("`", "")
+            requirements = (
+                (r"40afb2768d5ec89927d1f2655ac029d27190d8c6[^\n]*干净[^\n]*546 文件[^\n]*continuity-candidate-hashes-40afb276\.json", "prepared candidate identity"),
+                (r"shell-probe-20261230-061037508-7804[^\n]*42/44[^\n]*失败 2、退出 1[^\n]*screenFailure=false[^\n]*continuity-candidate-40afb276/summary\.json", "prepared candidate final partition failure"),
+                (r"订阅库稳定 Full[^\n]*158 帧、43 个中段、0 空白[^\n]*(?<![\d.])8\.1261 ms[^\n]*passed[^\n]*主页稳定 Full[^\n]*112 帧、43 个中段、0 空白[^\n]*(?<![\d.])114\.0110 ms[^\n]*capture-gap-exceeds-limit[^\n]*未验证", "prepared candidate sampled results"),
+                (r"5 份回执[^\n]*订阅库四态与主页稳定 Full[^\n]*主页后 3 态[^\n]*未执行[^\n]*不能记为候选 8 态通过", "prepared candidate partial execution"),
+                (r"索引 66[^\n]*114\.0030 ms[^\n]*CopyMs[^\n]*113\.7372 ms[^\n]*GC[^\n]*1/1/1[^\n]*同窗[^\n]*不能确定唯一根因", "prepared candidate diagnostic cause boundary"),
+                (r"112 帧低于 256 容量[^\n]*未见缓冲耗尽证据[^\n]*单次慢捕获与下一起点大间隔[^\n]*同一事件", "prepared candidate allocation and event limits"),
+                (r"侧栏[^\n]*CopyScreen[^\n]*Win32Exception\(6\)[^\n]*缺少 API 阶段[^\n]*不能确认具体失败函数[^\n]*不能断言句柄泄漏", "sidebar native failure uncertainty"),
+                (r"普通候选 Doctor/prove 未执行[^\n]*候选已拒绝[^\n]*不能借用 f70af261[^\n]*快捷方式", "rejected candidate ordinary startup boundary"),
+                (r"双池全流程预备[^\n]*首个场景前[^\n]*真实窗口[^\n]*原 ROI[^\n]*两个独立[^\n]*各 256[^\n]*每池 128 MiB[^\n]*仅限制预分配", "workflow prepared pools"),
+                (r"强引用[^\n]*证据写入后的 finally[^\n]*GC\.KeepAlive[^\n]*耗尽后继续分配并保留全部帧[^\n]*不强制或禁止 GC[^\n]*25 ms[^\n]*不变[^\n]*不滤帧", "retained pools and unchanged sampling"),
+                (r"261×491[^\n]*250\.294921875 MiB[^\n]*预算元数据[^\n]*250\.330322265625 MiB[^\n]*不是总采样内存上限", "explicit preparation memory cost"),
+                (r"ScreenCopyFailure[^\n]*Win32Exception[^\n]*阶段[^\n]*NativeErrorCode[^\n]*observedLastError[^\n]*GetDC[^\n]*unavailable[^\n]*即时观察值[^\n]*不能据此确定根因", "native failure stage boundary"),
+                (r"双池红测 55 项、52 过、3 败、0 跳过[^\n]*motion-frame-buffer-lifetime/red-tests\.log[^\n]*三组 95/95[^\n]*green-tests\.log[^\n]*红绿编译均 0 警告、0 错误[^\n]*red-build\.log[^\n]*green-build\.log[^\n]*不能代替新候选实屏验收", "retained pool regression evidence"),
+                (r"双池 Shell 构建 0 警告、0 错误[^\n]*2:17\.18[^\n]*motion-frame-buffer-lifetime/shell-build\.log[^\n]*架构 17/17[^\n]*architecture\.log", "retained pool shell validation evidence"),
+                (r"附加四组首跑 76 项、65 过、11 败、0 跳过[^\n]*FixtureDirectory[^\n]*回收站权限拒绝[^\n]*main-regression\.log[^\n]*提权同命令 76/76[^\n]*main-regression-elevated\.log[^\n]*首失败保留", "permission failure and retry evidence"),
+                (r"双池定向格式检查 exit 0[^\n]*motion-frame-buffer-lifetime/format\.log[^\n]*工作区加载警告[^\n]*不能称零诊断", "format warning evidence boundary"),
+                (r"后续双候选仍待构建与实屏验证[^\n]*335 条仍开放", "replacement candidate remains pending"),
+            )
+        for pattern, issue in requirements:
+            if not re.search(pattern, section):
+                issues.append(name + " " + issue)
+    return issues
+
+
 class VerificationSkillTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -911,6 +956,86 @@ class VerificationSkillTests(unittest.TestCase):
                     mutated = dict(documents)
                     mutated[name] = content.replace(original, replacement)
                     self.assertIn(name + " " + issue, subscription_candidate_failure_doc_issues(mutated))
+
+    def test_subscription_prepared_candidate_preserves_failure_and_probe_limits(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        self.assertEqual(subscription_prepared_candidate_doc_issues(documents), [])
+
+    def test_subscription_prepared_candidate_rejects_overclaims_and_changed_limits(self) -> None:
+        documents = {
+            "progress": read(ROOT / "PROGRESS.md"),
+            "batches": read(ROOT / "docs/待交付批次.md"),
+            "recipe": read(FEATURES / "detail-view.md"),
+        }
+        shared_mutations = (
+            ("250.294921875 MiB", "125.1474609375 MiB", "explicit preparation memory cost"),
+            ("250.330322265625 MiB", "125.1651611328125 MiB", "explicit preparation memory cost"),
+            ("不是总采样内存上限", "是总采样内存上限", "explicit preparation memory cost"),
+            ("不强制或禁止 GC", "采样期间禁止 GC", "retained pools and unchanged sampling"),
+            ("unavailable", "0", "native failure stage boundary"),
+            ("不能据此确定根因", "已经确定根因", "native failure stage boundary"),
+        )
+        history_mutations = (
+            ("40afb2768d5ec89927d1f2655ac029d27190d8c6", "old-commit", "prepared candidate identity"),
+            ("546 文件", "547 文件", "prepared candidate identity"),
+            ("shell-probe-20261230-061037508-7804", "old-run", "prepared candidate final partition failure"),
+            ("42/44", "44/44", "prepared candidate final partition failure"),
+            ("失败 2、退出 1", "失败 0、退出 0", "prepared candidate final partition failure"),
+            ("8.1261 ms", "18.1261 ms", "prepared candidate sampled results"),
+            ("114.0110 ms", "14.0110 ms", "prepared candidate sampled results"),
+            ("112 帧、43 个中段、0 空白", "112 帧、43 个中段、1 空白", "prepared candidate sampled results"),
+            ("5 份回执", "8 份回执", "prepared candidate partial execution"),
+            ("主页后 3 态因断言中止而未执行", "主页后 3 态已经通过", "prepared candidate partial execution"),
+            ("不能记为候选 8 态通过", "可以记为候选 8 态通过", "prepared candidate partial execution"),
+            ("索引 66", "索引 67", "prepared candidate diagnostic cause boundary"),
+            ("114.0030 ms", "14.0030 ms", "prepared candidate diagnostic cause boundary"),
+            ("113.7372 ms", "13.7372 ms", "prepared candidate diagnostic cause boundary"),
+            ("不能确定唯一根因", "已经确定唯一根因", "prepared candidate diagnostic cause boundary"),
+            ("未见缓冲耗尽证据", "已证明缓冲耗尽", "prepared candidate allocation and event limits"),
+            ("同一事件", "两个事件", "prepared candidate allocation and event limits"),
+            ("Win32Exception(6)", "Win32Exception(0)", "sidebar native failure uncertainty"),
+            ("缺少 API 阶段", "已知 API 阶段", "sidebar native failure uncertainty"),
+            ("不能确认具体失败函数", "已经确认具体失败函数", "sidebar native failure uncertainty"),
+            ("不能断言句柄泄漏", "已经确认句柄泄漏", "sidebar native failure uncertainty"),
+            ("普通候选 Doctor/prove 未执行", "普通候选 Doctor/prove 通过", "rejected candidate ordinary startup boundary"),
+            ("不能借用 f70af261", "可以借用 f70af261", "rejected candidate ordinary startup boundary"),
+            ("证据写入后的 finally", "首个场景后", "retained pools and unchanged sampling"),
+            ("GC.KeepAlive", "弱引用", "retained pools and unchanged sampling"),
+            ("双池红测 55 项、52 过、3 败、0 跳过", "双池红测全部通过", "retained pool regression evidence"),
+            ("三组 95/95", "三组 96/96", "retained pool regression evidence"),
+            ("红绿编译均 0 警告、0 错误", "红绿编译均 1 警告、0 错误", "retained pool regression evidence"),
+            ("不能代替新候选实屏验收", "可以代替新候选实屏验收", "retained pool regression evidence"),
+            ("双池 Shell 构建 0 警告、0 错误", "双池 Shell 构建 1 警告、0 错误", "retained pool shell validation evidence"),
+            ("2:17.18", "2:18.00", "retained pool shell validation evidence"),
+            ("附加四组首跑 76 项、65 过、11 败、0 跳过", "附加四组首跑全部通过", "permission failure and retry evidence"),
+            ("回收站权限拒绝", "产品断言错误", "permission failure and retry evidence"),
+            ("提权同命令 76/76", "提权不同命令 76/76", "permission failure and retry evidence"),
+            ("首失败保留", "首失败已删除", "permission failure and retry evidence"),
+            ("双池定向格式检查 exit 0", "双池定向格式检查 exit 1", "format warning evidence boundary"),
+            ("不能称零诊断", "可以称零诊断", "format warning evidence boundary"),
+            ("后续双候选仍待构建与实屏验证", "后续双候选已经通过", "replacement candidate remains pending"),
+            ("335 条仍开放", "335 条已关闭", "replacement candidate remains pending"),
+        )
+        recipe_mutations = (
+            ("两个独立缓冲池", "一个共享缓冲池", "workflow prepared pools"),
+            ("整流程首个场景前", "每个场景中", "workflow prepared pools"),
+            ("各 256 个独立像素帧", "各 128 个独立像素帧", "workflow prepared pools"),
+            ("流程退出", "首个场景结束", "retained pools and unchanged sampling"),
+            ("42/44", "44/44", "failed prepared candidate remains unverified"),
+            ("候选连续性仍未验证", "候选连续性已经通过", "failed prepared candidate remains unverified"),
+        )
+        for name, content in documents.items():
+            mutations = shared_mutations + (recipe_mutations if name == "recipe" else history_mutations)
+            for original, replacement, issue in mutations:
+                with self.subTest(name=name, original=original):
+                    self.assertIn(original, content, "mutation no longer applies")
+                    mutated = dict(documents)
+                    mutated[name] = content.replace(original, replacement)
+                    self.assertIn(name + " " + issue, subscription_prepared_candidate_doc_issues(mutated))
 
     def test_subscription_guidance_distinguishes_files_account_and_playback(self) -> None:
         detail = read(ROOT / "docs/MoviePilot订阅.md")
