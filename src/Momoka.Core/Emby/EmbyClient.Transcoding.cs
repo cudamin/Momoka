@@ -103,8 +103,10 @@ public sealed partial class EmbyClient
         public string PlaySessionId { get; set; } = "";
         public string? ErrorCode { get; set; }
         public List<SourceInfo>? MediaSources { get; set; }
-        internal bool Denies(string id) => MediaSources?.Any(s =>
-            s is { SupportsTranscoding: false } && string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase)) == true;
+        // 拒绝可能只带播放错误码，不带媒体源。限流和不完整响应仍允许重试。
+        internal bool Denies(string id) => ErrorCode is "NotAllowed" or "NoCompatibleStream"
+            || MediaSources?.Any(s => s is { SupportsTranscoding: false }
+                && string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase)) == true;
         internal bool Allows(string id) => string.IsNullOrEmpty(ErrorCode) && MediaSources?.Any(s =>
             s is { SupportsTranscoding: true } && string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase)) == true;
     }

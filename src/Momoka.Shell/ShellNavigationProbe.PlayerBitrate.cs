@@ -48,7 +48,7 @@ internal sealed partial class ShellNavigationProbe
         var pending = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
         var reject = true;
         var forbidden = false;
-        var unsupported = false;
+        string? playbackError = null;
         var probes = 0;
         var stops = 0;
         var opens = 0;
@@ -61,7 +61,12 @@ internal sealed partial class ShellNavigationProbe
             {
                 if (Interlocked.Increment(ref probes) == 1) return pending.Task.WaitAsync(token);
                 if (forbidden) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
-                return Task.FromResult(Info(!unsupported));
+                return Task.FromResult(playbackError switch
+                {
+                    null => Info(),
+                    "unsupported" => Info(false),
+                    _ => Json(new { ErrorCode = playbackError })
+                });
             }
             if (request.Method == HttpMethod.Delete && path.EndsWith("/ActiveEncodings", StringComparison.Ordinal))
             {
@@ -150,16 +155,26 @@ internal sealed partial class ShellNavigationProbe
             Grant(false);
             Grant(true);
             await UntilAsync(() => vm.Bitrates.Visible && button.Visibility == Visibility.Visible);
-            stage = "unsupported-after-open";
-            unsupported = true;
+            stage = "rate-limited";
+            playbackError = "RateLimitExceeded";
+            var previousNotices = notices.Count;
             await SelectAsync("Bitrate_720_4000000", "BitrateOriginal");
-            await UntilAsync(() => !vm.CoverUp && !vm.Bitrates.Visible && button.Visibility == Visibility.Collapsed);
-            Require(service.IsPlaying && backend.Starts.Count == 1 && opens == 1 && stops == 1,
-                "当前版本在切流时确认不支持，仍发送了转码请求或未隐藏入口");
-            unsupported = false;
-            Grant(false);
-            Grant(true);
-            await UntilAsync(() => vm.Bitrates.Visible && button.Visibility == Visibility.Visible);
+            await UntilAsync(() => !vm.CoverUp && notices.Count > previousNotices);
+            Require(service.IsPlaying && vm.Bitrates.Visible && button.Visibility == Visibility.Visible
+                && backend.Starts.Count == 1 && opens == 1 && stops == 1, "限流后未保留播放和重试入口");
+            foreach (var error in new[] { "unsupported", "NotAllowed", "NoCompatibleStream" })
+            {
+                stage = error + "-after-open";
+                playbackError = error;
+                await SelectAsync("Bitrate_720_4000000", "BitrateOriginal");
+                await UntilAsync(() => !vm.CoverUp && !vm.Bitrates.Visible && button.Visibility == Visibility.Collapsed);
+                Require(service.IsPlaying && backend.Starts.Count == 1 && opens == 1 && stops == 1,
+                    "当前版本在切流时确认不支持，仍发送了转码请求或未隐藏入口");
+                playbackError = null;
+                Grant(false);
+                Grant(true);
+                await UntilAsync(() => vm.Bitrates.Visible && button.Visibility == Visibility.Visible);
+            }
             reject = false;
             stage = "switch";
             await SelectAsync("Bitrate_720_4000000", "BitrateOriginal");

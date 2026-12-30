@@ -93,8 +93,15 @@ internal static partial class TranscodingTests
             reply = Allowed.Replace("true", "false");
             Assert.Equal(0, (await client.GetVideoQualitiesAsync(ticket.Item, ticket.Source, default)).Count);
             Assert.Throws<VideoTranscodingUnavailableException>(() => client.OpenTranscodeAsync(input, default).GetAwaiter().GetResult());
-            foreach (var denied in new[] { "{}", Allowed.Replace("first", "other"), Allowed.Replace("true", "null"),
+            foreach (var denied in new[] { """{"ErrorCode":"NoCompatibleStream","MediaSources":[]}""",
                 Allowed.Replace("\"PlaySessionId\"", "\"ErrorCode\":\"NotAllowed\",\"PlaySessionId\"") })
+            {
+                reply = denied;
+                Assert.Equal(0, (await client.GetVideoQualitiesAsync(ticket.Item, ticket.Source, default)).Count);
+                Assert.Throws<VideoTranscodingUnavailableException>(() => client.OpenTranscodeAsync(input, default).GetAwaiter().GetResult());
+            }
+            foreach (var denied in new[] { "{}", Allowed.Replace("first", "other"), Allowed.Replace("true", "null"),
+                """{"ErrorCode":"RateLimitExceeded"}""" })
             {
                 reply = denied;
                 Assert.Equal(0, (await client.GetVideoQualitiesAsync(ticket.Item, ticket.Source, default)).Count);
