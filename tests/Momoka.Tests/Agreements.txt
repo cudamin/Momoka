@@ -148,7 +148,6 @@ handle  Views/DetailPage.xaml  BodySheet
 handle  Views/DetailPage.xaml  CastRow
 handle  Views/DetailPage.xaml  ColumnActions
 handle  Views/DetailPage.xaml  ColumnAudioPicker
-handle  Views/DetailPage.xaml  ColumnContinueButton
 handle  Views/DetailPage.xaml  ColumnFavoriteButton
 handle  Views/DetailPage.xaml  ColumnMoreButton
 handle  Views/DetailPage.xaml  ColumnPickers
@@ -158,7 +157,6 @@ handle  Views/DetailPage.xaml  ColumnSubtitlePicker
 handle  Views/DetailPage.xaml  ColumnWatchedButton
 handle  Views/DetailPage.xaml  CommunityScoreRow
 handle  Views/DetailPage.xaml  CompactBlock
-handle  Views/DetailPage.xaml  CompactContinueButton
 handle  Views/DetailPage.xaml  CompactFavoriteButton
 handle  Views/DetailPage.xaml  CompactMoreButton
 handle  Views/DetailPage.xaml  CompactPlayButton

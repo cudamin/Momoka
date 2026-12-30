@@ -137,12 +137,6 @@
   <data name="DetailPage_WatchedOff.Text" xml:space="preserve">
     <value>Unwatched</value>
   </data>
-  <data name="DetailPage_ContinuePlay.Text" xml:space="preserve">
-    <value>Autoplay</value>
-  </data>
-  <data name="DetailPage_ContinuePlay.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Automatically play the next episode when this one ends (the same as “Automatically play next episode” in Settings)</value>
-  </data>
   <data name="DiagnosticsPage_ButtonA3.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Clear filters</value>
   </data>
@@ -1272,18 +1266,6 @@ Closing the video window or leaving this page stops playback.</value>
   </data>
   <data name="DetailPage_StoreTrailerClose.Label" xml:space="preserve">
     <value>Close preview</value>
-  </data>
-  <data name="DetailPage_Localization1.Text" xml:space="preserve">
-    <value>Autoplay</value>
-  </data>
-  <data name="DetailPage_StoreContinueSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Autoplay</value>
-  </data>
-  <data name="DetailPage_StoreContinueSwitch.OffContent" xml:space="preserve">
-    <value>Off</value>
-  </data>
-  <data name="DetailPage_StoreContinueSwitch.OnContent" xml:space="preserve">
-    <value>On</value>
   </data>
   <data name="DetailPage_ButtonA1.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Mark watched / unwatched</value>

@@ -29,7 +29,7 @@ internal sealed partial class ShellNavigationProbe
         var picture = await FixtureImageAsync(400, 600);
         var backdrop = await FixtureImageAsync(1280, 720);
         var series = Series();
-        // 提供真实花絮前件，覆盖主播放键、三颗图标键、花絮与连播开关。
+        // 提供视频条目前件，覆盖主播放键、三颗图标键与更多菜单中的连播。
         series.MediaType = "Video";
         series.ImageTags["Primary"] = "fixture";
         series.BackdropImageTags.Add("fixture");
@@ -205,12 +205,11 @@ internal sealed partial class ShellNavigationProbe
                             var play = Get<Button>(detail, "ColumnPlayButton");
                             var icons = new[] { Get<Button>(detail, "ColumnWatchedButton"),
                                 Get<Button>(detail, "ColumnFavoriteButton"), Get<Button>(detail, "ColumnMoreButton") };
-                            var toggle = Get<ToggleSwitch>(detail, "StoreContinueSwitch");
-                            Control[] actions = [play, .. icons, toggle];
+                            Control[] actions = [play, .. icons];
                             await WaitForLayoutAsync(() => detail.ViewModel.StoreMode
                                 && ReferenceEquals(play.Parent, Get<Grid>(detail, "StorePlaySlot"))
                                 && Get<Grid>(detail, "StoreCoverActions").Children.OfType<Button>().SequenceEqual(icons)
-                                && ReferenceEquals(Get<ShelfHead>(detail, "EpisodeHead").Trailing, Get<StackPanel>(detail, "StoreContinueEntry"))
+                                && Get<ShelfHead>(detail, "EpisodeHead").Trailing is null
                                 && actions.All(control => control.Visibility == Visibility.Visible && control.ActualWidth > 0)
                                 && detail.ViewModel.CoverPlayVisibility == Visibility.Visible,
                                 $"详情操作排未在时限内出现：主题{theme.Id}、宽{width}");
@@ -219,7 +218,7 @@ internal sealed partial class ShellNavigationProbe
                             RequireStoreCoverActionAppearance(detail);
                             RequireAccentSurface([play]);
                             await CheckRestoredActionAsync(icons[0], restHidden: true);
-                            await CheckStoreContinueAsync(detail, reads);
+                            await CheckContinueMenuAsync(detail, reads);
                             await ScrollProbeAsync(Get<ScrollView>(detail, "Body"), 0);
                             var cover = detail.ProbeCoverPlay();
                             Require(cover.Shown && Math.Abs(cover.Size - 48) < 0.5

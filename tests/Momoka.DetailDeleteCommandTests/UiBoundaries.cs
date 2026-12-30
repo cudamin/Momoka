@@ -49,6 +49,7 @@ namespace Microsoft.UI.Xaml
         public Dictionary<string, object> Resources { get; } = new()
         {
             ["EgDetailMenuPresenterStyle"] = new Style(),
+            ["EgContinueMenuItemStyle"] = new Style(),
             ["EgDialogSurfaceStyle"] = new Style(),
             ["EgPosterDialogStyle"] = new Style(),
             ["EgDialogSecondaryButtonStyle"] = new Style(),
@@ -94,8 +95,28 @@ namespace Microsoft.UI.Xaml.Controls
     public sealed class MenuFlyout
     {
         internal FrameworkElement? Anchor { get; set; }
+        public List<MenuFlyoutItemBase> Items { get; } = [];
         public event EventHandler<object>? Closed;
         public void Hide() => Closed?.Invoke(this, new object());
+    }
+    public class MenuFlyoutItemBase
+    {
+        internal string? AutomationId { get; set; }
+    }
+    public sealed class FontIcon
+    {
+        public string Glyph { get; set; } = "";
+        public double FontSize { get; set; }
+        public double Opacity { get; set; } = 1;
+    }
+    public sealed class MenuFlyoutItem : MenuFlyoutItemBase
+    {
+        public Style? Style { get; set; }
+        public string Text { get; set; } = "";
+        public FontIcon? Icon { get; set; }
+        internal string? ItemStatus { get; set; }
+        public event EventHandler<RoutedEventArgs>? Click;
+        internal void ClickForFixture() => Click?.Invoke(this, new RoutedEventArgs());
     }
     public enum InfoBarSeverity { Informational, Success, Warning, Error }
     public enum ContentDialogResult { None, Primary, Secondary }
@@ -142,6 +163,8 @@ namespace Microsoft.UI.Xaml.Automation
     internal static class AutomationProperties
     {
         internal static void SetAutomationId(ContentDialog dialog, string id) => dialog.AutomationId = id;
+        internal static void SetAutomationId(MenuFlyoutItemBase item, string id) => item.AutomationId = id;
+        internal static void SetItemStatus(MenuFlyoutItem item, string status) => item.ItemStatus = status;
     }
 }
 
@@ -209,6 +232,8 @@ namespace Momoka.Shell.Views
     internal static partial class ItemCommands
     {
         internal static ItemCommand NextCommand { get; set; } = ItemCommand.Delete;
+        internal static bool MenuOnlyForFixture { get; set; }
+        internal static bool LastSelfForFixture { get; private set; }
         private static Task FnNasRestartAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw new InvalidOperationException("Fixture rejects unrelated command");
         private static Task FnNasScanLibraryAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw new InvalidOperationException("Fixture rejects unrelated command");
         private static Task FnNasLibraryPosterAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw new InvalidOperationException("Fixture rejects unrelated command");
@@ -218,13 +243,16 @@ namespace Momoka.Shell.Views
             Func<CardItem, Action?>? select = null, bool self = false,
             Action? restart = null, Action? trailer = null,
             Action<CardItem>? resumeRemoved = null, Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
-            Action<MenuFlyout, FrameworkElement>? showAtAnchor = null)
+            Action<MenuFlyout, FrameworkElement>? showAtAnchor = null,
+            Func<MenuFlyoutItemBase?>? continuePlayback = null)
         {
             var menu = new MenuFlyout();
+            LastSelfForFixture = self;
+            if (continuePlayback?.Invoke() is { } continuation) menu.Items.Add(continuation);
             if (position is null) showAtAnchor?.Invoke(menu, owner);
             if (!ReferenceEquals(menu.Anchor, owner))
                 throw new InvalidOperationException("详情命令必须由原来的更多按钮定位菜单");
-            Invoke(NextCommand, shell, owner, card, siblings, changed, removed, watched);
+            if (!MenuOnlyForFixture) Invoke(NextCommand, shell, owner, card, siblings, changed, removed, watched);
             return menu;
         }
         internal static IReadOnlyList<EmbyItem>? PlayFromHere(Momoka.Tests.DetailVmBridge viewModel, CardItem card) => null;
@@ -249,6 +277,7 @@ namespace Momoka.Shell.Views
             ViewModel = vm;
         }
         internal void OpenMore(FrameworkElement owner) => OnMoreClicked(owner, new RoutedEventArgs());
+        internal MenuFlyout? MoreMenuForFixture => _moreMenu;
         // 本机媒体库的「更多」属于详情页复用的另一条支线；删除命令夹具只验证服务器条目的菜单组装。
         private void ShowLocalMore(Button owner) { }
         // 预告片菜单属于另一条播放生命周期；本夹具只验证「更多」那一拍的菜单组装。

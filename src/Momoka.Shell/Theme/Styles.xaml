@@ -1032,7 +1032,7 @@
         <Setter Property="CornerRadius" Value="{StaticResource EgSmallSurfaceCornerRadius}" />
         <Setter Property="Padding" Value="{StaticResource EgMenuPadding}" />
     </Style>
-    <!-- 默认行的内距由三种行样式共用。笔、鼠标和键盘触发 NarrowPadding 时由原生模板选取紧凑档。 -->
+    <!-- 默认行的内距由各行样式共用。笔、鼠标和键盘触发 NarrowPadding 时由原生模板选取紧凑档。 -->
     <Thickness x:Key="EgPanelMenuRowPadding">9,3,9,4</Thickness>
     <Style x:Key="EgPanelMenuItemStyle" TargetType="MenuFlyoutItem" BasedOn="{StaticResource DefaultMenuFlyoutItemStyle}">
         <Setter Property="Padding" Value="{StaticResource EgPanelMenuRowPadding}" />
@@ -1043,6 +1043,64 @@
         <Setter Property="Padding" Value="{StaticResource EgPanelMenuRowPadding}" />
         <Setter Property="CornerRadius" Value="{StaticResource EgListRowCornerRadius}" />
         <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
+    </Style>
+    <!-- 连播放在普通图标列；开关状态只占本行右端，切换前后占宽相同。 -->
+    <Style x:Key="EgContinueMenuItemStyle" TargetType="MenuFlyoutItem" BasedOn="{StaticResource EgPanelMenuItemStyle}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuFlyoutItem">
+                    <Grid x:Name="LayoutRoot" Margin="{StaticResource MenuFlyoutItemMargin}"
+                          Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}"
+                          BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                          CornerRadius="{TemplateBinding CornerRadius}">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundPointerOver}" />
+                                        <Setter Target="Label.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPointerOver}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundPressed}" />
+                                        <Setter Target="Label.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPressed}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundDisabled}" />
+                                        <Setter Target="Label.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundDisabled}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="PaddingSizeStates">
+                                <VisualState x:Name="DefaultPadding" />
+                                <VisualState x:Name="NarrowPadding">
+                                    <Storyboard>
+                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="LayoutRoot" Storyboard.TargetProperty="Padding">
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource MenuFlyoutItemThemePaddingNarrow}" />
+                                        </ObjectAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE8EE;" FontSize="{StaticResource EgSubheadFontSize}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                  Foreground="{Binding Foreground, ElementName=Label}" AutomationProperties.AccessibilityView="Raw" />
+                        <TextBlock x:Name="Label" Text="{TemplateBinding Text}" Margin="{ThemeResource MenuFlyoutItemPlaceholderThemeThickness}"
+                                   Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <ContentPresenter Grid.Column="1" Content="{TemplateBinding Icon}" Margin="8,0,0,0"
+                                          Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                          Foreground="{Binding Foreground, ElementName=Label}" AutomationProperties.AccessibilityView="Raw" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
     <Style x:Key="EgPanelRadioMenuItemStyle" TargetType="RadioMenuFlyoutItem" BasedOn="{StaticResource DefaultRadioMenuFlyoutItemStyle}">
         <Setter Property="Padding" Value="{StaticResource EgPanelMenuRowPadding}" />

@@ -148,7 +148,7 @@ internal static partial class ItemCommands
     /// <param name="restart">
     /// 「从头开始」那一行，只由详情页递进来（2026-11-14 用户令：把它从操作键里折进「更多」）。它和菜单上
     /// 别的行不同 —— 起点、媒体源、音轨和字幕都取详情页当前的选择，所以动作由那一页的视图模型给，
-    /// 这里只负责在「继续播放」旁边摆一行；null 是「这颗条目没有断点」，菜单和从前一模一样。
+    /// 这里只负责把它放在连播之前。
     /// </param>
     /// <param name="trailer">
     /// 「预告片」那一行，同样只由详情页递进来（2026-11-19 用户令：把沉浸模式里的预告片按钮收进「更多」）。
@@ -157,6 +157,7 @@ internal static partial class ItemCommands
     /// 菜单里就不出现这一行。
     /// </param>
     /// <param name="showAtAnchor">没有指针坐标时，调用页可按按钮在窗口中的位置选择展开方向。</param>
+    /// <param name="continuePlayback">每次排版时由详情页创建连播菜单项。</param>
     /// <returns>
     /// 刚弹出来的那张菜单。调用方多数用不上（菜单自己管开合），详情页留一份是为了自检能读回它排了哪几行 ——
     /// 那些行是现搭的，抓不到实例就只能去浮层模板里翻。
@@ -179,7 +180,8 @@ internal static partial class ItemCommands
         Action<CardItem>? resumeRemoved = null,
         Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
         IReadOnlyList<CardItem>? visible = null,
-        Action<MenuFlyout, FrameworkElement>? showAtAnchor = null)
+        Action<MenuFlyout, FrameworkElement>? showAtAnchor = null,
+        Func<MenuFlyoutItemBase?>? continuePlayback = null)
     {
         var invalidated = 0;
         bool CanContinue() => Volatile.Read(ref invalidated) == 0;
@@ -196,7 +198,7 @@ internal static partial class ItemCommands
             else pendingResume = item;
         }
         Action<CardItem>? refreshResume = resumeRemoved is null ? null : ResumeChanged;
-        var menu = Build(session, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible);
+        var menu = Build(session, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible, continuePlayback);
         if (presenterStyle is not null) menu.MenuFlyoutPresenterStyle = presenterStyle;
         menu.Closed += (_, _) =>
         {
@@ -260,7 +262,7 @@ internal static partial class ItemCommands
         // 服务器权限探测迟到而收起的那几条也不该连累整张菜单。
         void AvailabilityChanged(object? sender, EventArgs args)
         {
-            var rows = Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible);
+            var rows = Rows(menu, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible, continuePlayback);
             var before = MoviePilotCommands(menu.Items);
             var after = MoviePilotCommands(rows);
             if (before.SetEquals(after)) return;
@@ -284,14 +286,14 @@ internal static partial class ItemCommands
             if (source.Key != card.Scope?.Key) return;
             owner.DispatcherQueue.TryEnqueue(() =>
             {
-                if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible));
+                if (CanContinue()) Apply(menu, Rows(menu, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible, continuePlayback));
             });
         }
         menu.Opened += (_, _) => session.PermissionsChanged += PermissionsChanged;
         menu.Closed += (_, _) => session.PermissionsChanged -= PermissionsChanged;
         void QueueChanged(object? sender, EventArgs args) => owner.DispatcherQueue.TryEnqueue(() =>
         {
-            if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible));
+            if (CanContinue()) Apply(menu, Rows(menu, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible, continuePlayback));
         });
         menu.Opened += (_, _) => shell.VideoQueueChanged += QueueChanged;
         menu.Closed += (_, _) => shell.VideoQueueChanged -= QueueChanged;
@@ -361,14 +363,15 @@ internal static partial class ItemCommands
         Action? trailer = null,
         Action<CardItem>? resumeRemoved = null,
         Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
-        IReadOnlyList<CardItem>? visible = null)
+        IReadOnlyList<CardItem>? visible = null,
+        Func<MenuFlyoutItemBase?>? continuePlayback = null)
     {
         var menu = new MenuFlyout
         {
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
             MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["EgPanelMenuPresenterStyle"]
         };
-        Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, canContinue, select, self, restart, trailer, resumeRemoved, playFromHere, visible));
+        Apply(menu, Rows(menu, shell, owner, card, siblings, changed, removed, watched, canContinue, select, self, restart, trailer, resumeRemoved, playFromHere, visible, continuePlayback));
         return menu;
     }
 
@@ -377,6 +380,7 @@ internal static partial class ItemCommands
     /// 用同一份排版：那条路只换行、不换规矩。
     /// </summary>
     private static List<MenuFlyoutItemBase> Rows(
+        MenuFlyout menu,
         IShellActions shell,
         FrameworkElement owner,
         CardItem card,
@@ -391,7 +395,8 @@ internal static partial class ItemCommands
         Action? trailer = null,
         Action<CardItem>? resumeRemoved = null,
         Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
-        IReadOnlyList<CardItem>? visible = null)
+        IReadOnlyList<CardItem>? visible = null,
+        Func<MenuFlyoutItemBase?>? continuePlayback = null)
     {
         var rows = new List<MenuFlyoutItemBase>(16);
         var permissions = card.Scope is { } scope ? shell.MenuPermissionsFor(scope) : default;
@@ -400,14 +405,15 @@ internal static partial class ItemCommands
         var capabilities = card.Scope?.Connection.Capabilities ?? ServerCapabilitiesProfile.Default;
         var canSelect = select?.Invoke(card) is not null;
 
-        foreach (var row in ItemMenu.For(card.Item, capabilities,
+        var plan = ItemMenu.For(card.Item, capabilities,
             moviePilotEnabled: shell.MoviePilotEnabled, aniBtScrapeAvailable: card.Scope?.IsCurrent == true,
             moviePilotManagementAvailable: shell.MoviePilotMediaManagementEnabled,
             moviePilotSmartAvailable: shell.MoviePilotSmartReorganizeEnabled,
             permissions: permissions, aniBtEnabled: shell.AniBtEnabled, allowResumeRemoval: card.AllowResumeRemoval,
-            collectionMembership: card.CollectionMembership, self: self,
+            collectionMembership: card.CollectionMembership,
             listContext: fromHere is { Count: > 0 }, canQueue: card.IsCurrent && shell.CanQueueVideo(card.Item),
-            serverVersion: card.Scope?.Connection.ServerVersion, plexMenu: plexMenu, canSelect: canSelect))
+            serverVersion: card.Scope?.Connection.ServerVersion, plexMenu: plexMenu, canSelect: canSelect);
+        foreach (var row in ItemMenu.ForDisplay(plan, card.Item, detail: self, source: capabilities.Kind))
         {
             if (row.Command == ItemCommand.RemoveFromLibrary && !shell.FnNasRemovalAvailable) continue;
             // 详情页「更多」自己递了带着当前媒体源/音轨/字幕的「从头开始」行时，不再重复摆 Core 的通用「从头播放」。
@@ -443,16 +449,22 @@ internal static partial class ItemCommands
             }));
         }
 
-        // 详情页的「从头开始」：紧跟在「继续播放」那一行后面（那是它从前站的位置 —— 播放键旁边），
-        // 不在 Core 的 ItemMenu 里排，因为它带着那一页当前选中的媒体源、音轨和字幕，只有那一页自己知道。
-        // 不带 Tag：它不是一条 ItemCommand，也不该被那些按命令对账的路径（MoviePilot 补行、队列变化）当成
-        // 菜单自己排出来的行。
-        // 「预告片」也是同一支规矩（2026-11-19 用户令「把沉浸模式中的预告片按钮收进更多按钮中」）：它要连
-        // 服务器读这一条目的预告，选完按预告自己的身份起播，只有详情页办得到；挨着「从头开始」摆，
-        // 因为这两行都是「这一部片子还能怎么看」。两颗都不带 Tag。
-        if (restart is not null || trailer is not null)
+        // 详情页使用当前的版本、音轨和字幕；卡片使用通用的零起点命令。两种入口共用同一连播偏好。
+        var continueEntry = continuePlayback?.Invoke();
+        if (continuePlayback is null && shell is IContinuePlayback preference && ItemMenu.CanContinuePlayback(card.Item))
         {
-            var play = rows.FindIndex(row => row is MenuFlyoutItem { Tag: ItemCommand.Play });
+            var identity = card.Item.IdentityKey;
+            var toggle = ContinueMenuItem("CardContinueMenuItem", preference.ContinuePlay);
+            toggle.Click += (_, _) =>
+            {
+                if (canContinue?.Invoke() != false && menu.Items.Contains(toggle) && card.IsCurrent && card.Item.IdentityKey == identity
+                    && ItemMenu.CanContinuePlayback(card.Item)) preference.ContinuePlay = !preference.ContinuePlay;
+            };
+            continueEntry = toggle;
+        }
+        if (restart is not null || trailer is not null || continueEntry is not null)
+        {
+            var play = rows.FindIndex(row => row is MenuFlyoutItem { Tag: ItemCommand.PlayFromBeginning or ItemCommand.RestartPlay or ItemCommand.Play });
             var insert = play < 0 ? 0 : play + 1;
 
             if (restart is not null)
@@ -460,7 +472,7 @@ internal static partial class ItemCommands
                 var entry = new MenuFlyoutItem
                 {
                     Style = (Style)Application.Current.Resources["EgPanelMenuItemStyle"],
-                    Text = "从头开始",
+                    Text = UiText.Translate("从头开始"),
                     Icon = new FontIcon { Glyph = "\uE892" }
                 };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(entry, "DetailRestartMenuItem");
@@ -470,6 +482,8 @@ internal static partial class ItemCommands
                 };
                 rows.Insert(insert++, entry);
             }
+
+            if (continueEntry is not null) rows.Insert(insert++, continueEntry);
 
             if (trailer is not null)
             {
@@ -484,12 +498,26 @@ internal static partial class ItemCommands
                 {
                     if (canContinue?.Invoke() != false) trailer();
                 };
-                rows.Insert(insert, entry);
+                rows.Insert(insert++, entry);
             }
         }
 
         AddQueueRows(rows, shell, card, canContinue);
         return rows;
+    }
+
+    // 原生 ToggleMenuFlyoutItem 会让整张菜单在图标前再留一列。普通行只在右端绘制当前状态。
+    internal static MenuFlyoutItem ContinueMenuItem(string automationId, bool enabled)
+    {
+        var entry = new MenuFlyoutItem
+        {
+            Style = (Style)Application.Current.Resources["EgContinueMenuItemStyle"],
+            Text = UiText.Translate("连播"),
+            Icon = new FontIcon { Glyph = "\uE73E", FontSize = 14, Opacity = enabled ? 1 : 0 }
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(entry, automationId);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(entry, UiText.Translate(enabled ? "已开启" : "已关闭"));
+        return entry;
     }
 
     /// <summary>
@@ -614,7 +642,7 @@ internal static partial class ItemCommands
             // Emby 用页面递进来的同页条目清单（见 ItemCommands.Emby.cs）。两边由 Supports 分派，互不越界。
             case ItemCommand.PlayAllFromHere:
                 if (scope.Connection.ServerKind == MediaServerKind.Jellyfin)
-                    _ = PlayAllFromHereAsync(scope, shell, card, visible);
+                    _ = PlayAllFromHereAsync(scope, shell, card, visible, playFromHere?.Invoke(card));
                 else
                     _ = PlayFromHereAsync(scope, shell, card, playFromHere?.Invoke(card));
                 break;
@@ -804,7 +832,10 @@ internal static partial class ItemCommands
                 _ = FnNasLibrarySettingsAsync(scope, shell, card);
                 break;
 
-            // Emby 分支新增（网页端播放组与导航）：从头播放、从这里播放、队列两行、转到季、合集遗漏项、媒体信息。
+            case ItemCommand.Convert:
+                _ = ConvertLibraryAsync(scope, shell, owner, card);
+                break;
+
             case ItemCommand.PlayFromBeginning:
                 PlayFromBeginning(scope, shell, card, siblings);
                 break;
@@ -967,7 +998,7 @@ internal static partial class ItemCommands
         var entry = new MenuFlyoutItem
         {
             Style = (Style)Application.Current.Resources["EgPanelMenuItemStyle"],
-            Text = text,
+            Text = UiText.Translate(text),
             Icon = new FontIcon { Glyph = Glyph.Of(command) },
             Tag = command
         };
@@ -1115,7 +1146,8 @@ internal static partial class ItemCommands
             ItemCommand.ViewMissingEpisodes => 0xE8FD,
             ItemCommand.ViewMissingItems => 0xE8FD,
             ItemCommand.OpenSeason => 0xE7F4,
-            ItemCommand.PlayFromBeginning => 0xE892,
+            ItemCommand.Convert => 0xE895,
+            ItemCommand.PlayFromBeginning or ItemCommand.RestartPlay => 0xE892,
             ItemCommand.PlayAllFromHere => 0xE768,
             ItemCommand.PlayNext => 0xE893,
             ItemCommand.AppendToQueue => 0xE8F4,

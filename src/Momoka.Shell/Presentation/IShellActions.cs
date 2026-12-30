@@ -7,6 +7,12 @@ using Momoka.MoviePilot;
 using Momoka.Playback;
 namespace Momoka.Shell.Presentation;
 
+/// <summary>视频卡片和播放页共同使用的自动续播偏好。</summary>
+internal interface IContinuePlayback
+{
+    bool ContinuePlay { get; set; }
+}
+
 /// <summary>
 /// The small set of actions that a page or view model can ask of the browsing shell. Navigation payloads
 /// deliberately do not carry this interface: they remain replayable data for <see cref="Frame.Navigate"/>.

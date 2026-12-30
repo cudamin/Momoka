@@ -183,12 +183,12 @@ public sealed partial class PersonPage : Page, IShellContent
 
     private void OnCardContextRequested(UIElement sender, ContextRequestedEventArgs args) =>
         ItemCommands.Handle(_session, _actions, sender, args,
-            changed: () => _ = ViewModel.LoadAsync(),
+            changed: () => _ = ViewModel.LoadAsync(), playFromHere: card => ItemCommands.PlayFromHere(ViewModel, card),
             presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"]);
 
     private void OnCardActionRequested(object? sender, CardActionEventArgs args) =>
         ItemCommands.Handle(_session, _actions, sender, args,
-            changed: () => _ = ViewModel.LoadAsync(),
+            changed: () => _ = ViewModel.LoadAsync(), playFromHere: card => ItemCommands.PlayFromHere(ViewModel, card),
             presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"]);
 
     private void OnCreditClicked(object sender, RoutedEventArgs e)

@@ -29,6 +29,7 @@ namespace Microsoft.UI.Xaml
         {
             ["EgPanelMenuPresenterStyle"] = new(),
             ["EgPanelMenuItemStyle"] = new(),
+            ["EgContinueMenuItemStyle"] = new(),
             ["EgPanelSubMenuItemStyle"] = new()
         };
     }
@@ -101,6 +102,8 @@ namespace Microsoft.UI.Xaml.Automation
         public static void SetAutomationId(object element, string id) => Ids.AddOrUpdate(element, id);
 
         public static string GetAutomationId(object element) => Ids.TryGetValue(element, out var id) ? id : "";
+
+        public static void SetItemStatus(MenuFlyoutItem item, string status) => item.ItemStatus = status;
     }
 }
 
@@ -114,6 +117,8 @@ namespace Microsoft.UI.Xaml.Controls
     public sealed class FontIcon
     {
         public string Glyph { get; set; } = "";
+        public double FontSize { get; set; }
+        public double Opacity { get; set; } = 1;
     }
     public class MenuFlyoutItemBase
     {
@@ -124,8 +129,9 @@ namespace Microsoft.UI.Xaml.Controls
         public object Tag { get; set; } = null!;
     }
     public sealed class MenuFlyoutSeparator : MenuFlyoutItemBase;
-    public sealed class MenuFlyoutItem : MenuFlyoutItemBase
+    public class MenuFlyoutItem : MenuFlyoutItemBase
     {
+        internal string? ItemStatus { get; set; }
         public string Text { get; set; } = "";
         public FontIcon? Icon { get; set; }
         public event EventHandler<RoutedEventArgs>? Click;
@@ -252,6 +258,7 @@ namespace Momoka.Shell.Views
         private static Task DeleteAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed, Action<CardItem>? removed) => throw Unrelated();
         private static Task PlayLibraryAsync(EmbySessionScope scope, IShellActions shell, CardItem card, bool shuffle) => throw Unrelated();
         private static Task ScanLibraryFilesAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
+        private static Task ConvertLibraryAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card) => throw Unrelated();
         // Plex 封面菜单的容器播放、清单、媒体信息与写操作住在 ItemCommands.Plex.cs，不在 Emby 夹具里；
         // 返回 false 让 Emby／通用分支照原样执行（与 ItemUserStateOrderTests.Boundaries.cs 同一约定）。
         private static bool PlexInvoke(ItemCommand command, IShellActions shell, FrameworkElement owner, CardItem card,
@@ -259,7 +266,7 @@ namespace Momoka.Shell.Views
 
         // Jellyfin 专属菜单执行层不在 Emby 夹具里：真被调到就是越界（由 Jellyfin 流程夹具与离线探针覆盖）。
         private static Task PlayAllFromHereAsync(EmbySessionScope scope, IShellActions shell, CardItem card,
-            IReadOnlyList<CardItem>? visible) => throw Unrelated();
+            IReadOnlyList<CardItem>? visible, IReadOnlyList<EmbyItem>? shelf) => throw Unrelated();
         private static Task DownloadAllAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
         private static Task JellyfinMediaInfoAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card) => throw Unrelated();
 

@@ -70,7 +70,7 @@ public static partial class ItemMenu
         if (CanPlayFromBeginning(item))
             rows.Add(new(ItemCommand.PlayFromBeginning, "从头播放"));
 
-        // playallfromhere：只在同质列表（媒体库网格 / 详情页集列表）里有意义，主页各排不传列表上下文。
+        // 桌面卡片从当前列表或货架取后续项；详情主条目不传列表。
         if (listContext && CanPlayAllFromHere(item))
             rows.Add(new(ItemCommand.PlayAllFromHere, "从这里播放"));
 
@@ -168,8 +168,18 @@ public static partial class ItemMenu
         if ((IsFile(item) || IsEpisodeSet(item)) && CanDownload(permissions) && EmbyCanDownload(item))
             rows.Add(new(ItemCommand.Download, "下载到设备"));
 
+        if (Allows(ItemCommand.Convert, permissions, MediaServerKind.Emby, item))
+            rows.Add(new(ItemCommand.Convert, "转换…"));
+
         return rows;
     }
+
+    private static bool EmbyCanConvert(EmbyItem item) => !string.IsNullOrWhiteSpace(item.Id)
+        && item.MediaType is not ("Book" or "Photo" or "Game" or "Audio")
+        && item.CollectionType is not ("livetv" or "playlists" or "boxsets")
+        && (item.IsFolder || !string.Equals(item.LocationType, "Virtual", StringComparison.OrdinalIgnoreCase))
+        && (IsVideoLibrary(item) || item.Type is EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season
+            or EmbyItemType.Episode or EmbyItemType.Video);
 
     /// <summary>
     /// 元数据与文件这一叠：编辑元数据、修改封面图、搜索字幕、识别/移除识别、刷新元数据、扫描媒体库文件、

@@ -428,6 +428,7 @@ public sealed class EmbySession : IDisposable
                         CanTranscodeVideo = current.Policy?.EnableVideoPlaybackTranscoding,
                         CanManageSubtitles = current.Policy?.ToPermissions(connection.ServerKind).CanManageSubtitles,
                         CanManageCollections = current.Policy?.ToPermissions(connection.ServerKind).CanManageCollections,
+                        CanConvertMedia = current.Policy?.ToPermissions(connection.ServerKind).CanConvertMedia,
                         CanUploadSubtitles = current.Policy?.ToPermissions(connection.ServerKind).CanUploadSubtitles
                     };
                     candidate = new EmbyClient(_http, connection);
@@ -534,22 +535,25 @@ public sealed class EmbySession : IDisposable
     /// <param name="administrator">非空且 <paramref name="confirmAdministrator"/> 为真时一并确认账号管理员位（飞牛 is_admin）。</param>
     internal long ConfirmCollectionPermission(EmbySessionScope source, bool? allowed, long revision,
         bool? uploadSubtitles = null, bool confirmUpload = false, bool? administrator = null, bool confirmAdministrator = false,
-        bool? transcodeVideo = null)
+        bool? transcodeVideo = null, bool? conversion = null, bool confirmConversion = false)
     {
         lock (_lifecycleGate)
         {
             if (!IsAvailable(source) || source.IdentityState.PermissionRevision != revision) return -1;
             var connection = source.Client.Connection;
             var upload = confirmUpload ? uploadSubtitles : connection.CanUploadSubtitles;
+            var convert = confirmConversion ? conversion : connection.CanConvertMedia;
             var admin = confirmAdministrator ? administrator : connection.IsAdministrator;
             var transcode = transcodeVideo ?? connection.CanTranscodeVideo;
             if (connection.CanManageCollections == allowed && connection.CanUploadSubtitles == upload
-                && connection.IsAdministrator == admin && connection.CanTranscodeVideo == transcode) return revision;
+                && connection.IsAdministrator == admin && connection.CanTranscodeVideo == transcode
+                && connection.CanConvertMedia == convert) return revision;
             source.IdentityState.Client = new EmbyClient(_http, connection with
             {
                 CanManageCollections = allowed,
                 CanTranscodeVideo = transcode,
                 CanUploadSubtitles = upload,
+                CanConvertMedia = convert,
                 IsAdministrator = admin
             });
             source.IdentityState.PermissionRevision++;

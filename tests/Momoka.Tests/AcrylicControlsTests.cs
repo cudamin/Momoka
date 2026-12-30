@@ -284,7 +284,8 @@ internal static class AcrylicControlsTests
             const string Presenter = "presenterStyle: (Style)Application.Current.Resources[\"EgDetailMenuPresenterStyle\"]";
             Assert.Equal(3, home.Split(Presenter).Length - 1);
             Assert.Contains("ItemCommands.Show(_session, _actions, target, card, position: null, changed: CaptureCardReload(), watched: ViewModel.MarkedWatched,", home);
-            Assert.Contains("presenterStyle: (Style)Application.Current.Resources[\"EgDetailMenuPresenterStyle\"], resumeRemoved: CaptureResumeRemoval());", home);
+            Assert.Contains("presenterStyle: (Style)Application.Current.Resources[\"EgDetailMenuPresenterStyle\"], resumeRemoved: CaptureResumeRemoval(), playFromHere: c => ItemCommands.PlayFromHere(ViewModel, c));", home);
+            Assert.Equal(3, home.Split("playFromHere: c => ItemCommands.PlayFromHere(ViewModel, c)").Length - 1);
             Assert.Contains("OnCardContextRequested", home);
             Assert.Contains("OnCardActionRequested", home);
         });
@@ -457,7 +458,7 @@ internal static class AcrylicControlsTests
         });
 
         foreach (var name in new[] { "ColumnActions", "CompactBlock" })
-            Test($"详情操作：{name} 五颗键共用灰色背景和平台模板", () =>
+            Test($"详情操作：{name} 四颗键共用灰色背景和平台模板", () =>
             {
                 var page = Read("Views/DetailPage.xaml");
                 var actions = Named(page, name).Elements().First(element => element.Name.LocalName == "WrapRow");
@@ -465,8 +466,8 @@ internal static class AcrylicControlsTests
                     name + " 仍带局部材质字典");
                 var buttons = actions.Elements().Where(element => element.Name.LocalName is "Button" or "ToggleButton").ToArray();
                 // 2026-11-14「把从头开始按钮折叠进更多按钮」之后少一颗，2026-11-19「把沉浸模式中的预告片按钮收进
-                // 更多按钮中」再少一颗，2026-12-29「去掉花絮与特典按钮」又少一颗，现在五颗：播放、连播、已看、收藏、更多。
-                Assert.Equal(5, buttons.Length, name + " 的动作范围变了（包含连播与更多入口）");
+                // 更多按钮中」再少一颗，2026-12-29 撤下花絮与特典，2026-12-30 连播收进更多后只留播放、已看、收藏、更多。
+                Assert.Equal(4, buttons.Length, name + " 的动作范围变了（播放、已看、收藏、更多）");
                 Assert.False(buttons.Any(button =>
                     ((string?)button.Attribute(X + "Name"))?.EndsWith("ExtrasButton", StringComparison.Ordinal) == true),
                     name + " 仍保留花絮与特典按钮");
@@ -484,118 +485,23 @@ internal static class AcrylicControlsTests
                     "详情页仍合入按钮亚克力字典");
             });
 
-        Test("详情操作：连播勾选保持同底，勾选图标取绿、文字仍白色", () =>
+        Test("详情操作：连播只在更多菜单，已观看仍保留固定绿色", () =>
         {
             var page = Read("Views/DetailPage.xaml");
-            // 「已观看」那颗实心圆仍是固定的绿。
             var active = page.Descendants(Xaml + "SolidColorBrush")
                 .Single(element => (string?)element.Attribute(X + "Key") == "EgActionActiveBrush");
             Assert.Equal("#FF52B54B", (string?)active.Attribute("Color"));
-            var glyphs = new[] { "ColumnContinueGlyph", "CompactContinueGlyph" };
-            var seen = 0;
-            foreach (var button in page.Descendants(Xaml + "ToggleButton").Where(element =>
-                (string?)element.Attribute("Style") == "{StaticResource EgPillToggleButtonStyle}"))
-            {
-                for (var index = 0; index < States.Length; index++)
-                {
-                    // 背景现在由 ControlBackgroundBrushes 构造时提供，源链接专项覆盖三态与选中态共用副本。
-                    // 本地 XAML 不能再声明别名，否则 WinUI 原地覆盖会按对象删错键。
-                    Assert.Null(FindLocalResource(button, "ToggleButtonBackgroundChecked" + States[index]));
-                    // 勾选前景也不交给模板：ToggleButton 只换 ContentPresenter 的前景，
-                    // IconElement.Foreground 不跟视觉状态走（2026-11-15 用户报「点了连播图标没反应」）。
-                    Assert.Null(FindLocalResource(button, "ToggleButtonForegroundChecked" + States[index]));
-                }
-                Assert.Null(FindLocalResource(button, "ToggleButtonBackgroundCheckedDisabled"));
-                Assert.Equal("OnContinueToggled", (string?)button.Attribute("Checked"));
-                Assert.Equal("OnContinueToggled", (string?)button.Attribute("Unchecked"));
-                var glyph = button.Descendants(Xaml + "TextBlock")
-                    .Single(text => (string?)text.Attribute(X + "Name") == glyphs[seen]);
-                // 2026-11-16 实测：FontIcon 放在这颗开关的内容里时 Foreground 不参与绘制
-                // （临时改成红色、离屏渲染出来仍是白箭头），图标因此换成同一字形的 TextBlock。
-                Assert.Equal("{ThemeResource SymbolThemeFontFamily}", (string?)glyph.Attribute("FontFamily"));
-                Assert.Equal("\uE8EE", (string?)glyph.Attribute("Text"));
-                Assert.Null(glyph.Attribute("Foreground"));
-                // 2026-11-16 用户令「激活的时候参考图二，箭头改成绿的就行」：图标只换色，
-                // 不带 RenderTransform，也没有第二条动画描边。
-                Assert.Null(glyph.Attribute("RenderTransform"));
-                Assert.Null(glyph.Attribute("RenderTransformOrigin"));
-                Assert.False(button.Descendants(Xaml + "Ellipse").Any(), "连播键里仍有动画描边");
-                seen++;
-                var label = button.Descendants(Xaml + "TextBlock")
-                    .Single(text => text.Attribute(X + "Name") is null);
-                Assert.Equal("{ThemeResource EgDetailActionTextBrush}", (string?)label.Attribute("Foreground"));
-            }
-            Assert.Equal(glyphs.Length, seen, "详情页的连播开关数量变了");
-            // 商店档连播开关缩小，开启轨道和滑块使用主题中性色三态，且不继承主题强调色。
-            var storeEntry = page.Descendants(Xaml + "StackPanel").Single(panel =>
-                (string?)panel.Attribute(X + "Name") == "StoreContinueEntry");
-            Assert.Equal("{x:Bind ViewModel.StoreContinueVisibility, Mode=OneWay}",
-                (string?)storeEntry.Attribute("Visibility"));
-            Assert.Equal("连播", (string?)storeEntry.Elements()
-                .Single(element => element.Name.LocalName == "TextBlock").Attribute("Text"));
-            var storeSwitch = page.Descendants(Xaml + "ToggleSwitch").Single();
-            Assert.Equal("{x:Bind ViewModel.ContinuePlay, Mode=TwoWay}", (string?)storeSwitch.Attribute("IsOn"));
-            Assert.Equal("开", (string?)storeSwitch.Attribute("OnContent"));
-            Assert.Equal("关", (string?)storeSwitch.Attribute("OffContent"));
-            var storeSwitchScale = storeSwitch.Parent!;
-            Assert.Equal("Viewbox", storeSwitchScale.Name.LocalName);
-            Assert.Equal("StoreContinueSwitchScale", (string?)storeSwitchScale.Attribute(X + "Name"));
-            Assert.Equal("32", (string?)storeSwitchScale.Attribute("Height"));
-            Assert.Equal("Uniform", (string?)storeSwitchScale.Attribute("Stretch"));
-            var switchAliases = storeSwitch.Elements()
-                .Single(element => element.Name.LocalName == "ToggleSwitch.Resources")
-                .Element(Xaml + "ResourceDictionary")!
-                .Element(Xaml + "ResourceDictionary.ThemeDictionaries")!
-                .Elements(Xaml + "ResourceDictionary")
-                .Single(element => (string?)element.Attribute(X + "Key") == "Dark")
-                .Elements().ToArray();
-            var neutralResources = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["ToggleSwitchFillOn"] = "EgTextDimBrush",
-                ["ToggleSwitchFillOnPointerOver"] = "EgTextBrush",
-                ["ToggleSwitchFillOnPressed"] = "EgTextFaintBrush",
-                ["ToggleSwitchFillOnDisabled"] = "EgTextFaintBrush",
-                ["ToggleSwitchStrokeOn"] = "EgTextDimBrush",
-                ["ToggleSwitchStrokeOnPointerOver"] = "EgTextBrush",
-                ["ToggleSwitchStrokeOnPressed"] = "EgTextFaintBrush",
-                ["ToggleSwitchStrokeOnDisabled"] = "EgTextFaintBrush",
-                ["ToggleSwitchKnobFillOn"] = "EgWindowBrush",
-                ["ToggleSwitchKnobFillOnPointerOver"] = "EgWindowBrush",
-                ["ToggleSwitchKnobFillOnPressed"] = "EgWindowBrush",
-                ["ToggleSwitchKnobFillOnDisabled"] = "EgWindowBrush",
-            };
-            Assert.Equal(neutralResources.Count, switchAliases.Length);
-            foreach (var resource in switchAliases)
-            {
-                var key = (string?)resource.Attribute(X + "Key");
-                Assert.NotNull(key);
-                Assert.True(neutralResources.TryGetValue(key!, out var expectedResource),
-                    "连播开关含有未审核的开启状态资源：" + key);
-                Assert.Equal(expectedResource, (string?)resource.Attribute("ResourceKey"));
-            }
-            Assert.False(storeSwitch.Descendants().Any(element => element.Name.LocalName == "SolidColorBrush"),
-                "连播开关应使用主题中性色，不应写死颜色");
-            Assert.Equal("{x:Bind ViewModel.ColumnContinueVisibility, Mode=OneWay}",
-                (string?)page.Descendants(Xaml + "ToggleButton").Single(element =>
-                    (string?)element.Attribute(X + "Name") == "ColumnContinueButton").Attribute("Visibility"));
-            // 勾上那支墨由页面画：关着是浅墨，开着取与「已观看」同一支固定的绿（2026-11-16 用户令
-            // 「激活时图二要切换为绿色」，随后确认「箭头改成绿的就行」）。高对比度两档都让给系统前景。
+            foreach (var name in new[] { "StoreContinueEntry", "StoreContinueSwitch", "StoreContinueSwitchScale",
+                "ColumnContinueButton", "CompactContinueButton", "ColumnContinueGlyph", "CompactContinueGlyph" })
+                Assert.False(page.Descendants().Any(element => (string?)element.Attribute(X + "Name") == name),
+                    "详情页仍保留独立连播控件：" + name);
+            Assert.False(page.Descendants(Xaml + "ToggleButton").Any(), "详情操作区不应再保留连播药丸开关");
             var code = Source("Views/DetailPage.Appearance.cs");
-            Assert.Contains("_continueOnInk.Color = forced ?? _actionActiveInk;", code);
-            Assert.Contains("ColumnContinueGlyph.Foreground", code);
-            Assert.Contains("CompactContinueGlyph.Foreground", code);
-            // 勾选事件早于 TwoWay 写回：上墨先读被点这颗自己的 IsChecked，再排一拍按视图模型校准。
-            Assert.Contains("sender is ToggleButton { IsChecked: true }", code);
-            Assert.Contains("DispatcherQueue.TryEnqueue(PaintContinueInk);", code);
-            // 只换色：不挂任何旋转或描边动画。
-            Assert.DoesNotContain("RotateTransform", code);
-            Assert.DoesNotContain("StrokeDashOffset", code);
-            Assert.DoesNotContain("Storyboard", code);
-            // 宽版式和紧凑版式那两颗「已观看」的绿实心圆也指向同一支绿。
+            Assert.DoesNotContain("PaintContinueInk", code);
+            Assert.DoesNotContain("OnContinueToggled", code);
             Assert.Equal(2, page.Descendants(Xaml + "Ellipse")
                 .Count(shape => (string?)shape.Attribute("Fill") == "{StaticResource EgActionActiveBrush}"));
         });
-
         Test("按钮亚克力：货架翻页字典的高对比度文字与图标仍跟随系统色", () =>
         {
             var aliases = Read("Theme/ActionButtons.xaml");
@@ -1024,16 +930,16 @@ internal static class AcrylicControlsTests
             Assert.Contains("foreach (var width in new[] { 1280, 760 })", source);
             Assert.Contains("CheckRoles(theme);", source);
             Assert.Contains("detail.ViewModel.PlayTarget?.HasResumePosition == true", source);
-            Assert.Contains("Control[] actions = [play, .. icons, toggle]", source);
+            Assert.Contains("Control[] actions = [play, .. icons]", source);
             Assert.Contains("actions.All(control => control.Visibility == Visibility.Visible && control.ActualWidth > 0)", source);
             Assert.Contains("Get<Grid>(detail, \"StorePlaySlot\")", source);
             Assert.Contains("Get<Grid>(detail, \"StoreCoverActions\").Children.OfType<Button>().SequenceEqual(icons)", source);
             Assert.Contains("detail.FindName(\"ColumnExtrasButton\") is null && detail.FindName(\"CompactExtrasButton\") is null", source);
             Assert.DoesNotContain("Get<Button>(detail, \"ColumnExtrasButton\")", source);
-            Assert.Contains("Get<ToggleSwitch>(detail, \"StoreContinueSwitch\")", source);
+            Assert.DoesNotContain("Get<ToggleSwitch>(detail, \"StoreContinueSwitch\")", source);
             Assert.Contains("RequireStoreCoverActionAppearance(detail);", source);
             Assert.Contains("RequireAccentSurface([play]);", source);
-            Assert.Contains("await CheckStoreContinueAsync(detail, reads);", source);
+            Assert.Contains("await CheckContinueMenuAsync(detail, reads);", source);
             Assert.Contains("await CheckRestoredActionAsync(icons[0], restHidden: true);", source);
             Assert.Contains("ControlBackgroundBrushes.FixedHover", source);
             Assert.Contains("await CheckPickerBackgroundAsync(picker, icons[0]);", source);

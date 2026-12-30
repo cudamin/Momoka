@@ -36,6 +36,10 @@ FNNAS_SUPPORT = "docs/飞牛影视.md"
 MPV_PITFALLS = ".claude/skills/momoka-playback/references/mpv-pitfalls.md"
 JELLYFIN_ENDPOINTS = ".claude/skills/momoka-jellyfin-api/references/endpoints.md"
 EMBY_SDK = ".claude/skills/momoka-emby-api/references/official-sdk.md"
+EMBY_MENU = "docs/Emby封面菜单.md"
+EMBY_ENDPOINTS = ".claude/skills/momoka-emby-api/references/endpoints.md"
+EMBY_SKILL = ".claude/skills/momoka-emby-api/SKILL.md"
+BACKEND_MATRIX = "docs/后端能力矩阵.md"
 SKIP_MARKERS = ".claude/skills/momoka-playback/references/skip-markers.md"
 VIDEO_SOURCES = ".claude/skills/momoka-video-output/references/sources.md"
 MPV_PAYLOAD = "assets/mpv-runtime/approved-payload.json"
@@ -60,7 +64,7 @@ FILES = (
     SUBTITLES_SKILL, VIDEO_SKILL, SHADER_SKILL,
     PLEX_TRANSPORT, PLEX_REALTIME, MOVIEPILOT_SEARCH, MOVIEPILOT_SERVICE,
     FNNAS_SKILL, FNNAS_ENDPOINTS, FNNAS_MANAGEMENT, FNNAS_SUPPORT,
-    MPV_PITFALLS, JELLYFIN_ENDPOINTS, EMBY_SDK, SKIP_MARKERS,
+    MPV_PITFALLS, JELLYFIN_ENDPOINTS, EMBY_SDK, EMBY_MENU, EMBY_ENDPOINTS, EMBY_SKILL, BACKEND_MATRIX, SKIP_MARKERS,
     VIDEO_SOURCES, MPV_PAYLOAD, MPV_NOTICE, WINUI_SKILL, WINUI_MATERIALS, WINUI_FEATURES, WINUI_VALIDATION,
 )
 
@@ -91,6 +95,47 @@ def video_sources_match_payload(sources: str, payload: str, notice: str) -> bool
     )
 
 
+def emby_menu_conversion_docs_match(texts: dict[str, str]) -> bool:
+    menu_heading = "## 9. 当前菜单与转换边界（2026-12-30）"
+    endpoint_heading = "## 服务器后台媒体转换（2026-12-30）"
+    menu = texts[EMBY_MENU].partition(menu_heading)[2]
+    endpoints = texts[EMBY_ENDPOINTS].partition(endpoint_heading)[2].split("\n## ", 1)[0]
+    required = (
+        (menu, ("Web 应用版本，不是服务器版本", "getCommandOptions", "dividerAfter",
+                "详细信息", "从这里播放", "媒体信息", "打开所属剧集", "打开所属季",
+                "不是全局删除五项", "不套用此处 Emby 条件", "getPlaylistListOptionsFn",
+                "isGetInfoVisible", "showGetInfo", "Jellyfin封面菜单.md", "飞牛影视-更多菜单对照.md",
+                "playAllFromHere:!item.IsFolder", "playAllFromHere:false", "gotoItem:true",
+                "有「从头开始」时紧随其后", "详情页与卡片共用普通菜单行",
+                "行末右侧显示勾", "左侧只用原有图标位", "「多选」继续独立分组",
+                "其余非空组的分隔规则保留", "MoviePilot 与 AniBT", "EnableMediaConversion=true",
+                "缺字段和权限尚未确认均隐藏并阻止提交", "含混合库", "Jellyfin、飞牛影视和 Plex 不显示",
+                "不能撤销已经接受的任务", "当前没有真实服务器写入或转换完成的验收证据")),
+        (endpoints, ("源码协议证据，不是任务写入或文件生成成功的实证", "EnableMediaConversion=true",
+                     "含混合库", "GET Sync/Options", "IncludeProviders=ConvertSyncProvider", "TargetId",
+                     "ProfileOptions/QualityOptions", "EnableQualityOptions", "POST Sync/Jobs", "JSON 正文",
+                     "UserId", "ItemIds", "Profile/Quality/Bitrate/Container/VideoCodec/AudioCodec/UnwatchedOnly/SyncNewContent/ItemLimit",
+                     "缺失或超时正文不能触发重复创建", "已接受任务须在服务器转换管理中停止或删除")),
+        (texts[EMBY_SKILL], ("EnableMediaConversion=true", "未知、缺字段和 `false` 都拒绝",
+                             "含混合库", "references/endpoints.md#服务器后台媒体转换2026-12-30",
+                             "../../../docs/Emby封面菜单.md#9-当前菜单与转换边界2026-12-30")),
+        (texts[BACKEND_MATRIX], ("EnableMediaConversion=true", "含混合库", "真实任务写入待验",
+                                "不全局删除", "其他来源保留各自网页端的原生能力判断",
+                                "多选仍独立分组", "MoviePilot 与 AniBT 既有功能保留",
+                                "Emby封面菜单.md#9-当前菜单与转换边界2026-12-30")),
+    )
+    privacy_sections = (
+        ("**Emby 后台媒体转换。**", ("同一服务器", "只在内存中", "服务器保存和管理", "不能撤销任务")),
+        ("**Emby background media conversion.**", ("same server", "held in memory", "stores and manages", "cannot cancel it")),
+        ("**影视连播偏好。**", ("settings.json", "不发送网络请求", "不创建转换")),
+        ("**Video autoplay preference.**", ("settings.json", "no network request", "no conversion")),
+    )
+    return all(all(word in content for word in words) for content, words in required) and all(
+        all(word in next((line for line in texts["PRIVACY.md"].splitlines() if line.startswith(heading)), "")
+            for word in words) for heading, words in privacy_sections
+    )
+
+
 def check(root: Path) -> dict[str, bool]:
     texts = {name: (root / name).read_text(encoding="utf-8") for name in FILES}
     privacy = texts["PRIVACY.md"]
@@ -110,6 +155,7 @@ def check(root: Path) -> dict[str, bool]:
     plex_cn = next((line for line in cn.splitlines() if "https://plex.tv/api/v2/users/signin" in line), "")
     plex_en = next((line for line in en.splitlines() if "https://plex.tv/api/v2/users/signin" in line), "")
     return {
+        "Emby menu and conversion documentation": emby_menu_conversion_docs_match(texts),
         "Plex privacy disclosure": all(re.search(r"https://plex\.tv/api/v2/user\b", line) for line in (plex_cn, plex_en))
         and all(word in plex_cn for word in ("播放列表", "合集", "匿名", "令牌", "设备 ID", "应用版本"))
         and all(word in plex_en.lower() for word in ("playlist", "collection", "anonymous", "token", "device id", "app version")),

@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using System.Windows.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.Playback;
 using Momoka.Shell.Views;
@@ -33,6 +34,7 @@ internal static partial class PlexAffordanceTests
             _shell = new ShellAssembly(assembly, _root);
             Console.WriteLine("R-029/R-030 实际卡片命令／详情VM／题材页面契约；假HTTP、无native或真实UI");
             RegisterCards();
+            RegisterReducedMenus();
             RegisterDetails();
             RegisterWatchedWrites();
             RegisterGenres();
@@ -48,6 +50,51 @@ internal static partial class PlexAffordanceTests
 
     private static void Case(string name, Func<Task> action) => TestHarness.Test(name, () => AffordanceContext.Run(action));
     private static PlexAffordanceFixture New() => new(_root);
+
+    private static void RegisterReducedMenus()
+    {
+        foreach (var source in new[] { "plex", "emby", "jellyfin", "fnnas" })
+            foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Episode })
+                foreach (var resume in new[] { false, true })
+                    Case($"网页菜单：实际 {source} {type} 断点{resume}保留来源能力，播放只留从头开始", () =>
+                    {
+                        using var fixture = New();
+                        var item = fixture.Item(source, type);
+                        item.UserData!.PlaybackPositionTicks = resume ? TimeSpan.FromMinutes(5).Ticks : 0;
+                        var card = fixture.Card(item);
+                        var menu = ItemCommands.Build(fixture.Session, fixture.SourceActions, new FrameworkElement(), card);
+                        var rows = menu.Items.OfType<MenuFlyoutItem>().ToArray();
+                        bool Has(ItemCommand command) => rows.Any(row => row.Tag is ItemCommand value && value == command);
+                        Assert.False(Has(ItemCommand.Details));
+                        Assert.False(Has(ItemCommand.Play) || Has(ItemCommand.RestartPlay));
+                        Assert.Equal(source == "jellyfin", Has(ItemCommand.PlayAllFromHere));
+                        Assert.Equal(source == "jellyfin", Has(ItemCommand.MoreMediaInfo));
+                        Assert.False(Has(ItemCommand.MediaInfo), "Emby 隐藏媒体信息，Plex 未提供 provider 能力时维持关闭");
+                        Assert.False(Has(ItemCommand.OpenSeries));
+                        Assert.Equal(type == EmbyItemType.Episode && source == "emby", Has(ItemCommand.OpenSeason));
+                        var restart = rows.Single(row => row.Tag is ItemCommand.PlayFromBeginning);
+                        Assert.Equal("从头开始", restart.Text);
+                        Assert.Equal(0, fixture.Transport.Requests.Count, "生成菜单不读取或写入媒体服务器");
+                        return Task.CompletedTask;
+                    });
+        foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Episode })
+            Case($"网页菜单：Plex provider 能力恢复 {type} 媒体信息", () =>
+            {
+                using var fixture = New();
+                fixture.Actions.MenuCapabilities = new(true, true, true, true, true, true, true, true);
+                var item = fixture.Item("plex", type);
+                var menu = ItemCommands.Build(fixture.Session, fixture.SourceActions, new FrameworkElement(), fixture.Card(item));
+                var rows = menu.Items.OfType<MenuFlyoutItem>().ToArray();
+                Assert.True(rows.Any(row => row.Tag is ItemCommand.MediaInfo));
+                Assert.False(rows.Any(row => row.Tag is ItemCommand.Details or ItemCommand.Play or ItemCommand.RestartPlay
+                    or ItemCommand.MoreMediaInfo or ItemCommand.PlayAllFromHere));
+                Assert.Equal("从头开始", rows.Single(row => row.Tag is ItemCommand.PlayFromBeginning).Text);
+                Assert.False(rows.Any(row => row.Tag is ItemCommand.OpenSeries));
+                Assert.Equal(0, fixture.Transport.Requests.Count);
+                return Task.CompletedTask;
+            });
+    }
+
     private static VisibilityContract CardButton(CardItem card, string handle) =>
         new(VisibilityContract.Element(_root, "PosterCard.xaml", handle), card);
     private static VisibilityContract DetailButton(object vm, string handle) =>
