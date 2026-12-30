@@ -315,10 +315,25 @@ internal sealed partial class ShellNavigationProbe
             await FilterAsync("播放与进度");
             Require(!Shown().Any() && !AllRows().Contains(originalRows["seek-forward"])
                 && page.ViewModel.ShortcutSearchSummary.StartsWith("找到 0 项", StringComparison.Ordinal), "空交集仍保留动作");
-            Require(editor.Focus(FocusState.Keyboard), "快捷键搜索框无法获取键盘焦点");
-            await LayoutAsync(page);
+            // 切换分区后模板可能重建。只申请一次焦点，等实际编辑框和清空按钮都就绪。
+            editor = Descendants(search).OfType<TextBox>().Single();
             var clearText = Descendants(editor).OfType<Button>().Single(b => b.Name == "DeleteButton");
-            Require(clearText.Visibility == Visibility.Visible && clearText.ActualWidth > 0, "输入后未提供清空文本按钮");
+            bool ClearTextReady() => Native.GetForegroundWindow() == handle
+                && ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), editor)
+                && editor.Text == "Alt + [" && search.Text == editor.Text && page.ViewModel.ShortcutSearchQuery == editor.Text
+                && clearText.IsLoaded && clearText.IsEnabled && clearText.Visibility == Visibility.Visible
+                && clearText.ActualWidth > 0 && clearText.ActualHeight > 0;
+            Require(!ClearTextReady(), "分类持有焦点时误判为可清空文字");
+            Require(editor.Focus(FocusState.Keyboard), "快捷键搜索框无法获取键盘焦点");
+            try { await UntilAsync(ClearTextReady); }
+            catch (TimeoutException error)
+            {
+                var state = $"清空文本按钮未就绪：宽{width}，前台={Native.GetForegroundWindow() == handle}，焦点={editor.FocusState}，"
+                    + $"输入长度={editor.Text.Length}/{search.Text.Length}/{page.ViewModel.ShortcutSearchQuery.Length}，"
+                    + $"按钮={clearText.Visibility}/{clearText.IsEnabled}，尺寸={clearText.ActualWidth}×{clearText.ActualHeight}";
+                await SaveReturnFrameAsync(page, $"settings-shortcut-clear-timeout-{width}-render.png");
+                throw new TimeoutException(state, error);
+            }
             ((IInvokeProvider)new ButtonAutomationPeer(clearText).GetPattern(PatternInterface.Invoke)).Invoke();
             await UntilAsync(() => search.Text.Length == 0 && page.ViewModel.ShortcutSearchQuery.Length == 0);
             Require(Shown().Count() == 12 && AllRows().Count == 19, "清空文字应保留分类及全部从属参数");

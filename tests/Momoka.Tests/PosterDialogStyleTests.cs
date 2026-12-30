@@ -438,6 +438,20 @@ internal static class PosterDialogStyleTests
             Assert.Contains("() => SettingsShortcutSearchAsync(760), 180, section: ShellProbeSections.Shortcuts", probe);
         });
 
+        Test("快捷键搜索探针：焦点回到有字的输入框，清空按钮可见且已布局后才调用", () =>
+        {
+            var probe = Probe("Shortcuts");
+            var ready = probe.IndexOf("await UntilAsync(ClearTextReady)", StringComparison.Ordinal);
+            var invoke = probe.IndexOf("new ButtonAutomationPeer(clearText)", StringComparison.Ordinal);
+            Assert.True(ready > 0 && invoke > ready, "不能把聚焦后的首帧当成清空按钮已就绪");
+            var body = probe[probe.IndexOf("bool ClearTextReady()", StringComparison.Ordinal)..invoke];
+            Assert.Contains("FocusManager.GetFocusedElement(page.XamlRoot)", body);
+            Assert.Contains("editor.Text", body);
+            Assert.Contains("clearText.Visibility == Visibility.Visible", body);
+            Assert.Contains("clearText.ActualWidth > 0", body);
+            Assert.Contains("clearText.ActualHeight > 0", body);
+        });
+
         Test("悬停预览、历史过渡与设置重按的探针在合成器提交后再取样", () =>
         {
             var hover = Probe("HoverPreview");
