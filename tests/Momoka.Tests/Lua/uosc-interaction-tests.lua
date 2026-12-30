@@ -53,6 +53,9 @@ do
 		display.width, display.height, display.bx, display.by, display.initialized = 1280, 720, 1280, 720, true
 		state.scale, state.fullormaxed, state.pause, state.duration, state.time, state.is_video = 1, false, false, 1000, 100, true
 		state.ime_active = false
+		state.is_movie = false
+		if Elements.top_bar then Elements.top_bar:reset_network_file() end
+		options.show_file_info, options.show_network_speed = true, true
 		cursor.last_events = {}
 		cursor.handlers.primary_up = {}
 		for _, callback in ipairs(original_primary_up) do cursor.handlers.primary_up[#cursor.handlers.primary_up + 1] = callback end
@@ -1419,6 +1422,145 @@ do
 				fixture_messages['momoka-danmaku-visibility']('no')
 				assert(Menu:is_open('fixture'), 'danmaku disabled an unrelated menu')
 			end)
+			local function network_file(value, stream, buffering)
+				properties['cache-speed'] = value
+				properties['demuxer-via-network'] = stream ~= false
+				properties['paused-for-cache'] = buffering == true
+				Elements.top_bar:observe_network_file()
+				return Elements.top_bar
+			end
+			local function network_render(bar, width, scale, visibility, file_info)
+				display.width, display.bx = width or 1280, width or 1280
+				state.scale, state.has_playlist = scale or 1, false
+				options.top_bar_controls, options.top_bar_title = 'right', 'yes'
+				bar.enabled, bar.forced_visibility = true, visibility or 0
+				bar.main_title, bar.alt_title = 'Fixture title', file_info or '8.4 GB · 3840×2160 · HEVC · AAC'
+				bar:update_render_titles()
+				return bar:render()
+			end
+			test('network speed uses decimal byte units and retains a measured zero', function()
+				local bar = network_file(0)
+				for _, sample in ipairs({{0, '↓ 0 B/s'}, {999, '↓ 999 B/s'}, {1000, '↓ 1.0 KB/s'},
+					{12300000, '↓ 12.3 MB/s'}, {2400000000, '↓ 2.4 GB/s'}}) do
+					observers['cache-speed']('cache-speed', sample[1])
+					assert(network_render(bar, nil, nil, 1).text:find(sample[2], 1, true), 'missing ' .. sample[2])
+				end
+			end)
+			test('network speed hides unknown invalid and local file readings', function()
+				local bar = network_file(12300000)
+				for _, value in ipairs({-1, 0/0, math.huge, -math.huge, '123'}) do
+					observers['cache-speed']('cache-speed', value)
+					assert(not network_render(bar, nil, nil, 1).text:find('↓ ', 1, true), 'invalid reading rendered')
+				end
+				observers['cache-speed']('cache-speed', nil)
+				assert(not network_render(bar, nil, nil, 1).text:find('↓ ', 1, true), 'unknown reading rendered')
+				observers['cache-speed']('cache-speed', 12000)
+				observers['demuxer-via-network']('demuxer-via-network', false)
+				assert(not network_render(bar, nil, nil, 1).text:find('↓ ', 1, true), 'local file claimed network traffic')
+			end)
+			test('network speed follows chrome and alone appears while buffering', function()
+				local bar = network_file(12300000)
+				require_equal(network_render(bar, nil, nil, 0), nil)
+				observers['paused-for-cache']('paused-for-cache', true)
+				local buffering = network_render(bar, nil, nil, 0).text
+				assert(buffering:find('↓ 12.3 MB/s', 1, true))
+				assert(not buffering:find('Fixture title', 1, true), 'buffering pinned the whole title strip')
+				observers['paused-for-cache']('paused-for-cache', false)
+				require_equal(network_render(bar, nil, nil, 0), nil)
+			end)
+			test('file information and network speed have independent recoverable display preferences', function()
+				local bar = network_file(12300000)
+				local apply = fixture_messages['momoka-player-display']
+				apply('no', 'yes')
+				local value = network_render(bar, nil, nil, 1).text
+				assert(value:find('Fixture title', 1, true) and value:find('↓ 12.3 MB/s', 1, true))
+				assert(not value:find('HEVC', 1, true), 'hidden file information rendered')
+				apply('yes', 'no')
+				value = network_render(bar, nil, nil, 1).text
+				assert(value:find('HEVC', 1, true) and not value:find('↓ ', 1, true))
+				apply('no', 'no')
+				value = network_render(bar, nil, nil, 1).text
+				assert(value:find('Fixture title', 1, true) and not value:find('HEVC', 1, true))
+				apply('yes', 'yes')
+				value = network_render(bar, nil, nil, 1).text
+				assert(value:find('HEVC', 1, true) and value:find('↓ 12.3 MB/s', 1, true))
+			end)
+			test('file boundaries discard network readings and stale property callbacks', function()
+				local bar = network_file(12300000)
+				local old_speed, old_network = observers['cache-speed'], observers['demuxer-via-network']
+				emit('start-file')
+				old_speed('cache-speed', 12300000); old_network('demuxer-via-network', true)
+				assert(not network_render(bar, nil, nil, 1).text:find('↓ ', 1, true), 'previous file reading returned')
+				network_file(0)
+				assert(network_render(bar, nil, nil, 1).text:find('↓ 0 B/s', 1, true))
+				emit('end-file')
+				assert(not network_render(bar, nil, nil, 1).text:find('↓ ', 1, true), 'ended file reading remained')
+			end)
+			test('network readout aligns under window controls and reserves long file information at all scales', function()
+				local bar = network_file(12300000)
+				local mt = getmetatable(assdraw.ass_new())
+				local original = mt.txt
+				local labels
+				mt.txt = function(self, x, y, align, value, opts)
+					labels[#labels + 1] = {x = x, y = y, align = align, value = value, opts = opts}
+					return original(self, x, y, align, value, opts)
+				end
+				local ok, reason = pcall(function()
+					for _, geometry in ipairs({{1280, 1}, {1920, 1.3}, {480, 1}, {480, 1.3}}) do
+						labels = {}
+						network_render(bar, geometry[1], geometry[2], 0.4, string.rep('Long metadata · ', 40))
+						local network, file
+						for _, label in ipairs(labels) do
+							if label.value == '↓ 12.3 MB/s' then network = label end
+							if label.value:find('Long metadata', 1, true) then file = label end
+						end
+						assert(network and file, 'missing labels at ' .. geometry[1] .. '/' .. geometry[2])
+						require_equal(network.align, 6); require_equal(network.y, file.y)
+						require_equal(network.opts.opacity, 0.4)
+						local left = tonumber(network.opts.clip:match('clip%((%d+)'))
+						local _, _, file_right = file.opts.clip:match('clip%((%d+),%s*(%d+),%s*(%d+)')
+						assert(tonumber(file_right) <= left - round(8 * state.scale), 'file information overlaps speed')
+					end
+				end)
+				mt.txt = original
+				assert(ok, reason)
+			end)
+			test('movie file information shares the main title row while episodes keep their subline', function()
+				local bar = network_file(12300000)
+				local mt = getmetatable(assdraw.ass_new())
+				local original, labels = mt.txt, {}
+				mt.txt = function(self, x, y, align, value, opts)
+					labels[#labels + 1] = {x = x, y = y, value = value, opts = opts}
+					return original(self, x, y, align, value, opts)
+				end
+				local ok, reason = pcall(function()
+					for _, movie in ipairs({'yes', 'no'}) do
+						for _, geometry in ipairs({{1280, 1}, {1920, 1.3}, {480, 1}, {480, 1.3}}) do
+							fixture_messages['momoka-player-display']('yes', 'yes', movie)
+							labels = {}
+							network_render(bar, geometry[1], geometry[2], 1, string.rep('HEVC · AAC · ', 25))
+							local title, file, speed
+							for _, label in ipairs(labels) do
+								if label.value == 'Fixture title' then title = label end
+								if label.value:find('HEVC', 1, true) then file = label end
+								if label.value:find('↓ ', 1, true) then speed = label end
+							end
+							assert(title and file and speed, 'missing title/file/speed')
+							if movie == 'yes' then
+								require_equal(file.y, title.y)
+								assert(file.x > title.x and speed.y > file.y, 'movie file information is not beside its title')
+								local _, _, title_right = title.opts.clip:match('clip%((%d+),(%d+),(%d+)')
+								local file_left = file.opts.clip:match('clip%((%d+)')
+								assert(tonumber(title_right) < tonumber(file_left), 'movie title overlaps metadata')
+							else require_equal(file.y, speed.y); assert(file.y > title.y) end
+							fixture_messages['momoka-player-display']('no', 'yes', movie)
+							assert(not network_render(bar, geometry[1], geometry[2], 1).text:find('HEVC', 1, true))
+						end
+					end
+				end)
+				mt.txt = original
+				assert(ok, reason)
+			end)
 			local function input_state(values)
 				local data = {visible = true, canSend = true, busy = false, context = 'fixture-episode-1'}
 				for key, value in pairs(values or {}) do data[key] = value end
@@ -1620,6 +1762,19 @@ do
 				end
 				input_state({visible = false}); draw_input()
 				require_equal(input.geometry, nil)
+			end)
+			test('movie inline file information preserves danmaku input in narrow and scaled windows', function()
+				local input = input_state()
+				local bar = network_file(12300000)
+				for _, width in ipairs({360, 760, 1280}) do
+					for _, scale in ipairs({1, 1.3, 1.5}) do
+						fixture_messages['momoka-player-display']('yes', 'yes', 'yes')
+						network_render(bar, width, scale, 1, string.rep('HEVC AAC ', 40))
+						assert(input.geometry, 'movie metadata hid danmaku input')
+						assert(input.bx > input.ax and input.ax > bar.ax)
+						assert(input.bx <= bar.bx - bar.size * #bar.buttons, 'movie input overlaps window buttons')
+					end
+				end
 			end)
 			local function panel_state(overrides)
 				local value = {context = string.rep('a', 32), serial = 1, open = true, available = true,

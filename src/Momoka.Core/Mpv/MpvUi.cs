@@ -284,6 +284,9 @@ public static class VideoWindowContract
     /// </summary>
     public const string Subline = "momoka-subline";
 
+    /// <summary>Host → uosc: file visibility, speed visibility and movie inline layout, in that order, as yes/no.</summary>
+    public const string PlayerDisplay = "momoka-player-display";
+
     /// <summary>
     /// <b>宿主 → uosc</b>：非前台窗口是否无法点击画面播放/暂停（<c>'1'</c> 拦下、<c>'0'</c> 允许第一下直接切，
     /// 缺省 <c>'1'</c>）。值来自播放页右键菜单「导航」组（<see cref="Configuration.PlaybackSettings.BlockInactiveClickPlayback"/>，

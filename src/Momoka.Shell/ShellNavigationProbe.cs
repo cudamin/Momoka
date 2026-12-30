@@ -458,6 +458,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("播放版本与字幕菜单、快捷键交接和换片旧回调", PlayerVersionMenuAsync, 45, section: ShellProbeSections.Playback);
             await CaseAsync("集成倍速尺、时间轴底色与前后跳章", () => PlayerSpeedAsync(inspect: false), 30, section: ShellProbeSections.Playback);
             await CaseAsync("置顶图钉中空轮廓与跟随影子", PlayerPinInkAsync, 30, section: ShellProbeSections.Playback);
+            await CaseAsync("播放辅助信息开关与实时网速", PlayerDisplayAsync, 90, section: ShellProbeSections.Playback);
             await CaseAsync("播放画面 HDR 输出模式、失败回退、重新检测与播放信息", PlayerHdrPlaybackAsync, 45, section: ShellProbeSections.Playback);
             await CaseAsync("集成跳过按钮单行、缩放、点击与键盘", PlayerSkipAsync, 45, section: ShellProbeSections.Playback);
             await CaseAsync("三处关键词拖拽优先级与弹簧（宽窗）", () => SettingsPriorityFiltersAsync(1100), 45, section: ShellProbeSections.Settings);

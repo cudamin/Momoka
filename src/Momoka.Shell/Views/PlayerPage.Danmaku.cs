@@ -1,4 +1,6 @@
 using Momoka.Playback;
+using Momoka.Shell.Presentation;
+using Windows.Foundation;
 using Windows.System;
 
 namespace Momoka.Shell.Views;
@@ -6,6 +8,7 @@ namespace Momoka.Shell.Views;
 public sealed partial class PlayerPage
 {
     private bool _danmakuComposing;
+    private bool _titleLayoutQueued;
     private double _danmakuBarHeight;
     private RectangleGeometry? _danmakuTransportClip;
 
@@ -64,8 +67,20 @@ public sealed partial class PlayerPage
 
     private void OnDanmakuTitleSizeChanged(object sender, SizeChangedEventArgs e) => ArrangeDanmakuInput();
 
+    // 等 x:Bind 写入文字和前缀后合并重排，避免按旧文本锁住宽度。
+    private void QueuePlayerFileInfoLayout()
+    {
+        if (_titleLayoutQueued) return;
+        _titleLayoutQueued = DispatcherQueue.TryEnqueue(() =>
+        {
+            _titleLayoutQueued = false;
+            if (Attached) ArrangeDanmakuInput();
+        });
+    }
+
     private void ArrangeDanmakuInput()
     {
+        if (ViewModel is null) return;
         var visible = Attached && ViewModel.DanmakuInputVisible;
         var receipt = visible && !string.IsNullOrWhiteSpace(ViewModel.DanmakuSendStatus);
         var showReceipt = receipt ? Visibility.Visible : Visibility.Collapsed;
@@ -83,6 +98,8 @@ public sealed partial class PlayerPage
             DanmakuReceiptViewer.IsTabStop = DanmakuReceiptViewer.IsHitTestVisible = false;
             TitleBox.MaxWidth = SubtitleBox.MaxWidth = double.PositiveInfinity;
             PlayerFileInfo.Visibility = Visibility.Visible;
+            ArrangePlayerFileInfo(Math.Max(0, TitleAndDanmaku.ActualWidth - TitleBox.Margin.Left));
+            ArrangeNetworkSpeed();
             Hold(false, ChromeHold.DanmakuInput);
             return;
         }
@@ -91,15 +108,18 @@ public sealed partial class PlayerPage
         DanmakuInputBox.MinHeight = BigChrome ? 40 : 32;
         SendDanmakuButton.MinHeight = DanmakuInputBox.MinHeight;
         var inputHeight = Math.Max(DanmakuInputBox.MinHeight, DanmakuInputBar.ActualHeight);
-        var fileBottom = ViewModel.SubtitleVisibility == Visibility.Visible ? SubtitleBox.Margin.Top + SubtitleBox.Height : 0;
+        var fileBottom = ViewModel.SubtitleVisibility == Visibility.Visible
+            ? ViewModel.IsMovieFileInfo ? TitleBox.Margin.Top + TitleBox.Height : SubtitleBox.Margin.Top + SubtitleBox.Height
+            : 0;
         // 仅编辑区持焦时允许暂收播放按钮行。始终保留原生进度行，关闭、失焦或放大时复原。
         var height = Root.ActualHeight - 4;
         var editingHeight = DanmakuInputFocused ? height - TimelineFullHeight : 0;
         var skipHeight = ViewModel.SkipOffered
             ? Math.Max(SkipButton.ActualHeight, SkipButton.MinHeight) + WindowSkipRowGap * ChromeFactor - TransportRow.Margin.Top
             : 0;
-        var plan = DanmakuInputLayout.Fit(TitleAndDanmaku.ActualWidth, BackButton.Width + SubtitleBox.Margin.Left,
-            SubtitleBox.Margin.Left, TitleBox.Margin.Top, Math.Ceiling(WindowButtons.Margin.Top + PinButton.Height),
+        var fileInset = BigChrome ? 6 : 5;
+        var plan = DanmakuInputLayout.Fit(TitleAndDanmaku.ActualWidth, BackButton.Width + fileInset,
+            fileInset, TitleBox.Margin.Top, Math.Ceiling(WindowButtons.Margin.Top + PinButton.Height),
             fileBottom, RailRoom() ? Rail.Width + Rail.Margin.Right : 0, height - _danmakuBarHeight,
             inputHeight, receipt ? DanmakuStatusPlate.ActualHeight : 0, ChromeFactor, editingHeight,
             Math.Ceiling(DanmakuInputStatus.FontSize * 1.3), skipHeight, SkipButton.ActualWidth + SkipButton.Margin.Right);
@@ -115,6 +135,8 @@ public sealed partial class PlayerPage
         TitleBox.MaxWidth = Math.Max(0, plan.TitleWidth - TitleBox.Margin.Left);
         SubtitleBox.MaxWidth = plan.FileWidth;
         PlayerFileInfo.Visibility = plan.ShowFile ? Visibility.Visible : Visibility.Collapsed;
+        ArrangePlayerFileInfo(TitleBox.MaxWidth);
+        ArrangeNetworkSpeed();
 
         // 矮窗先让文件行临时让位，仍放不下完整回执时才让这一行滚动并接受键盘焦点。
         var receiptMargin = new Thickness(0, 4, plan.ReceiptRight, 0);
@@ -125,6 +147,34 @@ public sealed partial class PlayerPage
         if (!overflow && DanmakuReceiptViewer.FocusState != FocusState.Unfocused)
             DanmakuInputBox.Focus(FocusState.Programmatic);
         DanmakuReceiptViewer.IsTabStop = DanmakuReceiptViewer.IsHitTestVisible = overflow;
+    }
+
+    private void ArrangePlayerFileInfo(double titleRoom)
+    {
+        if (ViewModel is null) return;
+        TitleBox.MaxWidth = titleRoom;
+        var inset = BigChrome ? 6 : 5;
+        if (!ViewModel.IsMovieFileInfo)
+        {
+            SubtitleBox.Margin = new Thickness(inset, BigChrome ? 47 : 36, 0, 0);
+            return;
+        }
+
+        var top = TitleBox.Margin.Top + (TitleBox.Height - SubtitleBox.Height) / 2;
+        if (ViewModel.SubtitleVisibility != Visibility.Visible)
+        {
+            SubtitleBox.Margin = new Thickness(inset, top, 0, 0);
+            return;
+        }
+
+        TitleText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        SubtitleText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var layout = PlayerFileInfoLayout.Fit(titleRoom,
+            TitleText.DesiredSize.Width + TitleBox.Padding.Left + TitleBox.Padding.Right,
+            SubtitleText.DesiredSize.Width + SubtitleBox.Padding.Left + SubtitleBox.Padding.Right, ChromeFactor);
+        TitleBox.MaxWidth = layout.TitleWidth;
+        SubtitleBox.MaxWidth = layout.FileWidth;
+        SubtitleBox.Margin = new Thickness(inset + BackButton.Width + TitleBox.Margin.Left + layout.FileLeft, top, 0, 0);
     }
 
     // Bar 有透明底。只裁掉按钮上方的外边距，保留所有按钮、时间轴和章节标记的命中。

@@ -70,6 +70,12 @@ internal static partial class LibMpvNative
         data = 0;
         return -10;
     }
+    internal static int mpv_get_property_flag(IntPtr context, string name, int format, out int data)
+    {
+        For(context).NoteRead(name);
+        data = 0;
+        return -10;
+    }
     internal static void mpv_free(IntPtr data) => Marshal.FreeCoTaskMem(data);
     internal static void mpv_free_node_contents(IntPtr node)
     {

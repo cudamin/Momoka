@@ -1,4 +1,4 @@
--- Momoka 修改（2026-09-19、2026-09-26、2026-09-29、2026-10-07、2026-10-08、2026-10-11、2026-10-25）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
+-- Momoka 修改（2026-09-19、2026-09-26、2026-09-29、2026-10-07、2026-10-08、2026-10-11、2026-10-25、2026-12-30）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 local Element = require('elements/Element')
 
 ---@alias TopBarButtonProps {icon: string; hover_fg?: string; hover_bg?: string; command: (fun():string)}
@@ -41,8 +41,51 @@ function TopBar:init()
 	self.back_button = {icon = 'arrow_back_ios', command = function() mp.command('quit') end}
 
 	self:register_observers()
+	self.network_generation = 0
+	self:register_mp_event('start-file', function() self:reset_network_file() end)
+	self:register_mp_event('end-file', function() self:reset_network_file() end)
+	self:register_mp_event('file-loaded', function() self:observe_network_file() end)
+	self:register_disposer(function() self:reset_network_file() end)
+	if mp.get_property_native('path') then self:observe_network_file() end
 	self:decide_enabled()
 	self:update_dimensions()
+end
+
+-- MOMOKA[network-speed] — cache-speed is mpv's bytes/second input estimate, retaining a known zero.
+-- Observers belong to one loaded file; a late callback cannot restore the previous film's reading.
+function TopBar:reset_network_file()
+	self.network_generation = self.network_generation + 1
+	for _, callback in ipairs(self.network_observers or {}) do mp.unobserve_property(callback) end
+	self.network_observers = {}
+	self.network_is_stream, self.network_buffering, self.network_label = false, false, nil
+	request_render()
+end
+
+function TopBar:observe_network_file()
+	self:reset_network_file()
+	local generation = self.network_generation
+	local function observe(name, kind, apply)
+		local callback = function(_, value)
+			if self.network_generation ~= generation then return end
+			apply(value)
+			request_render()
+		end
+		self.network_observers[#self.network_observers + 1] = callback
+		mp.observe_property(name, kind, callback)
+	end
+	observe('demuxer-via-network', 'bool', function(value) self.network_is_stream = value == true end)
+	observe('paused-for-cache', 'bool', function(value) self.network_buffering = value == true end)
+	observe('cache-speed', 'number', function(value)
+		self.network_label = nil
+		if type(value) ~= 'number' or value ~= value or value < 0 or value == math.huge then return end
+		local units, unit = {'B/s', 'KB/s', 'MB/s', 'GB/s'}, 1
+		while value >= 1000 and unit < #units do value, unit = value / 1000, unit + 1 end
+		self.network_label = '↓ ' .. string.format(unit == 1 and '%.0f' or '%.1f', value) .. ' ' .. units[unit]
+	end)
+end
+
+function TopBar:network_speed_text()
+	return options.show_network_speed and self.network_is_stream and self.network_label or nil
 end
 
 ---@return string|nil
@@ -107,7 +150,7 @@ end
 
 -- Set titles. Both have to be passed at the same time so that they can be normalized & deduplicated.
 function TopBar:update_render_titles()
-	local main, alt = self.main_title, self.alt_title
+	local main, alt = self.main_title, options.show_file_info and self.alt_title or nil
 
 	if main == 'No file' then
 		main = t('No file')
@@ -164,7 +207,7 @@ function TopBar:update_dimensions()
 	self.alt_title_size = round(self.font_size * 1.2)
 	local window_border_size = Elements:v('window_border', 'size', 0)
 	local min_hitbox_height = self.size
-	if self.render_titles.alt and options.top_bar_alt_title_place == 'below' then
+	if options.show_file_info and not state.is_movie and self.render_titles.alt and options.top_bar_alt_title_place == 'below' then
 		min_hitbox_height = min_hitbox_height + self.title_spacing + self.alt_title_size
 	end
 	self.ax = window_border_size
@@ -221,12 +264,28 @@ function TopBar:render()
 	local input = Elements.danmaku_input
 	if input then input.geometry = nil end
 	local visibility = self:get_visibility()
-	if visibility <= 0 then return end
+	local network_text = self:network_speed_text()
+	local network_visibility = visibility
+	if self.network_buffering and (Elements.curtain.opacity <= 0 or self.render_order >= Elements.curtain.render_order) then
+		network_visibility = 1
+	end
+	if visibility <= 0 and (not network_text or network_visibility <= 0) then return end
 	local ass = assdraw.ass_new()
 	-- `by` might be artificially extended (see update_dimensions) to keep the subline row clickable
 	-- under low proximity options, so we can't use it for rendering.
 	local ax, ay, bx, by = self.ax, self.ay, self.bx, self.ay + self.size
 	local margin = math.floor((self.size - self.font_size) / 4)
+	local network_ax
+	if network_text and network_visibility > 0 then
+		local opts = {size = round(self.alt_title_size * 0.71), font = 'Consolas', wrap = 2,
+			color = 'c8c8c8', border = options.text_border * state.scale, border_color = bg, opacity = network_visibility}
+		local right = self.bx - margin
+		network_ax = math.max(self.ax + margin, right - text_width(network_text, opts))
+		local top = self.ay + self.size - margin + self.title_spacing
+		opts.clip = string.format('\\clip(%d,%d,%d,%d)', network_ax, top, right, top + self.alt_title_size)
+		ass:txt(right, top + self.alt_title_size / 2, 6, network_text, opts)
+	end
+	if visibility <= 0 then return ass end
 
 	if input then input:outside_zone() end
 
@@ -336,7 +395,8 @@ function TopBar:render()
 	end
 
 	-- Window title
-	local main_title, alt_title = self.render_titles.main, self.render_titles.alt
+	local main_title = self.render_titles.main
+	local alt_title = options.show_file_info and self.render_titles.alt or nil
 	if main_title or state.has_playlist then
 		local padding = round(self.font_size / 2)
 		local left_aligned = options.top_bar_controls == 'left'
@@ -387,19 +447,35 @@ function TopBar:render()
 					border_color = bg,
 					clip = string.format('\\clip(%d, %d, %d, %d)', self.ax, ay, title_bx, by),
 				}
+				local inline_info = state.is_movie and alt_title or nil
+				local info_opts = {size = round(self.alt_title_size * 0.71), font = 'Arial', italic = true, wrap = 2,
+					color = 'c8c8c8', border = options.text_border * state.scale, border_color = bg, opacity = visibility}
+				local inline_gap = round(8 * state.scale)
+				local inline_width = inline_info and math.min(round(text_width(inline_info, info_opts) + padding * 2),
+					math.max(0, (title_bx - title_ax) * 0.6)) or 0
+				if input and input.visible then
+					inline_width = math.min(inline_width, math.max(0, title_bx - title_ax - round(160 * state.scale)))
+				end
+				local inline_space = inline_width > 0 and inline_width + inline_gap or 0
 				local rect_ideal_width = round(text_width(main_title, opts) + padding * 2)
 				local input_gap = round(8 * state.scale)
-				local title_room = title_bx - title_ax
+				local title_room = title_bx - title_ax - inline_space
 				local title_minimum = math.min(self.font_size * 3, title_room * 0.3)
 				local input_width = input and input:preferred_width(math.max(0, title_room - title_minimum - input_gap)) or 0
-				local main_bx = title_bx - (input_width > 0 and input_width + input_gap or 0)
+				local main_bx = title_bx - inline_space - (input_width > 0 and input_width + input_gap or 0)
 				local rect_width = math.min(rect_ideal_width, main_bx - title_ax)
 				local ax = left_aligned and main_bx - rect_width or title_ax
 				-- MOMOKA[topbar-back-glass] — 标题玻璃下沿同样让进 margin（与参考项目「上下各让 margin」一条）。
 				local by = by - margin
 				local title_rect = {ax = ax, ay = title_ay, bx = ax + rect_width, by = by, input_owner = self}
+				if inline_width > 0 then
+					local info_ax, info_bx = title_rect.bx + inline_gap, title_rect.bx + inline_gap + inline_width
+					info_opts.clip = string.format('\\clip(%d,%d,%d,%d)', info_ax, title_ay, info_bx, by)
+					ass:rect(info_ax, title_ay, info_bx, by, {color = bg, opacity = visibility * config.opacity.title, radius = state.radius})
+					ass:txt(info_ax + padding, ay + self.size / 2, 4, inline_info, info_opts)
+				end
 				if input_width > 0 then
-					input:place(title_rect.bx + input_gap, title_ay, title_rect.bx + input_gap + input_width, by, self.font_size)
+					input:place(title_rect.bx + inline_space + input_gap, title_ay, title_rect.bx + inline_space + input_gap + input_width, by, self.font_size)
 				end
 				opts.clip = string.format('\\clip(%d,%d,%d,%d)', self.ax, ay, title_rect.bx, by)
 
@@ -421,7 +497,7 @@ function TopBar:render()
 			-- 正下方**：左缘＝返回键玻璃的左缘（＝窗口左缘＋margin，用户令 2026-09-28 晚「左边的空隙要和上面
 			-- 的一样大」把整簇按 margin 内缩之后，返回键玻璃与自己正下方这一行仍共用同一条左缘），不再跟着
 			-- 主标题的左缘走（用户令 2026-09-28「移动到返回按钮的下方」）。top_bar_controls='left' 的老摆法照旧。
-			if alt_title and options.top_bar_alt_title_place == 'below' then
+			if alt_title and not state.is_movie and options.top_bar_alt_title_place == 'below' then
 				local by = title_ay + self.alt_title_size
 				-- MOMOKA[topbar-subline-branch] — 副标题前面缀一个「└ 」（用户令 2026-09-28 更晚「把这个添加到
 				-- 元数据的前面」）：参考项目 uosc 原版给**章节那一行**加的就是这个树干，这里照它画在副标题上 ——
@@ -469,7 +545,8 @@ function TopBar:render()
 				}
 				local subline_ax = left_aligned and title_bx or self.ax + margin
 				local rect_ideal_width = round(text_width(subline_plain, opts) + padding * 2)
-				local rect_width = math.min(rect_ideal_width, title_bx - subline_ax)
+				local subline_bx = network_ax and math.min(title_bx, network_ax - round(8 * state.scale)) or title_bx
+				local rect_width = math.max(0, math.min(rect_ideal_width, subline_bx - subline_ax))
 				local ax = left_aligned and subline_ax - rect_width or subline_ax
 				local bx = ax + rect_width
 				opts.clip = string.format('\\clip(%d, %d, %d, %d)', subline_ax, title_ay, bx, by)

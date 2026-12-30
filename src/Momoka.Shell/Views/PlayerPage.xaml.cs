@@ -11,30 +11,9 @@ using Momoka.Shell.Presentation;
 namespace Momoka.Shell.Views;
 
 /// <summary>
-/// The player's View: the visual tree, and every WinUI behaviour that cannot be expressed as a binding.
-/// What is playing, and everything decided about it, is <see cref="PlayerViewModel"/>'s — this file's
-/// job is the window, the pointer, the keyboard, and the chrome those three reveal.
-/// <para>
-/// It replaces five WinForms classes that between them ran to some three and a half thousand lines —
-/// the transport bar, its flyout, the volume rail, the skip button and the chrome timer — and it is
-/// shorter than any two of them, because the parts worth keeping were lifted out first:
-/// <see cref="ChromeReveal"/> owns the reveal rule and <see cref="SkipCoordinator"/> owns the 跳过
-/// offer, both in Core, both under test, neither knowing a framework exists.
-/// </para>
-/// <para>
-/// The split across the partials is by kind of work rather than by size: <c>Input</c> is the pointer,
-/// the gestures, the keys and the window commands; <c>Chrome</c> is the reveal rule's output, the hit
-/// tests and the seek bar's ticks and preview; <c>Menus</c> builds the six flyouts, whose rows are made
-/// on open because every one of them shows a current value; <c>Panels</c> draws the 统计 grid and the
-/// 播放信息 dialog; <c>SelfCheck</c> is the probes. Kept here: the fields those share, the wiring, and
-/// the view model's nine 「only the page can do this」 events.
-/// </para>
-/// <para>
-/// Nothing in any of them talks to Emby, to mpv or to the settings file. Where a gesture means a
-/// playback command the page calls one method on the view model and stops there; the seven things the
-/// view model cannot do for itself — take the window over, put it back, hide a cursor, place a preview
-/// box, redraw a tick layout — arrive as the events below.
-/// </para>
+/// 播放页视图负责 WinUI 视觉树、窗口、指针、键盘与浮层；播放决策归 <see cref="PlayerViewModel"/>。
+/// partial 按输入、浮层、菜单和诊断等职责拆分，本文件保留共用字段、接线与 ViewModel 事件适配。
+/// 页面不直接访问服务器、mpv 或设置文件；手势经 ViewModel 执行，窗口与布局请求通过事件返回。
 /// </summary>
 public sealed partial class PlayerPage : UserControl
 {
@@ -339,6 +318,7 @@ public sealed partial class PlayerPage : UserControl
         // 只沿片名与文件信息的笔画投影，保留原有玻璃浓度、字号和命中区域。
         TextInk.Attach(TitleInk, TitleText, blur: 2, opacity: 1);
         TextInk.Attach(SubtitleInk, SubtitleText, blur: 2, opacity: 1);
+        AttachNetworkSpeed();
 
         // 换主题时那两支画上去的颜色（退场底、以及 Palette 里那些）要跟着翻。本页没有登记进
         // ThemeHost.Register —— RequestedTheme 是写死的 Dark，见标记 —— 所以只能自己听一声。
@@ -1001,6 +981,7 @@ public sealed partial class PlayerPage : UserControl
 
         // The badge follows the edge rather than the state: status says the same thing some twenty times a
         // second, and the first edge of a playback is the file opening rather than anyone pressing anything.
+        RenderNetworkSpeed(_chrome.State.Title ? _chrome.TitleStrength : 0);
         if (!status.Loaded || _paused == status.Paused) return;
 
         var opening = _paused is null;

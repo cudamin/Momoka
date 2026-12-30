@@ -30,6 +30,8 @@ uosc 按文件名装成第二份 `main`，2026-09-19 撤）。集成模式的画
 
 窗口档按钮高 40，图标和文字按 14 DIP 设计，横向内边距 14，图文相隔 8，底边距控制行 12。全屏和最大化按 1.3 倍放大，连同 DPI 一起换算为显示像素。音量条在右侧时沿用它的右边距，提示的显隐和悬停不会移动音量热区。跳过提示出现时，预览与按钮至少相隔 8 个设计像素。超宽章名按字换行，极矮窗口在末行显示省略号。可选缩略图放不下时只保留章名和时间，空间恢复后再显示图片。
 
+2026-12-30 修改 `main.lua` 与 `elements/TopBar.lua`。独占播放的窗口按钮下方靠右显示实时下载速度，随标题栏显隐，缓冲时可单独显示；仅网络流显示有效读数，换片时清除旧值。文件信息与网速由宿主分别控制显隐；电影文件信息移到主标题右侧同一行，剧集与未知类型仍在第二行，长文本与网速及弹幕输入互相避让。修改后的 uosc 整体继续按 LGPL-2.1 提供。
+
 ## 出处与版本
 
 - 上游项目：https://github.com/tomasklaen/uosc ，基线版本 **5.12.0**（`main.lua` 里的 `uosc_version`）。
@@ -170,7 +172,9 @@ grep -rn "MOMOKA\[" assets/mpv-ui/scripts/uosc
      原样接在 `\1c&H` 后面，所以那里写的是 ASS 的 BBGGRR 顺序 —— 中性灰两个顺序同串，不踩坑）
      ＋**前缀「└ 」树干**（`MOMOKA[topbar-subline-branch]`，用户令 2026-09-28 更晚「把这个添加到元数据
      的前面」；参考项目 uosc 原版给**章节那一行**加的就是这个前缀，这里照它画在副标题上，量字宽与画字
-     都用带前缀的那一串，框宽跟着一起宽）。
+     都用带前缀的那一串，框宽跟着一起宽）。2026-12-30 起，电影文件信息移到主标题右侧同一行且不带树干，
+     剧集与未知类型仍用第二行；文件信息与实时网速均可独立关闭，隐藏不会改写原信息。窗口按钮下方靠右用浅灰字显示
+     `↓ 12.3 MB/s` 一类的下载速度；随标题栏显隐，网络缓冲时可单独显示。
      **2026-11-29 用户令「真斜体」**：这一行单独换用 **Arial**（`MOMOKA[topbar-subline-font]`）—— 雅黑
      只有合成倾斜，Arial 有真斜体字面，也自带「└」与「·」（Segoe UI 缺 U+2514，会回落到另一支，别换）；
      量、按 Arial 画。只动这一行，`osd-font` 仍是 Microsoft YaHei（菜单、时间码、主标题不变）；集成模式
@@ -284,9 +288,12 @@ JSON，shape 与 uosc MenuData 对齐；**只有**右键/菜单键呼出的画�
 文案，空串＝收摊；右下角那颗「跳过」按钮按它露面 —— 集成模式那颗是 XAML 的、独占模式画面在 mpv 窗口里
 故由宿主推文案给 uosc 画，见 `MOMOKA[skip-button]`，`elements/SkipButton.lua`；offer 站多久由宿主
 `SkipCoordinator` 判，点它回推 `momoka-skip-take`）与 `momoka-subline`（左上角第二行那句文件信息
-「文件大小 · 分辨率 · 视频编码 · 音频格式 · 组名」，空串＝收起；uosc 把它画在**返回按钮的正下方**，左缘＝窗口左缘，
-见 `MOMOKA[topbar-subline]`，`elements/TopBar.lua` 的 `set_subline`；集成模式那一行是 XAML 的
-`SubtitleBox`，两句同源，见 `PlaybackTitles.Subline`）。
+「文件大小 · 分辨率 · 视频编码 · 音频格式 · 组名」，空串＝收起；电影显示在主标题右侧同一行，剧集与未知类型显示在返回按钮下方的第二行。
+见 `MOMOKA[topbar-subline]`，`elements/TopBar.lua` 的 `set_subline`；集成模式由 XAML 的 `SubtitleBox` 同源呈现，
+见 `PlaybackTitles.Subline`）。宿主用 `momoka-player-display <show_file_info yes/no> <show_network_speed yes/no> <is_movie yes/no>`
+分别推送文件信息、网速的显示偏好及当前电影类型，前两项默认开启；只有第三项显式为 `yes` 才把文件信息移到标题右侧。
+网速来自 mpv 的 `cache-speed`（字节/秒），以 `demuxer-via-network` 区分网络流；未知或无效值、本地文件隐藏，
+已知零值显示 `↓ 0 B/s`，单位按每 1000 换档，除 `B/s` 外保留一位小数。`paused-for-cache` 只让缓冲时的网速临时露出。
 uosc 靠 mpv 属性观察自取其余全部状态（音量、轨道、章节的变化会自动反映到控制窗的选择器——它们读的
 是同一份 mpv 状态）。
 

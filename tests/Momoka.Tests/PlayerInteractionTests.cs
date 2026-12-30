@@ -1,6 +1,9 @@
+using System.Globalization;
 using System.Xml.Linq;
+using Momoka.Emby;
 using Momoka.Mpv;
 using Momoka.Playback;
+using Momoka.Shell.Presentation;
 using Momoka.Shell.Views;
 
 namespace Momoka.Tests;
@@ -29,6 +32,120 @@ internal static class PlayerInteractionTests
 
     internal static void Register()
     {
+        TestHarness.Test("播放页实时网速：十进制单位、零读数和未知值分别呈现", () =>
+        {
+            foreach (var (rate, expected) in new (double Rate, string Expected)[]
+            {
+                (0, "↓ 0 B/s"),
+                (1, "↓ 1 B/s"),
+                (999, "↓ 999 B/s"),
+                (1000, "↓ 1.0 KB/s"),
+                (1260, "↓ 1.3 KB/s"),
+                (1_000_000, "↓ 1.0 MB/s"),
+                (12_345_678, "↓ 12.3 MB/s"),
+                (1_000_000_000, "↓ 1.0 GB/s"),
+                (1_000_000_000_000, "↓ 1000.0 GB/s")
+            })
+                Assert.Equal(expected, NetworkSpeedDisplay.Format(rate));
+
+            foreach (var rate in new double?[] { null, -1, double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+                Assert.Null(NetworkSpeedDisplay.Format(rate), "未知或无效速率不得伪装成零下载");
+
+            var previousCulture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+                Assert.Equal("↓ 1.3 KB/s", NetworkSpeedDisplay.Format(1260));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previousCulture;
+            }
+        });
+
+        TestHarness.Test("播放页实时网速：关闭开关或本地播放立即隐藏，网络零读数保持可见", () =>
+        {
+            foreach (var enabled in new[] { false, true })
+                foreach (var network in new[] { false, true })
+                    foreach (var (rate, readout) in new (double? Rate, string? Readout)[]
+                    {
+                (null, null),
+                (0, "↓ 0 B/s"),
+                (1260, "↓ 1.3 KB/s"),
+                (-1, null),
+                (double.NaN, null)
+                    })
+                        Assert.Equal(enabled && network ? readout : null,
+                            NetworkSpeedDisplay.Readout(enabled, network, rate));
+
+            Assert.Equal("↓ 1.0 MB/s", NetworkSpeedDisplay.Readout(true, true, 1_000_000));
+            Assert.Null(NetworkSpeedDisplay.Readout(false, true, 1_000_000));
+            Assert.Null(NetworkSpeedDisplay.Readout(true, false, 1_000_000));
+            Assert.Null(NetworkSpeedDisplay.Readout(true, true, null));
+            Assert.Equal("↓ 0 B/s", NetworkSpeedDisplay.Readout(true, true, 0));
+        });
+
+        TestHarness.Test("播放页文件信息：电影按条目类型横排，单集与其他视频仍用副行", () =>
+        {
+            Assert.True(PlayerFileInfoLayout.Inline(new EmbyItem { Type = EmbyItemType.Movie }));
+            foreach (var type in new[] { EmbyItemType.Episode, EmbyItemType.Video, EmbyItemType.Series, EmbyItemType.Trailer, "" })
+                Assert.False(PlayerFileInfoLayout.Inline(new EmbyItem { Type = type }));
+            Assert.False(PlayerFileInfoLayout.Inline(null));
+        });
+
+        TestHarness.Test("播放页电影横排：短标题紧邻文件信息，长标题和窄窗共享可用宽度", () =>
+        {
+            Assert.Equal(new PlayerFileInfoLayout(100, 104, 200), PlayerFileInfoLayout.Fit(600, 100, 200, 1));
+            Assert.Equal(new PlayerFileInfoLayout(135, 139, 161), PlayerFileInfoLayout.Fit(300, 1000, 1000, 1));
+            Assert.Equal(new PlayerFileInfoLayout(120, 124, 41), PlayerFileInfoLayout.Fit(165, 1000, 1000, 1));
+            foreach (var scale in new[] { 1d, 1.3 })
+                foreach (var available in new[] { 0d, 80, 165, 300, 760 })
+                    foreach (var title in new[] { 40d, 1000 })
+                        foreach (var file in new[] { 100d, 1000 })
+                        {
+                            var layout = PlayerFileInfoLayout.Fit(available, title, file, scale);
+                            Assert.True(layout.TitleWidth >= 0 && layout.TitleWidth <= Math.Min(title, available));
+                            Assert.True(layout.TitleWidth >= Math.Min(title, Math.Min(available, 120 * scale)));
+                            Assert.True(layout.FileLeft >= layout.TitleWidth && layout.FileWidth >= 0);
+                            Assert.True(layout.FileWidth <= file && layout.FileLeft + layout.FileWidth <= available);
+                        }
+            var fullscreen = PlayerFileInfoLayout.Fit(165 * 1.3, 1000, 1000, 1.3);
+            Assert.True(Math.Abs(fullscreen.TitleWidth - 156) < 0.01 && Math.Abs(fullscreen.FileLeft - 161.2) < 0.01);
+        });
+
+        TestHarness.Test("播放页辅助信息：网速独立挂在右上层，电影文件信息复用标题区控件", () =>
+        {
+            var root = RepositoryRoot();
+            var views = Path.Combine(root, "src", "Momoka.Shell", "Views");
+            var document = XDocument.Load(Path.Combine(views, "PlayerPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            XElement Named(string name) => document.Descendants().Single(node => (string?)node.Attribute(x + "Name") == name);
+            var layer = Named("NetworkSpeedLayer");
+            Assert.True(ReferenceEquals(layer.Parent, Named("TitleStrip").Parent));
+            Assert.Equal("False", (string?)layer.Attribute("IsHitTestVisible"));
+            Assert.Equal("Top", (string?)layer.Attribute("VerticalAlignment"));
+            Assert.Equal("Collapsed", (string?)layer.Attribute("Visibility"));
+            var box = Named("NetworkSpeedBox");
+            Assert.True(ReferenceEquals(box.Parent, layer));
+            Assert.Equal("Right", (string?)box.Attribute("HorizontalAlignment"));
+            Assert.Null(box.Attribute("Background"));
+            Assert.Equal("{x:Bind ViewModel.NetworkSpeedVisibility, Mode=OneWay}", (string?)box.Attribute("Visibility"));
+            var speed = Named("NetworkSpeedText");
+            Assert.True(speed.Ancestors().Contains(box));
+            Assert.Equal("{x:Bind ViewModel.NetworkSpeedText, Mode=OneWay}", (string?)speed.Attribute("Text"));
+            Assert.Equal("Right", (string?)speed.Attribute("TextAlignment"));
+            Assert.Equal("NoWrap", (string?)speed.Attribute("TextWrapping"));
+            var file = Named("SubtitleText");
+            Assert.True(file.Ancestors().Contains(Named("PlayerFileInfo")));
+            Assert.Equal("{x:Bind ViewModel.FileInfoPrefix, Mode=OneWay}",
+                (string?)file.Elements().First(node => node.Name.LocalName == "Run").Attribute("Text"));
+            var model = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ViewModels", "PlayerViewModel.cs"));
+            Assert.Contains("OnPropertyChanged(nameof(IsMovieFileInfo));", model);
+            Assert.Contains("OnPropertyChanged(nameof(FileInfoPrefix));", model);
+            var cover = File.ReadAllText(Path.Combine(views, "PlayerPage.Cover.cs"));
+            Assert.Contains("case nameof(PlayerViewModel.IsMovieFileInfo):", cover);
+        });
+
         TestHarness.Test("集成播放标题和底排的淡出不移动时间轴，三档与键盘同一次收尾", () =>
         {
             var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");

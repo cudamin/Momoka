@@ -65,8 +65,17 @@ public sealed partial class PlayerPage
             case nameof(PlayerViewModel.DanmakuInputVisible):
             case nameof(PlayerViewModel.DanmakuCanSend):
             case nameof(PlayerViewModel.DanmakuSendStatus):
-            case nameof(PlayerViewModel.SubtitleVisibility):
                 ArrangeDanmakuInput();
+                break;
+            case nameof(PlayerViewModel.SubtitleVisibility):
+            case nameof(PlayerViewModel.IsMovieFileInfo):
+            case nameof(PlayerViewModel.Title):
+            case nameof(PlayerViewModel.Subtitle):
+                QueuePlayerFileInfoLayout();
+                break;
+            case nameof(PlayerViewModel.NetworkSpeedVisibility):
+                ArrangeDanmakuInput();
+                RenderNetworkSpeed(_chrome.State.Title ? _chrome.TitleStrength : 0);
                 break;
             case nameof(PlayerViewModel.SpeedValue):
                 if (_speedDrag is null) RenderSpeedNotches();

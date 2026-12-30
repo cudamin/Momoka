@@ -9,6 +9,7 @@
     <ShaderCoreProject Condition="'$(ShaderCoreProject)' == ''">$(MSBuildProjectDirectory)\..\..\src\Momoka.Core\Momoka.Core.csproj</ShaderCoreProject>
     <ShaderBackendSource Condition="'$(ShaderBackendSource)' == ''">$(MSBuildProjectDirectory)\..\..\src\Momoka.Core\Playback\LibMpvBackend.cs</ShaderBackendSource>
     <ShaderServiceSource Condition="'$(ShaderServiceSource)' == ''">$(MSBuildProjectDirectory)\..\..\src\Momoka.Core\Playback\PlaybackService.cs</ShaderServiceSource>
+    <ShaderDisplaySource Condition="'$(ShaderDisplaySource)' == ''">$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\ViewModels\PlayerViewModel.Display.cs</ShaderDisplaySource>
   </PropertyGroup>
   <ItemGroup>
     <!-- The linked synchronous TestHarness/ShaderTransactionTests have the same test-only

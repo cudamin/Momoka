@@ -6,7 +6,7 @@
 -- │ 基线：上游 uosc 5.12.0（见下方 uosc_version）。
 -- │ 改动日期：2026-09-19、2026-09-21、2026-09-23、2026-09-24、2026-09-26、2026-09-29、
 -- │           2026-10-07、2026-10-08、2026-10-11、2026-10-16、2026-10-18、2026-10-23、
--- │           2026-10-25、2026-11-02、2026-11-04、2026-11-07、2026-11-10、2026-11-20、2026-12-06、2026-12-16、2026-12-27、2026-12-28
+-- │           2026-10-25、2026-11-02、2026-11-04、2026-11-07、2026-11-10、2026-11-20、2026-12-06、2026-12-16、2026-12-27、2026-12-28、2026-12-30
 -- │
 -- │ 补丁清单（升级 uosc 时按此逐条重打）。每处改动都用 `MOMOKA[槽名]` 标记，
 -- │ 全仓一条命令即可枚举全部落点：
@@ -18,6 +18,7 @@
 -- │     MOMOKA[controls]      控制条默认值与排布（换集/选集/版本/画面菜单顶替播放列表入口）
 -- │     MOMOKA[chapter-step]  有至少两章时才在倍速尺两侧显示切章按钮
 -- │     MOMOKA[topbar]        无边框顶栏（系统标题栏不存在，顶栏画窗口按钮）
+-- │     MOMOKA[player-display] 宿主分别控制文件信息、网速显隐，并传入电影类型决定文件信息同排
 -- │     MOMOKA[color]         用户原配色（Fluent 深色一档）
 -- │     MOMOKA[topbar-pin]    右上角置顶按钮的状态来源：state.ontop 初值＋ontop 属性的观察器
 -- │                             （按钮本体与两档画法在 TopBar.lua，同一个槽名 —— 升级 uosc 时两处都要重打）
@@ -55,8 +56,8 @@
 -- │     MOMOKA[skip-keys]     由宿主随 offer 更新快捷键，支持确认、取消与自定义映射。
 -- │                             收起时恢复原按键职责，按钮元件只画图文并接收点击。
 -- │     MOMOKA[topbar-subline] 宿主 → uosc 的通道：momoka-subline <文件大小·分辨率·视频编码·音频格式·组名|空>
--- │                             写进顶栏副标题（第二行），空串＝收起。集成模式那一行是 XAML 的 SubtitleBox，
--- │                             独占模式由 uosc 顶栏画在返回按钮正下方 —— 两模式同源同显。
+-- │                             写进顶栏文件信息，空串＝收起。电影在主标题右侧，剧集与未知类型在第二行；
+-- │                             集成模式是 XAML 的 SubtitleBox，独占模式由 uosc 顶栏同源呈现。
 -- │     MOMOKA[click-pause]   轻点空白画面切换暂停的动作（命中区在 lib/utils.lua 的 render 里）；
 -- │                             含双击闸：单击押后到 mpv 的双击窗口外才证实，第二拍「按下」即撤
 -- │                             （撤在按下不撤在松开——独占全屏切换会把光标挪走、松开过不了位置闸）
@@ -108,9 +109,9 @@
 -- │                             更晚「元数据的字体加点灰色」）；左缘跟返回键玻璃同一条（窗口左缘＋margin）。
 -- │     MOMOKA[topbar-subline-branch] 副标题前面缀「└ 」树干（用户令 2026-09-28 更晚「把这个添加到元数据
 -- │                             的前面」；照参考项目 uosc 给章节行加的那个前缀）。
--- │     MOMOKA[topbar-subline] 顶栏副标题（第二行）由宿主经 momoka-subline 直接写进来（set_subline），
--- │                             挂在返回按钮正下方；顶栏的 top_bar_alt_title 选项留空、不吃模板
--- │                             —— 与集成模式那一行同源同显。
+-- │     MOMOKA[topbar-subline] 顶栏文件信息由宿主经 momoka-subline 直接写进来（set_subline），
+-- │                             电影在主标题右侧，剧集与未知类型在返回按钮下方；top_bar_alt_title 留空、不吃模板。
+-- │     MOMOKA[network-speed] 网络流的实时下载速度画在窗口按钮下方靠右，缓冲时可单独显示；换片清理旧读数。
 -- │     MOMOKA[topbar-no-chapter] 标题下方的「当前章节＋剩余时间」一行整段撤下（用户令 2026-09-28
 -- │                             「去掉独占模式下左上角标题下方的章节和时间」）；章节菜单（控制条那颗）照旧。
 -- │   elements/Volume.lua
@@ -355,6 +356,8 @@ defaults = {
 	top_bar_alt_title = '',
 	top_bar_alt_title_place = 'below',
 	top_bar_flash_on = 'video,audio',
+	show_file_info = true,
+	show_network_speed = true,
 
 	window_border_size = 0,
 
@@ -1321,10 +1324,19 @@ end)
 -- MOMOKA[topbar-subline] — 宿主 → uosc 的通道：左上角第二行那句文件信息（文件大小 · 分辨率 · 视频编码 · 音频格式 ·
 -- 组名，空串＝收起）。集成模式那一行是 XAML 的 SubtitleBox（PlayerViewModel.Subtitle 驱动）；独占模式画面在
 -- mpv 窗口里，那一行由 uosc 顶栏画，于是宿主把同一句话推过来（两模式同源、显示一致，用户令 2026-09-27、
--- 内容 2026-09-28 加分辨率）。主标题走 force-media-title，副标题走这条 —— TopBar 把它画在返回按钮正下方。
+-- 内容 2026-09-28 加分辨率）。主标题走 force-media-title，文件信息走这条；电影在主标题右侧，其余在返回按钮下方。
 -- 消息名照旧不与任何脚本绑定同名（MOMOKA[ui-bind]）：uosc 这边只有 register_script_message。
 mp.register_script_message('momoka-subline', function(text)
 	if Elements.top_bar then Elements.top_bar:set_subline(text or '') end
+end)
+
+-- MOMOKA[player-display] — The host owns both persistent display preferences.
+mp.register_script_message('momoka-player-display', function(file_info, network_speed, is_movie)
+	if file_info == 'yes' or file_info == 'no' then options.show_file_info = file_info == 'yes' end
+	if network_speed == 'yes' or network_speed == 'no' then options.show_network_speed = network_speed == 'yes' end
+	if is_movie == 'yes' or is_movie == 'no' then state.is_movie = is_movie == 'yes' end
+	if Elements.top_bar then Elements.top_bar:update_render_titles() end
+	request_render()
 end)
 
 -- MOMOKA[skip-button] — 宿主 → uosc 的通道：跳过片头/片尾的 offer 文案（空串＝收摊）。

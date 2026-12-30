@@ -5538,6 +5538,42 @@ internal static class PlaybackTests
 
     private static void RegisterPlayerMenu()
     {
+        Test("画面菜单：网速和文件信息是导航组的独立偏好开关", () =>
+        {
+            var navigation = PlayerMenuCatalog.Root.Single(node => node.Label == "导航");
+            var definitions = new[]
+            {
+                (Label: "显示实时网速", Action: PlayerMenuCatalog.NetworkSpeedAction, Property: PlayerMenuCatalog.NetworkSpeedSettingProperty, Id: "PlayerNetworkSpeedToggle"),
+                (Label: "显示文件信息", Action: PlayerMenuCatalog.FileInfoAction, Property: PlayerMenuCatalog.FileInfoSettingProperty, Id: "PlayerFileInfoToggle")
+            };
+            foreach (var definition in definitions)
+            {
+                var row = navigation.Children.Single(node => node.Label == definition.Label);
+                Assert.Equal(1, PlayerMenuCatalog.Flatten(PlayerMenuCatalog.Root).Count(node => node.Label == definition.Label));
+                Assert.Equal(PlayerMenuKind.Command, row.Kind);
+                Assert.Equal(definition.Action, row.HostAction);
+                Assert.Equal(definition.Id, row.AutomationId);
+                Assert.Equal(0, row.Commands.Count);
+                Assert.Equal(PlayerMenuRequirement.None, row.Requirement);
+                Assert.Equal(definition.Property, row.State?.Property);
+                Assert.Equal(PlayerMenuMatch.Bool, row.State?.Match);
+                Assert.True(PlayerMenuCatalog.Commands.Contains(row));
+                Assert.True(PlayerMenuCatalog.CheckProperties.Contains(definition.Property));
+                var other = definitions.Single(candidate => candidate.Property != definition.Property);
+                Assert.True(row.IsCheckedBy(new Dictionary<string, string?>
+                {
+                    [definition.Property] = "yes",
+                    [other.Property] = "no"
+                }));
+                Assert.False(row.IsCheckedBy(new Dictionary<string, string?>
+                {
+                    [definition.Property] = "no",
+                    [other.Property] = "yes"
+                }));
+                Assert.False(row.IsCheckedBy(new Dictionary<string, string?>()));
+            }
+        });
+
         Test("画面菜单：每一行都真的会做事", () =>
         {
             foreach (var node in PlayerMenuCatalog.Flatten(PlayerMenuCatalog.Root))

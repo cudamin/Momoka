@@ -89,6 +89,7 @@ internal sealed class MpvProcessHandle(Process process) : IPlaybackHandle, IPlay
     private Task? _outputDrain;
     private int _disposeStarted;
     private Task? _poller;
+    private Task? _networkSourceRead;
     /// <summary>
     /// Milliseconds, or -1 for "not known yet". A nullable double cannot be volatile, and the
     /// poller, the session's own polling call and the exit path all touch this from different
@@ -97,6 +98,8 @@ internal sealed class MpvProcessHandle(Process process) : IPlaybackHandle, IPlay
     private long _lastPositionMs = -1;
     private volatile string? _endReason;
     private volatile bool _stopRequested;
+    private volatile bool _inputEnded;
+    private long _networkSourceRevision;
 
     /// <summary>
     /// Written by the pipe's reader thread and by the position poller, both serialised by
@@ -104,6 +107,8 @@ internal sealed class MpvProcessHandle(Process process) : IPlaybackHandle, IPlay
     /// </summary>
     private PlayerStatus _status = new();
     private readonly object _statusGate = new();
+    private readonly Queue<(PlayerStatus Status, bool Changed, bool PauseChanged)> _statusNotifications = new();
+    private bool _publishingStatus;
 
     public bool HasControlChannel => _ipc is { IsConnected: true };
 
@@ -148,21 +153,53 @@ internal sealed class MpvProcessHandle(Process process) : IPlaybackHandle, IPlay
             _startup = await MpvIpcClient.ConnectAsync(pipeName, process.Id, TimeSpan.FromSeconds(10), giveUp.Token)
                 .ConfigureAwait(false)
                 ?? throw new InvalidOperationException("无法建立 mpv 安全启动通道，未发送播放请求");
-            _startup.Closed += () => Cancel(_finished);
+            _startup.Closed += () =>
+            {
+                Cancel(_finished);
+                Update(status => status with { NetworkSource = false, NetworkBytesPerSecond = null });
+            };
 
             if (enableControl)
             {
                 _ipc = _startup;
-                _ipc.FileEnded += reason => _endReason = reason switch
+                _ipc.FileStarted += () =>
                 {
-                    MpvEndFileReason.Eof or MpvEndFileReason.Error or MpvEndFileReason.Quit or MpvEndFileReason.Stop => reason,
-                    _ => MpvEndFileReason.Unknown
+                    Update(status =>
+                    {
+                        Interlocked.Increment(ref _networkSourceRevision);
+                        _inputEnded = false;
+                        _endReason = null;
+                        return status with { NetworkSource = false, NetworkBytesPerSecond = null };
+                    });
+                };
+                _ipc.FileLoaded += () =>
+                {
+                    if (_ipc is not { } ipc) return;
+                    var read = RefreshNetworkSourceAsync(ipc, Interlocked.Read(ref _networkSourceRevision));
+                    // Keep faults from every overlapping file read observable at disposal. Successful
+                    // completed batches can be dropped; each request is already bounded/cancellable.
+                    _networkSourceRead = _networkSourceRead is { IsCompletedSuccessfully: false } previous
+                        ? Task.WhenAll(previous, read) : read;
+                };
+                _ipc.FileEnded += reason =>
+                {
+                    Update(status =>
+                    {
+                        Interlocked.Increment(ref _networkSourceRevision);
+                        _inputEnded = true;
+                        _endReason = reason switch
+                        {
+                            MpvEndFileReason.Eof or MpvEndFileReason.Error or MpvEndFileReason.Quit or MpvEndFileReason.Stop => reason,
+                            _ => MpvEndFileReason.Unknown
+                        };
+                        return status with { NetworkSource = false, NetworkBytesPerSecond = null };
+                    });
                 };
                 _ipc.PropertyChanged += OnPropertyChanged;
                 // Position stays on the poller: time-pos would notify across the pipe on every frame.
                 foreach (var property in (string[])
                          ["pause", "duration", "volume", "mute", "speed", "paused-for-cache", "demuxer-cache-time", "track-list",
-                             "demuxer-cache-state", "cache", "demuxer-via-network", "chapter-list", "ab-loop-a", "ab-loop-b"])
+                             "demuxer-cache-state", "cache-speed", "cache", "demuxer-via-network", "chapter-list", "ab-loop-a", "ab-loop-b"])
                     await _ipc.ObservePropertyAsync(property, giveUp.Token).ConfigureAwait(false);
             }
 
@@ -213,12 +250,49 @@ internal sealed class MpvProcessHandle(Process process) : IPlaybackHandle, IPlay
         }
     }
 
+    private async Task RefreshNetworkSourceAsync(MpvIpcClient ipc, long revision)
+    {
+        try
+        {
+            // Do not wait on the reader callback: it must remain free to dispatch this reply.
+            // A single file-loaded read restores equal-valued network -> network transitions.
+            var reply = await ipc.RequestAsync(_finished.Token, "get_property", "demuxer-via-network").ConfigureAwait(false);
+            var network = reply is { IsSuccess: true } reading && reading.AsBoolean() == true;
+            Update(status => revision == Interlocked.Read(ref _networkSourceRevision)
+                && !_inputEnded && !_stopRequested && !_finished.IsCancellationRequested
+                    ? status with { NetworkSource = network } : status);
+        }
+        catch (Exception error) when (error is OperationCanceledException or ObjectDisposedException)
+        {
+            // Stop/pipe disposal invalidates this file's pending read.
+        }
+        catch (IOException error)
+        {
+            Log.Debug(Category, "读取本文件网络来源时控制通道已关闭：" + error.GetType().Name);
+        }
+    }
+
     private void OnPropertyChanged(string name, MpvIpcMessage message)
     {
         if (name == "track-list")
         {
             var tracks = HttpTransport?.OriginalTracks(ParseTracks(message.Data)) ?? ParseTracks(message.Data);
             if (tracks.Count > 0) TracksChanged?.Invoke(tracks);
+            return;
+        }
+        if (name == "demuxer-via-network")
+        {
+            Update(status =>
+            {
+                // A fresh observed value outranks an earlier file-loaded request, even within
+                // one file; its asynchronous reply must not undo this newer observation.
+                Interlocked.Increment(ref _networkSourceRevision);
+                return status with
+                {
+                    NetworkSource = !_stopRequested && !_finished.IsCancellationRequested
+                    && !_inputEnded && message.AsBoolean() == true
+                };
+            });
             return;
         }
 
@@ -233,8 +307,12 @@ internal sealed class MpvProcessHandle(Process process) : IPlaybackHandle, IPlay
             "paused-for-cache" => message.AsBoolean() is { } waiting ? status with { Buffering = waiting } : status,
             "demuxer-cache-time" => message.AsDouble() is { } cache ? status with { CacheEnd = Math.Max(0, cache) } : status,
             "demuxer-cache-state" => status with { Cache = message.Data is { } data ? TimelineCache.Parse(data) : TimelineCache.Empty },
+            "cache-speed" => status with
+            {
+                NetworkBytesPerSecond = !_stopRequested && !_finished.IsCancellationRequested && !_inputEnded
+                    && message.AsDouble() is { } rate && double.IsFinite(rate) && rate >= 0 ? rate : null
+            },
             "cache" => status with { CacheMode = message.AsString() ?? "auto" },
-            "demuxer-via-network" => status with { NetworkSource = message.AsBoolean() == true },
             "chapter-list" => status with { Chapters = ParseChapters(message.Data) },
             "ab-loop-a" => status with { LoopA = message.AsDouble() },
             "ab-loop-b" => status with { LoopB = message.AsDouble() },
@@ -244,27 +322,60 @@ internal sealed class MpvProcessHandle(Process process) : IPlaybackHandle, IPlay
 
     /// <summary>
     /// Folds a change into the snapshot and tells the chrome, but only when something it draws
-    /// actually moved. Under a lock because two threads produce changes — the pipe's reader and
-    /// the position poller — and a lost update here would leave the bar showing a stale value
-    /// until the next unrelated notification.
+    /// actually moved. The reader, poller and file-loaded read can finish concurrently. Queue
+    /// under the snapshot lock, then let one drainer notify outside it so subscribers see the
+    /// same order as the stored snapshots without running unknown code under the lock.
     /// </summary>
     private void Update(Func<PlayerStatus, PlayerStatus> change)
     {
-        PlayerStatus status;
-        bool differs;
-        bool pauseChanged;
-
         lock (_statusGate)
         {
             var previous = _status;
-            status = change(previous);
-            differs = status.DiffersFrom(previous);
-            pauseChanged = status.Paused != previous.Paused;
+            var status = change(previous);
+            var differs = status.DiffersFrom(previous);
+            var pauseChanged = status.Paused != previous.Paused;
             _status = status;
+            if (!differs && !pauseChanged) return;
+            _statusNotifications.Enqueue((status, differs, pauseChanged));
+            if (_publishingStatus) return;
+            _publishingStatus = true;
         }
+        try
+        {
+            while (true)
+            {
+                (PlayerStatus Status, bool Changed, bool PauseChanged) next;
+                lock (_statusGate)
+                {
+                    if (!_statusNotifications.TryDequeue(out next))
+                    {
+                        _publishingStatus = false;
+                        return;
+                    }
+                }
+                if (next.Changed) NotifyStatus(StatusChanged, next.Status);
+                if (next.PauseChanged) NotifyStatus(PauseChanged, next.Status.Paused);
+            }
+        }
+        catch
+        {
+            lock (_statusGate) _publishingStatus = false;
+            throw;
+        }
+    }
 
-        if (differs) StatusChanged?.Invoke(status);
-        if (pauseChanged) PauseChanged?.Invoke(status.Paused);
+    private static void NotifyStatus<T>(Action<T>? handlers, T value)
+    {
+        if (handlers is null) return;
+        foreach (Action<T> handler in handlers.GetInvocationList())
+        {
+            try { handler(value); }
+            catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
+            {
+                // A faulty observer must be visible without blocking newer snapshots or other observers.
+                Log.Warn(Category, "处理外部播放器状态的订阅者抛出异常", error);
+            }
+        }
     }
 
     /// <summary>
@@ -312,6 +423,7 @@ internal sealed class MpvProcessHandle(Process process) : IPlaybackHandle, IPlay
     {
         await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         Cancel(_finished);
+        Update(status => status with { NetworkSource = false, NetworkBytesPerSecond = null });
         if (_ipc is not null)
         {
             try
@@ -344,6 +456,7 @@ internal sealed class MpvProcessHandle(Process process) : IPlaybackHandle, IPlay
     public async Task StopAsync()
     {
         _stopRequested = true;
+        Update(status => status with { NetworkSource = false, NetworkBytesPerSecond = null });
         HttpTransport?.Cancel();
 
         if (_startup is { IsConnected: true })
@@ -631,6 +744,7 @@ internal sealed class MpvProcessHandle(Process process) : IPlaybackHandle, IPlay
         }
 
         if (_startup is not null) await _startup.DisposeAsync().ConfigureAwait(false);
+        var networkReads = _networkSourceRead;
         if (_outputDrain is not null)
         {
             try
@@ -646,5 +760,8 @@ internal sealed class MpvProcessHandle(Process process) : IPlaybackHandle, IPlay
         _finished.Dispose();
         process.Dispose();
         if (HttpTransport is { } transport) await transport.DisposeAsync().ConfigureAwait(false);
+        // Programming faults from any overlapping read remain observable after owned resources
+        // have been released. Expected pipe/cancellation failures are handled in the read itself.
+        if (networkReads is not null) await networkReads.ConfigureAwait(false);
     }
 }

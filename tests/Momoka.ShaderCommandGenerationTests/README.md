@@ -19,6 +19,7 @@
 
 ## 真实生产边界
 
+- 播放辅助信息同步另从当前 `PlayerViewModel.Display.cs` 原样提取 `PushPlayerDisplayAsync`，与真实 `QueuePictureCommand` 一起执行；匿名端点控制首笔完成时机，检查后续串行、执行时读取最新开关与电影状态、播放／文件代次和管线变化拒绝旧请求、拒绝／异常日志与队列恢复。来源哈希单独记录 `Display`；不创建窗口或证明真实 uosc 画面。
 - 直接引用当前 Core：运行完整的 PlaybackService 事务、Lifecycle 的 HandOver/Swap/接班/关闭路径。
 - 每次构建通过 [共享提取目标](ExtractNativeControl.targets) 原样提取整个 LibMpvHandle、LibMpvLifetimeGate，以及 LibMpvBackend.Run/Describe 的 UTF-8 命令 marshalling；LibMpvNodes/LibMpvFrame/MpvListValue 链接实际源码。自然EOF专项复用这个完整源码边界，不复制一份handle模型；本42项仍单独运行。
 - 从当前 PlayerViewModel.Mpv.cs 原样提取 QueuePictureCommand 和 ChangeShaderGroupAsync，只替换字段/反馈枚举边界；因此 UI 不提交的断言不是复制已修模型。

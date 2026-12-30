@@ -21,6 +21,47 @@ internal static partial class SettingsTests
 
     public static void Register()
     {
+        Test("播放页信息开关：旧配置默认显示，两个开关可独立保存恢复", () =>
+        {
+            using var temp = new FixtureDirectory();
+            var paths = new AppPaths(temp.FullName);
+            var store = new SettingsStore(paths, Protector);
+            File.WriteAllText(paths.SettingsFile, """{"SchemaVersion":2,"Playback":{"AutoPlayNextEpisode":true}}""");
+            var settings = store.LoadStrict();
+            Assert.True(settings.Playback.ShowNetworkSpeed);
+            Assert.True(settings.Playback.ShowFileInfo);
+            foreach (var (networkSpeed, fileInfo) in new[] { (false, true), (true, false), (false, false), (true, true) })
+            {
+                settings.Playback.ShowNetworkSpeed = networkSpeed;
+                settings.Playback.ShowFileInfo = fileInfo;
+                store.Save(settings);
+                var restarted = new SettingsStore(paths, Protector).LoadStrict();
+                Assert.Equal(networkSpeed, restarted.Playback.ShowNetworkSpeed);
+                Assert.Equal(fileInfo, restarted.Playback.ShowFileInfo);
+                var restored = new AppSettings();
+                SettingsPreferences.Apply(restored, SettingsPreferences.ToBackupDocument(restarted));
+                Assert.Equal(networkSpeed, restored.Playback.ShowNetworkSpeed);
+                Assert.Equal(fileInfo, restored.Playback.ShowFileInfo);
+                SettingsPreferences.Apply(restored, new AppSettings());
+                Assert.True(restored.Playback.ShowNetworkSpeed);
+                Assert.True(restored.Playback.ShowFileInfo);
+            }
+        });
+
+        Test("播放页信息开关：非布尔配置不写回，严格读取拒绝", () =>
+        {
+            using var temp = new FixtureDirectory();
+            var paths = new AppPaths(temp.FullName);
+            var store = new SettingsStore(paths, Protector);
+            foreach (var property in new[] { "ShowNetworkSpeed", "ShowFileInfo" })
+            {
+                var invalid = "{\"SchemaVersion\":2,\"Playback\":{\"" + property + "\":[]}}";
+                File.WriteAllText(paths.SettingsFile, invalid);
+                Assert.Throws<JsonException>(() => store.LoadStrict());
+                Assert.Equal(invalid, File.ReadAllText(paths.SettingsFile));
+            }
+        });
+
         Test("弹幕匹配失败提示：缺字段默认开启，关闭后可重读、备份还原和恢复默认", () =>
         {
             using var temp = new FixtureDirectory();

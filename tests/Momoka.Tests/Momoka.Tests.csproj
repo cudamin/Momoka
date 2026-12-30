@@ -27,6 +27,7 @@
     <Compile Include="..\..\src\Momoka.Shell\Views\MusicVolumeWheel.cs" Link="Shell\MusicVolumeWheel.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Presentation\EpisodeGroupPaging.cs" Link="Shell\EpisodeGroupPaging.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Presentation\RadioChoiceState.cs" Link="Shell\RadioChoiceState.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Presentation\PlayerFileInfoLayout.cs" Link="Shell\PlayerFileInfoLayout.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Services\FnNasLibraryRemovalService.cs" Link="Shell\FnNasLibraryRemovalService.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Services\PlayerDanmakuHost.cs" Link="Shell\PlayerDanmakuHost.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\DanmakuRevisionTracker.cs" Link="Shell\DanmakuRevisionTracker.cs" />
@@ -136,7 +137,7 @@
             "        fixture.ReloadRow();\n        return fixture.ReloadFinish;\n    }\n" +
             "    private Task ReapplyPlaybackPreferencesAsync(string notice, string? startupReadFailure = null) => fixture.Push(notice, startupReadFailure);\n" +
             "    private static class ThemeHost { internal static void Apply(UiSettings ui) { } }\n" +
-            "    private static class ShellPrefs { internal static void Apply(UiSettings ui) { } internal static void ApplySidebar(UiSettings ui) { } internal static void ApplyTrailers(TrailerSettings trailer) { } internal static void ApplyShortcuts() { } internal static void ApplyDanmaku() { } internal static void ApplySubtitleTranslation() { } internal static void ApplyActivationClick() { } internal static void ApplyEmbyRealtime(UiSettings ui) { } }\n" +
+            "    private static class ShellPrefs { internal static void Apply(UiSettings ui) { } internal static void ApplySidebar(UiSettings ui) { } internal static void ApplyTrailers(TrailerSettings trailer) { } internal static void ApplyShortcuts() { } internal static void ApplyDanmaku() { } internal static void ApplySubtitleTranslation() { } internal static void ApplyActivationClick() { } internal static void ApplyPlayerDisplay() { } internal static void ApplyEmbyRealtime(UiSettings ui) { } }\n" +
             reapply + "\n    internal Task Run(string notice) => ReapplyAndReloadAsync(notice);\n" +
             "    internal Task ReloadOnly() => ReloadAsync();\n}\n";
         Directory.CreateDirectory(Path.GetDirectoryName(Output));

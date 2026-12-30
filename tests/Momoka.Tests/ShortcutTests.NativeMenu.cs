@@ -115,7 +115,7 @@ internal static partial class ShortcutTests
             var bound = PlayerMenuCatalog.Commands.Where(node => node.Shortcut != null)
                 .ToDictionary(node => node.Shortcut!, StringComparer.Ordinal);
             Assert.Equal(116, bound.Count);
-            foreach (var row in PlayerMenuCatalog.Commands.Where(node => node.Shortcut == null))
+            foreach (var row in PlayerMenuCatalog.Commands.Where(node => node.Shortcut == null && node.HostAction is null))
             {
                 Assert.True(row.State is { Radio: true }, row.Label);
                 Assert.Equal($"set|{row.State!.Property}|{row.State.Value}", string.Join('|', row.Commands.Single()), row.Label);

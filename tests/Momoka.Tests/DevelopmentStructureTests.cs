@@ -125,6 +125,15 @@ internal static class DevelopmentStructureTests
             var readme = File.ReadAllText(Path.Combine(Root(), "tests", "Momoka.ArchitectureTests", "README.md"));
             Assert.Contains("基线（13）", readme);
         });
+        Test("开发结构：播放辅助信息职责写入源码地图", () =>
+        {
+            var map = File.ReadAllText(Path.Combine(Root(), "docs", "源码结构.md"));
+            foreach (var file in new[] { "PlayerViewModel.Display.cs", "PlayerPage.Display.cs", "PlayerFileInfoLayout.cs", "PlayerPage.Danmaku.cs" })
+                Assert.Contains(file, map);
+            Assert.Contains("独占显示契约", map);
+            Assert.Contains("独立浮层、缓冲显隐与两档尺寸", map);
+            Assert.Contains("依据实际文字宽度分配电影同排标题和文件信息", map);
+        });
         Test("开发结构：ViewModel 单文件不超过行数预算", () =>
         {
             var files = Directory.GetFiles(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels"), "*.cs");

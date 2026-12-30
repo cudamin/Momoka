@@ -66,6 +66,16 @@ internal static partial class LibMpvNative
         return -10;
     }
 
+    internal static int mpv_get_property_flag(IntPtr context, string name, int format, out int data)
+    {
+        Boundary.Reads.Add(name);
+        if (name != "demuxer-via-network" || format != FormatFlag)
+            throw new AssertionException("未安排的标志读取：" + name);
+        var known = Boundary.Flags.TryGetValue(name, out var flag);
+        data = flag ? 1 : 0;
+        return known ? 0 : -10;
+    }
+
     internal static int mpv_get_property_int64(IntPtr context, string name, int format, out long data)
     {
         Boundary.Reads.Add(name);

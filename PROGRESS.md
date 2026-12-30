@@ -7,6 +7,18 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 播放页实时网速与文件信息独立开关（工作树 player-network-speed）
+
+- 工作树 `C:/Users/89400/Momoka/.claude/worktrees/player-network-speed`，分支 `codex/player-network-speed`，基点 `6619d64e`。实现与本条记录同提交，提交号由本树 Git 历史及 `artifacts/player-display/final-evidence.json` 回读；尚未合入 master，未推送，台账第 338 条保持开放。
+- 网速放在右上窗口按钮下方并靠右对齐，随标题栏显隐，网络缓冲时可单独显示。读数使用当前媒体的 `cache-speed` 与 `demuxer-via-network`：有效零值显示 `↓ 0 B/s`，未知、无效与本地来源隐藏；换片清除旧读数，集成 libmpv 与独占管线分别处理观察事件和文件代次。
+- 右键菜单「导航」增加「显示实时网速」「显示文件信息」两个独立勾选项，均默认开启，分别保存、重读、备份恢复与恢复默认。关闭文件信息保留主标题；电影文件信息移到标题右侧同一行，剧集仍在下方副行。集成 XAML 与独占 uosc 共用菜单和偏好契约；窄窗长文字由各自分配宽度处理，集成省略，uosc 裁切。
+- 独占显示偏好复用 VM 现有 `QueuePictureCommand` 按实例串行推送，入队捕获播放／文件代次，执行时读取最新开关和电影状态，旧请求过期即丢弃；拒绝与异常保留日志。电影标题与文件信息在绑定文字写入后合并重排，覆盖固定窗口内只改文字的布局入口。
+- 本树 Release 构建 0 警告、0 错误；受影响主测试 849/849、native 生命周期专项 53/53、显示同步专项 79/79、Lua 117/117、程序集架构 17/17 均通过，失败和跳过均为 0。显示同步专项原样提取生产队列／推送方法；本轮修复前方法快照有效红灯 5 项，最终全绿。PlayerPage 类型族 14597/14599、PlayerViewModel 6196/6202，未放宽预算。报告在 `artifacts/player-display/` 与 `artifacts/uosc/network-speed-docs-final/`。
+- 主屏 `playback` 分区最终 18/18，报告 `artifacts/probes/20261230-153943-playback-5956e0f4/`，PID 24436、退出 0；六张 `player-display-*-screen.png` 已逐张审阅，覆盖同排、两项隐藏、620 窄窗、全屏及缓冲独显。四种组合均通过正式 MenuFlyout 控件的 UIA Invoke 进入并严格读回匿名设置；固定窗口文字短→长→短重排通过；故意将网速宽度改为 3200 的负例被布局检查拒绝。首轮 17/18 失败报告 `artifacts/probes/20261230-153135-playback-e260b4b3/` 保留：透明容器上沿被当作文字上沿，修正为核对 TextBlock 布局框；实测文字上沿 41/53、按钮底边 39/51，生产摆位未变，不作逐字形像素证明。
+- 独占本地样片探针 PID 26016、退出 0，约 32 秒内完成同窗换片、电影同排／剧集副行／隐藏、关闭和重启，所有本轮窗口已消失。证据 `artifacts/player-display/standalone-final/logs/`；三张文件信息实屏已逐张审阅，电影同排文字可读且避开窗口键；副行亮像素基准／电影／剧集／隐藏为 0/0/421/0。新增采样及恢复用时 1395ms，复用原 2600ms 等待预算，75 秒总截止未变。
+- 文档、验证技能、政策反例、差异、格式与凭据检查及发布／快捷方式结果汇总在 `artifacts/player-display/final-evidence.json`，桌面入口为「播放信息」，只指向本树无探针完整发布件；许可与批准载荷按原清单核验，未替换 native 或扩大批准范围。本批作为完整的播放辅助信息功能提交，电影同排为同一信息区布局，配套测试、脚本摘要与功能一同回滚。
+- 证据边界：集成截图背景是匿名夹具图，已知网速由假句柄给出；控件操作是 UIA Invoke。本地样片不证明真实网速、真实独占菜单或物理输入。真实网络与服务器、外部 mpv、物理键鼠、跨 DPI、真实高对比度和读屏未覆盖；分支检查不代替合并后的统一验证。
+
 # 2026-12-30 Windows CI 红灯修复：音乐页关闭键颜色与置顶按下测试切片
 
 - 主树 `636baec6` 的 Windows CI 失败两项：`MusicPlayerPage.xaml` 关闭键的四处十六进制颜色让硬编码颜色从 0 增至 8；`Momoka.PlayerInputRecoveryTests` 新增的 Roslyn 源码切片让生产切片测试工程达到 20，超过 19 上限。

@@ -41,6 +41,12 @@ public sealed class MpvIpcClient : IAsyncDisposable
     /// <summary>Fired when mpv finishes a file, with the raw mpv reason.</summary>
     public event Action<string>? FileEnded;
 
+    /// <summary>Fired when mpv begins a file, including playlist expansion and automatic continuation.</summary>
+    public event Action? FileStarted;
+
+    /// <summary>Fired when the current file has finished loading.</summary>
+    public event Action? FileLoaded;
+
     /// <summary>Fired once when the pipe closes, whatever the cause.</summary>
     public event Action? Closed;
 
@@ -170,6 +176,12 @@ public sealed class MpvIpcClient : IAsyncDisposable
 
         switch (message.Event)
         {
+            case "start-file":
+                Raise(() => FileStarted?.Invoke());
+                break;
+            case "file-loaded":
+                Raise(() => FileLoaded?.Invoke());
+                break;
             case "property-change" when message.PropertyName is { } name:
                 message = message with { SampleTimestamp = System.Diagnostics.Stopwatch.GetTimestamp() };
                 Raise(() => PropertyChanged?.Invoke(name, message));

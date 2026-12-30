@@ -41,7 +41,7 @@ public sealed partial class PlayerPage
         DanmakuInputBox.FontSize = SendDanmakuButton.FontSize = ThemeHost.CurrentProfile.Scale(body);
         var contrast = _timelineAccessibility.HighContrast;
         RequestedTheme = contrast ? ElementTheme.Default : ElementTheme.Dark;
-        TitleInk.Visibility = SubtitleInk.Visibility = contrast ? Visibility.Collapsed : Visibility.Visible;
+        TitleInk.Visibility = SubtitleInk.Visibility = NetworkSpeedInk.Visibility = contrast ? Visibility.Collapsed : Visibility.Visible;
         if (Resources.TryGetValue("PlayerAcrylicBackdrop", out var backdropObj) && backdropObj is SystemBackdrop backdrop)
             SpeedWheelFlyout.SystemBackdrop = !contrast && ThemeHost.TransparencyEnabled ? backdrop : null;
 

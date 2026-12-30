@@ -29,6 +29,7 @@
 | [片库详情首键](library-search.md#片库详情首键) | `InspectLibraryDetailKeyboard` | 宽窄与切视图后分别验证详情首键和返回原卡 | 待验，程序移焦单列 |
 | [筛选键鼠往返](library-search.md#筛选键鼠往返) | `InspectFilterInput` | 鼠标和键盘交替打开、关闭筛选，核对退场反向、遮罩命中、焦点和离页返回 | 按本次实际输入回执与主屏实拍判定 |
 | [音乐列表与随机播放](music-library.md) | `page-tabs` 匿名侧栏与 `music-controls` 播放控件 | 重进歌曲顺序不变，读取失败可重试，随机播放开关在本机保存 | 自动化范围见本次分区报告，实服待验 |
+| [播放页文件信息与实时网速](players.md) | `playback` 分区「播放辅助信息开关与实时网速」的匿名播放句柄与真实右键菜单控件 | 两个显示开关独立生效，片名保留，关闭与重开后的勾选和显示一致 | 按本轮 `player-display.txt` 和实屏判定；真实网络、独占与外部 mpv 另验 |
 | [剧集与单集详情](detail-view.md) | `InspectDetail`、`InspectFile`、`InspectMoviePilotDetail` | 详情标题与季集正确，MoviePilot 选季取消后操作可用，核对搜索菜单、文件统计与拖窗帧 | 待验 |
 | [设置、外观与快捷键](settings-search.md) | `InspectSettingsOpening` | 搜索定位高级项并接收焦点，颜色与字体可恢复，快捷键分类和搜索联动，改绑后刷新，设置窗口可关闭再重开 | 待验 |
 | [版本更新横幅](settings-search.md) | `shell` 分区的匿名更新源和模拟浏览器 | 启动时只提示正式版更新。手动检查可查看预发布版，点击「打开下载页」直达对应版本的发布页 | 自动化结果见本次分区报告，外部浏览器另验 |

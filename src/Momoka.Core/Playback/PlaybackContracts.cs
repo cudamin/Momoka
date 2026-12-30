@@ -468,6 +468,8 @@ public readonly record struct PlayerStatus
     public TimelineCache Cache { get; init; } = TimelineCache.Empty;
     public string CacheMode { get; init; } = "auto";
     public bool NetworkSource { get; init; }
+    /// <summary>Current media input bytes per second; zero is observed idle input, null is unavailable.</summary>
+    public double? NetworkBytesPerSecond { get; init; }
     public IReadOnlyList<SkipChapter>? Chapters { get; init; }
     public double? LoopA { get; init; }
     public double? LoopB { get; init; }
@@ -536,6 +538,7 @@ public readonly record struct PlayerStatus
         || Math.Abs(Position - other.Position) >= 0.25
         || Math.Abs(CacheEnd - other.CacheEnd) >= 1
         || CacheMode != other.CacheMode || NetworkSource != other.NetworkSource
+        || NetworkBytesPerSecond != other.NetworkBytesPerSecond
         || (Cache ?? TimelineCache.Empty).DiffersFrom(other.Cache ?? TimelineCache.Empty)
         || LoopA != other.LoopA || LoopB != other.LoopB
         || !ReferenceEquals(Chapters, other.Chapters) && (Chapters is null || other.Chapters is null

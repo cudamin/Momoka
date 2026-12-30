@@ -221,6 +221,7 @@
     <Compile Remove="ShellNavigationProbe.PlaybackReturn.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerChromePointer.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerPin.cs" />
+    <Compile Remove="ShellNavigationProbe.PlayerDisplay.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerQueue.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerSkip.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerSpeed.cs" />
