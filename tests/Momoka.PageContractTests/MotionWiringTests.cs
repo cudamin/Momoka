@@ -1021,6 +1021,7 @@ internal static class MotionWiringTests
             Check("随数据出现的分区", Number("VisibilityReveal.cs", "EnterOpacity") + "→1", "首次上树");
             Check("登录步骤", Number("VisibilityReveal.cs", "StepMilliseconds") + "ms", "StepOffset");
             Check("普通页面进入", "115ms", "9 DIP", "关联成功");
+            Check("来源／页签等内容切换", "侧栏收藏换账号", "150ms", "6 DIP", "重复选择", "分页追加", "RevealWallIfReset");
             Check("普通浮层与音乐栏", Number("SurfaceMotion.cs", "EnterMilliseconds") + "ms",
                 Number("SurfaceMotion.cs", "ExitMilliseconds") + "ms", "反向");
             Check("分集行入口", "4 DIP", "165ms", "回收");

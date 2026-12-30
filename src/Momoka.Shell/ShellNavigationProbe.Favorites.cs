@@ -347,6 +347,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task FavoriteAccountsAsync()
     {
         using var fixture = CreateFixture();
+        using var preference = new ProbeMotionScope();
         await fixture.SelectAsync("a.invalid", "账号甲");
         var first = fixture.Session.Capture();
         await fixture.SelectAsync("b.invalid", "账号乙");
@@ -418,11 +419,27 @@ internal sealed partial class ShellNavigationProbe
             Require(BrushColor(check.Foreground) == ThemeHost.ToColor(ThemeHost.Current.Colors.Accent),
                 "收藏账号菜单的勾没有用强调色（EgMenuCheckIconStyle）");
             await SaveProbeScreenAsync("favorites-accounts-menu-screen.png", OpenMenuPopup());
-            ((Flyout)button.Flyout).Hide();
-
+            var list = Get<ListView>(page, "FavoriteAccountList");
+            var choice = list.Items.OfType<FavoriteAccountEntry>().Single(row => row.Key == second.Key);
+            var container = (ListViewItem)list.ContainerFromItem(choice);
+            var rowPeer = FrameworkElementAutomationPeer.CreatePeerForElement(container);
+            var listPeer = FrameworkElementAutomationPeer.CreatePeerForElement(list);
+            var itemPeer = listPeer?.GetChildren()?.Where(child => child.GetAutomationControlType() == AutomationControlType.ListItem)
+                .ElementAtOrDefault(list.IndexFromContainer(container));
+            var choose = itemPeer?.GetPattern(PatternInterface.Invoke) as IInvokeProvider
+                ?? rowPeer?.GetPattern(PatternInterface.Invoke) as IInvokeProvider
+                ?? throw new InvalidOperationException($"收藏账号选项不可调用：{itemPeer?.GetType().Name} / {rowPeer?.GetType().Name}");
+            var wall = Get<ItemsView>(page, "CardWall");
+            HomeMotion.ApplyPreference(true);
+            Require(HomeMotion.CurrentBoard(wall) is null, "首次进入收藏时额外启动整墙切换");
             var before = reads.Count;
-            await page.ViewModel.ChooseFavoriteAccountAsync(second.Key);
+            choose.Invoke();
+            if (HomeMotion.AnimationsEnabled)
+                await SampleLibraryMotionAsync("收藏账号切换", wall, () => wall.Opacity, screen: "favorites-accounts-changing-screen.png");
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy && page.ViewModel.Cards.Count == 1);
+            await UntilAsync(() => HomeMotion.CurrentBoard(wall) is null && !button.Flyout.IsOpen);
+            Require(wall.Opacity == 1 && button.FocusState != FocusState.Unfocused, "切换收藏账号后结果或焦点未复位");
+            await RequireChevronAsync(button, false);
             Require(page.ViewModel.Cards[0].Item.Id == "favorite-b" && page.ViewModel.Cards[0].Scope?.Key == second.Key,
                 "按账号筛选后仍混入其他账号");
             Require(page.ViewModel.FavoriteAccountLabel == "b.invalid · 账号乙", "账号筛选按钮没有跟随选中账号");
@@ -438,11 +455,14 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAtClientSizeAsync(page, 1280, 900);
             RequireFavoritesHeader(page);
 
+            await page.ViewModel.ChooseFavoriteAccountAsync(second.Key);
             await page.ViewModel.ChooseFavoriteAccountAsync("missing");
+            Require(HomeMotion.CurrentBoard(wall) is null, "重复或无效的收藏账号重播了结果切换");
             Require(page.ViewModel.Cards.Count == 1 && page.ViewModel.FavoriteAccountLabel == "b.invalid · 账号乙",
                 "未知账号改变了收藏筛选");
 
             reads.Clear();
+            HomeMotion.ApplyPreference(false);
             holdSecond = true;
             var switching = page.ViewModel.ChooseFavoriteAccountAsync(null);
             await UntilAsync(() => reads.Any(read => read.Host == "b.invalid"));
@@ -458,6 +478,7 @@ internal sealed partial class ShellNavigationProbe
 
             await page.ViewModel.ChooseFavoriteAccountAsync(null);
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy && page.ViewModel.Cards.Count == 2);
+            Require(HomeMotion.CurrentBoard(wall) is null && wall.Opacity == 1, "关闭动画后收藏账号切换仍有残留");
             Require(page.ViewModel.FavoriteAccountLabel == "全部账号", "回到全部账号后按钮文字没有复原");
             Require(first.IsAvailable && second.IsAvailable, "收藏筛选改变了在线来源");
             Require(fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),
