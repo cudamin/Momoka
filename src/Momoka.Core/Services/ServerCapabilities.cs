@@ -191,7 +191,7 @@ public sealed class ServerCapabilities(EmbySession session) : IServerCapabilitie
             var connection = source.CurrentConnection;
             return new ItemMenuPermissions(connection.IsAdministrator, connection.CanDownload,
                 connection.CanDeleteContent, connection.CanManageSubtitles, connection.CanManageCollections,
-                connection.CanUploadSubtitles);
+                connection.CanUploadSubtitles, connection.CanConvertMedia);
         }
         catch (OperationCanceledException) { return default; }
     }
@@ -379,7 +379,8 @@ public sealed class ServerCapabilities(EmbySession session) : IServerCapabilitie
                     var previous = EffectivePermissions(source, revision);
                     var confirmed = session.ConfirmCollectionPermission(source, permissions.CanManageCollections, revision,
                         permissions.CanUploadSubtitles, confirmUpload: source.Connection.IsJellyfin,
-                        administrator: permissions.IsAdministrator, confirmAdministrator: kind == MediaServerKind.FnNas);
+                        administrator: permissions.IsAdministrator, confirmAdministrator: kind == MediaServerKind.FnNas,
+                        conversion: permissions.CanConvertMedia, confirmConversion: kind == MediaServerKind.Emby);
                     if (confirmed >= 0 && source.PermissionRevision == confirmed)
                     {
                         _sourcePermissions[source.Key] = (permissions, source.UserStateOwner, confirmed);

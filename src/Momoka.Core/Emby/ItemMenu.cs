@@ -197,7 +197,7 @@ public readonly record struct ItemMenuEntry(ItemCommand? Command, string Label, 
 }
 
 /// <summary>
-/// 菜单上那几条要看权限的入口所依据的账号能力。每一项只在服务器明确答 false 时收起对应入口；
+/// 菜单上那几条要看权限的入口所依据的账号能力。转换需要明确授权，其他入口沿用各自的未知策略；
 /// null 是「还没问到」——照旧显示，由服务器最终拒绝。
 /// </summary>
 public readonly record struct ItemMenuPermissions(
@@ -206,7 +206,8 @@ public readonly record struct ItemMenuPermissions(
     bool? CanDeleteContent = null,
     bool? CanManageSubtitles = null,
     bool? CanManageCollections = null,
-    bool? CanUploadSubtitles = null);
+    bool? CanUploadSubtitles = null,
+    bool? CanConvertMedia = null);
 
 /// <summary>
 /// 一张卡片的「更多」菜单上有哪几条、按什么次序、每条写什么字 —— 整个答案由条目自己决定，一个输入一个输出。

@@ -54,6 +54,8 @@ public sealed class EmbyUserPolicy
     /// <summary>用户策略里的「允许删除媒体」。菜单据此收起删除入口。</summary>
     public bool? EnableContentDeletion { get; set; }
 
+    public bool? EnableMediaConversion { get; set; }
+
     /// <summary>用户策略里的「允许下载字幕」。</summary>
     public bool? EnableSubtitleDownloading { get; set; }
 
@@ -76,6 +78,7 @@ public sealed class EmbyUserPolicy
             CanDeleteContent = permissions.CanDeleteContent,
             CanManageSubtitles = permissions.CanManageSubtitles,
             CanManageCollections = permissions.CanManageCollections,
+            CanConvertMedia = permissions.CanConvertMedia,
             CanUploadSubtitles = permissions.CanUploadSubtitles
         };
     }
@@ -91,7 +94,8 @@ public sealed class EmbyUserPolicy
         kind == MediaServerKind.FnMusic ? false : kind == MediaServerKind.Jellyfin
             ? (IsAdministrator || EnableCollectionManagement == true ? true : EnableCollectionManagement)
             : IsAdministrator,
-        kind == MediaServerKind.Jellyfin ? EnableSubtitleManagement : false);
+        kind == MediaServerKind.Jellyfin ? EnableSubtitleManagement : false,
+        kind == MediaServerKind.Emby ? EnableMediaConversion : false);
 }
 
 public sealed class AuthenticationResult
@@ -208,6 +212,8 @@ public sealed record EmbyConnection(
 
     /// <summary>账号能不能删媒体（用户策略里的 <c>EnableContentDeletion</c>）；null 表示还没问到。</summary>
     public bool? CanDeleteContent { get; init; }
+
+    public bool? CanConvertMedia { get; init; }
 
     /// <summary>
     /// 账号能不能管理/下载字幕（<c>EnableSubtitleDownloading</c> 或 <c>EnableSubtitleManagement</c>）。
