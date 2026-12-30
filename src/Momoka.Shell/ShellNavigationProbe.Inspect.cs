@@ -146,6 +146,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectMusicModes", "音乐随机与自然换曲流程", MusicModesAsync, ShellProbeSections.Music, timeoutSeconds: 60);
         AddCheck("InspectMusicPagingFailure", "音乐分页定位失败反例", () => MusicPagingAsync(failEntryLocator: true), ShellProbeSections.Music);
         AddCheck("InspectPreviewKeyboard", "预览首个 Tab 与 Shift+Tab", PreviewKeyboardAsync, ShellProbeSections.PreviewLayout);
+        AddCheck("InspectBrowseShortcuts", "浏览搜索与设置快捷键", BrowseShortcutsAsync, ShellProbeSections.Shortcuts, timeoutSeconds: 90);
         AddCheck("InspectKeyboardJourney", "登录到设置的真实键盘流程", () => KeyboardJourneyAsync(), ShellProbeSections.Shell, timeoutSeconds: 900);
         AddCheck("InspectKeyboardJourneyManual", "手动完成键盘验收（屏内提示）", async () =>
         {

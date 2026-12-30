@@ -36,6 +36,23 @@ internal static class StartupArgsTests
             Assert.False(ShellProbeSections.AllowsPointer(new HashSet<string> { "playback" }));
             Assert.False(ShellProbeSections.AllowsPointer(new HashSet<string> { "micro-motion" }));
         });
+        Test("快捷键探针保留独立归属并允许安全初始聚焦，拒绝真实播放与章节指针混选", () =>
+        {
+            string[] args = ["--probe-shell", "--probe-section", "SHORTCUTS,shortcuts", "--screen=-2"];
+            StartupArgs.ValidateShellProbe(args);
+            var selected = StartupArgs.ShellProbeSectionFilter(args)!;
+            Assert.True(selected.SetEquals([ShellProbeSections.Shortcuts]));
+            Assert.True(ShellProbeSections.AllowsPointer(selected));
+            Assert.Equal(1, ShellProbeSections.All.Count(section => section == ShellProbeSections.Shortcuts));
+            Assert.Equal(ShellProbeSections.Shortcuts, ShellProbeSections.CaseSection(selected, ShellProbeSections.Shortcuts, requiresPointer: true));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+            foreach (var other in new[] { ShellProbeSections.Settings, ShellProbeSections.Playback })
+                Assert.False(ShellProbeSections.AllowsPointer(new HashSet<string> { other }));
+            string[] mixed = ["--probe-shell", "--probe-section", "chapter-pointer,shortcuts", "--screen=-2"];
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe(mixed));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ShellProbeSectionFilter(mixed));
+            Assert.False(ShellProbeSections.AllowsPointer(new HashSet<string> { ShellProbeSections.ChapterPointer, ShellProbeSections.Shortcuts }));
+        });
         foreach (var name in new[] { "poster-press", "sidebar-pointer", "wall-pointer" })
             Test($"{name} 只在主屏单项与媒体库全流程接收指针，不混入无输入分区", () =>
             {

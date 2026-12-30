@@ -13,6 +13,8 @@ public sealed partial class PlayerPage
         SetShortcutHint(MuteButton, "静音", bindings["toggle-mute"]);
         SetShortcutHint(PlayButton, "播放/暂停", bindings["toggle-pause"]);
         SetShortcutHint(FullscreenButton, "全屏", bindings["toggle-fullscreen"]);
+        SetShortcutHint(SubtitleButton, "字幕", bindings["open-subtitle-menu"]);
+        SetShortcutHint(EpisodeButton, "剧集列表", bindings["open-episode-menu"]);
     }
 
     // The back button stops playback. The exit action first leaves fullscreen when the video occupies it.

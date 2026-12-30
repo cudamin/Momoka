@@ -1,4 +1,10 @@
 {
+  "打开搜索": "Open search",
+  "打开字幕选择": "Open subtitle picker",
+  "打开选集列表": "Open episode list",
+  "浏览导航": "Browse navigation",
+  "浏览时打开搜索和设置。输入框与弹窗优先处理按键；可与播放快捷键共用。": "Open search and settings while browsing. Text inputs and dialogs handle keys first; bindings can be shared with playback shortcuts.",
+  "此键仅在浏览界面生效。": "This key works only while browsing.",
   "此键仅在集成播放器生效。": "This key works only in the integrated player.",
   "启用着色器": "Enable shaders",
   "HDR 处理": "HDR processing",

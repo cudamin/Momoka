@@ -8,6 +8,13 @@ public sealed partial class LibraryPage
     private SearchInputGuard? _searchInputGuard;
     private bool _searchResultRevealPending;
 
+    internal bool BrowsingInputBlocked => _released || FilterOverlay.Visibility == Visibility.Visible
+        || SettingsOverlay.Visibility == Visibility.Visible || ResourceSearchHost.Children.Count != 0 || _selecting;
+
+    internal bool FocusSearchInput() => !BrowsingInputBlocked && _request?.IsSearch == true
+        && SearchInput is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible }
+        && SearchInput.Focus(FocusState.Programmatic);
+
     private void OnSearchInputGotFocus(object sender, RoutedEventArgs args)
     {
         if (_released) return;

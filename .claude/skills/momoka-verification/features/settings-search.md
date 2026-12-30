@@ -12,6 +12,7 @@
 - `settings-appearance-profile` 调整文字，切换深浅并核对共用与独立偏好。
 - `settings-motion-search` 搜索「UI 动画」，核对三档的定位、相邻行和焦点，旧 GPU 选项始终不可达。
 - `settings-motion-preferences` 逐档选择，核对切换、中断与重开。另用匿名旧值验证六种存档组合和启动恢复。
+- `browse-shortcut-entry` 浏览时打开并聚焦搜索或打开设置，改绑和解绑立即生效。
 - `settings-shortcut-filter` 分类与当前按键取交集，空态、动作计数和从属参数同步。
 - `settings-shortcut-availability` 在匿名设置中核对弹幕分类随开关隐藏与恢复。
 - `settings-shortcut-rebind` 键盘录制、冲突取消与替换、清除绑定和恢复全部。
@@ -73,6 +74,14 @@ Preconditions:
 核对名称右侧的四段配色预览条依次展示窗口背景、卡片底色、正文、强调色，展开列表与收起的已选项都应可见。缩窄设置窗并检查长名称和较大文字，预览条应随名称右侧剩余空间缩小，名称与原生下拉箭头仍在可用区域。切换深浅及微调颜色后核对四段同步；其他普通下拉既无预览条，也无条带占位。分别保留展开、收起与窄窗截图，装饰条不应增加读屏节点或点击目标。
 
 自动流程单跑 `settings` 分区的[外观检查](../../../../src/Momoka.Shell/ShellNavigationProbe.SettingsAppearance.cs)。它操作生产 ComboBox 和模式控件，核对 28 套预设的深浅配色、实际 Aa 色样与匿名保存重读；检查 `settings-appearance-evidence.txt` 和 `settings-appearance-preset-*-screen.png`，展开图应实际展示列表顶部、中部和底部的中文选项，并逐张核对名称右侧四段预览条。自动设置控件、实际键鼠、系统跟随与高对比度分别记证据。
+
+### 浏览导航快捷键
+
+匿名主屏检查台选择「浏览搜索与设置快捷键」，AutomationId: `InspectBrowseShortcuts`，见[检查台入口](../../../../src/Momoka.Shell/ShellNavigationProbe.Inspect.cs)与[浏览流程](../../../../src/Momoka.Shell/ShellNavigationProbe.BrowseShortcuts.cs)。此入口先通过检查台的无操作文字取得前台，按所有权归还指针后再自动向本次前台窗口发送按键，执行期间不要同时输入；`shortcuts` 分区也运行同一流程。
+
+流程从未登录输入框验证快捷键不穿透，再进入匿名浏览页按 Ctrl+K，应打开搜索页并聚焦输入框。输入词后把焦点移回导航，再按 Ctrl+K，应复用搜索页并保留词。编辑框中按 Ctrl+, 不打开设置，账号弹层打开时 Ctrl+K 不穿透。回到导航焦点后按 Ctrl+, 应打开独立设置窗并保留浏览页面。匿名改绑后新键有效、旧键失效，解绑后均不执行；菜单快捷键另按[字幕与选集菜单快捷键](players.md#字幕与选集菜单快捷键)核对。
+
+核对本次 `browse-shortcuts.json` 的阶段、页面、搜索焦点、设置窗状态与 `plays=0`，并查看 `browse-shortcut-search-screen.png`。程序设焦、匿名身份准备和自动发送按键分别记录；该回执不证明真实服务器、读屏或用户手动操作。地图及文档文本检查只证明入口可定位，不算运行通过。
 
 ### 主窗内设置
 
