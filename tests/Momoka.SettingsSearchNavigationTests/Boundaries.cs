@@ -153,8 +153,10 @@ namespace Microsoft.UI.Xaml.Controls
 
     public sealed class AutoSuggestBox : Control
     {
+        public string Text { get; set; } = "";
         public bool IsSuggestionListOpen { get; set; }
     }
+    public sealed class AutoSuggestBoxTextChangedEventArgs;
     public sealed class AutoSuggestBoxQuerySubmittedEventArgs
     {
         public object? ChosenSuggestion { get; init; }
@@ -273,6 +275,8 @@ namespace Momoka.Shell.Views
         public void RemovingShortcut(ViewModels.SettingRow row) => ViewModel.RemoveShortcut(row);
         public bool Pending => HasPendingSearchNavigation;
         public bool HasPendingOwner => _pendingSearchNavigation is not null;
+        public void ReturnToSearch() => OnSettingsSearchFocus(SettingsSearchBox, new());
+        public void NotifySearchText() => OnSettingsSearchChanged(SettingsSearchBox, new());
         public SettingsPage() => _activityToken = _activity.Begin();
         public void Release() => _activity.Cancel();
         public void Reenter() => _activityToken = _activity.Begin();

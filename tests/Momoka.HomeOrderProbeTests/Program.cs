@@ -84,12 +84,14 @@ internal static class Program
             Assert.False(HomeOrderProbeGeometry.Fits(0, 8, 4, 4, []));
         });
         foreach (var release in new[] { "ReleaseHosted", "Release" })
-            Test($"HomeOrder {release}取消两卡真实颜色草稿而保留主页表", () =>
+            Test($"HomeOrder {release}取消定位和两卡真实颜色草稿而保留主页表", () =>
             {
                 using var f = new HomeOrderFixture();
                 var colors = new AppearanceColorFixture(f.Vm);
+                f.Page.PendingSearchForContract = true;
                 if (release == "ReleaseHosted") f.Page.ReleaseHosted();
                 else f.Page.Release();
+                Assert.False(f.Page.PendingSearchForContract);
                 colors.AssertCancelled();
                 f.Page.ReleaseHosted();
                 colors.AssertCancelled();

@@ -32,7 +32,7 @@ internal static class SettingsHiddenLifetimeTests
         TestHarness.Test("收起后排队的那一拍不再激活设置窗口", HideCancelsQueuedRaise);
         TestHarness.Test("快捷键切换至界面再重开，保留分类、搜索和快进从属行", ReopenShortcutFilter);
         foreach (var path in new[] { "Hide", "标题栏X", "离页", "Release", "Close" })
-            TestHarness.Test($"设置颜色草稿在{path}时跨卡取消且不保存", () => CancelAppearance(path));
+            TestHarness.Test($"设置在{path}时取消搜索定位，跨卡取消颜色草稿且不保存", () => CancelAppearance(path));
     }
 
     private static void OpenLibraryBySource()
@@ -67,6 +67,7 @@ internal static class SettingsHiddenLifetimeTests
         var draft = ShellRuntime.Current.List(fixture.Vm, "Sections")[0]!;
         var text = ShellRuntime.Current.List(draft, "Rows")[0]!;
         var colors = new AppearanceColorFixture(fixture.Vm);
+        page.PendingSearchForContract = true;
         switch (path)
         {
             case "Hide": window.Hide(); break;
@@ -76,6 +77,7 @@ internal static class SettingsHiddenLifetimeTests
             case "Close": window.Close(); break;
             default: throw new AssertionException("未知释放入口");
         }
+        Assert.False(page.PendingSearchForContract, $"{path} 后仍保留上轮搜索定位");
         colors.AssertCancelled();
         page.Release();
         colors.AssertCancelled();

@@ -1354,6 +1354,8 @@
                         TextMemberPath="DisplayLabel"
                         UpdateTextOnSelect="False"
                         MaxSuggestionListHeight="420"
+                        GotFocus="OnSettingsSearchFocus"
+                        TextChanged="OnSettingsSearchChanged"
                         QuerySubmitted="OnSettingsSearchSubmitted">
                         <!-- Gallery v2.9.3 / 14a4a1a2b8ddc527dc4a7d5f7e743d7c2bc97db7:
                              WinUIGallery/MainWindow.xaml, controlsSearchBox.KeyboardAccelerators. -->

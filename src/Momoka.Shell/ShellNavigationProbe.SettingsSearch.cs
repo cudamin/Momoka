@@ -120,9 +120,12 @@ internal sealed partial class ShellNavigationProbe
                 }
                 var rowBox = Box(scroll, target);
                 Require(rowBox.Bottom > 0 && rowBox.Top < scroll.ActualHeight, "搜索后目标仍在可视区外");
+                await UntilAsync(() => Descendants(target).OfType<Control>().Any(control => control.FocusState != FocusState.Unfocused));
                 Require(page.ViewModel.Categories.SequenceEqual(categories), "搜索过滤或重建了侧栏分区");
                 var empty = Get<TextBlock>(page, "SettingsSearchEmpty");
                 HomeMotion.ApplyPreference(width == 1100);
+                // 第二次提交沿用同一行，此时目标已可见，输入必须能立即接管尚在排队的定位。
+                InvokeButton(submit);
                 Require(searchInput.Focus(FocusState.Keyboard), "设置无结果检查不能聚焦搜索框");
                 search.Text = "不存在的设置项9df7";
                 await UntilAsync(() => empty.Visibility == Visibility.Visible && page.ViewModel.SettingsSearchQuery == search.Text);
@@ -130,7 +133,9 @@ internal sealed partial class ShellNavigationProbe
                     await SampleLibraryMotionAsync("设置无结果", empty, () => empty.Opacity);
                 else Require(VisibilityReveal.CurrentBoard(empty) is null, "关闭动画仍播放设置空态");
                 await UntilAsync(() => VisibilityReveal.CurrentBoard(empty) is null && empty.ActualHeight > 0);
-                Require(empty.Opacity == 1 && searchInput.FocusState != FocusState.Unfocused, "设置空态未落定或抢走输入焦点");
+                await LayoutAsync(page);
+                Require(empty.Opacity == 1 && searchInput.FocusState != FocusState.Unfocused,
+                    $"设置空态未落定或抢走输入焦点，透明度={empty.Opacity}，焦点={(FocusManager.GetFocusedElement(page.XamlRoot) as FrameworkElement)?.Name}，{page.SearchNavigationReading}");
                 await CaptureSettingsAsync($"settings-search-empty-{width}", page);
                 HomeMotion.ApplyPreference(false);
                 await QueryAsync("");

@@ -34,6 +34,8 @@ internal static class Program
             ("小窗口容器迟到及零高度时继续等待", LateContainerAsync),
             ("坏suggestion拒绝且不回退，空提交使用首个结果", SuggestionAsync),
             ("快速二次搜索使旧队列不布局不滚动不聚焦", ReplacedQueueAsync),
+            ("提交后继续改词或清空，即使输入通知尚未到达也不让旧搜索定位或抢焦点", ContinueTypingAsync),
+            ("回到搜索框或更改查询立即撤销旧定位，同词延迟通知不误取消", ReturnToSearchAsync),
             ("旧滚动完成不清新pending、不抢新焦点", ReplacedScrollAsync),
             ("分类离开使布局等待及完成回调失效", CategoryLeaveAsync),
             ("Release取消布局等待及已排队导航", CancelLayoutAsync),
@@ -77,6 +79,8 @@ internal static class Program
         Check((string?)accelerator.Attribute("Key") == "F" && (string?)accelerator.Attribute("Modifiers") == "Control"
             && (string?)accelerator.Attribute("Invoked") == "CtrlF_Invoked");
         Check((string?)search.Attribute("KeyboardAcceleratorPlacementMode") == "Hidden"
+            && (string?)search.Attribute("GotFocus") == "OnSettingsSearchFocus"
+            && (string?)search.Attribute("TextChanged") == "OnSettingsSearchChanged"
             && (string?)search.Attribute("UpdateTextOnSelect") == "False"
             && (string?)search.Attribute("QuerySubmitted") == "OnSettingsSearchSubmitted");
         return Task.CompletedTask;
@@ -329,6 +333,48 @@ internal static class Program
         }
         finally { UiText.Language = original; }
         return Task.CompletedTask;
+    }
+
+    private static Task ReturnToSearchAsync()
+    {
+        foreach (var focus in new[] { true, false })
+        {
+            using var f = new Fixture();
+            f.Page.SettingsSearchBox.Text = "WebP";
+            Check(f.Page.NavigateSettingsSearchResult(f.Result));
+            f.Page.NotifySearchText();
+            Check(f.Page.Pending);
+            if (focus) f.Page.ReturnToSearch();
+            else
+            {
+                f.Page.SettingsSearchBox.Text = "WebP 质量";
+                f.Page.NotifySearchText();
+            }
+            Check(!f.Page.Pending);
+            f.Page.DispatcherQueue.Drain();
+            Check(f.Page.SettingsScroll.Requests.Count == 0 && f.Focus.FocusCalls == 0);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static async Task ContinueTypingAsync()
+    {
+        using var queued = new Fixture();
+        queued.Page.SettingsSearchBox.Text = "WebP";
+        Check(queued.Page.NavigateSettingsSearchResult(queued.Result));
+        queued.Page.SettingsSearchBox.Text = "";
+        queued.Page.DispatcherQueue.Drain();
+        Check(queued.Page.SettingsScroll.Requests.Count == 0 && !queued.Page.Pending, "清空后仍滚向上次结果");
+
+        using var scrolling = new Fixture();
+        scrolling.Page.SettingsSearchBox.Text = "质量";
+        scrolling.Start();
+        var id = await scrolling.Started.Task;
+        scrolling.Page.SettingsSearchBox.Text = "质量2";
+        scrolling.Page.SettingsScroll.Complete(id);
+        await scrolling.CleanAsync();
+        Check(scrolling.Focus.FocusCalls == 0 && scrolling.Page.SettingsScroll.BringIntoViewOnFocusChange,
+            "继续输入后旧结果仍接管焦点");
     }
 
     private static async Task FindPendingAsync()

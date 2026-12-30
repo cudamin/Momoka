@@ -767,8 +767,8 @@ internal static class Program
             ShellNavigationProbe.BeginVisitForContract(page);
             var section = page.AddEntranceSection();
             var subscriptions = Windows.UI.ViewManagement.UISettings.Subscribers;
-            page.PendingSearchForContract = true;
             page.SelectedCategory = "快捷键";
+            page.PendingSearchForContract = true; // 正式搜索先选分类，随后登记这一行的定位请求。
             page.DispatcherQueue.HasThreadAccess = false;
             Windows.UI.ViewManagement.UISettings.SystemAnimations = false;
             Windows.UI.ViewManagement.UISettings.SystemAnimations = true;
@@ -791,12 +791,12 @@ internal static class Program
             ShellNavigationProbe.BeginVisitForContract(page);
             page.RaiseLoaded();
             page.AddEntranceSection();
-            page.PendingSearchForContract = true;
             page.SelectedCategory = "界面";
+            page.PendingSearchForContract = true;
             page.DispatcherQueue.Drain();
             Assert.Equal(0, page.SettingsScroll.ScrollResets);
-            page.PendingSearchForContract = false;
             page.SelectedCategory = "字幕";
+            Assert.False(page.PendingSearchForContract, "切换分类后仍保留旧搜索定位");
             page.DispatcherQueue.Drain();
             Assert.Equal(1, page.SettingsScroll.ScrollResets);
         }));
