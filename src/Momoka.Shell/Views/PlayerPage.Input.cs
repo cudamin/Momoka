@@ -620,6 +620,8 @@ public sealed partial class PlayerPage : IWin32KeySink
         ["volume-down"] = () => NudgeVolume(-KeyStep),
         ["toggle-fullscreen"] = ToggleFullscreen,
         ["toggle-mute"] = ToggleMute,
+        ["open-subtitle-menu"] = () => OpenSelectionMenu(subtitles: true),
+        ["open-episode-menu"] = () => OpenSelectionMenu(subtitles: false),
         ["previous-episode"] = () => ViewModel.PreviousEpisode(),
         ["next-episode"] = () => ViewModel.NextEpisode(),
         ["toggle-pin"] = TogglePinByHand,

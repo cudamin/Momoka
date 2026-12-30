@@ -11,6 +11,7 @@
 - `settings-appearance-profile` 调整文字，切换深浅并核对共用与独立偏好。
 - `settings-motion-search` 搜索「UI 动画」，核对三档的定位、相邻行和焦点，旧 GPU 选项始终不可达。
 - `settings-motion-preferences` 逐档选择，核对切换、中断与重开。另用匿名旧值验证六种存档组合和启动恢复。
+- `browse-shortcut-entry` 浏览时打开并聚焦搜索或打开设置，改绑和解绑立即生效。
 - `settings-shortcut-filter` 分类与当前按键取交集，空态、动作计数和从属参数同步。
 - `settings-shortcut-availability` 在匿名设置中核对弹幕分类随开关隐藏与恢复。
 - `settings-shortcut-rebind` 键盘录制、冲突取消与替换、清除绑定和恢复全部。
@@ -59,6 +60,14 @@ Preconditions:
 - **共用 Esc。** 清空全局查询，切到「快捷键」，确认「全部」已选中，在「搜索快捷键」中输入 `Esc`。匿名默认设置应同时列出「退出全屏 / 退出播放」与「关闭提示」，后者标注仅在集成播放器生效。保存屏幕与控件树。播放器中的按键优先级另按[弹幕与快捷键](../../../../docs/弹幕与快捷键.md#验证)核对。
 - **重开。** 使用该设置窗口的关闭按钮，刷新确认窗口隐藏；重新选择主检查台窗口，点击 `SettingsOpeningReopen` 并刷新窗口列表，重新找到设置窗口。要求设置正文和搜索输入框能恢复，记录实际保留的查询和分类。
 - **结束。** 选择本次主检查台窗口，点击 `SettingsOpeningDone`，等待回到检查台，再执行主技能 Cleanup。
+
+### 浏览导航快捷键
+
+匿名主屏检查台选择「浏览搜索与设置快捷键」，AutomationId: `InspectBrowseShortcuts`，见[检查台入口](../../../../src/Momoka.Shell/ShellNavigationProbe.Inspect.cs)与[浏览流程](../../../../src/Momoka.Shell/ShellNavigationProbe.BrowseShortcuts.cs)。此入口先通过检查台的无操作文字取得前台，按所有权归还指针后再自动向本次前台窗口发送按键，执行期间不要同时输入；`shortcuts` 分区也运行同一流程。
+
+流程从未登录输入框验证快捷键不穿透，再进入匿名浏览页按 Ctrl+K，应打开搜索页并聚焦输入框。输入词后把焦点移回导航，再按 Ctrl+K，应复用搜索页并保留词。编辑框中按 Ctrl+, 不打开设置，账号弹层打开时 Ctrl+K 不穿透。回到导航焦点后按 Ctrl+, 应打开独立设置窗并保留浏览页面。匿名改绑后新键有效、旧键失效，解绑后均不执行；菜单快捷键另按[字幕与选集菜单快捷键](players.md#字幕与选集菜单快捷键)核对。
+
+核对本次 `browse-shortcuts.json` 的阶段、页面、搜索焦点、设置窗状态与 `plays=0`，并查看 `browse-shortcut-search-screen.png`。程序设焦、匿名身份准备和自动发送按键分别记录；该回执不证明真实服务器、读屏或用户手动操作。地图及文档文本检查只证明入口可定位，不算运行通过。
 
 ### 主窗内设置
 

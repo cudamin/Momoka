@@ -7,6 +7,19 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 浏览搜索、设置与播放菜单快捷键（独立分支，待合并）
+
+- 按用户要求新建工作树 `C:/Users/89400/Momoka-shortcuts-20261230`，分支 `codex/shortcut-entrypoints-20261230`，基点 `56337143d6af3661be73b6561547eff020b1c254`；第 343 批的代码、测试与本记录同一提交，待合并，未推送。主树已有本机设置未改。
+- 新增 Ctrl+K 打开并聚焦搜索、Ctrl+, 打开设置、Ctrl+J 打开字幕列表、Ctrl+P 打开选集列表，均支持改绑、解绑与恢复默认。浏览和播放各自派发并允许共键；输入框、菜单与原生控件优先。电影不打开选集，独占宿主复用现有 uosc 选择器消息。
+- 用户要求新增快捷键不要放第一个：字幕与选集入口追加到所属分组末尾；浏览导航追加在原有功能分组后，退出/跳过/恢复默认继续收尾。设置真实 VM 顺序回归保留原首项并断言新增入口在组尾。
+- 浏览状态拆为 Core 的 `BrowseShortcutSession` 与随页面生命周期持有的 `BrowseShortcutInput`；不增加 ShellPage partial、不提高冻结预算。补按下/松开、修饰键候选、重复按键、改绑失效、焦点与弹层所有权回归。真实输入探针仅向核对过的本进程前台窗口发送完整按下/松开；初次需要聚焦时复用现有无操作文字检查台，按所有权归还指针。
+- 分支证据统一保存在 `artifacts/shortcut-entrypoints/`。首份构建、格式、结构、桌面排队和真实输入失败日志均保留；设置流程曾因新增分组导致旧首行假设失败，后改为检查当前首行。精简发布首次发现新探针文件未入显式剥离清单，已补清单和隔离回归。
+- 分支定向验证。Release 下 Momoka.Tests 的 StartupArgsTests、ShortcutTests、PlayerInteractionTests、ShortcutDocumentationTests、DevelopmentStructureTests 与 ToolbarIconTests 共 203/203，页面契约 778/778，设置搜索真实 VM 25/25，设置状态与本地化 95/95，精简程序集架构 17/17。见 `main-resume5.log`、`page-resume6.log`、`settings-search-order-final.log`、`settings-state-final.log`、`architecture-resume6.log`。最后的探针调整只涉及实测时序和隔离回归。定向格式检查退出 0（Shell 有工作区加载提示），重复率 0.19%，36 段在预算内。文档、规则、差异与凭据检查见同目录 `review6-*.log`、`scan-20261230-231229-shortcuts-15b1f903.log`；验证技能 91/91 见 `final-docs-order-20261230-202737/summary.json`。
+- 暂停前见 `20261230-202620-shortcuts-15b2024a`（0/4，遮挡、失焦、聚焦超时）。按用户令继续，保留 `20261230-222050-shortcuts-c9779ba6`（3/4，浏览失焦）及后续前台切换、窄窗筛选失败记录。播放器先唤醒收起的控制条再定位菜单，实测先确认播放页持有焦点；独立设置窗按完整客户区等正文呈现后实拍。主屏 `tools/probe-gate.ps1 -Section shortcuts -SingleScreen -WaitSeconds 1800 -NoCoalesce` 传入本树验证件，最终 4/4，见 `artifacts/probes/20261230-231229-shortcuts-15b1f903/summary.json` 和 `shortcuts-probe-resumed-19.log`。首轮及重试均未结束他人进程、放宽前台或遮挡保护。
+- `ui-20261230-231229-shortcuts-15b1f903/` 保留实拍与回执。匿名主窗的 Windows 模拟按键覆盖搜索聚焦、保留词、编辑和弹层优先、侧栏 Enter、独立设置窗开关、改绑与解绑共 11 步，播放次数为 0。播放页 Ctrl+J 打开字幕并通过真实菜单行的自动化接口选择编号为 4 的字幕轨，匿名后端收到 `set|sid|4`；Ctrl+P 显示两集，电影不弹出，测试改绑 F22/F23 与窄窗；独占部分核对宿主发出的两条 uosc 命令。宽 1100 与 760 的设置实窗首项均为播放 / 暂停。
+- 同一源码用 `tools/publish.ps1` 生成精简候选（`-NoArchive`）与验证件（`-WithProbes`），输出根分别为 `artifacts/candidates/shortcut-entrypoints-resume-6` 和 `artifacts/probe-candidates/shortcut-entrypoints-resume-6`，均通过发布校验。见 `source-facts-shortcut-entrypoints-resume-6.json`；已用 `tools/promote-publish.ps1` 将精简候选原样切换至分支发布目录，复核 545 个文件的目录摘要一致。用户随后要求直接合并，未建临时桌面入口。
+- 本轮结果只覆盖本分支；真实服务器、物理键盘、外部 mpv 与真实独占 uosc 窗口均未验，不代表最终 master 的统一验证。
+
 # 2026-12-30 合并 Emby 控制台显示修复（已合入本地 master，未推送）
 
 - 按用户令「合并」，在隔离工作树以主树最新 `cd594569` 为前件整合产品提交 `026a6829`，保留主树并行会话刚提交的播放浮层测试与进展记录；六个变更文件自动合并，无产品冲突。主树本机配置不纳入本次提交。

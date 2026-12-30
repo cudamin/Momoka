@@ -21,6 +21,7 @@ internal static partial class ShortcutTests
     public static void Register()
     {
         RegisterNativeMenu();
+        RegisterBrowsing();
         Test("退出与跳过提示：三颗原固定键成为默认可改动作", () =>
         {
             var effective = ShortcutCatalog.Resolve(Empty());
@@ -170,7 +171,7 @@ internal static partial class ShortcutTests
         });
         Test("快捷键表：新增动作保留原有动作，Id 不重复、组内默认键不重复、没有一个默认落在保留键上", () =>
         {
-            Assert.Equal(157, ShortcutCatalog.Actions.Count);
+            Assert.Equal(161, ShortcutCatalog.Actions.Count);
 
             var ids = ShortcutCatalog.Actions.Select(a => a.Id).ToList();
             Assert.Equal(ids.Count, ids.Distinct(StringComparer.Ordinal).Count(), "动作 Id 有重复");
@@ -493,7 +494,7 @@ internal static partial class ShortcutTests
             Assert.Equal(Key("Left", shift: true), ShortcutCatalog.Actions.Single(action => action.Id == "seek-backward-fine").Default);
             Assert.Equal(Key("Left", alt: true), ShortcutCatalog.Actions.Single(action => action.Id == "video-pan-left").Default);
             Assert.Equal(Key("Z", ctrl: true), ShortcutCatalog.Actions.Single(action => action.Id == "subtitle-delay-reset").Default);
-            foreach (var action in ShortcutCatalog.Actions.Skip(38).Where(action => !ShortcutCatalog.IsPrompt(action.Id)))
+            foreach (var action in ShortcutCatalog.Actions.Skip(38).Where(action => !ShortcutCatalog.IsPrompt(action.Id) && !ShortcutCatalog.IsBrowsing(action.Id)))
             {
                 var bindings = new Dictionary<string, string> { ["toggle-mute"] = ShortcutCatalog.Serialize(action.Default) };
                 var effective = ShortcutCatalog.Resolve(bindings);
@@ -665,7 +666,7 @@ internal static partial class ShortcutTests
             var empty = Empty();
             var native = Momoka.Mpv.VideoWindowShortcuts.Bindings(empty);
             var offered = Momoka.Mpv.VideoWindowShortcuts.Bindings(empty, skipOffered: true);
-            foreach (var action in ShortcutCatalog.Actions.Where(action => action.Id != ShortcutCatalog.DismissNotice))
+            foreach (var action in ShortcutCatalog.Actions.Where(action => action.Id != ShortcutCatalog.DismissNotice && !ShortcutCatalog.IsBrowsing(action.Id)))
             {
                 var key = Momoka.Mpv.VideoWindowShortcuts.Key(action.Default);
                 Assert.True(key is not null, action.Id + " 独占模式不可达");

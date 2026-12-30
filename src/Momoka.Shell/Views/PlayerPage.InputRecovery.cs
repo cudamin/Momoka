@@ -227,7 +227,8 @@ public sealed partial class PlayerPage
     private bool ExecuteShortcut(string action, VirtualKey key, bool repeated, out bool wakeChrome)
     {
         wakeChrome = false;
-        if (repeated && action is "toggle-pause" or "toggle-fullscreen" or ShortcutCatalog.ExitPlayback or ShortcutCatalog.DismissNotice) return true;
+        if (repeated && action is "toggle-pause" or "toggle-fullscreen" or "open-subtitle-menu" or "open-episode-menu"
+            or ShortcutCatalog.ExitPlayback or ShortcutCatalog.DismissNotice) return true;
 
         wakeChrome = WakesChrome(action);
         // 单击跳秒，按住半秒后 → 倍速、← 倍速倒放（不支持倒放时退回连续快退）。自动重复交给同一段长按判定。
