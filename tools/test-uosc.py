@@ -18,6 +18,14 @@ output = args.output.resolve()
 output.mkdir(parents=True, exist_ok=False)
 source = root / 'assets/mpv-ui/scripts/uosc'
 tests = root / 'tests/Momoka.Tests/Lua/uosc-interaction-tests.lua'
+# Check the unmodified inputs before adding the fixture to the isolated copy.
+payload = json.loads((root / 'assets/mpv-runtime/approved-payload.json').read_text(encoding='utf-8'))
+for path in (root / 'THIRD-PARTY-NOTICES.md', source / 'main.lua', source / 'elements/Controls.lua'):
+    relative = path.relative_to(root).as_posix()
+    entries = [entry for entry in payload['files'] if entry['source'] == relative]
+    data = path.read_bytes()
+    if len(entries) != 1 or entries[0]['size'] != len(data) or entries[0]['sha256'] != hashlib.sha256(data).hexdigest():
+        raise RuntimeError('Approved uosc payload mismatch: ' + relative)
 script = output / 'uosc'
 shutil.copytree(source, script)
 main = script / 'main.lua'
