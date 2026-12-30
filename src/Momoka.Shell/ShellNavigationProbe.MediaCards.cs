@@ -80,7 +80,9 @@ internal sealed partial class ShellNavigationProbe
                         }
                         await LayoutAtWindowSizeAsync(dialog, 1280, 900);
                         var check = Descendants(dialog).OfType<CheckBox>().First(control => control.Name == "SelectRecord");
-                        ((IToggleProvider)FrameworkElementAutomationPeer.CreatePeerForElement(check).GetPattern(PatternInterface.Toggle)).Toggle();
+                        var toggleRecord = (IToggleProvider)FrameworkElementAutomationPeer.CreatePeerForElement(check).GetPattern(PatternInterface.Toggle);
+                        await CheckSelectionCountAsync(Get<TextBlock>(dialog, "CountText"), toggleRecord.Toggle, false,
+                            "mp-management-count-screen.png", PopupContaining(dialog));
                         Require(dialog.Records.Count(row => row.Media.Selected) == 2 &&
                             Get<CheckBox>(dialog, "SelectAllRecords").IsChecked is null, "取消个别记录没有更新选择");
                     }

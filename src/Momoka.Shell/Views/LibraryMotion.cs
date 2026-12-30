@@ -9,6 +9,7 @@ namespace Momoka.Shell.Views;
 internal sealed class LibraryMotion
 {
     private static readonly ConditionalWeakTable<FrameworkElement, LibraryMotion> Active = new();
+    private static readonly Windows.UI.ViewManagement.AccessibilitySettings Accessibility = new();
     private readonly FrameworkElement _target;
     private readonly CompositeTransform _transform = new();
     private readonly Storyboard _board = new();
@@ -56,7 +57,17 @@ internal sealed class LibraryMotion
 
     internal static void Reflow(FrameworkElement section, double offset) => Play(section, 240, y: offset, reposition: true);
 
-    internal static void Count(FrameworkElement text, bool increasing) => Play(text, 190, y: increasing ? 7 : -7);
+    // 由实际选择入口传入操作前后的数量，避免初载、同数互换和全选时的逐行通知重复启动。
+    internal static void Count(FrameworkElement text, int previous, int current)
+    {
+        if (previous == current) return;
+        if (!text.IsLoaded || text.Visibility != Visibility.Visible || text.ActualHeight <= 0 || Accessibility.HighContrast)
+        {
+            Stop(text);
+            return;
+        }
+        Play(text, 190, y: current > previous ? 7 : -7);
+    }
 
     private static void Play(FrameworkElement target, int milliseconds, double x = 0, double y = 0,
         double scaleX = 1, double scaleY = 1, double rotation = 0, Action? reset = null, bool reposition = false)

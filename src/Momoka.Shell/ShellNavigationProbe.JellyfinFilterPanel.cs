@@ -118,7 +118,8 @@ internal sealed partial class ShellNavigationProbe
             var unplayedPeer = (IToggleProvider)new ToggleButtonAutomationPeer(unplayed).GetPattern(PatternInterface.Toggle);
             var playedPeer = (IToggleProvider)new ToggleButtonAutomationPeer(played).GetPattern(PatternInterface.Toggle);
             Stage("before toggle unplayed");
-            unplayedPeer.Toggle();
+            var footerCount = Get<TextBlock>(panel, "FilterFooterCount");
+            await CheckSelectionCountAsync(footerCount, unplayedPeer.Toggle, true, "jellyfin-filter-count-add-screen.png");
             await UntilAsync(() => !page.ViewModel.Busy && page.ViewModel.FilterCount == 1 && unplayed.IsChecked == true);
             Stage("after toggle unplayed");
             Require(played.IsChecked == false && panel.ViewModel.SelectedCountText == "已选 1 项"
@@ -126,6 +127,7 @@ internal sealed partial class ShellNavigationProbe
                 $"未播放勾选后计数/互斥不对：{panel.ViewModel.SelectedCountText}，played={played.IsChecked}");
             RequireSoftChoice(unplayed, "Jellyfin 胶囊 深色");
             playedPeer.Toggle();
+            Require(LibraryMotion.CurrentBoard(footerCount) is null, "互换播放状态时同一计数又播了一次");
             await UntilAsync(() => !page.ViewModel.Busy && played.IsChecked == true && unplayed.IsChecked == false);
             Require(page.ViewModel.FilterCount == 1 && panel.ViewModel.SelectedCountText == "已选 1 项",
                 $"已播放与未播放未保持互斥：count={page.ViewModel.FilterCount}，text={panel.ViewModel.SelectedCountText}");
@@ -134,7 +136,7 @@ internal sealed partial class ShellNavigationProbe
             var clear = Get<HyperlinkButton>(panel, "FilterFooterClearButton");
             var clearPeer = (IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(clear).GetPattern(PatternInterface.Invoke);
             Stage("before clear all");
-            clearPeer.Invoke();
+            await CheckSelectionCountAsync(footerCount, clearPeer.Invoke, false, "jellyfin-filter-count-clear-screen.png");
             await UntilAsync(() => !page.ViewModel.Busy && page.ViewModel.FilterCount == 0
                 && panel.ViewModel.SelectedCountText == "已选 0 项");
             Stage("after clear all");

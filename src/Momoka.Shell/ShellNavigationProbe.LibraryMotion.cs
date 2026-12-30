@@ -87,6 +87,43 @@ internal sealed partial class ShellNavigationProbe
         await RequireChevronAsync(button, false);
     }
 
+    private async Task CheckSelectionCountAsync(TextBlock count, Action select, bool increasing, string screen,
+        params Popup[] popups)
+    {
+        using var preference = new ProbeMotionScope();
+        HomeMotion.ApplyPreference(true);
+        var before = count.Text;
+        Require(count.IsLoaded && count.ActualHeight > 0 && LibraryMotion.CurrentBoard(count) is null,
+            $"{count.Name} 尚未显示或初次显示已播放计数");
+        select();
+        await UntilAsync(() => count.Text != before);
+        if (!HomeMotion.DecorativeAnimationsEnabled || new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+        {
+            Require(LibraryMotion.CurrentBoard(count) is null, $"{count.Name} 未尊重系统动画偏好");
+            return;
+        }
+        var board = LibraryMotion.CurrentBoard(count) ?? throw new InvalidOperationException($"{count.Name} 计数变化没有反馈");
+        board.Pause();
+        try
+        {
+            var movement = (CompositeTransform)count.RenderTransform;
+            board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(15));
+            await Task.Delay(45);
+            var first = movement.TranslateY;
+            await SaveProbeScreenAsync(screen, popups);
+            board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(70));
+            await Task.Delay(45);
+            var second = movement.TranslateY;
+            Require((increasing ? first > 0 : first < 0) && Math.Abs(second) < Math.Abs(first),
+                $"{count.Name} 计数方向或回位异常，{first} 到 {second}");
+            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "library-motion.txt"),
+                $"{count.Name} 15ms={first:0.###} 70ms={second:0.###} 增加={increasing}\n");
+        }
+        finally { board.Resume(); }
+        await UntilAsync(() => LibraryMotion.CurrentBoard(count) is null);
+        Require(count.RenderTransform is not CompositeTransform, $"{count.Name} 计数未复位");
+    }
+
     // 保留实际控件触发的轨道，两个方向分别检查。旧观察器第一次通知就会销毁常规轨道。
     private static void CheckGpuSwitchDuringMotion(string name, Func<bool> current)
     {

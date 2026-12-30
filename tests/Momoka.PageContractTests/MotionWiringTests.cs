@@ -1036,6 +1036,7 @@ internal static class MotionWiringTests
             Check("侧栏媒体库预览", Number("HoverMask.cs", "ShadeOpacity"), "FadeTo", "命中");
             Check("媒体库筛选与视图设置", "离页", "CollapseFilterOverlay");
             Check("行内筛选", "飞牛", "Plex", "160ms", "8 DIP", "VisibilityReveal");
+            Check("图像大小、显示字段、设置重排、多选计数", "Jellyfin", "订阅墙", "剧集整理", "媒体管理", "7 DIP", "190ms", "初载与同数", "LibraryMotion.Count");
             Check("音乐库分区", Number("MusicLibraryPage.Paging.cs", "SectionDurationMs") + "ms",
                 Number("MusicLibraryPage.Paging.cs", "SectionRise") + " DIP", "0.68→1", "分页不重播");
             Check("音乐整页退出", Number("SurfaceMotion.cs", "ExitMilliseconds") + "ms", "EndInput", "拖动");
