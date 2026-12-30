@@ -7,12 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
-# 2026-12-30 播放菜单展开时收起顶部控件（工作树 6bb1/Momoka）
+# 2026-12-30 播放菜单展开时收起顶部控件和音量条（已合入本地 master）
 
-- 分支 `codex/hide-menu-top-controls`，基于 `6619d64e`，尚未合入 master、未推送。集成播放器的字幕、音轨、剧集、版本、章节、倍速轮盘和弹幕设置菜单展开时，`PlayerPage.Render` 立即收起顶部标题、返回、弹幕输入及窗口按钮，并同步关闭命中与 Tab 焦点；底栏和音量条沿用原行为，关闭菜单后恢复原显隐规则。菜单与其他 hold 重叠时也会刷新顶部。
+- 原工作树 `6bb1/Momoka`、分支 `codex/hide-menu-top-controls`，基于 `6619d64e`；修复提交 `8ea3638b`、`e115e3f7` 已按用户令「合并」快进合入本地 master，未推送。集成播放器的字幕、音轨、剧集、版本、章节、倍速轮盘和弹幕设置菜单展开时，`PlayerPage.Render` 立即收起顶部标题、返回、弹幕输入及窗口按钮，并同步关闭命中与 Tab 焦点；后续补修音量条立即折叠，底栏保留，关闭菜单后恢复原显隐规则。菜单与其他 hold 重叠时也会刷新顶部。
 - 按用户要求自行验收，AI 未运行测试或探针，未启动程序或操作界面。从主树只供应与本树批准清单大小／SHA-256 一致的 `libmpv-2.dll`，本树 `tools/publish.ps1 -NoArchive` 成功生成 `artifacts/publish/win-x64/Momoka.exe`；标准发布的资源／许可／批准载荷完整性校验通过，546 文件、290.2 MB。首次构建因沙箱写入权限失败，按正常用户权限重试成功；日志分别为 `artifacts/menu-top-controls/publish.log` 与 `publish-retry.log`。
-- 桌面「菜单隐藏顶栏」通过 `tools/shortcut.ps1` 创建，已回读目标与工作目录均指向本树上述发布目录、参数为空，回执 `artifacts/menu-top-controls/shortcut-receipt.json`；未覆盖主快捷方式。修复提交见本分支 HEAD，等待用户自行验收与合并授权。
+- 桌面「菜单隐藏顶栏」通过 `tools/shortcut.ps1` 创建，已回读目标与工作目录均指向本树上述发布目录、参数为空，回执 `artifacts/menu-top-controls/shortcut-receipt.json`；未覆盖主快捷方式。该快捷方式作为本次自行验收入口，合并后已按规则清理。
 - 用户自行验收反馈音量条仍出现：前次仅收起顶部，此次普通菜单展开时同时将音量条强度设为零并立即折叠，关闭滑杆和静音键的命中与 Tab 焦点；菜单关闭后恢复原有渐显逻辑，底栏保留。继续由用户自行验收，不运行测试、探针或界面操作；本树标准发布成功且完整性校验通过，546 文件、290.2 MB，程序仍为上述发布目录，日志 `artifacts/menu-top-controls/publish-volume-fix.log`，快捷方式仍为桌面「菜单隐藏顶栏」。
+
+- 合并收尾：主树从 `6619d64e` 快进至 `e115e3f7`；本轮仅合并与记录，不重跑测试、探针、构建或发布。清理前将 7 个发布日志／快捷方式回执归档到主树 `artifacts/menu-controls-merge-e115e3f7/menu-top-controls/`，逐文件核对大小和 SHA-256，清单为归档根的 `manifest.json`。从主树执行唯一入口 `tools/remove-worktree.ps1` 成功，临时工作树、分支和桌面「菜单隐藏顶栏」均已删除，回读确认无残留，详见 `cleanup.log`、`cleanup-receipt.json`；未改其他工作树或无关文件。按用户要求自行验收，AI 未运行测试或探针。
 
 # 2026-12-30 Windows CI 红灯修复：音乐页关闭键颜色与置顶按下测试切片
 
