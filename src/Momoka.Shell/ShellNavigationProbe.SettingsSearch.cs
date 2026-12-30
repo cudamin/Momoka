@@ -19,16 +19,21 @@ namespace Momoka.Shell;
 internal sealed partial class ShellNavigationProbe
 {
     /// <summary>实际控件的搜索、导航、标题移除、无分隔线、滚动条避让；全程隔离假服务和偏好。</summary>
-    private async Task SettingsSearchLayoutAsync()
+    private Task SettingsSearchLayoutAsync() => SettingsSearchWindowAsync(otherThemes: false);
+
+    // 三档宽度和其余配色各自计时，避免整套模板截图占满搜索与定位的检查时间。
+    private Task SettingsSearchThemesAsync() => SettingsSearchWindowAsync(otherThemes: true);
+
+    private async Task SettingsSearchWindowAsync(bool otherThemes)
     {
         using var fixture = CreateFixture();
         PrepareSettingsInputFixture(fixture.Settings.Ui);
         fixture.Settings.Mpv.ScreenshotFormat = "webp";
         fixture.Settings.Mpv.ScreenshotWebpLossless = false;
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = CreateProbePaths("settings-search-layout");
+        var paths = CreateProbePaths(otherThemes ? "settings-search-themes" : "settings-search-layout");
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
-        var theme = ThemeHost.Current.Id;
+        var restoreTheme = ThemeHost.Capture();
         using var preference = new ProbeMotionScope();
         HomeMotion.ApplyPreference(false);
         var settingsWindow = SettingsWindow.CreateCaptionedWindow(page);
@@ -52,10 +57,24 @@ internal sealed partial class ShellNavigationProbe
             var categories = page.ViewModel.Categories.ToArray();
             var search = Get<AutoSuggestBox>(page, "SettingsSearchBox");
             var scroll = Get<ScrollViewer>(page, "SettingsScroll");
+            if (otherThemes)
+            {
+                await ResizeSettingsProbeWindowAsync(settingsWindow, 1100, 900);
+                await LayoutSettingsAsync(page, "字幕");
+                scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Visible;
+                await CheckInputsAsync(1100, UiThemes.All.Where(item => item.Id != UiThemes.DefaultId));
+                return;
+            }
             foreach (var width in new[] { 1100, 1440, 760 })
             {
+                // 用两档默认配色检查定位标记。后面的输入框轮巡仍覆盖原有目录和系统配色。
+                var light = width == 760;
+                ThemeHost.Apply(new UiSettings { AppearanceMode = light ? UiThemes.ModeLight : UiThemes.ModeDark });
+                windowRoot.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
                 await ResizeSettingsProbeWindowAsync(settingsWindow, width, 900);
                 await LayoutSettingsAsync(page, "主页");
+                Require(ThemeHost.Current.IsDark == !light && page.ActualTheme == (light ? ElementTheme.Light : ElementTheme.Dark),
+                    $"设置搜索主题未落地，宽{width}，实际{page.ActualTheme}");
                 var navigation = Get<ListView>(page, "CategoryNavigation");
                 var caption = windowRoot.Children.OfType<Border>().Single(child => child.Name == "SettingsWindowTitleBar");
                 Require(caption.ActualHeight >= 32 && Box(windowRoot, search).Top >= Box(windowRoot, caption).Bottom,
@@ -105,7 +124,18 @@ internal sealed partial class ShellNavigationProbe
                 var submit = Get<Button>(page, "SettingsSearchButton");
                 Require(Box(search, submit).Left >= 0 && Box(search, submit).Right < search.ActualWidth / 2,
                     "搜索图标没有位于输入框左侧");
+                HomeMotion.ApplyPreference(width != 1440);
+                var expectMark = HomeMotion.DecorativeAnimationsEnabled && !contrast;
                 ((IInvokeProvider)new ButtonAutomationPeer(submit).GetPattern(PatternInterface.Invoke)).Invoke();
+                if (expectMark)
+                {
+                    try { await UntilAsync(() => page.SearchMarker.Current is not null); }
+                    catch (TimeoutException)
+                    {
+                        throw new InvalidOperationException($"搜索定位提示未出现：宽{width}，{page.SearchNavigationReading}");
+                    }
+                    page.SearchMarker.Current!.Pause();
+                }
                 await LayoutSettingsAsync(page);
                 Require(page.SelectedCategory == "播放行为", "提交搜索没有导航到目标分类");
                 var result = page.ViewModel.SettingsSearchResults.First(result => result.Label == "WebP 质量");
@@ -122,6 +152,44 @@ internal sealed partial class ShellNavigationProbe
                 Require(rowBox.Bottom > 0 && rowBox.Top < scroll.ActualHeight, "搜索后目标仍在可视区外");
                 await UntilAsync(() => Descendants(target).OfType<Control>().Any(control => control.FocusState != FocusState.Unfocused));
                 Require(page.ViewModel.Categories.SequenceEqual(categories), "搜索过滤或重建了侧栏分区");
+                if (expectMark)
+                {
+                    var mark = page.SearchMarker.Mark ?? throw new InvalidOperationException("搜索定位提示过早收起");
+                    var clock = page.SearchMarker.Current!;
+                    clock.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(140));
+                    await WaitForDiagnosticsFrameAsync();
+                    var startOpacity = mark.Opacity;
+                    var stripe = Box(scroll, mark);
+                    var label = Descendants(target).OfType<TextBlock>().First(text => text.Text == result.Row!.DisplayLabel);
+                    Require(!mark.IsHitTestVisible && !mark.IsTabStop && stripe.Right < Box(scroll, label).Left
+                        && stripe.Top >= rowBox.Top - 1 && stripe.Bottom <= rowBox.Bottom + 1 && startOpacity > 0.9,
+                        $"设置搜索标记超出目标行，宽{width}，位置{stripe}，目标{rowBox}，透明度{mark.Opacity}");
+                    Require(BrushColor(mark.Background) == ThemeHost.ToColor(ThemeHost.Current.Colors.Accent), "设置搜索标记未采用当前强调色");
+                    var location = Box(windowRoot, mark);
+                    var scale = windowRoot.XamlRoot.RasterizationScale;
+                    var x = (int)Math.Floor((location.Left + location.Width / 2) * scale);
+                    var y = (int)Math.Floor((location.Top + location.Height / 2) * scale);
+                    await CaptureSettingsAsync($"settings-search-target-{width}", page);
+                    clock.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(610));
+                    await WaitForDiagnosticsFrameAsync();
+                    var endOpacity = mark.Opacity;
+                    Require(endOpacity is > 0 and < 0.8, "设置搜索标记没有随时间淡出");
+                    if (width == 1100)
+                    {
+                        clock.Resume();
+                        await UntilAsync(() => page.SearchMarker.Current is null);
+                        Require(mark.Opacity == 0 && page.SearchMarker.Mark is null, "搜索定位提示结束后没有复位");
+                    }
+                    else
+                    {
+                        Require(searchInput.Focus(FocusState.Keyboard), "无法从定位中的设置行回到输入框");
+                        await UntilAsync(() => page.SearchMarker.Current is null);
+                        Require(mark.Opacity == 0 && page.SearchMarker.Mark is null, "回到搜索框未撤销定位提示");
+                    }
+                    File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "library-motion.txt"),
+                        $"设置搜索 {width} {page.ActualTheme} ({x},{y})：140ms={startOpacity:F4}，610ms={endOpacity:F4}，{(width == 1100 ? "自然结束" : "输入接管")}={mark.Opacity:F4}\n");
+                }
+                else Require(page.SearchMarker.Current is null && page.SearchMarker.Mark is null, "停用动画时仍有搜索定位提示");
                 var empty = Get<TextBlock>(page, "SettingsSearchEmpty");
                 HomeMotion.ApplyPreference(width == 1100);
                 // 第二次提交沿用同一行，此时目标已可见，输入必须能立即接管尚在排队的定位。
@@ -134,7 +202,7 @@ internal sealed partial class ShellNavigationProbe
                 else Require(VisibilityReveal.CurrentBoard(empty) is null, "关闭动画仍播放设置空态");
                 await UntilAsync(() => VisibilityReveal.CurrentBoard(empty) is null && empty.ActualHeight > 0);
                 await LayoutAsync(page);
-                Require(empty.Opacity == 1 && searchInput.FocusState != FocusState.Unfocused,
+                Require(empty.Opacity == 1 && searchInput.FocusState != FocusState.Unfocused && page.SearchMarker.Current is null,
                     $"设置空态未落定或抢走输入焦点，透明度={empty.Opacity}，焦点={(FocusManager.GetFocusedElement(page.XamlRoot) as FrameworkElement)?.Name}，{page.SearchNavigationReading}");
                 await CaptureSettingsAsync($"settings-search-empty-{width}", page);
                 HomeMotion.ApplyPreference(false);
@@ -162,7 +230,13 @@ internal sealed partial class ShellNavigationProbe
                 var cardsContent = Get<StackPanel>(page, "SettingsCardsContent");
                 Require(cards.All(card => Math.Abs(card.ActualWidth - cardsContent.ActualWidth) < 1),
                     "设置卡片没有随可用正文宽度展开");
-                foreach (var current in width == 1100 ? UiThemes.All : [UiThemes.Default])
+                await CheckInputsAsync(width, [UiThemes.Default]);
+                scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            }
+
+            async Task CheckInputsAsync(int width, IEnumerable<UiTheme> themes)
+            {
+                foreach (var current in themes)
                 {
                     ThemeHost.Apply(current.Id);
                     // 「跟随系统」在目录里只是深色预览；Apply 已按本机实际深浅解析成 Current。
@@ -173,7 +247,6 @@ internal sealed partial class ShellNavigationProbe
                     await CaptureSettingsAsync($"settings-clean-{current.Id}-{width}", page);
                     await InputThemeControlsAsync(page, applied, width, CaptureSettingsAsync);
                 }
-                scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             }
         }
         finally
@@ -184,7 +257,7 @@ internal sealed partial class ShellNavigationProbe
             presenter.IsAlwaysOnTop = wasTopMost;
             settingsWindow.AppWindow.Hide();
             settingsWindow.Content = null;
-            ThemeHost.Apply(theme);
+            restoreTheme();
             preference.Restore();
             ResizeInspect(1420, 980);
         }

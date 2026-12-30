@@ -1638,6 +1638,13 @@
                                                     </ItemsControl.ItemsPanel>
                                                 </ItemsControl>
                                             </Border>
+                                            <!-- 搜索落点随所在分组滚动，不占行高，也不接管设置行的动画或焦点。 -->
+                                            <Canvas Height="0" IsHitTestVisible="False" IsTabStop="False"
+                                                automation:AutomationProperties.AccessibilityView="Raw">
+                                                <Border x:Name="SettingsSearchMark" Canvas.Left="12" Width="3" Height="24" CornerRadius="{StaticResource EgThinAccentCornerRadius}"
+                                                    Background="{ThemeResource EgAccentBrush}" Opacity="0" IsHitTestVisible="False" IsTabStop="False"
+                                                    automation:AutomationProperties.AccessibilityView="Raw" />
+                                            </Canvas>
                                             <!-- 零高，只在展开和收起期间承载裁切边缘的一小段圆角。 -->
                                             <Canvas x:Name="SettingsCardEdge" Height="0" IsHitTestVisible="False" IsTabStop="False"
                                                 automation:AutomationProperties.AccessibilityView="Raw" />

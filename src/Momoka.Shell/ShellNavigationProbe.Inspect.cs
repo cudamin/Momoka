@@ -114,6 +114,7 @@ internal sealed partial class ShellNavigationProbe
         Add("InspectSettingsOpening", "聚合设置开窗", () => SettingsOpeningAsync(inspect: true));
         AddCheck("InspectSettingsInlineHost", "主窗内设置布局与返回", InlineSettingsHostAsync, ShellProbeSections.Settings);
         AddCheck("InspectSettingsSearchLayout", "设置搜索、无标题分隔线与滚动条避让", SettingsSearchLayoutAsync, ShellProbeSections.Settings, 60);
+        AddCheck("InspectSettingsSearchThemes", "设置输入框其余配色与焦点恢复", SettingsSearchThemesAsync, ShellProbeSections.Settings, 60);
         AddCheck("InspectMoreFormsReference", "更多表单与设置实屏", InspectMoreFormsReferenceAsync, ShellProbeSections.MoreForms, timeoutSeconds: 240);
         AddCheck("InspectSelectionSurfaces", "设置下拉选择实屏", InspectSelectionSurfacesAsync, ShellProbeSections.SelectionSurfaces, timeoutSeconds: 240);
         AddCheck("InspectSelectionHosts", "设置双宿主实屏", InspectSelectionHostsAsync, ShellProbeSections.SelectionHosts, timeoutSeconds: 240);

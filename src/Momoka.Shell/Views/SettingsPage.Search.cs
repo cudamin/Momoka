@@ -14,6 +14,7 @@ public sealed partial class SettingsPage
     private SettingsSearchResult? _pendingSearchNavigation;
     private string? _submittedSearchText;
     private bool? _searchFocusScrolling;
+    internal SettingsSearchMarker SearchMarker { get; } = new();
     internal string SearchNavigationReading { get; private set; } = "尚未搜索";
 
     // 分类入场不能抢走搜索的目标位置；两个滚动请求只允许搜索这一份负责。
@@ -47,6 +48,7 @@ public sealed partial class SettingsPage
         ++_searchNavigationGeneration;
         _pendingSearchNavigation = null;
         _submittedSearchText = null;
+        SearchMarker.Stop();
         RestoreSearchFocusScrolling();
     }
 
@@ -154,6 +156,8 @@ public sealed partial class SettingsPage
             _searchFocusScrolling ??= SettingsScroll.BringIntoViewOnFocusChange;
             SettingsScroll.BringIntoViewOnFocusChange = false;
             FirstFocusable(target)?.Focus(FocusState.Programmatic);
+            // 聚焦回调可能已触发另一次导航。只读设置也应能看到搜索落点。
+            if (IsCurrent() && target.Visibility == Visibility.Visible) SearchMarker.Show(target);
             await Task.Delay(16, activity);
         }
         catch (OperationCanceledException) when (activity.IsCancellationRequested) { }

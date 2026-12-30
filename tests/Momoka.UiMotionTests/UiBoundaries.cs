@@ -442,6 +442,12 @@ namespace Microsoft.UI.Xaml.Controls
         }
     }
     public class DataTemplateSelector;
+    public sealed class StackPanel : FrameworkElement
+    {
+        public string Name { get; set; } = "";
+        public object? FindName(string name) => VisualChildren.OfType<Canvas>()
+            .SelectMany(layer => layer.VisualChildren.OfType<Border>()).FirstOrDefault(mark => mark.Name == name);
+    }
     public sealed class Border : FrameworkElement
     {
         public string Name { get; set; } = "";

@@ -415,6 +415,26 @@ internal static class MotionWiringTests
             Assert.Contains("library-motion.txt", File.ReadAllText(Path.Combine(Root(), "docs", "开发与验证.md")));
             Assert.Contains("媒体库局部动效", File.ReadAllText(Path.Combine(Root(), "docs", "后端能力矩阵.md")));
         });
+        Test("设置搜索提示与行及圆角裁切层分开，不占布局、焦点或命中", () =>
+        {
+            var page = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "SettingsPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var mark = page.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "SettingsSearchMark");
+            Assert.Equal("0", (string?)mark.Attribute("Opacity"));
+            Assert.Equal("{ThemeResource EgAccentBrush}", (string?)mark.Attribute("Background"));
+            Assert.Equal("{StaticResource EgThinAccentCornerRadius}", (string?)mark.Attribute("CornerRadius"));
+            var layer = mark.Parent!;
+            Assert.Equal("Canvas", layer.Name.LocalName);
+            Assert.Equal("0", (string?)layer.Attribute("Height"));
+            foreach (var node in new[] { layer, mark })
+            {
+                Assert.Equal("False", (string?)node.Attribute("IsTabStop"));
+                Assert.Equal("False", (string?)node.Attribute("IsHitTestVisible"));
+                Assert.Equal("Raw", node.Attributes().Single(a => a.Name.LocalName == "AutomationProperties.AccessibilityView").Value);
+            }
+            Assert.Equal("SettingsSection", (string?)layer.Parent!.Attribute(x + "Name"));
+            Assert.Equal("SettingsCardEdge", (string?)layer.Parent!.Elements().Last().Attribute(x + "Name"));
+        });
         Test("条件标签仅在可见时进场，Emby 与 Jellyfin 探针验证隐藏且不占位", () =>
         {
             var shell = Path.Combine(Root(), "src", "Momoka.Shell");
@@ -1026,6 +1046,7 @@ internal static class MotionWiringTests
                 Number("SurfaceMotion.cs", "ExitMilliseconds") + "ms", "反向");
             Check("分集行入口", "4 DIP", "165ms", "回收");
             Check("开合箭头", "180°", "90°", "160ms", "125ms", "65ms", "高对比度", "ChevronMotion");
+            Check("设置搜索定位", "3×24 DIP", Number("SettingsSearchMarker.cs", "DurationMs") + "ms", "高对比度", "不接管命中");
             Check("侧栏媒体库预览", "160ms", "命中");
             foreach (var card in new[] { "卡片按下／悬停／退回", "订阅封面按下／悬停／退回" })
                 Check(card, "不放大", "500ms", "90／185／135ms");

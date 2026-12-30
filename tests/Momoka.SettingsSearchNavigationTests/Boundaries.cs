@@ -256,6 +256,13 @@ namespace Momoka.Shell.ViewModels
 
 namespace Momoka.Shell.Views
 {
+    internal sealed class SettingsSearchMarker
+    {
+        internal Microsoft.UI.Xaml.FrameworkElement? Target { get; private set; }
+        internal void Show(Microsoft.UI.Xaml.FrameworkElement target) => Target = target;
+        internal void Stop() => Target = null;
+    }
+
     public sealed partial class SettingsPage : IDisposable
     {
         private const string Category = "Settings";

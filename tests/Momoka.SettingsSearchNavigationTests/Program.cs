@@ -29,6 +29,8 @@ internal static class Program
             ("高级搜索使用普通设置列表定位，跳过隐藏和禁用的控件", AdvancedRowsAsync),
             ("搜索排队后行失效不滚动，滚动期间行移除或隐藏不交接焦点", UnavailableRowsAsync),
             ("同步位置完成并退订，随后才聚焦", SynchronousCompletionAsync),
+            ("定位成功才标出普通行与只读行，继续输入、回到搜索或再次导航立即撤销", SearchMarkerAsync),
+            ("搜索行获得焦点期间回到输入框，不再显示过期的定位提示", SearchMarkerReentryAsync),
             ("仅最终目标位置完成可聚焦，中途和错误位置均继续等待", CorrelatedCompletionAsync),
             ("旧extent不能提前ChangeView，实际extent到达后定位", DelayedExtentAsync),
             ("小窗口容器迟到及零高度时继续等待", LateContainerAsync),
@@ -469,7 +471,8 @@ internal static class Program
             else scrolling.Target.Visibility = Visibility.Collapsed;
             scrolling.Page.SettingsScroll.Complete(id);
             await scrolling.CleanAsync();
-            Check(scrolling.Focus.FocusCalls == 0 && scrolling.Page.SettingsScroll.BringIntoViewOnFocusChange,
+            Check(scrolling.Focus.FocusCalls == 0 && scrolling.Page.SettingsScroll.BringIntoViewOnFocusChange
+                && scrolling.Page.SearchMarker.Target is null,
                 remove ? "行移除后仍然聚焦" : "行隐藏后仍然聚焦");
         }
     }
@@ -488,6 +491,44 @@ internal static class Program
         await f.CleanAsync();
         Check(f.Page.SettingsScroll.VerticalOffset == 820 && f.Focus.FocusCalls == 1);
         Check(disabled.FocusCalls == 0 && child.FocusCalls == 0 && f.SubscribersAtFocus == 0);
+    }
+
+    private static async Task SearchMarkerAsync()
+    {
+        foreach (var editable in new[] { true, false })
+        {
+            using var f = new Fixture();
+            f.Page.SettingsSearchBox.Text = "质量";
+            f.Focus.IsEnabled = editable;
+            f.Start();
+            var request = await f.Started.Task;
+            Check(f.Page.SearchMarker.Target is null);
+            f.Page.SettingsScroll.Complete(request);
+            await f.CleanAsync();
+            Check(ReferenceEquals(f.Target, f.Page.SearchMarker.Target) && f.Focus.FocusCalls == (editable ? 1 : 0));
+            if (editable) f.Page.ReturnToSearch();
+            else
+            {
+                f.Page.SettingsSearchBox.Text = "新条件";
+                f.Page.NotifySearchText();
+            }
+            Check(f.Page.SearchMarker.Target is null);
+            f.Page.SettingsScroll.NoOperation = true;
+            f.Start();
+            await f.CleanAsync();
+            Check(ReferenceEquals(f.Target, f.Page.SearchMarker.Target));
+            Check(f.Page.NavigateSettingsSearchResult(new("分类", "", "hosted")) && f.Page.SearchMarker.Target is null);
+        }
+    }
+
+    private static async Task SearchMarkerReentryAsync()
+    {
+        using var f = new Fixture();
+        f.Focus.Focused = f.Page.ReturnToSearch;
+        f.Page.SettingsScroll.NoOperation = true;
+        f.Start();
+        await f.CleanAsync();
+        Check(f.Focus.FocusCalls == 1 && f.Page.SearchMarker.Target is null && f.Page.SettingsScroll.BringIntoViewOnFocusChange);
     }
 
     private static async Task SynchronousCompletionAsync()
@@ -734,7 +775,7 @@ internal static class Program
         using var f = new Fixture();
         f.Start();
         await f.CleanAsync();
-        Check(f.Focus.FocusCalls == 0 && Log.Warnings.Single() is TimeoutException);
+        Check(f.Focus.FocusCalls == 0 && f.Page.SearchMarker.Target is null && Log.Warnings.Single() is TimeoutException);
     }
 
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);

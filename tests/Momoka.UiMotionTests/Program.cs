@@ -942,6 +942,7 @@ internal static class Program
         PosterPressTests.Register();
         LibraryMotionTests.Register();
         ChevronMotionTests.Register();
+        SettingsSearchMarkerTests.Register();
         PageTabMotionTests.Register();
 
         var result = Run();
