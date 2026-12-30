@@ -58,7 +58,6 @@ public sealed partial class PlayerViewModel
         if (key == MpvStats.Visible) { StatsVisible = value == "yes"; return; }
         if (key == MpvDanmaku.Ready) { DanmakuScriptReady(long.Parse(value, CultureInfo.InvariantCulture)); return; }
         if (key == MpvDanmaku.Loaded) { DanmakuScriptLoaded(value); return; }
-        if (key == MpvDanmaku.Send) { _ = SendNativeDanmakuAsync(value); return; }
         if (key == MpvDanmaku.Menu) { RequestDanmaku(); return; }
         if (key == MpvDanmaku.Panel) { _ = HandleNativeDanmakuPanelAsync(value); return; }
         // 装载握手先于「在播」那一问：uosc 是在 mpv_initialize 时装上的，而文件在那之后才打开 ——
@@ -503,16 +502,17 @@ public sealed partial class PlayerViewModel
     }
 
     /// <summary>
-    /// 握手和开播时推送 <see cref="PlaybackTitles.Subline"/>，媒体源与集成 <see cref="Subtitle"/> 同源。
-    /// 电影同排、剧集副行由显示契约另行指定；源未就绪时发送空串，起播前无会话可丢弃本次推送。
+    /// 握手和开播时推送文件信息与独立电影组名，媒体源与集成 <see cref="Subtitle"/> 同源。
+    /// 源未就绪时发送空串，起播前无会话可丢弃本次推送。
     /// </summary>
     private async Task PushSublineAsync()
     {
         if (!HeadlessPlayback) return;
+        var source = PlayingSourceOrFirst(_nowPlaying);
+        var movie = _nowPlaying?.Type == EmbyItemType.Movie;
+        var value = PlaybackTitles.DisplaySubline(source, movie);
 
-        var value = PlaybackTitles.Subline(PlayingSourceOrFirst(_nowPlaying));
-
-        if (!await _playback.CommandAsync("script-message", VideoWindowContract.Subline, value).ConfigureAwait(true))
+        if (!await _playback.CommandAsync("script-message", VideoWindowContract.Subline, value, PlaybackTitles.Group(source, movie)).ConfigureAwait(true))
             Log.Debug(Category, "左上角第二行的文件信息没能送到视频窗 —— uosc 还没起来？");
     }
 
@@ -751,7 +751,7 @@ public sealed partial class PlayerViewModel
             return;
         }
 
-        // 主标题使用 ToPlaybackHeadline（单集带剧名、SxxExx 和集名）；文件信息共用 PlaybackTitles.Subline。
+        // 主标题使用 ToPlaybackHeadline；文件信息与独立电影组名共用 PlaybackTitles。
         if (_pendingPlayback is { } pending && ReferenceEquals(pending.Item, item))
         {
             _parent = pending.Parent;
@@ -768,7 +768,7 @@ public sealed partial class PlayerViewModel
         PlayingItemId = item.Id;
         Title = item.ToPlaybackHeadline();
         AdoptShaderLaunch(item);
-        Subtitle = PlaybackTitles.Subline(PlayingSourceOrFirst(item));
+        Subtitle = PlaybackTitles.DisplaySubline(PlayingSourceOrFirst(item), item.Type == EmbyItemType.Movie);
 
         // 控制条中间那行读数是**正在放的那一版**的，见 PlayingSourceLabel。
         SourceLabel = PlayingSourceLabel(item);

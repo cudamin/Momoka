@@ -18,7 +18,7 @@
 -- │     MOMOKA[controls]      控制条默认值与排布（换集/选集/版本/画面菜单顶替播放列表入口）
 -- │     MOMOKA[chapter-step]  有至少两章时才在倍速尺两侧显示切章按钮
 -- │     MOMOKA[topbar]        无边框顶栏（系统标题栏不存在，顶栏画窗口按钮）
--- │     MOMOKA[player-display] 宿主分别控制文件信息、网速显隐，并传入电影类型决定文件信息同排
+-- │     MOMOKA[player-display] 宿主分别控制文件信息、网速显隐，并传入电影类型决定独立组名块
 -- │     MOMOKA[color]         用户原配色（Fluent 深色一档）
 -- │     MOMOKA[topbar-pin]    右上角置顶按钮的状态来源：state.ontop 初值＋ontop 属性的观察器
 -- │                             （按钮本体与两档画法在 TopBar.lua，同一个槽名 —— 升级 uosc 时两处都要重打）
@@ -56,7 +56,7 @@
 -- │     MOMOKA[skip-keys]     由宿主随 offer 更新快捷键，支持确认、取消与自定义映射。
 -- │                             收起时恢复原按键职责，按钮元件只画图文并接收点击。
 -- │     MOMOKA[topbar-subline] 宿主 → uosc 的通道：momoka-subline <文件大小·分辨率·视频编码·音频格式·组名|空>
--- │                             写进顶栏文件信息，空串＝收起。电影在主标题右侧，剧集与未知类型在第二行；
+-- │                             写进顶栏文件信息，空串＝收起。所有文件信息都在第二行，电影组名独立放在片名后；
 -- │                             集成模式是 XAML 的 SubtitleBox，独占模式由 uosc 顶栏同源呈现。
 -- │     MOMOKA[click-pause]   轻点空白画面切换暂停的动作（命中区在 lib/utils.lua 的 render 里）；
 -- │                             含双击闸：单击押后到 mpv 的双击窗口外才证实，第二拍「按下」即撤
@@ -110,7 +110,7 @@
 -- │     MOMOKA[topbar-subline-branch] 副标题前面缀「└ 」树干（用户令 2026-09-28 更晚「把这个添加到元数据
 -- │                             的前面」；照参考项目 uosc 给章节行加的那个前缀）。
 -- │     MOMOKA[topbar-subline] 顶栏文件信息由宿主经 momoka-subline 直接写进来（set_subline），
--- │                             电影在主标题右侧，剧集与未知类型在返回按钮下方；top_bar_alt_title 留空、不吃模板。
+-- │                             文件信息在返回按钮下方，电影组名独立放在片名后；top_bar_alt_title 留空、不吃模板。
 -- │     MOMOKA[network-speed] 网络流的实时下载速度画在窗口按钮下方靠右，缓冲时可单独显示；换片清理旧读数。
 -- │     MOMOKA[topbar-no-chapter] 标题下方的「当前章节＋剩余时间」一行整段撤下（用户令 2026-09-28
 -- │                             「去掉独占模式下左上角标题下方的章节和时间」）；章节菜单（控制条那颗）照旧。
@@ -133,8 +133,6 @@
 -- │   elements/Timeline.lua
 -- │     MOMOKA[skip-button]   进度条预览避开跳过按钮；竖线、命中与时刻不动（2026-12-28）
 -- │     MOMOKA[timeline-drag] 松键按位置提交精确 seek；离开画面只还原暂停（2026-10-07）
--- │   elements/DanmakuInput.lua
--- │     MOMOKA[danmaku-input] 标题右侧弹幕输入栏（2026-10-25 新增）
 -- │   elements/DanmakuPanel.lua
 -- │     MOMOKA[danmaku-panel] 视频内弹幕设置与匹配，复用章节菜单（2026-12-08 新增）
 -- │   lib/ass.lua
@@ -1265,13 +1263,6 @@ mp.register_script_message('momoka-episode-count', function(value)
 	Elements:trigger('dispositions')
 end)
 
-mp.register_script_message('momoka-danmaku-input-state', function(json)
-	Elements:maybe('danmaku_input', 'set_state', json)
-end)
-mp.register_script_message('momoka-danmaku-input-result', function(json)
-	Elements:maybe('danmaku_input', 'result', json)
-end)
-
 -- MOMOKA[danmaku-panel] 独占设置留在视频窗口，来源请求与偏好保存仍由宿主处理。
 local danmaku_panel = require('elements/DanmakuPanel'):new()
 mp.register_script_message('momoka-danmaku-panel-state', function(json)
@@ -1324,10 +1315,11 @@ end)
 -- MOMOKA[topbar-subline] — 宿主 → uosc 的通道：左上角第二行那句文件信息（文件大小 · 分辨率 · 视频编码 · 音频格式 ·
 -- 组名，空串＝收起）。集成模式那一行是 XAML 的 SubtitleBox（PlayerViewModel.Subtitle 驱动）；独占模式画面在
 -- mpv 窗口里，那一行由 uosc 顶栏画，于是宿主把同一句话推过来（两模式同源、显示一致，用户令 2026-09-27、
--- 内容 2026-09-28 加分辨率）。主标题走 force-media-title，文件信息走这条；电影在主标题右侧，其余在返回按钮下方。
+-- 内容 2026-09-28 加分辨率）。主标题走 force-media-title，文件信息走这条并画在返回按钮下方；
+-- 2026-12-30：第二参数传电影组名，独立画在主标题后。缺省或空参数清空旧组名，兼容旧宿主。
 -- 消息名照旧不与任何脚本绑定同名（MOMOKA[ui-bind]）：uosc 这边只有 register_script_message。
-mp.register_script_message('momoka-subline', function(text)
-	if Elements.top_bar then Elements.top_bar:set_subline(text or '') end
+mp.register_script_message('momoka-subline', function(text, group)
+	if Elements.top_bar then Elements.top_bar:set_subline(text or '', group) end
 end)
 
 -- MOMOKA[player-display] — The host owns both persistent display preferences.
@@ -1669,7 +1661,6 @@ require('elements/Curtain'):new()
 -- MOMOKA[skip-button] — 独占模式「跳过片头/片尾」按钮（宿主经 momoka-skip-offer 驱动，见上面的
 -- 消息处理器与 elements/SkipButton.lua）。与 Curtain 一样直接实例化：它不进 Manager 的可禁用清单。
 require('elements/SkipButton'):new()
-require('elements/DanmakuInput'):new()
 
 -- Element manager
 -- Handles creating and destroying elements based on disabled_elements user+script config.

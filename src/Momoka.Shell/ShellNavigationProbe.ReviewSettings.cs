@@ -21,7 +21,6 @@ internal sealed partial class ShellNavigationProbe
         settings.Video.FrameInterpolationMode = FrameInterpolationMode.Off;
         settings.Danmaku.Enabled = true;
         settings.Danmaku.Show = true;
-        settings.Danmaku.ShowInput = true;
         settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
         settings.Danmaku.DanmuApiBaseUrl = "https://review-danmaku.invalid/";
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
@@ -51,21 +50,13 @@ internal sealed partial class ShellNavigationProbe
             await Capture("review-settings-sync-restored", "基础输出");
 
             await LayoutSettingsAsync(page, "弹幕");
-            AssertRow("显示与外观", "显示弹幕输入栏", true);
             await SelectRow("来源与聚合", "弹幕来源", "danmu_api（自己部署）");
             Require(settings.Danmaku.Source == DanmakuSourceMode.DanmuApi, "真实弹幕来源下拉未保存 danmu_api");
-            AssertRow("显示与外观", "显示弹幕输入栏", false);
-            Require(settings.Danmaku.ShowInput, "隐藏输入栏设置时清空了偏好");
             AssertRow("显示与外观", "显示弹幕", true);
             await Capture("review-settings-danmu-api", "显示与外观");
             await SelectRow("来源与聚合", "弹幕来源", "弹弹play");
-            Require(settings.Danmaku.Source == DanmakuSourceMode.DandanPlay && settings.Danmaku.ShowInput,
-                "恢复弹弹play后丢失输入栏偏好");
-            AssertRow("显示与外观", "显示弹幕输入栏", true);
-            var input = Descendants(page).OfType<ToggleSwitch>()
-                .Single(control => AutomationProperties.GetName(control) == "显示弹幕输入栏");
-            Require(input.IsOn, "恢复的真实输入栏开关没有显示原值");
-            await Capture("review-settings-input-restored", "显示与外观");
+            Require(settings.Danmaku.Source == DanmakuSourceMode.DandanPlay, "未恢复弹弹play来源");
+            await Capture("review-settings-danmaku-restored", "显示与外观");
         }
 
         async Task SelectRow(string title, string label, string choice)

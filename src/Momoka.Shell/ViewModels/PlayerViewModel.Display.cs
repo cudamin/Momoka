@@ -11,8 +11,10 @@ public sealed partial class PlayerViewModel
 {
     internal bool ShowFileInfo => Settings.Playback.ShowFileInfo;
     internal bool ShowNetworkSpeed => Settings.Playback.ShowNetworkSpeed;
-    public bool IsMovieFileInfo => PlayerFileInfoLayout.Inline(CurrentItem);
-    public string FileInfoPrefix => IsMovieFileInfo ? "" : "└ ";
+    public bool IsMovieFileInfo => PlayerFileInfoLayout.HasInlineGroup(CurrentItem);
+    public string FileInfoPrefix => "└ ";
+    public string? FileGroup => PlaybackTitles.Group(PlayingSourceOrFirst(CurrentItem), IsMovieFileInfo);
+    public Visibility FileGroupVisibility => Show(ShowFileInfo && FileGroup is { Length: > 0 });
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NetworkSpeedVisibility))]
@@ -28,6 +30,7 @@ public sealed partial class PlayerViewModel
         OnPropertyChanged(nameof(ShowFileInfo));
         OnPropertyChanged(nameof(ShowNetworkSpeed));
         OnPropertyChanged(nameof(SubtitleVisibility));
+        OnPropertyChanged(nameof(FileGroupVisibility));
         UpdateNetworkSpeed();
         _ = PushPlayerDisplayAsync();
     }

@@ -165,7 +165,7 @@ public sealed partial class PlayerPage
 
     /// <summary>
     /// 以可见标题、文件信息与返回键的最低下沿减 <see cref="ChromeReveal.TopGlassFullInset"/> 作为满深线。
-    /// 收起时沿用布局读数；电影同排、剧集副行和字号变化均由实际几何决定。
+    /// 收起时沿用布局读数；电影组名同排、文件信息副行和字号变化均由实际几何决定。
     /// </summary>
     private double TopGlassFullAt()
     {
@@ -191,7 +191,7 @@ public sealed partial class PlayerPage
     /// <remarks>
     /// 窗口档：返回键 30、边距 5；标题高 30、上沿 5；剧集副行高 24、上沿 36、内边距 10。
     /// 大档：返回键 40、边距 6；标题高 40、上沿 6；剧集副行高 31、上沿 47、内边距 13。
-    /// 电影文件信息由 <see cref="ArrangePlayerFileInfo"/> 放到标题右边同排，剧集副行左缘跟返回键对齐。
+    /// 电影组名由 <see cref="ArrangePlayerFileInfo"/> 放到片名右边并对齐底边，文件信息副行左缘跟返回键对齐。
     /// libass 的字号单位是 72 DPI pt，WinUI 是 96 DPI px；文件信息乘 0.75 后为 12.75/16.5。
     /// XAML 初值与窗口档一致，进入页面幂等重摆，兼容退场时直接改变窗口形态。
     /// </remarks>
@@ -409,7 +409,10 @@ public sealed partial class PlayerPage
         // 形态变化即使未改变 Root 尺寸，也须重算倍速条宽度和音量轨上限。
         ArrangeTransport();
 
-        // 各档完整设置返回键、标题、文件信息与字号，电影同排在 ArrangeDanmakuInput 中重排。
+        // 组名与片名同排，文件信息留在副行；两档共用文字测量排版。
+        FileGroupBox.Height = fullscreen ? 31 : 24;
+        FileGroupBox.Padding = new Thickness(fullscreen ? 13 : 10, 0, fullscreen ? 13 : 10, 0);
+        FileGroupText.FontSize = fullscreen ? FullscreenSubtitleFont : WindowSubtitleFont;
         if (!fullscreen)
         {
             BackButton.Width = BackButton.Height = BackButton.MinWidth = 30;
@@ -426,7 +429,7 @@ public sealed partial class PlayerPage
             TitleText.FontSize = WindowTitleFont;
             SubtitleText.FontSize = WindowSubtitleFont;
             ApplyNetworkSpeedScale(fullscreen);
-            ArrangeDanmakuInput();
+            ArrangePlayerHeader();
             return;
         }
 
@@ -444,7 +447,7 @@ public sealed partial class PlayerPage
         TitleText.FontSize = FullscreenTitleFont;
         SubtitleText.FontSize = FullscreenSubtitleFont;
         ApplyNetworkSpeedScale(fullscreen);
-        ArrangeDanmakuInput();
+        ArrangePlayerHeader();
     }
 
     /// <summary>
@@ -879,7 +882,6 @@ public sealed partial class PlayerPage
     {
         var top = TitleStrip.MinHeight;
         var bar = BarHeight();
-        if (TransportRow.Visibility == Visibility.Visible) _danmakuBarHeight = bar;
         var rise = WindowSkipRowGap * ChromeFactor - TransportRow.Margin.Top;
         var gap = OverlayGap * ChromeFactor;
         // 多留一格空隙给放大文字。优先平移轨道，矮窗才缩短滑杆，静音键保持整格。
@@ -893,7 +895,6 @@ public sealed partial class PlayerPage
         if (Rail.Margin != rail) Rail.Margin = rail;
         var margin = new Thickness(0, 0, Rail.Margin.Right + layout.SkipOffset, bar + rise);
         if (SkipButton.Margin != margin) SkipButton.Margin = margin;
-        if (Attached && ViewModel.DanmakuInputVisible) ArrangeDanmakuInput();
         // 只拖动窗口高度时，进度条和按钮本身可能都没有 SizeChanged，预览仍需跟随新的行顶。
         RealignVisibleChapterPeek();
     }
@@ -1048,9 +1049,9 @@ public sealed partial class PlayerPage
         if (!ReferenceEquals(node, Root)) return false;
 
         var origin = OriginIn(element);
-        // 换行回执可越过原拖窗带。扩展部分只认实际交互控件，空白仍属于影片和右侧音量轨。
+        // 拖窗带下方的文件信息只展示文字，指针继续交给影片。
         if (ReferenceEquals(element, TitleStrip) && point.Y > origin.Y + TitleStrip.MinHeight)
-            return Covers(DanmakuInputBar, point) || Covers(DanmakuReceiptViewer, point);
+            return false;
         return point.X >= origin.X && point.X <= origin.X + element.ActualWidth
             && point.Y >= origin.Y && point.Y <= origin.Y + element.ActualHeight;
     }
@@ -1694,8 +1695,7 @@ public sealed partial class PlayerPage
 
         Timeline = 32,
 
-        Speed = 64,
-        DanmakuInput = 128
+        Speed = 64
     }
 
     /// <summary>
@@ -1717,7 +1717,7 @@ public sealed partial class PlayerPage
     /// </summary>
     private void Hold(bool held, ChromeHold reason, long? now = null)
     {
-        if (held && (reason is ChromeHold.Menu or ChromeHold.Dialog or ChromeHold.DanmakuInput))
+        if (held && (reason is ChromeHold.Menu or ChromeHold.Dialog))
             _pendingModifierShortcut = null;
         var before = _holds;
         _holds = held ? _holds | reason : _holds & ~reason;

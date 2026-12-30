@@ -712,7 +712,7 @@ public sealed class PlaybackSettings
     /// <summary>Show the current video download rate below the playback window controls.</summary>
     public bool ShowNetworkSpeed { get; set; } = true;
 
-    /// <summary>Show file metadata beside movie titles or below episode titles; the title remains visible.</summary>
+    /// <summary>Show file metadata and the separate movie release group; the title remains visible.</summary>
     public bool ShowFileInfo { get; set; } = true;
 
     /// <summary>

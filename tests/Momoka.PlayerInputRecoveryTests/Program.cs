@@ -144,7 +144,7 @@ internal static class Program
             Assert.True(page.Actions.SequenceEqual(["chapter-next"]));
             Assert.Equal(2, page.FocusedDefaults);
         });
-        Test("播放菜单和弹幕输入保留快捷键", () =>
+        Test("播放菜单保留快捷键", () =>
         {
             var page = new PlayerPage { MenuOpen = true };
             page.PreviewKey(VirtualKey.Space);
@@ -152,12 +152,9 @@ internal static class Program
             page.PictureMenuOpen = true;
             page.PreviewKey(VirtualKey.Left, extended: true);
             page.PictureMenuOpen = false;
-            page.DanmakuInputFocused = true;
-            page.PreviewKey(VirtualKey.Space);
             Assert.Equal(0, page.Actions.Count);
             Assert.Equal(0, page.ViewModel.SeekPresses.Count);
-            Assert.Equal(3, page.FocusedDefaults);
-            page.DanmakuInputFocused = false;
+            Assert.Equal(2, page.FocusedDefaults);
             page.PreviewKey(VirtualKey.Space);
             Assert.True(page.Actions.SequenceEqual(["toggle-pause"]));
         });
@@ -387,7 +384,7 @@ internal static class Program
             Assert.True(page.ViewModel.Playback.IsPlaying);
             Assert.True(page.Actions.SequenceEqual([ShortcutCatalog.DismissNotice]));
         });
-        Test("提示显示时菜单和弹幕输入框仍能接收 Esc", () =>
+        Test("提示显示时菜单仍能接收 Esc", () =>
         {
             var page = new PlayerPage { NoticeShown = true, MenuOpen = true };
             page.PreviewKey(VirtualKey.Escape);
@@ -395,22 +392,10 @@ internal static class Program
             page.PictureMenuOpen = true;
             page.PreviewKey(VirtualKey.Escape);
             page.PictureMenuOpen = false;
-            page.DanmakuInputFocused = true;
-            page.PreviewKey(VirtualKey.Escape);
-            Assert.Equal(3, page.FocusedDefaults);
+            Assert.Equal(2, page.FocusedDefaults);
             Assert.True(page.NoticeShown);
             Assert.True(page.ViewModel.Playback.IsPlaying);
-            page.DanmakuInputFocused = false;
             page.PreviewKey(VirtualKey.Escape);
-            Assert.False(page.NoticeShown);
-        });
-        Test("弹幕输入框聚焦时底层按键先退出编辑，不关闭提示", () =>
-        {
-            var page = new PlayerPage { NoticeShown = true, DanmakuInputFocused = true };
-            Assert.True(page.FallbackKey(VirtualKey.Escape));
-            Assert.False(page.DanmakuInputFocused);
-            Assert.True(page.NoticeShown);
-            Assert.True(page.FallbackKey(VirtualKey.Escape));
             Assert.False(page.NoticeShown);
         });
         Test("关闭提示、确认跳过、暂停共用空格，每次独立按下只执行一个动作", () =>

@@ -48,13 +48,12 @@ do
 	end
 	local function reset()
 		if Menu:is_open() then Menu:close(true) end
-		if Elements.danmaku_input then Elements.danmaku_input:reset() end
 		clock, timers, commands, properties, keys, observers = 100, {}, {}, {}, {}, {}
 		display.width, display.height, display.bx, display.by, display.initialized = 1280, 720, 1280, 720, true
 		state.scale, state.fullormaxed, state.pause, state.duration, state.time, state.is_video = 1, false, false, 1000, 100, true
 		state.ime_active = false
 		state.is_movie = false
-		if Elements.top_bar then Elements.top_bar:reset_network_file() end
+		if Elements.top_bar then Elements.top_bar:reset_network_file(); Elements.top_bar.group_title = nil end
 		options.show_file_info, options.show_network_speed = true, true
 		cursor.last_events = {}
 		cursor.handlers.primary_up = {}
@@ -1219,16 +1218,7 @@ do
 				require_equal(after_repeat, 1, 'old skip binding name was reused by another key')
 				require_equal(after_new_press, 3, 'new physical key lost its own repeat')
 			end)
-			test('danmaku editing and file boundaries clear a previous skip key hold', function()
-				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'take-skip'}))
-				keys.RIGHT.callback({event = 'down'})
-				fixture_messages['momoka-danmaku-input-state'](utils.format_json({visible = true, canSend = true, busy = false, context = 'skip-key-owner'}))
-				local input = Elements.danmaku_input
-				input:focus()
-				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'seek-forward-long'}))
-				input:blur()
-				keys.RIGHT.callback({event = 'repeat'})
-				require_equal(commands[#commands][3], 'seek-forward-long', 'editing retained a stale skip hold')
+			test('file boundaries clear a previous skip key hold', function()
 				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'take-skip'}))
 				keys.RIGHT.callback({event = 'down'})
 				emit('start-file')
@@ -1525,7 +1515,7 @@ do
 				mt.txt = original
 				assert(ok, reason)
 			end)
-			test('movie file information shares the main title row while episodes keep their subline', function()
+			test('movie group has its own title block while movie and episode file information stays below', function()
 				local bar = network_file(12300000)
 				local mt = getmetatable(assdraw.ass_new())
 				local original, labels = mt.txt, {}
@@ -1537,244 +1527,78 @@ do
 					for _, movie in ipairs({'yes', 'no'}) do
 						for _, geometry in ipairs({{1280, 1}, {1920, 1.3}, {480, 1}, {480, 1.3}}) do
 							fixture_messages['momoka-player-display']('yes', 'yes', movie)
+							fixture_messages['momoka-subline']('HEVC · AAC', 'Fixture group')
 							labels = {}
 							network_render(bar, geometry[1], geometry[2], 1, string.rep('HEVC · AAC · ', 25))
-							local title, file, speed
+							local title, file, speed, group
 							for _, label in ipairs(labels) do
 								if label.value == 'Fixture title' then title = label end
 								if label.value:find('HEVC', 1, true) then file = label end
 								if label.value:find('↓ ', 1, true) then speed = label end
+								if label.value == 'Fixture group' then group = label end
 							end
 							assert(title and file and speed, 'missing title/file/speed')
+							require_equal(file.y, speed.y); assert(file.y > title.y, 'file information did not move below title')
 							if movie == 'yes' then
-								require_equal(file.y, title.y)
-								assert(file.x > title.x and speed.y > file.y, 'movie file information is not beside its title')
+								assert(group, 'movie group block missing')
+								local title_bottom = tonumber(title.opts.clip:match(',(%d+)%)$'))
+								local _, group_top, _, group_bottom = group.opts.clip:match('clip%((%d+),(%d+),(%d+),(%d+)')
+								require_equal(tonumber(group_bottom), title_bottom, 'group block bottom is not aligned with title')
+								require_equal(tonumber(group_bottom) - tonumber(group_top), bar.alt_title_size, 'group block did not keep file-info height')
+								require_equal(group.y, title_bottom - bar.alt_title_size / 2, 'group label is not centered in its bottom-aligned block')
+								assert(group.x > title.x, 'movie group is not after its title')
 								local _, _, title_right = title.opts.clip:match('clip%((%d+),(%d+),(%d+)')
-								local file_left = file.opts.clip:match('clip%((%d+)')
-								assert(tonumber(title_right) < tonumber(file_left), 'movie title overlaps metadata')
-							else require_equal(file.y, speed.y); assert(file.y > title.y) end
+								local group_left, _, group_right = group.opts.clip:match('clip%((%d+),(%d+),(%d+)')
+								assert(tonumber(title_right) < tonumber(group_left), 'movie title overlaps group')
+								assert(tonumber(group_right) <= bar.bx - bar.size * #bar.buttons, 'movie group overlaps window controls')
+							else require_equal(group, nil, 'episode unexpectedly split a group block') end
 							fixture_messages['momoka-player-display']('no', 'yes', movie)
-							assert(not network_render(bar, geometry[1], geometry[2], 1).text:find('HEVC', 1, true))
+							local hidden = network_render(bar, geometry[1], geometry[2], 1).text
+							assert(not hidden:find('HEVC', 1, true) and not hidden:find('Fixture group', 1, true))
 						end
 					end
 				end)
 				mt.txt = original
 				assert(ok, reason)
 			end)
-			local function input_state(values)
-				local data = {visible = true, canSend = true, busy = false, context = 'fixture-episode-1'}
-				for key, value in pairs(values or {}) do data[key] = value end
-				fixture_messages['momoka-danmaku-input-state'](utils.format_json(data))
-				return Elements.danmaku_input
-			end
-			local function draw_input(width, title, scale)
-				display.width, display.bx = width or 1280, width or 1280
-				state.scale, state.has_playlist = scale or 1, false
-				options.top_bar_controls, options.top_bar_title = 'right', 'yes'
-				local bar = Elements.top_bar
-				bar.enabled, bar.forced_visibility = true, 1
-				bar.render_titles.main, bar.render_titles.alt = title or '测试标题', nil
-				bar:update_dimensions()
-				canvas()
-				bar:render()
-				local input = Elements.danmaku_input
-				local rendered = input:render()
-				return input, rendered, bar
-			end
-			local function press(key, text, event)
-				assert(keys[key], 'missing editing binding ' .. key)
-				keys[key].callback({event = event or 'press', key_text = text, key_name = key, is_mouse = false})
-			end
-			local function answer(input, success, message, changes)
-				local data = {context = input.context, requestId = input.pending.id, success = success, message = message or ''}
-				for key, value in pairs(changes or {}) do data[key] = value end
-				fixture_messages['momoka-danmaku-input-result'](utils.format_json(data))
-			end
-			test('danmaku input follows visibility and matching without exposing a send button', function()
-				local input = input_state({canSend = false})
-				local _, rendered = draw_input()
-				assert(rendered.text:find('请先选择弹幕库', 1, true))
-				for _, zone in ipairs(cursor.zones) do assert(zone.hitbox.input_owner ~= input.send_owner, 'send hitbox exists without match') end
-				input:focus(); input:insert('保留草稿')
-				input_state({visible = false})
-				require_equal(input.focused, false)
-				require_equal(input:render(), nil)
-				require_equal(input.text, '保留草稿')
-				input_state()
-				draw_input()
-				require_equal(input.text, '保留草稿')
-				input_state({context = 'fixture-episode-2'})
-				require_equal(input.text, '')
-			end)
-			test('danmaku Unicode editing owns shortcuts and restores the latest binding and IME', function()
-				fixture_messages['momoka-shortcuts'](utils.format_json({['Ctrl+F9'] = 'toggle-pause'}))
-				local input = input_state()
-				draw_input()
-				properties['input-ime'] = false
-				input:focus()
-				require_equal(properties['input-ime'], true)
-				require_equal(keys['Ctrl+F9'], nil)
-				require_equal(Elements.top_bar:get_visibility(), 1)
-				press('any_unicode', '中文'); press('SPACE'); press('any_unicode', '🙂')
-				require_equal(input.text, '中文 🙂')
-				press('BS'); require_equal(input.text, '中文 ')
-				press('LEFT'); press('DEL'); require_equal(input.text, '中文')
-				press('HOME'); press('DEL'); require_equal(input.text, '文')
-				press('END'); press('any_unicode', '字', 'up'); require_equal(input.text, '文')
-				press('F8'); press('Ctrl+i')
-				require_equal(count_command('cycle', 'pause'), 0)
-				fixture_messages['momoka-shortcuts'](utils.format_json({['Ctrl+F8'] = 'toggle-pause'}))
-				require_equal(keys['Ctrl+F8'], nil)
-				input:blur()
-				require_equal(properties['input-ime'], false)
-				assert(keys['Ctrl+F8'], 'latest host binding was not restored')
-				fixture_messages['momoka-shortcuts']('{}')
-			end)
-			test('danmaku paste and select all respect the 100 UTF16 unit bound', function()
-				local input = input_state()
-				draw_input(); input:focus()
-				local original_clipboard = get_clipboard
-				get_clipboard = function() return '第一行\n第二行\t🙂' end
-				local ok, detail = pcall(function() press('Ctrl+v') end)
-				get_clipboard = original_clipboard
-				assert(ok, detail)
-				require_equal(input.text, '第一行 第二行 🙂')
-				press('Ctrl+a'); input:insert(string.rep('🙂', 51))
-				require_equal(input.text, string.rep('🙂', 50))
-				press('Ctrl+a'); input:insert(string.rep('字', 101))
-				require_equal(input.text, string.rep('字', 100))
-				press('Ctrl+a'); press('BS'); require_equal(input.text, '')
-			end)
-			test('R14-002 danmaku C1 pasted controls are stripped before submit', function()
-				local input = input_state()
-				draw_input(); input:focus()
-				input:insert('left' .. string.char(194, 128) .. string.char(194, 159) .. 'right🙂')
-				require_equal(input.text, 'leftright🙂')
-				input:submit()
-				assert(input.pending, 'valid text was not submitted')
-				answer(input, false, 'failed')
-				assert(not input.pending, 'failed receipt did not release pending')
-				input:insert(' retry')
-				input:submit()
-				assert(input.pending, 'editing after failure could not resubmit')
-			end)
-			test('R14-003 same-video input context revocation preserves draft', function()
-				local input = input_state({context = 'draft-before'})
-				draw_input(); input:focus(); input:insert('current draft')
-				input:submit()
-				input_state({context = 'draft-after', visible = false, preserveDraft = true})
-				require_equal(input.text, 'current draft')
-				assert(not input.pending, 'revoked request remained pending')
-				input_state({context = 'draft-after'})
-				require_equal(input.text, 'current draft')
-				input_state({context = 'new-file'})
-				require_equal(input.text, '')
-			end)
-			test('danmaku submit is single flight and correlated acknowledgements preserve newer drafts', function()
-				local input = input_state()
-				draw_input(); input:focus(); input:insert('第一条')
-				press('ENTER'); press('ENTER', nil, 'repeat'); input:submit()
-				require_equal(count_command('script-message', 'momoka-danmaku-send'), 1)
-				local payload
-				for _, command in ipairs(commands) do
-					if command[1] == 'script-message' and command[2] == 'momoka-danmaku-send' then payload = utils.parse_json(command[3]) end
-				end
-				require_equal(payload.text, '第一条'); require_equal(payload.context, input.context)
-				assert(payload.requestId ~= '')
-				answer(input, true, '', {requestId = 'unrelated'})
-				assert(input.pending, 'unrelated acknowledgement cleared pending request')
-				press('Ctrl+a'); input:insert('下一条')
-				answer(input, true, '已发送')
-				require_equal(input.text, '下一条')
-				local previous_id = payload.requestId
-				input:submit(); assert(input.pending.id ~= previous_id)
-				answer(input, false, '发送失败，请重试')
-				require_equal(input.text, '下一条')
-				input:submit(); answer(input, true, '已发送')
-				require_equal(input.text, '')
-				input_state({busy = true}); input:insert('忙时不能发'); input:submit()
-				require_equal(count_command('script-message', 'momoka-danmaku-send'), 3)
-			end)
-			test('danmaku context and file boundaries reject delayed acknowledgements and release input', function()
-				local input = input_state()
-				draw_input(); input:focus(); input:insert('旧集'); input:submit()
-				local old = {context = input.context, requestId = input.pending.id, success = true, message = '旧回执'}
-				input_state({context = 'fixture-episode-2'})
-				draw_input(); input:focus(); input:insert('新集草稿')
-				fixture_messages['momoka-danmaku-input-result'](utils.format_json(old))
-				require_equal(input.text, '新集草稿')
-				require_equal(input.message, '')
-				emit('start-file')
-				require_equal(input.focused, false); require_equal(input.visible, false); require_equal(input.text, '')
-				require_equal(properties['input-ime'], false)
-				input_state(); draw_input(); input:focus(); input:insert('结束清理')
-				emit('end-file')
-				require_equal(input.focused, false); require_equal(input.text, '')
-			end)
-			test('danmaku menu and native focus loss release editing without consuming a draft', function()
-				-- Recreate under mocked observers so the focused callback is captured.
-				local input = require('elements/DanmakuInput'):new()
-				input_state(); draw_input()
-				properties['input-ime'] = true
-				input:focus(); input:insert('草稿')
-				observers.focused('focused', false)
-				require_equal(input.focused, false); require_equal(input.text, '草稿')
-				require_equal(properties['input-ime'], true)
-				input:focus(); menu({search_style = 'palette', items = {{title = 'one', value = 1}}})
-				require_equal(input.focused, false)
-				require_equal(input.text, '草稿')
-				assert(Menu:is_open())
-				Menu:close(true)
-				properties['input-ime'] = false
-			end)
-			test('danmaku input and outside clicks never fall through to picture pause', function()
-				local input = input_state()
-				draw_input()
-				cursor.x, cursor.y = input.ax + 10, (input.ay + input.by) / 2
-				down(); up()
-				require_equal(input.focused, true)
-				draw_input()
-				cursor.x, cursor.y = 500, 450
-				down()
-				draw_input()
-				cursor.x, cursor.y = 500, 450
-				up(); advance(1)
-				require_equal(input.focused, false)
-				require_equal(count_command('cycle', 'pause'), 0)
-			end)
-			test('danmaku title allocation follows short titles and stays inside narrow and scaled windows', function()
-				input_state()
-				local input, _, bar = draw_input(1280, '短片名')
-				local short_x = input.ax
-				draw_input(1280, string.rep('很长的影片标题', 20))
-				assert(input.ax > short_x, 'input is not placed after the actual title')
-				for _, width in ipairs({360, 760, 1280}) do
-					for _, scale in ipairs({1, 1.3, 1.5}) do
-						draw_input(width, string.rep('长标题', 20), scale)
-						assert(input.geometry, 'input disappeared instead of shortening title')
-						if input.geometry then
-							assert(input.bx > input.ax)
-							assert(input.ax > bar.ax)
-							assert(input.bx <= bar.bx - bar.size * #bar.buttons, 'input overlaps window buttons')
-							assert(input:render())
-						end
-					end
-				end
-				input_state({visible = false}); draw_input()
-				require_equal(input.geometry, nil)
-			end)
-			test('movie inline file information preserves danmaku input in narrow and scaled windows', function()
-				local input = input_state()
+			test('movie group text is escaped replaced cleared and restored through host messages', function()
 				local bar = network_file(12300000)
-				for _, width in ipairs({360, 760, 1280}) do
-					for _, scale in ipairs({1, 1.3, 1.5}) do
-						fixture_messages['momoka-player-display']('yes', 'yes', 'yes')
-						network_render(bar, width, scale, 1, string.rep('HEVC AAC ', 40))
-						assert(input.geometry, 'movie metadata hid danmaku input')
-						assert(input.bx > input.ax and input.ax > bar.ax)
-						assert(input.bx <= bar.bx - bar.size * #bar.buttons, 'movie input overlaps window buttons')
-					end
+				fixture_messages['momoka-player-display']('yes', 'yes', 'yes')
+				local group = 'Studio {Alpha}\\Name · Unit'
+				fixture_messages['momoka-subline']('HEVC · AAC', group)
+				require_equal(bar.group_title, ass_escape(group))
+				assert(network_render(bar, nil, nil, 1).text:find(ass_escape(group), 1, true), 'escaped group missing')
+				fixture_messages['momoka-subline']('HEVC · AAC', 'Replacement group')
+				local value = network_render(bar, nil, nil, 1).text
+				assert(value:find('Replacement group', 1, true) and not value:find('Alpha', 1, true), 'group replacement retained old text')
+				fixture_messages['momoka-player-display']('no', 'yes', 'yes')
+				assert(not network_render(bar, nil, nil, 1).text:find('Replacement group', 1, true))
+				fixture_messages['momoka-player-display']('yes', 'yes', 'yes')
+				assert(network_render(bar, nil, nil, 1).text:find('Replacement group', 1, true), 'display restore lost group')
+				for _, missing in ipairs({false, ''}) do
+					fixture_messages['momoka-subline']('HEVC · AAC', missing or nil)
+					require_equal(bar.group_title, nil, 'missing group retained the previous film group')
+					assert(not network_render(bar, nil, nil, 1).text:find('Replacement group', 1, true))
 				end
+			end)
+			test('host subline atomically replaces group across file events and buffering keeps it hidden', function()
+				local bar = network_file(12300000)
+				fixture_messages['momoka-player-display']('yes', 'yes', 'yes')
+				fixture_messages['momoka-subline']('HEVC · AAC', 'Current group')
+				observers['paused-for-cache']('paused-for-cache', true)
+				local buffering = network_render(bar, nil, nil, 0).text
+				assert(buffering:find('↓ ', 1, true) and not buffering:find('Current group', 1, true), 'buffering pinned the group block')
+				for _, boundary in ipairs({'start-file', 'end-file'}) do
+					fixture_messages['momoka-subline']('HEVC · AAC', 'Previous group')
+					emit(boundary)
+					fixture_messages['momoka-subline']('Successor information', '')
+					require_equal(bar.group_title, nil, 'successor subline retained old group after ' .. boundary)
+					assert(not network_render(bar, nil, nil, 1).text:find('Previous group', 1, true))
+				end
+				fixture_messages['momoka-subline']('HEVC · AAC', 'Loaded group')
+				emit('start-file')
+				emit('file-loaded')
+				assert(network_render(bar, nil, nil, 1).text:find('Loaded group', 1, true), 'loaded event discarded fresh host group')
 			end)
 			local function panel_state(overrides)
 				local value = {context = string.rep('a', 32), serial = 1, open = true, available = true,
@@ -2115,9 +1939,9 @@ do
 				panel:reset(false)
 			end)
 			test('subline draws in a real italic family, with a synthetic-italic prefix', function()
-				local _, _, bar = draw_input(1280, '测试标题')
-				bar:set_subline('987.4 MB · 1080p · H264 · EAC3 · MWeb')
-				local ass = bar:render()
+				local bar = network_file(nil, false)
+				canvas()
+				local ass = network_render(bar, 1280, 1, 1, '987.4 MB · 1080p · H264 · EAC3 · MWeb')
 				assert(ass.text:find('\\fnArial', 1, true), 'subline did not switch to Arial')
 				assert(ass.text:find('\\i1', 1, true), 'subline lost its italic flag')
 				-- 前缀「└」单独切到没有斜体字面的雅黑，让 libass 自行合成倾斜（用户 2026-11-30「让└和旁边的

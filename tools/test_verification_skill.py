@@ -264,11 +264,11 @@ class VerificationSkillTests(unittest.TestCase):
         self.assertIn("`PlayerFileInfoToggle`", recipe)
         self.assertRegex(recipe, r"只显示网速.*只显示文件信息.*两项都关.*两项都开")
         self.assertRegex(recipe, r"副行消失.*主标题和网速保留")
-        self.assertRegex(recipe, r"电影文件信息应在标题右边同一行.*剧集仍在下方")
-        self.assertRegex(recipe, r"长电影名缩窄窗口.*集成页.*分别显示省略号.*独占 uosc.*各自分配宽度裁切.*换到剧集后副行恢复")
+        self.assertRegex(recipe, r"电影与剧集文件信息应在标题下方.*电影组名应在片名后独立一块")
+        self.assertRegex(recipe, r"长电影名缩窄窗口.*集成页.*分别显示省略号.*独占 uosc.*各自分配宽度裁切.*换到剧集后组名块消失")
         self.assertRegex(recipe, r"ASS clip 裁切.*没有主动添加省略号.*几何断言只证明分配区域不相撞")
         roles = read(ROOT / "docs/前端一致性.md")
-        self.assertRegex(roles, r"电影文件信息显示在标题右边同一行，剧集仍在下方副行")
+        self.assertRegex(roles, r"电影与剧集文件信息都在标题下方副行，电影组名在片名后独立一块")
         probe = read(ROOT / "src/Momoka.Shell/ShellNavigationProbe.PlayerDisplay.cs")
         entry = read(ROOT / "src/Momoka.Shell/ShellNavigationProbe.cs")
         self.assertIn("../../../../src/Momoka.Shell/ShellNavigationProbe.PlayerDisplay.cs", LINK.findall(recipe))
@@ -284,36 +284,95 @@ class VerificationSkillTests(unittest.TestCase):
                 self.assertIn(evidence, probe)
         self.assertNotRegex(recipe, r"player-display-(?:default|toggles)-screen\.png")
         self.assertRegex(recipe, r"playback.*假句柄.*player-display-enabled-screen\.png.*player-display-file-hidden-screen\.png.*player-display-both-hidden-screen\.png.*player-display\.txt")
-        self.assertRegex(recipe, r"player-display-movie-narrow-screen\.png.*620×540.*长电影标题.*同排文件信息"
+        self.assertRegex(recipe, r"player-display-movie-narrow-screen\.png.*620×540.*长电影标题.*独立组名块.*下方文件信息"
                                  r".*player-display-fullscreen-screen\.png.*电影全屏布局"
                                  r".*player-display-buffering-screen\.png.*标题栏隐藏后缓冲状态单独显示网速"
                                  r".*player-display\.txt.*布局、显隐及无命中断言")
         self.assertRegex(recipe, r"不证明真实网络测速")
         self.assertRegex(recipe, r"XAML 截图不能证明独占或外部 mpv")
 
+    def test_player_display_shortcuts_keep_current_hints_and_real_input_boundaries(self) -> None:
+        recipe = read(FEATURES / "players.md")
+        probe = read(ROOT / "src/Momoka.Shell/ShellNavigationProbe.PlayerDisplay.cs")
+        inspect = read(ROOT / "src/Momoka.Shell/ShellNavigationProbe.Inspect.cs")
+        guide = read(ROOT / "docs/弹幕与快捷键.md")
+        self.assertIn("`player-display-shortcuts`", recipe)
+        self.assertRegex(recipe, r"Ctrl\+N 切换实时网速、Ctrl\+F 切换文件信息.*分别改绑或解绑")
+        self.assertRegex(recipe, r"菜单右侧提示同步更新.*旧用户自定义绑定优先.*新增默认键冲突.*未设置")
+        self.assertRegex(recipe, r"独占菜单打开时 Ctrl\+F 保留菜单搜索.*关闭菜单后")
+        self.assertRegex(recipe, r"改绑两动作.*新键生效、旧键失效.*逐项解绑.*提示清空.*菜单开关仍可用")
+        self.assertIn("../../../../src/Momoka.Shell/ShellNavigationProbe.Inspect.cs", LINK.findall(recipe))
+        self.assertIn('AddCheck("InspectPlayerDisplayShortcuts", "播放信息快捷键"', inspect)
+        self.assertIn("await PlayerDisplayAsync(inspect: true)", inspect)
+        self.assertIn("private Task PlayerDisplayAsync() => PlayerDisplayAsync(inspect: false);", probe)
+        self.assertRegex(probe, r"if \(inspect\)\s*\{\s*await InspectShortcutsAsync\(\);")
+        for route in ('Call(page, "ExecuteShortcut", action, key, false, false)',
+                      'handle.Receive(VideoWindowContract.Shortcut, action)',
+                      "ShortcutCatalog.Lookup(settings.Shortcuts.Bindings, stroke)",
+                      "vm.HeadlessPlayback == native", "handle.PictureInHostWindow = previousPicture",
+                      'Get<DispatcherTimer?>(vm, "_nativeShortcutLayoutTimer")',
+                      "IPlaybackHandle, IPlayerControl, IPlayerHostMessages",
+                      "VideoWindowContract.Parse(arguments)"):
+            self.assertIn(route, probe)
+        self.assertIn("row.KeyboardAcceleratorTextOverride == PlayerMenuCatalog.ShortcutTexts(settings.Shortcuts.Bindings)", probe)
+        self.assertIn("new SettingsStore(paths, PassthroughSecretProtector.Instance).LoadStrict()", probe)
+        self.assertIn('AutomationProperties.SetAutomationId(close, "InspectPlayerDisplayDone")', probe)
+        self.assertIn("Ctrl+N → Ctrl+F → Ctrl+N → Ctrl+F", probe)
+        self.assertIn("page.AddHandler(UIElement.PreviewKeyDownEvent, witness, true)", probe)
+        self.assertIn("Require(args.Handled && args.Key == expectedKey", probe)
+        self.assertIn("args.KeyStatus.WasKeyDown", probe)
+        self.assertIn('await SaveProbeScreenAsync($"player-display-keyboard-{stage + 1}-screen.png")', probe)
+        self.assertIn("catch (Exception error) { done.TrySetException(error); }", probe)
+        self.assertIn("Task pendingStep = Task.CompletedTask;", probe)
+        self.assertIn("void Observe(object sender, KeyRoutedEventArgs args)", probe)
+        self.assertNotIn("async void Observe", probe)
+        self.assertIn("pendingStep = CheckKeyAsync(args);", probe)
+        self.assertIn("async Task CheckKeyAsync(KeyRoutedEventArgs args)", probe)
+        self.assertRegex(probe, r"finally\s*\{\s*page.RemoveHandler\(UIElement.PreviewKeyDownEvent, witness\);"
+                                r"\s*//[^\n]*\n\s*try \{ await pendingStep; \}"
+                                r"\s*finally \{ _root.Children.Remove\(close\); \}")
+        self.assertRegex(recipe, r"player-display-keyboard-1-screen\.png.*player-display-keyboard-4-screen\.png.*player-display\.txt")
+        self.assertRegex(recipe, r"ExecuteShortcut.*IPlayerHostMessages.*不能记为真实输入或真实独占窗口")
+        self.assertIn("native-input=false native-window=false", probe)
+        self.assertRegex(guide, r"Ctrl \+ N.*切换实时网速.*Ctrl \+ F.*切换文件信息.*分别改绑或解绑")
+        self.assertRegex(guide, r"菜单右侧的快捷键提示随改绑或解绑同步.*旧用户自定义绑定优先")
+        self.assertIn("Ctrl + F 保留菜单搜索", guide)
+
     def test_standalone_player_display_recipe_matches_sampling_and_restore_contract(self) -> None:
         recipe = read(FEATURES / "players.md")
         probe = read(ROOT / "src/Momoka.Shell/StandalonePlaybackProbe.cs")
         self.assertIn("../../../../src/Momoka.Shell/StandalonePlaybackProbe.cs", LINK.findall(recipe))
         self.assertRegex(recipe, r"青色样片暂停后.*2600ms.*momoka-subline.*momoka-player-display"
-                                 r".*隐藏负对照、电影同排、剧集副行和关闭文件信息")
+                                 r".*隐藏负对照、电影独立组名块与副行、剧集副行和关闭文件信息")
         for evidence in ("standalone-player-display-movie-screen.png", "standalone-player-display-episode-screen.png",
                          "standalone-player-display-file-hidden-screen.png", "standalone-player-display.txt"):
             with self.subTest(evidence=evidence):
                 self.assertIn(evidence, recipe)
                 self.assertIn(evidence, probe)
         self.assertRegex(recipe, r"主屏和本轮窗口.*至少增加 24 个亮像素.*相差至多 6 个亮像素"
+                                 r".*电影独立组名块.*上行.*至少增加 24 个亮像素"
                                  r".*可读性、裁切与按钮避让仍须审阅本轮实屏.*不以亮像素数代替文字语义或精确几何验收"
                                  r".*清空文件信息并恢复默认显示状态.*不覆盖网速读数、网速开关可见差异、真实菜单或物理输入")
         self.assertIn("TimeSpan.FromMilliseconds(2600) - displayWatch.Elapsed", probe)
         sample = probe.split("async Task CheckPlayerDisplayAsync(", 1)[1].split("async Task CheckSkipAsync(", 1)[0]
         self.assertIn("RequireSampleWindow(window)", sample)
+        self.assertIn("CompositionPlaybackProbe.BrightPixels(window, top)", sample)
         self.assertIn("CompositionPlaybackProbe.BrightPixels(window, lower)", sample)
         self.assertIn('FrameAsync("hidden-baseline", null)', sample)
-        self.assertIn("episode.Lower >= Math.Max(baseline.Lower, movie.Lower) + 24", sample)
+        self.assertIn('const string subline = "3.2 GB · 1920×1080 · H.264 · AAC";', sample)
+        self.assertIn('VideoWindowContract.Subline, subline, fileGroup', sample)
+        self.assertIn('VideoWindowContract.Subline, subline + " · " + fileGroup', sample)
+        self.assertIn("movie.Lower >= Math.Max(baseline.Lower, hidden.Lower) + 24", sample)
+        self.assertIn("episode.Lower >= Math.Max(baseline.Lower, hidden.Lower) + 24", sample)
+        self.assertIn("movie.Top >= Math.Max(baseline.Top, Math.Max(episode.Top, hidden.Top)) + 24", sample)
+        self.assertIn("Math.Abs(episode.Top - baseline.Top) <= 6", sample)
+        self.assertIn("Math.Abs(hidden.Top - baseline.Top) <= 6", sample)
         self.assertIn("Math.Abs(hidden.Lower - baseline.Lower) <= 6", sample)
-        self.assertIn("Math.Abs(movie.Lower - baseline.Lower) <= 6", sample)
+        self.assertNotIn("Math.Abs(movie.Lower - baseline.Lower) <= 6", sample)
+        self.assertIn('SetPropertyAsync("title", "Momoka-Standalone-Display", token)', sample)
+        self.assertIn("(int)Math.Floor(34 * scale)", sample)
         restore = sample.split("finally", 1)[1]
+        self.assertIn('SetPropertyAsync("title", previousTitle, token)', restore)
         self.assertIn('VideoWindowContract.Subline, ""', restore)
         self.assertIn('VideoWindowContract.PlayerDisplay, "yes", "yes", "no"', restore)
         self.assertIn('"set-min-visibility", "0", "top_bar"', restore)
@@ -1087,26 +1146,6 @@ class VerificationSkillTests(unittest.TestCase):
     def test_missing_preconditions_are_rejected(self) -> None:
         broken = self.example_text.replace("Preconditions:", "Preparation:")
         self.assertIn("drive preconditions are required", validate_feature(self.example, broken))
-
-    def test_danmaku_input_surface_uses_role_and_live_size(self) -> None:
-        row = next(line for line in read(ROOT / "docs/前端一致性.md").splitlines() if line.startswith("| 集成播放页静音、弹幕输入和发送 |"))
-        self.assertRegex(row, r"回执共用.*PlayerDanmakuInputBrush.*PlayerInkBrush.*EgBodyFontSize.*ThemeHost\.CurrentProfile\.Scale")
-        self.assertNotIn("PlayerGlassTopBrush", row)
-        guide = read(ROOT / "docs/开发与验证.md")
-        self.assertRegex(guide, r"760 DIP 宽窗内.*20 调至 12 再调回 20.*danmaku-input-fonts\.jsonl.*草稿、焦点和命中"
-                                r".*danmaku-input-scenes\.jsonl.*回执、文件信息.*重叠.*不代替真实指针")
-
-    def test_player_mute_and_danmaku_use_video_control_roles(self) -> None:
-        guide = read(ROOT / "docs/开发与验证.md")
-        roles = read(ROOT / "docs/前端一致性.md")
-        row = next((s for s in roles.splitlines() if s.startswith("| 集成播放页静音、弹幕输入和发送 |")), "")
-        self.assertRegex(row, r"EgPlayerControlCornerRadius.*OsdButtonStyle.*PlayerControlCorners"
-                              r".*窗口圆角 2 DIP.*最大化和全屏.*3 DIP.*输入框和发送键保持 2 DIP")
-        self.assertRegex(row, r"PlayerDanmakuInputBrush.*PlayerInkBrush.*PlayerStripHoverBrush"
-                              r".*PlayerStripPressedBrush.*PlayerStripHoverInkBrush.*禁用.*PlayerInkDimBrush")
-        self.assertRegex(guide, r"playback.*弹幕输入和静音键.*360、760 和 1000 DIP.*内框.*发送键模板"
-                                r".*760 DIP.*普通、悬停、按下.*禁用态.*danmaku-input-layout\.txt"
-                                r".*danmaku-input-\*-screen\.png.*不代替真实指针.*自检.*全屏圆角")
 
     def test_invented_control_is_rejected(self) -> None:
         broken = self.example_text.replace("AutomationId: `InspectOutsideDismiss`", "AutomationId: `UnknownVerificationButton`")

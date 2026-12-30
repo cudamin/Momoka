@@ -104,7 +104,6 @@ public sealed partial class DanmakuSession : IDisposable
     public bool Available => DanmakuSourceRules.IsAvailable(_settings) && _host.Playback.CanRender;
     public bool Shown => _settings.Danmaku.Show;
     public bool HeatVisible => Available && Shown && _settings.Danmaku.ShowHeatmap && !_heatmap.IsEmpty;
-    public bool SendSupported => DanmakuSourceRules.CanSend(_settings.Danmaku.Source);
     public DandanPlayEpisode? DandanEpisode => _dandanEpisode;
     public DandanPlayEpisode? DanmuApiEpisode => _customEpisode;
     public bool Fetched => _fetched;
@@ -185,7 +184,6 @@ public sealed partial class DanmakuSession : IDisposable
         _customConnection = CustomConnectionFingerprint();
         _connectionVersion++;
         Raise(nameof(ConnectionVersion));
-        ResetInput();
         RaiseSnapshotState();
         SetStatus(DefaultStatus);
         StartupTask = null;
@@ -204,7 +202,6 @@ public sealed partial class DanmakuSession : IDisposable
         {
             NativePanelReady();
             _ = PushVisibilityAsync();
-            _ = PushInputStateAsync();
             ShowFailureNotice();
             return;
         }
@@ -216,7 +213,6 @@ public sealed partial class DanmakuSession : IDisposable
         Raise(nameof(PreviousSerial));
         NativePanelReady();
         _ = PushVisibilityAsync();
-        _ = PushInputStateAsync();
         ShowFailureNotice();
         if (_fetched) _ = PushAsync();
     }
@@ -233,12 +229,11 @@ public sealed partial class DanmakuSession : IDisposable
             + (_warning.Length > 0 ? $"；{_warning}" : ""));
     }
 
-    /// <summary>播放器外壳就绪时补推当前可见性与输入栏状态；不改弹幕序号，也不重发已加载图层。</summary>
+    /// <summary>播放器外壳就绪时补推当前可见性；不改弹幕序号，也不重发已加载图层。</summary>
     public void PushOverlayState()
     {
         if (_disposed) return;
         _ = PushVisibilityAsync();
-        _ = PushInputStateAsync();
     }
 
     /// <summary>保留失败原因并通知一次；搜索或播放身份变化前一直可见。</summary>
@@ -257,7 +252,6 @@ public sealed partial class DanmakuSession : IDisposable
         _host.BroadcastPreferences();
         Raise(nameof(Shown));
         Raise(nameof(HeatVisible));
-        RefreshInput();
         _ = PushVisibilityAsync();
     }
 
@@ -306,7 +300,6 @@ public sealed partial class DanmakuSession : IDisposable
         Raise(nameof(Available));
         Raise(nameof(Shown));
         Raise(nameof(HeatVisible));
-        Raise(nameof(SendSupported));
         Raise(nameof(Comments));
         Raise(nameof(Heatmap));
         Raise(nameof(DandanEpisode));
@@ -408,9 +401,6 @@ public sealed partial class DanmakuSession : IDisposable
         InvalidateNativePanel();
         CancelPanelSearch();
         _disposed = true;
-        _send?.Cancel();
-        _send?.Dispose();
-        _send = null;
         CancelRequests();
         _lifetime.Cancel();
         _lifetime.Dispose();

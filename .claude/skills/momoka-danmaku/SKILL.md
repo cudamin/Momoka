@@ -1,6 +1,6 @@
 ---
 name: "momoka-danmaku"
-description: "Use when developing, reviewing or troubleshooting Momoka danmaku (弹幕) from DandanPlay (弹弹play), self-hosted huangxd-/danmu_api, or both: source selection, authentication, matching, aggregation, settings, rendering and sending. Covers the source boundaries, credential and redirect rules, measured libmpv/Lua pitfalls, and the official-site credential worker. General subtitle styling belongs to momoka-subtitles; playback pipeline and backend lifetimes belong to momoka-playback."
+description: "Use when developing, reviewing or troubleshooting Momoka danmaku (弹幕) from DandanPlay (弹弹play), self-hosted huangxd-/danmu_api, or both: source selection, authentication, matching, aggregation, settings and rendering. Covers the source boundaries, credential and redirect rules, measured libmpv/Lua pitfalls, and the official-site credential worker. General subtitle styling belongs to momoka-subtitles; playback pipeline and backend lifetimes belong to momoka-playback."
 metadata: {agent_created: true}
 ---
 
@@ -17,10 +17,9 @@ metadata: {agent_created: true}
 | 自动匹配 | 先查 TMDB 或片名，单集可补查全剧目录并核对明确集号 | `POST /api/v2/match` 仅传 `fileName`，未命中或季集冲突时按作品搜索 |
 | 手动搜索 | 一次选择这个来源 | 一次选择这个来源 |
 | 弹幕读取 | v2 JSON；可包含关联弹幕 | 兼容的 v2 JSON；不启用弹弹play 的关联选项 |
-| 发送 | 只写本应用的 `/app` 私有库 | 当前产品没有发送路径 |
-| 重定向 | 搜索和发送拒绝；读取仅允许官方 HTTPS 子域 | 搜索、读取、match 全部拒绝 |
+| 重定向 | 搜索拒绝；读取仅允许官方 HTTPS 子域 | 搜索、读取、match 全部拒绝 |
 
-`Both` 是选择模式，每次 HTTP 请求仍只属于一个来源；两源的 `episodeId` 可以重号。保留来源身份贯穿请求、缓存、选择、数量与发送目标，不用裸 `episodeId` 代替两源选择，也不要把 danmu_api 服务端自己的多平台聚合等同于 Momoka 的 `Both`。
+`Both` 是选择模式，每次 HTTP 请求仍只属于一个来源；两源的 `episodeId` 可以重号。保留来源身份贯穿请求、缓存、选择与数量，不用裸 `episodeId` 代替两源选择，也不要把 danmu_api 服务端自己的多平台聚合等同于 Momoka 的 `Both`。
 
 ## 自动匹配的硬边界
 
@@ -47,9 +46,8 @@ metadata: {agent_created: true}
 
 - 弹弹play 只使用内置凭据。内置密文下发和 DPAPI 缓存不提供应用密钥的保密保证，额度由所有内置用户共享。
 - danmu_api 只接入服务原本允许的无令牌方式；要求路径令牌的部署保持未支持。根地址允许 HTTP／HTTPS、端口和反向代理路径前缀，拒绝账号信息、查询串和片段。旧令牌未清除时停止该来源请求，密文只留本机到用户主动清除；清除保存失败时保持阻断。不发送官方三签名头，搜索／读取／match 均禁止重定向。
-- 内置凭据端点只下发应用凭据，不代理搜索、读取或发送；客户端 GET 不带查询内容。四项 Secret 任一缺失返回 503；AES key 随客户端分发，轮换要同步 Worker、客户端常量与测试向量。
-- 发送只写本应用的 `/app` 私有库，且要求正在播放、显示与输入栏开启、已成功加载弹弹play库；`Both` 仅加载 danmu_api 时不能发送。必须同时 `success=true`、`errorCode=0`、`cid>0` 才确认成功。不跟随重定向、不自动重试；超时或读回执失败提示“结果未确认，可能已送达”。请求一旦发出，无论成功或不明都清该库的两种关联 GET 缓存。
-- 官方 GET 的 401／403 才使内置凭据失效并换一份重试一次；发送 POST 不自动重发。错误正文与未知鉴权头不回显；失败不缓存。
+- 内置凭据端点只下发应用凭据，不代理搜索或读取；客户端 GET 不带查询内容。四项 Secret 任一缺失返回 503；AES key 随客户端分发，轮换要同步 Worker、客户端常量与测试向量。
+- 官方 GET 的 401／403 才使内置凭据失效并换一份重试一次。错误正文与未知鉴权头不回显；失败不缓存。
 - `Enabled`、`Source`、自部署地址与旧令牌密文属于本机连接，不导出、不被偏好恢复覆盖。
 - Lua 只做时间轴、轨道与 ASS OSD，不联网、不读媒体或凭据，不占主／次字幕轨。
 
@@ -57,7 +55,6 @@ metadata: {agent_created: true}
 
 - 两条内置管线把 `momoka_danmaku.lua` 并入 `mpv_initialize` 之前的 `scripts` 启动项；运行期 `load-script` 异步，可能错过 `start-file`／`file-loaded`，不要再用。同窗换片保留上一文件序号，丢弃没有前进的旧握手。
 - 排查滚动节拍、画面冲突或清除后的恢复，先读[时钟与合成节拍](references/pitfalls.md#七滚动弹幕的时钟与合成节拍)。
-- `DanmakuInput` 只编辑草稿并把消息交回宿主，发送校验、HTTP 与回执都在宿主；升级 uosc 后核对 `main.lua` 仍实例化它。
 
 ## 验证与维护
 
@@ -66,6 +63,6 @@ metadata: {agent_created: true}
 - 只认本轮构建与本轮报告；`--no-build` 只对同一次构建有效。
 - 实窗取证在 Windows 主屏跑；缺主屏记录、实际落在非主屏或宿主没完整退出都算这一轮失败。
 - 内置凭据端点的 Worker 测试在官网仓库 `cudamin/Mmoka-web-cloudflare-` 的检出目录运行；本仓库不保留 `website/`。改凭据信封时同步该仓库、客户端解析与跨语言向量。
-- 真实发送会写入真实弹幕并消耗共享额度；真实播放按 [播放验证三档](../../../docs/rules/验证与交付.md#播放相关改动的验证三档)的授权执行。
+- 真实服务器读取与播放按 [播放验证三档](../../../docs/rules/验证与交付.md#播放相关改动的验证三档)的授权执行。
 - 遇到“明明有这一集却没弹幕”“续季匹配到上一季”这类复发问题时，先读 [踩坑记录](references/pitfalls.md)；修完把新坑追加进去，不重写旧条目。
 - 技能改名同步规则索引与 `tools/check-review-docs.py`；使用 [复核场景](references/validation.md) 检查两源边界与触发范围，人工走读不等于测得自动触发率。

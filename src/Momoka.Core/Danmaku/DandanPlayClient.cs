@@ -580,6 +580,20 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
     public void Dispose() => _ = ShutdownAsync();
     public ValueTask DisposeAsync() => new(ShutdownAsync());
 
+    private void Sign(HttpRequestMessage request, string appId, string secret)
+    {
+        var timestamp = _clock().ToUnixTimeSeconds();
+        request.Headers.Add("X-AppId", appId);
+        request.Headers.Add("X-Timestamp", timestamp.ToString(CultureInfo.InvariantCulture));
+        request.Headers.Add("X-Signature", Signature(appId, secret, timestamp, request.RequestUri!.AbsolutePath));
+    }
+
+    private static string CommentPath(long episodeId, bool related) =>
+        $"/api/v2/comment/{episodeId.ToString(CultureInfo.InvariantCulture)}?withRelated={related.ToString().ToLowerInvariant()}&chConvert=0";
+
+    private string CachePath(string identity, string path) => Path.Combine(_cacheDirectory,
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity + "\n" + path))) + ".json");
+
     private sealed class RequestOperation(DandanPlayClient owner, CancellationTokenSource lifetime) : IDisposable
     {
         internal CancellationToken Token => lifetime.Token;

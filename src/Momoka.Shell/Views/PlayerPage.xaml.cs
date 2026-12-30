@@ -297,7 +297,7 @@ public sealed partial class PlayerPage : UserControl
     {
         InitializeComponent();
         _titleStripInput = new PlayerChromeStrip(TitleStrip, this,
-            [BackButton, DanmakuInputBox, SendDanmakuButton, PinButton, MinimizeButton, MaximizeButton, CloseButton]);
+            [BackButton, PinButton, MinimizeButton, MaximizeButton, CloseButton]);
         _barInput = new PlayerChromeStrip(Bar, this, [SeekSlider]);
         _rowInput = new PlayerChromeStrip(TransportRow, this,
             [PreviousButton, PlayButton, NextButton, TransportStatsButton, DanmakuButton, DanmakuToggleButton,

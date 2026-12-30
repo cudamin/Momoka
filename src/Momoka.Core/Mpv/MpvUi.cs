@@ -264,8 +264,8 @@ public static class VideoWindowContract
     public const string EpisodeCount = "momoka-episode-count";
 
     /// <summary>
-    /// <b>宿主 → uosc</b>：播放页左上角第二行那句文件信息（<c>文件大小 · 分辨率 · 视频编码 · 音频格式 · 组名</c>，见
-    /// <see cref="Playback.PlaybackTitles.Subline"/>），空串＝收起副标题。uosc 顶栏把它画成左上角返回按钮
+    /// <b>宿主 → uosc</b>：第一参数是文件信息，第二参数是独立电影组名；见
+    /// <see cref="Playback.PlaybackTitles.DisplaySubline"/>。空串分别收起对应信息。uosc 顶栏把文件信息画成左上角返回按钮
     /// 正下方的副标题（alt title，用户令 2026-09-28「移动到返回按钮的下方」）。
     /// <para>
     /// 集成模式那一行是 XAML 的 <c>SubtitleBox</c>（绑 <c>PlayerViewModel.Subtitle</c>）、不走这里；独占模式
@@ -284,7 +284,7 @@ public static class VideoWindowContract
     /// </summary>
     public const string Subline = "momoka-subline";
 
-    /// <summary>Host → uosc: file visibility, speed visibility and movie inline layout, in that order, as yes/no.</summary>
+    /// <summary>Host → uosc: file visibility, speed visibility and movie group layout, in that order, as yes/no.</summary>
     public const string PlayerDisplay = "momoka-player-display";
 
     /// <summary>
@@ -368,8 +368,6 @@ public static class VideoWindowContract
         if (key == MpvDanmaku.Ready)
             return long.TryParse(value, out var serial) && serial > 0 ? new(key, value) : null;
         if (key == MpvDanmaku.Loaded) return MpvDanmaku.IsReceipt(value) ? new(key, value) : null;
-        // 只按信封收口：非法正文也要交给宿主回失败回执，否则独占输入栏会一直等回执。
-        if (key == MpvDanmaku.Send) return MpvDanmaku.ParseSendEnvelope(value) is not null ? new(key, value) : null;
         if (key == MpvDanmaku.Menu) return value == "open" ? new(key, value) : null;
         if (key == MpvDanmaku.Panel) return MpvDanmaku.ParsePanelRequest(value) is not null ? new(key, value) : null;
 

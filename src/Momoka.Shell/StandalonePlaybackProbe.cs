@@ -293,7 +293,10 @@ internal static class StandalonePlaybackProbe
         {
             using var trace = new StreamWriter(Path.Combine(options.Paths.LogDirectory, "standalone-player-display.txt")) { AutoFlush = true };
             var watch = Stopwatch.StartNew();
-            const string subline = "3.2 GB · 1920×1080 · H.264 · AAC · Anonymous";
+            const string subline = "3.2 GB · 1920×1080 · H.264 · AAC";
+            const string fileGroup = "Anonymous";
+            var previousTitle = await player.GetTextAsync("title", token)
+                ?? throw new InvalidOperationException("独占文件信息探针无法保存原窗口标题");
             RequireSampleWindow(window);
             if (!Native.GetClientRect(window, out var client))
                 throw new InvalidOperationException("独占文件信息探针无法读取客户区");
@@ -304,30 +307,36 @@ internal static class StandalonePlaybackProbe
             if (await player.GetTextAsync("fullscreen", token) == "yes"
                 || await player.GetTextAsync("window-maximized", token) == "yes") scale *= 1.3;
             var row = (int)Math.Round(40 * scale);
+            var topHeight = (int)Math.Floor(34 * scale);
             var lowerHeight = (int)Math.Ceiling(32 * scale);
             if (row <= 0 || client.Width <= 0 || row + lowerHeight > client.Height)
                 throw new InvalidOperationException("独占文件信息探针的采样区超出客户区");
-            var top = new Windows.Foundation.Rect(0, 0, client.Width, row);
+            // 上行仅采标题字面，避开始于约36 DIP的副行；短片名保证组名出现不会裁掉标题亮字。
+            var top = new Windows.Foundation.Rect(0, 0, client.Width, topHeight);
             var lower = new Windows.Foundation.Rect(0, row, client.Width, lowerHeight);
-            Trace($"窗口 {DescribeWindow(window)}；客户区={client.Width}×{client.Height} scale={scale:0.###} top=0..{row} lower={row}..{row + lowerHeight}");
+            Trace($"窗口 {DescribeWindow(window)}；客户区={client.Width}×{client.Height} scale={scale:0.###} top=0..{topHeight} lower={row}..{row + lowerHeight}");
             Trace("正式脚本消息与实际屏幕采样；本地素材没有网络速率，不覆盖真实菜单、鼠标、网速读数或网速开关可见差异。");
             try
             {
+                await player.SetPropertyAsync("title", "Momoka-Standalone-Display", token);
                 await SendAsync("script-message-to", "uosc", "set-min-visibility", "1", "top_bar");
-                await SendAsync("script-message", VideoWindowContract.Subline, subline);
+                await SendAsync("script-message", VideoWindowContract.Subline, subline, fileGroup);
                 await SendAsync("script-message", VideoWindowContract.PlayerDisplay, "no", "yes", "yes");
                 var baseline = await FrameAsync("hidden-baseline", null);
                 await SendAsync("script-message", VideoWindowContract.PlayerDisplay, "yes", "yes", "yes");
                 var movie = await FrameAsync("movie", "standalone-player-display-movie-screen.png");
                 await SendAsync("script-message", VideoWindowContract.PlayerDisplay, "yes", "yes", "no");
+                await SendAsync("script-message", VideoWindowContract.Subline, subline + " · " + fileGroup);
                 var episode = await FrameAsync("episode", "standalone-player-display-episode-screen.png");
                 await SendAsync("script-message", VideoWindowContract.PlayerDisplay, "no", "yes", "no");
                 var hidden = await FrameAsync("file-hidden", "standalone-player-display-file-hidden-screen.png");
-                Check(episode.Lower >= Math.Max(baseline.Lower, movie.Lower) + 24, "剧集副行比隐藏及电影状态至少增加24个亮像素");
+                Check(movie.Lower >= Math.Max(baseline.Lower, hidden.Lower) + 24, "电影文件信息副行比隐藏状态至少增加24个亮像素");
+                Check(episode.Lower >= Math.Max(baseline.Lower, hidden.Lower) + 24, "剧集文件信息副行比隐藏状态至少增加24个亮像素");
                 Check(Math.Abs(hidden.Lower - baseline.Lower) <= 6, "关闭文件信息后副行恢复隐藏基准（误差至多6个亮像素）");
-                Check(Math.Abs(movie.Lower - baseline.Lower) <= 6, "电影状态没有留下第二行文件信息");
+                Check(movie.Top >= Math.Max(baseline.Top, Math.Max(episode.Top, hidden.Top)) + 24, "电影独立组名块比隐藏及剧集状态至少增加24个亮像素");
+                Check(Math.Abs(episode.Top - baseline.Top) <= 6 && Math.Abs(hidden.Top - baseline.Top) <= 6, "剧集和关闭文件信息时上行没有残留组名（误差至多6个亮像素）");
                 Check(baseline.Top > 0 && movie.Top > 0 && episode.Top > 0 && hidden.Top > 0, "三种状态与负对照均保留标题栏亮字");
-                Trace("电影同排信息的可读性、裁切与按钮避让由本轮实屏审阅；亮像素断言不代替文字语义或精确几何验收。");
+                Trace("电影独立组名块与下方文件信息的可读性、裁切与按钮避让由本轮实屏审阅；亮像素断言不代替文字语义或精确几何验收。");
             }
             catch (Exception error)
             {
@@ -336,6 +345,7 @@ internal static class StandalonePlaybackProbe
             }
             finally
             {
+                await player.SetPropertyAsync("title", previousTitle, token);
                 await SendAsync("script-message", VideoWindowContract.Subline, "");
                 await SendAsync("script-message", VideoWindowContract.PlayerDisplay, "yes", "yes", "no");
                 await SendAsync("script-message-to", "uosc", "set-min-visibility", "0", "top_bar");

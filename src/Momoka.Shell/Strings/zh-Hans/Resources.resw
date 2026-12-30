@@ -3526,12 +3526,6 @@
   <data name="PersonPage_Localization8.Text" xml:space="preserve">
     <value>作品可能还在服务器上整理，也可能这个人物只有照片和简介。</value>
   </data>
-  <data name="PlayerPage_DanmakuInputBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>弹幕内容</value>
-  </data>
-  <data name="PlayerPage_SendDanmakuButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>发送弹幕</value>
-  </data>
   <data name="PlayerPage_TransportStatsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>统计</value>
   </data>

@@ -175,6 +175,8 @@ internal static class UiLanguageTests
                     UiText.Translate("非前台窗口无法点击画面播放/暂停"));
                 Assert.Equal("Show real-time download speed", UiText.Translate("显示实时网速"));
                 Assert.Equal("Show file information", UiText.Translate("显示文件信息"));
+                Assert.Equal("Toggle real-time download speed", UiText.Translate("实时网速显示开关"));
+                Assert.Equal("Toggle file information", UiText.Translate("文件信息显示开关"));
                 // 整窗音乐播放页的窗口键：关闭键走独立的「关闭窗口」，不能撞上开关语义的「关闭 = Off」。
                 Assert.Equal("Minimize", UiText.Translate("最小化"));
                 Assert.Equal("Maximize", UiText.Translate("最大化"));
@@ -184,6 +186,8 @@ internal static class UiLanguageTests
                 UiText.Language = UiLanguages.Chinese;
                 Assert.Equal("显示实时网速", UiText.Translate("显示实时网速"));
                 Assert.Equal("显示文件信息", UiText.Translate("显示文件信息"));
+                Assert.Equal("实时网速显示开关", UiText.Translate("实时网速显示开关"));
+                Assert.Equal("文件信息显示开关", UiText.Translate("文件信息显示开关"));
                 Assert.Equal("关闭", UiText.Translate("关闭"));
                 Assert.Equal("关闭窗口", UiText.Translate("关闭窗口"));
                 Assert.Equal("管理待播项…", UiText.Translate("管理待播项…"));

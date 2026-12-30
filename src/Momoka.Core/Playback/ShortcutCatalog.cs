@@ -170,6 +170,8 @@ public static class ShortcutCatalog
         // 「非前台窗口无法点击画面播放/暂停」的开关（2026-11-20 用户令「记得加快捷键」，2026-12-11 改名并反向）。
         // B＝Background，与菜单里那一行同一个动作；默认键 B 此前没人用（Alt+B 是次字幕 bidi，与它不同组合）。
         new("toggle-background-click", "非前台窗口无法点击画面播放/暂停", K("B")),
+        new("toggle-network-speed", "实时网速显示开关", K("N", ctrl: true)),
+        new("toggle-file-info", "文件信息显示开关", K("F", ctrl: true)),
         new(ExitPlayback, "退出全屏 / 退出播放", K("Escape")),
         new(DismissNotice, "关闭提示", K("Escape")),
         new(DismissSkip, "关闭跳过片头 / 片尾提示", K("Delete")),

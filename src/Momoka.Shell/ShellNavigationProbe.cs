@@ -447,8 +447,6 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("弹弹play 设置、凭据、显隐、快捷键与关于（窄窗）", () => SettingsDanmakuAsync(760), 60, section: ShellProbeSections.Settings, defaultOff: true);
             await CaseAsync("审查修复设置显隐与偏好恢复（宽窗）", () => ReviewSettingsAvailabilityAsync(1100), 60, section: ShellProbeSections.Settings);
             await CaseAsync("审查修复设置显隐与偏好恢复（窄窗）", () => ReviewSettingsAvailabilityAsync(760), 60, section: ShellProbeSections.Settings);
-            await CaseAsync("弹幕输入栏、发送回执与截断搜索", DanmakuSendAsync, 60, section: ShellProbeSections.Playback);
-            await CaseAsync("弹幕输入焦点、文件信息与发送回执", DanmakuInputContrastAsync, 60, section: ShellProbeSections.Playback);
             await CaseAsync("集成弹幕未匹配提示与关闭快捷键", DanmakuNoticeAsync, 30, section: ShellProbeSections.Playback);
             await CaseAsync("独占弹幕消息与视频内 Lua 面板归属", DanmakuStandalonePanelAsync, 30, section: ShellProbeSections.Playback);
             await CaseAsync("弹幕热力正式加载、宽窄实屏与悬停读数", DanmakuHeatAsync, 60, section: ShellProbeSections.Playback);

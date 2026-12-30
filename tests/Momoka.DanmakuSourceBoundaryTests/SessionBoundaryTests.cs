@@ -13,7 +13,7 @@ using static Momoka.Tests.TestHarness;
 namespace DanmakuReview;
 
 /// <summary>
-/// 来源、隐私与输入草稿边界：直接驱动核心 <see cref="DanmakuSession"/>，只替代内存播放宿主与 HTTP。
+/// 来源与隐私边界：直接驱动核心 <see cref="DanmakuSession"/>，只替代内存播放宿主与 HTTP。
 /// </summary>
 internal static class SessionBoundaryTests
 {
@@ -32,44 +32,6 @@ internal static class SessionBoundaryTests
             Assert.DoesNotContain("Host.g.cs", extract);
             Assert.DoesNotContain("PlayerViewModel.Danmaku", project);
             Assert.DoesNotContain("PlayerViewModel.Danmaku", extract);
-        });
-
-        Test("R14-003 service off/on keeps current draft while revoking send context", () =>
-        {
-            var settings = Settings(autoMatch: false);
-            using var fixture = new SessionBoundaryFixture(settings);
-            var session = fixture.Session;
-            session.Reset(Movie());
-            session.OnScriptReady(1);
-            session.Draft = "draft";
-            var original = session.InputContext;
-
-            settings.Danmaku.Enabled = false;
-            session.OnSettingsChanged();
-            Assert.Equal("draft", session.Draft);
-            Assert.True(original != session.InputContext, "关闭弹幕应作废旧输入上下文");
-            var disabled = WaitInputState(fixture, session.InputContext);
-            Assert.True(disabled.PreserveDraft, "关闭弹幕重载连接后应保留草稿");
-            Assert.False(disabled.Visible);
-
-            var beforeEnable = session.InputContext;
-            settings.Danmaku.Enabled = true;
-            session.OnSettingsChanged();
-            Assert.Equal("draft", session.Draft);
-            Assert.True(beforeEnable != session.InputContext, "重新启用弹幕应换新输入上下文");
-            Assert.True(WaitInputState(fixture, session.InputContext).PreserveDraft);
-
-            session.LoadAsync(new DandanPlayEpisode(20001, "manual official selection", "one")).GetAwaiter().GetResult();
-            Assert.True(session.Fetched);
-            Assert.Equal("draft", session.Draft, "换弹幕库保留输入草稿");
-
-            var beforeReset = session.InputContext;
-            session.Reset(Movie("movie-2"));
-            Assert.Equal("", session.Draft, "换片清空输入草稿");
-            Assert.True(beforeReset != session.InputContext);
-            var resetState = WaitInputState(fixture, session.InputContext);
-            Assert.False(resetState.PreserveDraft);
-            Assert.False(resetState.CanSend);
         });
 
         foreach (var change in new[] { "related", "address", "token" })
@@ -385,10 +347,6 @@ internal static class SessionBoundaryTests
 
     private static EmbyItem Movie(string id = "movie-1") =>
         new() { Id = id, Type = EmbyItemType.Movie, Name = "测试作品" };
-
-    private static DanmakuCommand.InputState WaitInputState(SessionBoundaryFixture fixture, string context) =>
-        fixture.Host.WaitForAsync<DanmakuCommand.InputState>(state => state.Context == context)
-            .WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
 
     private static string RepositoryRoot()
     {

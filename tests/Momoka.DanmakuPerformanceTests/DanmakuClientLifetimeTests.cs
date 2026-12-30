@@ -184,17 +184,14 @@ internal static class DanmakuClientLifetimeTests
         {
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
             var search = f.Client.SearchAsync("fixture", null);
-            var send = f.Client.SendCommentAsync(7, 1, "fixture", CancellationToken.None);
             var shutdown = f.Client.ShutdownAsync();
             Assert.False(shutdown.IsCompleted);
             await CancelledAsync(search);
-            await CancelledAsync(send);
             release.TrySetResult();
             await CancelledAsync(read);
             await shutdown.WaitAsync(TimeSpan.FromSeconds(3));
             Assert.Equal(0, f.Transport.Requests, "关停前queued/read未派发HTTP");
             await CancelledAsync(f.Client.SearchAsync("fixture", null));
-            await CancelledAsync(f.Client.SendCommentAsync(7, 1, "fixture"));
             Assert.Equal(0, f.Transport.Requests);
         }
         finally

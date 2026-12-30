@@ -117,12 +117,14 @@ public static class PlayerMenuCatalog
             new PlayerMenuNode(PlayerMenuKind.Command, "显示实时网速", [], "", [])
             {
                 HostAction = NetworkSpeedAction,
+                Shortcut = NetworkSpeedAction,
                 AutomationId = "PlayerNetworkSpeedToggle",
                 State = new PlayerMenuState(NetworkSpeedSettingProperty, PlayerMenuMatch.Bool)
             },
             new PlayerMenuNode(PlayerMenuKind.Command, "显示文件信息", [], "", [])
             {
                 HostAction = FileInfoAction,
+                Shortcut = FileInfoAction,
                 AutomationId = "PlayerFileInfoToggle",
                 State = new PlayerMenuState(FileInfoSettingProperty, PlayerMenuMatch.Bool)
             },

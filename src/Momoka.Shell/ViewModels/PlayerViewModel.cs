@@ -566,6 +566,8 @@ public sealed partial class PlayerViewModel : ObservableObject
             _currentItem = value;
             OnPropertyChanged(nameof(IsMovieFileInfo));
             OnPropertyChanged(nameof(FileInfoPrefix));
+            OnPropertyChanged(nameof(FileGroup));
+            OnPropertyChanged(nameof(FileGroupVisibility));
             _versions = MediaVersionDiscovery.Local(value);
             VersionControlsVisible = _versions.Count > 1;
 

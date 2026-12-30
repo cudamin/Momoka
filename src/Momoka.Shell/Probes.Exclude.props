@@ -82,7 +82,7 @@
     <Compile Remove="ShellNavigationProbe.Danmaku.cs" />
     <Compile Remove="ShellNavigationProbe.DanmakuDialog.cs" />
     <Compile Remove="ShellNavigationProbe.DanmakuHeat.cs" />
-    <Compile Remove="ShellNavigationProbe.DanmakuSend.cs" />
+    <Compile Remove="ShellNavigationProbe.DanmakuNotice.cs" />
     <Compile Remove="ShellNavigationProbe.DeepReturn.cs" />
     <Compile Remove="ShellNavigationProbe.DetailArtwork.cs" />
     <Compile Remove="ShellNavigationProbe.DetailCards.cs" />

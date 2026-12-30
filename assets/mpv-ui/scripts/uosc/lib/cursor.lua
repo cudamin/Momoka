@@ -1,4 +1,4 @@
--- Momoka 修改（2026-09-19、2026-09-29、2026-10-07、2026-10-08、2026-10-25）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
+-- Momoka 修改（2026-09-19、2026-09-29、2026-10-07、2026-10-08、2026-10-25、2026-12-30）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 ---@alias CursorEventHandler fun(shortcut: Shortcut)
 
 local cursor = {
@@ -447,7 +447,7 @@ do
 
 	-- 只在结论变了的时候动 mpv 的属性（它每次改动都会唤一遍观察者与 playloop）。
 	function cursor:refresh_hold()
-		local hold = self:on_control() or Elements:v('danmaku_input', 'focused', false)
+		local hold = self:on_control()
 		if hold == self.autohide_hold then return end
 		self.autohide_hold = hold
 		mp.set_property('cursor-autohide', hold and 'no' or self.autohide_base)
@@ -458,7 +458,6 @@ function cursor:is_autohide_allowed()
 	return options.autohide and (not self.autohide_fs_only or state.fullscreen)
 		and not self.is_dragging_prevented
 		and not Menu:is_open()
-		and not Elements:v('danmaku_input', 'focused', false)
 end
 mp.observe_property('cursor-autohide-fs-only', 'bool', function(_, val) cursor.autohide_fs_only = val end)
 

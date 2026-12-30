@@ -1,16 +1,17 @@
 namespace Momoka.Shell.Views;
 
-// 网速独立于标题条绘制，缓冲时只唤出读数；剧集副行需为右侧读数让位。
+// 网速独立于标题条绘制，缓冲时只唤出读数；文件副行需为右侧读数让位。
 public sealed partial class PlayerPage
 {
     private PlayerChromeStrip? _networkSpeedStrip;
 
     private void AttachNetworkSpeed()
     {
+        TextInk.Attach(FileGroupInk, FileGroupText, blur: 2, opacity: 1);
         TextInk.Attach(NetworkSpeedInk, NetworkSpeedText, blur: 2, opacity: 1);
         _networkSpeedStrip = new PlayerChromeStrip(NetworkSpeedLayer, this, []);
         NetworkSpeedLayer.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(220) };
-        Root.SizeChanged += (_, _) => ArrangeDanmakuInput();
+        Root.SizeChanged += (_, _) => ArrangePlayerHeader();
         ApplyNetworkSpeedScale(BigChrome);
     }
 
@@ -26,7 +27,7 @@ public sealed partial class PlayerPage
 
     private void ArrangeNetworkSpeed()
     {
-        if (ViewModel is null || ViewModel.IsMovieFileInfo) return;
+        if (ViewModel is null) return;
         var reserved = ViewModel.NetworkSpeedVisibility == Visibility.Visible
             ? NetworkSpeedBox.Width + NetworkSpeedBox.Margin.Right + 10 * ChromeFactor : 0;
         var room = Math.Max(0, Root.ActualWidth - SubtitleBox.Margin.Left - reserved);
@@ -37,7 +38,7 @@ public sealed partial class PlayerPage
     {
         if (ViewModel is null) return;
         var eligible = ViewModel.NetworkSpeedVisibility == Visibility.Visible && !_inputSuspended
-            && !_chrome.Silenced && !_chrome.WindowDragging && !_chrome.PictureMenuOpen;
+            && !_chrome.Silenced && !_chrome.WindowDragging && !_chrome.PictureMenuOpen && !_holds.HasFlag(ChromeHold.Menu);
         var buffering = ViewModel.Status is { Loaded: true, Buffering: true };
         var strength = eligible ? Math.Clamp(buffering ? 1 : titleStrength, 0, 1) : 0;
         _networkSpeedStrip?.Present(strength > 0, eligible ? _chromeMilliseconds : 0);

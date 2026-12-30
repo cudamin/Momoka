@@ -205,7 +205,6 @@ internal static class DanmakuTests
             var settings = SettingsMigration.Normalize(new AppSettings { Danmaku = null! });
             Assert.False(settings.Danmaku.Enabled);
             Assert.True(settings.Danmaku.AutoMatch);
-            Assert.False(settings.Danmaku.ShowInput);
             settings.Danmaku.Opacity = double.NaN;
             settings.Danmaku.FontSize = double.PositiveInfinity;
             settings.Danmaku.Speed = -1;
@@ -241,18 +240,15 @@ internal static class DanmakuTests
             var live = new AppSettings();
             live.Danmaku.Enabled = true;
             live.Danmaku.Opacity = 35;
-            live.Danmaku.ShowInput = true;
             live.Danmaku.BlockedWords = "测试,spoiler";
             var reference = live.Danmaku;
             var backup = SettingsPreferences.ToBackupDocument(live);
             Assert.False(backup.Danmaku.Enabled);
             Assert.Equal(35d, backup.Danmaku.Opacity);
-            Assert.True(backup.Danmaku.ShowInput);
             SettingsPreferences.Apply(live, new AppSettings());
             Assert.True(ReferenceEquals(reference, live.Danmaku));
             Assert.True(live.Danmaku.Enabled);
             Assert.Equal(80d, live.Danmaku.Opacity);
-            Assert.False(live.Danmaku.ShowInput);
         });
 
         Test("弹幕：服务开启且内置后端即可用，外部后端与关闭都不算", () =>
@@ -606,7 +602,6 @@ internal static class DanmakuTests
             {
                 fixture.Settings.Danmaku.Enabled = false;
                 Assert.Throws<DandanPlayException>(() => fixture.Client.SearchAsync("测试", null).GetAwaiter().GetResult());
-                Assert.Throws<DandanPlayException>(() => fixture.Client.SendCommentAsync(1, 0, "测试").GetAwaiter().GetResult());
                 Assert.Equal(0, fixture.Transport.Requests.Count);
             });
             InFixture(fixture =>
@@ -1270,7 +1265,7 @@ internal static class DanmakuTests
             Assert.Equal(4, fixture.Transport.Requests.Count);
         }));
 
-        Test("弹弹play：内置凭据 401 换一份再试一次，发送不自动重试", () => InBuiltInFixture(fixture =>
+        Test("弹弹play：内置凭据 401 换一份再试一次", () => InBuiltInFixture(fixture =>
         {
             var credentials = 0;
             var apiCalls = 0;
@@ -1290,18 +1285,6 @@ internal static class DanmakuTests
             var second = fixture.Transport.Requests.Last();
             Assert.Equal(DandanPlayClient.Signature("builtin-app", "secret-two",
                 fixture.Now.ToUnixTimeSeconds(), second.Uri.AbsolutePath), second.Headers["X-Signature"]);
-
-            fixture.Transport.Requests.Clear();
-            var posts = 0;
-            fixture.Transport.Response = request =>
-            {
-                if (request.Uri.Host == "credential.test")
-                    return CredentialReply("builtin-app", "secret-three", fixture.Now);
-                posts++;
-                return Reply("denied", HttpStatusCode.Unauthorized);
-            };
-            Assert.Throws<DandanPlayException>(() => fixture.Client.SendCommentAsync(230001, 1, "测试").GetAwaiter().GetResult());
-            Assert.Equal(1, posts);
         }));
 
         Test("R14-001：删除被拒的凭据缓存不复活，落盘失败仍使用新身份", () => InBuiltInFixture(fixture =>
@@ -1349,104 +1332,6 @@ internal static class DanmakuTests
             Assert.Contains("过期", error.Message);
             Assert.Equal(1, fixture.Transport.Requests.Count);
         }));
-
-        Test("弹弹play：应用发送使用签名POST及官方字段，确认后清除两种关联缓存", () => InFixture(fixture =>
-        {
-            fixture.Transport.Response = request => Reply(request.Method == HttpMethod.Post ? """{"success":true,"errorCode":0,"cid":1234567890123}""" : Comments);
-            fixture.Client.GetCommentsAsync(230001, false).GetAwaiter().GetResult();
-            fixture.Client.GetCommentsAsync(230001, true).GetAwaiter().GetResult();
-            var cid = fixture.Client.SendCommentAsync(230001, 12.5, " 中文测试 ").GetAwaiter().GetResult();
-            Assert.Equal(1234567890123L, cid);
-            Assert.Equal(0, Directory.GetFiles(fixture.Cache).Length);
-            var request = fixture.Transport.Requests.Last();
-            Assert.Equal(HttpMethod.Post, request.Method);
-            Assert.Equal("/api/v2/comment/230001/app", request.Uri.AbsolutePath);
-            Assert.Equal("", request.Uri.Query);
-            Assert.Equal(DandanPlayClient.Signature("fixture-app", "fixture-secret", fixture.Now.ToUnixTimeSeconds(), request.Uri.AbsolutePath), request.Headers["X-Signature"]);
-            Assert.False(request.Headers.ContainsKey("Authorization"));
-            using var body = JsonDocument.Parse(request.Body);
-            Assert.Equal("中文测试", body.RootElement.GetProperty("comment").GetString());
-            Assert.Equal(12.5, body.RootElement.GetProperty("time").GetDouble());
-            Assert.Equal(1, body.RootElement.GetProperty("mode").GetInt32());
-            Assert.Equal(16777215, body.RootElement.GetProperty("color").GetInt32());
-            Assert.Equal("Momoka", body.RootElement.GetProperty("userName").GetString());
-            Assert.DoesNotContain("fixture-secret", request.Body);
-            fixture.Client.GetCommentsAsync(230001, true).GetAwaiter().GetResult();
-            Assert.Equal(4, fixture.Transport.Requests.Count);
-        }));
-
-        Test("弹弹play：发送拒绝非法内容时间、未选库与已关闭服务", () => InFixture(fixture =>
-        {
-            foreach (var text in new[] { "", "   ", new string('字', 101), "一\n二" })
-                Assert.Throws<DandanPlayException>(() => fixture.Client.SendCommentAsync(1, 0, text).GetAwaiter().GetResult());
-            foreach (var time in new[] { -1d, double.NaN, double.PositiveInfinity, 86401d })
-                Assert.Throws<DandanPlayException>(() => fixture.Client.SendCommentAsync(1, time, "测试").GetAwaiter().GetResult());
-            Assert.Throws<DandanPlayException>(() => fixture.Client.SendCommentAsync(0, 1, "测试").GetAwaiter().GetResult());
-            fixture.Settings.Danmaku.Enabled = false;
-            Assert.Throws<DandanPlayException>(() => fixture.Client.SendCommentAsync(1, 1, "测试").GetAwaiter().GetResult());
-            Assert.Equal(0, fixture.Transport.Requests.Count);
-        }));
-
-        Test("弹弹play：发送失败不跟随跳转、不重试且未知结果不伪装成功", () => InFixture(fixture =>
-        {
-            foreach (var response in new Func<HttpResponseMessage>[]
-            {
-                () => Redirect("https://comment.dandanplay.net/write"),
-                () => Reply("fixture-secret", HttpStatusCode.BadGateway),
-                () => Reply("fixture-secret", HttpStatusCode.TooManyRequests),
-                () => Reply("""{"success":false,"errorCode":4,"errorMessage":"fixture-secret"}"""),
-                () => Reply("""{"success":true,"errorCode":0}"""),
-                () => Reply("""{"success":true,"errorCode":"bad","cid":1}"""),
-                () => Reply("[]"),
-                () => throw new HttpRequestException("fixture-secret"),
-            })
-            {
-                fixture.Transport.Requests.Clear();
-                fixture.Transport.Response = _ => response();
-                var error = Assert.Catch<DandanPlayException>(() => fixture.Client.SendCommentAsync(1, 0, "测试").GetAwaiter().GetResult());
-                Assert.DoesNotContain("fixture-secret", error.Message);
-                Assert.Equal(1, fixture.Transport.Requests.Count);
-            }
-        }));
-
-        Test("弹幕：发送时间扣除当前延迟，负位置保持未知", () =>
-        {
-            Assert.Equal(90d, DandanPlayClient.CommentTime(100, 10));
-            Assert.Equal(110d, DandanPlayClient.CommentTime(100, -10));
-            Assert.Equal(0d, DandanPlayClient.CommentTime(5, 10));
-            Assert.True(double.IsNaN(DandanPlayClient.CommentTime(-1, 0)));
-            Assert.True(double.IsNaN(DandanPlayClient.CommentTime(1, double.NaN)));
-        });
-
-        Test("弹弹play：超大发送回执提示结果未确认且不重试", () => InFixture(fixture =>
-        {
-            fixture.Transport.Response = _ =>
-            {
-                var response = Reply("{}");
-                response.Content.Headers.ContentLength = DandanPlayClient.MaximumResponseBytes + 1L;
-                return response;
-            };
-            var error = Assert.Catch<DandanPlayException>(() => fixture.Client.SendCommentAsync(1, 0, "测试").GetAwaiter().GetResult());
-            Assert.Contains("结果未确认", error.Message);
-            Assert.Equal(1, fixture.Transport.Requests.Count);
-        }));
-
-        Test("弹幕：原生发送消息严格校验长度和上下文，不执行文本中的命令", () =>
-        {
-            var payload = JsonSerializer.Serialize(new { context = new string('a', 32), requestId = "1", text = "中文; quit" });
-            Assert.Equal("中文; quit", MpvDanmaku.ParseSend(payload)!.Text);
-            var invalidText = JsonSerializer.Serialize(new { context = new string('a', 32), requestId = "recoverable", text = "bad\u0080" });
-            Assert.Null(MpvDanmaku.ParseSend(invalidText));
-            var parseEnvelope = typeof(MpvDanmaku).GetMethod("ParseSendEnvelope");
-            Assert.NotNull(parseEnvelope);
-            var envelope = parseEnvelope!.Invoke(null, [invalidText]);
-            Assert.NotNull(envelope);
-            Assert.NotNull(VideoWindowContract.Parse([MpvDanmaku.Send, payload]));
-            foreach (var invalid in new[] { "[]", "{}", "bad", new string('a', 2049),
-                JsonSerializer.Serialize(new { context = "old", requestId = "1", text = "测试" }),
-                JsonSerializer.Serialize(new { context = new string('a', 32), requestId = "1", text = new string('字', 101) }) })
-                Assert.Null(MpvDanmaku.ParseSend(invalid));
-        });
 
         Test("弹幕：加载收据有文件序号、传输序号与条数，协议拒绝非法值", () =>
         {
@@ -1520,7 +1405,7 @@ internal static class DanmakuTests
             }
         });
 
-        Test("弹幕：播放器视图模型只转发弹幕会话，不再持有匹配加载推送发送编排", () =>
+        Test("弹幕：播放器视图模型只转发弹幕会话，不再持有匹配加载推送编排", () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);
             while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln")))
@@ -1537,8 +1422,6 @@ internal static class DanmakuTests
             Assert.Contains("_danmaku.Dispose();", player);
             Assert.Contains("new PlayerDanmakuHost(", player);
             Assert.Contains("_danmaku.AutoMatchAsync(", adapter);
-            Assert.Contains("_danmaku.ResetInput(", adapter);
-            Assert.Contains("_danmaku.SendAsync()", adapter);
             Assert.Contains("_danmaku.Reset(item, item is null ? null : _parent)", adapter);
             Assert.Contains("_danmaku.HandlePanelRequestAsync(request)", adapter);
             Assert.DoesNotContain("SendCommentAsync(", adapter);
@@ -1615,16 +1498,13 @@ internal static class DanmakuTests
             Assert.Equal(80d, live.Danmaku.Opacity);
         });
 
-        Test("弹幕：来源包含关系、发送能力与可用性", () =>
+        Test("弹幕：来源包含关系与可用性", () =>
         {
             Assert.True(DanmakuSourceRules.Includes(DanmakuSourceMode.DandanPlay, DanmakuSource.DandanPlay));
             Assert.False(DanmakuSourceRules.Includes(DanmakuSourceMode.DandanPlay, DanmakuSource.DanmuApi));
             Assert.True(DanmakuSourceRules.Includes(DanmakuSourceMode.DanmuApi, DanmakuSource.DanmuApi));
             Assert.True(DanmakuSourceRules.Includes(DanmakuSourceMode.Both, DanmakuSource.DandanPlay));
             Assert.True(DanmakuSourceRules.Includes(DanmakuSourceMode.Both, DanmakuSource.DanmuApi));
-            Assert.True(DanmakuSourceRules.CanSend(DanmakuSourceMode.DandanPlay));
-            Assert.False(DanmakuSourceRules.CanSend(DanmakuSourceMode.DanmuApi));
-            Assert.True(DanmakuSourceRules.CanSend(DanmakuSourceMode.Both));
 
             var settings = new AppSettings();
             Assert.False(DanmakuSourceRules.IsAvailable(settings));

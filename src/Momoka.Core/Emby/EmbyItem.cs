@@ -611,7 +611,7 @@ public sealed class MediaSource
     /// 「媒体信息」表里「格 式」那行已经说了），改带音频格式与制作组。
     /// </para>
     /// </summary>
-    public string ToFileInfoLabel(bool compactSize = false)
+    public string ToFileInfoLabel(bool compactSize = false, bool includeGroup = true)
     {
         var parts = new List<string>(6);
         var video = PrimaryVideoStream;
@@ -621,7 +621,7 @@ public sealed class MediaSource
         if (video is not null && VideoCodecLabel(video) is { Length: > 0 } codec) parts.Add(codec);
         if (video?.DynamicRangeLabel is { Length: > 0 } range) parts.Add(range);
         if (PrimaryAudioCodec() is { Length: > 0 } audioCodec) parts.Add(audioCodec.ToUpperInvariant());
-        if (ReleaseGroup.FromFileName(Path) is { Length: > 0 } group) parts.Add(group);
+        if (includeGroup && ReleaseGroup.FromFileName(Path) is { Length: > 0 } group) parts.Add(group);
 
         return string.Join("  ·  ", parts);
     }

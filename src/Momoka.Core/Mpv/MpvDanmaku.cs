@@ -20,9 +20,6 @@ public static class MpvDanmaku
     public const string Menu = "momoka-danmaku-menu";
     public const string Panel = "momoka-danmaku-panel";
     public const string PanelState = "momoka-danmaku-panel-state";
-    public const string InputState = "momoka-danmaku-input-state";
-    public const string InputResult = "momoka-danmaku-input-result";
-    public const string Send = "momoka-danmaku-send";
     public const string Visibility = "momoka-danmaku-visibility";
     public const string Shown = "momoka-danmaku-shown";
     public const string CadenceActiveProperty = "user-data/momoka-danmaku-cadence-active";
@@ -166,19 +163,6 @@ public static class MpvDanmaku
         }
         catch (JsonException) { return null; }
     }
-
-    /// <summary>独占原生输入栏的状态回推 JSON；字段顺序与旧宿主脚本消息一致。</summary>
-    public static string SerializeInputState(bool visible, bool canSend, bool busy, string context, bool preserveDraft) =>
-        JsonSerializer.Serialize(new { visible, canSend, busy, context, preserveDraft }, WireJson);
-
-    /// <summary>独占原生输入栏的发送结果回执 JSON；消息原文下发，不做 \\uXXXX 转义。</summary>
-    public static string SerializeInputResult(string context, string requestId, bool success, string message) =>
-        JsonSerializer.Serialize(new { context, requestId, success, message }, WireJson);
-
-    public static DanmakuSendRequest? ParseSend(string payload) => DanmakuSendPayload.Parse(payload);
-
-    /// <summary>只核请求归属，非法正文也能带回失败回执以解除独占输入的 pending。</summary>
-    public static DanmakuSendRequest? ParseSendEnvelope(string payload) => DanmakuSendPayload.ParseEnvelope(payload);
 
     public static string ScriptPath(string baseDirectory) => Path.Combine(baseDirectory, ScriptRelativePath.Replace('/', Path.DirectorySeparatorChar));
 

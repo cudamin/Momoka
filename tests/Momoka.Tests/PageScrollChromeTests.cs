@@ -26,7 +26,7 @@ internal static class PageScrollChromeTests
             Tracks(TemplateGrid(Page("PersonPage.xaml"), "emby:PersonCreditRow"), columns: "48,*,Auto");
 
             var player = Page("PlayerPage.xaml");
-            Tracks(Named(player, "TitleAndDanmaku").Parent!, columns: "Auto,*,Auto");
+            Tracks(Named(player, "PlayerTitle").Parent!, columns: "Auto,*,Auto");
             Tracks(Named(player, "TransportRow"), columns: "Auto,*,Auto,*,Auto");
             Assert.Equal("2", Named(player, "TransportMiddle").Attribute("Grid.Column")?.Value);
             Assert.Equal("4", Named(player, "TransportRight").Attribute("Grid.Column")?.Value);

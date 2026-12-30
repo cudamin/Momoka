@@ -704,7 +704,7 @@ public sealed partial class PlayerPage
 
         Want("返回与片名之间是那条 1px 的缝", Math.Abs((box.Left - back.Right) - TitleGap) < GeometrySlack);
 
-        // 文件信息独立表面：电影横排，剧集在返回键下方。Arial 真斜体与独占
+        // 文件信息独立表面：电影与剧集都在返回键下方。Arial 真斜体与独占
         // TopBar.lua 的 MOMOKA[topbar-subline-font] 保持一致。
         const double SubtitleFontSize = 12.75;
 
@@ -720,20 +720,10 @@ public sealed partial class PlayerPage
             && subBox.Width > 0 && subBox.Height > 0);
         Want("剧名那块玻璃比它的字大", subBox.Height > subText.Height && subBox.Width > subText.Width);
         Want("剧名那块玻璃不与标题那块重叠", !Overlaps(subBox, box));
-        if (ViewModel.IsMovieFileInfo)
-        {
-            Want("电影文件信息在标题右边同一行且不碰窗口键", subBox.Left >= box.Right
-                && Math.Abs(Centre(SubtitleBox) - Centre(TitleBox)) < GeometrySlack
-                && subBox.Right <= BoundsOf(WindowButtons).Left + GeometrySlack);
-        }
-        else
-        {
-            Want("剧名那块玻璃在标题之下", subBox.Top >= box.Bottom - GeometrySlack);
-            // 剧集仍保留返回键下方那一行。
-            Want("第二行挂在返回键玻璃正下方（左缘同一条、上沿＝它的下沿＋1）",
-                Math.Abs(subBox.Left - back.Left) < GeometrySlack
-                && Math.Abs(subBox.Top - (back.Bottom + TitleGap)) < GeometrySlack);
-        }
+        Want("文件信息那块玻璃在标题之下", subBox.Top >= box.Bottom - GeometrySlack);
+        Want("第二行挂在返回键玻璃正下方（左缘同一条、上沿＝它的下沿＋1）",
+            Math.Abs(subBox.Left - back.Left) < GeometrySlack
+            && Math.Abs(subBox.Top - (back.Bottom + TitleGap)) < GeometrySlack);
 
         // 文件信息统一中性浅灰与真斜体；libass 的 17pt 按 72/96 换为 WinUI 的 12.75px。
         Want("剧名的字是那一档中性浅灰（与独占同一个值）",
@@ -743,12 +733,11 @@ public sealed partial class PlayerPage
             SubtitleText.FontFamily.Source.StartsWith("Arial", StringComparison.Ordinal));
         Want("剧名的字是自己那一档字号", Math.Abs(SubtitleText.FontSize - SubtitleFontSize) < GeometrySlack);
 
-        // Arial 的 U+2514 为正体，剧集前缀单用雅黑合成倾斜，与独占
-        // MOMOKA[topbar-subline-prefix-italic] 同向；电影前缀为空。
+        // Arial 的 U+2514 为正体，前缀单用雅黑合成倾斜，与独占保持同向。
         var prefixRun = SubtitleText.Inlines.Count > 0 ? SubtitleText.Inlines[0] as Microsoft.UI.Xaml.Documents.Run : null;
         Want("「└」前缀自己走合成倾斜的那支字（雅黑，不是正文的 Arial）",
             prefixRun is not null
-            && (ViewModel.IsMovieFileInfo ? prefixRun.Text.Length == 0 : prefixRun.Text.StartsWith("└", StringComparison.Ordinal))
+            && prefixRun.Text.StartsWith("└", StringComparison.Ordinal)
             && (prefixRun.FontFamily?.Source ?? string.Empty).StartsWith("Microsoft YaHei UI", StringComparison.Ordinal)
             && prefixRun.FontStyle == Windows.UI.Text.FontStyle.Italic);
 

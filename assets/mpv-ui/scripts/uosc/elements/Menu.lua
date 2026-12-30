@@ -1,4 +1,4 @@
--- Momoka 修改（2026-09-19、2026-09-26、2026-09-29、2026-10-07、2026-10-08、2026-10-16、2026-10-18、2026-10-25、2026-11-05、2026-11-10、2026-11-29、2026-12-14）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
+-- Momoka 修改（2026-09-19、2026-09-26、2026-09-29、2026-10-07、2026-10-08、2026-10-16、2026-10-18、2026-10-25、2026-11-05、2026-11-10、2026-11-29、2026-12-14、2026-12-30）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 local Element = require('elements/Element')
 
 -- MOMOKA[menu-icon] — 画面菜单的勾与 ▸ 改用集成 MenuFlyout 同一套字形（Segoe Fluent Icons 的
@@ -51,7 +51,6 @@ local Menu = class(Element)
 ---@param callback MenuCallback
 ---@param opts? MenuOptions
 function Menu:open(data, callback, opts)
-	Elements:maybe('danmaku_input', 'blur')
 	local open_menu = Menu:is_open()
 	if open_menu then
 		open_menu.is_being_replaced = true

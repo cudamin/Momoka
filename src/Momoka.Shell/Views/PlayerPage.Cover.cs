@@ -36,7 +36,6 @@ public sealed partial class PlayerPage
             case nameof(PlayerViewModel.SkipOffered):
                 // 提示可能在指针静止时出现或收回。只重排章图，按钮和竖线保留原来的落点。
                 RealignVisibleChapterPeek();
-                if (Attached && ViewModel.DanmakuInputVisible) ArrangeDanmakuInput();
                 break;
             case nameof(PlayerViewModel.ShortcutBindings):
                 RefreshPlaybackShortcutHints();
@@ -62,19 +61,16 @@ public sealed partial class PlayerPage
             case nameof(PlayerViewModel.DanmakuHeatVisible):
                 RenderDanmakuHeat();
                 break;
-            case nameof(PlayerViewModel.DanmakuInputVisible):
-            case nameof(PlayerViewModel.DanmakuCanSend):
-            case nameof(PlayerViewModel.DanmakuSendStatus):
-                ArrangeDanmakuInput();
-                break;
             case nameof(PlayerViewModel.SubtitleVisibility):
+            case nameof(PlayerViewModel.FileGroupVisibility):
+            case nameof(PlayerViewModel.FileGroup):
             case nameof(PlayerViewModel.IsMovieFileInfo):
             case nameof(PlayerViewModel.Title):
             case nameof(PlayerViewModel.Subtitle):
                 QueuePlayerFileInfoLayout();
                 break;
             case nameof(PlayerViewModel.NetworkSpeedVisibility):
-                ArrangeDanmakuInput();
+                ArrangePlayerHeader();
                 RenderNetworkSpeed(_chrome.State.Title ? _chrome.TitleStrength : 0);
                 break;
             case nameof(PlayerViewModel.SpeedValue):

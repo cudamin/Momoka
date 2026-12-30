@@ -14,7 +14,7 @@ function TopBar:init()
 	self.titles_spacing = 1
 	self.icon_size, self.font_size, self.title_by = 1, 1, 1
 	self.show_alt_as_main = false
-	self.main_title, self.alt_title = nil, nil
+	self.main_title, self.alt_title, self.group_title = nil, nil, nil
 	---@type table<string, string|nil>
 	self.render_titles = {}
 
@@ -186,7 +186,8 @@ function TopBar:update_render_titles()
 	request_render()
 end
 
--- MOMOKA[topbar-subline] — 宿主 → uosc 的副标题（第二行）：文件大小 · 分辨率 · 视频编码 · 音频格式 · 组名
+-- MOMOKA[topbar-subline] — 宿主 → uosc 的副标题（第二行）：文件大小 · 分辨率 · 视频编码 · 音频格式；
+-- 电影组名由第二参数传入，独立放在主标题后，其他类型仍可在文件信息中包含组名。
 -- （用户令 2026-10-09「这里显示的视频信息改为 文件大小 分辨率 视频编码 音频格式 组名」，在 2026-09-28
 -- 「下方那一栏改为分辨率+视频编码+音频格式+组名」与 2026-09-27 那批之上又前置了文件大小）。
 -- 独占模式的 top_bar_alt_title 选项留空（register_observers 因此不给它挂模板监听），副标题改由宿主经
@@ -194,8 +195,9 @@ end
 -- 用户令 2026-09-28「移动到返回按钮的下方」），主标题仍在返回按钮右边一行。空串＝收起副标题；
 -- ass_escape 与主标题那条模板路一致（组名取自文件名，可能带需要转义的字符）。
 -- 写完催一次 update_render_titles（内部会 update_dimensions＋request_render）。
-function TopBar:set_subline(text)
+function TopBar:set_subline(text, group)
 	self.alt_title = (text and text ~= '') and ass_escape(text) or nil
+	self.group_title = (group and group ~= '') and ass_escape(group) or nil
 	self:update_render_titles()
 end
 
@@ -207,7 +209,7 @@ function TopBar:update_dimensions()
 	self.alt_title_size = round(self.font_size * 1.2)
 	local window_border_size = Elements:v('window_border', 'size', 0)
 	local min_hitbox_height = self.size
-	if options.show_file_info and not state.is_movie and self.render_titles.alt and options.top_bar_alt_title_place == 'below' then
+	if options.show_file_info and self.render_titles.alt and options.top_bar_alt_title_place == 'below' then
 		min_hitbox_height = min_hitbox_height + self.title_spacing + self.alt_title_size
 	end
 	self.ax = window_border_size
@@ -255,14 +257,7 @@ function TopBar:on_options()
 	self:update_dimensions()
 end
 
-function TopBar:get_visibility()
-	if Elements:v('danmaku_input', 'focused', false) then return 1 end
-	return Element.get_visibility(self)
-end
-
 function TopBar:render()
-	local input = Elements.danmaku_input
-	if input then input.geometry = nil end
 	local visibility = self:get_visibility()
 	local network_text = self:network_speed_text()
 	local network_visibility = visibility
@@ -286,8 +281,6 @@ function TopBar:render()
 		ass:txt(right, top + self.alt_title_size / 2, 6, network_text, opts)
 	end
 	if visibility <= 0 then return ass end
-
-	if input then input:outside_zone() end
 
 	-- Window controls
 	if options.top_bar_controls then
@@ -447,22 +440,16 @@ function TopBar:render()
 					border_color = bg,
 					clip = string.format('\\clip(%d, %d, %d, %d)', self.ax, ay, title_bx, by),
 				}
-				local inline_info = state.is_movie and alt_title or nil
+				-- 电影组名单独一块，文件信息始终留在下方副行。两块上行内容共用可用宽度。
+				local inline_info = options.show_file_info and state.is_movie and self.group_title or nil
 				local info_opts = {size = round(self.alt_title_size * 0.71), font = 'Arial', italic = true, wrap = 2,
 					color = 'c8c8c8', border = options.text_border * state.scale, border_color = bg, opacity = visibility}
 				local inline_gap = round(8 * state.scale)
 				local inline_width = inline_info and math.min(round(text_width(inline_info, info_opts) + padding * 2),
 					math.max(0, (title_bx - title_ax) * 0.6)) or 0
-				if input and input.visible then
-					inline_width = math.min(inline_width, math.max(0, title_bx - title_ax - round(160 * state.scale)))
-				end
 				local inline_space = inline_width > 0 and inline_width + inline_gap or 0
 				local rect_ideal_width = round(text_width(main_title, opts) + padding * 2)
-				local input_gap = round(8 * state.scale)
-				local title_room = title_bx - title_ax - inline_space
-				local title_minimum = math.min(self.font_size * 3, title_room * 0.3)
-				local input_width = input and input:preferred_width(math.max(0, title_room - title_minimum - input_gap)) or 0
-				local main_bx = title_bx - inline_space - (input_width > 0 and input_width + input_gap or 0)
+				local main_bx = title_bx - inline_space
 				local rect_width = math.min(rect_ideal_width, main_bx - title_ax)
 				local ax = left_aligned and main_bx - rect_width or title_ax
 				-- MOMOKA[topbar-back-glass] — 标题玻璃下沿同样让进 margin（与参考项目「上下各让 margin」一条）。
@@ -470,12 +457,11 @@ function TopBar:render()
 				local title_rect = {ax = ax, ay = title_ay, bx = ax + rect_width, by = by, input_owner = self}
 				if inline_width > 0 then
 					local info_ax, info_bx = title_rect.bx + inline_gap, title_rect.bx + inline_gap + inline_width
-					info_opts.clip = string.format('\\clip(%d,%d,%d,%d)', info_ax, title_ay, info_bx, by)
-					ass:rect(info_ax, title_ay, info_bx, by, {color = bg, opacity = visibility * config.opacity.title, radius = state.radius})
-					ass:txt(info_ax + padding, ay + self.size / 2, 4, inline_info, info_opts)
-				end
-				if input_width > 0 then
-					input:place(title_rect.bx + inline_space + input_gap, title_ay, title_rect.bx + inline_space + input_gap + input_width, by, self.font_size)
+					-- 组名沿用文件信息行高度，底边与片名玻璃对齐（用户令 2026-12-30）。
+					local info_ay = by - self.alt_title_size
+					info_opts.clip = string.format('\\clip(%d,%d,%d,%d)', info_ax, info_ay, info_bx, by)
+					ass:rect(info_ax, info_ay, info_bx, by, {color = bg, opacity = visibility * config.opacity.title, radius = state.radius})
+					ass:txt(info_ax + padding, info_ay + self.alt_title_size / 2, 4, inline_info, info_opts)
 				end
 				opts.clip = string.format('\\clip(%d,%d,%d,%d)', self.ax, ay, title_rect.bx, by)
 
@@ -497,7 +483,7 @@ function TopBar:render()
 			-- 正下方**：左缘＝返回键玻璃的左缘（＝窗口左缘＋margin，用户令 2026-09-28 晚「左边的空隙要和上面
 			-- 的一样大」把整簇按 margin 内缩之后，返回键玻璃与自己正下方这一行仍共用同一条左缘），不再跟着
 			-- 主标题的左缘走（用户令 2026-09-28「移动到返回按钮的下方」）。top_bar_controls='left' 的老摆法照旧。
-			if alt_title and not state.is_movie and options.top_bar_alt_title_place == 'below' then
+			if alt_title and options.top_bar_alt_title_place == 'below' then
 				local by = title_ay + self.alt_title_size
 				-- MOMOKA[topbar-subline-branch] — 副标题前面缀一个「└ 」（用户令 2026-09-28 更晚「把这个添加到
 				-- 元数据的前面」）：参考项目 uosc 原版给**章节那一行**加的就是这个树干，这里照它画在副标题上 ——
