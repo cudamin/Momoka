@@ -880,7 +880,9 @@ internal sealed partial class ShellNavigationProbe
         await PosterCommandAsync(tag, "ItemConversion", () => operation = LibraryBatchDialogs.ConvertAsync(_root, 1, choices, Read, default),
             async dialog =>
             {
-                await UntilAsync(() => dialog.IsPrimaryButtonEnabled);
+                // 匿名读取可同步完成，此时弹窗可能还只有外框，尚未挂载内容。
+                await UntilAsync(() => dialog.IsPrimaryButtonEnabled && Descendants(dialog).OfType<ComboBox>()
+                    .Count(box => box.Name is ("BatchConversionProfile" or "BatchConversionQuality") && PanelVisible(box)) == 2);
                 var profiles = PanelPart<ComboBox>(dialog, "BatchConversionProfile");
                 var qualities = PanelPart<ComboBox>(dialog, "BatchConversionQuality");
                 Require(profiles.SelectedItem is EmbyConversionProfile { Id: "mobile" }
@@ -957,6 +959,8 @@ internal sealed partial class ShellNavigationProbe
             await cancelled;
         }
         await PosterCommandAsync(tag, "ConversionNoTarget", () => LibraryBatchDialogs.ConvertAsync(_root, 1, new(), Read, default),
+            ready: dialog => UntilAsync(() => Descendants(dialog).OfType<TextBlock>()
+                .Any(block => block.Name == "BatchConversionStatus" && PanelVisible(block))),
             inspect: dialog =>
             {
                 Require(!dialog.IsPrimaryButtonEnabled && PanelPart<TextBlock>(dialog, "BatchConversionStatus").Text.Length > 0,
