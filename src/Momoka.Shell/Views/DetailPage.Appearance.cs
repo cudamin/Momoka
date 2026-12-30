@@ -19,9 +19,6 @@ public sealed partial class DetailPage
     private readonly Dictionary<FrameworkElement, Control> _explicitActionForegrounds = [];
     /// <summary>「已观看」那颗图标绿 —— 页面资源 <c>EgActionActiveBrush</c> 的初值。</summary>
     private Color _actionActiveInk;
-    /// <summary>连播图标的两支墨：关着取压在图上那支浅墨，开着取固定的绿（见 <see cref="PaintContinueInk"/>）。</summary>
-    private readonly SolidColorBrush _continueOffInk = new();
-    private readonly SolidColorBrush _continueOnInk = new();
     private ControlBackgroundBrushes? _columnPlay;
     private ControlBackgroundBrushes? _compactPlay;
     /// <summary>顶部悬浮栏那颗播放键 —— 正文主播放键的第二个落点，材质与墨色跟同一份走。</summary>
@@ -33,7 +30,7 @@ public sealed partial class DetailPage
 
     private void PrepareAppearance()
     {
-        // 「连播 / 已观看」共用的那支墨从 XAML 取初值；之后由 ApplyAppearance 在正常对比与高对比度之间换。
+        // 「已观看」图标颜色从 XAML 取初值；之后由 ApplyAppearance 在正常对比与高对比度之间换。
         _actionActiveInk = ((SolidColorBrush)Resources["EgActionActiveBrush"]).Color;
         foreach (var strip in new[] { EpisodeStrip, SeasonRow, CastRow, SimilarRow })
             strip.ReadingChanged += QueueReadingColors;
@@ -61,7 +58,6 @@ public sealed partial class DetailPage
             // 闭合 Background 只由本地副本持有，XAML 不再绑定共享 ButtonBackground，避免换主题覆盖它。
             _controlBackgrounds.Add(ControlBackgroundBrushes.ForDetail(picker, lightSurface: true));
         }
-        PaintContinueInk();
     }
 
     private void QueueReadingColors()
@@ -138,7 +134,6 @@ public sealed partial class DetailPage
         // 高对比度仍走系统实色（2026-11-28 用户令「这些按钮改成其他材质」的固定叠层只服务已退役的沉浸档）。
         var simple = !contrast;
         PaintActionActiveInk();
-        PaintContinueInk();
         foreach (var brushes in _controlBackgrounds)
         {
             if (simple)
@@ -156,51 +151,11 @@ public sealed partial class DetailPage
     }
 
     /// <summary>
-    /// 「已观看」那颗图标的墨：正常对比下固定用页面资源里的绿（2026-11-15 用户令
-    /// 「开启连播还有已观看时，按钮中心的图标要切换为绿色」，并明确「这个按钮的修改包括沉浸模式」；
-    /// 连播那颗当天稍后改为跟主题色，见 <see cref="PaintContinueInk"/>）；
-    /// 只有高对比度回到系统前景，那颗图标原来就取系统色。
+    /// 已观看图标使用页面资源里的绿色，高对比度下使用系统前景。
     /// </summary>
     internal void PaintActionActiveInk() =>
         ((SolidColorBrush)Resources["EgActionActiveBrush"]).Color =
             _actionAccessibility.HighContrast ? ResourceColor("EgAccentBrush") : _actionActiveInk;
-
-    /// <summary>
-    /// 连播那颗图标的墨：关着取压在图上那支浅墨，开着取固定的绿（与「已观看」同一支，6 位十六进制
-    /// #52B54B；2026-11-16 用户令「激活时图二要切换为绿色」）。高对比度两档都让给系统前景。
-    /// <para>
-    /// 这一颗在 XAML 里是 <see cref="TextBlock"/> 而不是 <see cref="FontIcon"/>：2026-11-16 实测
-    /// FontIcon 放在 ToggleButton 的内容里时 Foreground 不参与绘制（把它临时改成红色、离屏渲染出来
-    /// 仍是白箭头），所以换成同一字形的 TextBlock，前景才是真的画笔。
-    /// </para>
-    /// </summary>
-    private void PaintContinueInk()
-    {
-        var forced = _actionAccessibility.HighContrast
-            ? _actionUiSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
-            : (Color?)null;
-        _continueOnInk.Color = forced ?? _actionActiveInk;
-        _continueOffInk.Color = forced ?? ((SolidColorBrush)Application.Current.Resources["EgDetailActionTextBrush"]).Color;
-        var ink = ViewModel.ContinuePlay ? _continueOnInk : _continueOffInk;
-        ColumnContinueGlyph.Foreground = ink;
-        CompactContinueGlyph.Foreground = ink;
-    }
-
-    /// <summary>
-    /// 连播被点了一下：勾选变了，把那颗图标重画一次（只换色，不带旋转或描边动画）。
-    /// <para>
-    /// 勾选事件发生在 x:Bind 的 TwoWay 写回之前，这里直接读 <see cref="ViewModels.DetailViewModel.ContinuePlay"/>
-    /// 会拿到上一拍的值 —— 用户报「点了没反应，箭头没变绿」就是这一步。所以先按被点这颗自己的
-    /// <c>IsChecked</c> 上墨，再排一拍按视图模型校准（设置没写回时颜色跟着退回去）。
-    /// </para>
-    /// </summary>
-    private void OnContinueToggled(object sender, RoutedEventArgs e)
-    {
-        var ink = sender is ToggleButton { IsChecked: true } ? _continueOnInk : _continueOffInk;
-        ColumnContinueGlyph.Foreground = ink;
-        CompactContinueGlyph.Foreground = ink;
-        DispatcherQueue.TryEnqueue(PaintContinueInk);
-    }
 
     private void OnBackdropImageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
@@ -298,7 +253,7 @@ public sealed partial class DetailPage
         foreach (var backgrounds in _controlBackgrounds)
             backgrounds.ApplyDefaultForeground(
                 forced ?? (onAccent is { } accent && IsStorePlay(backgrounds) ? accent : storeInk));
-        // 模板中显式指定过颜色的非强调图标/连播文字，跟同一颗按钮走。
+        // 模板中显式指定过颜色的非强调图标和文字，跟同一颗按钮走。
         foreach (var backgrounds in _controlBackgrounds)
         {
             if (backgrounds.Control is ComboBox) continue;
@@ -307,14 +262,10 @@ public sealed partial class DetailPage
                 {
                     if (!_explicitActionForegrounds.ContainsKey(text))
                     {
-                        if (backgrounds.Control is Microsoft.UI.Xaml.Controls.Primitives.ToggleButton)
-                            text.Foreground = backgrounds.Control.Foreground;
-                        else text.ClearValue(TextBlock.ForegroundProperty);
+                        text.ClearValue(TextBlock.ForegroundProperty);
                         _explicitActionForegrounds.Add(text, backgrounds.Control);
                     }
                 }
-                // 连播那两颗图标（TextBlock，带名字）由 PaintContinueInk 自己管：上面的分支只收
-                // 没有名字的普通文字，这一支只收 FontIcon，两者都不会碰它们勾上后画的主题色。
                 else if (child is FontIcon icon)
                 {
                     if (!_plainActionIcons.Contains(icon) && icon.Foreground is SolidColorBrush ink
@@ -392,7 +343,6 @@ public sealed partial class DetailPage
                 brush.Color = forced ?? ResourceColor(ViewModel.StoreMode && !ThemeHost.Current.IsDark
                     ? "EgTextBrush" : "EgOnScrimBrush");
             }
-        PaintContinueInk();
     }
 
     /// <summary>

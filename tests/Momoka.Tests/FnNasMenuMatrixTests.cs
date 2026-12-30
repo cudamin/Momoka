@@ -109,7 +109,12 @@ internal static class FnNasMenuMatrixTests
             Assert.Equal("从继续观看移除,重新播放", string.Join(',', labels));
             Assert.True(entries.Single(entry => entry.Command == ItemCommand.RestartPlay).Command is { } restart
                 && ItemMenu.Supports(restart, false, true) && ItemMenu.Allows(restart, new(IsAdministrator: true), MediaServerKind.FnNas, item));
+            var shown = ItemMenu.ForDisplay(entries, item, source: MediaServerKind.FnNas);
+            Assert.Equal(ItemCommand.RestartPlay, shown.Single(row => row.Label == "从头开始").Command);
+            Assert.False(shown.Any(row => row.Command is ItemCommand.Play or ItemCommand.PlayFromBeginning));
             var closed = ItemMenu.For(item, fnNas: true, permissions: new(IsAdministrator: true), allowResumeRemoval: false);
+            var ordinary = ItemMenu.ForDisplay(closed, item, source: MediaServerKind.FnNas);
+            Assert.Equal(ItemCommand.PlayFromBeginning, ordinary.Single(row => row.Label == "从头开始").Command);
             Assert.False(closed.Any(entry => entry.Command is ItemCommand.RemoveContinueWatching or ItemCommand.RestartPlay));
         });
 

@@ -61,8 +61,7 @@ public sealed partial class DetailViewModel : PageViewModel
 
     internal void RefreshAppearance()
     {
-        AnnounceLayout(nameof(StoreContinueVisibility),
-            nameof(OverviewMaxLines), nameof(OverviewTrimming), nameof(OverviewVisibility),
+        AnnounceLayout(nameof(OverviewMaxLines), nameof(OverviewTrimming), nameof(OverviewVisibility),
             nameof(ReadMoreText), nameof(ReadMoreVisibility),
             nameof(RemainingTimeVisibility), nameof(TrailerButtonVisibility),
             nameof(StoreCoverActionsVisibility),

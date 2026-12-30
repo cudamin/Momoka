@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
@@ -19,7 +20,7 @@ internal sealed partial class ShellNavigationProbe
 {
     /// <summary>
     /// Emby 封面「更多」菜单与新增弹窗的匿名离线实跑：真实 LibraryPage 的 PosterCard 通过悬停「更多」按钮
-    /// 打开真实 MenuFlyout，点「媒体信息」走真实 <c>ItemCommands.MediaInfo</c> 与按需请求弹出
+    /// 打开真实 MenuFlyout，核对退役入口不再显示；再直接调用保留的媒体信息命令与按需请求弹出
     /// <see cref="ItemMediaInfoDialog"/>；再在真实 ShellPage 上对合集封面打开菜单、点「查看遗漏项」走真实
     /// <c>Collections/{id}/Missing</c> 并弹出 BoxSet 变体的 <see cref="MissingEpisodesDialog"/>。全程假 HTTP，
     /// 不登录真实账号、不写入、不播放。
@@ -42,8 +43,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             _window.TopMost = true;
-            // 电影菜单（含新增行）约 158×821：1100×860 的客户区放不下，底部「媒体信息」「删除」会被窗口裁掉。
-            // 加高客户区并把窗口在工作区内居中，让整张菜单落在客户区内；菜单横向仍避开 5%/95% 两侧取样点。
+            // 保留加高客户区和居中定位，让整张菜单落在客户区内；菜单横向避开 5%/95% 两侧取样点。
             ResizeProbeClient(1100, 1240);
             CenterProbeWindow();
             page = NavigateLibrary(frame, fixture.LibraryRoot("匿名电影库", "menu-lib", "movies", source));
@@ -64,14 +64,17 @@ internal sealed partial class ShellNavigationProbe
             new ButtonAutomationPeer(Get<Button>(card, "MoreButton")).Invoke();
             await UntilAsync(() => MenuItems().Length > 0);
             var labels = MenuItems().Select(row => row.Text).ToArray();
-            Require(labels.Contains("媒体信息") && labels.Contains("从头播放") && labels.Contains("从这里播放"),
-                "Emby 封面更多菜单缺少新增命令：" + string.Join("、", labels));
+            RequireStreamlinedItemMenu(MenuItems(), card.Card!.Item);
+            Require(MenuItems().Any(row => row.Tag is ItemCommand.PlayFromBeginning),
+                "Emby 封面更多菜单缺少从头开始：" + string.Join("、", labels));
             Require(labels.Contains("多选"), "媒体库封面更多菜单缺少多选入口");
             RequirePosterMenu();
             await SaveMenuScreenAsync("emby-card-menu-screen.png", OpenMenuPopup());
 
-            var info = MenuItems().Single(row => row.Tag is ItemCommand.MediaInfo);
-            new MenuFlyoutItemAutomationPeer(info).Invoke();
+            CloseMenus();
+            await UntilAsync(() => MenuItems().Length == 0);
+            // 菜单不再展示媒体信息；此处仅验证保留的底层命令、按需读取和弹窗。
+            ItemCommands.Run(ItemCommand.MediaInfo, fixture.Session, fixture.Actions, page, card.Card!);
             await UntilAsync(() => DialogsFor(_root.XamlRoot).OfType<ItemMediaInfoDialog>().Any());
             var infoDialog = DialogsFor(_root.XamlRoot).OfType<ItemMediaInfoDialog>().Single();
             await LayoutAsync(infoDialog);
@@ -88,6 +91,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => !DialogsFor(_root.XamlRoot).Contains(infoDialog));
             Require(server.DetailRequests == 1 && server.WriteRequests == 0 && fixture.Actions.Plays == 0,
                 "媒体信息探针多发请求、写入或播放");
+            await CheckEmbyConversionCommandAsync(fixture, server, capabilities, page, card);
 
             CloseMenus();
             ClearAndRemoveProbeFrame(frame, page);
@@ -123,6 +127,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(stage);
             ItemCommands.Show(fixture.Session, shell, boxPoster, boxCard, new Point(24, 24));
             await UntilAsync(() => MenuItems().Length > 0);
+            RequireStreamlinedItemMenu(MenuItems(), boxItem);
             Require(MenuItems().Any(row => row.Tag is ItemCommand.ViewMissingItems && row.Text == "查看遗漏项"),
                 "合集菜单缺少查看遗漏项");
             RequirePosterMenu();
@@ -138,7 +143,8 @@ internal sealed partial class ShellNavigationProbe
             await SaveMenuScreenAsync("emby-boxset-missing-dialog-screen.png", PopupContaining(missingDialog));
             missingDialog.Hide();
             await UntilAsync(() => !DialogsFor(_root.XamlRoot).Contains(missingDialog));
-            Require(server.MissingRequests == 1 && server.WriteRequests == 0 && fixture.Actions.Plays == 0,
+            Require(server.MissingRequests == 1 && server.WriteRequests == server.ConversionWrites
+                && fixture.Actions.Plays == 0,
                 "合集遗漏项探针多发请求、写入或播放");
         }
         finally
@@ -153,6 +159,7 @@ internal sealed partial class ShellNavigationProbe
             }
             _window.TopMost = topMost;
         }
+        await CheckEmbyWebNavigationAsync();
 
         MenuFlyoutItem[] MenuItems() => VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
             .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutItem>().ToArray();
@@ -206,17 +213,276 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    /// <summary>Emby 封面菜单探针的假服务器：两台电影、一条合集、合集遗漏项与按需媒体信息详情。</summary>
+    private async Task CheckEmbyWebNavigationAsync()
+    {
+        using var fixture = CreateFixture();
+        var server = new EmbyCardMenuProbeServer(await FixtureImageAsync(300, 450));
+        fixture.Transport.Reply = (request, token) =>
+            request.RequestUri!.AbsolutePath.EndsWith("/Items/menu-season", StringComparison.Ordinal)
+                ? Task.FromResult(Json(new { Id = "menu-season", Type = "Season", Name = "第一季", SeriesId = "menu-series" }))
+                : server.ReplyAsync(request, token);
+        await fixture.SelectAsync("emby-web-menu.invalid");
+        var scope = fixture.Session.Capture();
+        var movie = new CardItem(scope.Bind(new EmbyItem { Id = "menu-first", Name = "前一部", Type = EmbyItemType.Movie }), fixture.Images, 180);
+        var next = new CardItem(scope.Bind(new EmbyItem { Id = "menu-next", Name = "后一部", Type = EmbyItemType.Movie }), fixture.Images, 180);
+        CardItem[] visible = [movie, next];
+        var owner = new Button { Content = "Emby 原生菜单入口", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
+        _root.Children.Add(owner);
+        MenuFlyout? menu = null;
+        async Task<MenuFlyout> OpenAsync(CardItem card, IReadOnlyList<CardItem>? rows = null)
+        {
+            menu?.Hide();
+            await UntilAsync(() => OpenMenuPopups().Length == 0);
+            menu = ItemCommands.Show(fixture.Session, fixture.Actions, owner, card, null,
+                playFromHere: rows is null ? null : row => ItemCommands.PlayFromHere(rows, row), visible: rows);
+            await UntilAsync(() => menu.IsOpen && menu.Items.Count > 0);
+            await LayoutAsync(owner);
+            RequireStreamlinedItemMenu(menu.Items, card.Item);
+            return menu;
+        }
+        try
+        {
+            await LayoutAsync(owner);
+            var standalone = await OpenAsync(movie);
+            Require(!standalone.Items.Any(row => row.Tag is ItemCommand.PlayAllFromHere), "Emby 没有实际列表仍显示从这里播放");
+            var listed = await OpenAsync(movie, visible);
+            var fromHere = listed.Items.OfType<MenuFlyoutItem>().Single(row => row.Tag is ItemCommand.PlayAllFromHere);
+            fixture.Actions.CapturePlay = (_, _) => { };
+            new MenuFlyoutItemAutomationPeer(fromHere).Invoke();
+            await UntilAsync(() => fixture.Actions.Plays == 1);
+            Require(fixture.Actions.LastPlayback is { } played && played.Item.Id == "menu-first"
+                && played.Episodes!.Select(item => item.Id).SequenceEqual(["menu-first", "menu-next"]),
+                "Emby 从这里播放没有沿实际列表提交当前卡与后续条目");
+
+            var episode = new CardItem(scope.Bind(new EmbyItem
+            {
+                Id = "menu-episode",
+                Name = "第一集",
+                Type = EmbyItemType.Episode,
+                SeriesId = "menu-series",
+                SeasonId = "menu-season"
+            }), fixture.Images, 180);
+            var episodeMenu = await OpenAsync(episode);
+            var initial = fixture.Settings.Playback.AutoPlayNextEpisode;
+            foreach (var value in new[] { !initial, initial })
+            {
+                var toggle = episodeMenu.Items.OfType<MenuFlyoutItem>().Single(row =>
+                    AutomationProperties.GetAutomationId(row) == "CardContinueMenuItem");
+                var index = episodeMenu.Items.IndexOf(toggle);
+                Require(index > 0 && episodeMenu.Items[index - 1].Tag is ItemCommand.PlayFromBeginning, "单集卡片连播未紧跟从头开始");
+                RequireContinueMenuLayout(episodeMenu, toggle, !value);
+                new MenuFlyoutItemAutomationPeer(toggle).Invoke();
+                await UntilAsync(() => fixture.Settings.Playback.AutoPlayNextEpisode == value);
+                episodeMenu = await OpenAsync(episode);
+                var reopened = episodeMenu.Items.OfType<MenuFlyoutItem>().Single(row =>
+                    AutomationProperties.GetAutomationId(row) == "CardContinueMenuItem");
+                RequireContinueMenuLayout(episodeMenu, reopened, value);
+            }
+            var season = episodeMenu.Items.OfType<MenuFlyoutItem>().Single(row => row.Tag is ItemCommand.OpenSeason);
+            EmbyItem? opened = null;
+            fixture.Actions.CaptureOpen = item => opened = item;
+            new MenuFlyoutItemAutomationPeer(season).Invoke();
+            await UntilAsync(() => opened is not null);
+            Require(opened!.Id == "menu-season" && opened.Type == EmbyItemType.Season, "Emby 打开所属季没有读取并打开真实父季");
+            var member = new CardItem(scope.Bind(new EmbyItem
+            {
+                Id = "menu-member",
+                PlaylistItemId = "member-1",
+                Name = "列表成员",
+                Type = EmbyItemType.Movie
+            }), fixture.Images, 180);
+            var memberMenu = await OpenAsync(member, [member]);
+            var details = memberMenu.Items.OfType<MenuFlyoutItem>().Single(row => row.Tag is ItemCommand.Details);
+            new MenuFlyoutItemAutomationPeer(details).Invoke();
+            await UntilAsync(() => opened?.Id == member.Item.Id);
+            var orphan = new CardItem(scope.Bind(new EmbyItem { Id = "orphan", Type = EmbyItemType.Episode, SeriesId = "menu-series" }), fixture.Images, 180);
+            Require(!(await OpenAsync(orphan)).Items.Any(row => row.Tag is ItemCommand.OpenSeason), "Emby 无 SeasonId 的单集显示打开所属季");
+            var folder = new CardItem(scope.Bind(new EmbyItem { Id = "menu-folder", Type = EmbyItemType.Series, IsFolder = true }), fixture.Images, 180);
+            Require(!(await OpenAsync(folder, [folder])).Items.Any(row => row.Tag is ItemCommand.PlayAllFromHere), "Emby 文件夹仍显示从这里播放");
+            Require(server.WriteRequests == 0 && fixture.Actions.Plays == 1, "Emby 原生导航菜单检查产生意外写入或起播");
+        }
+        finally
+        {
+            menu?.Hide();
+            _root.Children.Remove(owner);
+            await UntilAsync(() => OpenMenuPopups().Length == 0);
+        }
+    }
+
+    private async Task CheckEmbyConversionCommandAsync(Fixture fixture, EmbyCardMenuProbeServer server,
+        ServerCapabilities capabilities, LibraryPage page, PosterCard poster)
+    {
+        var notices = new List<(string Message, InfoBarSeverity Severity)>();
+        fixture.Actions.CaptureNotify = (message, severity) => notices.Add((message, severity));
+        var source = poster.Card!.Item.Source!;
+        var itemId = poster.Card.Item.Id;
+        ContentDialog[] CurrentDialogs() => DialogsFor(_root.XamlRoot);
+        async Task<ContentDialog> OpenAsync()
+        {
+            await UntilAsync(() => CurrentDialogs().Length == 0 && OpenMenuPopups().Length == 0);
+            await LayoutAsync(poster);
+            poster.EnsureActionLayer();
+            var beforeReads = server.ConversionReads;
+            var beforeNotices = notices.Count;
+            new ButtonAutomationPeer(Get<Button>(poster, "MoreButton")).Invoke();
+            MenuFlyoutItem? row = null;
+            await UntilAsync(() => (row = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+                .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutItem>()
+                .SingleOrDefault(entry => entry.Tag is ItemCommand.Convert)) is not null);
+            await LayoutAsync(row!);
+            Require(row!.Text == "转换…", "转换菜单入口名称没有表明会打开表单");
+            new MenuFlyoutItemAutomationPeer(row).Invoke();
+            ContentDialog? dialog = null;
+            await UntilAsync(() => OpenMenuPopups().Length == 0);
+            try { await UntilAsync(() => (dialog = CurrentDialogs().SingleOrDefault()) is not null); }
+            catch (TimeoutException error)
+            {
+                throw new InvalidOperationException($"转换表单未打开，读取 {beforeReads}→{server.ConversionReads}，通知 {beforeNotices}→{notices.Count}，末次提示 {notices.LastOrDefault().Message}", error);
+            }
+            await UntilAsync(() => dialog!.IsPrimaryButtonEnabled);
+            await LayoutAsync(dialog!);
+            return dialog!;
+        }
+        async Task CloseAsync(ContentDialog dialog)
+        {
+            var closed = Pending<bool>();
+            dialog.Closed += (_, _) => closed.TrySetResult(true);
+            InvokeButton((Button)DialogDismiss.TemplatePart(dialog, "CloseButton")!);
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(4));
+            await UntilAsync(() => CurrentDialogs().Length == 0);
+            await LayoutAsync(page);
+        }
+        async Task SubmitAsync(ContentDialog dialog, int previousNotices)
+        {
+            InvokeButton((Button)DialogDismiss.TemplatePart(dialog, "PrimaryButton")!);
+            await UntilAsync(() => CurrentDialogs().Length == 0 && notices.Count > previousNotices);
+            await LayoutAsync(page);
+        }
+        try
+        {
+            var dialog = await OpenAsync();
+            var reads = server.ConversionReads;
+            ItemCommands.Run(ItemCommand.Convert, fixture.Session, fixture.Actions, page, poster.Card);
+            await LayoutAsync(dialog);
+            Require(CurrentDialogs().Length == 1 && server.ConversionReads == reads, "重复点击转换打开了第二张表单或发出重复读取");
+            await CloseAsync(dialog);
+            Require(server.ConversionWrites == 0, "取消转换表单仍提交了任务");
+
+            dialog = await OpenAsync();
+            var automatic = PanelPart<ToggleSwitch>(dialog, "BatchConversionNewContent");
+            ((Microsoft.UI.Xaml.Automation.Provider.IToggleProvider)new ToggleSwitchAutomationPeer(automatic)
+                .GetPattern(PatternInterface.Toggle)).Toggle();
+            PanelPart<NumberBox>(dialog, "BatchConversionLimit").Value = 2;
+            await SaveProbeScreenAsync("emby-conversion-command-screen.png", PopupContaining(dialog));
+            var noticeCount = notices.Count;
+            var readsBeforeSubmit = server.ConversionReads;
+            var response = Pending<bool>();
+            server.ConversionResponse = response;
+            try
+            {
+                InvokeButton((Button)DialogDismiss.TemplatePart(dialog, "PrimaryButton")!);
+                await UntilAsync(() => server.ConversionWrites == 1 && CurrentDialogs().Length == 0);
+                var inFlightReads = server.ConversionReads;
+                ItemCommands.Run(ItemCommand.Convert, fixture.Session, fixture.Actions, page, poster.Card);
+                await LayoutAsync(page);
+                Require(CurrentDialogs().Length == 0 && server.ConversionReads == inFlightReads
+                    && server.ConversionWrites == 1, "转换提交尚未回执时重复触发了新任务");
+                response.SetResult(true);
+                await UntilAsync(() => notices.Count > noticeCount);
+                await LayoutAsync(page);
+            }
+            finally { response.TrySetResult(true); server.ConversionResponse = null; }
+            Require(server.ConversionWrites == 1 && server.ConversionReads == readsBeforeSubmit + 1
+                && server.ConversionBodies[0].GetProperty("ItemIds").GetString() == itemId
+                && server.ConversionBodies[0].GetProperty("TargetId").GetString() == "original"
+                && server.ConversionBodies[0].GetProperty("SyncNewContent").GetBoolean()
+                && server.ConversionBodies[0].GetProperty("ItemLimit").GetInt32() == 2
+                && notices[^1].Message == "已提交转换任务，服务器在后台处理",
+                "正常转换没有从菜单提交到当前账号条目、复验选项，或提交内容/成功提示错误");
+
+            dialog = await OpenAsync();
+            server.ConversionQualityAvailable = false;
+            await SubmitAsync(dialog, notices.Count);
+            Require(server.ConversionWrites == 1 && notices[^1].Severity == InfoBarSeverity.Error,
+                "填表期间服务器撤销的画质仍被提交");
+            server.ConversionQualityAvailable = true;
+
+            server.ConversionFailure = true;
+            dialog = await OpenAsync();
+            await SubmitAsync(dialog, notices.Count);
+            Require(server.ConversionWrites == 2 && notices[^1].Severity == InfoBarSeverity.Error, "服务器拒绝转换被误报成功");
+            server.ConversionFailure = false;
+            dialog = await OpenAsync();
+            await SubmitAsync(dialog, notices.Count);
+            Require(server.ConversionWrites == 3 && notices[^1].Message == "已提交转换任务，服务器在后台处理", "转换失败后无法重新打开并提交");
+
+            server.ConversionUncertain = true;
+            dialog = await OpenAsync();
+            await SubmitAsync(dialog, notices.Count);
+            Require(server.ConversionWrites == 4 && notices[^1].Severity == InfoBarSeverity.Warning, "转换回执未知被误报成功或被自动重发");
+            server.ConversionUncertain = false;
+            ItemCommands.Run(ItemCommand.Convert, fixture.Session, fixture.Actions, page, poster.Card);
+            await UntilAsync(() => CurrentDialogs().SingleOrDefault()?.Title as string == "核对转换任务");
+            dialog = CurrentDialogs().Single();
+            await LayoutAsync(dialog);
+            Require(server.ConversionWrites == 4, "核对未知转换结果之前重发了写入");
+            await CloseAsync(dialog);
+            ItemCommands.Run(ItemCommand.Convert, fixture.Session, fixture.Actions, page, poster.Card);
+            await UntilAsync(() => CurrentDialogs().SingleOrDefault()?.Title as string == "核对转换任务");
+            dialog = CurrentDialogs().Single();
+            await LayoutAsync(dialog);
+            InvokeButton((Button)DialogDismiss.TemplatePart(dialog, "PrimaryButton")!);
+            await UntilAsync(() => CurrentDialogs().SingleOrDefault()?.Title as string == "转换");
+            dialog = CurrentDialogs().Single();
+            await UntilAsync(() => dialog.IsPrimaryButtonEnabled);
+            await SubmitAsync(dialog, notices.Count);
+            Require(server.ConversionWrites == 5, "明确核对后未能重新提交转换");
+
+            dialog = await OpenAsync();
+            server.CanConvert = false;
+            await capabilities.ProbeAsync();
+            await UntilAsync(() => CurrentDialogs().Length == 0);
+            var before = server.ConversionReads;
+            ItemCommands.Run(ItemCommand.Convert, fixture.Session, fixture.Actions, page, poster.Card);
+            await LayoutAsync(page);
+            Require(CurrentDialogs().Length == 0 && server.ConversionWrites == 5 && server.ConversionReads == before,
+                "权限撤销后旧表单或直接命令仍发起转换");
+            server.CanConvert = true;
+            await capabilities.ProbeAsync();
+            dialog = await OpenAsync();
+            await CloseAsync(dialog);
+            Require(source.IsAvailable && fixture.Actions.Plays == 0, "转换检查改变了来源或触发了播放");
+        }
+        finally
+        {
+            foreach (var dialog in CurrentDialogs()) dialog.Hide();
+            fixture.Actions.CaptureNotify = null;
+            server.ConversionFailure = server.ConversionUncertain = false;
+            server.ConversionQualityAvailable = true;
+        }
+    }
+
+    /// <summary>Emby 封面菜单探针的假服务器：电影、合集、媒体信息和内存转换任务。</summary>
     private sealed class EmbyCardMenuProbeServer(byte[] poster)
     {
         public int DetailRequests { get; private set; }
         public int MissingRequests { get; private set; }
         public int WriteRequests { get; private set; }
+        public int ConversionReads { get; private set; }
+        public int ConversionWrites { get; private set; }
+        public bool CanConvert { get; set; } = true;
+        public bool ConversionFailure { get; set; }
+        public bool ConversionUncertain { get; set; }
+        public bool ConversionQualityAvailable { get; set; } = true;
+        public TaskCompletionSource<bool>? ConversionResponse { get; set; }
+        public List<JsonElement> ConversionBodies { get; } = [];
 
         public Task<HttpResponseMessage> ReplyAsync(HttpRequestMessage request, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             var path = request.RequestUri!.AbsolutePath;
+            if (request.Method == HttpMethod.Post && path.EndsWith("/Sync/Jobs", StringComparison.Ordinal))
+                return ConvertAsync(request, token);
             if (request.Method != HttpMethod.Get)
             {
                 WriteRequests++;
@@ -224,6 +490,20 @@ internal sealed partial class ShellNavigationProbe
             }
             if (path.Contains("/Images/", StringComparison.Ordinal))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) });
+            if (path.EndsWith("/Sync/Options", StringComparison.Ordinal))
+            {
+                ConversionReads++;
+                Require(request.RequestUri.Query.Contains("IncludeProviders=ConvertSyncProvider", StringComparison.Ordinal),
+                    "转换选项读取没有限定转换提供者");
+                return Task.FromResult(Json(new EmbyConversionOptions
+                {
+                    Targets = [new() { Id = "original", Name = "原始媒体文件夹" }],
+                    Options = ["Profile", "Quality", "SyncNewContent", "ItemLimit"],
+                    ProfileOptions = [new() { Id = "mobile", Name = "Mobile", IsDefault = true, EnableQualityOptions = true }],
+                    QualityOptions = ConversionQualityAvailable
+                        ? [new() { Id = "4mbps", Name = "4 Mbps", IsDefault = true }] : []
+                }));
+            }
             if (path.EndsWith("/System/Info/Public", StringComparison.Ordinal) || path.EndsWith("/System/Info", StringComparison.Ordinal))
                 return Task.FromResult(Json(new { ProductName = "Emby", ServerName = "匿名电影库", Version = "4.10.3.0" }));
             if (path.EndsWith("/Users/Me", StringComparison.Ordinal) || path.EndsWith("/Users/user", StringComparison.Ordinal))
@@ -236,6 +516,7 @@ internal sealed partial class ShellNavigationProbe
                         IsAdministrator = true,
                         EnableContentDownloading = true,
                         EnableContentDeletion = true,
+                        EnableMediaConversion = CanConvert,
                         EnableSubtitleDownloading = true,
                         EnableSubtitleManagement = true,
                         EnableCollectionManagement = true
@@ -323,6 +604,18 @@ internal sealed partial class ShellNavigationProbe
                 }));
             }
             return Task.FromResult(FakeTransport.Standard(request));
+        }
+
+        private async Task<HttpResponseMessage> ConvertAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            WriteRequests++;
+            ConversionWrites++;
+            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+            ConversionBodies.Add(body.RootElement.Clone());
+            if (ConversionResponse is { } response) await response.Task.WaitAsync(token);
+            if (ConversionUncertain) throw new HttpRequestException("匿名转换回执丢失");
+            if (ConversionFailure) return new HttpResponseMessage(HttpStatusCode.BadRequest);
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
         }
     }
 }

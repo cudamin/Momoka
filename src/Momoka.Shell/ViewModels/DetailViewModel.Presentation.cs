@@ -44,14 +44,7 @@ public sealed partial class DetailViewModel : PageViewModel
     public partial bool Favorite { get; set; }
 
     /// <summary>
-    /// 连播 —— 「集页面加一个连播按钮」（2026-09-12）。开的是设置里那一档「自动播放下一集」
-    /// （<see cref="PlaybackSettings.AutoPlayNextEpisode"/>：一集放完自动接下一集，本季放完退出播放），
-    /// 不是这一页自己的状态 —— 播放器 ⚙ 菜单和设置页读写的都是同一份，谁改了屏上到处都认；写回即存，
-    /// 和播放器里那一颗的规矩一致（见 <c>PlayerViewModel.AutoPlayNextEpisode</c>）。
-    /// <para>
-    /// 没拿到设置（<see cref="Attached"/> 之前）读 false、写不进：页面还没接上服务，那一拍屏上那颗开关
-    /// 是个占位。
-    /// </para>
+    /// 详情页「更多」与设置页、播放器共用自动播放下一集的偏好。
     /// </summary>
     public bool ContinuePlay
     {
@@ -66,25 +59,8 @@ public sealed partial class DetailViewModel : PageViewModel
         }
     }
 
-    /// <summary>
-    /// 连播那颗显不显 —— 电影页面上不画（2026-09-13「去掉电影页面的轮播按钮」；他嘴里的「轮播」就是
-    /// 屏上这颗写着「连播」的开关）：一部电影没有「下一集」，自动接续对它没有意义。剧、季、单集三页照旧。
-    /// 三颗同款（宽版式带子里那份、集页片名那一栏那份、紧凑版式那份）绑的是同一个判据。
-    /// <para>
-    /// 条目没到手（<see cref="_detail"/> 还是 null）按「不是电影」答显 —— 和播放键那一拍的占位一个道理，
-    /// 屏上先有键、数据到了再各就各位。
-    /// </para>
-    /// </summary>
-    public Visibility ContinueVisibility => Show(_detail?.Type != EmbyItemType.Movie);
-
-    /// <summary>
-    /// 商店档那颗连播开关（开关样，2026-11-16 用户参考图「把商店页面的连播开关改为这种」）显不显：
-    /// 和药丸那颗同一个判据（电影不画），另加「商店模式」—— 沉浸档仍用药丸按钮。
-    /// </summary>
-    public Visibility StoreContinueVisibility => Show(_detail?.Type != EmbyItemType.Movie);
-
-    /// <summary>沉浸模式退役（2026-12-21），原沉浸档药丸连播按钮不再出现。</summary>
-    public Visibility ColumnContinueVisibility => Visibility.Collapsed;
+    /// <summary>剧、季和单集详情页提供连播，电影页隐藏。</summary>
+    public Visibility ContinueVisibility => Show(_detail is not null && ItemMenu.CanContinuePlayback(_detail));
 
     /// <summary>
     /// 副标题那一行画的是一行字还是一排点得动的类型：有类型就是后者（见 <see cref="SublineGenres"/>），
@@ -425,7 +401,7 @@ public sealed partial class DetailViewModel : PageViewModel
     private bool CoverShadeShown => IsEpisodePage && StillImage is not null
         && StillVisibility == Visibility.Visible;
 
-    public Visibility RestartVisibility => Show(PlayTarget?.HasResumePosition == true);
+    public Visibility RestartVisibility => Show(PlayTarget is not null);
 
     public Visibility WatchedVisibility => Show(Watched);
 

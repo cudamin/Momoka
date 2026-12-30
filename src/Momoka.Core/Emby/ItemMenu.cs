@@ -179,7 +179,9 @@ public enum ItemCommand
     DownloadAll,
 
     /// <summary>Jellyfin 网页端的 <c>moremediainfo</c>：弹窗列出每个媒体源与媒体流明细。</summary>
-    MoreMediaInfo
+    MoreMediaInfo,
+
+    Convert
 }
 
 /// <summary>
@@ -197,7 +199,7 @@ public readonly record struct ItemMenuEntry(ItemCommand? Command, string Label, 
 }
 
 /// <summary>
-/// 菜单上那几条要看权限的入口所依据的账号能力。每一项只在服务器明确答 false 时收起对应入口；
+/// 菜单上那几条要看权限的入口所依据的账号能力。转换需要明确授权，其他入口沿用各自的未知策略；
 /// null 是「还没问到」——照旧显示，由服务器最终拒绝。
 /// </summary>
 public readonly record struct ItemMenuPermissions(
@@ -206,7 +208,8 @@ public readonly record struct ItemMenuPermissions(
     bool? CanDeleteContent = null,
     bool? CanManageSubtitles = null,
     bool? CanManageCollections = null,
-    bool? CanUploadSubtitles = null);
+    bool? CanUploadSubtitles = null,
+    bool? CanConvertMedia = null);
 
 /// <summary>
 /// 一张卡片的「更多」菜单上有哪几条、按什么次序、每条写什么字 —— 整个答案由条目自己决定，一个输入一个输出。
@@ -232,6 +235,54 @@ public readonly record struct ItemMenuPermissions(
 /// </summary>
 public static partial class ItemMenu
 {
+    public static bool CanContinuePlayback(EmbyItem item) =>
+        item.Type is EmbyItemType.Series or EmbyItemType.Season or EmbyItemType.Episode || IsVideoLibrary(item);
+
+    /// <summary>所有来源的影视菜单共用的显示规则；保留各来源对命令、权限和子菜单的判断。</summary>
+    public static IReadOnlyList<ItemMenuEntry> ForDisplay(IReadOnlyList<ItemMenuEntry> plan, EmbyItem item,
+        bool detail = false, MediaServerKind? source = null)
+    {
+        var emby = (source ?? item.Source?.Connection.ServerKind ?? MediaServerKind.Emby) == MediaServerKind.Emby;
+        var rows = new List<ItemMenuEntry>(plan.Count);
+        var separator = false;
+        var restart = false;
+        // 飞牛继续观看卡的专用动作先重置断点；普通卡和详情不能触发这次写入。
+        var restartCommand = !detail && plan.Any(row => row.Command == ItemCommand.RestartPlay)
+            ? ItemCommand.RestartPlay : ItemCommand.PlayFromBeginning;
+        foreach (var entry in plan)
+        {
+            if (entry.IsRule)
+            {
+                separator = rows.Count > 0;
+                continue;
+            }
+            var command = entry.Command;
+            // 四端桌面更多菜单均没有单独的所属剧集行。Emby 播放列表成员显式启用 gotoItem。
+            if (command == ItemCommand.Details && (detail || !emby || string.IsNullOrEmpty(item.PlaylistItemId))
+                || command == ItemCommand.Open && (detail || item.Type == EmbyItemType.Series)
+                || command == ItemCommand.PlayAllFromHere && (detail || emby && (item.IsFolder || !item.IsPlayable))
+                || command == ItemCommand.OpenSeries || emby && command == ItemCommand.MediaInfo
+                || detail && command == ItemCommand.Play && !item.IsPlayable) continue;
+
+            var row = entry;
+            if (command == ItemCommand.PlayFromBeginning || item.IsPlayable && command is (ItemCommand.Play or ItemCommand.RestartPlay))
+            {
+                if (restart) continue;
+                restart = true;
+                row = new(restartCommand, "从头开始");
+            }
+            if (separator && !JoinUserActions(rows[^1].Command, command)) rows.Add(ItemMenuEntry.Rule);
+            rows.Add(row);
+            separator = false;
+        }
+        return rows;
+
+        static bool JoinUserActions(ItemCommand? previous, ItemCommand? next) =>
+            previous is ItemCommand.MarkPlayed or ItemCommand.MarkUnplayed or ItemCommand.Favorite or ItemCommand.Unfavorite
+                or ItemCommand.HideFromResume or ItemCommand.RemoveContinueWatching
+            && next is ItemCommand.AddToCollection or ItemCommand.RemoveFromCollection or ItemCommand.AddToPlaylist;
+    }
+
     /// <summary>能力视图入口：页面只交当前来源的能力档，不再直接比较产品。</summary>
     public static bool Allows(ItemCommand command, ItemMenuPermissions permissions,
         ServerCapabilitiesProfile capabilities, EmbyItem? item = null, PlexMenuCapabilities? plexMenu = null)
@@ -320,7 +371,10 @@ public static partial class ItemMenu
                 || (item.Type is EmbyItemType.Episode or EmbyItemType.Season && item.SeriesId is { Length: > 0 }),
             ItemCommand.OpenSeason => kind == MediaServerKind.Emby
                 && (item is null || item.Type == EmbyItemType.Episode && item.SeasonId is { Length: > 0 }),
-            ItemCommand.PlayFromBeginning => kind == MediaServerKind.Emby && (item is null || CanPlayFromBeginning(item)),
+            ItemCommand.PlayFromBeginning => kind != MediaServerKind.FnMusic && (item is null || item.IsPlayable
+                || kind == MediaServerKind.Emby && CanPlayFromBeginning(item)),
+            ItemCommand.Convert => kind == MediaServerKind.Emby && permissions.CanConvertMedia == true
+                && (item is null || EmbyCanConvert(item)),
             ItemCommand.PlayAllFromHere => kind switch
             {
                 MediaServerKind.Emby => item is null || CanPlayAllFromHere(item),
@@ -350,8 +404,7 @@ public static partial class ItemMenu
     /// 默认全是 null，也就是「还没问到」——照旧显示，由服务器最终拒绝。
     /// </param>
     /// <param name="self">
-    /// True for the 「更多」 button on a page that is already this item's own page: the 打开 row would push
-    /// a second copy of the page that is already open, so it is left out. Every other row is unchanged.
+    /// 省略整个打开和播放组。只去掉个别行时由 ForDisplay 按页面筛选。
     /// </param>
     /// <param name="canSelect">页面当前允许从这张卡片进入多选。只控制排版，点击时由页面再次核对。</param>
     public static IReadOnlyList<ItemMenuEntry> For(EmbyItem item, ServerCapabilitiesProfile capabilities,
@@ -418,6 +471,7 @@ public static partial class ItemMenu
 
     public static bool Supports(ItemCommand command, bool jellyfin, bool fnNas = false, bool plex = false)
     {
+        if (command == ItemCommand.PlayFromBeginning) return true;
         if (command == ItemCommand.RemoveFromLibrary) return fnNas;
         if (command == ItemCommand.RemoveContinueWatching) return fnNas;
 
@@ -432,7 +486,7 @@ public static partial class ItemMenu
         if (command is ItemCommand.DownloadAll or ItemCommand.MoreMediaInfo) return jellyfin;
 
         // 这一批是 Emby 分支专属（网页端对应行或 Momoka 的 Emby 增强项），其余来源没有接线的入口不摆。
-        if (command is ItemCommand.PlayFromBeginning or ItemCommand.PlayNext
+        if (command is ItemCommand.Convert or ItemCommand.PlayNext
             or ItemCommand.AppendToQueue or ItemCommand.OpenSeason or ItemCommand.ViewMissingItems)
             return !jellyfin && !fnNas && !plex;
 

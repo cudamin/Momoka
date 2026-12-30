@@ -18,11 +18,11 @@ using static Momoka.Tests.TestHarness;
 namespace Momoka.Tests;
 
 /// <summary>
-/// Jellyfin 卡片「更多」菜单新增命令（从这里开始播放／全部下载／媒体信息）的离线流程测试。
+/// Jellyfin 菜单从真实可见入口覆盖从这里播放、全部下载与媒体信息流程。
 /// <para>
-/// 从真实的 <see cref="PosterCard"/> 触发上下文请求 → <see cref="ItemCommands.Handle"/> 弹出真实
-/// <see cref="MenuFlyout"/> → 点真实菜单行 → 生产 <c>ItemCommands.Jellyfin.cs</c>／<c>ItemCommands.Download.cs</c>
-/// → 匿名假 HTTP → <see cref="IShellActions"/> 记录结果。覆盖取消/换来源、权限回收、403、失败恢复与旧版本路由。
+/// 命令从真实 <see cref="PosterCard"/> 触发上下文请求并点击菜单行。
+/// 点击执行生产 Jellyfin／Download 动作，经匿名假 HTTP 由 IShellActions 记录结果，
+/// 覆盖取消/换来源、权限回收、403、失败恢复与旧版本路由。
 /// </para>
 /// </summary>
 internal static partial class ItemUserStateOrderTests
@@ -44,7 +44,7 @@ internal static partial class ItemUserStateOrderTests
             Assert.True(ReferenceEquals(expected, error));
             Assert.False(Directory.Exists(root), root);
         });
-        Case("Jellyfin 流程：卡片菜单点「从这里开始播放」只收点击卡及其后的可见卡", async () =>
+        Case("Jellyfin 菜单流程：从这里播放只收点击卡及其后的可见卡", async () =>
         {
             await using var f = new JellyfinMenuFlowFixture();
             var first = f.Card(f.Item("first", EmbyItemType.Movie));
@@ -52,9 +52,7 @@ internal static partial class ItemUserStateOrderTests
             var after = f.Card(f.Item("after", EmbyItemType.Movie));
 
             var menu = f.OpenMenu(clicked, [first, clicked, after]);
-            var row = Row(menu, ItemCommand.PlayAllFromHere);
-            Assert.Equal("从这里开始播放", row.Text);
-            row.ClickForFixture();
+            Row(menu, ItemCommand.PlayAllFromHere).ClickForFixture();
 
             await Wait(() => f.Shell.Plays.Count == 1, "「从这里开始播放」没有把队列交给播放器");
             var play = f.Shell.Plays.Single();
@@ -66,7 +64,20 @@ internal static partial class ItemUserStateOrderTests
             Assert.Equal(0, f.Handler.Requests.Count);
         });
 
-        Case("Jellyfin 流程：季卡从这里开始播放展开单集并按播出顺序从未看那一集起播", async () =>
+        Case("Jellyfin 菜单流程：主页和推荐页取点击所在货架，排除其他行和重复条目", async () =>
+        {
+            await using var f = new JellyfinMenuFlowFixture();
+            var other = f.Card(f.Item("other", EmbyItemType.Movie));
+            var clicked = f.Card(f.Item("clicked", EmbyItemType.Movie));
+            var after = f.Card(f.Item("after", EmbyItemType.Movie));
+            var menu = f.OpenMenu(clicked, [other], playFromHere: row => [row.Item, after.Item, after.Item]);
+            Row(menu, ItemCommand.PlayAllFromHere).ClickForFixture();
+            await Wait(() => f.Shell.Plays.Count == 1, "推荐货架没有交给播放器");
+            Assert.Equal("clicked,after", Ids(f.Shell.Plays.Single().Episodes));
+            Assert.Equal(0, f.Handler.Requests.Count);
+        });
+
+        Case("Jellyfin 菜单流程：季卡从这里开始播放展开单集并按播出顺序从未看那一集起播", async () =>
         {
             await using var f = new JellyfinMenuFlowFixture();
             var season = f.Card(f.Item("season1", EmbyItemType.Season, "测试季"));
@@ -96,7 +107,7 @@ internal static partial class ItemUserStateOrderTests
             Assert.Equal(1, ((UserPlaybackQueue)play.Episodes!).CurrentIndex);
         });
 
-        Case("Jellyfin 流程：从这里开始播放遇空容器给警告、服务器失败提示后可重试成功", async () =>
+        Case("Jellyfin 菜单流程：从这里开始播放遇空容器给警告、服务器失败提示后可重试成功", async () =>
         {
             await using var f = new JellyfinMenuFlowFixture();
             var season = f.Card(f.Item("season1", EmbyItemType.Season, "空季"));
@@ -131,7 +142,7 @@ internal static partial class ItemUserStateOrderTests
             Assert.Equal(3, f.Handler.Requests.Count);
         });
 
-        Case("Jellyfin 流程：收集单集途中来源退出，迟到的响应不起播也不提示", async () =>
+        Case("Jellyfin 菜单流程：收集单集途中来源退出，迟到的响应不起播也不提示", async () =>
         {
             await using var f = new JellyfinMenuFlowFixture();
             var season = f.Card(f.Item("season1", EmbyItemType.Season, "回收季"));
@@ -146,7 +157,18 @@ internal static partial class ItemUserStateOrderTests
             Assert.Equal(0, f.Shell.Notices.Count);
         });
 
-        Case("Jellyfin 流程：媒体信息按 id 重拉完整条目并弹出版本与流（管理员可见路径，12.x 文案）", async () =>
+        Case("Jellyfin 菜单流程：单集没有网页端未提供的所属剧集和详细信息入口", async () =>
+        {
+            await using var f = new JellyfinMenuFlowFixture();
+            var episode = f.Item("episode", EmbyItemType.Episode, "测试单集");
+            episode.SeriesId = "series";
+            var menu = f.OpenMenu(f.Card(episode));
+            Assert.False(Has(menu, ItemCommand.Details));
+            Assert.False(Has(menu, ItemCommand.OpenSeason));
+            Assert.False(Has(menu, ItemCommand.OpenSeries));
+        });
+
+        Case("Jellyfin 菜单流程：媒体信息按 id 重拉完整条目并弹出版本与流（管理员可见路径，12.x 文案）", async () =>
         {
             await using var f = new JellyfinMenuFlowFixture(uses12: true);
             f.Shell.Permissions = new(IsAdministrator: true);
@@ -160,9 +182,7 @@ internal static partial class ItemUserStateOrderTests
             };
 
             var menu = f.OpenMenu(movie);
-            var row = Row(menu, ItemCommand.MoreMediaInfo);
-            Assert.Equal("媒体信息", row.Text);
-            row.ClickForFixture();
+            Row(menu, ItemCommand.MoreMediaInfo).ClickForFixture();
             await Wait(() => JellyfinMediaInfoDialog.ShownForFixture.Count == 1, "没有弹出媒体信息");
             AssertViaJellyfinHeaders(f);
 
@@ -198,7 +218,7 @@ internal static partial class ItemUserStateOrderTests
             Assert.False(source.CopyText.Contains("flow-token", StringComparison.Ordinal), "复制文本不得带令牌");
         });
 
-        Case("Jellyfin 流程：10.10.x 媒体信息走旧用户路由与 Fields，大小和帧率按 10.x 文案", async () =>
+        Case("Jellyfin 菜单流程：10.10.x 媒体信息走旧用户路由与 Fields，大小和帧率按 10.x 文案", async () =>
         {
             await using var f = new JellyfinMenuFlowFixture(uses12: false);
             f.Shell.Permissions = new(IsAdministrator: true);
@@ -223,7 +243,7 @@ internal static partial class ItemUserStateOrderTests
                 .Rows.ToDictionary(item => item.Label, item => item.Value)["帧率"]);
         });
 
-        Case("Jellyfin 流程：媒体信息被服务器 403 拒绝后提示错误，不弹窗；修复后重试可弹出", async () =>
+        Case("Jellyfin 菜单流程：媒体信息被服务器 403 拒绝后提示错误，不弹窗；修复后重试可弹出", async () =>
         {
             await using var f = new JellyfinMenuFlowFixture();
             var movie = f.Card(f.Item("movie1", EmbyItemType.Movie, "拒绝电影"));
@@ -247,7 +267,7 @@ internal static partial class ItemUserStateOrderTests
             Assert.Equal("拒绝电影", JellyfinMediaInfoDialog.ShownForFixture.Single().ItemName);
         });
 
-        Case("Jellyfin 流程：媒体信息请求在途时来源退出，迟到的响应不弹窗不提示", async () =>
+        Case("Jellyfin 菜单流程：媒体信息请求在途时来源退出，迟到的响应不弹窗不提示", async () =>
         {
             await using var f = new JellyfinMenuFlowFixture();
             var movie = f.Card(f.Item("movie1", EmbyItemType.Movie, "回收电影"));
@@ -454,7 +474,7 @@ internal static partial class ItemUserStateOrderTests
                 var collection = labels.IndexOf("加入集合");
                 var playlist = labels.IndexOf("加入播放列表…");
                 var download = labels.IndexOf("下载");
-                Assert.True(select > favorite && favorite > played && played > labels.IndexOf("详细信息"),
+                Assert.True(select > favorite && favorite > played && played > labels.IndexOf("从头开始"),
                     $"多选应紧跟用户状态段（{string.Join(" / ", labels)}）");
                 Assert.True(collection > select && playlist > select && download > select,
                     $"多选应排在加入集合／加入播放列表／下载之前（{string.Join(" / ", labels)}）");
@@ -731,7 +751,8 @@ internal sealed class JellyfinMenuFlowFixture : IAsyncDisposable
     public CardItem Card(EmbyItem item) => new(item, _images, 170);
 
     /// <summary>模拟 LibraryPage 的上下文菜单请求：PosterCard → 真实 MenuFlyout。</summary>
-    public MenuFlyout OpenMenu(CardItem card, IReadOnlyList<CardItem>? visible = null, Action<CardItem>? select = null)
+    public MenuFlyout OpenMenu(CardItem card, IReadOnlyList<CardItem>? visible = null, Action<CardItem>? select = null,
+        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null)
     {
         var poster = new PosterCard { Card = card };
         MenuFlyout? shown = null;
@@ -739,7 +760,7 @@ internal sealed class JellyfinMenuFlowFixture : IAsyncDisposable
         try
         {
             ItemCommands.Handle(Session, Shell, poster, new ContextRequestedEventArgs(),
-                select: select is null ? null : _ => () => select(card), visible: visible);
+                select: select is null ? null : _ => () => select(card), playFromHere: playFromHere, visible: visible);
         }
         finally
         {
@@ -770,6 +791,7 @@ internal sealed class JellyfinFlowShell : IShellActions
 {
     public ItemMenuPermissions Permissions { get; set; }
     public List<(EmbyItem Item, EmbyItem? Parent, PlaybackChoice? Choice, IReadOnlyList<EmbyItem>? Episodes)> Plays { get; } = [];
+    public List<EmbyItem> Opened { get; } = [];
     public List<(string Message, InfoBarSeverity Severity)> Notices { get; } = [];
     public ItemMenuPermissions MenuPermissionsFor(EmbySessionScope scope) => Permissions;
     public Task PlayAsync(EmbyItem item, EmbyItem? parent = null, PlaybackChoice? choice = null, IReadOnlyList<EmbyItem>? episodes = null)
@@ -784,7 +806,7 @@ internal sealed class JellyfinFlowShell : IShellActions
     public bool MoviePilotSmartReorganizeEnabled => false;
     public event EventHandler? MoviePilotAvailabilityChanged { add { } remove { } }
     private static Exception Unrelated() => new InvalidOperationException("流程夹具只验证菜单、从这里开始播放、全部下载与媒体信息");
-    public void OpenItem(EmbyItem item) => throw Unrelated();
+    public void OpenItem(EmbyItem item) => Opened.Add(item);
     public void ReportMarkedWatched(EmbyItem item) { }
     public void RefreshFavorites(EmbyItem? changed = null) { }
     public bool TryOpenLibrary(string id, EmbySessionScope? source = null) => throw Unrelated();

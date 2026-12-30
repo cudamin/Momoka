@@ -654,6 +654,7 @@ internal sealed partial class ShellNavigationProbe
             list.SelectedIndex = 0;
             await UntilAsync(() => dialog.IsPrimaryButtonEnabled);
         });
+        await CheckConversionChoicesAsync(tag);
         await PosterCommandAsync(tag, "ConfirmDialog", () => ConfirmDialog.ForLibrary(_root)("删除确认", "是否删除离线示例？", "删除"), CheckCancelAsync);
         await PosterCommandAsync(tag, "FnNasAdmin", () => new FnNasAdminDialogs("PosterLibraryConfirm").For(_root)("媒体库设置", "确定移除此目录？", "移除"), CheckCancelAsync);
 
@@ -852,6 +853,121 @@ internal sealed partial class ShellNavigationProbe
             inspect: () => CheckSubtitleConfirmationAsync(tag, subtitle, "DeleteFnNasSubtitleButton"));
         Require(state.Writes.Count == 0, "飞牛控件检查意外提交了写入");
     });
+
+    private async Task CheckConversionChoicesAsync(string tag)
+    {
+        var choices = new EmbyConversionOptions
+        {
+            Targets = [new() { Id = "original", Name = "原始媒体文件夹" },
+                new() { Id = "late", Name = "延迟目标" }, new() { Id = "retry", Name = "重试目标" }],
+            Options = ["Profile", "Quality", "UnwatchedOnly", "SyncNewContent", "ItemLimit"],
+            ProfileOptions = [new() { Id = "mobile", Name = "移动设备", Description = "由服务器提供的配置说明",
+                    IsDefault = true, EnableQualityOptions = true },
+                new() { Id = "custom", Name = "自定义", EnableQualityOptions = true }],
+            QualityOptions = [new() { Id = "4mbps", Name = "4 Mbps", IsDefault = true },
+                new() { Id = "custom", Name = "自定义" }]
+        };
+        var late = Pending<EmbyConversionOptions>();
+        var retryReads = 0;
+        var delayedToken = CancellationToken.None;
+        Task<EmbyConversionOptions> Read(string target, CancellationToken token)
+        {
+            if (target == "late") { delayedToken = token; return late.Task; }
+            if (target == "retry" && ++retryReads == 1) throw new InvalidOperationException("匿名选项读取失败");
+            return Task.FromResult(choices);
+        }
+        Task<EmbyConversionSelection?>? operation = null;
+        await PosterCommandAsync(tag, "ItemConversion", () => operation = LibraryBatchDialogs.ConvertAsync(_root, 1, choices, Read, default),
+            async dialog =>
+            {
+                // 匿名读取可同步完成，此时弹窗可能还只有外框，尚未挂载内容。
+                await UntilAsync(() => dialog.IsPrimaryButtonEnabled && Descendants(dialog).OfType<ComboBox>()
+                    .Count(box => box.Name is ("BatchConversionProfile" or "BatchConversionQuality") && PanelVisible(box)) == 2);
+                var profiles = PanelPart<ComboBox>(dialog, "BatchConversionProfile");
+                var qualities = PanelPart<ComboBox>(dialog, "BatchConversionQuality");
+                Require(profiles.SelectedItem is EmbyConversionProfile { Id: "mobile" }
+                    && qualities.SelectedItem is EmbyConversionQuality { Id: "4mbps" }
+                    && PanelPart<TextBlock>(dialog, "BatchConversionProfileDescription").Text == "由服务器提供的配置说明",
+                    "转换表单没有使用服务器默认配置、画质及说明");
+                await RequireSelectionCornersAsync(profiles);
+            }, async dialog =>
+            {
+                var targets = PanelPart<ComboBox>(dialog, "BatchConversionTarget");
+                var profiles = PanelPart<ComboBox>(dialog, "BatchConversionProfile");
+                var qualities = PanelPart<ComboBox>(dialog, "BatchConversionQuality");
+                var bitrate = PanelPart<NumberBox>(dialog, "BatchConversionBitrate");
+                var limit = PanelPart<NumberBox>(dialog, "BatchConversionLimit");
+                targets.SelectedIndex = 1;
+                await UntilAsync(() => delayedToken.CanBeCanceled);
+                Require(!dialog.IsPrimaryButtonEnabled, "转换目标读取时仍可提交");
+                targets.SelectedIndex = 0;
+                await UntilAsync(() => dialog.IsPrimaryButtonEnabled);
+                Require(delayedToken.IsCancellationRequested, "切换转换目标没有取消前一次读取");
+                late.SetResult(new EmbyConversionOptions { Targets = choices.Targets });
+                await LayoutAsync(dialog);
+                Require(profiles.SelectedItem is EmbyConversionProfile { Id: "mobile" }, "旧转换目标的迟到响应覆盖了当前配置");
+
+                targets.SelectedIndex = 2;
+                var retry = PanelPart<Button>(dialog, "BatchConversionRetry");
+                await UntilAsync(() => retry.Visibility == Visibility.Visible);
+                Require(!dialog.IsPrimaryButtonEnabled, "读取转换目标失败后仍可提交");
+                limit.Value = 2;
+                Require(!dialog.IsPrimaryButtonEnabled, "读取失败后编辑数字重新启用了转换");
+                InvokeButton(retry);
+                await UntilAsync(() => dialog.IsPrimaryButtonEnabled);
+                Require(retryReads == 2 && retry.Visibility == Visibility.Collapsed, "转换选项重试没有恢复表单");
+                targets.SelectedIndex = 0;
+                await UntilAsync(() => dialog.IsPrimaryButtonEnabled);
+                profiles.SelectedIndex = 1;
+                qualities.SelectedIndex = 1;
+                bitrate.Value = 6.5;
+                limit.Value = 1.5;
+                Require(!dialog.IsPrimaryButtonEnabled, "转换数量允许小数");
+                limit.Value = 3;
+                var automatic = PanelPart<ToggleSwitch>(dialog, "BatchConversionNewContent");
+                ((Microsoft.UI.Xaml.Automation.Provider.IToggleProvider)new ToggleSwitchAutomationPeer(automatic)
+                    .GetPattern(PatternInterface.Toggle)).Toggle();
+                Require(dialog.IsPrimaryButtonEnabled && bitrate.Visibility == Visibility.Visible, "自定义转换不能填写码率");
+                InvokeButton((Button)DialogDismiss.TemplatePart(dialog, "PrimaryButton")!);
+                var result = await operation!;
+                Require(result is
+                {
+                    TargetId: "original", Profile: "custom", Quality: "custom", Bitrate: 6_500_000,
+                    Container: "mkv", VideoCodec: "h264", AudioCodec: "aac", SyncNewContent: true, ItemLimit: 3
+                },
+                    "转换按钮没有提交所选服务器目标、自定义码率、自动转换和项目限制");
+            });
+
+        using var cancellation = new CancellationTokenSource();
+        var pending = Pending<EmbyConversionOptions>();
+        var readToken = CancellationToken.None;
+        var cancelled = LibraryBatchDialogs.ConvertAsync(_root, 1, choices, (_, token) =>
+        {
+            readToken = token;
+            return pending.Task;
+        }, cancellation.Token);
+        try
+        {
+            await UntilAsync(() => readToken.CanBeCanceled);
+            cancellation.Cancel();
+            Require(await cancelled is null && readToken.IsCancellationRequested, "取消转换表单没有取消读取或仍返回提交");
+        }
+        finally
+        {
+            cancellation.Cancel();
+            pending.TrySetResult(choices);
+            await cancelled;
+        }
+        await PosterCommandAsync(tag, "ConversionNoTarget", () => LibraryBatchDialogs.ConvertAsync(_root, 1, new(), Read, default),
+            ready: dialog => UntilAsync(() => Descendants(dialog).OfType<TextBlock>()
+                .Any(block => block.Name == "BatchConversionStatus" && PanelVisible(block))),
+            inspect: dialog =>
+            {
+                Require(!dialog.IsPrimaryButtonEnabled && PanelPart<TextBlock>(dialog, "BatchConversionStatus").Text.Length > 0,
+                    "没有转换目标时仍可提交或没有解释");
+                return Task.CompletedTask;
+            });
+    }
 
     private async Task CheckEmptyChoicesAsync(string tag, EmbyItem item, IShellActions actions)
     {
@@ -1449,7 +1565,9 @@ internal sealed partial class ShellNavigationProbe
                     if (selection is not null)
                         Require(PanelVisible(selection) && selection.Style == PanelToken<Style>("EgPanelMenuItemStyle")
                             && selection.Text == "多选", $"{kind} 多选行没有使用普通菜单行的模板");
-                    if (kind == MediaServerKind.Emby) Require(menu.Items.Any(row => row.Tag is ItemCommand.PlayAllFromHere), "列表入口缺少从这里播放");
+                    RequireStreamlinedItemMenu(menu.Items, item);
+                    if (kind == MediaServerKind.Emby)
+                        Require(menu.Items.Any(row => row.Tag is ItemCommand.PlayAllFromHere), "Emby 实际列表缺少从这里播放");
                     if (kind == MediaServerKind.Plex) Require(menu.Items.Any(row => row.Tag is ItemCommand.AddToCollection)
                         && menu.Items.Any(row => row.Tag is ItemCommand.AddToPlaylist), "Plex 授权后菜单缺少合集或播放列表");
                     if (kind == MediaServerKind.FnNas) Require(menu.Items.Any(row => row.Tag is ItemCommand.RemoveFromLibrary), "飞牛管理员菜单缺少移出媒体库");
@@ -1474,6 +1592,21 @@ internal sealed partial class ShellNavigationProbe
                     await UntilAsync(() => OpenMenuPopups().Length == 0);
                     await CheckPosterMenuFillAsync(tag, fixture, owner, card, plex);
                 }
+                if (kind != MediaServerKind.Emby)
+                {
+                    menu!.Hide();
+                    await UntilAsync(() => OpenMenuPopups().Length == 0);
+                    var episode = new CardItem(scope.Bind(new EmbyItem
+                    {
+                        Id = "episode",
+                        Type = EmbyItemType.Episode,
+                        Name = "第一集",
+                        SeriesId = "series"
+                    }), fixture.Images, 180);
+                    menu = ItemCommands.Show(fixture.Session, fixture.Actions, owner, episode, null);
+                    await UntilAsync(() => menu.IsOpen);
+                    RequireStreamlinedItemMenu(menu.Items, episode.Item);
+                }
             }
             finally
             {
@@ -1496,6 +1629,25 @@ internal sealed partial class ShellNavigationProbe
                 });
                 await LayoutAtClientSizeAsync(_root, 1060, 930);
             }
+        }
+    }
+
+    private static void RequireStreamlinedItemMenu(IEnumerable<MenuFlyoutItemBase> entries, EmbyItem item)
+    {
+        var emby = item.Source?.Connection.ServerKind == MediaServerKind.Emby;
+        foreach (var entry in entries)
+        {
+            Require(entry.Tag is not ItemCommand.Details || emby && !string.IsNullOrEmpty(item.PlaylistItemId),
+                $"{item.Type} 普通卡片更多菜单仍有详细信息入口");
+            Require(entry.Tag is not ItemCommand.OpenSeries, $"{item.Type} 仍有网页桌面菜单未提供的打开所属剧集入口");
+            Require(!emby || entry.Tag is not (ItemCommand.MediaInfo or ItemCommand.MoreMediaInfo),
+                $"Emby {item.Type} 更多菜单仍有网页未提供的入口：{entry.Tag}");
+            Require(!emby || entry.Tag is not ItemCommand.OpenSeason
+                || item.Type == EmbyItemType.Episode && !string.IsNullOrEmpty(item.SeasonId), "Emby 打开所属季没有真实父季");
+            Require(!item.IsPlayable || entry.Tag is not ItemCommand.Play
+                && (entry.Tag is not ItemCommand.RestartPlay || item.IsFnNasResumeRecord && !entries.Any(row => row.Tag is ItemCommand.PlayFromBeginning)),
+                $"{item.Type} 单个视频更多菜单仍有重复播放入口");
+            if (entry is MenuFlyoutSubItem submenu) RequireStreamlinedItemMenu(submenu.Items, item);
         }
     }
 
@@ -1620,6 +1772,7 @@ internal sealed partial class ShellNavigationProbe
 
             void CheckRows(params ItemCommand[] expected)
             {
+                RequireStreamlinedItemMenu(menu.Items, card.Item);
                 var visible = Descendants(presenter).OfType<MenuFlyoutItemBase>().Where(PanelVisible).ToArray();
                 Require(menu.IsOpen && Descendants(OpenMenuPopup().Child).Contains(presenter) && PanelVisible(presenter)
                     && presenter.Style == PanelToken<Style>("EgPanelMenuPresenterStyle") && visible.Length > 0 && visible.All(menu.Items.Contains),

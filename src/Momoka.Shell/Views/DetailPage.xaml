@@ -22,11 +22,7 @@
     Background="Transparent">
 
     <Page.Resources>
-        <!-- 「已观看」那颗图标的墨：固定的绿（#52B54B）。商店模式与沉浸模式都取它，不跟主题强调色走 ——
-             用户 2026-11-15 令「开启连播还有已观看时，按钮中心的图标要切换为绿色」，并明确「这个按钮的修改
-             包括沉浸模式」；2026-11-16 用户再次确认「激活时图二要切换为绿色」，连播那颗也从主题色回到这支绿，
-             见 DetailPage.Appearance 的 PaintContinueInk。只有高对比度由 ApplyAppearance 换回系统前景。
-             用页面局部的一支画刷而不是替换模板里的资源键：模板拿到的是这个对象，改它的颜色就够了。 -->
+        <!-- 已观看图标使用固定绿色，高对比度下由 ApplyAppearance 换回系统前景。 -->
         <SolidColorBrush x:Key="EgActionActiveBrush" Color="#FF52B54B" />
         <SolidColorBrush x:Key="EgHeroOverlayHoverBrush" Color="#26FFFFFF" />
         <SolidColorBrush x:Key="EgHeroOverlayPressedBrush" Color="#3DFFFFFF" />
@@ -45,11 +41,7 @@
             <Setter Property="Padding" Value="18,0,20,2" />
         </Style>
 
-        <!-- 播放键和上面那颗是同一个外形，区别只在它是「这一页最要紧那颗」—— 但它和连播站在同一块底上
-             （2026-10-11）：「播放按钮背景要和连播一致」，连播那个半透明的药丸（DefaultButtonStyle 给的那支
-             底，压在图上透得回剧照）就正是这个底。原来是 AccentButtonStyle 给的整块实心强调色，和旁边几颗
-             药丸一个亮一个暗、两块底对不上。底交给框架默认那一档之后，强调色从**面上**挪到了**图标上**
-             —— 底下那颗回转图标就是它亮的地方（有断点时取 accent，见两颗 Button 里的写法）。 -->
+        <!-- 主播放键由页面按主题应用强调色。 -->
         <Style x:Key="EgPlayButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Height" Value="{StaticResource EgActionHeight}" />
             <Setter Property="MinWidth" Value="0" />
@@ -69,21 +61,6 @@
         -->
         <Style x:Key="EgStickyTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource EgPageTitleStyle}">
             <Setter Property="FontSize" Value="18" />
-        </Style>
-
-        <!-- 连播那颗的样式：和带字的药丸键同一个外形。它是个开关，可「开着」在屏上只落在一颗图标上 ——
-             勾上时**只有图标换色**（2026-10-11，参考图里那颗回转图标是绿的、药丸和字原样不动）：
-             底那三档按回不带勾时的那三支（常／悬／按，见两颗 ToggleButton 各自的 Resources），
-             字钉死在压在图上那支浅墨上。
-             勾上那支墨**不交给模板的勾选前景**：ToggleButton 的勾选态只换 ContentPresenter 的
-             Foreground，IconElement.Foreground 不跟视觉状态走，勾上以后那颗 FontIcon 仍是常态那支浅墨
-             （2026-11-15 用户报「点了连播图标没反应」）。所以这一颗由页面自己上墨：关着是浅墨，
-             开着取固定的绿，见 DetailPage.Appearance 的 PaintContinueInk。 -->
-        <Style x:Key="EgPillToggleButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
-            <Setter Property="Height" Value="{StaticResource EgActionHeight}" />
-            <Setter Property="MinWidth" Value="0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgMediaActionCornerRadius}" />
-            <Setter Property="Padding" Value="18,0,20,2" />
         </Style>
 
         <Style x:Key="EgRoundButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
@@ -1204,7 +1181,7 @@
                                  搬到封面下方的 StoreHeroDetails，排在剧情说明和文件选项之后，当那一块的收尾行 ——
                                  和微软商店条目页一样，标题块底下依次是简介、文件选项、操作按钮。同一个实例只换父级，
                                  绑定、事件和焦点都不动。2026-11-16 用户令：播放、已看、收藏、更多四颗全搬到片名
-                                 下面那行日期下方（StoreActionBlock），连播仍在集列表卡片右上角
+                                 下面那行日期下方（StoreActionBlock）
                                  （DetailPage.Store.cs 的 PlaceStoreActionButtons）；断点进度仍在收起的进度行里。
                                  2026-12-29 用户令「去掉花絮与特典按钮」：详情宽窄两个版式都不再有这颗入口。
                                  从前那颗「从头开始」不再单独占一颗键：它并进「更多」菜单，
@@ -1212,7 +1189,7 @@
                                  2026-11-19 用户令「把沉浸模式中的预告片按钮收进更多按钮中」：预告片也不再单独
                                  占一颗键，并进同一张「更多」菜单（DetailPage.xaml.cs 的 OnMoreClicked）；
                                  判据仍是 TrailerButtonVisibility，没有资源或商店模式时那一行不出现。
-                                 五颗键同一批命令；AutomationId 前缀 Column，和紧凑版式那份（Compact*）
+                                 四颗键同一批命令；AutomationId 前缀 Column，和紧凑版式那份（Compact*）
                                  同一个规矩 —— 一个 id 只说一颗键。 -->
                             <StackPanel
                                 x:Name="ColumnActions"
@@ -1228,10 +1205,7 @@
                                         Style="{StaticResource EgPlayButtonStyle}"
                                         Visibility="{x:Bind ViewModel.PlayVisibility, Mode=OneWay}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <!-- 有断点时图标亮成强调色（同连播那颗「激活只换图标」的手法，
-                                                 只是这颗常态就有一颗图标，亮的是它）；没有断点时它和字一样
-                                                 是压在图上那支浅墨。底两边都在 —— 半透明药丸，所以 accent
-                                                 这一次是落在图标上，不是像从前那样把整个面涂绿。 -->
+                                            <!-- 有断点时使用续播图标。 -->
                                             <FontIcon
                                                 x:Name="ColumnPlayGlyph"
                                                 FontSize="14"
@@ -1247,98 +1221,6 @@
                                             <TextBlock Text="{x:Bind ViewModel.PlayText, Mode=OneWay}" />
                                         </StackPanel>
                                     </Button>
-
-                                    <!-- 连播 —— 「集页面加一个连播按钮」（2026-09-12）。开的是设置里那同一档
-                                         「自动播放下一集」（一集放完自动接下一集，播放器 ⚙ 菜单和设置页写的
-                                         也是它），不是这一页自己的状态：三处（宽版式两排、紧凑一块）和那两个
-                                         地方读的是同一个值，谁开了屏上到处都认。 -->
-                                    <ToggleButton
-                                        x:Name="ColumnContinueButton"
-                                        Checked="OnContinueToggled"
-                                        Unchecked="OnContinueToggled"
-                                        AutomationProperties.AutomationId="ColumnContinueButton"
-                                        IsChecked="{x:Bind ViewModel.ContinuePlay, Mode=TwoWay}"
-                                        Style="{StaticResource EgPillToggleButtonStyle}"
-                                        Visibility="{x:Bind ViewModel.ColumnContinueVisibility, Mode=OneWay}">
-                                        <!-- 勾上只换图标那一支色：字自己钉在浅墨上；图标由 PaintContinueInk 直接
-                                             上墨。2026-11-16 实测：FontIcon 在 ToggleButton 的内容里不跟
-                                             Foreground 走（把它的 Foreground 改成红色、离屏渲染出来仍是白箭头），
-                                             所以图标改用同一字形（E8EE）的 TextBlock —— 前景是真的画笔。
-                                             2026-11-16 用户令「激活的时候参考图二，箭头改成绿的就行」：图标只换色，
-                                             不带旋转或描边动画。 -->
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <TextBlock
-                                                x:Name="ColumnContinueGlyph"
-                                                FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                                FontSize="14"
-                                                Text="&#xE8EE;"
-                                                VerticalAlignment="Center" />
-                                            <TextBlock x:Uid="DetailPage_ContinuePlay" Foreground="{ThemeResource EgDetailActionTextBrush}" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </ToggleButton>
-
-                                    <!-- 商店档的连播开关：保留原生切换和绑定，整体略缩小并用中性色。
-                                         左侧标签保持原字号；沉浸档仍用上面那颗药丸。 -->
-                                    <StackPanel
-                                        x:Name="StoreContinueEntry"
-                                        VerticalAlignment="Center"
-                                        Orientation="Horizontal"
-                                        Spacing="8"
-                                        Visibility="{x:Bind ViewModel.StoreContinueVisibility, Mode=OneWay}">
-                                        <TextBlock x:Uid="DetailPage_Localization1"
-                                            VerticalAlignment="Center"
-                                            Style="{StaticResource EgCaptionStyle}"
-                                            Text="连播" />
-                                        <Viewbox x:Name="StoreContinueSwitchScale"
-                                            Height="32"
-                                            Stretch="Uniform"
-                                            VerticalAlignment="Center">
-                                            <ToggleSwitch x:Uid="DetailPage_StoreContinueSwitch"
-                                                x:Name="StoreContinueSwitch"
-                                                MinWidth="0"
-                                                VerticalAlignment="Center"
-                                                AutomationProperties.Name="连播"
-                                                IsOn="{x:Bind ViewModel.ContinuePlay, Mode=TwoWay}"
-                                                OffContent="关"
-                                                OnContent="开">
-                                                <ToggleSwitch.Resources>
-                                                    <ResourceDictionary>
-                                                        <ResourceDictionary.ThemeDictionaries>
-                                                            <ResourceDictionary x:Key="Dark">
-                                                                <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="EgTextDimBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="EgTextBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchFillOnPressed" ResourceKey="EgTextFaintBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchFillOnDisabled" ResourceKey="EgTextFaintBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchStrokeOn" ResourceKey="EgTextDimBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchStrokeOnPointerOver" ResourceKey="EgTextBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchStrokeOnPressed" ResourceKey="EgTextFaintBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchStrokeOnDisabled" ResourceKey="EgTextFaintBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchKnobFillOn" ResourceKey="EgWindowBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchKnobFillOnPointerOver" ResourceKey="EgWindowBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchKnobFillOnPressed" ResourceKey="EgWindowBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchKnobFillOnDisabled" ResourceKey="EgWindowBrush" />
-                                                            </ResourceDictionary>
-                                                            <ResourceDictionary x:Key="Light">
-                                                                <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="EgTextDimBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="EgTextBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchFillOnPressed" ResourceKey="EgTextFaintBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchFillOnDisabled" ResourceKey="EgTextFaintBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchStrokeOn" ResourceKey="EgTextDimBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchStrokeOnPointerOver" ResourceKey="EgTextBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchStrokeOnPressed" ResourceKey="EgTextFaintBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchStrokeOnDisabled" ResourceKey="EgTextFaintBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchKnobFillOn" ResourceKey="EgWindowBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchKnobFillOnPointerOver" ResourceKey="EgWindowBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchKnobFillOnPressed" ResourceKey="EgWindowBrush" />
-                                                                <StaticResource x:Key="ToggleSwitchKnobFillOnDisabled" ResourceKey="EgWindowBrush" />
-                                                            </ResourceDictionary>
-                                                            <ResourceDictionary x:Key="HighContrast" />
-                                                        </ResourceDictionary.ThemeDictionaries>
-                                                    </ResourceDictionary>
-                                                </ToggleSwitch.Resources>
-                                            </ToggleSwitch>
-                                        </Viewbox>
-                                    </StackPanel>
 
                                     <Button
                                         x:Name="ColumnWatchedButton"
@@ -1732,7 +1614,7 @@
                                     Visibility="{x:Bind ViewModel.PlayVisibility, Mode=OneWay}">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <!-- 与宽版式那颗同一条规矩：有断点时图标亮成 accent，没有断点时跟字同色、
-                                             都是压在图上那支浅墨（见上面那颗的注释；底色半透明，和连播一致）。 -->
+                                             都是压在图上那支浅墨。 -->
                                         <FontIcon
                                             x:Name="CompactPlayGlyph"
                                             FontSize="14"
@@ -1748,31 +1630,6 @@
                                         <TextBlock Text="{x:Bind ViewModel.PlayText, Mode=OneWay}" />
                                     </StackPanel>
                                 </Button>
-
-                                <!-- 连播，和宽版式那两颗同一个开关同一句话；紧凑版式这颗也是**勾上只换图标色**
-                                     （2026-10-11 起：底按回不带勾的三档，字钉在浅墨上，勾上那支墨只落在图标上；
-                                     更早那两版是「勾上走强调色底」、再往前格子那一版是「图标取强调色、底按住不画」，
-                                     这回把两版的结论合起来——底不画，色只给图标。2026-11-15 起那支墨取主题色，
-                                     由 PaintContinueInk 直接画）。 -->
-                                <ToggleButton
-                                    Checked="OnContinueToggled"
-                                    Unchecked="OnContinueToggled"
-                                    AutomationProperties.AutomationId="CompactContinueButton"
-                                    IsChecked="{x:Bind ViewModel.ContinuePlay, Mode=TwoWay}"
-                                    Style="{StaticResource EgPillToggleButtonStyle}"
-                                    Visibility="{x:Bind ViewModel.ContinueVisibility, Mode=OneWay}">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <!-- 紧凑版式这一颗和宽版式那颗同一份上墨（见 ColumnContinueGlyph）；
-                                             图标用 TextBlock 而不是 FontIcon 的原因见那一颗上面的注释。 -->
-                                        <TextBlock
-                                            x:Name="CompactContinueGlyph"
-                                            FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                            FontSize="14"
-                                            Text="&#xE8EE;"
-                                            VerticalAlignment="Center" />
-                                        <TextBlock x:Uid="DetailPage_ContinuePlay" Foreground="{ThemeResource EgDetailActionTextBrush}" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </ToggleButton>
 
                                 <Button
                                     AutomationProperties.AutomationId="CompactWatchedButton"
@@ -1827,8 +1684,8 @@
                                 </Button>
 
                                 <Button
+                                    x:Name="CompactMoreButton"
                                     x:Uid="DetailPage_MoreButton"
-                                    AutomationProperties.AutomationId="CompactMoreButton"
                                     Click="OnMoreClicked"
                                     Style="{StaticResource EgRoundButtonStyle}">
                                     <FontIcon FontSize="15" Glyph="&#xE712;" />
@@ -2002,9 +1859,8 @@
                             <!-- 牌子右端那一格自 2026-11-02 起空着：用户令删掉集列表卡片右上角那颗季选择栏
                                  （牌子右端原来挂的就是它）。切季的能力没有跟着删 —— DetailViewModel.Seasons／
                                  SelectedSeason 照旧，自检和探针还在驱动它；只是这一页的屏上
-                                 不再有那颗下拉。2026-11-15 用户令「连播功能改到集列表卡片的右上角」，这一格
-                                 在商店宽版式里挂上连播开关（DetailPage.Store.cs 的 StoreActionButtons），
-                                 其余版式仍空着。这一带不报读数 —— 季名已经写在标题里了（「更多来自：第一季」，
+                                 不再有那颗下拉。连播已收进更多菜单，牌子右端保持空白。
+                                 这一带不报读数 —— 季名已经写在标题里了（「更多来自：第一季」，
                                  2026-11-03 用户令去掉了后面的集数与已看数）。 -->
                             <!-- 2026-11-03 那一版把切季挂在这块牌子上：点标题弹出「封面＋季名＋简介」的季列表。
                                  2026-11-08 用户令「不要这个季度列表菜单了」：折角（Glyph）、点击面（Offer）与

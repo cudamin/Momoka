@@ -211,11 +211,10 @@ public sealed partial class DetailPage
     /// 商店模式的操作键（2026-11-16 用户令：四颗键全放在片名下面那行「播放日期」的下方）：
     /// 已看、收藏、更多三颗收成图标排成一行，主播放键放在它们下面，宽度与上面那一行相同；
     /// 播放键保留主题色和「播放」文字，圆角与上方三个图标键相同。
-    /// 四颗保留原控件、命令、自动化名称与状态；连播在商店档是集列表卡片右上角那颗开关
-    /// （<c>StoreContinueSwitch</c>，2026-11-16 用户令），沉浸档的药丸留在操作排里。
+    /// 四颗保留原控件、命令、自动化名称与状态；连播收进「更多」菜单。
     /// <para>
     /// 搬的是同一批实例，绑定、命令、焦点不重接；退出商店模式时
-    /// 按「播放、连播、已看、收藏、更多」的原次序放回 <c>ColumnActionRow</c>，开关回到排尾收起。
+    /// 按原次序放回 <c>ColumnActionRow</c>。
     /// 已看那颗键收成图标：文字组的显隐由 <see cref="ViewModels.DetailViewModel.ColumnWatchedLabelsVisibility"/>
     /// 收起。三颗图标与下方音频/字幕选择框共用同一支固定面色和小圆角（2026-11-16 用户令），
     /// 底色仍由 <see cref="ControlBackgroundBrushes"/> 种进控件局部资源的 ButtonBackground* 承担。
@@ -241,13 +240,6 @@ public sealed partial class DetailPage
             MoveToPanel(ColumnPlayButton, StorePlaySlot);
             ColumnPlayButton.HorizontalAlignment = HorizontalAlignment.Stretch;
 
-            // 连播在商店档是集卡右上角那颗开关（2026-11-16 用户参考图「把商店页面的连播开关改为这种」，
-            // 左边带「连播」标签）；沉浸档那颗药丸此时由 ColumnContinueVisibility 收起，留在操作排里不占位。
-            if (!ReferenceEquals(EpisodeHead.Trailing, StoreContinueEntry))
-            {
-                Detach(StoreContinueEntry);
-                EpisodeHead.Trailing = StoreContinueEntry;
-            }
             var storeStyle = (Style)Resources["EgStoreCoverActionButtonStyle"];
             foreach (var button in icons)
             {
@@ -267,12 +259,9 @@ public sealed partial class DetailPage
             return;
         }
 
-        if (ReferenceEquals(EpisodeHead.Trailing, StoreContinueEntry)) EpisodeHead.Trailing = null;
-        // 开关那一整条回到操作排末尾（自己收起，不占位）；沉浸档的连播药丸一直在原位，不用搬。
-        RestoreToActions(StoreContinueEntry, ColumnActionRow.Children.Count);
         RestoreToActions(ColumnPlayButton, 0);
         ColumnPlayButton.ClearValue(FrameworkElement.HorizontalAlignmentProperty);
-        RestoreToActions(ColumnWatchedButton, IndexAfter(ColumnContinueButton));
+        RestoreToActions(ColumnWatchedButton, IndexAfter(ColumnPlayButton));
         RestoreToActions(ColumnFavoriteButton, IndexAfter(ColumnWatchedButton));
         RestoreToActions(ColumnMoreButton, ColumnActionRow.Children.Count);
         foreach (var (button, style) in new[]

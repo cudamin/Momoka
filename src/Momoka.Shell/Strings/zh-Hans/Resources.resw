@@ -149,13 +149,6 @@
   <data name="DetailPage_WatchedOff.Text" xml:space="preserve">
     <value>未看</value>
   </data>
-  <!-- 连播：三排键（宽版式两排、紧凑版式那一排）那颗开关的字。开的是设置里「自动播放下一集」那一档。 -->
-  <data name="DetailPage_ContinuePlay.Text" xml:space="preserve">
-    <value>连播</value>
-  </data>
-  <data name="DetailPage_ContinuePlay.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>一集放完自动接下一集（同设置里的「自动播放下一集」）</value>
-  </data>
   <data name="DiagnosticsPage_ButtonA3.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>清除筛选</value>
   </data>
@@ -1293,18 +1286,6 @@
   </data>
   <data name="DetailPage_StoreTrailerClose.Label" xml:space="preserve">
     <value>关闭预告</value>
-  </data>
-  <data name="DetailPage_Localization1.Text" xml:space="preserve">
-    <value>连播</value>
-  </data>
-  <data name="DetailPage_StoreContinueSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>连播</value>
-  </data>
-  <data name="DetailPage_StoreContinueSwitch.OffContent" xml:space="preserve">
-    <value>关</value>
-  </data>
-  <data name="DetailPage_StoreContinueSwitch.OnContent" xml:space="preserve">
-    <value>开</value>
   </data>
   <data name="DetailPage_ButtonA1.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>标记已看 / 未看</value>

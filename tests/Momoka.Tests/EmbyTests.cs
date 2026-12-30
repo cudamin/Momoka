@@ -27,6 +27,7 @@ internal static class EmbyTests
         RegisterTimeFormat();
         RegisterItemModel();
         RegisterMetadataEdit();
+        EmbyConversionTests.Register();
         RegisterImageCache();
         HttpDeadlineTests.Register();
         HttpDownloadErrorTests.Register();

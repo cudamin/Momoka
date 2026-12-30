@@ -29,6 +29,7 @@ internal static class Program
             RemovalCommandTests.Register();
             ResetMetadataCommandTests.Register();
             DeleteProbeReceiptTests.Register();
+            DetailContinueMenuTests.Register();
             return TestHarness.Run();
         }
         catch (Exception error)
@@ -116,6 +117,13 @@ internal sealed class DetailVmBridge(object vm, EmbyImageStore images)
         (Microsoft.UI.Xaml.Visibility)Convert.ToInt32(ShellRuntime.Get(Vm, "RestartVisibility"));
     public Microsoft.UI.Xaml.Visibility TrailerButtonVisibility =>
         (Microsoft.UI.Xaml.Visibility)Convert.ToInt32(ShellRuntime.Get(Vm, "TrailerButtonVisibility"));
+    public Microsoft.UI.Xaml.Visibility ContinueVisibility =>
+        (Microsoft.UI.Xaml.Visibility)Convert.ToInt32(ShellRuntime.Get(Vm, "ContinueVisibility"));
+    public bool ContinuePlay
+    {
+        get => (bool)ShellRuntime.Get(Vm, "ContinuePlay")!;
+        set => Vm.GetType().GetProperty("ContinuePlay", ShellRuntime.Members)!.SetValue(Vm, value);
+    }
     public System.Windows.Input.ICommand RestartCommand =>
         (System.Windows.Input.ICommand)ShellRuntime.Get(Vm, "RestartCommand")!;
     public void EnsureCurrentEpisodeCard() => ShellRuntime.Invoke(Vm, "EnsureCurrentEpisodeCard");

@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices.WindowsRuntime;
 using Momoka.Emby;
 using Momoka.Shell.Interop;
 using Momoka.Shell.Views;
@@ -104,7 +103,7 @@ internal sealed partial class ShellNavigationProbe
                     await CheckTitleTipAsync(page);
                 }
                 if (width is 1240 or 760 or 360 && page.ViewModel.StoreMode)
-                    await CheckStoreContinueAsync(page, reads);
+                    await CheckContinueMenuAsync(page, reads, $"detail-continue-menu-series-{width}-screen.png");
                 RequireCardOrder(page, fixture.Settings.Ui.SeriesCards.Select(card => card.Key));
                 panels.First(panel => panel.Visibility == Visibility.Visible).StartBringIntoView();
                 await LayoutAsync(page);
@@ -124,8 +123,7 @@ internal sealed partial class ShellNavigationProbe
             ShellPrefs.ApplyDetailLayout(fixture.Settings.Ui);
             await LayoutAsync(page);
             Require(ReferenceEquals(info, Get<StackPanel>(page, "InfoPanel")) && info.Visibility == Visibility.Visible, "信息卡未原实例恢复");
-            // 2026-11-15 用户明确「这个按钮的修改包括沉浸模式」：已观看那颗保持固定的绿；连播那颗当天稍后
-            // 改为跟主题色，由 AcrylicControlsAsync 的连播图标检查单独核对。
+            // 已观看图标沿用固定绿色；连播状态由更多菜单的原生勾选标记表示。
             var active = (SolidColorBrush)page.Resources["EgActionActiveBrush"];
             Require(active.Color == Windows.UI.Color.FromArgb(0xFF, 0x52, 0xB5, 0x4B),
                 $"已观看图标不是绿色：{active.Color}");
@@ -276,75 +274,115 @@ internal sealed partial class ShellNavigationProbe
     }
 
     /// <summary>
-    /// 2026-11-16 用户参考图「把商店页面的连播开关改为这种」：商店档这颗是开关（<c>StoreContinueSwitch</c>），
-    /// 挂在集卡右上角。先按指针路径确认它点得到，再核对开/关两档写回，并确认开态轨道使用主题中性色。
+    /// 从真实更多按钮打开菜单，核对连播已移入菜单、电影不显示，并通过菜单自动化切换两态后重开读回。
     /// </summary>
-    private async Task CheckStoreContinueAsync(DetailPage page, List<string> reads)
+    private async Task CheckContinueMenuAsync(DetailPage page, List<string> reads, string? screenshot = null)
     {
-        var toggle = Get<ToggleSwitch>(page, "StoreContinueSwitch");
-        Require(toggle.Visibility == Visibility.Visible && toggle.IsEnabled
-            && toggle.ActualWidth > 20 && toggle.ActualHeight > 20, "商店连播开关不可见或不可点");
-        toggle.StartBringIntoView();
-        await LayoutAsync(page);
-        var centre = toggle.TransformToVisual(_root)
-            .TransformPoint(new(toggle.ActualWidth / 2, toggle.ActualHeight / 2));
-        var hits = VisualTreeHelper.FindElementsInHostCoordinates(centre, _root).ToList();
-        Require(hits.Contains(toggle),
-            $"商店连播开关点不到（中心 {centre.X:0.#},{centre.Y:0.#}）：{HitChain(hits)}");
-        var trackColor = ((SolidColorBrush)Application.Current.Resources["EgTextDimBrush"]).Color;
+        RequireContinueMenuPlacement(page);
+        var expected = page.ViewModel.ContinueVisibility == Visibility.Visible;
         var before = page.ViewModel.ContinuePlay;
+        MenuFlyout? active = null;
+        var topMost = _window!.TopMost;
         try
         {
-            toggle.IsOn = false;
-            await LayoutAsync(page);
-            Require(!page.ViewModel.ContinuePlay, "商店连播开关关着时没有写回视图模型");
-            toggle.IsOn = true;
-            await LayoutAsync(page);
-            Require(page.ViewModel.ContinuePlay, "商店连播开关打开后没有写回视图模型");
-            // 属性对了不算数：把这颗开关自己渲染进位图，数实际画出来的中性轨道像素。
-            var (trackPixels, white, total) = await CountPixelsAsync(toggle, trackColor);
-            reads.Add($"商店连播开关：命中链 {HitChain(hits)}，开态中性色 {trackColor} 像素 {trackPixels}/{total}（白 {white}）");
-            Require(trackPixels > 0,
-                $"商店连播开关开着时轨道没有画出中性色（{trackPixels}/{total} 像素，中性色 {trackColor}）");
+            // 独立 HWND 的菜单须在宿主置顶之后打开，否则拍屏时宿主会盖住菜单。
+            if (screenshot is not null) _window.TopMost = true;
+            var row = await OpenAsync();
+            if (screenshot is not null) await SaveProbeScreenAsync(screenshot, OpenMenuPopups());
+            if (!expected)
+            {
+                Require(page.ViewModel.ContinuePlay == before, "电影更多菜单改变了连播偏好");
+                reads.Add($"连播菜单：电影/{page.ViewModel.PageWidth:0} 不显示，集卡头无残留。");
+                return;
+            }
+
+            foreach (var value in new[] { !before, before })
+            {
+                new MenuFlyoutItemAutomationPeer(row!).Invoke();
+                await UntilAsync(() => page.ViewModel.ContinuePlay == value);
+                await CloseAsync();
+                row = await OpenAsync();
+                if (screenshot is not null && value != before)
+                    await SaveProbeScreenAsync(screenshot.Replace("-screen.png", "-toggled-screen.png", StringComparison.Ordinal), OpenMenuPopups());
+            }
+            reads.Add($"连播菜单：{page.ViewModel.CurrentItem?.Type}/{page.ViewModel.PageWidth:0} 开/关写回、重开读回通过，集卡头无残留。");
         }
         finally
         {
-            toggle.IsOn = before;
-            await LayoutAsync(page);
+            page.ViewModel.ContinuePlay = before;
+            try { await CloseAsync(); }
+            finally { _window.TopMost = topMost; }
         }
-        reads.Add($"商店连播开关：命中链 {HitChain(hits)}，按钮在 {centre.X:0.#},{centre.Y:0.#}；开/关写回通过");
+
+        async Task<MenuFlyoutItem?> OpenAsync()
+        {
+            var anchor = new[] { Get<Button>(page, "ColumnMoreButton"), Get<Button>(page, "CompactMoreButton") }
+                .First(PanelVisible);
+            anchor.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            await LayoutAsync(page);
+            ((IInvokeProvider)new ButtonAutomationPeer(anchor).GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => Get<MenuFlyout?>(page, "_moreMenu") is { IsOpen: true });
+            active = Get<MenuFlyout>(page, "_moreMenu");
+            await UntilAsync(() => OpenMenuPopups().Length == 1);
+            await LayoutAsync(anchor);
+            if (page.ViewModel.CurrentItem?.Type == EmbyItemType.Episode)
+                Require(!active.Items.Any(item => item.Tag is ItemCommand.Play or ItemCommand.Details
+                    or ItemCommand.PlayAllFromHere or ItemCommand.OpenSeries), "单集更多菜单仍包含重复的播放、详情或所属剧集入口");
+            var entries = active.Items.OfType<MenuFlyoutItem>().Where(entry =>
+                AutomationProperties.GetAutomationId(entry) == "DetailContinueMenuItem").ToArray();
+            Require(entries.Length == (expected ? 1 : 0), "更多菜单连播条目数量或类型显隐错误");
+            if (!expected) return null;
+            var entry = entries.Single();
+            var position = active.Items.IndexOf(entry);
+            if (page.ViewModel.RestartVisibility == Visibility.Visible)
+                Require(position > 0 && AutomationProperties.GetAutomationId(active.Items[position - 1]) == "DetailRestartMenuItem",
+                    "更多菜单的连播应紧跟从头开始");
+            Require(entry.IsEnabled && PanelVisible(entry)
+                && entry.Text == Localization.UiText.Translate("连播"), "更多菜单连播条目不可见或文案错误");
+            reads.Add(RequireContinueMenuLayout(active, entry, page.ViewModel.ContinuePlay));
+            return entry;
+        }
+
+        async Task CloseAsync()
+        {
+            active?.Hide();
+            await UntilAsync(() => OpenMenuPopups().Length == 0);
+            active = null;
+        }
     }
+
+    private static string RequireContinueMenuLayout(MenuFlyout menu, MenuFlyoutItem entry, bool enabled)
+    {
+        var command = menu.Items.OfType<MenuFlyoutItem>().First(row => row != entry && row.Icon is not null);
+        var icon = Descendants(command).OfType<Viewbox>().Single(view => view.Name == "IconRoot");
+        var title = Descendants(command).OfType<TextBlock>().Single(text => text.Text == command.Text);
+        var label = Descendants(entry).OfType<TextBlock>().Single(text => text.Text == entry.Text);
+        var check = (FontIcon)entry.Icon;
+        var iconX = icon.TransformToVisual(command).TransformPoint(default).X;
+        var titleX = title.TransformToVisual(command).TransformPoint(default).X;
+        var labelX = label.TransformToVisual(entry).TransformPoint(default).X;
+        var checkX = check.TransformToVisual(entry).TransformPoint(default).X;
+        var right = entry.ActualWidth - checkX - check.ActualWidth;
+        var metrics = $"连播 {enabled}：普通图标 {iconX:0.#}、文字 {titleX:0.#}/{labelX:0.#}、勾 {checkX:0.#}、右距 {right:0.#}、行宽 {entry.ActualWidth:0.#} DIP";
+        Require(iconX is >= 0 and <= 22 && Math.Abs(titleX - labelX) <= 1.5
+            && check.ActualWidth > 0 && checkX >= labelX + label.ActualWidth - 1 && right is >= 0 and <= 22,
+            "连播挤占左侧图标列、文字错位或勾未靠右：" + metrics);
+        Require(check.Glyph == "\uE73E" && check.Opacity == (enabled ? 1 : 0)
+            && new MenuFlyoutItemAutomationPeer(entry).GetItemStatus() == Localization.UiText.Translate(enabled ? "已开启" : "已关闭"),
+            "连播勾或读屏状态与设置不一致：" + metrics);
+        return metrics;
+    }
+
+    private static void RequireContinueMenuPlacement(DetailPage page) => Require(
+        page.FindName("StoreContinueEntry") is null && page.FindName("StoreContinueSwitch") is null
+        && page.FindName("StoreContinueSwitchScale") is null && page.FindName("ColumnContinueButton") is null
+        && page.FindName("CompactContinueButton") is null && Get<ShelfHead>(page, "EpisodeHead").Trailing is null,
+        "详情页仍保留独立连播按钮、开关、标签或集卡头占位");
 
     private static string HitChain(IEnumerable<DependencyObject> hits) => string.Join(" > ", hits.Take(5).Select(node =>
         node is FrameworkElement element && element.Name.Length > 0
             ? node.GetType().Name + "/" + element.Name
             : node.GetType().Name));
-
-    /// <summary>
-    /// 把一个控件渲染进自己的位图，数目标色/白像素。预乘 BGRA：不透明像素的分量就是原值。
-    /// </summary>
-    private async Task<(int Target, int White, int Total)> CountPixelsAsync(
-        FrameworkElement element, Windows.UI.Color want)
-    {
-        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
-        await bitmap.RenderAsync(element);
-        var pixels = (await bitmap.GetPixelsAsync()).ToArray();
-        var hits = 0;
-        var white = 0;
-        for (var at = 0; at + 3 < pixels.Length; at += 4)
-        {
-            var blue = pixels[at];
-            var greenChannel = pixels[at + 1];
-            var red = pixels[at + 2];
-            var alpha = pixels[at + 3];
-            if (alpha < 160) continue;
-            if (Math.Abs(red - want.R) <= 30 && Math.Abs(greenChannel - want.G) <= 30 && Math.Abs(blue - want.B) <= 30)
-                hits++;
-            else if (red > 225 && greenChannel > 225 && blue > 225)
-                white++;
-        }
-        return (hits, white, pixels.Length / 4);
-    }
 
     private void CheckStoreHeaderHits(DetailPage page, List<string> reads)
     {
@@ -368,8 +406,7 @@ internal sealed partial class ShellNavigationProbe
 
     private static void RequireStoreHeroAlignment(DetailPage page)
     {
-        // 2026-11-15 用户令：商店模式里「已观看」那颗图标是固定的绿，不跟主题强调色走
-        // （连播那颗当天稍后改为跟主题色，见 AcrylicControlsAsync 的连播图标检查）。
+        // 商店模式里「已观看」图标使用固定绿色，不跟主题强调色走。
         var active = (SolidColorBrush)page.Resources["EgActionActiveBrush"];
         Require(active.Color == Windows.UI.Color.FromArgb(0xFF, 0x52, 0xB5, 0x4B),
             $"商店模式已观看图标不是绿色：{active.Color}");
@@ -413,8 +450,6 @@ internal sealed partial class ShellNavigationProbe
         var more = Get<Button>(page, "ColumnMoreButton");
         var favorite = Get<Button>(page, "ColumnFavoriteButton");
         var watched = Get<Button>(page, "ColumnWatchedButton");
-        var continuePlay = Get<ToggleButton>(page, "ColumnContinueButton");
-        var continueEntry = Get<StackPanel>(page, "StoreContinueEntry");
         var actionRow = Get<WrapRow>(page, "ColumnActionRow");
         var coverActions = Get<Grid>(page, "StoreCoverActions");
         var playSlot = Get<Grid>(page, "StorePlaySlot");
@@ -425,12 +460,9 @@ internal sealed partial class ShellNavigationProbe
         {
             Require(ReferenceEquals(play.Parent, playSlot)
                 && new[] { watched, favorite, more }.All(button => ReferenceEquals(button.Parent, coverActions))
-                && ReferenceEquals(episodeHead.Trailing, continueEntry),
-                "商店主播放键未在三颗图标下方、三颗未排在同一行，或连播开关离开了集卡右上角");
-            Require(continueEntry.Children.OfType<TextBlock>().Any(text => text.Text == Localization.UiText.Translate("连播"))
-                && ReferenceEquals(Get<Viewbox>(page, "StoreContinueSwitchScale").Parent, continueEntry)
-                && ReferenceEquals(Get<Viewbox>(page, "StoreContinueSwitchScale").Child, Get<ToggleSwitch>(page, "StoreContinueSwitch")),
-                "商店连播开关缺少左边的「连播」标签或开关本身");
+                && episodeHead.Trailing is null,
+                "商店主播放键未在三颗图标下方、三颗未排在同一行，或集卡右上角仍保留连播入口");
+            RequireContinueMenuPlacement(page);
             Require(ReferenceEquals(actionBlock.Parent, Get<StackPanel>(page, "HeroStack")),
                 "商店操作块没有排在片名那一栏里");
             // 2026-12-07 用户令「加大片名压在背景图上的面积，让片名更不容易被省略」：宽版式这一段
@@ -491,23 +523,13 @@ internal sealed partial class ShellNavigationProbe
                     new[] { button.BorderThickness.Left, button.BorderThickness.Top, button.BorderThickness.Right, button.BorderThickness.Bottom }).ToArray(),
                 playBox.Left, playBox.Top, playBox.Width, playBox.Height);
             Require(buttons.SequenceEqual(coverActions.Children.OfType<Button>()), "操作行按钮次序不是已看、收藏、更多");
-            var panel = Get<StackPanel>(page, "EpisodePanel");
-            if (panel.Visibility == Visibility.Visible && continueEntry.Visibility == Visibility.Visible)
-            {
-                var panelBox = Bounds(panel, canvas);
-                var continueBox = Bounds(continueEntry, canvas);
-                Require(continueBox.Right <= panelBox.Right + 1 && continueBox.Top <= panelBox.Top + 72
-                    && continueBox.Left >= panelBox.Left + panelBox.Width / 2,
-                    "连播开关没有落在集列表卡片的右上角");
-            }
         }
         else
         {
             Require(ReferenceEquals(play.Parent, actionRow) && ReferenceEquals(more.Parent, actionRow)
                 && ReferenceEquals(favorite.Parent, actionRow) && ReferenceEquals(watched.Parent, actionRow)
-                && ReferenceEquals(continuePlay.Parent, actionRow) && episodeHead.Trailing is null
-                && continueEntry.Visibility == Visibility.Collapsed,
-                "退出商店模式后操作键没有回到ColumnActions，或连播开关没有收起");
+                && episodeHead.Trailing is null,
+                "退出商店模式后操作键没有回到ColumnActions，或集卡头仍保留连播入口");
         }
         // 操作行宽窄与右侧预告的921.6断点相互独立，不用IsCompact冒充预告宽窗条件。
         var pictureCorner = Get<Grid>(page, "StoreBackdropContent").CornerRadius;

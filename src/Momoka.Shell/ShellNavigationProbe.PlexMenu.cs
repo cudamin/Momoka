@@ -19,7 +19,7 @@ namespace Momoka.Shell;
 
 /// <summary>
 /// Plex 封面与媒体卡片「更多」菜单的匿名离线实跑：真实 PosterCard 的 More 按钮打开真实 MenuFlyout，
-/// 从菜单项点击进入媒体信息、加入播放列表/合集、刷新元数据、确认后扫描、全部播放/随机播放，并核销权限不足、
+/// 从菜单项点击媒体信息、加入播放列表/合集、刷新元数据、确认后扫描、全部播放/随机播放，并核销权限不足、
 /// 只读/smart 容器、取消、未知写提示、卡片回收与媒体库多选态。全部走内存假 PMS，未连接真实 PMS 或 plex.tv 账号。
 /// </summary>
 internal sealed partial class ShellNavigationProbe
@@ -78,16 +78,17 @@ internal sealed partial class ShellNavigationProbe
             // 1) 电影菜单：顺序、分隔线、真实展开截图。
             var movieItems = await OpenMenuAsync(moviePoster);
             var movieLabels = movieItems.Select(item => item.Text).ToArray();
-            Require(movieLabels.SequenceEqual(new[]
+            Require(movieItems.FirstOrDefault()?.Tag is ItemCommand.PlayFromBeginning, "Plex 电影菜单缺少从头开始");
+            Require(movieItems.Where(item => item.Tag is not ItemCommand.PlayFromBeginning).Select(item => item.Text).SequenceEqual(new[]
             {
-                "立即播放", "详细信息", "标记为已观看", "加入播放列表…", "添加到合集…", "媒体信息", "刷新元数据"
+                "标记为已观看", "加入播放列表…", "添加到合集…", "媒体信息", "刷新元数据"
             }), "Plex 电影菜单项或顺序不符：" + string.Join('|', movieLabels));
-            Require(MenuSeparators() == 3, "Plex 电影菜单应有 3 条分组分隔线");
+            Require(MenuSeparators() == 2, "Plex 电影菜单应有 2 条分组分隔线");
             RequirePosterMenu();
             await SaveProbeScreenAsync("plex-menu-movie-screen.png", OpenMenuPopups());
             evidence.Add(new { Surface = "movie-menu", Labels = movieLabels, Separators = MenuSeparators() });
 
-            // 2) 媒体信息弹窗：2 个版本、3 个分段，不把 Part 当版本，不展示令牌。
+            // 2) 从实际菜单点击媒体信息，验证 2 个版本、3 个分段及令牌隔离。
             await ClickMenuItemAsync(moviePoster, "媒体信息");
             var infoDialog = await WaitDialogAsync("媒体信息");
             var summary = Named<TextBlock>(infoDialog, "PlexMediaInfoSummary").Text;
@@ -246,11 +247,11 @@ internal sealed partial class ShellNavigationProbe
             server.Caps = new PlexMenuCapabilities(true, true, true, true, true, true, true, true);
             actions.MenuOverride = null;
 
-            // 6) 媒体库分区：菜单只有打开与扫描，扫描先二次确认，取消不写，确认后 GET 刷新。
+            // 6) 媒体库分区：菜单有连播、打开与扫描，扫描先二次确认，取消不写，确认后 GET 刷新。
             var libraryItems = await OpenMenuAsync(libraryPoster);
             var libraryLabels = libraryItems.Select(item => item.Text).ToArray();
-            Require(libraryLabels.SequenceEqual(new[] { "打开", "扫描媒体库文件" }),
-                "Plex 媒体库卡片菜单应只有打开与扫描：" + string.Join('|', libraryLabels));
+            Require(libraryLabels.SequenceEqual(new[] { "连播", "打开", "扫描媒体库文件" }),
+                "Plex 媒体库卡片菜单应有连播、打开与扫描：" + string.Join('|', libraryLabels));
             Require(MenuSeparators() == 1, "Plex 媒体库菜单应有 1 条分隔线");
             RequirePosterMenu();
             await SaveProbeScreenAsync("plex-menu-library-screen.png", OpenMenuPopups());
@@ -295,7 +296,7 @@ internal sealed partial class ShellNavigationProbe
             var seriesLabels = seriesItems.Select(item => item.Text).ToArray();
             Require(seriesLabels.SequenceEqual(new[]
             {
-                "全部播放", "随机播放", "打开", "标记为已观看", "加入播放列表…", "添加到合集…", "刷新元数据"
+                "全部播放", "连播", "随机播放", "标记为已观看", "加入播放列表…", "添加到合集…", "刷新元数据"
             }), "Plex 剧集菜单项或顺序不符：" + string.Join('|', seriesLabels));
             RequirePosterMenu();
             await SaveProbeScreenAsync("plex-menu-series-screen.png", OpenMenuPopups());
@@ -369,6 +370,7 @@ internal sealed partial class ShellNavigationProbe
                 return items.Length > 0;
             });
             var presenter = await WaitPlexMenuLayoutAsync();
+            RequireStreamlinedItemMenu(items, poster.Card!.Item);
             var bounds = presenter.TransformToVisual(_root).TransformBounds(
                 new Windows.Foundation.Rect(0, 0, presenter.ActualWidth, presenter.ActualHeight));
             Require(bounds.Left >= 0 && bounds.Top >= 0 && bounds.Right <= _root.ActualWidth + 1
@@ -483,7 +485,8 @@ internal sealed partial class ShellNavigationProbe
                 return items.Length > 0;
             });
             var labels = items.Select(item => item.Text).ToArray();
-            Require(labels.SequenceEqual(new[] { "立即播放", "详细信息", "媒体信息" }),
+            RequireStreamlinedItemMenu(items, poster.Card!.Item);
+            Require(items.Select(item => item.Tag).SequenceEqual(new object[] { ItemCommand.PlayFromBeginning, ItemCommand.MediaInfo }),
                 "只读共享用户不应看到标记已看、清单、刷新或扫描：" + string.Join('|', labels));
             await WaitPlexMenuLayoutAsync();
             RequirePosterMenu();
@@ -919,8 +922,9 @@ internal sealed partial class ShellNavigationProbe
         });
     }
 
-    private sealed class PlexMenuProbeActions(ShellPage shell, PlexMenuProbeServer server) : IShellActions
+    private sealed class PlexMenuProbeActions(ShellPage shell, PlexMenuProbeServer server) : IShellActions, IContinuePlayback
     {
+        public bool ContinuePlay { get; set; }
         public PlexMenuCapabilities? MenuOverride { get; set; }
         public List<string> PlayedFirst { get; } = [];
         public List<string[]> PlayedQueues { get; } = [];

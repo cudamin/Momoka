@@ -1,6 +1,6 @@
 # Momoka 隐私政策
 
-最后更新：2026-12-27
+最后更新：2026-12-30
 
 ## 一句话
 
@@ -80,6 +80,10 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 手动整理匹配目标、预览或提交时，应用将所选存储实例的编号（旧服务使用存储类型）和整理所需参数发给你配置的 MoviePilot。存储选项只留在本次整理表单中。取消可阻止尚未提交的整理，已发送的请求无法撤回。
 
+**Emby 后台媒体转换。** 只有当前 Emby 账号明确允许媒体转换时才显示「转换」入口，范围是电影、剧、季、单集、视频及影视库（含混合库）。打开表单会向该条目所属的 Emby 服务器发送当前用户与所选条目编号，读取转换目标、配置和画质；更改目标时还会发送目标编号重新读取选项。点击确认后，应用向同一服务器发送用户、条目、目标编号以及你选择的配置、画质、码率、容器、音视频编码、仅未观看、自动新增和数量上限等适用字段，创建后台任务。表单与返回的任务信息只在内存中使用；任务及生成的媒体文件由你的 Emby 服务器保存和管理，不上传给开发者或其它媒体服务。取消尚未提交的表单可阻止创建任务；服务器接受后，关闭弹窗或应用不能撤销任务，请到该服务器的转换管理中停止或删除。Jellyfin、飞牛影视和 Plex 不使用此转换入口。
+
+**影视连播偏好。** 更多菜单中的「连播」与播放器设置共用本机 `settings.json` 中的自动播放下一集偏好。切换本身不发送网络请求，也不创建转换或其它服务器任务；后续播放仍按现有播放与进度上报规则执行。你可随时在更多菜单或播放设置中关闭。
+
 应用按媒体服务器的协议发送客户端名 `Momoka`、随机生成并保存在本机的设备 ID、应用版本和访问令牌。部分协议也发送本机计算机名。这些字段用于让媒体服务器识别设备。Plex 账号服务收到的字段见第 2 项。
 
 **Emby 实时库通知连接。** 这条连接**默认关闭**，仅在「设置 → 通知」的「Emby 实时库通知」开关打开后才会建立；该开关只在已连接 Emby 服务器时显示（连接 Jellyfin、Plex 或飞牛影视时不显示），开关状态保存在本机 `settings.json`。关闭时 Momoka 不建立 Emby 实时连接，也不向任何 URL 发送 `api_key`；Jellyfin、Plex 的实时通道照常建立，且仍只通过请求头鉴权。开启后，打开你配置的 Emby 来源的首页时，Momoka 建立一条 WebSocket 连接接收入库通知。为让 Emby 服务端把该连接挂载到你的会话并推送 `LibraryChanged`，**仅在这条 Emby WebSocket 握手请求中**，访问令牌会作为查询参数 `api_key`（连同设备 ID `deviceId`）放在请求 URL 里，同时保留原有的鉴权请求头；发送目的地仅限你填写的 Emby 服务器地址。Jellyfin、Plex、飞牛影视、所有 REST 请求和播放器交接不使用 URL 凭据。该例外也意味着你的 Emby 服务器及其反向代理、网关或访问日志可能记录完整握手 URL，从而记录明文 `api_key`；该风险边界已于 2026-12-22 经确认接受并在通知页开关说明中提示。若你使用会记录查询串的反向代理，请在服务端避免记录 `/emby/embywebsocket` 的查询串或限制日志访问权限。Momoka 自身的日志、异常消息与堆栈、诊断复制、界面错误以及被拒绝的重定向第二跳均不记录该查询参数或令牌；重定向一律不跟随。离开首页、关闭该开关或退出账号即关闭连接；随时可在 Emby 服务器中撤销该设备/令牌来使旧令牌失效。
@@ -124,7 +128,7 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 # Momoka Privacy Policy
 
-Last updated: 2026-12-27
+Last updated: 2026-12-30
 
 Momoka is a Windows desktop client for an Emby, Jellyfin, 飞牛影视 or Plex media server that you own or are authorized to use.
 
@@ -137,6 +141,10 @@ Local application data defaults to `%LOCALAPPDATA%\Momoka`: your server address,
 When you toggle shuffle in the music player, Momoka saves the on/off state locally in `settings.json`. Shuffle is off by default. You can turn it off in the playback controls at any time. Exported preferences exclude your local shuffle choice.
 
 The local recovery copy (`settings.backup.json`) can restore accounts and retains Windows DPAPI protection for passwords and tokens. Manually exported preference backups go to a location you choose and exclude servers, accounts, and credentials. Momoka converts old settings containing plain-text access tokens to the Windows DPAPI format on the first save. If both the main file and recovery backup contain settings that need to be kept, Momoka saves a separate encrypted copy as `settings.legacy-recovery.json`. If encryption fails, Momoka keeps the original file and tells you that saving is paused for the session. Check your Windows user environment and restart the app to recover.
+
+**Emby background media conversion.** Convert is shown only when the current Emby account explicitly permits media conversion. It applies to movies, series, seasons, episodes, videos, and video libraries including mixed libraries. Opening the form sends the current user and selected item IDs to the item's Emby server to read conversion targets, profiles, and quality options. Changing the target also sends its ID to refresh those options. Confirming sends the user, item and target IDs together with applicable profile, quality, bitrate, container, video/audio codec, unwatched-only, new-content and item-limit choices to the same server to create a background job. Form data and returned job information are held in memory. Your Emby server stores and manages the job and generated media files; they are not uploaded to the developer or other media services. Cancelling an unsubmitted form prevents job creation. Once the server accepts the job, closing the dialog or app cannot cancel it; stop or delete it in that server's conversion management. Jellyfin, 飞牛影视, and Plex do not use this conversion entry.
+
+**Video autoplay preference.** Autoplay in the More menu shares the automatic-next-episode preference in this device's `settings.json` with playback settings. Toggling it sends no network request and creates no conversion or other server job. Subsequent playback follows the existing playback and progress-reporting rules. You can turn it off in More or playback settings at any time.
 
 Displaying resource cards or opening other sources sends only the site ID to your configured MoviePilot server to read its icon. Remote icons use that server's image proxy; Momoka does not contact the site directly or send the MoviePilot login token to the image URL. Icons and result filters are held only in process memory. Leaving the page cancels pending reads, exiting clears the memory, and disabling MoviePilot stops future reads.
 

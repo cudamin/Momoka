@@ -144,7 +144,7 @@ internal static class ConnectedProbeSourceTests
             Assert.True(performance < probe.IndexOf("PerformanceDeepLibraryReturnAsync, 90,", StringComparison.Ordinal));
             Assert.Equal(13, probe.Split("section: ShellProbeSections.Performance").Length - 1);
         });
-        Test("详情类型更正后核对商店连播绑定、旧面板隐藏和单集紧凑断点", () =>
+        Test("详情类型更正后核对更多连播入口、旧面板隐藏和单集紧凑断点", () =>
         {
             var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.DetailShape.cs"));
             var widths = probe.IndexOf("foreach (var width in new[] { 1280, 760 })", StringComparison.Ordinal);
@@ -153,8 +153,8 @@ internal static class ConnectedProbeSourceTests
             var breakpoint = probe.IndexOf("episode && width < DetailHero.CompactFloor", StringComparison.Ordinal);
             Assert.True(widths >= 0 && resize > widths && binding > resize && breakpoint > binding);
             Assert.Contains("hero.Visibility == Visibility.Collapsed", probe);
-            Assert.Contains("Get<StackPanel>(page, \"StoreContinueEntry\")", probe);
-            Assert.Contains("entry.Visibility == (episode ? Visibility.Visible : Visibility.Collapsed)", probe);
+            Assert.DoesNotContain("StoreContinueEntry", probe);
+            Assert.Contains("await CheckContinueMenuAsync(page,", probe);
         });
         Test("性能探针校验清理前命中、迟到写回、原图复用及不放大时的实际参数", () =>
         {
