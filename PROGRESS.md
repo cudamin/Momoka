@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 集成置顶切换不再唤出进度条（工作树 58ae/Momoka）
+
+- 分支 `codex/fix-integrated-pin-flash`，基于 `a7701fb0`，修复提交 `e36acee5`；本轮按用户令合入本地 master（合并前 `6c9b6f43`），未推送。点击置顶或取消置顶时，`PlayerPage.OnPointerPressed` 原先会执行 `WakeFully`，把底栏与音量条短暂唤出；现在图钉按下沿用跳过按钮的提前返回方式，不标记事件已处理，保留按钮 Click、窗口置顶与偏好保存路径。
+- TDD：`Momoka.PlayerInputRecoveryTests` 构建时逐字提取本树按下处理器，使用真实 `ChromeReveal`；置顶和取消置顶两个用例在旧代码上均失败，底栏／音量条实际为显示；修复后该专项 46/46、相邻四组回归 63/63、程序集架构 17/17 通过，均无跳过。Shell Release/x64 构建 0 警告 0 错误。证据在分支树 `58ae/Momoka` 的 `artifacts/pin-tdd/`，红绿日志分别为 `red.log`、`green.log`。
+- 合并代码复验：主树 `Momoka.PlayerInputRecoveryTests` 46/46、相邻四组回归 63/63、程序集架构 17/17 通过，均无失败或跳过；Shell Release/x64 构建 0 警告 0 错误。日志在主树 `artifacts/pin-merge-e36acee5/`。本轮仅合并，未运行实窗探针或刷新主快捷方式；第 335 条仍开放。
+- 初轮实窗未验证：`playback` 主屏探针等待 30 秒后因前方其他任务占用超时，未启动本次界面、未取得截图；禁止把匿名按下环当作 WinUI 点击实证。当时工作树根缺少 `libmpv-2.dll`，未运行实际解码或完整发布、未刷新快捷方式。补验入口和范围见待交付批次第 335 条。
+- 后续按用户令提供自行验收入口：从主树根供应与批准清单大小／SHA-256 一致的原生 DLL，再由本树 `tools/publish.ps1 -NoArchive` 从 `e36acee5` 生成 `artifacts/pin-acceptance-e36acee5/publish/win-x64`。发布校验通过（546 文件、290.2 MB），桌面 `置顶修复.lnk` 的目标、工作目录和空参数已在实际用户身份下回读一致；回执在本树 `artifacts/pin-tdd/playable-shortcut.json`，发布日志为 `playable-publish.log`。用户提出合并，尚无实窗验收结果记录。为保留该验收入口和本轮证据，分支、工作树与快捷方式暂留待清理。
+
 # 2026-12-30 订阅库前端页面家族防漏检查
 
 - 结果：新增 `tools/check-frontend-families.py`，把普通库／音乐库／订阅库页签、普通详情／订阅详情标题及封面、普通海报／订阅海报外框收为五个可比较的共享角色。缺省属性、属性元素与消费作用域的局部资源遮蔽都检查；共享样式自然传递时不要求触碰页面，片名行数和内容布局保留职责差异。XAML 引用自动展开订阅库详情海报墙、订阅墙、热门、历史与下级控件。
