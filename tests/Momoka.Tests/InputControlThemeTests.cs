@@ -675,22 +675,23 @@ internal static class InputControlThemeTests
             Assert.Equal("{x:Bind ViewModel.MinimumFileSize, Mode=TwoWay}", (string?)number.Attribute("Value"));
             Assert.Equal("{x:Bind ViewModel.MinimumSizeVisibility, Mode=OneWay}", (string?)number.Attribute("Visibility"));
         });
-        Test("设置输入圆角：两处搜索共用快捷键页尺寸和原生输入模板", () =>
+        Test("设置输入圆角：两处搜索共用快捷键页尺寸、垂直居中和原生输入模板", () =>
         {
             var page = Read("src/Momoka.Shell/Views/SettingsPage.xaml");
             var styles = Read(StylesFile).Root!;
             var outer = Resource(styles, "EgSearchBoxStyle");
             Assert.Equal("{StaticResource DefaultAutoSuggestBoxStyle}", (string?)outer.Attribute("BasedOn"));
-            Assert.Equal(4, outer.Elements().Count());
+            Assert.Equal(5, outer.Elements().Count());
             Assert.Equal("36", Resource(styles, "EgSearchMinHeight").Value);
             Assert.Equal("{StaticResource EgSearchMinHeight}", Value(outer, "MinHeight"));
             Assert.Equal("0", Value(outer, "MinWidth"));
+            Assert.Equal("Center", Value(outer, "VerticalContentAlignment"));
             Assert.Equal(SearchRadius, Value(outer, "CornerRadius"));
             Assert.Equal("{StaticResource EgSearchLeadingTextBoxStyle}", Value(outer, "TextBoxStyle"));
             var inner = Resource(styles, "EgSearchLeadingTextBoxStyle");
             Assert.Equal("{StaticResource AutoSuggestBoxTextBoxStyle}", (string?)inner.Attribute("BasedOn"));
             Assert.Equal(2, inner.Elements().Count());
-            Assert.Equal("32,6,8,6", Value(inner, "Padding"));
+            Assert.Equal("32,0,8,0", Value(inner, "Padding"));
             Assert.Equal(SearchRadius, Value(inner, "CornerRadius"));
             var glyph = Resource(styles, "EgSearchGlyphStyle");
             Assert.Equal("\uE721", Value(glyph, "Glyph"));

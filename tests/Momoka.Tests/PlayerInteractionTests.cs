@@ -163,7 +163,10 @@ internal static class PlayerInteractionTests
             var views = Path.Combine(shell, "Views");
             var chrome = File.ReadAllText(Path.Combine(views, "PlayerPage.Chrome.cs"));
             var page = File.ReadAllText(Path.Combine(views, "PlayerPage.xaml.cs"));
-            foreach (var token in new[] { "_barInput.Present(state.Bar, exit)", "_titleStripInput.Present(state.Title, exit)",
+            foreach (var token in new[] { "_barInput.Present(state.Bar, exit)", "var menuOpen = _holds.HasFlag(ChromeHold.Menu)",
+                "var titleShown = state.Title && !menuOpen", "_titleStripInput.Present(titleShown, menuOpen ? 0 : exit)",
+                "FadeStrip(TitleStrip, titleShown ? _chrome.TitleStrength : 0)", "RenderNetworkSpeed(titleShown ? _chrome.TitleStrength : 0)",
+                "if (changed || reason == ChromeHold.Menu) Render()",
                 "SeekTrack.Opacity = seekOpacity", "!_chrome.Silenced", "!_chrome.WindowDragging", "!_chrome.PictureMenuOpen",
                 "HomeMotion.ShortFadeMilliseconds", "_railInput.AllowInput(wanted > 0)", "!_timelineAccessibility.HighContrast" })
                 Assert.Contains(token, chrome);

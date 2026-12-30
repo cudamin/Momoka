@@ -7,6 +7,12 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 合并界面主题预设与配色预览
+
+- 按用户授权将主题提交 `463d7e83` 与本地 master `6df44044` 整合。保留两边进展、主线第 340 条控制台修复和搜索框居中样式，主题使用第 341 条。仅进展和台账同时在顶部追加发生冲突。主线已增加居中设置，原输入控件测试仍要求四个设置项，整合后复现 50/51；同步验证居中及上下零内边距，未改主线的搜索框实现。
+- 整合源码的 Shell x64 和相关测试 Release 构建均为零警告、零错误；7 组主测试（含搜索框垂直居中检查）384/384、设置 101/101、架构 17/17、页面契约 777/777、补帧设置行 50/50 及回归 31/31。构建初次遇到沙箱中间文件写入权限及两项依赖目录不匹配，用本机用户重建并还原依赖后通过，保留 `integration-*.log`。本轮主屏实拍使用下述主题分支构建。
+- 分支实屏、测试与本地界面体验件按原有相对路径归档到主树 `artifacts/merged-theme-presets-20261230-463d7e83/`，以归档目录内的 `artifacts/theme-presets/verification.md` 为索引；合并与标准清理回执另存归档根。下方历史记录仅代表各自分支版本。未推送。
+
 # 2026-12-30 界面主题预设与配色预览（ce54／codex/theme-presets）
 
 - 以 `2a6f04a2` 为基点，在 `.codex/worktrees/ce54/Momoka` 的「设置 → 界面 → 主题预设」提供 28 套成对深浅配色，显示中文或对应英文名称（晴空蓝／Sky Blue、深海蓝／Deep Sea Blue、雾蓝／Mist Blue 等），已有标识不变。展开、收起均显示左侧 Aa 和名称右侧的背景、卡片、正文、强调色。预设只替换活动档的颜色，保留字体、模式、透明效果；微调后显示自定义，恢复颜色回到该预设。用户已授权本地合并；本节记录分支验收，台账 341 仍开放。
@@ -14,7 +20,64 @@
 - 匿名主屏 `shell-probe-20261230-130327973-29388` 的 `settings` 分区 33/33，退出 0，无屏幕失败。见 `probe-palette/summary.json`、同目录外观与开窗回执及 `screens/logs/`。96 DPI、文字缩放 1、系统深色。28 套逐个切深浅、检查色样与四个实际画刷、保存重读；展开首中尾配色条宽 120，520 窄窗收起宽 49。颜色取消、无效值、自定义与恢复均通过。搜索探针先等待目标行进入视口并获得焦点，再输入下一条，原空态焦点断言保留。
 - 历史：八套版 `probe-final/` 为 30/33（两处遮挡、搜索超时），25 套版 `probe-expanded/` 为 33/33，只有 Aa 的版本 `probe-complete/` 为 32/33（搜索焦点）。首次自定义色测试误套内置 4.5:1 门槛；改为内置 Aa ≥ 4.5:1、自定义遵循实际强调色 ≥ 3:1。失败日志均保留。实屏为中文；真实键鼠、读屏、系统浅色跟随、高对比度、跨 DPI 及英文实屏另验。
 
+# 2026-12-30 合并设置与快捷键搜索框文字居中（用户自行验收）
+
+- 按用户令「合并」，以主树 `cc1de576` 为前件，在隔离工作树整合产品提交 `f38bdb26`；保留主树全屏按钮、音量条样式及两侧进展记录。产品无冲突，仅处理 PROGRESS 顶部追加记录冲突；未推送。
+- 按用户要求自行验收，AI 未运行测试或探针，不为合并补验或发布；主树发布件与主快捷方式沿用原状。
+- 分支体验件归档到主树 `artifacts/merged-settings-search-center-20261230-f38bdb26/`，历史 `artifacts/<路径>` 相对归档根保留；归档摘要清单见 `archive-manifest.json`。合并后按标准 `tools/remove-worktree.ps1` 清理临时分支、工作树及「搜索框居中」快捷方式，实际结果见该归档根 `merge-result.json`、`cleanup.log` 和 `cleanup-receipt.json`。历史体验件对应分支修复，不作为整合代码验收结论。
+
+# 2026-12-30 合并全屏按钮常亮与音量条圆角（用户自行验收）
+
+- 按用户令「合并」，将分支 `fix/fullscreen-button-active` 的 `159eee02`、`8114dc6b`、`e0485517` 整合到本地 master。先在本工作树整合主树前件 `56337143`，保留主树控制台修复、播放浮层测试及两侧全部进展记录；产品无冲突，仅合并 PROGRESS 顶部追加记录。主树本机配置不纳入提交，未推送。
+- 最终范围为真实全屏时右下角按钮常亮，以及集成音量侧轨外框、内部白色填充上下角和静音键统一圆角；窗口 2 DIP，最大化／全屏 3 DIP。按用户要求自行验收，AI 未运行测试或探针，不为合并补验或发布，主树发布件与主快捷方式保留原状。
+- 分支日志和历史验收程序归档到主树 `artifacts/merged-fullscreen-controls-20261230-e0485517/`，历史 `artifacts/<路径>` 相对该归档根保留。归档摘要清单和实际合并结果见同根 `archive-manifest.json`、`merge-result.json`；标准 `tools/remove-worktree.ps1` 同次清理已合入工作树、临时分支与「全屏按钮常亮」快捷方式，实际清理结果见 `cleanup.log`、`cleanup-receipt.json`。历史程序仅对应分支 `e0485517`，不作最终主树验收结论。
+
+# 2026-12-30 补齐音量填充内部圆角（用户自行验收）
+
+- 本树 `C:/Users/89400/.codex/worktrees/dedd/Momoka`，分支 `fix/fullscreen-button-active`，前件 `8114dc6b`；本条所属提交待合并，未推送。用户截图指出上一轮仅处理外轮廓，白色填充顶部与静音键正上方的底角仍为直角。
+- 垂直滑块轨道与填充保留既有 Rectangle 命名部件，半径绑定音量控件圆角；填充上下四角与外框、静音键共用窗口 2 DIP／最大化和全屏 3 DIP。首次布局和模式变化均同步音量控件圆角，水平时间轴与倍速条模板不变。同步前端一致性说明。
+- 按用户要求自行验收，AI 未运行测试或探针，未启动程序、操作界面或截图。标准发布 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/publish.ps1 -NoArchive -Shortcut -ShortcutName '全屏按钮常亮'` 退出 0，日志 `artifacts/volume-inner-rounded/publish.log`；发布完整性检查通过，545 个文件、290.2 MB，资源、许可及批准载荷检查通过。
+- 桌面 `C:/Users/89400/Desktop/全屏按钮常亮.lnk` 已刷新并在实际桌面用户环境回读，目标为本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录为同一 `win-x64` 目录。内部圆角效果由用户自行验收，不追加统一验证任务。
+
+# 2026-12-30 集成播放音量条圆角（用户自行验收）
+
+- 本树 `C:/Users/89400/.codex/worktrees/dedd/Momoka`，分支 `fix/fullscreen-button-active`，前件 `159eee02`；本条所属提交待合并，未推送。
+- 音量侧轨外框与底部静音键共用 `EgPlayerControlCornerRadius` 和 `PlayerControlCorners`，窗口 2 DIP，最大化／全屏取整到 3 DIP。侧轨内容使用既有合成圆角裁切写法，覆盖满音量填充与静音键状态底色；尺寸变化与档位变化同步更新，避免子层露出直角。同步前端一致性说明。
+- 按用户要求自行验收，AI 未运行测试或探针，未启动程序、操作界面或截图。只读审阅完整差异后，运行生成验收程序必需的标准发布：`powershell -NoProfile -ExecutionPolicy Bypass -File tools/publish.ps1 -NoArchive -Shortcut -ShortcutName '全屏按钮常亮'`。首次受沙箱回收站写入权限限制，日志 `artifacts/volume-rounded/publish.log`；在桌面用户环境沿用同一入口重跑退出 0，日志 `artifacts/volume-rounded/publish-user.log`。发布完整性检查通过，545 个文件、290.2 MB，资源、许可与批准载荷检查通过。
+- 沿用桌面 `C:/Users/89400/Desktop/全屏按钮常亮.lnk`，已在实际桌面用户环境回读：目标为本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录为同一 `win-x64` 目录。保留此前全屏键常亮改动，圆角效果由用户自行验收，不追加统一验证任务。
+
+# 2026-12-30 全屏按钮常亮（用户自行验收）
+
+- 本树 `C:/Users/89400/.codex/worktrees/dedd/Momoka`，分支 `fix/fullscreen-button-active`，基点 `2a6f04a2`；本条所属提交待合并，未推送。
+- 集成播放页右下角全屏键加入既有统计／弹幕按钮的激活态刷新，真实全屏时沿用悬停底色与图标前景，退出全屏清除局部画刷，最大化不点亮。自动全屏与重新进入播放页复用现有排版刷新；独占 uosc 已有对应激活态，本次沿用。同步前端一致性说明。
+- 按用户要求自行验收，AI 未运行测试或探针，未启动程序、操作界面或截图。仅运行生成验收程序必需的标准发布：`powershell -NoProfile -ExecutionPolicy Bypass -File tools/publish.ps1 -NoArchive -Shortcut -ShortcutName '全屏按钮常亮'`，退出 0；发布完整性检查通过，545 个文件、290.2 MB，批准载荷与许可检查通过。日志 `artifacts/fullscreen-button/publish.log`。本树显式带入与固定批准摘要一致的主树根目录原生依赖，不复用他树编译产物。
+- 桌面 `C:/Users/89400/Desktop/全屏按钮常亮.lnk` 已创建，并在桌面用户环境回读：目标为本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录为同一 `win-x64` 目录。视觉效果由用户自行验收，不追加统一验证任务。
+
+# 2026-12-30 设置与快捷键搜索框文字垂直居中（分支 codex/settings-search-center）
+
+- 工作树 `C:/Users/89400/.codex/worktrees/ea35/Momoka`，分支 `codex/settings-search-center`，基点 `56337143`；未合并、未推送，修复提交为本节所在提交。
+- 按用户两张截图读取左栏 `SettingsSearchBox`、快捷键页 `ShortcutSearchBox` 与 WinUI 2.7.0 原生模板。两处共用 `EgSearchBoxStyle`，原生外层默认 `VerticalContentAlignment=Stretch` 并将其传给内部文字框、输入区与占位文字。共享样式改为显式 `Center`，左侧图标搜索文字内边距由 `32,6,8,6` 改为 `32,0,8,0`，同步前端一致性参数；其他共用该外层样式的搜索入口也采用垂直居中。
+- 按用户要求自行验收，AI 未运行测试或探针，未启动应用、操作界面或截图取证；不自动追加待统一验证任务。
+- 本地体验入口由 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '搜索框居中'` 生成，退出 0，545 文件／192.1 MB，资源、许可与依赖校验通过。桌面「搜索框居中」指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`；不含 libmpv，仅供本轮界面自行验收。
+
+# 2026-12-30 合并 Emby 控制台显示修复（已合入本地 master，未推送）
+
+- 按用户令「合并」，在隔离工作树以主树最新 `cd594569` 为前件整合产品提交 `026a6829`，保留主树并行会话刚提交的播放浮层测试与进展记录；六个变更文件自动合并，无产品冲突。主树本机配置不纳入本次提交。
+- 本轮仅合并，不触发全量验证、探针或发布。先前 20 项契约与 34 项匿名 DOM 通过仍只证明分支代码，真实 WebView2／原生启动未验状态与第 340 条开放状态保留。主树发布件与主快捷方式沿用原状。
+- 分支证据、匿名静态源码和本地体验产物归档到主树 `artifacts/merged-dashboard-display-20261230-026a6829/`，历史路径相对该目录保留；按文件摘要核对归档，并通过标准 `tools/remove-worktree.ps1` 同次清理临时工作树、分支和「控制台显示修复」快捷方式。清理结果保存在归档根 `cleanup.log`／`cleanup-receipt.json`。
+
+# 2026-12-30 Emby 控制台播放卡片与标题图标修复（分支历史 codex/fix-dashboard-display）
+
+- 工作树 `C:/Users/89400/.codex/worktrees/78f7/Momoka`，基点 `2a6f04a2`，未合并、未推送，登记批次 340。按截图核对 Emby 4.10.3.0 的无鉴权静态 `dashboard/dashboard.html`、`dashboard/dashboard.css`、`modules/cardbuilder/cardbuilder.js`／`card.css` 和 `modules/emby-elements/emby-button/emby-button.js`，资源摘要见 `artifacts/dashboard-display/upstream-source-hashes.json`；未登录、播放或写服务器。
+- 撤掉媒体卡 `.visualCardBox` 被通用面板规则加入的内边距，保留其表面与圆角，让会话海报与绝对定位进度条继续共用原点。辅助文字与按钮的字体规则排除图标类，活动日志的 `md-icon secondaryText` 箭头恢复网页图标字族，普通说明与文字按钮保留 Momoka 字体。
+- TDD 先在旧生产代码运行新增回归：浏览器 32/34，失败 2、跳过 0；箭头实际用了正文字体，进度条比海报底部高 20px。修复后 `tests/Momoka.ServerSettingsTabs.Tests/Run-Fixture.ps1`（本机 Node、Playwright 与 Edge）服务器契约 20/20、匿名 DOM 34/34，失败 0、跳过 0、外部请求 0、页面错误 0；Release Core 与测试构建 0 警告、0 错误。
+- 红绿报告、实际命令对应的构建／契约／浏览器日志、字体读数、几何 JSON 与深浅主题 1000／360px 四张截图保存在 `artifacts/dashboard-display/red/`、`green/`。截图是匿名浏览器渲染，不等于真实 WebView2 实屏；字体测试核对计算字族，未验证真实图标字体加载。真实服务器界面、原生 WebView2、其他 DPI／高对比度保留补验入口，未运行全量闸门。
+- 本地体验入口：`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '控制台显示修复'` 退出 0，545 文件／192.1 MB，资源、许可与依赖校验通过，未携带 libmpv。桌面「控制台显示修复」已在真实用户环境回读，目标和工作目录指向本树 `artifacts/desktop-preview/publish/win-x64/`，空参数，回执 `artifacts/dashboard-display/shortcut-receipt.json`。这不是完整闸门 3 或发行件。
+- 原生启动取证 Doctor 检出另一工作树的 Momoka 实例占用单实例，按规则未启动、未结束已有进程；首份检查保留 `artifacts/dashboard-display/native-launch/plan.json`。本轮未取得原生启动／控制台实屏通过，正常关闭现有实例后可通过上述独立快捷方式补验。
+
 # 2026-12-30 待交付副屏验收：原生事件测试遵守生命周期闸门
+
+- 首次冻结回归 79/80 套通过，主测试 6568/6569、跳过 0，唯一失败是标题浮层旧源码接线断言未跟随菜单立即收起语义；原日志保留 artifacts/delivery/20261230-secondary/regressions-frozen/Momoka.Tests/run.log。仅更新相关测试接线并在现有动效夹具逐字链接 PlayerChromeStrip，补 Full／Reduced／Off 输入与焦点收尾、零时长打断和迟到回调 4 项行为回归；未改生产。Release 构建 0 警告 0 错误，PlayerInteractionTests 40/40、Momoka.UiMotionTests 540/540，文档、Agent 文档、文档命令与差异检查通过，证据在 artifacts/delivery/20261230-secondary/title-strip-fix/；本条不代替新冻结点的完整回归或副屏探针。
 
 - 首轮完整回归的主测试在音乐 FileLoaded 用例以 0xC0000005 退出：旧夹具先销毁生命周期闸门，再反射绕过闸门调用生产 dispatcher，空上下文进入新增的原生网络属性读取。生产 EventLoop 唯一调用点本就通过 `Guard`／`_apiGate.Run` 串行分派，本次不改生产。首份崩溃栈保留 `artifacts/delivery/20261230-secondary/regressions/Momoka.Tests/run.log`。
 - 主测试改为走真实闸门并断言销毁后不进入 dispatcher、不发布 Loaded 或视频窗口状态；有效纯音频加载覆盖移到逐字链接生产实现的 `Momoka.LibMpvEndFileTests` 托管原生边界，新增加载、首次加载前销毁和加载后销毁共 3 项，核对网络身份、零视频兜底读写、迟到事件零读取／发布及只销毁一次。未删除有效加载行为覆盖，也未以空句柄触碰真实 DLL。

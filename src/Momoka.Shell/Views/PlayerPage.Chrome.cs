@@ -573,11 +573,15 @@ public sealed partial class PlayerPage
     internal void ApplyRailScale(bool fullscreen)
     {
         var size = fullscreen ? FullscreenRailSize : WindowRailSize;
+        var corners = PlayerControlCorners(fullscreen);
         Rail.Width = size;
+        Rail.CornerRadius = corners;
         Rail.Margin = new Thickness(0, Rail.Margin.Top, fullscreen ? FullscreenRailInset : WindowRailInset, Rail.Margin.Bottom);
         VolumeSlider.Width = size;
+        VolumeSlider.CornerRadius = corners;
         MuteButton.Width = MuteButton.Height = size;
-        MuteButton.CornerRadius = PlayerControlCorners(fullscreen);
+        MuteButton.CornerRadius = corners;
+        ClipRailContent();
         MuteGlyph.FontSize = SilentGlyph.FontSize = fullscreen ? FullscreenRailGlyph : WindowRailGlyph;
         var mark = fullscreen ? 7.8 : 6.0;
         VolumeHundredMark.BorderThickness = new Thickness(mark, 0, mark, 0);
