@@ -35,6 +35,19 @@ internal static class Program
         RegisterBoundaryMatrix();
         RegisterEntryAndReturnGuards();
         RegisterNormalBehavior();
+        TestHarness.Test("R-045 播放页每次分离只收起一次倍速菜单，重新附加后可再次收起", () =>
+        {
+            using var f = new Fixture();
+            Assert.Equal(0, f.Page.SpeedMenuHideCalls);
+            f.Page.Detach();
+            Assert.Equal(1, f.Page.SpeedMenuHideCalls);
+            f.Page.Detach();
+            Assert.Equal(1, f.Page.SpeedMenuHideCalls);
+            f.Page.Attach(f.Vm, f.Shell, f.Window);
+            Assert.Equal(1, f.Page.SpeedMenuHideCalls);
+            f.Page.Detach();
+            Assert.Equal(2, f.Page.SpeedMenuHideCalls);
+        });
         TestHarness.Test("R-045 窗口缩放事件：附加、分离与关闭保留实际订阅边界", () =>
         {
             using var f = new Fixture();

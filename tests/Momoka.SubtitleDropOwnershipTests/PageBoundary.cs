@@ -13,6 +13,8 @@ public sealed partial class PlayerPage
 {
     private readonly InertLifetime _ticker = new();
     private readonly InertLifetime _videoTarget = new();
+    private readonly SpeedMenuStub _speedMenu = new();
+    internal int SpeedMenuHideCalls => _speedMenu.HideCalls;
     internal InertLifetime Bindings { get; } = new();
     internal bool StageActive => _onStage;
     internal string CursorWakeReason => _woke;
@@ -51,6 +53,12 @@ public sealed partial class PlayerPage
     private void EndWindowDrag() { }
     private void DropTapHold() { }
     private void SetCursorHidden(bool hidden) => _cursorHidden = hidden;
+
+    private sealed class SpeedMenuStub
+    {
+        internal int HideCalls { get; private set; }
+        internal void Hide() => HideCalls++;
+    }
 }
 
 public sealed class ShellPage;
