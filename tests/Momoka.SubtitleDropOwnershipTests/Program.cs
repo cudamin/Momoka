@@ -35,6 +35,19 @@ internal static class Program
         RegisterBoundaryMatrix();
         RegisterEntryAndReturnGuards();
         RegisterNormalBehavior();
+        TestHarness.Test("R-045 播放页每次分离只通知一次底栏菜单关闭，重新附加后可再次关闭", () =>
+        {
+            using var f = new Fixture();
+            Assert.Equal(0, f.Page.CloseTransportMenuCalls);
+            f.Page.Detach();
+            Assert.Equal(1, f.Page.CloseTransportMenuCalls);
+            f.Page.Detach();
+            Assert.Equal(1, f.Page.CloseTransportMenuCalls);
+            f.Page.Attach(f.Vm, f.Shell, f.Window);
+            Assert.Equal(1, f.Page.CloseTransportMenuCalls);
+            f.Page.Detach();
+            Assert.Equal(2, f.Page.CloseTransportMenuCalls);
+        });
         TestHarness.Test("R-045 窗口缩放事件：附加、分离与关闭保留实际订阅边界", () =>
         {
             using var f = new Fixture();
@@ -46,6 +59,7 @@ internal static class Program
             f.Page.Attach(f.Vm, f.Shell, f.Window);
             Assert.Equal(1, f.Window.ClientSizeChangingSubscriptions);
             f.Page.Shutdown();
+            Assert.Equal(2, f.Page.CloseTransportMenuCalls);
             Assert.Equal(0, f.Window.ClientSizeChangingSubscriptions);
             Assert.True(f.Window.RaiseClientSizeChanging());
         });

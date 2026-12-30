@@ -136,6 +136,22 @@ internal static class MenuInputTests
             page.KeyboardSpeedMenu.Hide();
         });
 
+        Test("底栏菜单：重复收起只关闭一次键盘倍速，重新打开后可以再次关闭", () =>
+        {
+            var page = new PlayerPage();
+            var closed = 0;
+            page.KeyboardSpeedMenu.Closed += (_, _) => closed++;
+            page.KeyboardSpeedMenu.Show();
+            page.Reenter();
+            page.Reenter();
+            Assert.Equal(1, closed);
+            Assert.False(page.KeyboardSpeedMenu.IsOpen);
+            page.KeyboardSpeedMenu.Show();
+            page.Reenter();
+            Assert.Equal(2, closed);
+            Assert.False(page.KeyboardSpeedMenu.IsOpen);
+        });
+
         Test("底栏菜单：码率接替版本菜单，重入后迟到的码率关闭不影响新弹幕面板", () =>
         {
             var page = new PlayerPage();

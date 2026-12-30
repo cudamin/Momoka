@@ -13,6 +13,7 @@ public sealed partial class PlayerPage
 {
     private readonly InertLifetime _ticker = new();
     private readonly InertLifetime _videoTarget = new();
+    internal int CloseTransportMenuCalls { get; private set; }
     internal InertLifetime Bindings { get; } = new();
     internal bool StageActive => _onStage;
     internal string CursorWakeReason => _woke;
@@ -25,7 +26,7 @@ public sealed partial class PlayerPage
     private void StopPlayerMotion() { }
     private void CompletePlayerExit() { }
     private void StopSkipCountdown() { }
-    private void CloseTransportMenus() { }
+    private void CloseTransportMenus() => CloseTransportMenuCalls++;
     private void StopWatchdog() { }
     private void ArrangeTransport() { }
     private void RenderDanmakuHeat() { }
