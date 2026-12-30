@@ -692,6 +692,9 @@ internal static class InputControlThemeTests
             Assert.Equal("{StaticResource AutoSuggestBoxTextBoxStyle}", (string?)inner.Attribute("BasedOn"));
             Assert.Equal(2, inner.Elements().Count());
             Assert.Equal("32,0,8,0", Value(inner, "Padding"));
+            var searchProbe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.Shortcuts.cs"));
+            Assert.Contains("box.VerticalContentAlignment == VerticalAlignment.Center", searchProbe);
+            Assert.Contains("input.Padding == new Thickness(32, 0, 8, 0)", searchProbe);
             Assert.Equal(SearchRadius, Value(inner, "CornerRadius"));
             var glyph = Resource(styles, "EgSearchGlyphStyle");
             Assert.Equal("\uE721", Value(glyph, "Glyph"));

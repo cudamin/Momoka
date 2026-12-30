@@ -836,7 +836,8 @@ internal sealed partial class ShellNavigationProbe
                 + $"padding={input.Padding} radius={frame.CornerRadius} glyphCenter={x:0.##},{y:0.##} font={input.FontSize} "
                 + $"focus={input.FocusState} length={input.Text.Length} suggestions={box.IsSuggestionListOpen}\n");
             Check(box.MinHeight == 36 && box.MinWidth == 0 && box.ActualHeight >= 35.5 && frame.ActualHeight > 0
-                && input.Padding == new Thickness(32, 6, 8, 6) && frame.CornerRadius == new CornerRadius(10),
+                && box.VerticalContentAlignment == VerticalAlignment.Center && input.Padding == new Thickness(32, 0, 8, 0)
+                && frame.CornerRadius == new CornerRadius(10),
                 state + box.Name + " 没有采用快捷键搜索的尺寸、文字留白和圆角");
             Check(icon.Glyph == "\uE721" && PanelVisible(icon) && Same(x, 16) && Same(y, box.ActualHeight / 2),
                 state + box.Name + " 放大镜没有对齐左侧 32 DIP 图标槽");

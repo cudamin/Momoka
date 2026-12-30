@@ -138,9 +138,13 @@ internal sealed partial class ShellNavigationProbe
                         { ("text", text), ("password", password), ("search", searchInput), ("number", numberInput), ("multiline", multiline) })
                     {
                         Require(entry.Control.Focus(FocusState.Programmatic), $"{entry.Name} 不能取得焦点");
+                        await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(entry.Control.XamlRoot), entry.Control)
+                            && entry.Control.FocusState != FocusState.Unfocused);
                         await LayoutAsync(card);
+                        await WaitForDiagnosticsFrameAsync();
                         var border = Descendants(entry.Control).OfType<Border>().Single(control => control.Name == "BorderElement");
-                        Require(IsNeutralInputBorder(border.BorderBrush, expected), $"{theme.Id}/{entry.Name} 的真实模板仍有主题色外圈");
+                        Require(IsNeutralInputBorder(border.BorderBrush, expected),
+                            $"{theme.Id}/{entry.Name} 的真实模板描边不符，预期 {expected}，实际 {(border.BorderBrush as SolidColorBrush)?.Color}，焦点 {entry.Control.FocusState}，主题 {card.ActualTheme}");
                         Require(border.Background is SolidColorBrush fill && fill.Color == background,
                             $"{theme.Id}/{entry.Name} 聚焦时退回卡片底色");
                         Require(border.BorderThickness.Left > 0 && border.BorderThickness.Right > 0,
@@ -179,7 +183,7 @@ internal sealed partial class ShellNavigationProbe
                         Require(border.CornerRadius == new CornerRadius(10), "快捷键抓取时恢复了旧圆角");
                         Require(border.Background is SolidColorBrush shortcutFill && shortcutFill.Color == background,
                             $"{theme.Id} 快捷键抓取仍用卡片底色");
-                        Require(IsNeutralInputBorder(shortcut.FocusVisualPrimaryBrush, ThemeHost.ToColor(theme.Colors.Text)),
+                        Require(IsNeutralInputBorder(shortcut.FocusVisualPrimaryBrush, ThemeHost.ToColor(applied.Colors.Text)),
                             "快捷键的系统键盘焦点仍使用强调色");
                         await SaveProbeScreenAsync($"input-focus-{theme.Id}-{width}-shortcut-screen.png");
                     }
