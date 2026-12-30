@@ -112,6 +112,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     private readonly MenuRequestGate _episodeMenuGate = new();
 
     private readonly MenuRequestGate _versionMenuGate = new();
+    internal PlayerBitrateMenu Bitrates { get; }
 
     private readonly MenuRequestGate _pictureMenuGate = new();
 
@@ -311,6 +312,8 @@ public sealed partial class PlayerViewModel : ObservableObject
         _ui = ui;
         _dandanPlay = dandanPlay;
         _playerCapabilities = playerCapabilities;
+        Bitrates = new(playback, () => OnPropertyChanged(nameof(Bitrates)), () => HeadlessPlayback,
+            ReplaceBitrateAsync, message => Noticed?.Invoke(message, InfoBarSeverity.Warning), _lifetime.Token);
         DanmakuMatches = danmakuMatches;
         _danmakuHost = new PlayerDanmakuHost(_playback, _settings, _session, fonts ?? new FontLibrary(),
             OnDanmakuNotice, ShellPrefs.ApplyDanmaku,
@@ -345,6 +348,8 @@ public sealed partial class PlayerViewModel : ObservableObject
         _playback.StatusUpdated += OnStatusChanged;
         _playback.TracksUpdated += OnTracksChanged;
         _playback.NowPlayingUpdated += OnNowPlayingChanged;
+        _playback.NowPlayingUpdated += OnBitratePlaybackChanged;
+        _session.PermissionsChanged += OnBitratePermissionsChanged;
         _playback.VideoWindowUpdated += OnVideoWindowMessage;
         _playback.WindowPinChanged += OnWindowPinChanged;
         ShellPrefs.ShortcutsChanged += NativeShortcutsChanged;
@@ -384,6 +389,9 @@ public sealed partial class PlayerViewModel : ObservableObject
         _playback.StatusUpdated -= OnStatusChanged;
         _playback.TracksUpdated -= OnTracksChanged;
         _playback.NowPlayingUpdated -= OnNowPlayingChanged;
+        _playback.NowPlayingUpdated -= OnBitratePlaybackChanged;
+        _session.PermissionsChanged -= OnBitratePermissionsChanged;
+        Bitrates.Refresh(false);
         _playback.VideoWindowUpdated -= OnVideoWindowMessage;
         ShellPrefs.ShortcutsChanged -= NativeShortcutsChanged;
         _nativeShortcutLayoutTimer?.Stop();

@@ -90,7 +90,7 @@ The escaping rule from the Emby skill still holds: `{subtitleId}` is a plugin-ma
 
 Jellyfin additionally documents `POST /Sessions/Playing/Ping` (the progress heartbeat needs a `playSessionId`), `POST /Sessions/Capabilities` and `/Sessions/Capabilities/Full`. A third-party compatibility note in the scratch tree reports that official clients call the capabilities route immediately after login and treat a 404 as fatal — worth knowing if progress reporting is added, and worth verifying rather than copying.
 
-`PlaybackInfo` has the same status in both products: documented at `GET`/`POST /Items/{itemId}/PlaybackInfo`, and not used by this client.
+For manual bitrate selection, `POST /Items/{itemId}/PlaybackInfo` confirms the selected source and play session. Request `GET /Videos/{itemId}/master.m3u8` with explicit video and audio limits and stop with `DELETE /Videos/ActiveEncodings`. Keep the configured base path and Jellyfin authorization header. Checked against `jellyfin/jellyfin` tag `v10.10.7`, `Jellyfin.Api/Controllers/{MediaInfoController,DynamicHlsController,HlsSegmentController}.cs`. Live transcoding remains unverified.
 
 ## User state
 

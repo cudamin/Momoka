@@ -16,6 +16,8 @@ internal static class TestFixtureCommands
             return FnNasLibraryDisplayViewTests.Run(layoutShell, layoutRoot);
         if (args is ["playback-http-native-probe", var probeDll])
             return PlaybackHttpNativeProbe.Run(probeDll);
+        if (args is ["transcode-native-probe", var hlsDll])
+            return TranscodingTests.RunNative(hlsDll);
         if (args is ["fnnas-subtitle-native-fixture", var subtitleDll])
             return FnNasMediaTests.RunNativeSubtitle(subtitleDll);
         if (args is ["moviepilot-subscription-history-fixture", var historyShell, var historyRoot])

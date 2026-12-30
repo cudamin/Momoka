@@ -317,6 +317,7 @@ public sealed class LibMpvBackend(
         Set(context, "save-position-on-quit", "no");
 
         Set(context, "start", FormatSeconds(request.StartSeconds));
+        if (request.StartPaused) Set(context, "pause", "yes");
 
         foreach (var (name, value) in MpvTrackOptions.ForFile(request, resetMissing: false))
             Set(context, name, value);

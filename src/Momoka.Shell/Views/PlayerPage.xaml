@@ -1200,6 +1200,11 @@
                          MOMOKA[controls]），净宽＝行内缝＋一格（窗口 2＋32、全屏 3＋42）。这边把空位写成
                          AudioButton 的右边距（＝格宽，XAML 初值 32 是窗口档），行缝由 StackPanel 的 Spacing 在
                          它右侧补上，全屏键照旧钉在右缘；全屏/最大化档随 ApplyTransportScale 摆成 42。 -->
+                    <Button x:Name="BitrateButton" x:Uid="PlayerPage_BitrateButton" Style="{StaticResource TransportButtonStyle}" Visibility="Collapsed">
+                        <FontIcon Glyph="&#xE86F;" Style="{StaticResource TransportGlyphStyle}" />
+                        <Button.Flyout><MenuFlyout x:Name="BitrateMenu" Placement="Top" Opening="OnBitrateMenuOpening"
+                                    MenuFlyoutPresenterStyle="{StaticResource PlayerMenuPresenterStyle}" /></Button.Flyout>
+                    </Button>
                     <Button x:Name="SubtitleButton" x:Uid="PlayerPage_SubtitleButton" Style="{StaticResource TransportButtonStyle}" >
                         <FontIcon Glyph="&#xED1E;" Style="{StaticResource TransportGlyphStyle}" />
                         <Button.Flyout><MenuFlyout x:Name="SubtitleMenu" Placement="Top" Opening="OnSubtitleMenuOpening"

@@ -17,7 +17,7 @@ description: "Momoka 与 Emby Server 的 REST 协议层：基址、鉴权头、�
 
 ## 最容易猜错的三处
 
-1. **客户端不调用 `/Items/{Id}/PlaybackInfo`。** 播放地址由 `EmbyUrl.Stream` 拼成 `Videos/{itemId}/stream{ext}?Static=true&MediaSourceId=…`。将来接转码决策、直连判断或媒体源切换才需要 PlaybackInfo，现在没有。
+1. **原画默认直放。** `EmbyUrl.Stream` 使用静态地址。需要确认转码能力或明确选择码率时，`EmbyClient.Transcoding` 对所选版本发 `POST /Items/{Id}/PlaybackInfo`，验证权限、源和会话后生成 HLS 请求。协议和结束会话见[播放接口](references/endpoints.md#播放)。
 2. **规格有缺口。** 4.10.0.40 未登记客户端在用的 `Notifications/Services`、`Notifications/Services/Configured`，以及通知选项用的 `GET Users` 和 `GET Library/VirtualFolders`；后两条返回列表，不能换成返回分页的 `*Query`。规格缺项不证明接口不存在，源码调用也不证明当前服务器支持；发现新缺口登记到 [接口清单](references/endpoints.md#规格缺口)。
 3. **参数名不同不等于接口不同。** 客户端用 `{itemId}` / `{Connection.UserId}`，规格用 `{Id}` / `{UserId}`；按结构和 HTTP 方法对，别按字面量 grep。例如 `Users/{Connection.UserId}/Items/{itemId}` 对应 `/Users/{UserId}/Items/{Id}`，`Items/{itemId}/Images/{imageType}` 对应 `/Items/{Id}/Images/{Type}`。章节图仍走 `/Items/{Id}/Images/{Type}/{Index}` 且 `Type=Chapter`。
 

@@ -48,6 +48,10 @@ MoviePilot 查找 Jellyfin 中已入库的对应条目时，分页读取当前�
 
 验证使用 `JellyfinProtocolTests`、`JellyfinWebConsoleTests`、`ServerAccessTests`、`ServerSettingsTests`、`LibraryBrowseTests`、`LibraryRecommendedTests`、`ItemMenuTests`，以及 `LibraryResumePagingTests` 的「Jellyfin 接下来看页走 Shows/NextUp 分页并收起排序／筛选／随机／字母条」「首页聚合隐藏」「角标总数」与「首页接下来照网页端关 resumable、带 365 天起点」四条；协议层另有「Jellyfin 首页接下来照网页端关闭 resumable 并带 365 天日期起点」和 Emby 的「首页不拼 Jellyfin 参数」两条；`HomeNextUpTextTests` 与上述首页用例另行核对卡片第一行剧名、第二行 `SxxExx - 集名`，并确认其它排仍保留原 `CardSubtitle`。并通过 `--probe-shell` 的「非管理员账号隐藏服务器管理入口」用例检查 Jellyfin 五组目录、插件页、媒体资料管理器、非管理员隐藏、宽窄导航和切回 Emby 的恢复。Jellyfin 媒体库另有「Jellyfin 媒体库标签、排序、筛选、布局与建议」用例，使用假 Jellyfin 传输逐项检查分类栏、排序菜单与默认值、复选框筛选、布局菜单、海报卡片、合集、建议货架和剧集页，并保存界面截图；它不连接真实服务器。真实 Jellyfin 写入与真实播放按主规则的授权档另行验证；本轮在 10.10.7 服务器上以只读方式核对了公开信息、管理页路由、同文档切页和皮肤，未修改服务器设置。**新增的媒体库界面只在假传输与假数据上验证过，尚未在真实 Jellyfin 库上核对选项结果与视觉密度。**
 
+## 手动选择播放码率
+
+默认以原画起播。账号允许且当前媒体版本可转码时，播放器在字幕左侧显示「选择码率」。可以切换到服务端 HLS 流，也可以切回原画。转码协议仅做离线验证，真实 Jellyfin 转码待验。下方的历史实测仅涵盖原画。
+
 ## 实服播放与续播（2026-10-26）
 
 Jellyfin **10.10.7** 已验证保存登录恢复、3 个媒体库读取、电影详情、原始媒体 Range 206，以及内置 libmpv／独占管线的真实原画播放、暂停、定位、停止进度保存和再次续播。服务端会话为 `DirectStream`，没有转码信息；两场播放的进度和停止上报零失败，第二场准确从前一场保存位置开始。此前缺少媒体文件的样例现在返回完整媒体流与可读取的文件，本轮没有更改服务器挂载或重扫库。

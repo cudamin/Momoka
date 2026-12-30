@@ -50,6 +50,7 @@ public sealed class EmbyUserPolicy
     /// 未知按可用处理，真没权限由服务器拒绝。
     /// </summary>
     public bool? EnableContentDownloading { get; set; }
+    public bool? EnableVideoPlaybackTranscoding { get; set; }
 
     /// <summary>用户策略里的「允许删除媒体」。菜单据此收起删除入口。</summary>
     public bool? EnableContentDeletion { get; set; }
@@ -75,6 +76,7 @@ public sealed class EmbyUserPolicy
         {
             IsAdministrator = permissions.IsAdministrator,
             CanDownload = permissions.CanDownload,
+            CanTranscodeVideo = EnableVideoPlaybackTranscoding,
             CanDeleteContent = permissions.CanDeleteContent,
             CanManageSubtitles = permissions.CanManageSubtitles,
             CanManageCollections = permissions.CanManageCollections,
@@ -209,6 +211,7 @@ public sealed record EmbyConnection(
     /// </para>
     /// </summary>
     public bool? CanDownload { get; init; }
+    public bool? CanTranscodeVideo { get; init; }
 
     /// <summary>账号能不能删媒体（用户策略里的 <c>EnableContentDeletion</c>）；null 表示还没问到。</summary>
     public bool? CanDeleteContent { get; init; }

@@ -170,9 +170,9 @@ namespace Microsoft.UI.Xaml.Controls
         public void ScrollTo(double horizontal, double vertical, ScrollingScrollOptions options) => VerticalOffset = vertical;
     }
     public sealed class ItemsViewItemInvokedEventArgs : EventArgs { public object? InvokedItem { get; init; } }
-    public sealed class TextBox : Microsoft.UI.Xaml.FrameworkElement
+    public sealed class TextBox : Control
     {
-        public string Name { get; init; } = "TextBox";
+        public TextBox() => Name = "TextBox";
         public string Text { get; set; } = "";
         public string PlaceholderText { get; set; } = "";
         public bool IsReadOnly { get; set; }

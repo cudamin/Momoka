@@ -380,6 +380,7 @@ public sealed class ServerCapabilities(EmbySession session) : IServerCapabilitie
                     var confirmed = session.ConfirmCollectionPermission(source, permissions.CanManageCollections, revision,
                         permissions.CanUploadSubtitles, confirmUpload: source.Connection.IsJellyfin,
                         administrator: permissions.IsAdministrator, confirmAdministrator: kind == MediaServerKind.FnNas,
+                        transcodeVideo: user.Policy?.EnableVideoPlaybackTranscoding,
                         conversion: permissions.CanConvertMedia, confirmConversion: kind == MediaServerKind.Emby);
                     if (confirmed >= 0 && source.PermissionRevision == confirmed)
                     {

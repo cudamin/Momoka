@@ -49,6 +49,27 @@ internal static class ItemBatchTests
                 Assert.NotNull(typeof(EmbyClient).GetMethod(name), name);
             Assert.NotNull(typeof(EmbyItem).Assembly.GetType("Momoka.Emby.EmbyConversionSelection"));
         });
+        Test("Emby权限刷新：后台转换与播放转码独立变化，未返回转换权限时收回旧授权", () => Run(async () =>
+        {
+            using var fixture = new Fixture(MediaServerKind.Emby);
+            var capabilities = new ServerCapabilities(fixture.Session);
+            fixture.Http.Answer("System/Info", "{}");
+            async Task Refresh(string policy, bool? conversion, bool transcode)
+            {
+                fixture.Http.Answer("Users/user", "{\"Policy\":" + policy + "}");
+                var revision = fixture.Source.PermissionRevision;
+                await capabilities.ProbeAsync();
+                Assert.Equal(revision + 1, fixture.Source.PermissionRevision);
+                Assert.Equal(conversion, capabilities.PermissionsFor(fixture.Source.Key).CanConvertMedia);
+                Assert.Equal(conversion, fixture.Source.CurrentConnection.CanConvertMedia);
+                Assert.Equal(transcode, fixture.Source.CurrentConnection.CanTranscodeVideo);
+            }
+
+            await Refresh("""{"EnableMediaConversion":false,"EnableVideoPlaybackTranscoding":true}""", false, true);
+            await Refresh("""{"EnableMediaConversion":true,"EnableVideoPlaybackTranscoding":true}""", true, true);
+            await Refresh("""{"EnableMediaConversion":true,"EnableVideoPlaybackTranscoding":false}""", true, false);
+            await Refresh("{}", null, false);
+        }));
         Test("Emby转换策略：明确授权经过用户映射与来源能力读取，管理员不代替转换权限", () =>
         {
             using var fixture = new Fixture(MediaServerKind.Emby);

@@ -3,6 +3,8 @@ using System.Net;
 using System.Net.Sockets;
 using Momoka.Diagnostics;
 using Momoka.Emby;
+using Momoka.Infrastructure;
+using Momoka.Media;
 
 namespace Momoka.Playback;
 
@@ -39,7 +41,10 @@ public sealed class PlaybackHttpTransport : IAsyncDisposable
     private readonly HttpClient _http;
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly ConcurrentDictionary<string, Uri> _resources = new(StringComparer.Ordinal);
+    private sealed record Resource(Uri Url, int? PlaylistDepth = null, bool IsSegment = false);
+    private readonly ConcurrentDictionary<string, Resource> _resources = new(StringComparer.Ordinal);
+    private readonly TranscodeMedia? _transcode;
+    private readonly ConcurrentDictionary<Uri, TranscodePlaylist>? _initialPlaylists;
     private readonly ConcurrentDictionary<string, string> _mapped = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<long, Task> _requests = new();
     private readonly ConcurrentDictionary<long, TcpClient> _clients = new();
@@ -64,6 +69,8 @@ public sealed class PlaybackHttpTransport : IAsyncDisposable
     {
         EmbyHttpRedirect.Validate(request.MediaUrl);
         _origin = request.MediaUrl;
+        _transcode = request.Transcode;
+        if (_transcode is not null) _initialPlaylists = new(_transcode.Playlists);
         _headers = request.HttpHeaders.ToArray();
         _fnNasSubtitles = request.FnNasSubtitleAuthorization;
         _subtitleLoad = request.SubtitleLoad;
@@ -78,7 +85,10 @@ public sealed class PlaybackHttpTransport : IAsyncDisposable
 
     public PlaybackRequest Prepare(PlaybackRequest request) => request with
     {
-        MediaUrl = new Uri(Map(request.MediaUrl)),
+        MediaUrl = new Uri(_transcode is null ? Map(request.MediaUrl) : MapHls(_origin, 0)),
+        Transcode = null,
+        FnNasSelection = null,
+        PlexSelection = null,
         MediaParts = request.MediaParts.Select(part => part with { MediaUrl = new Uri(Map(part.MediaUrl)) }).ToArray(),
         ExternalSubtitles = request.ExternalSubtitles.Select(resource => new Uri(Map(resource))).ToArray(),
         SelectedExternalSubtitle = request.SelectedExternalSubtitle is { } selected ? new Uri(Map(selected)) : null,
@@ -95,19 +105,31 @@ public sealed class PlaybackHttpTransport : IAsyncDisposable
         var extension = Path.GetExtension(resource.AbsolutePath).ToLowerInvariant();
         if (NestedExtensions.Contains(extension, StringComparer.Ordinal))
             throw new InvalidOperationException("认证播放暂不支持 HLS、DASH 或播放列表，请选择原始媒体文件");
-        return _mapped.GetOrAdd(resource.AbsoluteUri, _ =>
+        return Register(new(resource), extension);
+    }
+
+    private string MapHls(Uri url, int? depth)
+    {
+        var extension = Path.GetExtension(url.AbsolutePath).ToLowerInvariant();
+        return Register(new(url, depth, IsSegment: depth is null), depth.HasValue ? ".m3u8"
+            : extension is ".mp4" or ".m4s" or ".aac" or ".vtt" or ".m4a" ? extension : ".ts");
+    }
+
+    private string Register(Resource resource, string extension) =>
+        _mapped.GetOrAdd((resource.PlaylistDepth?.ToString(CultureInfo.InvariantCulture) ?? (resource.IsSegment ? "s" : "f"))
+            + resource.Url.AbsoluteUri, _ =>
         {
+            if (_resources.Count >= 65_536) throw new InvalidDataException("播放资源数量超过限制");
             var path = _prefix + Guid.NewGuid().ToString("N")
                 + (extension.Length <= 12 && extension.All(character => char.IsAsciiLetterOrDigit(character) || character == '.') ? extension : "");
             _resources[path] = resource;
             return _base + path;
         });
-    }
 
     /// <summary>Track filenames keep the original identity used by initial server-subtitle selection.</summary>
     public string? Original(string? filename) =>
         filename is not null && filename.StartsWith(_base, StringComparison.Ordinal)
-            && _resources.TryGetValue(filename[_base.Length..], out var resource) ? resource.AbsoluteUri : filename;
+            && _resources.TryGetValue(filename[_base.Length..], out var resource) ? resource.Url.AbsoluteUri : filename;
 
     public IReadOnlyList<MpvTrack> OriginalTracks(IReadOnlyList<MpvTrack> tracks) =>
         tracks.Select(track => track with { ExternalFilename = Original(track.ExternalFilename) }).ToArray();
@@ -180,8 +202,22 @@ public sealed class PlaybackHttpTransport : IAsyncDisposable
                     if (name.Equals("If-Range", StringComparison.OrdinalIgnoreCase)) ifRange = value;
                 }
                 disconnected = CancelOnDisconnectAsync(stream, requestLifetime);
-                using var response = await SendAsync(resource, new HttpMethod(start[0]), range, ifRange, requestLifetime.Token).ConfigureAwait(false);
-                if (start[0] == "GET") _subtitleLoad?.Observe(resource, response.StatusCode);
+                if (resource.PlaylistDepth is { } depth)
+                {
+                    requestLifetime.CancelAfter(TimeSpan.FromSeconds(30));
+                    var manifest = await GetPlaylistAsync(resource.Url, depth, start[0] == "HEAD", requestLifetime.Token).ConfigureAwait(false);
+                    var header = $"HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: {manifest.Length}\r\nConnection: close\r\n\r\n";
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes(header), requestLifetime.Token).ConfigureAwait(false);
+                    wroteHeaders = true;
+                    if (start[0] == "GET") await stream.WriteAsync(manifest, requestLifetime.Token).ConfigureAwait(false);
+                    return;
+                }
+                if (resource.IsSegment) requestLifetime.CancelAfter(TimeSpan.FromSeconds(60));
+                using var response = await SendAsync(resource.Url, new HttpMethod(start[0]), range, ifRange, requestLifetime.Token,
+                    transcode: resource.IsSegment).ConfigureAwait(false);
+                if (resource.IsSegment && (!response.IsSuccessStatusCode || response.Content.Headers.ContentEncoding.Count != 0))
+                    throw new InvalidDataException("转码分片不可用");
+                if (start[0] == "GET") _subtitleLoad?.Observe(resource.Url, response.StatusCode);
                 if (IsNestedContent(response.Content.Headers.ContentType?.MediaType))
                     throw new InvalidOperationException("认证播放不支持嵌套清单");
                 await using var body = await response.Content.ReadAsStreamAsync(requestLifetime.Token).ConfigureAwait(false);
@@ -218,7 +254,7 @@ public sealed class PlaybackHttpTransport : IAsyncDisposable
                     await body.CopyToAsync(stream, requestLifetime.Token).ConfigureAwait(false);
                 }
             }
-            catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException
+            catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException or InvalidDataException
                 or InvalidOperationException or EmbyApiException or ObjectDisposedException)
             {
                 // Native and managed diagnostics must not retain URLs, capability paths or header values.
@@ -235,7 +271,24 @@ public sealed class PlaybackHttpTransport : IAsyncDisposable
         }
     }
 
-    private async Task<HttpResponseMessage> SendAsync(Uri resource, HttpMethod method, string? range, string? ifRange, CancellationToken token)
+    private async Task<byte[]> GetPlaylistAsync(Uri url, int depth, bool head, CancellationToken token)
+    {
+        var media = _transcode ?? throw new InvalidOperationException("没有已确认的转码会话");
+        var cache = _initialPlaylists!;
+        if (!(head ? cache.TryGetValue(url, out var playlist) : cache.TryRemove(url, out playlist)))
+        {
+            using var response = await SendAsync(url, HttpMethod.Get, null, null, token, transcode: true).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentEncoding.Count != 0)
+                throw new InvalidDataException("转码播放列表不可用");
+            var bytes = await BoundedResponse.ReadAsync(response.Content, TranscodeStream.ManifestLimit, token,
+                static () => new InvalidDataException("转码播放列表超过大小限制")).ConfigureAwait(false);
+            playlist = media.Parse(url, bytes, depth);
+        }
+        return playlist.Render((target, manifest) => MapHls(target, manifest ? depth + 1 : null));
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(Uri resource, HttpMethod method, string? range, string? ifRange,
+        CancellationToken token, bool transcode = false)
     {
         var authenticated = EmbyHttpRedirect.SameOrigin(_origin, resource);
         for (var hop = 0; ; hop++)
@@ -255,6 +308,7 @@ public sealed class PlaybackHttpTransport : IAsyncDisposable
             if (!EmbyHttpRedirect.IsRedirect(response.StatusCode)) return response;
             using (response)
             {
+                if (transcode) throw new InvalidDataException("转码资源不允许重定向");
                 if (hop >= EmbyHttpRedirect.Limit) throw new InvalidOperationException("播放 HTTP 重定向次数过多");
                 var next = EmbyHttpRedirect.Next(resource, response.Headers.Location, method, response.StatusCode, false);
                 authenticated &= EmbyHttpRedirect.SameOrigin(resource, next);
