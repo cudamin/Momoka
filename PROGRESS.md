@@ -7,6 +7,12 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-30 合并设置与快捷键搜索框文字居中（用户自行验收）
+
+- 按用户令「合并」，以主树 `cc1de576` 为前件，在隔离工作树整合产品提交 `f38bdb26`；保留主树全屏按钮、音量条样式及两侧进展记录。产品无冲突，仅处理 PROGRESS 顶部追加记录冲突；未推送。
+- 按用户要求自行验收，AI 未运行测试或探针，不为合并补验或发布；主树发布件与主快捷方式沿用原状。
+- 分支体验件归档到主树 `artifacts/merged-settings-search-center-20261230-f38bdb26/`，历史 `artifacts/<路径>` 相对归档根保留；归档摘要清单见 `archive-manifest.json`。合并后按标准 `tools/remove-worktree.ps1` 清理临时分支、工作树及「搜索框居中」快捷方式，实际结果见该归档根 `merge-result.json`、`cleanup.log` 和 `cleanup-receipt.json`。历史体验件对应分支修复，不作为整合代码验收结论。
+
 # 2026-12-30 合并全屏按钮常亮与音量条圆角（用户自行验收）
 
 - 按用户令「合并」，将分支 `fix/fullscreen-button-active` 的 `159eee02`、`8114dc6b`、`e0485517` 整合到本地 master。先在本工作树整合主树前件 `56337143`，保留主树控制台修复、播放浮层测试及两侧全部进展记录；产品无冲突，仅合并 PROGRESS 顶部追加记录。主树本机配置不纳入提交，未推送。
@@ -33,6 +39,13 @@
 - 集成播放页右下角全屏键加入既有统计／弹幕按钮的激活态刷新，真实全屏时沿用悬停底色与图标前景，退出全屏清除局部画刷，最大化不点亮。自动全屏与重新进入播放页复用现有排版刷新；独占 uosc 已有对应激活态，本次沿用。同步前端一致性说明。
 - 按用户要求自行验收，AI 未运行测试或探针，未启动程序、操作界面或截图。仅运行生成验收程序必需的标准发布：`powershell -NoProfile -ExecutionPolicy Bypass -File tools/publish.ps1 -NoArchive -Shortcut -ShortcutName '全屏按钮常亮'`，退出 0；发布完整性检查通过，545 个文件、290.2 MB，批准载荷与许可检查通过。日志 `artifacts/fullscreen-button/publish.log`。本树显式带入与固定批准摘要一致的主树根目录原生依赖，不复用他树编译产物。
 - 桌面 `C:/Users/89400/Desktop/全屏按钮常亮.lnk` 已创建，并在桌面用户环境回读：目标为本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录为同一 `win-x64` 目录。视觉效果由用户自行验收，不追加统一验证任务。
+
+# 2026-12-30 设置与快捷键搜索框文字垂直居中（分支 codex/settings-search-center）
+
+- 工作树 `C:/Users/89400/.codex/worktrees/ea35/Momoka`，分支 `codex/settings-search-center`，基点 `56337143`；未合并、未推送，修复提交为本节所在提交。
+- 按用户两张截图读取左栏 `SettingsSearchBox`、快捷键页 `ShortcutSearchBox` 与 WinUI 2.7.0 原生模板。两处共用 `EgSearchBoxStyle`，原生外层默认 `VerticalContentAlignment=Stretch` 并将其传给内部文字框、输入区与占位文字。共享样式改为显式 `Center`，左侧图标搜索文字内边距由 `32,6,8,6` 改为 `32,0,8,0`，同步前端一致性参数；其他共用该外层样式的搜索入口也采用垂直居中。
+- 按用户要求自行验收，AI 未运行测试或探针，未启动应用、操作界面或截图取证；不自动追加待统一验证任务。
+- 本地体验入口由 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '搜索框居中'` 生成，退出 0，545 文件／192.1 MB，资源、许可与依赖校验通过。桌面「搜索框居中」指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`；不含 libmpv，仅供本轮界面自行验收。
 
 # 2026-12-30 合并 Emby 控制台显示修复（已合入本地 master，未推送）
 
