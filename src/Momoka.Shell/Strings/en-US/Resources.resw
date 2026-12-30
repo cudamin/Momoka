@@ -3133,10 +3133,16 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MoviePilotSubscriptionPosterWallView_SeriesHead.Title" xml:space="preserve">
     <value>TV shows</value>
   </data>
-  <data name="MoviePilotSubscriptionPopularView_SortLabel.Text" xml:space="preserve">
+  <data name="MoviePilotSubscriptionPopularView_SortButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Sort</value>
   </data>
-  <data name="MoviePilotSubscriptionPopularView_GenreLabel.Text" xml:space="preserve">
+  <data name="MoviePilotSubscriptionPopularView_SortButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sort</value>
+  </data>
+  <data name="MoviePilotSubscriptionPopularView_GenreButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Genre</value>
+  </data>
+  <data name="MoviePilotSubscriptionPopularView_GenreButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Genre</value>
   </data>
   <data name="MoviePilotSubscriptionPopularView_RatingLabel.Text" xml:space="preserve">

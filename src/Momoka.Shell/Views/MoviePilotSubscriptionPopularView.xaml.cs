@@ -6,10 +6,14 @@ using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
 
-/// <summary>
-/// 热门订阅标签的视图：把排序／风格／评分三项接到 <see cref="MoviePilotPopularViewModel"/>，
-/// 胶囊的选中态、滑块防抖和结果模板都住在这里。协议、分页和去重不在视图。
-/// </summary>
+/// <summary>菜单打开时的选项快照。仅点击选项才会提交筛选。</summary>
+public sealed record PopularFilterChoice(string AutomationId, string Label, bool IsChecked, Action Select)
+{
+    public Visibility CheckVisibility => IsChecked ? Visibility.Visible : Visibility.Collapsed;
+    public override string ToString() => Label;
+}
+
+/// <summary>热门订阅的独立筛选菜单与海报墙。查询和分页由视图模型负责。</summary>
 public sealed partial class MoviePilotSubscriptionPopularView : UserControl
 {
     private readonly ViewDebounce _ratingDebounce;
@@ -20,10 +24,15 @@ public sealed partial class MoviePilotSubscriptionPopularView : UserControl
     public MoviePilotSubscriptionPopularView()
     {
         InitializeComponent();
-
+        AutomationProperties.SetLabeledBy(SortList, SortButton);
+        AutomationProperties.SetLabeledBy(GenreList, GenreButton);
         // 滑块按住拖时会走过每一个整步；等手停下再发请求，和网页端一次选定的手感一致。
         _ratingDebounce = new(DispatcherQueue, TimeSpan.FromMilliseconds(350), ApplyRating);
-        Unloaded += (_, _) => _ratingDebounce.Stop();
+        Unloaded += (_, _) =>
+        {
+            _ratingDebounce.Stop();
+            CloseMenus();
+        };
         Loaded += (_, _) =>
         {
             if (RatingSlider.Value != ViewModel.MinRating) _ratingDebounce.Restart();
@@ -34,6 +43,7 @@ public sealed partial class MoviePilotSubscriptionPopularView : UserControl
     internal void Deactivate()
     {
         // 先退出查询，再记住手指离开滑块时的值。返回时只需按新值拉一次第一页。
+        CloseMenus();
         ViewModel.Deactivate();
         _ratingDebounce.Stop();
         ApplyRating();
@@ -42,12 +52,17 @@ public sealed partial class MoviePilotSubscriptionPopularView : UserControl
     internal void Release()
     {
         _ratingDebounce.Stop();
+        CloseMenus();
         ViewModel.Release();
     }
 
     private void ApplyRating() => ViewModel.SetMinRating(RatingSlider.Value);
 
-    private void OnRootSizeChanged(object sender, SizeChangedEventArgs args) => ApplyWallMetrics(args.NewSize.Width);
+    private void OnRootSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        RatingFilter.Width = Math.Min(RatingFilter.MaxWidth, args.NewSize.Width);
+        ApplyWallMetrics(args.NewSize.Width);
+    }
 
     private void OnItemsChanged(object? sender, NotifyCollectionChangedEventArgs args) => ApplyWallMetrics(PopularRoot.ActualWidth);
 
@@ -64,72 +79,74 @@ public sealed partial class MoviePilotSubscriptionPopularView : UserControl
         foreach (var card in ViewModel.Items) card.CardWidth = cell;
     }
 
-    /// <summary>页面换连接或换媒体类型后重建筛选条：风格表跟着电影／电视剧换。</summary>
     internal void Refresh()
     {
+        CloseMenus();
         _ratingDebounce.Stop();
         _syncing = true;
         RatingSlider.Value = ViewModel.MinRating;
         _syncing = false;
-        BuildSortChips();
-        BuildGenreChips();
+        UpdateRatingReadout();
+        UpdateLabels();
         Bindings.Update();
-    }
-
-    private void BuildSortChips()
-    {
-        SortChips.Children.Clear();
-        AddChip(SortChips, UiText.Translate("时间"), MoviePilotPopularFilter.SortTime, "PopularSortTime");
-        AddChip(SortChips, UiText.Translate("热度"), MoviePilotPopularFilter.SortCount, "PopularSortCount");
-        AddChip(SortChips, UiText.Translate("评分"), MoviePilotPopularFilter.SortRating, "PopularSortRating");
-        SyncChecks();
-    }
-
-    private void BuildGenreChips()
-    {
-        GenreChips.Children.Clear();
-        AddChip(GenreChips, UiText.Translate("全部"), "", "PopularGenreAll");
-        foreach (var genre in ViewModel.Genres)
-            AddChip(GenreChips, genre.Label, genre.Id, "PopularGenre" + genre.Id);
-        SyncChecks();
-    }
-
-    private void AddChip(Panel host, string label, string id, string automationId)
-    {
-        var chip = new ToggleButton
-        {
-            Content = label,
-            Tag = id,
-            Style = (Style)Resources["PopularChipStyle"]
-        };
-        AutomationProperties.SetAutomationId(chip, automationId);
-        AutomationProperties.SetName(chip, label);
-        chip.Click += OnChipClick;
-        host.Children.Add(chip);
-    }
-
-    /// <summary>单选胶囊：点已选中的那颗只把勾按回去，不把筛选清空。</summary>
-    private void OnChipClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is not ToggleButton { Tag: string id } chip) return;
-        if (chip.IsChecked != true) chip.IsChecked = true;
-
-        if (SortChips.Children.Contains(chip)) ViewModel.SelectSort(id);
-        else ViewModel.SelectGenre(id);
-        SyncChecks();
-    }
-
-    private void SyncChecks()
-    {
-        foreach (var chip in SortChips.Children.OfType<ToggleButton>())
-            chip.IsChecked = chip.Tag as string == ViewModel.SortType;
-        foreach (var chip in GenreChips.Children.OfType<ToggleButton>())
-            chip.IsChecked = chip.Tag as string == ViewModel.GenreId;
     }
 
     private void OnRatingChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
+        UpdateRatingReadout();
         if (!_syncing && IsLoaded) _ratingDebounce.Restart();
+    }
+
+    private void UpdateRatingReadout()
+    {
+        RatingReadout.Text = MoviePilotPopularViewModel.RatingLabel(RatingSlider.Value);
+        AutomationProperties.SetItemStatus(RatingSlider, RatingReadout.Text);
+    }
+
+    private static readonly (string Key, string Label, string AutomationId)[] SortOptions =
+    [
+        (MoviePilotPopularFilter.SortTime, "时间", "PopularSortTime"),
+        (MoviePilotPopularFilter.SortCount, "热度", "PopularSortCount"),
+        (MoviePilotPopularFilter.SortRating, "评分", "PopularSortRating")
+    ];
+
+    private void UpdateLabels()
+    {
+        SortButtonText.Text = UiText.Translate(SortOptions.Single(option => option.Key == ViewModel.SortType).Label);
+        GenreButtonText.Text = ViewModel.Genres.FirstOrDefault(genre => genre.Id == ViewModel.GenreId)?.Label ?? UiText.Translate("全部");
+        AutomationProperties.SetItemStatus(SortButton, SortButtonText.Text);
+        AutomationProperties.SetItemStatus(GenreButton, GenreButtonText.Text);
+    }
+
+    private void OnMenuOpening(object sender, object e)
+    {
+        // 每次按当前条件生成勾选状态，电影和电视剧使用各自的风格表。
+        if (ReferenceEquals(sender, SortMenu))
+            SortList.ItemsSource = SortOptions.Select(option => new PopularFilterChoice(option.AutomationId,
+                UiText.Translate(option.Label), ViewModel.SortType == option.Key, () => ViewModel.SelectSort(option.Key))).ToArray();
+        else if (ReferenceEquals(sender, GenreMenu))
+            GenreList.ItemsSource = ViewModel.Genres.Select(genre => new PopularFilterChoice("PopularGenre" + genre.Id,
+                genre.Label, ViewModel.GenreId == genre.Id, () => ViewModel.SelectGenre(genre.Id)))
+                .Prepend(new("PopularGenreAll", UiText.Translate("全部"), ViewModel.GenreId.Length == 0, () => ViewModel.SelectGenre(""))).ToArray();
+        ChevronFor(sender).Glyph = "\uE70E";
+    }
+
+    private FontIcon ChevronFor(object menu) => ReferenceEquals(menu, SortMenu) ? SortChevron : GenreChevron;
+
+    private void OnMenuClosed(object sender, object e) => ChevronFor(sender).Glyph = "\uE70D";
+
+    private void OnChoiceClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is not PopularFilterChoice choice) return;
+        CloseMenus();
+        choice.Select();
+        UpdateLabels();
+    }
+
+    private void CloseMenus()
+    {
+        if (SortMenu.IsOpen) SortMenu.Hide();
+        if (GenreMenu.IsOpen) GenreMenu.Hide();
     }
 
     private void OnOpenCard(object sender, RoutedEventArgs e)

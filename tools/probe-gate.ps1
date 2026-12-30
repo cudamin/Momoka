@@ -58,13 +58,14 @@ function Assert-ProbeExecutable([string]$Target, [switch]$RequireDualScreen) {
 $allSections = @(
     'poster-contrast', 'fnnas-episode-tabs',
     'shell', 'settings', 'settings-scroll', 'shortcuts', 'shaders', 'svp', 'library', 'library-controls', 'page-tabs', 'library-paging', 'detail-cards', 'detail-layout', 'person',
-    'search', 'moviepilot', 'moviepilot-subscription-detail', 'moviepilot-resources', 'moviepilot-client-features', 'moviepilot-detail-delete', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
+    'search', 'moviepilot', 'moviepilot-popular', 'moviepilot-subscription-detail', 'moviepilot-resources', 'moviepilot-client-features', 'moviepilot-detail-delete', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
     'metadata', 'performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'performance-rows', 'motion-rows', 'performance-volume', 'motion-volume', 'performance-posters', 'motion-posters', 'motion-preferences', 'library-return', 'filter-return', 'preview-layout', 'design-tokens', 'more-forms', 'selection-surfaces', 'selection-hosts', 'poster-press', 'sidebar-pointer', 'wall-pointer', 'chapter-pointer', 'materials', 'plex-state', 'plex-menu', 'jellyfin-latest', 'jellyfin-upload',
     'music', 'music-controls', 'music-layout', 'motion', 'micro-motion', 'fnnas-subtitles', 'fnnas-toolbar', 'fnnas-menu', 'jellyfin-filter',
     'emby-card-menu', 'jellyfin-card-menu', 'person-layout', 'search-state'
 )
 
 $profiles = @{
+    'smoke' = @('shell', 'search-state', 'playback')
     'ui' = @('shell', 'settings', 'shortcuts', 'library', 'detail-cards', 'person', 'search',
         'covers', 'favorites', 'moviepilot', 'moviepilot-resources', 'calendar', 'materials')
     'library' = @('library', 'detail-cards', 'person', 'search', 'covers', 'favorites')
@@ -591,7 +592,7 @@ if ($Mode -eq 'selftest') {
         return $archive
     }
     function Invoke-RunCase([string]$Name, [string]$Directory, [int]$HostExitCode, [int]$ExpectedExit,
-        [string]$FixtureBaseline = '', [string]$FixtureSection = 'shell', [string]$FixtureScreen = $primaryNote) {
+        [string]$FixtureBaseline = '', [string[]]$FixtureSection = @('shell'), [string]$FixtureScreen = $primaryNote) {
         $savedArchive = $script:ArchiveDirectory
         $savedBaseline = $script:Baseline
         try {
@@ -688,7 +689,7 @@ if ($Mode -eq 'selftest') {
         $summary.originalRun.verdict -eq 'pass' -and $summary.hostExitCode -eq 0 -and
         $summary.screenActual -eq $primaryScreen -and $summary.verdict -eq 'pass') '归档重判未保留原运行身份、退出码、主屏及结论。'
 
-    foreach ($controls in @('library-controls','music-controls','page-tabs','micro-motion','detail-layout','moviepilot-subscription-detail','performance-journey','performance-scroll','performance-lifetime','performance-rows','motion-rows','performance-volume','motion-volume','performance-posters','motion-posters','motion-preferences','library-return','filter-return','preview-layout','design-tokens','more-forms','selection-surfaces','selection-hosts','poster-press','sidebar-pointer','wall-pointer','chapter-pointer')) {
+    foreach ($controls in @('library-controls','music-controls','page-tabs','micro-motion','detail-layout','moviepilot-popular','moviepilot-subscription-detail','performance-journey','performance-scroll','performance-lifetime','performance-rows','motion-rows','performance-volume','motion-volume','performance-posters','motion-posters','motion-preferences','library-return','filter-return','preview-layout','design-tokens','more-forms','selection-surfaces','selection-hosts','poster-press','sidebar-pointer','wall-pointer','chapter-pointer')) {
         $fixture = Write-Report $controls @('甲') @($true)
         [IO.File]::WriteAllText((Join-Path $fixture 'logs/shell-probe-scope.txt'),
             "执行区域：$controls`n未执行检查：1`n默认不跑：0`n", $utf8)
@@ -698,6 +699,7 @@ if ($Mode -eq 'selftest') {
             'page-tabs' { 'library-controls' }
             'micro-motion' { 'motion' }
             'detail-layout' { 'detail-cards' }
+            'moviepilot-popular' { 'moviepilot' }
             'moviepilot-subscription-detail' { 'moviepilot' }
             'performance-journey' { 'performance' }
             'performance-scroll' { 'performance' }
@@ -846,6 +848,16 @@ if ($Mode -eq 'selftest') {
     $summary = Get-Content -LiteralPath (Join-Path $archive 'summary.json') -Raw -Encoding utf8 | ConvertFrom-Json
     Check (@($summary.fixedRed).Count -eq 1) '已修复红项没有记录。'
 
+    $smokeAreas = @('shell', 'search-state', 'playback')
+    $smoke = Write-Report 'smoke' @('启动', '搜索恢复', '播放控件') @($true, $true, $true) -Areas $smokeAreas
+    $smokeRun = Invoke-RunCase 'run-smoke' $smoke 0 0 -FixtureSection $smokeAreas
+    $null = Invoke-ProbeCase 'smoke' @('-Mode','analyze','-ReportDirectory',$smokeRun,'-Profile','smoke') 0
+    $null = Invoke-ProbeCase 'smoke-missing-areas' @('-Mode','analyze','-ReportDirectory',$greenRun,'-Profile','smoke') 2
+    $null = Invoke-ProbeCase 'smoke-is-not-all' @('-Mode','analyze','-ReportDirectory',$smokeRun,'-Profile','all') 2
+    $smokeRed = Write-Report 'smoke-red' @('启动', '搜索恢复', '播放控件') @($true, $false, $true) -Areas $smokeAreas
+    $smokeRedRun = Invoke-RunCase 'run-smoke-red' $smokeRed 1 1 -FixtureSection $smokeAreas
+    $null = Invoke-ProbeCase 'smoke-red' @('-Mode','analyze','-ReportDirectory',$smokeRedRun,'-Profile','smoke') 1
+
     $unknownProfile = Invoke-ProbeCase 'unknown-profile' @('-Mode', 'analyze', '-ReportDirectory', $green, '-Profile', 'no-such') 2
     $unknownSection = Invoke-ProbeCase 'unknown-section' @('-Mode', 'analyze', '-ReportDirectory', $green, '-Section', 'no-such') 2
     $both = Invoke-ProbeCase 'profile-and-section' @('-Mode', 'analyze', '-ReportDirectory', $green, '-Profile', 'shell', '-Section', 'shell') 2
@@ -926,6 +938,10 @@ if ($Mode -eq 'selftest') {
     [IO.File]::WriteAllBytes($fixtureDll, (New-MarkerBytes '1'))
     Assert-ProbeExecutable $fixtureExe
     $cases.Add([pscustomobject]@{ name = 'probe-build-marker-guard'; passed = $true })
+
+    $smokePlan = New-ProbeRunPlan @{ Exe = $fixtureExe; Profile = 'smoke'; SingleScreen = $true }
+    Check (($smokePlan.Primary -join ',') -ceq ($smokeAreas -join ',') -and -not $smokePlan.Secondary.Count) '核心冒烟分区与发布计划不符。'
+    $cases.Add([pscustomobject]@{ name = 'smoke-plan'; passed = $true })
 
     # 只替换进程、显示器和计时读数，实际拆分、回执核对、归档与单屏重判走正式入口。
     function Test-DualScreenCases {

@@ -1386,6 +1386,7 @@ internal sealed partial class ShellNavigationProbe
         internal byte[] Poster { get; set; } = [];
         internal string? PopularPosterUrl { get; set; }
         internal int PopularReads { get; private set; }
+        internal (string? Type, string? Sort, string? Genre, string? Rating) PopularQuery { get; private set; }
         internal Dictionary<string, byte[]> ImageReplies { get; } = [];
         internal bool SubscriberAvatars { get; set; }
         internal TaskCompletionSource<HttpResponseMessage>? PendingList { get; set; }
@@ -1448,8 +1449,10 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("dashboard/system", StringComparison.Ordinal)) return Json(new { version = "fixture" });
             if (path == "/api/v1/subscribe/popular" && PopularPosterUrl is { } posterUrl)
             {
+                PopularQuery = (Query(request, "stype"), Query(request, "sort_type"), Query(request, "genre_id"), Query(request, "min_rating"));
                 PopularReads++;
-                return Json(new[] { new { title = "热门电影夹具", type = "电影", media_source = "themoviedb", media_id = "42", poster_path = posterUrl } });
+                var type = PopularQuery.Type == "电视剧" ? "电视剧" : "电影";
+                return Json(new[] { new { title = $"热门{type}夹具", type, media_source = "themoviedb", media_id = "42", poster_path = posterUrl } });
             }
             if (request.Method == HttpMethod.Get && path.StartsWith("/api/v1/subscribe/history/", StringComparison.Ordinal))
             {

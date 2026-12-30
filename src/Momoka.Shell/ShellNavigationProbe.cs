@@ -495,6 +495,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Jellyfin 字幕未知上传只读恢复", JellyfinUploadRecoveryAsync, 60,
                 section: ShellProbeSections.JellyfinUpload);
             await CaseAsync("MoviePilot 订阅分区、封面与管理操作", MoviePilotSubscriptionsAsync, 30, section: ShellProbeSections.MoviePilot);
+            await CaseAsync("MoviePilot 热门订阅排序、风格菜单和评分滑块", MoviePilotPopularFiltersAsync, 60, ShellProbeSections.MoviePilotPopular);
             await CaseAsync("MoviePilot 热门订阅封面常态显示与打开详情", MoviePilotPopularPosterAsync, 60, ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 订阅首屏、季内统计与异常恢复", SubscriptionScenesAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             await CaseAsync("MoviePilot 订阅操作排连续调宽与预告菜单", SubscriptionActionsAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);

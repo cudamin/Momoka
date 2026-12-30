@@ -675,7 +675,7 @@ internal static class InputControlThemeTests
             Assert.Equal("{x:Bind ViewModel.MinimumFileSize, Mode=TwoWay}", (string?)number.Attribute("Value"));
             Assert.Equal("{x:Bind ViewModel.MinimumSizeVisibility, Mode=OneWay}", (string?)number.Attribute("Visibility"));
         });
-        Test("设置输入圆角：两处搜索共用快捷键页尺寸、垂直居中和原生输入模板", () =>
+        Test("设置输入圆角：两处搜索共用快捷键页尺寸和原生输入模板", () =>
         {
             var page = Read("src/Momoka.Shell/Views/SettingsPage.xaml");
             var styles = Read(StylesFile).Root!;
