@@ -405,7 +405,7 @@ internal sealed partial class ShellNavigationProbe
 
     private static bool Near(double value, double expected) => Math.Abs(value - expected) < 1e-6;
 
-    private static StoreFadeRead ReadStoreMask(DetailPage page, string name)
+    private static StoreFadeRead ReadStoreMask(Page page, string name)
     {
         var brush = Get<Border>(page, name).Background as ImageBrush;
         Require(brush?.ImageSource is WriteableBitmap, "商店实际遮罩没有位图");

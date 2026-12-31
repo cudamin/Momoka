@@ -167,7 +167,9 @@ internal static class ConnectedProbeSourceTests
             var late = cache.IndexOf("cache.RememberPicture(oldTicket, pixels, 0, picture)", StringComparison.Ordinal);
             var miss = cache.IndexOf("!cache.TryGetPicture(oldTicket, pixels, 0, out _)", StringComparison.Ordinal);
             Assert.True(hit >= 0 && clear > hit && late > clear && miss > late);
-            Assert.Contains("ReferenceEquals(changed.ViewModel.HeroImage, picture) && cache.Bytes == 0", cache);
+            var compactCache = string.Join(' ', cache.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            Assert.Contains("Require(ReferenceEquals(changed.ViewModel.HeroImage, picture) && ReferenceEquals(changed.ViewModel.BackdropPixels, pixels) && cache.Bytes == 0 && BackdropRequests() == requests,", compactCache);
+            Assert.Contains("await LayoutAtClientSizeAsync(changed, width, 900);", cache);
             var sidebar = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.SidebarLibraryNavigation.cs"));
             Assert.Equal(4, sidebar.Split("Call(poster, \"AnimateCard\");").Length - 1);
             Assert.Contains("ReferenceEquals(first, feedback.Current)", sidebar);

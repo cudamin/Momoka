@@ -136,11 +136,14 @@ internal static class PosterCaptionTests
             var contrast = Keyed(palette, "HighContrast");
             Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)Keyed(contrast, "EgMediaScrimBrush").Attribute("Color"));
             foreach (var (view, control) in new[] { ("LibraryPage", "SettingsScrim"), ("LibraryPage", "FilterScrim"),
-                ("MoviePilotSearchDialog", "DialogRoot"), ("MoviePilotSubscriptionPage", "DetailBackdropScrim") })
+                ("MoviePilotSearchDialog", "DialogRoot") })
             {
                 var surface = Named(XDocument.Load(Path.Combine(shell, "Views", view + ".xaml")), control);
                 Assert.Equal("{ThemeResource EgScrimBrush}", (string?)surface.Attribute("Background"));
             }
+            var subscription = XDocument.Load(Path.Combine(shell, "Views", "MoviePilotSubscriptionPage.xaml"));
+            Assert.False(subscription.Descendants().Any(node => (string?)node.Attribute(Xaml + "Name") == "DetailBackdropScrim"));
+            Assert.Equal("{ThemeResource EgWindowBrush}", (string?)Named(subscription, "NarrowReadingTint").Attribute("Background"));
         });
         Test("海报选中态只调整操作层实心图标，不改未选字形、角标和订阅墙", () =>
         {

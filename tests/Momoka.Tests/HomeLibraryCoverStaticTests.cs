@@ -129,11 +129,18 @@ internal static class HomeLibraryCoverStaticTests
         Test("主页媒体库封面文档：缺图时的分类插画、取图来源和实屏入口可查", () =>
         {
             foreach (var file in new[] { "前端一致性.md", "后端能力矩阵.md", "MoviePilot订阅.md" })
-                Assert.Contains("本地分类插画", Read("docs", file));
+            {
+                var text = Read("docs", file);
+                Assert.Contains("本地分类插画", text);
+                Assert.Contains("缺图时使用静态叠卡插画", text);
+                if (file != "MoviePilot订阅.md") Assert.Contains("库内播放列表条目缺图时保留默认文件夹图标", text);
+            }
             var verification = Read("docs", "开发与验证.md");
             Assert.Contains("隐藏播放列表近期排时保留库自带封面", verification);
             Assert.Contains("后台首次补齐近期排后使用条目海报", verification);
             Assert.Contains("mp-library-empty-covers-*-screen.png", verification);
+            Assert.Contains("省略分类、封面返回 404 的播放列表", verification);
+            Assert.Contains("library-playlists-*-screen.png", verification);
         });
         Test("主页订阅封面文档：暖返回保图与真正失效清理边界可查", () =>
         {

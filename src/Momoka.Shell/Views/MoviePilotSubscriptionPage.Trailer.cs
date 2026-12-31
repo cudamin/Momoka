@@ -27,7 +27,7 @@ public sealed partial class MoviePilotSubscriptionPage
     {
         Entry = "订阅详情",
         CurrentItem = () => MediaViewModel.TrailerSubject,
-        StoreMode = () => MediaViewModel.Plain,
+        StoreMode = static () => true,
         VerticalOffset = () => DetailScroll.VerticalOffset,
         Session = _ => _request?.YouTube,
         LogDirectory = () => (_request?.Paths ?? AppPaths.Default).LogDirectory,
@@ -74,7 +74,7 @@ public sealed partial class MoviePilotSubscriptionPage
     internal void UpdateStoreTrailer()
     {
         var subject = MediaViewModel.TrailerSubject;
-        if (StoreTrailer.Suspended || !IsLoaded || !MediaViewModel.Plain || !MediaViewModel.StoreWide
+        if (StoreTrailer.Suspended || !IsLoaded || !MediaViewModel.StoreWide
             || !ShellPrefs.Trailers.DetailAutoplay
             || _accessibility.HighContrast || subject is null || subject.Source?.IsAvailable != true
             || (subject.LocalTrailerCount is not > 0 && TrailerPreview.YouTubeId(subject) is null))
@@ -121,7 +121,7 @@ public sealed partial class MoviePilotSubscriptionPage
     /// <summary>剧照与环境底回到预告底下那一档；退出商店档、没有剧照或高对比度时仍收着。</summary>
     private void RestoreStoreBackdrop()
     {
-        var storeShown = MediaViewModel.Plain && MediaViewModel.Backdrop is not null && !_accessibility.HighContrast;
+        var storeShown = MediaViewModel.Backdrop is not null && !_accessibility.HighContrast;
         StoreBackdrop.Visibility = storeShown ? Visibility.Visible : Visibility.Collapsed;
         StoreAmbient.Visibility = storeShown ? Visibility.Visible : Visibility.Collapsed;
     }

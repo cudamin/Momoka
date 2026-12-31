@@ -2086,10 +2086,6 @@ public sealed partial class DetailPage : Page, IShellContent
         SettleShowcase();
         SyncCornerScale();
 
-        // 宽高都变了，裁切模糊的档位跟着重算（DetailViewModel.UpdateHeroBlur）：换档它自己会用缓存的像素
-        // 重糊，不换什么都不发生。
-        ViewModel.UpdateHeroBlur();
-
         // 同一件事的另一头：这个滚动视图变高变矮，正是因为它上面那行面包屑出现或收起，也就是背景那一层该往上
         // 顶多少变了的那一刻。见 LiftBackdrop。
         LiftBackdrop();

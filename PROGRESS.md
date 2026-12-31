@@ -21,6 +21,23 @@
 - 用户要求关闭不用的鼠标控制后，本轮桌面探针均已退出，不再启动后续桌面探针，只继续离线回归和静态检查。未改 Windows 系统设置，系统另一深浅档、高对比度、电池策略、真实键鼠与读屏等状态未验证。
 - 根目录缺少批准的 `libmpv-2.dll`，批准固定下载源返回 404，见 `approved-mpv-source-head.log`。飞牛重播涉及播放边界，未使用无播放体验例外或其他工作树载荷，未生成发布件或更新快捷方式。上述验证收尾时尚未提交、合并或推送。
 - 用户在获知上述待验范围和发布缺件后明确要求「改完了就合并」，继续进行本地提交与合并，不启动桌面控制、不推送或发布。菜单内容、入口显隐、材质与共享探针作为同一菜单任务提交，保留已验证的完整组合。合并本身不改变此前验证的范围。
+# 2026-12-31 还原播放列表库内插画并合并
+
+- 按用户截图要求，`9cc316e8` 撤掉播放列表库内条目及悬停预览新增的插画，缺图恢复默认文件夹图标，已有海报与真实预览宽图继续显示。保留首页媒体库入口缺图插画及媒体库顶部逐行居中。与本地主线 `47c0b73a` 整合后合入本地 master，未推送，未重新发布或更新主桌面入口。
+- 新增生命周期用例先在旧版失败，MusicArtworkTests 为 49/50，修复后 50/50。`dotnet build src/Momoka.Shell -c Release -p:Platform=x64 --no-restore` 为 0 警告、0 错误。Release 定向回归另通过 LibraryHeaderTests 36/36、`home-library-cover-fixture <Shell.dll> <仓库根>` 51/51、主测试相关组 195/195、PageContractTests 785/785、ArchitectureTests 17/17。命令与原始日志见下述归档中的 `playlist-3107/build-revert.log`、`revert-*.log`。文档、规则、前端家族、脚本、格式与差异检查通过。
+- 同版匿名程序经 `tools/probe-gate.ps1 -Exe <本树 Release x64 Momoka.exe> -SingleScreen -CopyScreenshots` 实屏验证。`-Section covers -Strict` 的 `probes/20261231-161908-covers-2abba389/` 为 14/14。`-Section page-tabs -Baseline <修复前报告>` 的 `probes/20261231-162418-page-tabs-247e9369/` 为 13/14，无新增失败，唯一既有失败为 AniBT 筛选器展开前失去前台。1100、760 和 360 DIP 截图确认工具行逐行居中，库内有图保留海报、无图仅显示文件夹图标。
+- 保留全部首次失败与重试记录。早期悬停失败由未取得前台引起，订阅返回曾超时。最终启动时按路径、进程、命令行及 HWND 核对窗口并仅唤前台一次，检查中不补焦，封面、悬停、订阅返回均通过，未放宽断言或更新失败基线。仅使用匿名输入，未登录、播放或写服务器。
+- 证据归档至主树 `artifacts/playlist-library-3107-20261231/`，含 `playlist-3107/`、`probes/` 及 `code-review/agreements-actual.txt`。原「媒体库封面居中」分支快捷方式对应还原前产物，随已合并工作树清理。保留主线对旧台账的删除，下节为还原前历史记录。
+
+# 2026-12-31 播放列表缺图插画与媒体库顶部居中
+
+- 工作树 `3107/Momoka`，分支 `codex/playlist-library-3107` 从 `32b11ca6` 开出。`dd095bc2` 将有无分区的媒体库数量、播放、随机播放、排序、筛选及标签逐行居中，保留搜索与普通列表的对齐。`aa1ed69b` 给缺图的库入口、播放列表条目和展开预览绘制本地插画，真实图片到达后撤下。原图模式缺图用静态叠卡，保留纯文字、极光及高对比行为。未合并或推送，对应待交付第 349 条。
+- 先复现后修复。日志在 `artifacts/playlist-3107/`，探针目录均相对 `artifacts/probes/`。旧版 `header-red.log` 为 35/36，`20261231-132408-page-tabs-9d55a7eb` 中无分区播放列表工具栏左右留白为 35/706 DIP，分类缺失且取图返回 404 时封面缺失。初修 `20261231-133719-page-tabs-7e97c2ac` 还发现关闭预设后没有重绘，改为用非空状态通知刷新。
+- `dotnet build src/Momoka.Shell -c Release -p:Platform=x64 --no-restore` 及五个测试项目 Release 构建均为 0 警告、0 错误。沙箱外构建找不到沙箱还原的分析器，改为沙箱内编译后在允许回收临时目录的环境运行图片测试。`dotnet run --project tests/Momoka.<专项> -c Release --no-build --no-restore` 覆盖 LibraryHeaderTests 36/36、MusicArtworkTests 49/49、PageContractTests 785/785、ArchitectureTests 传入 x64 Shell 17/17。Momoka.Tests 的 `home-library-cover-fixture <Shell.dll> <仓库根>` 51/51，`--group HomeLibraryCoverTests HomeLatestTests HomeLayoutTests LibraryBrowseTests LibraryDisplayTests LibraryControlsUnifyTests MoviePilotLibraryArtworkTests WrapLayoutTests DevelopmentStructureTests AgreementsTests` 195/195。见 `build-rc.log` 与 `validated-*.log`。
+- `tools/probe-gate.ps1 -Exe <本树 Release x64 Momoka.exe> -SingleScreen -CopyScreenshots -Section page-tabs -Baseline artifacts/probes/20261231-132408-page-tabs-9d55a7eb/shell-probe.json` 使用修产品前的同组匿名输入。结果 13/14，两项修复通过，无新增失败。AniBT 筛选器在展开前丢失前台，与修改前一致。主屏 `20261231-151103-page-tabs-8042027b/screens/logs/` 中 `mp-library-empty-covers-*-screen.png` 核对胶片、九宫格、叠卡和原图回退，`library-playlists-*-screen.png` 核对 14 个无图条目在 1100、360 和 760 DIP 的工具栏每行左右留白差不超过 3 DIP，换行且卡片未横向裁切。分区库另覆盖电影、混合与剧集。
+- 保留 `20261231-150119-page-tabs-3c7113f0` 的日历与订阅返回异常。日历图片在滚动后 406 ms 到达，超过 180 ms 判定窗口。订阅返回等待超时，日志显示卡片与图片引用仍在，具体等待原因未确定。同一程序集复验日历为 16 ms，订阅返回通过，原始对照见 `artifacts/playlist-3107/shell-probe-*-calendar-artwork-motion.txt` 和 `shell-probe-*-home-subscription-covers.txt`，统一验证时复查。
+- 同一主屏命令改用 `-Section covers -Strict`，`20261231-144843-covers-10d1b72b` 14/14，核实改名库的入口和悬停插画、真实海报恢复及条目预览宽图替换。保留 `probe-switch-covers.log` 的排队超时，14:22、14:28 两次未取得前台，14:35 弹窗随失焦收起，14:42 本项已过但其他窗口遮挡另一像素检查。无遮挡复跑未改断言或基线。仅用匿名输入，未登录、起播或写服务器。
+- 改动 C# 的 `dotnet format whitespace --folder . --verify-no-changes --include <文件>` 及文档、规则、前端家族、脚本、差异检查通过。结果见 `rc-format.log` 与 `outside-*.log`。`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 媒体库封面居中` 校验 545 个文件通过。已回读桌面快捷方式的目标和工作目录，指向本树 `artifacts/publish/win-x64/Momoka.exe` 及其目录。见 `publish.log` 和 `shortcut.log`，主树入口未动。
 
 # 2026-12-31 移除待交付流程
 
