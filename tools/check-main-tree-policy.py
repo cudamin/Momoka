@@ -19,9 +19,13 @@ import os
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
+from functools import lru_cache
 from pathlib import Path
 from posixpath import dirname, relpath
 import re
+
+from ci_checks import validate_ci
+from doc_links import link_targets, visible_lines
 
 POLICY = "CLAUDE.md"
 AGENTS = "AGENTS.md"
@@ -69,9 +73,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("P1 必做", "阻断", "检查并集"),
             ("P2 默认", "等效实现", "证据", "不突破硬性依赖边界"),
             ("上下文压缩后先重读", "当前工作树"),
-            ("可独立回滚", "一个 Git 提交", "新增或扩展", "#每次修改的测试与交付"),
+            ("可独立回滚", "一个 Git 提交", "#每次修改的测试与交付"),
             ("待提交差异", "调用链", "错误出口"),
-            ("失败", "未执行", "不适用", "缺少", "未验证"),
         ),
         "用户自行验收": (
             ("我自己验收", "我来测试", "不强制新增、扩展或运行测试", "不跑探针", "不为了合并再补跑"),
@@ -79,33 +82,14 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("AI 未运行测试或探针", "不算本轮受阻", "不自动追加待统一验证任务", "合并仍须用户授权"),
         ),
         "每次修改的测试与交付": (
-            ("AI 承担验收时的默认要求", "#用户自行验收"),
-            ("每个逻辑变更必须新增或扩展相关测试", "纯重构", "文案", "配置", "文档", "项目规则", "验证工具",
-             "按实际改动面选择", "禁止仅运行既有测试代替编写相关测试"),
-            ("每个新增功能必须编写", "可重复执行", "模拟真实用户使用流程测试", "在本次代码上通过后才能交付",
-             "正常页面、控件或命令入口", "沿生产调用链", "用户可观察的最终结果", "实际驱动控件",
-             "不能仅调用底层辅助函数或检查源码字符串代替流程测试", "替身只放在服务或系统边界", "授权要求"),
-            ("每次修改或新增功能都须逐项提供本次验收实证", "本次改动对应的代码或产物",
-             "实际运行截图", "页面和状态", "相同环境和输入下改动前后的实测数据", "测量条件、指标和单位",
-             "功能变更或缺陷修复附操作步骤和实际结果", "文档、项目规则和工具改动附直接覆盖改动的检查输出"),
-            ("测试入口、输入、操作步骤、预期结果、实际测试命令和本次结果", "交付回复逐项写明实际结果并附证据或可查阅的路径",
-             "缺少必需实证标为未验证", "说明阻碍和补验入口", "所有必需测试须在本次代码上通过，并提供对应实证，才算完成交付",
-             "未编写、未执行、跳过或失败都阻断交付", "不能免测"),
-        ),
-        "规则执行表": (
-            ("测试临时目录", "FixtureDirectory", "check-main-tree-policy.py", "TestHarnessTests"),
-            ("用例中断", "CardImageContext", "ItemUserStateContext", "library-resume-paging-fixture", "detail-action-readiness-fixture"),
-            ("探针自测", "probe-gate.ps1 -Mode selftest", "results.json", "Remove-RegressionFixture"),
-            ("清理工作树只走", "tools/remove-worktree.ps1", "失败即停", "test-remove-worktree.ps1"),
-            ("已合并临时树", "关联桌面快捷方式", "同一次清理", "自动推断分支", "质量入口", "Windows CI"),
-            ("发布目录", "Move-WorktreeToDeleteHolding", "test-maintenance.ps1", "test-release-maintenance.ps1"),
-        ),
-        "按改动内容查阅规则": (
-            ("架构与代码规范", "docs/rules/架构与代码规范.md"),
-            ("安全与凭据", "docs/rules/安全与凭据.md"),
-            ("验证与交付", "docs/rules/验证与交付.md"),
-            ("发布与依赖", "docs/rules/发布与依赖.md"),
-            ("协作与文档", "docs/rules/协作与文档.md"),
+            ("#用户自行验收", "每个逻辑变更必须新增或扩展相关测试", "纯重构", "文案", "配置", "文档", "项目规则", "验证工具",
+             "禁止仅运行既有测试代替编写相关测试"),
+            ("每个新增功能", "可重复执行", "模拟真实用户使用流程测试", "正常页面、控件或命令入口", "沿生产调用链",
+             "用户可观察的最终结果", "实际驱动控件", "替身只放在服务或系统边界", "授权"),
+            ("本次", "实际运行截图", "页面和状态", "相同环境和输入", "改动前后", "测量条件、指标和单位",
+             "操作步骤和实际结果", "检查输出"),
+            ("测试入口", "预期", "实际命令", "未执行", "不适用", "缺少必需实证标为未验证", "阻碍和补验入口",
+             "未编写、未执行、跳过或失败都阻断交付"),
         ),
         "按任务选用技能": (
             ("跑日常维护", f"{RELEASE}#日常维护", "维护范围内", "提交检查", "推送到 GitHub"),
@@ -115,9 +99,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
     },
     AGENTS: {
         "Momoka 跨工具规则路由指引": (
-            ("极简薄路由入口", "不复述、不另立任何项目规则"),
-            ("上下文压缩后", "必须先读当前工作树的", "[CLAUDE.md](CLAUDE.md)"),
-            (".claude/skills/*/SKILL.md", "禁止在工具私有目录镜像规则或技能"),
+            ("上下文压缩后", "必须先读当前工作树的"),
+            ("多类改动取并集",),
         ),
     },
     RULE_ARCH: {
@@ -274,8 +257,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("只在用户明确要求合并时合入 master", "未合并保留分支"),
             ("按内容确认全部进入 master", "工作树干净", "没有未保留改动或独有提交", "没有其他会话占用",
              "立即删除分支快捷方式、临时分支及其工作树", "任一项不明则登记待清理", "未合并分支禁止删除"),
-            ("清理工作树只走 `tools/remove-worktree.ps1`", "git clean -ffdx", "Windows 回收站", "120 万条",
-             "git worktree remove", "robocopy", "失败即停"),
+            ("清理工作树只走 `tools/remove-worktree.ps1`", "失败即停", "禁止强删", "原地递归"),
             ("只暂存本任务", "禁止将 `.gitignore` 排除", "libmpv-2.dll", "不写死协作者模型版本", "获明确上传授权后", "git push origin master"),
         ),
         "文档查阅与维护": (
@@ -285,8 +267,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("可复用的结论放回维护入口", "删除重复文档前核对链接", "保留独有的许可、证据及未决事项"),
             ("交接文档", "handoff", "系统临时目录", "脱敏且不重复已有产物"),
             ("文档验收", "check-docs.py", "check-main-tree-policy.py --self-test", "check-report-credentials.py", "纯文档不构建应用"),
-            ("进展按月分卷", "只保留当月记录与归档索引", "docs/archive/progress/", "PROGRESS-<YYYY-MM>.md",
-             "跨文档锚点改指对应月份卷", "规则、技能、检查工具与测试按根文件与归档卷并集读取"),
+            ("跨文档锚点改指对应月份卷", "规则、技能、检查工具与测试按根文件与归档卷并集读取", "不得删除历史记录"),
         ),
     },
     RELEASE: {
@@ -360,22 +341,7 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
         (RULE_COLLAB, "文档查阅与维护"),
     ),
     POLICY: (
-        (RULE_ARCH, "动手前核对项目配置"),
-        (RULE_ARCH, "分层与代码风格"),
-        (RULE_ARCH, "异常并发与数据兼容"),
-        (RULE_ARCH, "参考与复刻先读源码"),
-        (RULE_ARCH, "界面材质与平台冲突确认"),
-        (RULE_ARCH, "功能可用性与显隐"),
-        (RULE_ARCH, "弹窗"),
-        (RULE_SECURITY, "凭据"),
         (RULE_VERIFY, "播放相关改动的验证三档"),
-        (RULE_VERIFY, "四道闸门与日常交付"),
-        (RULE_VERIFY, "资源占用与等待"),
-        (RULE_VERIFY, "工程韧性与并发冲突防御"),
-        (RULE_RELEASE, "发布状态与销账"),
-        (RULE_RELEASE, "依赖与分析器升级"),
-        (RULE_COLLAB, "git-与协作"),
-        (RULE_COLLAB, "文档查阅与维护"),
         (RELEASE, "日常维护"),
     ),
     AGENTS: (
@@ -450,8 +416,6 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
     ),
 }
 REQUIRED = {
-    AGENTS: ("(CLAUDE.md)", "(docs/rules/架构与代码规范.md)", "(docs/rules/安全与凭据.md)",
-             "(docs/rules/验证与交付.md)", "(docs/rules/发布与依赖.md)", "(docs/rules/协作与文档.md)"),
     WINUI_SHELL: ("**requires** the applicable Learn guidance",
                   "code is actually copied",
                   "../../../docs/前端一致性.md"),
@@ -464,7 +428,7 @@ REQUIRED = {
             "apply its template", "deferred external suites", "working directory"),
     RUNTIME_PROOF: ("../../../docs/开发与验证.md#实跑取证截图与启动数字",),
     CODE_REVIEW: ("../../../docs/开发与验证.md#现行规范先读这里", "../../../docs/架构总览.md"),
-    RELEASE: ("when asked to run 日常维护", "references/release-details.md#triage-application-logs",
+    RELEASE: ("references/release-details.md#triage-application-logs",
               "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=0", "GH_PROMPT_DISABLED=1"),
     RELEASE_DETAILS: ("../../../../PROGRESS.md", "../../../../docs/待交付批次.md",
                       "Reopen a fixed issue when it reproduces on the candidate",
@@ -513,6 +477,7 @@ FORBIDDEN = {
     POLICY: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
         ".cc-switch",
         "### 规则与执行",
+        "## 规则执行表",
         "文件锁须请用户关闭",
         "分支做完只合并",
         "临时分支完成后主动合入主树",
@@ -578,7 +543,6 @@ FORBIDDEN = {
 
 
 HEADING = re.compile(r"^#{1,6} (.+)$")
-LINK = re.compile(r"\]\(([^)]+)\)")
 # 2026-12-15 的事故命令会逐项投进回收站。检查可复制的命令示例，禁令只在当前分句有效。
 DELETE_COMMAND = re.compile(
     r"\bgit(?:\.exe)?\s+[^\x60]*?\b(?:clean|worktree\s+remove)\b|\bRemove-Item\b|\brm\b|\brobocopy(?:\.exe)?\b"
@@ -648,20 +612,9 @@ def dangerous_delete_instructions(root: Path) -> list[str]:
     return offenders
 
 
+@lru_cache(maxsize=48)
 def prose_lines(text: str) -> list[str]:
-    """Omit fenced examples and comments so a retired rule cannot satisfy a decision."""
-    lines: list[str] = []
-    fence = ""
-    for line in re.sub(r"<!--.*?-->", "", text, flags=re.S).splitlines():
-        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
-        if fence:
-            if marker and marker[1].startswith(fence) and not line[marker.end():].strip():
-                fence = ""
-        elif marker:
-            fence = marker[1]
-        else:
-            lines.append(line)
-    return lines
+    return [line for _, line in visible_lines(text)]
 
 
 def sections(lines: list[str]) -> dict[str, list[str]]:
@@ -894,6 +847,11 @@ def validate_sources(root: Path) -> None:
         raise ValueError(f"worktree cleanup must use tools/remove-worktree.ps1: {offender}")
 
 
+@lru_cache(maxsize=48)
+def policy_links(text: str) -> set[str]:
+    return link_targets(text)
+
+
 def validate(texts: dict[str, str]) -> None:
     full_regression = re.search(r"(?m)^powershell [^\n]*tools/run-regressions\.ps1 -All -IncludeExternal\b.*",
                                 texts[DOC].replace("`\n", " "))
@@ -943,7 +901,11 @@ def validate(texts: dict[str, str]) -> None:
             if phrase in prose[name]:
                 raise ValueError(f"superseded or conflicting rule: {name}: {phrase}")
 
-    agents_non_empty = [line for line in prose[AGENTS].splitlines() if line.strip()]
+    if "when asked to run 日常维护" not in texts[RELEASE].split("\n---\n", 1)[0]:
+        raise ValueError(f"{RELEASE}: include the 日常维护 trigger in the skill description")
+    if POLICY not in policy_links(texts[AGENTS]):
+        raise ValueError(f"{AGENTS}: link to [{POLICY}]({POLICY}) before the topic indexes")
+    agents_non_empty = [line for line in texts[AGENTS].splitlines() if line.strip()]
     if len(agents_non_empty) > 15:
         raise ValueError(f"AGENTS.md must remain a thin router (<= 15 non-empty lines, got {len(agents_non_empty)})")
 
@@ -976,7 +938,7 @@ def validate(texts: dict[str, str]) -> None:
                     raise ValueError(f"missing decision: {owner} / {title}: {', '.join(fragments)}")
 
     for name, required_routes in ROUTES.items():
-        links = LINK.findall(re.sub(r"`[^`\n]*`", "", prose[name]))
+        links = policy_links(texts[name])
         for owner, anchor in required_routes:
             target = f"{relpath(owner, dirname(name))}#{anchor}"
             if target not in links or anchor not in anchors_by_owner.get(owner, set()):
@@ -1286,6 +1248,12 @@ def self_test(texts: dict[str, str]) -> int:
             old = f"{relpath(owner, dirname(name))}#{anchor}"
             must_reject(name, old, old.replace(Path(owner).name, "README.md"))
 
+    for route in ("CLAUDE.md", "CLAUDE.md#按改动内容查阅规则", "CLAUDE.md#按任务选用技能"):
+        link = re.search(rf"\[[^\]]+\]\({re.escape(route)}\)", texts[AGENTS])[0]
+        for invalid in ("!" + link, f"[]({route})", f"`{link}`"):
+            must_reject(AGENTS, link, invalid)
+
+    must_reject(RELEASE, "when asked to run 日常维护", "")
     release_sections = sections(prose_lines(texts[RELEASE]))
     unattended = next(line for line in texts[RELEASE].splitlines() if "docs/rules/发布与依赖.md#无人值守执行)" in line)
     daily_only = texts[RELEASE].replace(unattended, "").replace("## 日常维护\n", f"## 日常维护\n\n{unattended}\n")
@@ -1376,7 +1344,7 @@ def self_test(texts: dict[str, str]) -> int:
         (RULE_RELEASE, "自包含与框架依赖", "只验自包含而跳过框架依赖"),
         (RULE_COLLAB, "只在用户明确要求合并时合入 master", "完成就合入 master"),
         (RULE_COLLAB, "清理工作树只走 `tools/remove-worktree.ps1`", "清理工作树可以直接用 `git clean -ffdx`"),
-        (POLICY, "自动推断分支并核对快捷方式目标", "仅删除工作树且保留分支与快捷方式"),
+        (RULE_COLLAB, "立即删除分支快捷方式、临时分支及其工作树", "仅删除工作树且保留分支与快捷方式"),
         (POLICY, "不强制新增、扩展或运行测试", "仍须新增、扩展并运行测试"),
         (POLICY, "不为了合并再补跑", "合并前必须补跑"),
         (RULE_COLLAB, "主树已有他人/用户未提交改动时用独立工作树", "主树已有他人改动时可合写同一工作树"),
@@ -1386,7 +1354,6 @@ def self_test(texts: dict[str, str]) -> int:
         (RULE_COLLAB, "禁止将 `.gitignore` 排除", "允许强制提交 `.gitignore` 排除"),
         (RULE_COLLAB, "严禁写入私网 IP", "可保留内网测试地址"),
         (RULE_COLLAB, "本仓库不保留", "本仓库保留"),
-        (RULE_COLLAB, "只保留当月记录与归档索引", "根 PROGRESS.md 永久保留全部历史记录"),
         (RULE_COLLAB, "跨文档锚点改指对应月份卷", "归档后跨文档锚点仍指向根 PROGRESS.md"),
     ):
         must_reject(owner, old, wrong)
@@ -1441,12 +1408,13 @@ def main() -> int:
             if not (args.root / required_file).is_file():
                 raise ValueError(f"missing required structural source file: {required_file}")
         validate_sources(args.root)
+        ci_count = validate_ci(args.root, self_test=args.self_test)
         count = self_test(texts) if args.self_test else 0
     except (OSError, ValueError) as error:
         print(f"Policy check failed: {error}")
         return 1
     print(f"Policy check passed: {len(texts)} documents, package/layering/version/payload/path/mirror guards, "
-          f"{count} rejected negative fixtures; no app or publish.")
+          f"{count} rejected negative fixtures, {ci_count} CI mutations rejected; no app or publish.")
     return 0
 
 

@@ -7,6 +7,11 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-31 精简项目规则与检查文档入口
+
+- `43c7/Momoka` 的 `codex/agent-rules-43c7` 分支提交 `01c4ebd3`，已合入本地 master，未推送。两份常驻指引从 15,095 缩至 7,298 字节。专题、技能和进展索引由脚本核对，Windows CI 新增实树检查与自测。
+- `check-docs.py`、`check-agent-docs.py` 各自通过实树及自测。`check-main-tree-policy.py --self-test` 拦下 1,110 个反例和 25 个 CI 变异。`test-quality-tools.ps1` 与 `test-run-regressions.ps1` 各通过 46 项。技能索引同一批 26 例，原版通过 10 项，改后全过。三组各三次本地试跑，完整指引、两份专题和极简入口的中位数为 25、24、24。未做跨厂商盲评，保留全部文档与技能。未运行远端 CI。
+
 # 2026-12-31 首页播放列表与订阅封面
 
 - 工作树 `b945/Momoka` 的 `codex/home-library-covers-b945` 自 `2b401058` 开出，修复提交 `d0165086`，按用户授权与本地主线 `4ab8b030` 整合，未推送。隐藏近期排时仍用库自带图，不额外读目录。后台首次加载近期条目后更新封面。播放列表、订阅·电影和订阅·电视剧暂无海报时在胶片流影、叠卡与九宫格显示不同的本地分类插画，真实海报到齐后替换。关闭覆盖、纯文字、极光和高对比沿用原逻辑。
