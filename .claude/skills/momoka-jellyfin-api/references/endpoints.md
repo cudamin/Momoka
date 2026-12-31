@@ -36,6 +36,14 @@ The left column is what `EmbyClient*.cs`, `EmbyServerGateway` and `EmbyUrl` call
 
 Jellyfin also documents `GET /Items/Filters2` next to the legacy `GET /Items/Filters`; the latter is what Momoka's `GetFilterValuesAsync` matches.
 
+## Movie library trailers (2026-12-31)
+
+Fixed Jellyfin Web **10.10.7**, commit `f4b8aa0ed4c5b571a3a6cc3bb027bb8ecebe5b68`, `src/controllers/movies/movietrailers.js`: `getPageData` initializes `IncludeItemTypes=Trailer`, `Recursive=true`, `SortBy=SortName`, `SortOrder=Ascending` with no `ParentId` or premiere-date cutoff. `reloadItems` calls `ApiClient.getItems(currentUserId, query)`; `topParentId` only namespaces saved browsing preferences. An empty `Items` array displays `MessageNothingHere` and `MessageNoTrailersFound`.
+
+Its pinned `jellyfin-apiclient` **1.11.0**, commit `0595869949a6da0b9e62f6a2c4a4e349f5282109`, `src/apiClient.js` `getItems`, maps that call to `GET Users/{userId}/Items`. Momoka uses the same user-scoped item query; its existing 12.x route mapping selects `GET Items?UserId=...` on newer servers. Both versions query trailers across libraries and retain sorting, filtering and paging. Only Emby's trailer feed has the separate 180-day cutoff.
+
+Do not infer the Web call from the name of `GET /Trailers`: fixed server 10.10.7 (`aefb9b2cffca3ccb7a95d89af0d9fb2040de6ed3`) `Jellyfin.Api/Controllers/TrailersController.cs` exposes that route, but it is not what this Web tab calls. The reported HTTP 500 came from Momoka's old `/Trailers` path with the current movie-library parent. This correction follows the fixed Web source; no real-server request, runtime probe or automated acceptance was run for this change, at the user's request. Public source snapshots are retained under `artifacts/jellyfin-trailers/upstream/`.
+
 ## Extras route exception (2026-11-11)
 
 `EmbyClient.Extras.cs` uses `GET Items/{itemId}/SpecialFeatures?UserId=` for both the fixed 10.10.7 controller and inspected server revision `8466670`. The 10.10.7 `UserLibraryController.GetSpecialFeatures` already declares this top-level route; its user-path alias is obsolete and excluded from API discovery. Do not run this call through the generic old-version user-path map. It returns an enumerable of `BaseItemDto`, not `QueryResult`; the controller filters `GetExtras()` by `BaseItem.DisplayExtraTypes`.

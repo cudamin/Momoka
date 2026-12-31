@@ -41,7 +41,7 @@ public enum LibraryIndexKind
 
 public sealed record LibrarySectionEntry(LibrarySection Section, string Label);
 
-/// <summary>Library identity stays in every section query, including genre/studio drill-downs.</summary>
+/// <summary>Library identity scopes section queries and drill-downs, except the global trailer feed.</summary>
 public static class LibraryBrowse
 {
     /// <summary>
@@ -234,9 +234,10 @@ public static class LibraryBrowse
         var index = IsIndex(section, group);
         var indexKind = IndexKind(section, group);
         var emby = serverKind == MediaServerKind.Emby;
-        // 预告片那一签是网页端的 TrailersTab：isGlobalQuery 为真，不挂 ParentId，只问近 180 天首映的
-        // Trailer（videos/trailers.js：MinPremiereDate = Date.now() - 15552e6，即 180 天）。
-        var globalTrailers = emby && section == LibrarySection.Trailers;
+        // 两家网页端的预告片都跨库查询，不带 ParentId。Jellyfin Web 10.10.7 的 movietrailers.js
+        // 用 getItems + IncludeItemTypes=Trailer；只有 Emby 的 TrailersTab 再限近 180 天首映。
+        var globalTrailers = section == LibrarySection.Trailers
+            && serverKind is MediaServerKind.Emby or MediaServerKind.Jellyfin;
         return new ItemQuery
         {
             ParentId = globalTrailers ? null : parentId,
@@ -255,7 +256,7 @@ public static class LibraryBrowse
             GroupItemsIntoCollections = display is null || section is LibrarySection.Recommended or LibrarySection.Collections
                 ? null : display.GroupIntoCollections,
             ExcludeLocationTypes = emby && section == LibrarySection.Episodes ? "Virtual" : null,
-            MinPremiereDate = globalTrailers
+            MinPremiereDate = emby && globalTrailers
                 ? (now ?? DateTimeOffset.UtcNow).AddDays(-180).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'",
                     System.Globalization.CultureInfo.InvariantCulture)
                 : null,
@@ -301,9 +302,8 @@ public static class LibraryBrowse
         {
             LibrarySection.Recommended => $"Users/{userId}/Suggestions",
             LibrarySection.Upcoming => "Shows/Upcoming",
-            // 只有 Emby 的预告片签改成全域 Items 查询（TrailersTab.isGlobalQuery，审计 D6）；
-            // Jellyfin Web 的预告片仍走它自己的 /Trailers 端点。
-            LibrarySection.Trailers when serverKind != MediaServerKind.Emby => "Trailers",
+            // Emby 与 Jellyfin 网页端的预告片都通过 Items 查询；Jellyfin 的用户路由版本映射由 Url 负责。
+            LibrarySection.Trailers when serverKind is not (MediaServerKind.Emby or MediaServerKind.Jellyfin) => "Trailers",
             LibrarySection.Genres when group is null => "Genres",
             LibrarySection.Studios when group is null => "Studios",
             _ => $"Users/{userId}/Items"

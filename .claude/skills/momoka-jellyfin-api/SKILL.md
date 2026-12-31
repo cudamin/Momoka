@@ -46,6 +46,7 @@ Emby 有客户端在用、规格未登记的缺口；Jellyfin 反过来：12.0 �
 
 ## 保留的旧版例外
 
+- **电影库预告片**：按固定 Web 10.10.7 的 `movietrailers.js`，通过用户条目列表查询 `IncludeItemTypes=Trailer`、`Recursive=true`，不带当前电影库的 `ParentId`，也不发 Emby 的近 180 天限制。不要改用 `/Trailers`；空列表沿用网页端的 Trailer channel 提示，真实 HTTP 错误仍可重试。固定来源和版本边界见[预告片列表](references/endpoints.md#movie-library-trailers-2026-12-31)。
 - **媒体段**：排查跳过按钮先读[媒体段协议与版本边界](references/endpoints.md#skip-markers-media-segments-1010)，不要按 Emby 的章节标记找。
 - **花絮**：10.10.7 控制器已暴露顶层 `Items/{itemId}/SpecialFeatures?UserId=`，Users 别名已废弃；用这条已核对的路由、裸 DTO 数组和 Web 的 `SpecialFeatureCount > 0` 前提。证据与覆盖边界见 [端点注记](references/endpoints.md#extras-route-exception-2026-11-11)。
 - **字幕版本目标**：文件源的 `Id` 就是该版本条目的 GUID；搜索/下载用 `Items/{versionItemId}/RemoteSearch/Subtitles/…`，删除用 `Videos/{versionItemId}/Subtitles/{index}`。这些控制器没有 `MediaSourceId` 查询参数，别用父条目路由加查询去代替。本地上传 `POST Videos/{versionItemId}/Subtitles` 需要明确的 `EnableSubtitleManagement` 授权；204 只表示收到，索引可能滞后，未知响应保持只读。详见 [字幕版本目标](references/endpoints.md#subtitle-version-targets-2026-11-07)。

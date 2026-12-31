@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-31 Jellyfin 预告片列表加载修复（用户自行验收）
+
+- 工作树 `.codex/worktrees/f370/Momoka`，分支 `codex/fix-movie-recommendations-f370`，基于 `27b97d25`。用户反馈电影库预告片返回 HTTP 500，要求参考网页端修复；沿用「修好了弄个快捷方式我自己验收」的要求。本条与实现独立提交，留在分支待合并，未推送。
+- 核对固定 Jellyfin Web 10.10.7（`f4b8aa0ed4c5b571a3a6cc3bb027bb8ecebe5b68`）的 `movietrailers.js` 与依赖 `jellyfin-apiclient` 1.11.0（`0595869949a6da0b9e62f6a2c4a4e349f5282109`）的 `apiClient.js.getItems`：网页调用用户条目列表，带 `IncludeItemTypes=Trailer` 与递归，不带当前电影库的 `ParentId`；`topParentId` 只用于偏好键。应用原先使用 `/Trailers` 且附电影库编号，与该调用链不同。公开静态来源保留于 `artifacts/jellyfin-trailers/upstream/`，未读取真实服务器响应或据截图推断服务端异常堆栈。
+- 将 Jellyfin 预告片改走既有用户条目列表及 10.x／12.x 路由映射，移除当前库范围，保留 `Trailer` 类型、排序、筛选、分页与字母精准筛选。近 180 天限制继续仅属于 Emby。空响应沿用现有 Trailer channel 提示，真实 HTTP 错误仍走重试；没有用吞异常或伪造空列表掩盖错误。同步协议技能、端点说明、Jellyfin 支持、架构与开发说明。
+- 按用户要求自行验收，AI 未运行测试或探针；未新增或扩展测试、构建测试项目、启动应用、操作界面、登录或播放。只修改、读取差异，随后执行所需产物的标准构建、资源与许可完整性检查及快捷方式更新。
+- 使用 `tools/publish.ps1 -NoArchive -OutputRoot ./artifacts/jellyfin-trailers -Shortcut -ShortcutName 电影推荐修复 -DotnetPath <本机 SDK>` 完成 .NET 10.0.400／Release／x64 自包含构建及必要发布完整性检查，退出 0，545 文件、290.4 MB，日志 `artifacts/jellyfin-trailers/publish.log`。桌面 `电影推荐修复.lnk` 已指向本树 `artifacts/jellyfin-trailers/publish/win-x64/Momoka.exe`，宿主回读目标与工作目录正确、无启动参数；记录 `shortcut.json`，Shell SHA-256 `0c6706c4f26159dd396f435ac8f9939d1097d29587a099461971fbb7e7d9fb48`，Core SHA-256 `6ecad506f63f216030efd1c39389f1d39b533d76a6e766fc0f629c09a47b5efa`。独立目录保留旧版运行文件，用户关闭旧窗口后从同名快捷方式打开新版本。
+
 # 2026-12-31 推荐页隐藏空的继续观看（用户自行验收）
 
 - 工作树 `.codex/worktrees/f370/Momoka`，分支 `codex/fix-movie-recommendations-f370`，基于上一项修复 `e7b532ec`。用户验收后反馈「没有继续观看的时候隐藏这一栏」，沿用本轮用户自行验收要求；本条与实现独立提交，留在分支待合并，未推送。
