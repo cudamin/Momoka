@@ -81,6 +81,12 @@ internal sealed partial class ShellNavigationProbe
             if (Query(request, "IncludeItemTypes") == EmbyItemType.Trailer)
                 return Json(new { Items = Array.Empty<EmbyItem>(), TotalRecordCount = 0 });
             if (Query(request, "ParentId") is null) return null;
+            if (Query(request, "ParentId") == "library-playlists")
+            {
+                var lists = Enumerable.Range(1, 14).Select(i => new EmbyItem
+                { Id = "list-" + i, Type = EmbyItemType.Playlist, Name = $"播放列表 {i:00}" }).ToArray();
+                return Json(new { Items = lists, TotalRecordCount = lists.Length });
+            }
             if (Query(request, "Filters")?.Contains("IsFavorite", StringComparison.Ordinal) == true)
                 return Json(new { Items = Array.Empty<EmbyItem>(), TotalRecordCount = 0 });
             var index = path.EndsWith("/Genres", StringComparison.Ordinal) || path.EndsWith("/Studios", StringComparison.Ordinal);
@@ -136,6 +142,24 @@ internal sealed partial class ShellNavigationProbe
         LibraryPage? page = null;
         try
         {
+            page = NavigateLibrary(frame, fixture.LibraryRoot("播放列表", "library-playlists", "playlists"));
+            await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
+            Require(page.ViewModel.IsLibraryDetailPage && !page.ViewModel.IsSectionLibrary
+                && Get<TextBlock>(page, "LibraryItemCount").Text == "共 14 项", "未进入无分区的播放列表库");
+            foreach (var width in new[] { 1100, 360, 760 })
+            {
+                await LayoutAtClientSizeAsync(page, width, 800);
+                // 等卡墙实际换列，避免窗口刚缩窄时截到上一帧的宽屏布局。
+                await UntilAsync(() =>
+                {
+                    var cards = Descendants(page).OfType<PosterCard>().Where(p => p.ActualWidth > 0).ToArray();
+                    return cards.Length >= page.ViewModel.GridColumns && cards.All(p => Left(p, page) + p.ActualWidth <= page.ActualWidth + 1);
+                });
+                await WaitForDiagnosticsFrameAsync();
+                await SaveProbeScreenAsync($"library-playlists-{width}-screen.png");
+                RequireCenteredToolbar(page, wrapped: width == 360);
+            }
+
             // 三套分类：电影库没有「合集」，混合内容库没有推荐／预告／收藏。电视剧库放最后，
             // 末尾那段「迟到响应与载入失败」用的就是它的「集」页。
             foreach (var collection in new[] { "movies", "mixed", "tvshows" })
@@ -184,6 +208,7 @@ internal sealed partial class ShellNavigationProbe
                         $"页内原库名与右侧空位没有整行收起（分类栏顶距 {box.Top - rootTop:0.#} DIP）");
                     Require(box.Left >= -1 && box.Right <= page.ActualWidth + 1, "分类栏被裁切");
                     Require(Math.Abs(box.Left + box.Width / 2 - page.ActualWidth / 2) <= 2, "分类栏没有居中");
+                    RequireCenteredToolbar(page);
                     Require(surface.Padding == new Thickness(4) && surface.CornerRadius == new CornerRadius(16), "分类栏与搜索来源栏的间距或圆角不同");
                     RequirePageTab(tabs.Children.OfType<ToggleButton>().Single(tab => tab.IsChecked == true));
                     foreach (var line in tabs.Children.OfType<ToggleButton>().GroupBy(tab =>

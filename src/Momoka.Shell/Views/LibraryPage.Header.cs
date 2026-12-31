@@ -107,20 +107,18 @@ public sealed partial class LibraryPage
         // 页内不再重复一道大标题；搜索页标题收起，媒体库详情页的库名外借给外壳标题栏，页内标题行连同
         // 右侧空位整行收起。标题收起后下面的内容自然上移，不留下空槽。
         LibraryTitle.Visibility = search || folderDrillDown || detailLibrary || globalFavorites ? Visibility.Collapsed : Visibility.Visible;
-        // 库页左上角标题一律是 Emby 媒体库那一档（2026-11-12 用户令：参考 emby 媒体库左上角标题的大小，
-        // 统一其他库左上角标题的大小）。从前分类库、飞牛库根、Jellyfin list 与继续观看会落到分区库那一档
-        // （36 → 20，2026-11-01 用户令），同一个库名在不同页面大小不一。档位只由 EgPageTitleStyle 决定，
-        // 页面差异仍由下面的间距与对齐表达。
+        // 仍显示页内标题的页面共用 Emby 媒体库的标题字号。
         LibraryTitle.Style = (Style)Application.Current.Resources["EgPageTitleStyle"];
         LibrarySectionsSurface.MaxWidth = width;
         LibrarySectionsSurface.HorizontalAlignment = HorizontalAlignment.Center;
         Grid.SetRow(LibrarySectionsSurface, 1);
         Grid.SetColumn(LibrarySectionsSurface, 0);
         Grid.SetColumnSpan(LibrarySectionsSurface, 2);
-        var centerToolbar = globalFavorites || fnNas || sectionLibrary || folderDrillDown || jellyfinList;
+        // 播放列表等库根没有分区栏，工具栏和换行后的每一行仍应对齐页面中线。
+        var centerToolbar = detailLibrary || globalFavorites || fnNas || sectionLibrary || folderDrillDown || jellyfinList;
         ToolbarSurface.HorizontalAlignment = search ? HorizontalAlignment.Right
             : centerToolbar ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-        Toolbar.CenterRows = centerToolbar;
+        Toolbar.CenterRows = LibraryFilterChips.CenterRows = centerToolbar;
         // 飞牛排序主键在药丸拆分后只占左半，右半留给独立可聚焦的方向按钮；非飞牛仍是整颗圆角药丸。
         SortButton.Padding = fnNas ? new Thickness(12, 0, 4, 0) : new Thickness(12, 0, 12, 0);
         SortButton.CornerRadius = fnNas ? new CornerRadius(16, 0, 0, 16)

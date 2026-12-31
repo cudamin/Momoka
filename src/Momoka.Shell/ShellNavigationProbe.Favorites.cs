@@ -24,17 +24,23 @@ internal sealed partial class ShellNavigationProbe
         var gap = Top(content, page) - top - toolbar.ActualHeight;
         Require(title.Visibility == Visibility.Collapsed && Math.Abs(top - 32) <= 1 && Math.Abs(gap - 20) <= 1,
             $"收藏页标题或留白异常，标题 {title.Visibility}，工具栏距顶 {top:0.0}，距内容 {gap:0.0} DIP");
+        RequireCenteredToolbar(page, wrapped);
+    }
+
+    private static void RequireCenteredToolbar(LibraryPage page, bool wrapped = false)
+    {
+        var toolbar = Get<WrapRow>(page, "Toolbar");
         // 直接量每行首尾控件的边界，避免仅容器居中、换行后按钮仍贴在左边。
         var rows = toolbar.Children.OfType<FrameworkElement>()
             .Where(child => child.Visibility == Visibility.Visible && child.ActualWidth > 0)
             .GroupBy(child => Math.Round((Top(child, toolbar) + child.ActualHeight / 2) / 8)).ToArray();
-        Require(rows.Length >= (wrapped ? 2 : 1), $"收藏工具栏未按预期显示或换行，页宽 {page.ActualWidth}，行数 {rows.Length}");
+        Require(rows.Length >= (wrapped ? 2 : 1), $"工具栏未按预期显示或换行，页宽 {page.ActualWidth}，行数 {rows.Length}");
         foreach (var row in rows)
         {
             var left = row.Min(child => Left(child, page));
             var right = page.ActualWidth - row.Max(child => Left(child, page) + child.ActualWidth);
             Require(left >= 0 && right >= 0 && Math.Abs(left - right) <= 3,
-                $"收藏工具栏没有逐行居中，页宽 {page.ActualWidth}，左右留白 {left:0.0}/{right:0.0} DIP");
+                $"工具栏没有逐行居中，页宽 {page.ActualWidth}，左右留白 {left:0.0}/{right:0.0} DIP");
         }
     }
 

@@ -645,7 +645,7 @@
                 <ItemsControl ItemsSource="{x:Bind ViewModel.FilterChips, Mode=OneWay}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <local:WrapRow RowSpacing="8" Spacing="8" />
+                            <local:WrapRow RowSpacing="8" Spacing="8" CenterRows="True" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
