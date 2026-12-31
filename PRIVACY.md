@@ -37,7 +37,7 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 | 下载的媒体文件 | 系统「视频」文件夹中的 Momoka 子目录 | 你主动发起的下载；目前没有自选下载目录入口 |
 | 网页控制台页与 YouTube 登录的浏览数据 | `webview2\`（含 `webview2\youtube\`） | 内嵌 WebView2 打开你服务器自己的网页控制台，或你在预告失败提示里主动登录 YouTube 时产生 |
 
-**界面动画。** 在「设置 → 界面 → 界面偏好」更改「UI 动画」（关闭、精简、完整）时，Momoka 在本机 `settings.json` 保存档位，启动时读回。更改档位不发起网络请求。Windows 禁用动画时保留你的选择。已有的 GPU 动画偏好值继续保留，界面不提供开关。手动导出的偏好备份包含这两项已保存的选择，不含服务器、账号或凭据。你可以在「设置 → 关于」恢复备份或使用「恢复默认设置」，这也会更改其他偏好。
+**界面动画。** 在「设置 → 界面 → 界面偏好」更改「UI 动画」（关闭、精简、完整）时，Momoka 在本机 `settings.json` 保存档位和独立的「UI 动画 GPU 硬件加速」偏好，启动时读回。更改这些偏好不发起网络请求。新加速开关默认关闭，仅完整档显示，隐藏时保留你的选择，不影响视频播放。Windows 禁用动画时保留你的选择。已有的 GPU 动画兼容偏好值继续保留，旧值没有界面入口，也不会开启新加速开关。手动导出的偏好备份包含这三项已保存的选择，不含服务器、账号或凭据。你可以在「设置 → 关于」恢复备份或使用「恢复默认设置」，这也会更改其他偏好。
 
 切换音乐播放器的「随机播放」时，Momoka 只在本机 `settings.json` 记住开关状态。此项默认关闭，随时可以在播放控件中关闭。导出的偏好备份不携带本机的选择。
 
@@ -138,7 +138,7 @@ Momoka is a Windows desktop client for an Emby, Jellyfin, 飞牛影视 or Plex m
 
 Local application data defaults to `%LOCALAPPDATA%\Momoka`: your server address, account name and preferences (`settings.json`); passwords, access tokens, Translation API keys and any legacy danmu_api token encrypted with Windows DPAPI; logs without credentials; poster/backdrop and shader caches; screenshots; and WebView2 browsing data. Screenshots may use a directory you select; downloaded media goes to the Momoka subdirectory of the system Videos folder. DandanPlay uses only Momoka's built-in application credential, cached under `cache/danmaku/builtin-credential.bin`, encrypted with Windows DPAPI and refreshed before it expires. User-provided DandanPlay AppId/AppSecret settings are retired. Its search/comment cache lives in `cache/danmaku`, expires after two hours, and keeps at most 16 files. The local font list is only displayed locally.
 
-**UI animations.** When you change UI animations (Off, Reduced, or Full) under Settings → Interface → Interface preferences, Momoka saves the level in `settings.json` on this device and reads it at startup. Changing the level sends no network requests. Windows can disable animations without changing your choice. An existing GPU animation preference is retained without a visible switch. Exported preference backups include both saved choices and exclude servers, accounts, and credentials. Under Settings → About, you can restore a backup or choose Reset settings to defaults. Both actions also affect other preferences.
+**UI animations.** When you change UI animations (Off, Reduced, or Full) under Settings → Interface → Interface preferences, Momoka saves the level and the independent GPU hardware acceleration for UI animations preference in `settings.json` on this device and reads them at startup. Changing these preferences sends no network requests. The new acceleration switch defaults to off and appears only in Full mode. Hiding it preserves your choice. It does not affect video playback. Windows can disable animations without changing your choice. An existing GPU animation compatibility preference is retained without a visible legacy switch and cannot enable the new switch. Exported preference backups include all three saved choices and exclude servers, accounts, and credentials. Under Settings → About, you can restore a backup or choose Reset settings to defaults. Both actions also affect other preferences.
 
 When you toggle shuffle in the music player, Momoka saves the on/off state locally in `settings.json`. Shuffle is off by default. You can turn it off in the playback controls at any time. Exported preferences exclude your local shuffle choice.
 

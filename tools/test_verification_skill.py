@@ -63,47 +63,49 @@ def validate_feature(path: Path, content: str) -> list[str]:
 
 
 def motion_doc_issues(recipe: str, privacy: str) -> list[str]:
-    """Keep the visible level control separate from legacy values supplied by the probe."""
+    """Separate the independent switch from legacy fixture values and hardware evidence."""
     entry, _, rest = recipe.partition("## Driving it with Computer Use")
     drive, _, limits = rest.partition("## Gotchas")
-    route = next((line for line in limits.splitlines() if "**六种组合。**" in line), "")
+    route = next((line for line in limits.splitlines() if "**十二种组合。**" in line), "")
     groups = re.findall(r"GPU 旧值(开|关)时走「([^」]+)」", route)
     issues = []
     if groups != [(gpu, "精简 → 关闭 → 完整") for gpu in ("开", "关")]:
         issues.append("missing animation combination")
-    if any("GPU" in name for name in HANDLE.findall(recipe)) or re.search(r"GPU (?:动画加速」?开关|开关)|拨动 GPU", drive):
+    if "GPU 动画加速" in HANDLE.findall(recipe) or "拨动旧 GPU 开关" in drive:
         issues.append("retired GPU control")
 
     zh, _, en = privacy.partition("# Momoka Privacy Policy")
     zh = next((p for p in zh.split("\n\n") if p.startswith("**界面动画。**")), "")
     en = next((p for p in en.split("\n\n") if p.startswith("**UI animations.**")), "")
     for section, pattern, issue in (
-        (entry, r"匿名新装.*完整.*GPU 字段缺省.*按关读取.*不提供 GPU 选项", "initial and legacy values"),
+        (entry, r"匿名新装.*完整.*GPU 字段缺省.*按关读取.*新独立开关.*新装和旧版升级后默认关闭.*用户主动开启", "initial and legacy values"),
         (drive, r"搜索「UI 动画」.*回车.*焦点.*下拉框.*三个档位.*旧名称「GPU 动画加速」.*均不应出现.*GPU acceleration for animations",
          "search old names in all modes"),
         (drive, r"方向键和回车.*精简.*关闭.*完整.*切到其他分类.*返回.*关闭.*重开", "visible level controls"),
-        (drive, r"每档按 Tab.*封面文字对齐.*Shift\+Tab.*没有 GPU 控件、说明或空隙", "focus in all modes"),
+        (drive, r"完整档搜索「UI 动画 GPU 硬件加速」.*焦点.*默认应为关闭.*空格开启.*立即保存.*精简和关闭.*一起隐藏.*切回完整仍为开启.*重开.*保留值",
+         "independent switch controls"),
+        (drive, r"完整档按 Tab.*UI 动画 GPU 硬件加速.*封面文字对齐.*Shift\+Tab.*精简和关闭档.*直接.*没有加速控件、说明或空隙", "focus in all modes"),
         (drive, r"右上角显示.*艺术图.*详情页自动播放.*背景图/预告.*淡入.*换档.*关窗.*重开", "interrupt a real row"),
-        (route, r"motion-preferences.*匿名旧值.*UIA.*gpuSource=anonymous-fixture.*levelSource=UIA\.SelectionItem"
-                r".*gpuVisible=false.*不计作用户操作", "fixture and UIA inputs"),
-        (limits, r"严格读回.*GPU 旧值应保持不变.*新进程.*启动.*gpuSource=anonymous-snapshot.*英文控件.*重开.*不能",
+        (route, r"motion-preferences.*匿名旧值.*UIA Toggle.*新独立开关.*开、关.*UIA.*gpuSource=anonymous-fixture.*levelSource=UIA\.SelectionItem"
+                r".*accelerationRequested.*十二组.*仅完整档.*gpuVisible=true.*精简和关闭.*gpuVisible=false.*不计作用户操作", "fixture and UIA inputs"),
+        (limits, r"严格读回.*GPU 旧值应保持不变.*新独立开关值与控件一致.*新进程.*十二组匿名快照.*启动.*gpuSource=anonymous-snapshot.*英文控件.*accelerationRequested.*重开.*不能",
          "restart evidence"),
-        (limits, r"切档、导出和恢复备份.*缺省、显式关、显式开", "preserve legacy values"),
-        (limits, r"旧开关.*完整.*关闭.*有效新档优先.*严格导入.*自检.*零写入", "migration and invalid input"),
-        (limits, r"全局恢复默认.*重置两项.*恢复当前外观.*保留两项", "reset scope"),
-        (limits, r"首进程.*motion-preferences-reset\.json.*精简.*GPU 旧值开.*14 改为 18.*恢复当前外观.*回到 14"
+        (limits, r"切档、导出和恢复备份.*缺省、显式关、显式开.*新独立偏好应保留", "preserve legacy values"),
+        (limits, r"旧开关.*完整.*关闭.*有效新档优先.*新独立开关缺省或旧版升级后按关闭读取.*旧 GPU 值不能开启它.*严格导入.*自检.*零写入", "migration and invalid input"),
+        (limits, r"全局恢复默认.*重置三项.*恢复当前外观.*保留三项", "reset scope"),
+        (limits, r"首进程.*motion-preferences-reset\.json.*UIA 开启新独立开关.*精简.*GPU 旧值开.*14 改为 18.*恢复当前外观.*回到 14"
                  r".*先取消再确认.*None.*通知均为零.*主备文件字节及写入时间不变.*Primary.*三种通知各一次"
-                 r".*两个新字段均缺省.*旧开关为真.*两组匿名身份保留.*成功提示.*重建后的完整档"
+                 r".*三个偏好字段均缺省.*旧动画开关为真.*两组匿名身份保留.*成功提示.*重建后的完整档及关闭的新独立开关"
                  r".*reset-before-screen\.png.*reset-after-screen\.png.*只拍界面页", "reset dialog evidence"),
-        (limits, r"Windows 禁用动画.*立即静止.*保留两项.*恢复.*不补播", "system override"),
-        (limits, r"主屏实拍.*UIA.*读屏.*性能.*不能证明加速", "evidence limits"),
-        (zh, r"UI 动画.*本机 .*settings\.json.*保存档位.*启动.*不发起网络请求", "local storage zh"),
-        (en, r"UI animations.*saves the level.*settings\.json.*this device.*startup.*no network requests", "local storage en"),
-        (zh, r"Windows 禁用动画.*保留你的选择.*GPU 动画偏好值继续保留.*界面不提供开关", "hidden values zh"),
-        (en, r"Windows.*without changing your choice.*GPU animation preference is retained without a visible switch",
-         "hidden values en"),
-        (zh, r"偏好备份.*两项.*不含服务器、账号或凭据.*恢复默认设置", "backup and reset zh"),
-        (en, r"preference backups.*both.*exclude servers, accounts, and credentials.*Reset settings to defaults",
+        (limits, r"Windows 禁用动画.*立即静止.*保留三项.*恢复.*不补播", "system override"),
+        (limits, r"主屏实拍.*UIA.*读屏.*性能.*只改变新独立加速偏好.*旧 GPU 输入的负对照.*实际启动、完成与回退原因.*不能证明加速.*同画面 CPU 收益.*实际呈现.*硬件队列证据.*不能把此设置探针当作性能验收", "evidence limits"),
+        (zh, r"UI 动画.*本机 .*settings\.json.*保存档位.*独立.*启动.*不发起网络请求", "local storage zh"),
+        (en, r"UI animations.*saves the level.*independent GPU hardware acceleration for UI animations.*settings\.json.*this device.*startup.*no network requests", "local storage en"),
+        (zh, r"新加速开关默认关闭.*仅完整档显示.*隐藏时保留你的选择.*不影响视频播放.*Windows 禁用动画.*GPU 动画兼容偏好值继续保留.*旧值没有界面入口.*不会开启新加速开关", "independent values zh"),
+        (en, r"new acceleration switch defaults to off.*only in Full mode.*Hiding it preserves your choice.*does not affect video playback.*Windows.*without changing your choice.*GPU animation compatibility preference is retained without a visible legacy switch.*cannot enable the new switch",
+         "independent values en"),
+        (zh, r"偏好备份.*三项.*不含服务器、账号或凭据.*恢复默认设置", "backup and reset zh"),
+        (en, r"preference backups.*all three.*exclude servers, accounts, and credentials.*Reset settings to defaults",
          "backup and reset en"),
     ):
         if not re.search(pattern, section):
@@ -578,6 +580,18 @@ def subscription_poster_reuse_doc_issues(documents: dict[str, str]) -> list[str]
 
 
 class VerificationSkillTests(unittest.TestCase):
+    def test_current_motion_switch_scope_and_poster_collaborator_are_documented(self) -> None:
+        motion = read(ROOT / "docs/WinUI动效施工文档.md")
+        current = motion.split("## 2026-12-31 当前分支与复验入口", 1)[1].split("## 2026-12-27 历史分支原型", 1)[0]
+        for text in ("新装和旧版升级后默认关闭", "用户主动开启", "十二组合",
+                     "UiAnimationHardwareAcceleration", "GpuAnimationsEnabled", "负对照",
+                     "UI 帧预约", "硬件队列证据", "原卡", "连续两帧几何",
+                     "先接通、以后再优化", "不宣称已经取得稳定的进程 CPU 收益", "1 MiB", "已撤回"):
+            self.assertIn(text, current)
+        structure = read(ROOT / "docs/源码结构.md")
+        self.assertIn("LibraryPosterTransition.cs", structure)
+        self.assertIn("页面只负责接线", structure)
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.skill = read(SKILL)
@@ -1950,7 +1964,7 @@ class VerificationSkillTests(unittest.TestCase):
         cases = [
             ("前端一致性", "「UI 动画」下拉框", "「UI 动画」开关"),
             ("前端一致性", "关闭、精简、完整", "关闭、完整"),
-            ("前端一致性", "保留已有 GPU 偏好，界面不提供开关", "隐藏 GPU 行和说明"),
+            ("前端一致性", "旧值没有界面入口且不决定加速", "旧值控制新加速开关"),
             ("前端一致性", "EgMediaScrimBrush", "EgScrimBrush"),
             ("前端一致性", "PaletteRoleExtension", "静态色值"),
             ("源码结构", "PaletteRoleExtension.cs", "Styles.xaml"),
@@ -1960,7 +1974,7 @@ class VerificationSkillTests(unittest.TestCase):
             ("library", "library-return", "首张海报"),
             ("library", "poster-contrast", "单张截图"),
             ("settings", "motion-preferences", "打开设置窗口"),
-            ("settings", "各档均不显示 GPU 选项或说明", "仅关闭时隐藏 GPU 选项"),
+            ("settings", "精简和关闭档隐藏加速行及说明并保留值", "各档均显示新独立加速开关"),
             ("settings", "匿名夹具中分别预置 GPU 旧值开、关", "在下拉框下方拨动开关"),
             ("settings", "通过 UIA 选择精简、关闭、完整", "直接写入存档"),
             ("settings", "motion-rows", "只测最终状态"),
@@ -2017,7 +2031,7 @@ class VerificationSkillTests(unittest.TestCase):
         recipe = read(FEATURES / "settings-search.md")
         privacy = read(ROOT / "PRIVACY.md")
         self.assertEqual(motion_doc_issues(recipe, privacy), [])
-        self.assertRegex(self.index, r"\(settings-search\.md\).*InspectSettingsOpening.*动画.*motion-preferences.*匿名 GPU.*六种组合")
+        self.assertRegex(self.index, r"\(settings-search\.md\).*InspectSettingsOpening.*动画.*motion-preferences.*匿名 GPU.*十二种组合")
         self.assertNotIn("GPU 开关", self.index)
         self.assertLessEqual({"UI 动画", "封面文字对齐", "右上角显示", "详情页自动播放"}, set(HANDLE.findall(recipe)))
         english = json.loads(read(ROOT / "src/Momoka.Shell/Localization/SettingsEnglish.json"))
@@ -2035,9 +2049,9 @@ class VerificationSkillTests(unittest.TestCase):
         for original, replacement, issue in (
             ("GPU 旧值开时走「精简 → 关闭 → 完整」", "GPU 旧值开时走「精简 → 完整」", "missing animation combination"),
             ("GPU 旧值关时走", "GPU 旧值开时走", "missing animation combination"),
-            ("三个档位都不提供 GPU 选项", "关闭时隐藏 GPU 选项", "initial and legacy values"),
+            ("新装和旧版升级后默认关闭", "新装和旧版升级后默认开启", "initial and legacy values"),
             ("`封面文字对齐`", "`GPU 动画加速`", "retired GPU control"),
-            ("档位不变", "拨动 GPU 开关", "retired GPU control"),
+            ("档位不变", "拨动旧 GPU 开关", "retired GPU control"),
             ("均不应出现对应建议", "重新出现对应建议", "search old names in all modes"),
             ("方向键和回车", "直接写配置", "visible level controls"),
             ("Shift+Tab 原路返回", "焦点停在空行", "focus in all modes"),
@@ -2046,19 +2060,19 @@ class VerificationSkillTests(unittest.TestCase):
             ("levelSource=UIA.SelectionItem", "levelSource=fixture", "fixture and UIA inputs"),
             ("gpuVisible=false", "gpuVisible=true", "fixture and UIA inputs"),
             ("缺省、显式关、显式开", "显式关、显式开", "preserve legacy values"),
-            ("保留两项", "清空两项", "system override"),
+            ("保留三项", "清空三项", "system override"),
             ("新进程", "当前窗口", "restart evidence"),
             ("有效新档优先", "旧开关优先", "migration and invalid input"),
-            ("重置两项", "保留两项", "reset scope"),
+            ("重置三项", "保留三项", "reset scope"),
             ("先取消再确认", "只点确认", "reset dialog evidence"),
             ("通知均为零", "允许多发通知", "reset dialog evidence"),
-            ("两个新字段均缺省", "显式写入完整和关", "reset dialog evidence"),
+            ("三个偏好字段均缺省", "显式写入完整和关", "reset dialog evidence"),
             ("不能证明加速", "足以证明加速", "evidence limits"),
             ("**三档选择。**", "**三档选择。** --probe-section", "diagnostic flags in user steps"),
             ("保存档位", "发送档位", "local storage zh"),
             ("no network requests", "a request", "local storage en"),
-            ("界面不提供开关", "界面提供开关", "hidden values zh"),
-            ("without a visible switch", "with a visible switch", "hidden values en"),
+            ("旧值没有界面入口", "界面提供旧值入口", "independent values zh"),
+            ("without a visible legacy switch", "with a visible legacy switch", "independent values en"),
             ("不含服务器、账号或凭据", "含服务器、账号和凭据", "backup and reset zh"),
             ("exclude servers, accounts, and credentials", "include accounts", "backup and reset en"),
         ):

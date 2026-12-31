@@ -26,9 +26,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/prove.ps1 -Scenario se
 
 ## 匿名动画操作与对照
 
-按[设置操作流程](../../momoka-verification/features/settings-search.md)在「界面 → 界面偏好」展开「UI 动画」下拉框，逐档核对搜索定位和键盘焦点。「封面文字对齐」始终紧接其后，各档均不显示 GPU 选项或说明。
+按[设置操作流程](../../momoka-verification/features/settings-search.md)在「界面 → 界面偏好」展开「UI 动画」下拉框，逐档核对搜索定位和键盘焦点。完整档显示默认关闭的「UI 动画 GPU 硬件加速」，再接封面文字对齐。精简和关闭档隐藏加速行及说明并保留值，封面文字对齐紧接动画下拉。旧 GPU 选项仍不可达。
 
-另跑 `motion-preferences`。探针在匿名夹具中分别预置 GPU 旧值开、关，每组都通过 UIA 选择精简、关闭、完整，核对六种组合的存档和截图。核对回执中的 `gpuSource`、`levelSource` 和 `gpuVisible`，区分匿名输入和实际下拉操作。用同一构建另起进程，按[开发与验证](../../../../docs/开发与验证.md)核对六组匿名快照和英文界面。
+另跑 `motion-preferences`。探针在匿名夹具中分别预置 GPU 旧值开、关，通过 UIA Toggle 切换新独立开关的两态，每组都通过 UIA 选择精简、关闭、完整，核对十二种组合的存档和截图。核对回执中的 `gpuSource`、`levelSource`、`gpuVisible` 和 `accelerationRequested`，区分匿名兼容输入、真实开关和实际下拉操作。用同一构建另起进程，按[开发与验证](../../../../docs/开发与验证.md)核对十二组匿名快照和英文界面。
 
 `motion-rows` 要留展开、收起、快速反向时邻卡和焦点的主屏连续帧。`performance-rows` 另开计时轮，核对实际进入的轨道与回退原因。单张截图、保存值和执行路径都不能各自证明加速。
 
