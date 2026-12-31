@@ -85,6 +85,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 var lists = Enumerable.Range(1, 14).Select(i => new EmbyItem
                 { Id = "list-" + i, Type = EmbyItemType.Playlist, Name = $"播放列表 {i:00}" }).ToArray();
+                lists[0].ImageTags["Primary"] = "fixture";
                 return Json(new { Items = lists, TotalRecordCount = lists.Length });
             }
             if (Query(request, "Filters")?.Contains("IsFavorite", StringComparison.Ordinal) == true)
@@ -155,15 +156,19 @@ internal sealed partial class ShellNavigationProbe
                     var cards = Descendants(page).OfType<PosterCard>().Where(p => p.ActualWidth > 0).ToArray();
                     return cards.Length >= page.ViewModel.GridColumns && cards.All(p => Left(p, page) + p.ActualWidth <= page.ActualWidth + 1);
                 });
+                await UntilAsync(() => Descendants(page).OfType<PosterCard>().Any(poster => poster.ActualWidth > 0
+                    && poster.Card?.Item.Id == "list-1" && Get<Image>(poster, "Poster").Source is not null));
                 await WaitForDiagnosticsFrameAsync();
                 await SaveProbeScreenAsync($"library-playlists-{width}-screen.png");
                 RequireCenteredToolbar(page, wrapped: width == 360);
                 var posters = Descendants(page).OfType<PosterCard>()
                     .Where(poster => poster.ActualWidth > 0 && poster.Card?.Item.Type == EmbyItemType.Playlist).ToArray();
-                Require(posters.Length > 0 && (new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast
-                    || posters.All(poster => Descendants(Get<ContentPresenter>(poster, "LibraryCoverHost"))
-                        .OfType<FontIcon>().Any(icon => icon.Glyph == "\uE8FD" && icon.ActualHeight > 0))),
-                    "播放列表条目缺图时未绘制封面");
+                Require(posters.All(poster => Get<ContentPresenter>(poster, "LibraryCoverHost").Content is null),
+                    "播放列表库内的条目套用了首页库插画");
+                Require(posters.Any(poster => poster.Card!.Item.Id != "list-1" && Get<Image>(poster, "Poster").Source is null
+                    && Descendants(Get<Grid>(poster, "ArtContent")).OfType<FontIcon>()
+                        .Any(icon => icon.Glyph == poster.Card.Glyph && icon.ActualHeight > 0)),
+                    "无图播放列表条目未保留默认图标");
             }
 
             // 三套分类：电影库没有「合集」，混合内容库没有推荐／预告／收藏。电视剧库放最后，

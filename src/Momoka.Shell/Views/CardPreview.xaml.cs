@@ -349,8 +349,6 @@ public sealed partial class CardPreview : UserControl
     private void UpdateLibraryCover()
     {
         if (_card is not { } card) return;
-        // 库内播放列表仍可加载预览宽图，只在没有真实图像时补插画。
-        if (card.NeedsLibraryIllustration && !UsesLibraryPresentation && PreviewImage.Source is not null) return;
         var hadCover = PreviewLibraryCoverHost.Content is not null;
         PreviewLibraryCoverHost.Content = PosterCard.CreateLibraryCover(card);
         if (!UsesLibraryPresentation && !hadCover) return;
@@ -558,8 +556,6 @@ public sealed partial class CardPreview : UserControl
 
     private void OnPictureChanged(DependencyObject sender, DependencyProperty property)
     {
-        if (sender == PreviewImage && PreviewImage.Source is not null && _card?.NeedsLibraryIllustration == true
-            && !UsesLibraryPresentation) PreviewLibraryCoverHost.Content = null;
         // Reset 后沿用已量好的弹层时，新图先于 PlayEnter 到达。
         if (_state is not null) FitPicture((Image)sender);
     }

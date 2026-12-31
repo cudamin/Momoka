@@ -29,13 +29,6 @@ public sealed partial class PosterCard
         // 预设覆盖封面不保留外框浅色描边，避免顶角露出白色短线；关闭时恢复样式。
         if (preset is null) Art.ClearValue(Border.BorderThicknessProperty);
         else Art.BorderThickness = new Thickness(0);
-        if (needsIllustration && Card is { IsHomeLibrary: false, Item.Type: EmbyItemType.Playlist })
-        {
-            if (new AccessibilitySettings().HighContrast) return null;
-            var index = HomeLibraryCoverArtwork.PaletteIndex(identity);
-            var palette = UiThemes.All[index].Colors;
-            return CategoryPoster("\uE8FD", index, palette.Accent, palette.Window, palette.Text, standalone: true);
-        }
         return CreateLibraryCover(preset, pictures, needsIllustration, title, identity, Card);
     }
 
@@ -400,11 +393,11 @@ public sealed partial class PosterCard
         || (string.IsNullOrWhiteSpace(item.CollectionType) && item.Name?.Trim().ToLowerInvariant() is "播放列表" or "playlists");
 
     // 胶片两轨按奇偶交错，每三格一张分类标记，其余两格为不同配色的山景。
-    private static Viewbox CategoryPoster(string glyph, int index, ThemeColor accent, ThemeColor night, ThemeColor ink, bool standalone = false)
+    private static Viewbox CategoryPoster(string glyph, int index, ThemeColor accent, ThemeColor night, ThemeColor ink)
     {
         var sky = UiThemes.All[index % 5].Colors.Accent.Mix(accent, .35);
         var paper = new Canvas { Width = 41, Height = 58, Background = Gradient(night.Mix(sky, .28), sky) };
-        var showGlyph = standalone || index % 3 == 0;
+        var showGlyph = index % 3 == 0;
         if (showGlyph)
         {
             var icon = new FontIcon

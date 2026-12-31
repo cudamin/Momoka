@@ -230,11 +230,13 @@ internal sealed partial class ShellNavigationProbe
             poster.Card = entry;
             await LayoutAsync(poster);
             preview = await ShowAsync(entry);
-            Require(PreviewCover(preview).Content is not null, "无图播放列表条目的展开面板空白");
+            Require(Get<ContentPresenter>(poster, "LibraryCoverHost").Content is null && PreviewCover(preview).Content is null,
+                "无图播放列表条目或展开面板残留首页库插画");
             preview.SetArtwork(pictures[1]);
             await UntilAsync(() => ReferenceEquals(Get<Image>(preview, "PreviewImage").Source, pictures[1]));
             RequireCurrentPreview(poster, entry, preview, "播放列表条目宽图到达");
-            Require(PreviewCover(preview).Content is null, "条目插画挡住了真实宽图");
+            Require(PreviewCover(preview).Content is null, "播放列表条目的真实宽图被遮挡");
+            readings.Add("首页播放列表入口缺图显示插画，库内条目和悬停预览不套用插画，原图及预览宽图正常显示");
             Call(poster, "ClosePreview", true);
 
             foreach (var key in new[] { HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries })

@@ -10,6 +10,23 @@ internal static class HomeLibraryCoverLifecycleTests
 {
     internal static void Register()
     {
+        Case("无图播放列表只在首页库入口显示插画，库内条目保留普通占位", async () =>
+        {
+            await using var fixture = new CardImageFixture(false);
+            fixture.Item.Type = EmbyItemType.Playlist;
+            var entry = new CardItem(fixture.Item, fixture.Images, 152);
+            await entry.EnsurePosterAsync(Task.CompletedTask);
+            Assert.False(entry.NeedsLibraryIllustration, "条目不应套用首页库插画");
+            Assert.False(entry.UsesLibraryPresentation);
+            Assert.True(entry.Poster is null);
+            Assert.Equal(0, fixture.Handler.Count);
+            entry.AbandonPoster();
+
+            var library = new CardItem(fixture.Item, fixture.Images, 208, wide: true) { IsHomeLibrary = true };
+            Assert.True(library.NeedsLibraryIllustration);
+            library.AbandonPoster();
+        });
+
         Case("首页库入口缺图、404 和原图到达时只在没有图片期间显示插画", async () =>
         {
             await using var fixture = new CardImageFixture(false);
