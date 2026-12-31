@@ -233,7 +233,8 @@ public sealed partial class CardShelf : ObservableObject
             subtitle?.Invoke(item), _indicators, page is not null && ItemDetail.IsCurrentEpisode(item, page),
             title: title?.Invoke(item), rowInfo: rowInfo?.Invoke(item),
             sourceLine: _sourceLine, aspect: _aspect, preferShowThumb: _preferShowThumb,
-            captionLeft: _captionLeft));
+            captionLeft: _captionLeft)
+        { AllowResumeRemoval = HomeKey == HomeLayout.Resume });
     }
 
     /// <summary>
@@ -281,7 +282,8 @@ public sealed partial class CardShelf : ObservableObject
         foreach (var (item, subtitle) in items)
             Cards.Add(new CardItem(item, _images, _width, _wide, subtitle, _indicators,
                 sourceLine: _sourceLine, aspect: _aspect, preferShowThumb: _preferShowThumb,
-                captionLeft: _captionLeft));
+                captionLeft: _captionLeft)
+            { AllowResumeRemoval = HomeKey == HomeLayout.Resume });
     }
 
     /// <summary>
@@ -293,7 +295,8 @@ public sealed partial class CardShelf : ObservableObject
         new(item, _images, _width, _wide, _cardSubtitle?.Invoke(item), _indicators,
             title: _cardTitle?.Invoke(item), rowInfo: _cardRowInfo?.Invoke(item),
             sourceLine: _sourceLine, aspect: _aspect, preferShowThumb: _preferShowThumb,
-            captionLeft: _captionLeft);
+            captionLeft: _captionLeft)
+        { AllowResumeRemoval = HomeKey == HomeLayout.Resume };
 
     /// <summary>
     /// The same, for a shelf drawn as 列表 rows rather than as cards — 详情页's 单集 list. Its own path

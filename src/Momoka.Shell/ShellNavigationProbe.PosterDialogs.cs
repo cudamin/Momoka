@@ -1494,15 +1494,9 @@ internal sealed partial class ShellNavigationProbe
 
     private Task PosterMenuThemesAsync() => InPosterThemesAsync(async tag =>
     {
-        // 原生子菜单打开以后再置顶会改变它和宿主窗口的前后顺序。
-        var topMost = _window!.TopMost;
-        try
-        {
-            _window.TopMost = true;
-            await CheckPosterCardMenusAsync(tag);
-            await CheckPosterBatchMenuAsync(tag);
-        }
-        finally { _window.TopMost = topMost; }
+        _window!.Activate();
+        await CheckPosterCardMenusAsync(tag);
+        await CheckPosterBatchMenuAsync(tag);
     });
 
     private async Task CheckPosterCardMenusAsync(string tag)
@@ -1632,11 +1626,40 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    private static string RequireItemMenuGroups(IEnumerable<MenuFlyoutItemBase> entries)
+    {
+        var labels = new List<string>();
+        var separator = true;
+        foreach (var entry in entries)
+        {
+            var rule = entry is MenuFlyoutSeparator;
+            Require(!rule || !separator, "更多菜单开头或相邻分组之间出现多余分隔线");
+            separator = rule;
+            var label = entry switch
+            {
+                MenuFlyoutItem item => item.Text,
+                MenuFlyoutSubItem group => group.Text,
+                MenuFlyoutSeparator => "│",
+                _ => throw new InvalidOperationException("更多菜单包含未知控件：" + entry.GetType().Name)
+            };
+            Require(label is not ("连播" or "Autoplay")
+                && AutomationProperties.GetAutomationId(entry) is not ("CardContinueMenuItem" or "DetailContinueMenuItem"),
+                "更多菜单仍有连播入口");
+            labels.Add(label);
+        }
+        Require(!separator, "更多菜单为空或以分隔线结尾");
+        return string.Join(" ", labels);
+    }
+
     private static void RequireStreamlinedItemMenu(IEnumerable<MenuFlyoutItemBase> entries, EmbyItem item)
     {
+        RequireItemMenuGroups(entries);
         var emby = item.Source?.Connection.ServerKind == MediaServerKind.Emby;
         foreach (var entry in entries)
         {
+            if (item.Source?.Connection.ServerKind is MediaServerKind.Jellyfin or MediaServerKind.FnNas)
+                Require(entry.Tag is not (ItemCommand.MarkPlayed or ItemCommand.MarkUnplayed or ItemCommand.Favorite or ItemCommand.Unfavorite),
+                    $"{item.Type} 更多菜单重复了卡片的观看或收藏按钮");
             Require(entry.Tag is not ItemCommand.Details || emby && !string.IsNullOrEmpty(item.PlaylistItemId),
                 $"{item.Type} 普通卡片更多菜单仍有详细信息入口");
             Require(entry.Tag is not ItemCommand.OpenSeries, $"{item.Type} 仍有网页桌面菜单未提供的打开所属剧集入口");
@@ -1644,8 +1667,8 @@ internal sealed partial class ShellNavigationProbe
                 $"Emby {item.Type} 更多菜单仍有网页未提供的入口：{entry.Tag}");
             Require(!emby || entry.Tag is not ItemCommand.OpenSeason
                 || item.Type == EmbyItemType.Episode && !string.IsNullOrEmpty(item.SeasonId), "Emby 打开所属季没有真实父季");
-            Require(!item.IsPlayable || entry.Tag is not ItemCommand.Play
-                && (entry.Tag is not ItemCommand.RestartPlay || item.IsFnNasResumeRecord && !entries.Any(row => row.Tag is ItemCommand.PlayFromBeginning)),
+            Require(!item.IsPlayable || entry.Tag is not (ItemCommand.Play or ItemCommand.RestartPlay)
+                || item.IsFnNasResumeRecord && !entries.Any(row => row.Tag is ItemCommand.PlayFromBeginning),
                 $"{item.Type} 单个视频更多菜单仍有重复播放入口");
             if (entry is MenuFlyoutSubItem submenu) RequireStreamlinedItemMenu(submenu.Items, item);
         }

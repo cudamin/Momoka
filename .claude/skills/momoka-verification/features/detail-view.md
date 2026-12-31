@@ -6,8 +6,8 @@
 
 - `detail-series` 查看剧集标题及季集区域。
 - `detail-episode` 查看单集标题与文件区域。
-- `detail-layout` 分区用宽窄电影与单集详情打开「更多」。查看 `detail-continue-menu-*-screen.png` 和 `detail-continue-menu.txt`：电影不显示「连播」，单集的「连播」紧跟「从头开始」。开启后重开菜单，勾应在该行最右侧；关闭后重开，勾消失。两态的图标和文字都应与普通菜单对齐，整列图标前不多留空位。
-- `emby-card-menu` 分区从单集卡片复核同一偏好和菜单顺序。详情和卡片的无障碍信息都应包含当前开关状态；实际读屏效果另验。
+- `detail-layout` 分区用宽窄电影与单集详情打开「更多」。查看 `detail-menu-*-screen.png` 和 `detail-menu.txt`，核对「从头开始」排在首位（有该操作时）、无「连播」、关闭后重开分组不变。
+- `emby-card-menu` 分区从单集卡片的「更多」按钮打开菜单。查看 `emby-episode-menu-screen.png`，核对合集、播放列表、收藏和观看标记同组，移除续播记录与删除分开，无首尾或连续分隔线。
 - 从 `emby-card-menu` 的真实卡片打开「转换…」，用匿名服务核对取消、重复触发、回执与权限变化；`metadata` 分区核对转换表单和切换目标。任务已接收、回执未知和实服后台完成分别记录。
 - `detail-menu-cancel` 打开「更多」菜单后使用 Escape 取消，留在原详情。
 - `detail-return` 从正常媒体入口进入并返回原列表，保留原查询或滚动位置。

@@ -27,9 +27,9 @@ internal sealed partial class ShellNavigationProbe
     private async Task PlexMenuAsync()
     {
         var evidence = new List<object>();
+        await PlexMenuMultiSelectFlowAsync(evidence);
         await PlexMenuFullFlowAsync(evidence);
         await PlexMenuReadOnlyFlowAsync(evidence);
-        await PlexMenuMultiSelectFlowAsync(evidence);
         await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "plex-menu-receipt.json"),
             JsonSerializer.Serialize(evidence, new JsonSerializerOptions { WriteIndented = true }));
     }
@@ -66,11 +66,10 @@ internal sealed partial class ShellNavigationProbe
         var frame = Get<Frame>(shell, "ContentFrame");
         frame.Content = panel;
         ResizeProbeClient(1400, 900);
-        var originalTopMost = _window!.TopMost;
         _root.Children.Add(shell);
         try
         {
-            _window.TopMost = true;
+            _window!.Activate();
             await LayoutAsync(shell);
             await UntilAsync(() => new[] { moviePoster, seriesPoster, libraryPoster, smartPoster }
                 .All(poster => poster.IsLoaded && poster.ActualWidth > 0 && poster.ActualHeight > 0));
@@ -81,9 +80,9 @@ internal sealed partial class ShellNavigationProbe
             Require(movieItems.FirstOrDefault()?.Tag is ItemCommand.PlayFromBeginning, "Plex 电影菜单缺少从头开始");
             Require(movieItems.Where(item => item.Tag is not ItemCommand.PlayFromBeginning).Select(item => item.Text).SequenceEqual(new[]
             {
-                "标记为已观看", "加入播放列表…", "添加到合集…", "媒体信息", "刷新元数据"
+                "加入播放列表…", "添加到合集…", "标记为已观看", "刷新元数据", "媒体信息"
             }), "Plex 电影菜单项或顺序不符：" + string.Join('|', movieLabels));
-            Require(MenuSeparators() == 2, "Plex 电影菜单应有 2 条分组分隔线");
+            Require(MenuSeparators() == 1, "Plex 电影菜单应有 1 条分组分隔线");
             RequirePosterMenu();
             await SaveProbeScreenAsync("plex-menu-movie-screen.png", OpenMenuPopups());
             evidence.Add(new { Surface = "movie-menu", Labels = movieLabels, Separators = MenuSeparators() });
@@ -247,11 +246,11 @@ internal sealed partial class ShellNavigationProbe
             server.Caps = new PlexMenuCapabilities(true, true, true, true, true, true, true, true);
             actions.MenuOverride = null;
 
-            // 6) 媒体库分区：菜单有连播、打开与扫描，扫描先二次确认，取消不写，确认后 GET 刷新。
+            // 6) 媒体库分区：菜单有打开与扫描，扫描先二次确认，取消不写，确认后 GET 刷新。
             var libraryItems = await OpenMenuAsync(libraryPoster);
             var libraryLabels = libraryItems.Select(item => item.Text).ToArray();
-            Require(libraryLabels.SequenceEqual(new[] { "连播", "打开", "扫描媒体库文件" }),
-                "Plex 媒体库卡片菜单应有连播、打开与扫描：" + string.Join('|', libraryLabels));
+            Require(libraryLabels.SequenceEqual(new[] { "打开", "扫描媒体库文件" }),
+                "Plex 媒体库卡片菜单应有打开与扫描：" + string.Join('|', libraryLabels));
             Require(MenuSeparators() == 1, "Plex 媒体库菜单应有 1 条分隔线");
             RequirePosterMenu();
             await SaveProbeScreenAsync("plex-menu-library-screen.png", OpenMenuPopups());
@@ -296,7 +295,7 @@ internal sealed partial class ShellNavigationProbe
             var seriesLabels = seriesItems.Select(item => item.Text).ToArray();
             Require(seriesLabels.SequenceEqual(new[]
             {
-                "全部播放", "连播", "随机播放", "标记为已观看", "加入播放列表…", "添加到合集…", "刷新元数据"
+                "全部播放", "随机播放", "加入播放列表…", "添加到合集…", "标记为已观看", "刷新元数据"
             }), "Plex 剧集菜单项或顺序不符：" + string.Join('|', seriesLabels));
             RequirePosterMenu();
             await SaveProbeScreenAsync("plex-menu-series-screen.png", OpenMenuPopups());
@@ -343,7 +342,6 @@ internal sealed partial class ShellNavigationProbe
             Get<DispatcherTimer>(shell, "_toast").Stop();
             frame.Content = null;
             _root.Children.Remove(shell);
-            _window.TopMost = originalTopMost;
         }
 
         async Task<MenuFlyoutItem[]> OpenMenuAsync(PosterCard poster)
@@ -468,11 +466,10 @@ internal sealed partial class ShellNavigationProbe
         var frame = Get<Frame>(shell, "ContentFrame");
         frame.Content = new StackPanel { Margin = new Thickness(36, 70, 36, 0), Children = { PosterHost(poster) } };
         ResizeProbeClient(760, 900);
-        var originalTopMost = _window!.TopMost;
         _root.Children.Add(shell);
         try
         {
-            _window.TopMost = true;
+            _window!.Activate();
             await LayoutAsync(shell);
             await UntilAsync(() => poster.IsLoaded && poster.ActualWidth > 0 && poster.ActualHeight > 0);
             await FocusPosterActionsAsync(poster);
@@ -498,7 +495,6 @@ internal sealed partial class ShellNavigationProbe
             Get<DispatcherTimer>(shell, "_toast").Stop();
             frame.Content = null;
             _root.Children.Remove(shell);
-            _window.TopMost = originalTopMost;
         }
     }
 
@@ -509,6 +505,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Transport.Reply = server.ReplyAsync;
         await fixture.SelectAsync("plex-menu-multi.invalid", kind: MediaServerKind.Plex);
         fixture.Settings.AggregateMode = false;
+        fixture.Actions.PlexMenu = PlexMenuCapabilities.None;
         var scope = fixture.Session.Capture();
         var frame = AddProbeFrame();
         LibraryPage? page = null;
@@ -520,6 +517,10 @@ internal sealed partial class ShellNavigationProbe
             var wall = Get<ItemsView>(page, "CardWall");
             var container = Descendants(wall).OfType<ItemContainer>().First(value => value.Child is PosterCard { Card: not null });
             var card = (PosterCard)container.Child;
+            // 匿名剧集只剩多选入口，退出选择必须重新计算它的可用性。
+            card.Card!.Item.Type = EmbyItemType.Series;
+            fixture.Session.NotifyPermissionsChanged(scope);
+            await WaitForDiagnosticsFrameAsync();
             await FocusPosterActionsAsync(card);
             new ButtonAutomationPeer(Get<Button>(card, "MoreButton")).Invoke();
             MenuFlyoutItem? select = null;
@@ -528,13 +529,29 @@ internal sealed partial class ShellNavigationProbe
                 .FirstOrDefault(item => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(item) == "LibrarySelectItem")) is not null);
             var labels = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
                 .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutItem>().Select(item => item.Text).ToArray();
-            Require(labels.Length > 0 && labels[0] == "多选", "Plex 媒体库卡片菜单缺少多选入口：" + string.Join('|', labels));
+            Require(labels.SequenceEqual(new[] { "多选" }), "Plex 匿名剧集应只保留多选入口：" + string.Join('|', labels));
             new MenuFlyoutItemAutomationPeer(select!).Invoke();
             var count = Get<TextBlock>(page, "LibrarySelectionCount");
             await UntilAsync(() => wall.SelectedItems.Count == 1 && count.ActualHeight > 0);
             await LayoutAsync(count);
             await SaveProbeScreenAsync("plex-menu-multiselect-screen.png");
             evidence.Add(new { Surface = "multiselect", Labels = labels, Selected = wall.SelectedItems.Count });
+            fixture.Session.NotifyPermissionsChanged(scope);
+            await WaitForDiagnosticsFrameAsync();
+            Require(card.Card.MoreVisibility == Visibility.Collapsed, "多选期间权限更新后应收起普通更多入口");
+            new AppBarButtonAutomationPeer(Get<AppBarButton>(page, "LibraryEndSelection")).Invoke();
+            await UntilAsync(() => !card.Card.IsSelecting && wall.SelectedItems.Count == 0);
+            await WaitForDiagnosticsFrameAsync();
+            Require(card.Card.MoreVisibility == Visibility.Visible, "退出多选后未恢复唯一的更多入口");
+            await FocusPosterActionsAsync(card);
+            new ButtonAutomationPeer(Get<Button>(card, "MoreButton")).Invoke();
+            await UntilAsync(() => OpenMenuPopups().SelectMany(popup => Descendants(popup.Child))
+                .OfType<MenuFlyoutItem>().Any(item => item.Text == "多选"));
+            await SaveProbeScreenAsync("plex-menu-multiselect-restored-screen.png", OpenMenuPopups());
+            foreach (var popup in OpenMenuPopups()) popup.IsOpen = false;
+            await UntilAsync(() => OpenMenuPopups().Length == 0);
+            Require(fixture.Actions.Plays == 0, "多选入口验证不得起播");
+            evidence.Add(new { Surface = "multiselect-restored", MoreVisible = true, Plays = fixture.Actions.Plays });
         }
         finally
         {
@@ -922,9 +939,8 @@ internal sealed partial class ShellNavigationProbe
         });
     }
 
-    private sealed class PlexMenuProbeActions(ShellPage shell, PlexMenuProbeServer server) : IShellActions, IContinuePlayback
+    private sealed class PlexMenuProbeActions(ShellPage shell, PlexMenuProbeServer server) : IShellActions
     {
-        public bool ContinuePlay { get; set; }
         public PlexMenuCapabilities? MenuOverride { get; set; }
         public List<string> PlayedFirst { get; } = [];
         public List<string[]> PlayedQueues { get; } = [];

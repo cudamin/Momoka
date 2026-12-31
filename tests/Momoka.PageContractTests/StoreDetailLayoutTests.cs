@@ -163,7 +163,7 @@ internal static class StoreDetailLayoutTests
             foreach (var name in new[] { "ColumnPlayButton", "ColumnWatchedButton", "ColumnFavoriteButton", "ColumnMoreButton" })
                 Assert.NotNull(Named(name).Attribute("AutomationProperties.Name"));
             Assert.Contains("RestoreToActions(ColumnPlayButton, 0);", store);
-            // 连播入口收进「更多」，标题末尾与操作行都不再搬运独立开关。
+            // 标题末尾与操作行都不放连播开关。
             Assert.DoesNotContain("StoreContinueEntry", store);
             foreach (var name in new[] { "StoreContinueEntry", "StoreContinueSwitch", "StoreContinueSwitchScale", "ColumnContinueButton", "CompactContinueButton" })
                 Assert.False(page.Descendants().Any(element => (string?)element.Attribute(X + "Name") == name),
@@ -501,7 +501,7 @@ internal static class StoreDetailLayoutTests
             var label = resources.Descendants("data").Single(entry => (string?)entry.Attribute("name") == uid + ".Content");
             Assert.Equal("搜索AniBT", label.Element("value")?.Value);
         });
-        Test("详情操作：从头开始只在更多菜单里，连播紧跟其后", () =>
+        Test("详情操作：从头开始只在更多菜单里，位于预告片之前", () =>
         {
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "DetailPage.xaml"));
             foreach (var gone in new[] { "ColumnRestartButton", "CompactRestartButton" })
@@ -515,13 +515,9 @@ internal static class StoreDetailLayoutTests
             Assert.Contains("restart: ViewModel.RestartVisibility == Visibility.Visible", code);
             var commands = Source("Views/ItemCommands.cs");
             Assert.Contains("Text = UiText.Translate(\"从头开始\")", commands);
-            // 飞牛继续观看卡通过 RestartPlay 清除断点，与普通从头开始共用连播插入位置。
-            Assert.Contains("Tag: ItemCommand.PlayFromBeginning or ItemCommand.RestartPlay or ItemCommand.Play", commands);
-            Assert.Contains("var insert = play < 0 ? 0 : play + 1;", commands);
             var restart = commands.IndexOf("DetailRestartMenuItem", StringComparison.Ordinal);
-            var next = commands.IndexOf("rows.Insert(insert++, continueEntry);", StringComparison.Ordinal);
             var trailer = commands.IndexOf("DetailTrailerMenuItem", StringComparison.Ordinal);
-            Assert.True(restart >= 0 && restart < next && next < trailer, "连播应在从头开始和预告片之间");
+            Assert.True(restart >= 0 && restart < trailer, "从头开始应排在预告片前面");
             Assert.False(Source("Strings/zh-Hans/Resources.resw").Contains("DetailPage_TextBlock1.Text", StringComparison.Ordinal),
                 "旧按钮的本地化字串没有退役");
         });

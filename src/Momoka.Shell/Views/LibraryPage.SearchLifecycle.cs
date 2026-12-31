@@ -57,6 +57,7 @@ public sealed partial class LibraryPage
     public void Release()
     {
         if (_released) return;
+        ItemMenuAvailability.Detach(this);
         EndSelectionImmediately();
         if (_session is { } batchSession)
         {

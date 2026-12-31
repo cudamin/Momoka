@@ -144,7 +144,7 @@ internal static class ConnectedProbeSourceTests
             Assert.True(performance < probe.IndexOf("PerformanceDeepLibraryReturnAsync, 90,", StringComparison.Ordinal));
             Assert.Equal(13, probe.Split("section: ShellProbeSections.Performance").Length - 1);
         });
-        Test("详情类型更正后核对更多连播入口、旧面板隐藏和单集紧凑断点", () =>
+        Test("详情类型更正后核对更多菜单、旧面板隐藏和单集紧凑断点", () =>
         {
             var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.DetailShape.cs"));
             var widths = probe.IndexOf("foreach (var width in new[] { 1280, 760 })", StringComparison.Ordinal);
@@ -154,7 +154,9 @@ internal static class ConnectedProbeSourceTests
             Assert.True(widths >= 0 && resize > widths && binding > resize && breakpoint > binding);
             Assert.Contains("hero.Visibility == Visibility.Collapsed", probe);
             Assert.DoesNotContain("StoreContinueEntry", probe);
-            Assert.Contains("await CheckContinueMenuAsync(page,", probe);
+            Assert.Contains("await CheckDetailMenuAsync(page,", probe);
+            Assert.Contains("detail-menu-{scenario}-{width}-screen.png", probe);
+            Assert.Contains("detail-menu.txt", probe);
         });
         Test("性能探针校验清理前命中、迟到写回、原图复用及不放大时的实际参数", () =>
         {
@@ -399,7 +401,7 @@ internal static class ConnectedProbeSourceTests
             Assert.Contains("fixture.Actions.Plays == 0", source);
             var evidence = source.IndexOf("await WritePerformanceEvidenceAsync(\"card-detail-connected.json\"", StringComparison.Ordinal);
             var screen = source.IndexOf("await SaveProbeScreenAsync(\"card-detail-connected-forward-screen.png\")", StringComparison.Ordinal);
-            Assert.True(evidence >= 0 && screen > evidence, "原生回执应先落盘，再用临时置顶且还原的实屏截图路径");
+            Assert.True(evidence >= 0 && screen > evidence, "原生回执应先落盘，再沿统一实屏截图路径检查画面归属");
             Assert.False(source.Contains("CompositionPlaybackProbe.SaveScreenAsync", StringComparison.Ordinal), "不能绕过统一截图路径的遮挡准备和还原");
             Assert.False(source.Contains("CardDetailConnectedSourcePage", StringComparison.Ordinal), "不能用未具XAML元数据的自定义Page激活");
             Assert.False(source.Contains("frame.Content = sourcePage", StringComparison.Ordinal), "直接替换Content不能证明GoBack");

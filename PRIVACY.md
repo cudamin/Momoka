@@ -84,7 +84,7 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 **Emby 后台媒体转换。** 只有当前 Emby 账号明确允许媒体转换时才显示「转换」入口，范围是电影、剧、季、单集、视频及影视库（含混合库）。打开表单会向该条目所属的 Emby 服务器发送当前用户与所选条目编号，读取转换目标、配置和画质；更改目标时还会发送目标编号重新读取选项。点击确认后，应用向同一服务器发送用户、条目、目标编号以及你选择的配置、画质、码率、容器、音视频编码、仅未观看、自动新增和数量上限等适用字段，创建后台任务。表单与返回的任务信息只在内存中使用；任务及生成的媒体文件由你的 Emby 服务器保存和管理，不上传给开发者或其它媒体服务。取消尚未提交的表单可阻止创建任务；服务器接受后，关闭弹窗或应用不能撤销任务，请到该服务器的转换管理中停止或删除。Jellyfin、飞牛影视和 Plex 不使用此转换入口。
 
-**影视连播偏好。** 更多菜单中的「连播」与播放器设置共用本机 `settings.json` 中的自动播放下一集偏好。切换本身不发送网络请求，也不创建转换或其它服务器任务；后续播放仍按现有播放与进度上报规则执行。你可随时在更多菜单或播放设置中关闭。
+**影视自动播放偏好。** 播放器与播放设置共用本机 `settings.json` 中的自动播放下一集偏好。切换本身不发送网络请求，也不创建转换或其它服务器任务。后续播放仍按现有播放与进度上报规则执行。你可随时在播放器或播放设置中关闭，影视卡片和详情的更多菜单不再提供此开关。
 
 应用按媒体服务器的协议发送客户端名 `Momoka`、随机生成并保存在本机的设备 ID、应用版本和访问令牌。部分协议也发送本机计算机名。这些字段用于让媒体服务器识别设备。Plex 账号服务收到的字段见第 2 项。
 
@@ -146,7 +146,7 @@ The local recovery copy (`settings.backup.json`) can restore accounts and retain
 
 **Emby background media conversion.** Convert is shown only when the current Emby account explicitly permits media conversion. It applies to movies, series, seasons, episodes, videos, and video libraries including mixed libraries. Opening the form sends the current user and selected item IDs to the item's Emby server to read conversion targets, profiles, and quality options. Changing the target also sends its ID to refresh those options. Confirming sends the user, item and target IDs together with applicable profile, quality, bitrate, container, video/audio codec, unwatched-only, new-content and item-limit choices to the same server to create a background job. Form data and returned job information are held in memory. Your Emby server stores and manages the job and generated media files; they are not uploaded to the developer or other media services. Cancelling an unsubmitted form prevents job creation. Once the server accepts the job, closing the dialog or app cannot cancel it; stop or delete it in that server's conversion management. Jellyfin, 飞牛影视, and Plex do not use this conversion entry.
 
-**Video autoplay preference.** Autoplay in the More menu shares the automatic-next-episode preference in this device's `settings.json` with playback settings. Toggling it sends no network request and creates no conversion or other server job. Subsequent playback follows the existing playback and progress-reporting rules. You can turn it off in More or playback settings at any time.
+**Video autoplay preference.** The player and playback settings share the automatic-next-episode preference in this device's `settings.json`. Toggling it sends no network request and creates no conversion or other server job. Subsequent playback follows the existing playback and progress-reporting rules. You can turn it off in the player or playback settings at any time. Video card and detail More menus no longer contain the switch.
 
 **MoviePilot search sites**　Settings → MoviePilot → Search default sites without asking is off by default. The site picker may read the site list from your configured MoviePilot server. Canceling sends no search request. When you confirm a search or submit one with this option on, Momoka sends the query and selected site IDs to that server. Using the server defaults sends no custom site IDs. Momoka saves the switch locally in `settings.json`. Manual preference backups add only the switch state and exclude site mappings, site IDs, server addresses, accounts and credentials. Turn the switch off to confirm each search again or disable MoviePilot to stop using this feature.
 

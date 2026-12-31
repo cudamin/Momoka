@@ -17,9 +17,6 @@ internal sealed partial class ShellNavigationProbe
     private async Task AcrylicControlsAsync()
     {
         if (_window!.IsMaximized) _window.ToggleMaximize();
-        // 整轮保持置顶：被其他窗口遮住时 DWM 会节流布局，窗口 resize 偶发不落实；截图本身也要求本窗在屏上。
-        var windowTopMost = _window.TopMost;
-        _window.TopMost = true;
         _window.Activate();
         using var fixture = CreateFixture();
         var reads = new List<string>();
@@ -29,7 +26,7 @@ internal sealed partial class ShellNavigationProbe
         var picture = await FixtureImageAsync(400, 600);
         var backdrop = await FixtureImageAsync(1280, 720);
         var series = Series();
-        // 提供视频条目前件，覆盖主播放键、三颗图标键与更多菜单中的连播。
+        // 提供视频条目前件，覆盖主播放键、三颗图标键与更多菜单分组。
         series.MediaType = "Video";
         series.ImageTags["Primary"] = "fixture";
         series.BackdropImageTags.Add("fixture");
@@ -218,7 +215,7 @@ internal sealed partial class ShellNavigationProbe
                             RequireStoreCoverActionAppearance(detail);
                             RequireAccentSurface([play]);
                             await CheckRestoredActionAsync(icons[0], restHidden: true);
-                            await CheckContinueMenuAsync(detail, reads);
+                            await CheckDetailMenuAsync(detail, reads);
                             await ScrollProbeAsync(Get<ScrollView>(detail, "Body"), 0);
                             var cover = detail.ProbeCoverPlay();
                             Require(cover.Shown && Math.Abs(cover.Size - 48) < 0.5
@@ -551,7 +548,6 @@ internal sealed partial class ShellNavigationProbe
             foreach (var item in fallback) item.Brush.AlwaysUseFallback = item.Previous;
             RemoveProbeFrame(frame); _root.Children.Remove(holder);
             savedMotion.Restore(); ThemeHost.Apply(savedTheme); _root.Background = savedBackground;
-            _window.TopMost = windowTopMost;
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "acrylic-controls.txt"), reads);
         }
 

@@ -131,7 +131,7 @@ internal sealed partial class ShellNavigationProbe
             }
             if (_options.ProbeSections is { } detailSections && detailSections.Contains(ShellProbeSections.DetailLayout)
                 && !detailSections.Contains(ShellProbeSections.Performance))
-                await CaseAsync("电影与单集宽窄布局、更多菜单连播读写", PerformanceDetailShapeAsync, 60, section: ShellProbeSections.DetailLayout);
+                await CaseAsync("电影与单集宽窄布局、更多菜单分组与重开", PerformanceDetailShapeAsync, 60, section: ShellProbeSections.DetailLayout);
             if (_options.ProbeSections is { Count: 1 } cardOnly
                 && (cardOnly.Contains(ShellProbeSections.DetailCards) || cardOnly.Contains(ShellProbeSections.DetailLayout)))
             {
@@ -317,8 +317,12 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("飞牛媒体库顶部控件居中、拆分排序、浮层、筛选与布局切换", FnNasToolbarAsync, 120, section: ShellProbeSections.FnNasToolbar);
             var resumeSection = _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true
                 ? ShellProbeSections.MicroMotion : ShellProbeSections.Library;
-            await CaseAsync("续播隐藏仅影响匹配来源与货架", ResumeRemovalAsync, 60, section: resumeSection);
-            await CaseAsync("飞牛单条续播移除与取消失败恢复", FnNasContinueRemovalAsync, 60, section: resumeSection);
+            var embyResumeSection = _options.ProbeSections?.Contains(ShellProbeSections.EmbyCardMenu) == true
+                ? ShellProbeSections.EmbyCardMenu : resumeSection;
+            var fnNasResumeSection = _options.ProbeSections?.Contains(ShellProbeSections.FnNasMenu) == true
+                ? TabSection(ShellProbeSections.FnNasMenu) : resumeSection;
+            await CaseAsync("续播隐藏仅影响匹配来源与货架", ResumeRemovalAsync, 60, section: embyResumeSection);
+            await CaseAsync("飞牛单条续播移除与取消失败恢复", FnNasContinueRemovalAsync, 60, section: fnNasResumeSection);
             await CaseAsync("飞牛保留文件移出、版本与已移除恢复", FnNasRemovalAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("飞牛卡片更多菜单、管理剧集、人物编辑、库文件视图与两键删除", FnNasMenuAsync, 150, section: TabSection(ShellProbeSections.FnNasMenu));
             await CaseAsync("飞牛混合库与文件夹页的列表类型、父级参数和筛选行", FnNasMixedLibraryAsync, 60, section: ShellProbeSections.Library);
@@ -1010,7 +1014,20 @@ internal sealed partial class ShellNavigationProbe
     {
         if (_window is null) throw new InvalidOperationException("探针窗口尚未创建");
         RequireIslandMatchesClient();
-        var topMost = _window.TopMost;
+        var lostForeground = false;
+        bool HasForeground()
+        {
+            var foreground = Interop.Native.GetForegroundWindow();
+            if (foreground == _window.Handle) return true;
+            if (allowedPopups.Length == 0 || !allowedPopups.All(popup => popup.IsOpen && popup.XamlRoot == _root.XamlRoot)) return false;
+            Interop.Native.GetWindowThreadProcessId(foreground, out var process);
+            var className = new char[128];
+            var length = Interop.Native.GetClassName(foreground, className, className.Length);
+            return process == (uint)Environment.ProcessId && Interop.Native.GetAncestor(foreground, 3) == _window.Handle
+                && new string(className, 0, Math.Max(length, 0)) == "Microsoft.UI.Content.PopupWindowSiteBridge";
+        }
+        void WatchForeground(bool active) { if (!active && !HasForeground()) lostForeground = true; }
+        void RequireForeground() => Require(!lostForeground && HasForeground(), "截图时探针窗口失去前台，不能作为激活画面证据");
         try
         {
             await SettleUnexpectedPopupsAsync(allowedPopups);
@@ -1025,22 +1042,27 @@ internal sealed partial class ShellNavigationProbe
                 return;
             }
 
-            _window.TopMost = true;
+            if (!HasForeground()) _window.Activate();
+            await UntilAsync(HasForeground, attempts: 120);
+            _window.FocusChanged += WatchForeground;
+            RequireForeground();
             await Task.Delay(300);
             RequireIslandMatchesClient();
             await SettleUnexpectedPopupsAsync(allowedPopups);
             if (DualScreenProbe.IsPaired) RequirePairedWindow();
+            RequireForeground();
             // 详情页这类整页背景就是窗口色（EgWindowBrush = Colors.Window = EraseColorRef），边缘校验分不出
             // 页面底色和露出的窗口底色，必然误报；尺寸由 RequireIslandSize 兜底，边缘交给画面本身。
             // 菜单可能用独立 HWND 命中采样点。上面已排除未声明的 XAML 浮层，原生层仍检查进程、根宿主和窗口类。
             var declared = allowedPopups.Length > 0 && allowedPopups.All(popup => popup.IsOpen && popup.XamlRoot == _root.XamlRoot);
             await CompositionPlaybackProbe.SaveScreenAsync(_window, Path.Combine(_options.Paths.LogDirectory, name),
                 validateEdges: false, allowOwnedPopups: declared, deferred: deferred);
+            RequireForeground();
         }
         finally
         {
-            try { RestoreParkedPointer(); }
-            finally { if (!DualScreenProbe.IsSecondary) _window.TopMost = topMost; }
+            _window.FocusChanged -= WatchForeground;
+            RestoreParkedPointer();
         }
     }
 
@@ -1242,7 +1264,7 @@ internal sealed partial class ShellNavigationProbe
             var store = new SettingsStore(paths, PassthroughSecretProtector.Instance);
             var vault = new CredentialVault(PassthroughSecretProtector.Instance);
             SettingsService = new SettingsService(store, Settings);
-            Actions = new FakeActions { PlaybackSettings = SettingsService };
+            Actions = new FakeActions();
             Session = new EmbySession(Settings, store, vault, device ?? DeviceIdentity.Create("offline-shell", "test"), Transport);
             Images = new EmbyImageStore(Session, Path.Combine(root, "images"));
             var moviePilot = new MoviePilotService(new MoviePilotClient(moviePilotTransport ?? new RejectNetwork()),
@@ -1469,19 +1491,8 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    private sealed class FakeActions : IShellActions, IJellyfinProbeClipboardOwner, IContinuePlayback
+    private sealed class FakeActions : IShellActions, IJellyfinProbeClipboardOwner
     {
-        public ISettingsService? PlaybackSettings { get; init; }
-        public bool ContinuePlay
-        {
-            get => PlaybackSettings?.Settings.Playback.AutoPlayNextEpisode == true;
-            set
-            {
-                if (PlaybackSettings is null) return;
-                PlaybackSettings.Settings.Playback.AutoPlayNextEpisode = value;
-                PlaybackSettings.Save();
-            }
-        }
         public JellyfinProbeClipboard MediaInfoClipboard { get; } = new();
         public int Plays { get; private set; }
         public bool HasPendingVideoQueue { get; set; }

@@ -106,9 +106,9 @@ def emby_menu_conversion_docs_match(texts: dict[str, str]) -> bool:
                 "不是全局删除五项", "不套用此处 Emby 条件", "getPlaylistListOptionsFn",
                 "isGetInfoVisible", "showGetInfo", "Jellyfin封面菜单.md", "飞牛影视-更多菜单对照.md",
                 "playAllFromHere:!item.IsFolder", "playAllFromHere:false", "gotoItem:true",
-                "有「从头开始」时紧随其后", "详情页与卡片共用普通菜单行",
-                "行末右侧显示勾", "左侧只用原有图标位", "「多选」继续独立分组",
-                "其余非空组的分隔规则保留", "MoviePilot 与 AniBT", "EnableMediaConversion=true",
+                "更多」菜单不再显示「连播」", "UserData.Played", "断点不增加第二行",
+                "当前继续观看容器", "只有相邻非空组之间显示一条分隔线",
+                "MoviePilot 与 AniBT", "EnableMediaConversion=true",
                 "缺字段和权限尚未确认均隐藏并阻止提交", "含混合库", "Jellyfin、飞牛影视和 Plex 不显示",
                 "不能撤销已经接受的任务", "当前没有真实服务器写入或转换完成的验收证据")),
         (endpoints, ("源码协议证据，不是任务写入或文件生成成功的实证", "EnableMediaConversion=true",
@@ -121,16 +121,21 @@ def emby_menu_conversion_docs_match(texts: dict[str, str]) -> bool:
                              "../../../docs/Emby封面菜单.md#9-当前菜单与转换边界2026-12-30")),
         (texts[BACKEND_MATRIX], ("EnableMediaConversion=true", "含混合库", "真实任务写入待验",
                                 "不全局删除", "其他来源保留各自网页端的原生能力判断",
-                                "多选仍独立分组", "MoviePilot 与 AniBT 既有功能保留",
+                                "按来源保留非空组分隔", "退出多选后重新核对入口", "空菜单隐藏",
+                                "MoviePilot 与 AniBT 既有功能保留",
                                 "Emby封面菜单.md#9-当前菜单与转换边界2026-12-30")),
     )
     privacy_sections = (
         ("**Emby 后台媒体转换。**", ("同一服务器", "只在内存中", "服务器保存和管理", "不能撤销任务")),
         ("**Emby background media conversion.**", ("same server", "held in memory", "stores and manages", "cannot cancel it")),
-        ("**影视连播偏好。**", ("settings.json", "不发送网络请求", "不创建转换")),
-        ("**Video autoplay preference.**", ("settings.json", "no network request", "no conversion")),
+        ("**影视自动播放偏好。**", ("settings.json", "不发送网络请求", "不创建转换", "更多菜单不再提供此开关")),
+        ("**Video autoplay preference.**", ("settings.json", "no network request", "no conversion",
+                                                 "More menus no longer contain the switch")),
     )
-    return all(all(word in content for word in words) for content, words in required) and all(
+    retired = ("有「从头开始」时紧随其后", "行末右侧显示勾", "详情页与卡片共用普通菜单行")
+    return not any(word in menu for word in retired) and all(
+        all(word in content for word in words) for content, words in required
+    ) and all(
         all(word in next((line for line in texts["PRIVACY.md"].splitlines() if line.startswith(heading)), "")
             for word in words) for heading, words in privacy_sections
     )

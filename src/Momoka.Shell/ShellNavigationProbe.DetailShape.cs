@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Momoka.Emby;
+using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Shell.Presentation;
 
@@ -41,7 +42,7 @@ internal sealed partial class ShellNavigationProbe
                 var shapeNotices = 0;
                 void Changed(object? sender, PropertyChangedEventArgs args)
                 {
-                    if (args.PropertyName == "ContinueVisibility") shapeNotices++;
+                    if (args.PropertyName == nameof(DetailViewModel.FooterVisibility)) shapeNotices++;
                 }
                 page.ViewModel.PropertyChanged += Changed;
                 try
@@ -73,9 +74,9 @@ internal sealed partial class ShellNavigationProbe
                         var episode = scenario == "corrected";
                         Require(hero.Visibility == Visibility.Collapsed
                             && page.ViewModel.IsCompact == (episode && width < DetailHero.CompactFloor)
-                            && page.ViewModel.ContinueVisibility == (episode ? Visibility.Visible : Visibility.Collapsed),
-                            $"{scenario} 目标宽 {width}，实际 {page.ViewModel.PageWidth}，连播菜单判据或紧凑版式错误");
-                        await CheckContinueMenuAsync(page, menuReadings, $"detail-continue-menu-{scenario}-{width}-screen.png");
+                            && page.ViewModel.CurrentItem?.Type == seed.Type,
+                            $"{scenario} 目标宽 {width}，实际 {page.ViewModel.PageWidth}，条目类型或紧凑版式错误");
+                        await CheckDetailMenuAsync(page, menuReadings, $"detail-menu-{scenario}-{width}-screen.png");
                         await SaveProbeScreenAsync($"performance-detail-shape-{scenario}-{width}-screen.png");
                     }
                     readings.Add(new { scenario, completeShapeNotices = expected, refreshShapeNotices = shapeNotices - beforeRefresh, titleUpdated = true });
@@ -90,7 +91,7 @@ internal sealed partial class ShellNavigationProbe
                 }
             }
             Require(fixture.Actions.Plays == 0, "详情检查误触发播放");
-            await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, "detail-continue-menu.txt"), menuReadings);
+            await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, "detail-menu.txt"), menuReadings);
             await WritePerformanceEvidenceAsync("performance-detail-shape.json", readings);
         }
         finally

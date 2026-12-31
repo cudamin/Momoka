@@ -28,11 +28,15 @@ namespace Microsoft.UI.Xaml
         {
             ["EgPanelMenuPresenterStyle"] = new(),
             ["EgPanelMenuItemStyle"] = new(),
-            ["EgContinueMenuItemStyle"] = new(),
             ["EgPanelSubMenuItemStyle"] = new()
         };
     }
-    public class FrameworkElement
+    public class DependencyObject
+    {
+        internal DependencyObject? ParentForFixture { get; set; }
+        internal List<DependencyObject> ChildrenForFixture { get; } = [];
+    }
+    public class FrameworkElement : DependencyObject
     {
         public object? DataContext { get; set; }
         public FixtureDispatcherQueue DispatcherQueue { get; } = new();
@@ -54,6 +58,12 @@ namespace Microsoft.UI.Xaml
 namespace Microsoft.UI.Xaml.Media
 {
     public enum Stretch { None, Fill, Uniform, UniformToFill }
+    public static class VisualTreeHelper
+    {
+        public static DependencyObject? GetParent(DependencyObject node) => node.ParentForFixture;
+        public static int GetChildrenCount(DependencyObject node) => node.ChildrenForFixture.Count;
+        public static DependencyObject GetChild(DependencyObject node, int index) => node.ChildrenForFixture[index];
+    }
 }
 
 namespace Microsoft.UI.Xaml.Media.Imaging

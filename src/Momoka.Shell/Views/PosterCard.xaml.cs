@@ -513,6 +513,7 @@ public sealed partial class PosterCard : UserControl
     private static void OnCardChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var card = (PosterCard)sender;
+        ItemMenuAvailability.Refresh(card);
         card.EndStateFeedback();
 
         // The card being replaced is still in its page's list and would otherwise keep its bitmap.
@@ -548,6 +549,7 @@ public sealed partial class PosterCard : UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        ItemMenuAvailability.Refresh(this);
         _live = true;
         _hover.Attach();
         _focus.Attach();

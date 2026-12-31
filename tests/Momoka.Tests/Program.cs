@@ -63,6 +63,7 @@ internal static class Program
         (nameof(TestHarnessTests), TestHarnessTests.Register),
         (nameof(TestEntryPointTests), TestEntryPointTests.Register),
         (nameof(DevelopmentStructureTests), DevelopmentStructureTests.Register),
+        (nameof(MenuDocumentationTests), MenuDocumentationTests.Register),
         (nameof(StubTransportTests), StubTransportTests.Register),
         (nameof(ActivationListenerTests), ActivationListenerTests.Register),
         (nameof(PlaybackHttpTransportTests), PlaybackHttpTransportTests.Register),

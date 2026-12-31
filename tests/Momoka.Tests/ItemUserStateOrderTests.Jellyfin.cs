@@ -452,11 +452,47 @@ internal static partial class ItemUserStateOrderTests
                 Assert.False(Directory.Exists(f.DownloadFolder) && Directory.GetFiles(f.DownloadFolder, "*", SearchOption.AllDirectories).Length > 0);
             }
         });
+
+        foreach (var canDownload in new bool?[] { null, false })
+        {
+            var permission = canDownload;
+            Case($"Jellyfin 流程：单文件下载授权为 {permission?.ToString() ?? "未知"} 时全部下载不请求文件，明确授权后可恢复", async () =>
+            {
+                await using var f = new JellyfinMenuFlowFixture();
+                var series = f.Card(f.Item("series", EmbyItemType.Series, "授权剧"));
+                var current = permission;
+                f.Handler.Responder = request => request.Path switch
+                {
+                    "/Shows/series/Episodes" => request.Json(ItemsJson(
+                        EpisodeJson("e1", "第 1 集", 1, played: false, "2026-01-01T00:00:00Z",
+                            container: "mkv", canDownload: current))),
+                    "/Items/e1/Download" => request.Bytes(Encoding.UTF8.GetBytes("allowed")),
+                    _ => Unexpected(request)
+                };
+
+                var menu = f.OpenMenu(series);
+                Row(menu, ItemCommand.DownloadAll).ClickForFixture();
+                await Wait(() => f.Shell.Notices.Any(notice => notice.Severity == InfoBarSeverity.Error),
+                    "条目没有明确下载授权时应提示失败");
+                Assert.Contains("当前账号已不允许此操作",
+                    f.Shell.Notices.Last(notice => notice.Severity == InfoBarSeverity.Error).Message);
+                Assert.False(f.Handler.Requests.Any(request => request.Path.EndsWith("/Download", StringComparison.Ordinal)),
+                    "条目下载授权未知或被拒绝时不得请求文件");
+                Assert.Equal(0, Directory.GetFiles(f.DownloadFolder, "*", SearchOption.AllDirectories).Length);
+
+                current = true;
+                Row(menu, ItemCommand.DownloadAll).ClickForFixture();
+                await Wait(() => f.Shell.Notices.Any(notice => notice.Message.StartsWith("已下载到 ", StringComparison.Ordinal)),
+                    "明确授权后重试应报告下载完成");
+                Assert.Equal(1, f.Handler.Requests.Count(request => request.Path == "/Items/e1/Download"));
+                Assert.Equal("allowed", File.ReadAllText(Directory.GetFiles(f.DownloadFolder, "*.mkv", SearchOption.AllDirectories).Single()));
+            });
+        }
     }
 
     private static void RegisterJellyfinSelectOrderFlows()
     {
-        Case("Jellyfin 流程：卡片菜单「多选」排在用户状态段之后、组织段之前，不再插最顶", async () =>
+        Case("Jellyfin 流程：卡片菜单「多选」在播放组后，与加入集合相邻", async () =>
         {
             foreach (var uses12 in new[] { false, true })
             {
@@ -469,29 +505,28 @@ internal static partial class ItemUserStateOrderTests
 
                 Assert.True(labels.Count > 0 && labels[0] != "多选", "多选不能排在菜单最顶");
                 var select = labels.IndexOf("多选");
-                var played = labels.IndexOf("标为已播放");
-                var favorite = labels.IndexOf("加入收藏");
+                Assert.False(labels.Contains("标为已播放") || labels.Contains("加入收藏"));
                 var collection = labels.IndexOf("加入集合");
                 var playlist = labels.IndexOf("加入播放列表…");
                 var download = labels.IndexOf("下载");
-                Assert.True(select > favorite && favorite > played && played > labels.IndexOf("从头开始"),
-                    $"多选应紧跟用户状态段（{string.Join(" / ", labels)}）");
+                Assert.True(select > labels.IndexOf("从头开始"),
+                    $"多选应在播放段之后（{string.Join(" / ", labels)}）");
                 Assert.True(collection > select && playlist > select && download > select,
                     $"多选应排在加入集合／加入播放列表／下载之前（{string.Join(" / ", labels)}）");
 
-                // 多选自成一段：前后各一条分隔线（和 Emby 分支与网页端 multiselect 的 dividerAfter 一致）。
+                // Jellyfin 的选择与加入集合、列表和下载同组。
                 var selectIndex = items.FindIndex(row => row is MenuFlyoutItem { Text: "多选" });
                 Assert.True(selectIndex > 0 && items[selectIndex - 1] is MenuFlyoutSeparator,
                     "多选前面应有一条分隔线");
-                Assert.True(selectIndex + 1 < items.Count && items[selectIndex + 1] is MenuFlyoutSeparator,
-                    "多选后面应有一条分隔线");
+                Assert.True(selectIndex + 1 < items.Count && items[selectIndex + 1] is MenuFlyoutItem { Text: "加入集合" },
+                    "多选后面应紧跟加入集合");
 
                 ((MenuFlyoutItem)items[selectIndex]).ClickForFixture();
                 Assert.True(ReferenceEquals(chosen, movie), "点多选应把当前卡片交给选择回调");
             }
         });
 
-        Case("Jellyfin 流程：没有用户状态行的媒体库卡片把「多选」退到组织段之前", async () =>
+        Case("Jellyfin 流程：媒体库卡片把「多选」置于组织段开头", async () =>
         {
             await using var f = new JellyfinMenuFlowFixture();
             var library = f.Item("lib", EmbyItemType.CollectionFolder, "电影库");
@@ -543,12 +578,14 @@ internal static partial class ItemUserStateOrderTests
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
-    private static object EpisodeJson(string id, string name, int index, bool played, string premiere, string? container = null) => new
+    private static object EpisodeJson(string id, string name, int index, bool played, string premiere,
+        string? container = null, bool? canDownload = true) => new
     {
         Id = id,
         Name = name,
         Type = EmbyItemType.Episode,
         MediaType = "Video",
+        CanDownload = canDownload,
         SeriesId = "series",
         SeriesName = "测试剧",
         SeasonId = "season1",
@@ -565,6 +602,7 @@ internal static partial class ItemUserStateOrderTests
         Name = name,
         Type = EmbyItemType.Movie,
         MediaType = "Video",
+        CanDownload = true,
         UserData = new { Played = false },
         MediaSources = new[] { SourceJson(id, container) }
     };
@@ -745,6 +783,7 @@ internal sealed class JellyfinMenuFlowFixture : IAsyncDisposable
         Name = name ?? id,
         Type = type,
         MediaType = type is EmbyItemType.Movie or EmbyItemType.Episode or EmbyItemType.Video ? "Video" : null,
+        CanDownload = true,
         UserData = new EmbyUserData()
     });
 

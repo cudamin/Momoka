@@ -6,12 +6,14 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Services;
 using Momoka.Shell.Interop;
 using Momoka.Shell.Presentation;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
+using Momoka.Theming;
 using Windows.Foundation;
 
 namespace Momoka.Shell;
@@ -38,14 +40,13 @@ internal sealed partial class ShellNavigationProbe
         fixture.Actions.MenuPermissions = scope => capabilities.PermissionsFor(scope.Key);
         var frame = AddProbeFrame();
         LibraryPage? page = null;
-        var topMost = _window!.TopMost;
         ShellPage? shell = null;
         try
         {
-            _window.TopMost = true;
             // 保留加高客户区和居中定位，让整张菜单落在客户区内；菜单横向避开 5%/95% 两侧取样点。
             ResizeProbeClient(1100, 1240);
             CenterProbeWindow();
+            if (!DualScreenProbe.IsSecondary) _window!.Activate();
             page = NavigateLibrary(frame, fixture.LibraryRoot("匿名电影库", "menu-lib", "movies", source));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy && page.ViewModel.Cards.Count == 2);
             await LayoutAsync(page);
@@ -67,12 +68,10 @@ internal sealed partial class ShellNavigationProbe
             RequireStreamlinedItemMenu(MenuItems(), card.Card!.Item);
             Require(MenuItems().Any(row => row.Tag is ItemCommand.PlayFromBeginning),
                 "Emby 封面更多菜单缺少从头开始：" + string.Join("、", labels));
+            Require(MenuItems().Count(row => row.Tag is ItemCommand.MarkPlayed or ItemCommand.MarkUnplayed) == 1
+                && MenuItems().All(row => row.Tag is not ItemCommand.HideFromResume), "Emby 普通卡观看或移出入口错误");
             Require(labels.Contains("多选"), "媒体库封面更多菜单缺少多选入口");
-            RequirePosterMenu();
-            await SaveMenuScreenAsync("emby-card-menu-screen.png", OpenMenuPopup());
-
-            CloseMenus();
-            await UntilAsync(() => MenuItems().Length == 0);
+            await CheckLibraryMenuThemesAsync(card);
             // 菜单不再展示媒体信息；此处仅验证保留的底层命令、按需读取和弹窗。
             ItemCommands.Run(ItemCommand.MediaInfo, fixture.Session, fixture.Actions, page, card.Card!);
             await UntilAsync(() => DialogsFor(_root.XamlRoot).OfType<ItemMediaInfoDialog>().Any());
@@ -143,9 +142,40 @@ internal sealed partial class ShellNavigationProbe
             await SaveMenuScreenAsync("emby-boxset-missing-dialog-screen.png", PopupContaining(missingDialog));
             missingDialog.Hide();
             await UntilAsync(() => !DialogsFor(_root.XamlRoot).Contains(missingDialog));
+            // 复用已显示的海报，换成有续播进度的单集，实际点击更多按钮并检查完整分组。
+            var episode = new CardItem(source.Bind(new EmbyItem
+            {
+                Id = "menu-episode",
+                Name = "第一集",
+                Type = EmbyItemType.Episode,
+                MediaType = "Video",
+                SeriesId = "menu-series",
+                SeasonId = "menu-season",
+                RunTimeTicks = 18000000000L,
+                UserData = new() { PlaybackPositionTicks = 600000000L },
+                ImageTags = new() { ["Primary"] = "fixture" }
+            }), fixture.Images, 180, fetchPoster: _ => Task.FromResult(poster));
+            boxPoster.VerticalAlignment = VerticalAlignment.Top;
+            boxPoster.Card = episode;
+            fixture.Actions.MoviePilotEnabled = true;
+            boxPoster.ActionRequested += (_, args) => ItemCommands.Handle(fixture.Session, fixture.Actions, boxPoster, args,
+                presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"],
+                playFromHere: row => ItemCommands.PlayFromHere([episode], row), visible: [episode]);
+            await episode.EnsurePosterAsync();
+            boxPoster.EnsureActionLayer();
+            await LayoutAsync(stage);
+            new ButtonAutomationPeer(Get<Button>(boxPoster, "MoreButton")).Invoke();
+            await UntilAsync(() => MenuItems().Any(row => row.Tag is ItemCommand.OpenSeason));
+            await LayoutAsync(stage);
+            RequirePosterMenu(expectDetail: true);
+            var groups = RequireItemMenuGroups(Descendants(OpenMenuPopup().Child).OfType<MenuFlyoutItemBase>());
+            Require(groups.Contains("│ 添加到合集… 加入播放列表… 添加到收藏 标记为已观看 │", StringComparison.Ordinal)
+                && groups.Contains("搜索字幕… 删除 刷新元数据", StringComparison.Ordinal)
+                && !groups.Contains("从继续观看移除", StringComparison.Ordinal), "Emby 单集菜单分组错误：" + groups);
+            await SaveMenuScreenAsync("emby-episode-menu-screen.png", OpenMenuPopup());
             Require(server.MissingRequests == 1 && server.WriteRequests == server.ConversionWrites
                 && fixture.Actions.Plays == 0,
-                "合集遗漏项探针多发请求、写入或播放");
+                "合集遗漏项或单集菜单探针多发请求、写入或播放");
         }
         finally
         {
@@ -157,9 +187,89 @@ internal sealed partial class ShellNavigationProbe
                 if (shell.Content is IShellContent content) content.Release();
                 _root.Children.Remove(shell);
             }
-            _window.TopMost = topMost;
         }
         await CheckEmbyWebNavigationAsync();
+
+        async Task CheckLibraryMenuThemesAsync(PosterCard card)
+        {
+            var restore = ThemeHost.Capture();
+            var requested = _root.RequestedTheme;
+            var background = _root.Background;
+            var lostForeground = false;
+            bool HasForeground() => Native.GetForegroundWindow() == _window!.Handle;
+            void WatchForeground(bool active) { if (!active) lostForeground = true; }
+            void RequireForeground() => Require(!lostForeground && HasForeground(), "媒体库菜单采样失去主窗前台，不能作为激活材质证据");
+            try
+            {
+                CloseMenus();
+                await UntilAsync(() => MenuItems().Length == 0);
+                if (!HasForeground()) _window!.Activate();
+                await UntilAsync(HasForeground, attempts: 120);
+                _window!.FocusChanged += WatchForeground;
+                RequireForeground();
+                new ButtonAutomationPeer(Get<Button>(card, "MoreButton")).Invoke();
+                await UntilAsync(() => MenuItems().Length > 0);
+                // 在同一个菜单上切换深浅色与透明效果，再关闭重开，核实实色回退可恢复。
+                await CaptureAsync("", new() { AppearanceMode = UiThemes.ModeDark });
+                await CaptureAsync("-light", new() { AppearanceMode = UiThemes.ModeLight });
+                await CaptureAsync("-solid", new() { AppearanceMode = UiThemes.ModeLight, TransparencyEffects = false });
+                CloseMenus();
+                await UntilAsync(() => MenuItems().Length == 0);
+                var custom = new UiSettings { AppearanceMode = UiThemes.ModeDark, Appearance = new() { Shared = new() { Background = "#30203A" } } };
+                ApplyTheme(custom);
+                await LayoutAsync(card);
+                new ButtonAutomationPeer(Get<Button>(card, "MoreButton")).Invoke();
+                await UntilAsync(() => MenuItems().Length > 0);
+                await CaptureAsync("-custom", custom);
+                await CaptureAsync("-system", new() { AppearanceMode = UiThemes.ModeSystem });
+                var buttonMenu = RequireItemMenuGroups(Descendants(OpenMenuPopup().Child).OfType<MenuFlyoutItemBase>());
+                CloseMenus();
+                await UntilAsync(() => MenuItems().Length == 0);
+                // 通过 WinUI 自动化请求卡片的上下文菜单，与右键走同一条 ContextRequested 路径。
+                new FrameworkElementAutomationPeer(card).ShowContextMenu();
+                await UntilAsync(() => MenuItems().Length > 0);
+                await CaptureAsync("-context", new() { AppearanceMode = UiThemes.ModeSystem });
+                Require(buttonMenu == RequireItemMenuGroups(Descendants(OpenMenuPopup().Child).OfType<MenuFlyoutItemBase>()),
+                    "媒体库右键菜单与更多按钮的命令或分组不同");
+            }
+            finally
+            {
+                _window!.FocusChanged -= WatchForeground;
+                CloseMenus();
+                restore();
+                _root.RequestedTheme = requested;
+                _root.Background = background;
+                await UntilAsync(() => MenuItems().Length == 0);
+                await LayoutAsync(card);
+            }
+
+            async Task CaptureAsync(string tag, UiSettings settings)
+            {
+                RequireForeground();
+                ApplyTheme(settings);
+                await LayoutAsync(card);
+                RequirePosterMenu(inFrame: true, expectDetail: true);
+                var popup = OpenMenuPopup();
+                var menu = Descendants(popup.Child).OfType<MenuFlyoutPresenter>().Single();
+                var material = (DetailMenuBackdrop)menu.SystemBackdrop;
+                Require(material.TargetCount == 1, "媒体库菜单未连接唯一的弹层材质目标");
+                Require(settings.TransparencyEffects || material.NeedsSolidSurface, "关闭透明效果后媒体库菜单未回退实色");
+                Require(material.MaterialState.Contains("active=True", StringComparison.Ordinal), "前台菜单的材质未报告真实激活状态：" + material.MaterialState);
+                var file = $"emby-card-menu{tag}-screen.png";
+                await SaveMenuScreenAsync(file, popup);
+                RequireForeground();
+                Require(material.MaterialState.Contains("active=True", StringComparison.Ordinal), "截图后菜单材质已失活：" + material.MaterialState);
+                await File.AppendAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "emby-card-menu-ownership.txt"),
+                    $"file={file} theme={menu.ActualTheme} foreground={Native.GetForegroundWindow() == _window.Handle} material={material.MaterialState}\n");
+            }
+
+            void ApplyTheme(UiSettings settings)
+            {
+                ThemeHost.Apply(settings);
+                _root.RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light;
+                _root.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
+            }
+        }
 
         MenuFlyoutItem[] MenuItems() => VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
             .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutItem>().ToArray();
@@ -263,21 +373,6 @@ internal sealed partial class ShellNavigationProbe
                 SeasonId = "menu-season"
             }), fixture.Images, 180);
             var episodeMenu = await OpenAsync(episode);
-            var initial = fixture.Settings.Playback.AutoPlayNextEpisode;
-            foreach (var value in new[] { !initial, initial })
-            {
-                var toggle = episodeMenu.Items.OfType<MenuFlyoutItem>().Single(row =>
-                    AutomationProperties.GetAutomationId(row) == "CardContinueMenuItem");
-                var index = episodeMenu.Items.IndexOf(toggle);
-                Require(index > 0 && episodeMenu.Items[index - 1].Tag is ItemCommand.PlayFromBeginning, "单集卡片连播未紧跟从头开始");
-                RequireContinueMenuLayout(episodeMenu, toggle, !value);
-                new MenuFlyoutItemAutomationPeer(toggle).Invoke();
-                await UntilAsync(() => fixture.Settings.Playback.AutoPlayNextEpisode == value);
-                episodeMenu = await OpenAsync(episode);
-                var reopened = episodeMenu.Items.OfType<MenuFlyoutItem>().Single(row =>
-                    AutomationProperties.GetAutomationId(row) == "CardContinueMenuItem");
-                RequireContinueMenuLayout(episodeMenu, reopened, value);
-            }
             var season = episodeMenu.Items.OfType<MenuFlyoutItem>().Single(row => row.Tag is ItemCommand.OpenSeason);
             EmbyItem? opened = null;
             fixture.Actions.CaptureOpen = item => opened = item;

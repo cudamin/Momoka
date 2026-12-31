@@ -708,6 +708,9 @@ public sealed partial class LibraryPage : Page, IShellContent
             _session,
             services.GetRequiredService<EmbyImageStore>(),
             _capabilities, _moviePilot);
+        ItemMenuAvailability.Attach(this, _session, _actions,
+            canSelect: card => SelectionCallback()(card) is not null,
+            listContext: card => ItemCommands.PlayFromHere(ViewModel, card) is { Count: > 0 });
         // 在子控件进入可视树之前确定顺序，避免 Loaded 中拆装按钮打断其菜单事件与焦点。
         if (ViewModel.UsesNativeLayout && !request.IsSearch) ReorderFnNasToolbar();
 
@@ -1241,6 +1244,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         }
         ViewModel.PrepareCollectionMembers();
         ItemCommands.Handle(_session, _actions, sender, args, ViewModel.Episodes(), Reload, RemovalCallback(), ViewModel.MarkedWatched,
+            presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"],
             select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval(), playFromHere: card => ItemCommands.PlayFromHere(ViewModel, card), visible: ViewModel.Cards);
     }
 
@@ -1259,6 +1263,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         PreviewHeadingTransition.Prepare(Frame, poster);
         CardDetailTransition.Navigate(this, poster, () =>
             ItemCommands.Handle(_session, _actions, sender, args, ViewModel.Episodes(), Reload, RemovalCallback(), ViewModel.MarkedWatched,
+                presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"],
                 select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval(), playFromHere: card => ItemCommands.PlayFromHere(ViewModel, card), visible: ViewModel.Cards));
     }
 

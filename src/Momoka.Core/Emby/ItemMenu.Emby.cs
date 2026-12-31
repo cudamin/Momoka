@@ -20,20 +20,19 @@ public static partial class ItemMenu
         bool listContext,
         bool canQueue,
         string? serverVersion,
-        bool canSelect)
+        bool canSelect,
+        bool allowResumeRemoval)
     {
         var version = ParseVersion(serverVersion) ?? ServerVersionOf(item);
 
         return Join(
             EmbyOpening(item, self, listContext, canQueue),
-            EmbyMissing(item, version),
-            EmbyUserState(item),
+            EmbyPersonalActions(item, permissions, version),
             Selection(canSelect),
-            EmbyOrganising(item, permissions, collectionMembership, version),
+            EmbyNavigationAndTransfers(item, permissions),
             moviePilot,
             EmbyMetadata(item, permissions, version),
-            EmbyNavigation(item),
-            EmbyDestructive(item, permissions));
+            EmbyListActions(item, permissions, collectionMembership, version, allowResumeRemoval && !self));
     }
 
     /// <summary>
@@ -74,11 +73,11 @@ public static partial class ItemMenu
         if (listContext && CanPlayAllFromHere(item))
             rows.Add(new(ItemCommand.PlayAllFromHere, "从这里播放"));
 
-        // queuenext / queue：当前有播放器且条目本身是一个可播文件（容器条目 MediaType 为空，网页端不显示）。
+        // getCommands 先追加到队尾，再给下一项播放。
         if (canQueue && item.IsPlayable)
         {
-            rows.Add(new(ItemCommand.PlayNext, "下一项播放"));
             rows.Add(new(ItemCommand.AppendToQueue, "追加到队尾"));
+            rows.Add(new(ItemCommand.PlayNext, "下一项播放"));
         }
 
         // shuffle：(IsFolder || MusicArtist/MusicGenre) 且非直播库且 canPlay；本客户端的视频范围只收
@@ -89,29 +88,22 @@ public static partial class ItemMenu
         return rows;
     }
 
-    /// <summary>查看遗漏集（剧/季）与查看遗漏项（合集）—— 两张表、两条协议，分开判版本。</summary>
-    private static List<ItemMenuEntry> EmbyMissing(EmbyItem item, Version? version)
-    {
-        if (item.Type is EmbyItemType.Series or EmbyItemType.Season && EmbyMissingEpisodesSupported(item, version))
-            return [new(ItemCommand.ViewMissingEpisodes, "查看遗漏集")];
-
-        if (item.Type == EmbyItemType.BoxSet && ServerAtLeast(version, 4, 10, 0, 24))
-            return [new(ItemCommand.ViewMissingItems, "查看遗漏项")];
-
-        return [];
-    }
-
     /// <summary>
-    /// 账号跟条目的关系。对照网页端 canMarkPlayed / canRate：
+    /// 对照 Emby Web getCommands：先添加到合集和播放列表，再收藏、标记观看状态。
     /// <list type="bullet">
     /// <item>合集（BoxSet）的 <c>MediaType</c> 为空、也没有续播位，网页端不摆已看 —— 这里也收起；</item>
     /// <item>季与文件夹不在 canRate 的名单里（canRate 排除 Season/Folder），收藏收起；</item>
-    /// <item>保留既有用户令：看过的条目仍同时给「标记为已观看」与「标记为未观看」两行。</item>
+    /// <item>观看行只按 Played 翻面，断点不会再添加第二行。</item>
     /// </list>
     /// </summary>
-    private static List<ItemMenuEntry> EmbyUserState(EmbyItem item)
+    private static List<ItemMenuEntry> EmbyPersonalActions(EmbyItem item, ItemMenuPermissions permissions, Version? version)
     {
         var rows = new List<ItemMenuEntry>(4);
+        if (IsCatalogue(item) && ItemCollections.CanManage(MediaServerKind.Emby, permissions, item)
+            && (item.Type != EmbyItemType.BoxSet || ServerAtLeast(version, 4, 11, 0, 25)))
+            rows.Add(new(ItemCommand.AddToCollection, "添加到合集…"));
+        if (CanAddToPlaylist(item, jellyfin: false))
+            rows.Add(new(ItemCommand.AddToPlaylist, "加入播放列表…"));
 
         if (item.Type == EmbyItemType.Person)
         {
@@ -134,37 +126,26 @@ public static partial class ItemMenu
 
         if (!item.TracksUserState) return rows;
 
-        var played = item.UserData?.Played == true;
-        if (EmbyCanMarkPlayed(item))
-        {
-            if (!played) rows.Add(new(ItemCommand.MarkPlayed, "标记为已观看"));
-            if (played || item.HasResumePosition)
-                rows.Add(new(ItemCommand.MarkUnplayed, "标记为未观看"));
-        }
-
         if (EmbyCanFavorite(item))
             rows.Add(item.UserData?.IsFavorite == true
                 ? new(ItemCommand.Unfavorite, "取消收藏")
                 : new(ItemCommand.Favorite, "添加到收藏"));
 
-        if (item.HasResumePosition)
-            rows.Add(new(ItemCommand.HideFromResume, "从继续观看移除"));
+        if (EmbyCanMarkPlayed(item))
+            rows.Add(item.IsWatched
+                ? new(ItemCommand.MarkUnplayed, "标记为未观看")
+                : new(ItemCommand.MarkPlayed, "标记为已观看"));
 
         return rows;
     }
 
-    /// <summary>合集、服务器播放列表、下载。合集（BoxSet）在服务器 &lt; 4.11.0.25 上不摆「添加到合集…」。</summary>
-    private static List<ItemMenuEntry> EmbyOrganising(EmbyItem item, ItemMenuPermissions permissions,
-        CollectionMembership? membership, Version? version)
+    private static List<ItemMenuEntry> EmbyNavigationAndTransfers(EmbyItem item, ItemMenuPermissions permissions)
     {
         var rows = new List<ItemMenuEntry>(4);
-        if (membership?.Matches(item) == true && ItemCollections.CanManage(MediaServerKind.Emby, permissions, item))
-            rows.Add(new(ItemCommand.RemoveFromCollection, "从合集中移除"));
-        if (IsCatalogue(item) && ItemCollections.CanManage(MediaServerKind.Emby, permissions, item)
-            && (item.Type != EmbyItemType.BoxSet || ServerAtLeast(version, 4, 11, 0, 25)))
-            rows.Add(new(ItemCommand.AddToCollection, "添加到合集…"));
-        if (CanAddToPlaylist(item, jellyfin: false))
-            rows.Add(new(ItemCommand.AddToPlaylist, "加入播放列表…"));
+        if (item.Type is EmbyItemType.Episode or EmbyItemType.Season && item.SeriesId is { Length: > 0 })
+            rows.Add(new(ItemCommand.OpenSeries, "打开所属剧集"));
+        if (item.Type == EmbyItemType.Episode && item.SeasonId is { Length: > 0 })
+            rows.Add(new(ItemCommand.OpenSeason, "打开所属季"));
         if ((IsFile(item) || IsEpisodeSet(item)) && CanDownload(permissions) && EmbyCanDownload(item))
             rows.Add(new(ItemCommand.Download, "下载到设备"));
 
@@ -182,7 +163,7 @@ public static partial class ItemMenu
             or EmbyItemType.Episode or EmbyItemType.Video);
 
     /// <summary>
-    /// 元数据与文件这一叠：编辑元数据、修改封面图、搜索字幕、识别/移除识别、刷新元数据、扫描媒体库文件、
+    /// 元数据与文件这一叠：编辑元数据、修改封面图、搜索字幕、删除、识别/移除识别、刷新元数据、扫描媒体库文件、
     /// 媒体信息。
     /// <para>
     /// 对齐网页端的几处收紧：CollectionFolder 不摆「编辑元数据」（canEditInternal 排除它，只留「修改封面图…」）；
@@ -206,6 +187,8 @@ public static partial class ItemMenu
                 rows.Add(new(ItemCommand.ChangeCover, person ? "修改照片…" : "修改封面图…"));
             if (IsFile(item) && EmbyCanManageSubtitles(item, permissions))
                 rows.Add(new(ItemCommand.Subtitles, "搜索字幕…"));
+            if (IsCatalogue(item) && EmbyCanDelete(item, permissions))
+                rows.Add(new(ItemCommand.Delete, "删除"));
             if (ItemIdentify.Supports(item) && IsAdministrator(permissions))
             {
                 rows.Add(new(ItemCommand.Identify, "识别"));
@@ -225,24 +208,21 @@ public static partial class ItemMenu
         return rows;
     }
 
-    /// <summary>
-    /// 导航：单集可以回到所属剧集（网页端 Episode 或 Season 都有），单集还能转到所属季。
-    /// </summary>
-    private static List<ItemMenuEntry> EmbyNavigation(EmbyItem item)
+    /// <summary>网页端管理命令之后的列表操作。移出列表不等于删除媒体。</summary>
+    private static List<ItemMenuEntry> EmbyListActions(EmbyItem item, ItemMenuPermissions permissions,
+        CollectionMembership? membership, Version? version, bool allowResumeRemoval)
     {
-        var rows = new List<ItemMenuEntry>(2);
-        if (item.Type is EmbyItemType.Episode or EmbyItemType.Season && item.SeriesId is { Length: > 0 })
-            rows.Add(new(ItemCommand.OpenSeries, "打开所属剧集"));
-        if (item.Type == EmbyItemType.Episode && item.SeasonId is { Length: > 0 })
-            rows.Add(new(ItemCommand.OpenSeason, "打开所属季"));
+        var rows = new List<ItemMenuEntry>(3);
+        if (membership?.Matches(item) == true && ItemCollections.CanManage(MediaServerKind.Emby, permissions, item))
+            rows.Add(new(ItemCommand.RemoveFromCollection, "从合集中移除"));
+        if (allowResumeRemoval && item.TracksUserState && item.Type is not (EmbyItemType.Person or EmbyItemType.CollectionFolder))
+            rows.Add(new(ItemCommand.HideFromResume, "从继续观看移除"));
+        if (item.Type is EmbyItemType.Series or EmbyItemType.Season && EmbyMissingEpisodesSupported(item, version))
+            rows.Add(new(ItemCommand.ViewMissingEpisodes, "查看遗漏集"));
+        if (item.Type == EmbyItemType.BoxSet && ServerAtLeast(version, 4, 10, 0, 24))
+            rows.Add(new(ItemCommand.ViewMissingItems, "查看遗漏项"));
         return rows;
     }
-
-    /// <summary>删除单独一段收尾；Emby 分支同时看条目逐项删除位（<c>item.CanDelete</c>）。</summary>
-    private static List<ItemMenuEntry> EmbyDestructive(EmbyItem item, ItemMenuPermissions permissions) =>
-        IsCatalogue(item) && EmbyCanDelete(item, permissions)
-            ? [new(ItemCommand.Delete, "删除")]
-            : [];
 
     // ---- 判据 ----------------------------------------------------------------
 

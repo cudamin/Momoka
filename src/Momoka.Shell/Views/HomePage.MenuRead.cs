@@ -40,11 +40,9 @@ public sealed partial class HomePage
             plexMenu: card.Scope is { } plexScope ? _actions.PlexMenuFor(plexScope) : null);
         plan = ItemMenu.ForDisplay(plan, card.Item);
         var menu = ItemCommands.Build(_session, _actions, this, card);
-        var toggles = menu.Items.Where(row => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(row) == "CardContinueMenuItem").ToArray();
-        var expectedToggle = _actions is IContinuePlayback && ItemMenu.CanContinuePlayback(card.Item);
-        var commands = menu.Items.Where(row => !toggles.Contains(row)).ToList();
+        var commands = menu.Items;
         var labels = new List<string>(menu.Items.Count);
-        var ok = commands.Count == plan.Count && toggles.Length == (expectedToggle ? 1 : 0);
+        var ok = commands.Count == plan.Count;
 
         for (var index = 0; index < Math.Min(commands.Count, plan.Count); index++)
         {
@@ -84,6 +82,6 @@ public sealed partial class HomePage
         }
 
         return (ok, $"「{card.Title}」（{card.Item.DisplayTypeName}）搭了 {menu.Items.Count} 行"
-            + $"，规矩说 {plan.Count + (expectedToggle ? 1 : 0)} 行：{string.Join(" ｜ ", labels)}");
+            + $"，规矩说 {plan.Count} 行：{string.Join(" ｜ ", labels)}");
     }
 }

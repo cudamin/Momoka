@@ -246,7 +246,10 @@ public sealed partial class LibraryViewModel : PageViewModel
         RecommendedShelves.Clear();
         foreach (var row in rows)
             RecommendedShelves.Add(new CardShelf(
-                row.Title, images, row.Wide ? Momoka.Infrastructure.CardSize.HomeWideWidth : Momoka.Infrastructure.CardSize.PosterWidth, row.Wide));
+                row.Title, images, row.Wide ? Momoka.Infrastructure.CardSize.HomeWideWidth : Momoka.Infrastructure.CardSize.PosterWidth, row.Wide)
+            {
+                HomeKey = row.Shelf == RecommendedShelf.ContinueWatching ? HomeLayout.Resume : ""
+            });
     }
 
     /// <summary>

@@ -71,7 +71,7 @@ internal static class EmbyCardMenuTests
             Assert.False(labels.Contains("详细信息"));
             Assert.True(labels.Contains("从头开始"));
             Assert.False(labels.Contains("媒体信息"));
-            Assert.Equal("删除", labels.Last());
+            Assert.Equal("刷新元数据", labels.Last());
             Assert.False(labels.Contains("从这里播放"), "没有列表上下文时不摆从这里播放");
             Assert.DoesNotContain("重新扫描媒体库", string.Join("|", labels), "Emby 菜单不再出现整机扫描");
 
@@ -81,52 +81,53 @@ internal static class EmbyCardMenuTests
                 self: false, listContext: false, canQueue: card.IsCurrent && scope.Shell.CanQueueVideo(item),
                 serverVersion: scope.Scope.Connection.ServerVersion);
             Assert.Equal(string.Join("|", ItemMenu.ForDisplay(expected, item).Select(row => row.IsRule ? "──" : row.Label)), Signature(menu));
-            var organize = menu.Items.ToList().FindIndex(row => row.Tag is ItemCommand.AddToCollection or ItemCommand.AddToPlaylist);
-            Assert.True(organize > 0);
-            Assert.False(menu.Items[organize - 1] is MenuFlyoutSeparator, "用户状态与合集／播放列表之间不再插分隔线");
+            Assert.Contains("从头开始|──|添加到合集…|加入播放列表…|添加到收藏|标记为已观看|──|下载到设备|──|", Signature(menu));
+            Assert.Contains("搜索字幕…|删除|识别", Signature(menu));
+            Assert.DoesNotContain("标记为未观看", Signature(menu));
+            Assert.DoesNotContain("从继续观看移除", Signature(menu));
+            menu.Hide();
+            var resume = scope.Poster(scope.Card(item, resume: true));
+            var fromButton = scope.HoverMore(resume);
+            var expectedResume = Signature(fromButton);
+            Assert.Contains("刷新元数据|──|从继续观看移除", expectedResume);
+            fromButton.Hide();
+            var context = scope.RightClick(resume);
+            Assert.Equal(expectedResume, Signature(context));
+            context.Hide();
+            item.UserData!.Played = true;
+            var watched = scope.HoverMore(resume);
+            Assert.Contains("标记为未观看", Signature(watched));
+            Assert.DoesNotContain("标记为已观看", Signature(watched));
         });
 
-        Case("连播：单集紧随从头开始，重开和混合库卡共用偏好，关闭后的旧行无效", () =>
+        Case("更多菜单：单集和影视库初开、权限更新及重开都没有连播或多余分隔线", () =>
         {
             using var scope = new EmbyCardMenuFixture();
-            var episode = scope.Poster(scope.Card(scope.Item("episode", EmbyItemType.Episode)));
-            var menu = scope.RightClick(episode);
-            var toggle = ContinueEntry(menu, false);
-            Assert.True(menu.Items[menu.Items.IndexOf(toggle) - 1].Tag is ItemCommand.PlayFromBeginning);
-            toggle.ClickForFixture();
-            Assert.True(scope.Shell.ContinuePlay);
+            var item = scope.Item("episode", EmbyItemType.Episode, configure: i => i.SeasonId = "season");
+            var episode = scope.Poster(scope.Card(item));
+            var menu = scope.RightClick(episode, playFromHere: _ => [item]);
+            Check(menu);
+            Assert.Contains("从头开始|从这里播放|──|", Signature(menu));
+            Assert.Contains("|──|打开所属季|下载到设备|──|", Signature(menu));
+            scope.Shell.Permissions = new(IsAdministrator: false, CanConvertMedia: true);
             scope.NotifyPermissionsChanged(scope.Scope);
-            toggle.ClickForFixture();
-            Assert.True(scope.Shell.ContinuePlay, "重建后旧行不能再写连播");
-            toggle = ContinueEntry(menu, true);
+            Check(menu);
+            Assert.Contains("|──|打开所属季|下载到设备|转换…", Signature(menu));
             menu.Hide();
-            toggle.ClickForFixture();
-            Assert.True(scope.Shell.ContinuePlay);
+            Check(scope.RightClick(episode));
             foreach (var kind in new[] { "movies", "tvshows", "mixed", "homevideos" })
             {
                 var library = scope.Item(kind, EmbyItemType.CollectionFolder, configure: i => i.CollectionType = kind);
                 var current = scope.RightClick(scope.Poster(scope.Card(library)));
-                ContinueEntry(current, true);
+                Check(current);
                 current.Hide();
             }
 
-            var reopened = scope.RightClick(episode);
-            ContinueEntry(reopened, true).ClickForFixture();
-            Assert.False(scope.Shell.ContinuePlay);
-            reopened.Hide();
-            var disabled = scope.RightClick(episode);
-            ContinueEntry(disabled, false);
-            disabled.Hide();
-
-            static MenuFlyoutItem ContinueEntry(MenuFlyout flyout, bool enabled)
+            static void Check(MenuFlyout flyout)
             {
-                var entry = flyout.Items.OfType<MenuFlyoutItem>().Single(row => AutomationProperties.GetAutomationId(row) == "CardContinueMenuItem");
-                Assert.Equal("连播", entry.Text);
-                Assert.True(ReferenceEquals(Application.Current.Resources["EgContinueMenuItemStyle"], entry.Style));
-                Assert.True(entry.Icon is { Glyph: "\uE73E" });
-                Assert.Equal(enabled ? 1d : 0d, entry.Icon!.Opacity);
-                Assert.Equal(enabled ? "已开启" : "已关闭", entry.ItemStatus);
-                return entry;
+                Assert.False(Labels(flyout).Contains("连播"));
+                Assert.False(flyout.Items[0] is MenuFlyoutSeparator || flyout.Items[^1] is MenuFlyoutSeparator);
+                Assert.DoesNotContain("──|──", Signature(flyout));
             }
         });
 
@@ -142,7 +143,7 @@ internal static class EmbyCardMenuTests
             Assert.False(detail.Any(row => row.Command is ItemCommand.Details or ItemCommand.PlayAllFromHere));
         });
 
-        Case("Emby 封面：多选排在用户状态之后、组织与元数据之前，自成一段", () =>
+        Case("Emby 封面：多选排在收藏和观看标记之后、下载与元数据之前，自成一段", () =>
         {
             using var scope = new EmbyCardMenuFixture();
             var item = scope.Item("movie-select", configure: i => i.UserData = new EmbyUserData { PlaybackPositionTicks = 40_000, PlayedPercentage = 40 });
@@ -155,10 +156,10 @@ internal static class EmbyCardMenuTests
 
             Assert.True(select > 0, "多选不再插在菜单最顶：" + string.Join("|", labels));
             Assert.Equal("──", labels[select - 1], "多选前有分隔线");
-            Assert.Equal("从继续观看移除", labels[select - 2], "多选紧跟在用户状态段（收藏／已看／移除续播）之后");
+            Assert.Equal("标记为已观看", labels[select - 2], "多选紧跟在观看标记之后");
             Assert.Equal("──", labels[select + 1], "多选后有分隔线，自成一段");
-            Assert.Equal("添加到合集…", labels[select + 2], "多选排在组织段之前");
-            Assert.True(labels.IndexOf("下载到设备") > select && labels.IndexOf("编辑元数据…") > select && labels.Last() == "删除",
+            Assert.Equal("下载到设备", labels[select + 2], "多选排在下载段之前");
+            Assert.True(labels.IndexOf("下载到设备") > select && labels.IndexOf("编辑元数据…") > select && labels.IndexOf("删除") > select,
                 "多选排在下载、编辑与删除之前");
 
             var row = menu.Items.OfType<MenuFlyoutItem>().Single(entry => entry.Text == "多选");
