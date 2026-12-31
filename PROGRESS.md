@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-31 电影推荐响应解析修复（用户自行验收）
+
+- 工作树 `.codex/worktrees/f370/Momoka`，分支 `codex/fix-movie-recommendations-f370`，基线 `c31cc700`。本条与实现同提交，留在分支待合并，未推送。用户最初要求 TDD 修复推荐页解析失败，取得旧版失败证据后补充「修好了弄个快捷方式我自己验收」，后续按根规则自行验收例外执行。
+- Emby 官方 SDK `4.10.2.0 Release` 固定提交 `f8499bd9d0e356b8a204a27b142765494dc6f450` 的 `RecommendationDto.CategoryId` 是 `int64`，现有 `MovieRecommendation` 却按字符串反序列化。移除没有生产调用者的分类编号映射，保留标题、基准片名和影片列表，不扩大共享 JSON 容错范围；同步协议参考与定向回归入口。未读取截图服务器的响应，不将匿名复现当作实服确认。
+- 自行验收指令前，已在 `LibraryBrowseTests` 新增整数分类编号与字符串／空值／缺字段两条回归；整数覆盖 0、42 与 `int64` 上界，兼容输入覆盖 Emby／Jellyfin。旧实现 Release 构建后执行 `dotnet run --project ./tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-build --no-restore -- --group LibraryBrowseTests`：34 项、33 通过、1 失败、0 跳过；新增「电影推荐：整数分类编号不阻断推荐影片与标题加载」经生产 HTTP／客户端路径抛出响应解析异常（匿名响应行 1、字节 97），与截图属同类错误。证据 `artifacts/movie-recommendations/red.log`、`build-red.log`。首次沙箱还原与构建的 `NU1900` 审计网络警告保留于 `restore.log` 与 `build-red.log`。
+- 修复后按用户要求自行验收，AI 未运行测试或探针，未构建测试项目、启动应用、读取真实设置、登录或播放。没有 GREEN 运行证据；此前 33 项通过只属于旧实现。后续仅读取差异，并完成用户所需产物的构建、打包、资源完整性核对与快捷方式创建。
+- 本树原缺 `libmpv-2.dll`，从本机原始依赖 `C:/Users/89400/Momoka/libmpv-2.dll` 供应；普通路径、102,803,456 字节、SHA-256 `e20608e3c00a2d4d6329cff1164864cfccbd21ea482832dbbe7fce9989f046d1` 均与本树批准清单一致。记录 `artifacts/movie-recommendations/native-provenance.json`；未借用其他树的 Momoka 构建产物，原生依赖与日志不纳入 Git。
+- 使用 SDK `10.0.400` 执行标准入口 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 电影推荐修复 -DotnetPath <本机 SDK>`，宿主 Release／x64 自包含构建、资源与许可、批准载荷完整性检查通过，退出 0，545 文件、290.4 MB，日志 `artifacts/movie-recommendations/publish.log`；宿主还原未再出现沙箱的 `NU1900`。桌面 `C:/Users/89400/Desktop/电影推荐修复.lnk` 指向本树 `artifacts/publish/win-x64/Momoka.exe`，宿主回读目标、工作目录一致且无启动参数，记录 `shortcut.json`；发布 Core SHA-256 `9270500f2bef85692ce863c1ec201712960179fcb09792ccce17db21fa6565a5`。主树快捷方式未改，未启动应用，功能由用户自行验收。
+
 # 2026-12-31 电影播放隐藏自动连播菜单
 
 - 工作树 `.codex/worktrees/7a0c/Momoka`，分支 `codex/movie-autoplay-menu-7a0c`，基线 `a238d685`。本条与实现同提交，留在分支待合并，未推送。用户随后明确「改好了弄个快捷方式我自己验收」，按根规则的自行验收例外收尾。

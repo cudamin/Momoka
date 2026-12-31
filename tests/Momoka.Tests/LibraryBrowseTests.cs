@@ -477,6 +477,50 @@ internal static class LibraryBrowseTests
             Assert.True(rejected, "Plex 不该有电影推荐接口");
             Assert.Equal(0, plex.Requests.Count);
         });
+        Test("电影推荐：整数分类编号不阻断推荐影片与标题加载", async () =>
+        {
+            // Emby 4.10.2.0 RecommendationDto.CategoryId 是 int64，位于非空影片列表之后也须能读完。
+            foreach (var categoryId in new[] { "0", "42", "9223372036854775807" })
+            {
+                using var handler = new Transport($$"""
+                    [{"Items":[{"Id":"movie-a","Name":"推荐影片","Type":"Movie","ProductionYear":2026}],
+                      "RecommendationType":"SimilarToRecentlyPlayed","BaselineItemName":"基准影片","CategoryId":{{categoryId}}}]
+                    """);
+                using var http = new EmbyHttp(handler);
+                var recommendations = await Client(http, MediaServerKind.Emby).GetMovieRecommendationsAsync(
+                    "library-a", LibraryRecommended.EmbyMovieRecommendationSize, default);
+                var row = LibraryRecommended.RecommendationRows(recommendations).Single();
+                Assert.Equal(1, recommendations.Count);
+                Assert.Equal("类似看过：基准影片", row.Row.Title);
+                Assert.False(row.Row.Wide);
+                var movie = row.Items.Single();
+                Assert.Equal("movie-a", movie.Id);
+                Assert.Equal("推荐影片", movie.Name);
+                Assert.Equal(2026, movie.ProductionYear);
+                Assert.Equal(1, handler.Requests.Count);
+            }
+        });
+        Test("电影推荐：字符串、空值与缺省分类编号仍可读取影片", async () =>
+        {
+            foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
+                foreach (var category in new[] { "\"CategoryId\":\"category-a\",", "\"CategoryId\":null,", "" })
+                {
+                    using var handler = new Transport($$"""
+                        [{ {{category}} "Items":[{"Id":"movie-b","Name":"兼容影片","Type":"Movie"}],
+                           "RecommendationType":"SimilarToLikedItem","BaselineItemName":"收藏影片"}]
+                        """);
+                    using var http = new EmbyHttp(handler);
+                    var recommendations = await Client(http, kind).GetMovieRecommendationsAsync(
+                        "library-a", LibraryRecommended.EmbyMovieRecommendationSize, default);
+                    var recommendation = recommendations.Single();
+                    Assert.Equal("SimilarToLikedItem", recommendation.RecommendationType);
+                    Assert.Equal("收藏影片", recommendation.BaselineItemName);
+                    var movie = recommendation.Items.Single();
+                    Assert.Equal("movie-b", movie.Id);
+                    Assert.Equal("兼容影片", movie.Name);
+                    Assert.Equal(1, handler.Requests.Count);
+                }
+        });
         Test("媒体库分类：Emby 签单按库根 Subviews 开关（审计 D1）", () =>
         {
             // 实服 4.10.3.0 的 Subviews（tv.js / videos.js getTabs 的 enabled 条件）。
@@ -661,7 +705,7 @@ internal static class LibraryBrowseTests
         }
     }
 
-    private sealed class Transport : HttpMessageHandler
+    private sealed class Transport(string? recommendations = null) : HttpMessageHandler
     {
         public List<Uri> Requests { get; } = [];
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -670,7 +714,7 @@ internal static class LibraryBrowseTests
             Assert.Equal<HttpContent?>(null, request.Content);
             Requests.Add(request.RequestUri!);
             var body = request.RequestUri!.AbsolutePath.EndsWith("Movies/Recommendations", StringComparison.Ordinal)
-                ? "[]"
+                ? recommendations ?? "[]"
                 : "{\"Items\":[],\"TotalRecordCount\":0}";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             { Content = new StringContent(body, Encoding.UTF8, "application/json") });

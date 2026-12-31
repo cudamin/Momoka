@@ -12,9 +12,10 @@ public sealed class ItemsResult
 }
 
 /// <summary>
-/// One row of <c>GET /Movies/Recommendations</c>. Jellyfin groups the films by why they were suggested
-/// (<c>SimilarToRecentlyPlayed</c>, <c>HasLikedActor</c>…) and supplies the name of the film the reason
-/// is based on; the web client turns those two fields into a section title.
+/// One row of <c>GET /Movies/Recommendations</c>. Emby and Jellyfin group films by why they were suggested
+/// (<c>SimilarToRecentlyPlayed</c>, <c>HasLikedActor</c>…) and supply the name of the film the reason
+/// is based on; the web client turns those two fields into a section title. Unused category identifiers
+/// remain unmapped so their wire format cannot block shelf loading.
 /// </summary>
 public sealed class MovieRecommendation
 {
@@ -23,8 +24,6 @@ public sealed class MovieRecommendation
     public string? RecommendationType { get; set; }
 
     public string? BaselineItemName { get; set; }
-
-    public string? CategoryId { get; set; }
 }
 
 public sealed class EmbyUser
