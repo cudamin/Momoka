@@ -114,7 +114,7 @@ internal sealed partial class ShellNavigationProbe
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 720, 600);
             var input = Get<AutoSuggestBox>(page, "SearchInput");
-            Get<ComboBox>(page, "SourceTabs").SelectedIndex = 1;
+            Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex = 1;
             await LayoutAsync(page);
             input.Text = keyword;
             Press(Descendants(input).OfType<Button>().Single(b => b.Name == "QueryButton"));
@@ -276,7 +276,7 @@ internal sealed partial class ShellNavigationProbe
                 server.ResourceResults = original;
 
                 // 同一页转到关键词搜索。模拟另一窗口改站后，此入口还没加载不限媒体类型的目录。
-                Get<ComboBox>(page, "SourceTabs").SelectedIndex = 2;
+                Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex = 2;
                 await UntilAsync(() => page.MoviePilotResources is { Visibility: Visibility.Visible });
                 var keywords = page.MoviePilotResources!;
                 var sites = Get<MoviePilotSitePicker>(page, "SearchSitePicker");
@@ -331,7 +331,7 @@ internal sealed partial class ShellNavigationProbe
                 await SaveSettledFrameAsync(frame, "search-keyword-sites-reconnected.png");
                 var prompt = UiText.Translate("上次搜索没有完成，按回车或点击搜索图标重新搜索");
                 Require(ReferenceEquals(page.MoviePilotResources, keywords) && input.Text == keyword
-                    && Get<ComboBox>(page, "SourceTabs").SelectedIndex == 2 && sites.ViewModel.Summary == "站点乙"
+                    && Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex == 2 && sites.ViewModel.Summary == "站点乙"
                     && Shows(keywords, prompt) && !keywords.ViewModel.NoticeOpen && keywords.ViewModel.Versions.Count == 0
                     && MatchesSiteSearch(KeywordSearches().Skip(before).ToArray(), "/api/v1/search/title", "2", keyword),
                     "重连后同词面板空白、丢失站点、保留旧结果或自动重搜");
@@ -424,7 +424,7 @@ internal sealed partial class ShellNavigationProbe
                     && service.SearchSitePreference().SiteIds.SequenceEqual([1]), "确认关键词搜索没有只按站点甲请求一次");
 
                 // 字幕来源先确认站点，再按关键词找片。没有点选影片时不能请求字幕或下载。
-                Get<ComboBox>(returned, "SourceTabs").SelectedIndex = 3;
+                Get<SearchSourceTabs>(returned, "SourceTabs").SelectedIndex = 3;
                 await UntilAsync(() => returned.MoviePilotSubtitles is { Visibility: Visibility.Visible });
                 var mediaBefore = server.Paths.Count;
                 var subtitleSites = await OpenSearchConfirmationAsync(resubmit, originalSites);
@@ -565,7 +565,7 @@ internal sealed partial class ShellNavigationProbe
             var resources = live is null ? null : Get<MoviePilotVersionsView?>(live, "_moviePilotResources");
             var subtitles = live is null ? null : Get<MoviePilotSubtitlePanel?>(live, "_moviePilotSubtitles");
             return "searchText=" + (live?.ViewModel.SearchText ?? "-")
-                + "，source=" + (live is null ? "-" : Get<ComboBox>(live, "SourceTabs").SelectedIndex.ToString())
+                + "，source=" + (live is null ? "-" : Get<SearchSourceTabs>(live, "SourceTabs").SelectedIndex.ToString())
                 + "，pending=" + (live is null ? "-" : Get<object?>(live, "_pendingMoviePilotResourceSearch") + "/" + Get<object?>(live, "_pendingMoviePilotDetailSearch"))
                 + "，资源面板=" + (resources is null ? "未建" : resources.ViewModel.Versions.Count + " 条/" + resources.ViewModel.EmptyNotice)
                 + "，提示=" + (resources is null ? "-" : resources.ViewModel.NoticeTitle + "/" + resources.ViewModel.NoticeMessage)

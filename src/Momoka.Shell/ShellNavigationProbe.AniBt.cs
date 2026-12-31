@@ -342,18 +342,18 @@ internal sealed partial class ShellNavigationProbe
             frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
             var page = (LibraryPage)frame.Content;
             await LayoutAsync(page);
-            var tabs = Get<ComboBox>(page, "SourceTabs");
+            var tabs = Get<SearchSourceTabs>(page, "SourceTabs");
             RequireSearchSourceLayout(page, 0);
-            var aniBtTab = (ComboBoxItem)tabs.Items[4];
+            var aniBtTab = (SegmentedItem)tabs.Items[4];
             Require(aniBtTab.Visibility == Visibility.Visible, "默认设置下 AniBT 搜索来源被隐藏");
             fixture.Settings.MoviePilot.AniBtEnabled = false;
             await LayoutAsync(page);
-            Require(aniBtTab.Visibility == Visibility.Visible, "关闭 AniBT 后下拉菜单中缺少 AniBT 来源");
+            Require(aniBtTab.Visibility == Visibility.Visible, "关闭 AniBT 后分段栏缺少 AniBT 来源");
             Require(tabs.SelectedIndex == 0 && Get<Grid>(page, "EmbyContent").Visibility == Visibility.Visible,
                 "关闭 AniBT 后搜索页仍停在 AniBT 面板");
             fixture.Settings.MoviePilot.AniBtEnabled = true;
             await UntilAsync(() => aniBtTab.Visibility == Visibility.Visible);
-            // 等待设置变更的 ApplySource/Release 落定后再通过下拉选择。
+            // 等待设置变更的 ApplySource/Release 落定后再通过分段栏选择。
             await LayoutAsync(page);
             await SettleAsync();
             await SelectSearchSourceAsync(tabs, 4);
