@@ -27,7 +27,8 @@
 - 用标准入口 `tools/publish.ps1 -DesktopPreview -OutputRoot ./artifacts/desktop-preview/collection-grouping -DotnetPath <本机 .NET 10 SDK>` 完成 Release/x64 自包含构建和必要的资源、许可、批准载荷与依赖完整性校验，退出 0，545 文件、192.4 MB。首轮沙盒内编译 Core 写产物被拒，保留 `artifacts/collection-grouping/publish-preview.log`；获准宿主构建通过，日志 `publish-preview-host.log`。体验件省略 `libmpv-2.dll`，仅供本次媒体库界面验收，不代表播放或正式发行验收。
 - 已通过 `tools/shortcut.ps1` 创建桌面 `合集显示修复.lnk`，指向本树 `artifacts/desktop-preview/collection-grouping/publish/win-x64/Momoka.exe`。回读目标与工作目录一致、无启动参数，证据 `artifacts/collection-grouping/shortcut.json`；主树快捷方式未改。本轮按用户要求自行验收，AI 未运行测试或探针。
 
-- 用户随后要求「合并」。本次将修复提交 `a0f189ee` 合入本地 `master`，保留主线电影菜单修改与两边进展记录，未推送。沿用用户自行验收要求，AI 未运行测试或探针，未重新构建或发布。公开源码与构建、快捷方式证据已归档到 `C:/Users/89400/.codex/visualizations/2026/12/31/01a2cbf3-331d-70d3-92d6-0df1bb04c69d/collection-grouping-def6-merge-20261231/`；本次合并提交后清理临时树，结果另记。
+- 用户随后要求「合并」。本次将修复提交 `a0f189ee` 合入本地 `master`，保留主线电影菜单修改与两边进展记录，未推送。沿用用户自行验收要求，AI 未运行测试或探针，未重新构建或发布。公开源码与构建、快捷方式证据已归档到 `C:/Users/89400/.codex/visualizations/2026/12/31/01a2cbf3-331d-70d3-92d6-0df1bb04c69d/collection-grouping-def6-merge-20261231/`；合并提交为 `6999396a`。
+- 已通过主树 `tools/remove-worktree.ps1` 删除已合入分支 `codex/library-collections-default-def6`、`def6/Momoka` 工作树和桌面「合集显示修复」快捷方式。归档的 15 个证据文件逐一核对 SHA-256 一致，清单 `archive-manifest.json`，合并与清理回执 `merge.log`、`cleanup.log`；构建缓存和界面体验产物未保留。主树本机设置文件摘要前后一致，主快捷方式未改。
 
 # 2026-12-31 UI 动画与封面往返收尾
 
