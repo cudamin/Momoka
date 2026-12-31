@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-31 标题栏最近搜索
+
+- 工作树 `a322/Momoka`，分支 `codex/search-source-spacing`，从 `2b401058` 建立。来源样式 `ab4a1523`，历史面板 `cb29072c`。未合并、未推送，见[待交付批次](docs/待交付批次.md)第 347 条。
+- 侧栏宽窗的来源文字使用常规字重与次级文字色，实测两侧各 14 DIP。点击标题输入区或按 Tab 移入时在当前页展开亚克力面板。读取当前可用账号已有的本机关键词，浏览时输入只筛选历史。切换来源和单删不跳页，选词、回车或查询按钮才打开搜索页。Ctrl+K 和窄窗放大镜保留原入口。
+- 本树 `artifacts/search-source/` 留存证据。Shell 以 `dotnet build src/Momoka.Shell/Momoka.Shell.csproj -c Release -p:Platform=x64 --no-restore -p:UseSharedCompilation=false` 编译，见 `build-history-4.log`，0 警告、0 错误。使用 `dotnet run --project tests/Momoka.<专项> -c Release --no-build --no-restore`，标题布局 35、资源浏览 427、主测试 8 组 187、主页目录 90、搜索生命周期 116、页面契约 784、架构 17，共 1,656 项通过，无跳过。详见 `recheck-*.log`。页面契约首次在沙箱内回收临时目录受限，改由本机运行。分项目格式、界面接线、文档用例、策略和脚本检查通过，25 份本轮回执扫描无疑似凭据。
+- 用本树 x64 Release 验证件经 `tools/probe-gate.ps1 -Section <分区> -SingleScreen -CopyScreenshots -NoCoalesce` 串行实跑。主屏 `probe-search-4` 为 22/22，`probe-shortcuts-4-confirm` 为 4/4，`probe-music-controls-4` 为 8/8。三份回执的程序集摘要一致。主页从空态到五条历史，面板与输入框各宽 600 DIP，同窗亚克力。输入 EMB 剩两条，清空、单删后重开剩四条，选择 emby 导航一次并显示两项。无匹配后缩短输入可恢复列表，切到资源来源再删一条，媒体库缓存同步。匿名标题搜索流程无播放、无写请求。见 `probe-search-4/title-search-history.txt`、`title-search-sources.json` 和该目录 `screens/logs/title-search-*-screen.png`。前台键盘输入确认 Tab、Esc、数字、回车与 Ctrl+K，见 `probe-shortcuts-4-confirm/browse-shortcuts.json`。菜单与历史项通过控件自动化操作，未实测物理鼠标、真实账号或高对比度实屏。
+- 首轮 `probe` 有编辑焦点和遮挡失败，`probe-spacing` 复查 21/21。早期 `probe-history` 实拍缺独立弹窗，改同窗后核对最终截图。首次 `probe-shortcuts` 在 Esc 后输入断言失败，改为显式关闭历史、检查焦点并等待编辑同步。最终 `probe-shortcuts-4` 的标题流程通过，另有独立设置窗 760 DIP 下第二次调用同一个清除键自动化对象时报告 `0x80040201`（`ShellNavigationProbe.Shortcuts.cs` 第 654 行）。该用例单独创建设置页，不含标题框。同一主屏和程序集复跑 4/4，保留两次报告，自动化对象失效的时机待复核，未改基线。
+- `cb29072c` 用 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 标题搜索历史` 生成独立桌面入口，545 个文件、192.4 MB，资源、许可与依赖校验通过。已回读目标 `artifacts/desktop-preview/publish/win-x64/Momoka.exe` 及工作目录，见 `artifacts/search-source/preview.log` 和 `shortcut.json`。本树未带 libmpv，体验仅限界面，未验证播放。
+
 # 2026-12-31 四端按播放版本选择码率
 
 - 默认原画直放。打开[选择码率](docs/播放菜单与工具.md#选择码率)菜单，可切到指定码率，再恢复原画。集成播放页和内置独占窗口都把按钮放在字幕左侧。无权限、无可用档位或播放本地文件、音乐时隐藏入口，不留占位。Emby、Jellyfin 核对账号和当前媒体源，飞牛影视读取服务端档位并排除 STRM，Plex 核对转码能力并排除多段版本。切换沿用进度、暂停与源轨道选择，内嵌字幕可能合成到画面。先预读同源 HLS 清单，准备失败保留原播放，关闭时释放独立会话。
