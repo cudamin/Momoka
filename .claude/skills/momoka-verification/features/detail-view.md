@@ -58,7 +58,7 @@ Preconditions:
 
 **异址封面直接复用。** 用户明确要求「直接复用图片，不换图」：本次详情停留一直保留来源位图。列表 poster 与详情 poster_path 地址即使不同，也不取图、不解码、不替换该封面。复用要求有效像素和同一来源引用；Cancel 或重新 Attach、外部替换或清空、像素失效均撤销复用资格，之后恢复正常加载。代价是保持来源解码尺寸，本次停留不采纳详情封面 URL 变化；封面更新需重新进入详情，再按当前来源图或正常加载路径呈现。普通入口和背景图继续正常加载。
 
-**电影封面手验边界。** 用户反馈上一版从主页电影和订阅库电影进入详情，封面将到位时短暂消失，电视剧正常；本轮离线证据只证明异址详情曾触发换图，未实屏确认视觉根因与效果。按用户要求，本次未运行探针、Doctor 或 prove，也未执行自动桌面验收；本批已合入本地 master，由用户自行验收，AI 未运行测试或探针。原「热门订阅动画」候选与回执属于分支历史，当前验收入口见 [PROGRESS](../../../../PROGRESS.md) 合并收尾记录，第 339 条仍开放。以下保留自动验收配方及历史实证，均不能替代本次手验结果；历史中的原第 335 条对应当前第 339 条，不因合并重新执行。
+**电影封面手验边界。** 用户反馈上一版从主页电影和订阅库电影进入详情，封面将到位时短暂消失，电视剧正常；本轮离线证据只证明异址详情曾触发换图，未实屏确认视觉根因与效果。按用户要求，本次未运行探针、Doctor 或 prove，也未执行自动桌面验收；本批已合入本地 master，由用户自行验收，AI 未运行测试或探针。原「热门订阅动画」候选与回执属于分支历史，当前验收入口见 [PROGRESS](../../../../PROGRESS.md) 合并收尾记录。以下保留自动验收配方及历史实证，均不能替代本次手验结果。
 
 该匿名原生用例使用当前树的带探针验证件，独占主屏运行 `moviepilot` 分区。热门入口从真实 `MoviePilotSubscriptionsPage` 的 `PopularTabButton` 发出 UIA Toggle，再对当前作品的 `OpenCard` 发出 UIA Invoke，进入详情只普通导航，不准备关联动画。关联动画则从订阅库「详情」的 `DetailTabButton` 发出 UIA Toggle，再对 `PosterWall` 中当前订阅的 `SubscriptionCover` 发出 UIA Invoke；封面沿原有 `Open(subscription)` 生产调用链进入真实 `Frame.Navigate` 与详情页 `Attach`，不由探针直接调用 `Prepare` 或 `Attach`。`InspectMoviePilotDetail` 直接挂详情，不能代替此入口。
 
@@ -95,13 +95,13 @@ if ($LASTEXITCODE -ne 0) { throw 'MoviePilot 分区验证失败。' }
 
 延后 PNG 诊断与候选调整：PID31136 GC 诊断最终 41/44、三项失败，存在跟踪开销，正式候选 43/44 历史不变。连接动画采屏期间窗口移动，143 帧中 36 帧 invalid，home 未执行；菜单取屏前已关闭；管理截图有 Chrome PID29704 遮挡，均未查明调用者或产品归因。60 秒跟踪共 17 次 GC、0 丢事件，含 Induced NonConcurrent gen2 两次、InducedNotForced Background gen2 一次，无 PMFullGC，不能识别托管或原生调用者。跟踪与采样没有共同事件标记，只能粗略关联；诊断不能替代正式验收，原始报告入口见 [PROGRESS](../../../../PROGRESS.md)。
 
-延后编码仍在原位取证：marker 在八态前只生成一次，source/final 在原位 guard/capture，flight 保留原帧；两入口采完或失败退出后，最终 JSON 和所有 PNG 独立尝试，原错误保留。额外 14×1280×850×4 = 60,928,000 B = 58.10546875 MiB 仅全窗保留像素估算，不含双池、flight 额外帧、对象头、编码器与解码图，不是总量或实测私有内存。25 ms、ROI 与全帧判定不变；减少主动编码干扰仅是候选调整，未确定 GC 根因。新候选仍待验，第 335 条仍开放，未合并、未推送。
+延后编码仍在原位取证：marker 在八态前只生成一次，source/final 在原位 guard/capture，flight 保留原帧；两入口采完或失败退出后，最终 JSON 和所有 PNG 独立尝试，原错误保留。额外 14×1280×850×4 = 60,928,000 B = 58.10546875 MiB 仅全窗保留像素估算，不含双池、flight 额外帧、对象头、编码器与解码图，不是总量或实测私有内存。25 ms、ROI 与全帧判定不变；减少主动编码干扰仅是候选调整，未确定 GC 根因。新候选仍待验，未合并、未推送。
 
 be52b2fb 双候选两轮实屏：首轮主屏 42/44，失败 2、退出 1，mpv PID376 遮挡连续进入详情与媒体管理；复跑主屏 43/44，失败 1、退出 1，mpv PID31476、point=936,519 遮挡，连续性仍未验证。unobstructed 仅是目录名，不能证明无遮挡；两轮不能互补为通过。首轮仅 wall 稳定 Full 不完整，prepared/retained/reused=true、opened=1、唯一 Started/Completed，保留 5 帧，无 continuity JSON 与 final，其余 7 态未执行。
 
-复跑 wall 稳定 Full 为 160 帧、38 中段、0 空白，最大单次捕获 12.2419 ms、最大间隔 12.2552 ms，passed，为唯一 continuity JSON。复跑 wall arriving 仅失败收口，缺 arrival flags/DetailReads/writes/sampled，其后 6 态未执行；25 ms、ROI 与全帧判定不变。arriving 失败在 final 截图 GuardVisible，不是 source；screenFailure=false 不等于逐项像素通过。热门流光 Full/Off 与普通导航通过，不能代替主页／订阅库连续性通过。截至前两轮结束时，候选未推广、快捷方式未刷新，普通 prove 待验，第 335 条仍开放，未合并、未推送。实际归档、候选身份和两轮独立审查见 [PROGRESS](../../../../PROGRESS.md)。
+复跑 wall 稳定 Full 为 160 帧、38 中段、0 空白，最大单次捕获 12.2419 ms、最大间隔 12.2552 ms，passed，为唯一 continuity JSON。复跑 wall arriving 仅失败收口，缺 arrival flags/DetailReads/writes/sampled，其后 6 态未执行；25 ms、ROI 与全帧判定不变。arriving 失败在 final 截图 GuardVisible，不是 source；screenFailure=false 不等于逐项像素通过。热门流光 Full/Off 与普通导航通过，不能代替主页／订阅库连续性通过。截至前两轮结束时，候选未推广、快捷方式未刷新，普通 prove 待验，未合并、未推送。实际归档、候选身份和两轮独立审查见 [PROGRESS](../../../../PROGRESS.md)。
 
-2026-12-30 用户明确叫停自动验收，改为仅用户手验，不再运行探针、Doctor/prove、构建或 UI。桌面热门订阅动画.lnk 已交付，指向同 be52 普通候选，Target/WorkingDirectory/Icon 与 DLL SHA256 匹配，回执 `artifacts/motion-deferred-images/manual-shortcut-receipt.json`；这是独立手验入口，不是候选推广。最后队列运行 PID9656 为 42/44，失败 2、退出 1，2026-12-30 16:34:56 自然结束，未杀进程；两红为订阅首屏季统计的 Chrome PID29704 遮挡、无图季恢复 Timeout，未完成完整交付。连续转场在 shell-probe.json 标记 Passed=true，未继续完整审查，不作为完整交付通过。此前失败均保留，手验结果尚未回传，第 335 条仍开放，未合并、未推送。
+2026-12-30 用户明确叫停自动验收，改为仅用户手验，不再运行探针、Doctor/prove、构建或 UI。桌面热门订阅动画.lnk 已交付，指向同 be52 普通候选，Target/WorkingDirectory/Icon 与 DLL SHA256 匹配，回执 `artifacts/motion-deferred-images/manual-shortcut-receipt.json`；这是独立手验入口，不是候选推广。最后队列运行 PID9656 为 42/44，失败 2、退出 1，2026-12-30 16:34:56 自然结束，未杀进程；两红为订阅首屏季统计的 Chrome PID29704 遮挡、无图季恢复 Timeout，未完成完整交付。连续转场在 shell-probe.json 标记 Passed=true，未继续完整审查，不作为完整交付通过。此前失败均保留，手验结果尚未回传，未合并、未推送。
 
 ## Gotchas
 

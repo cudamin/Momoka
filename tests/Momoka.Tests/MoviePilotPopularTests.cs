@@ -58,17 +58,16 @@ internal static class MoviePilotPopularTests
                 var document = File.ReadAllText(Path.Combine(root, relative));
                 foreach (var contract in new[] { "UseConnectedPoster", "首载正文和封面均为空",
                     "本次详情停留一直保留来源位图", "不取图、不解码、不替换", "保持来源解码尺寸", "封面更新需重新进入详情",
-                    "本次未运行探针、Doctor 或 prove", "未实屏确认视觉根因与效果", "第 339 条仍开放" })
+                    "本次未运行探针、Doctor 或 prove", "未实屏确认视觉根因与效果" })
                     Assert.Contains(contract, document);
             }
-            foreach (var relative in new[] { "PROGRESS.md", "docs/待交付批次.md" })
-            {
-                var document = File.ReadAllText(Path.Combine(root, relative));
-                foreach (var boundary in new[] { "电影订阅封面落位闪烁修复（用户手验待回传）",
-                    "同地址关联封面保留同一位图", "同地址原地换图需重新进入详情",
-                    "本次未运行探针、Doctor 或 prove", "第 339 条仍开放" })
-                    Assert.Contains(boundary, document);
-            }
+            var archive = Path.Combine(root, "docs/archive/progress/PROGRESS-2026-12.md");
+            var progress = File.ReadAllText(File.Exists(archive) ? archive : Path.Combine(root, "PROGRESS.md"));
+            var record = progress.Split("\n# ", StringSplitOptions.None).Single(section =>
+                section.StartsWith("2026-12-30 电影订阅封面落位闪烁修复（用户手验待回传）", StringComparison.Ordinal));
+            foreach (var boundary in new[] { "同地址关联封面保留同一位图", "同地址原地换图需重新进入详情",
+                "本次未运行探针、Doctor 或 prove", "这些结果不代替原生动画与实屏验收" })
+                Assert.Contains(boundary, record);
             var roles = File.ReadAllText(Path.Combine(root, "docs/前端一致性.md"));
             Assert.Contains("本次详情停留一直保留来源位图", roles);
             Assert.Contains("普通入口和背景图仍正常加载", roles);

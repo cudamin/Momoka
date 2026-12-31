@@ -129,36 +129,30 @@ internal static class PrivacyTests
         });
         Test("弹幕面板记录区分集成实窗、独占换片复测和菜单软件渲染", () =>
         {
-            foreach (var path in new[] { "PROGRESS.md", "docs/待交付批次.md" })
-            {
-                var section = RecordSection(File.ReadAllText(Path.Combine(Root(), path)), "弹幕面板分页与独占菜单");
-                ContainsAll(section, "f270766", "45397f9", "3d8b303", "606721c", "显示、匹配、屏蔽", "分库",
-                    "实窗", "20261214-133149-playback", "11/11", "窗口位置变化", "published-standalone-24164.txt",
-                    "同窗换片", "软件渲染", "真实鼠标");
-                ContainsAll(section, "7675286", "浅色格纹标题", "1×", "1.25×", "92/92", "artifacts/uosc-menu/style-published/");
-            }
+            var section = RecordSection(DecemberProgress(), "弹幕面板分页与独占菜单");
+            ContainsAll(section, "f270766", "45397f9", "3d8b303", "606721c", "显示、匹配、屏蔽", "分库",
+                "实窗", "20261214-133149-playback", "11/11", "窗口位置变化", "published-standalone-24164.txt",
+                "同窗换片", "软件渲染", "真实鼠标");
+            ContainsAll(section, "7675286", "浅色格纹标题", "1×", "1.25×", "92/92", "artifacts/uosc-menu/style-published/");
             ContainsAll(File.ReadAllText(Path.Combine(Root(), "assets/mpv-ui/README.md")), "字幕、音频、章节", "浅色格纹标题");
             ContainsAll(File.ReadAllText(Path.Combine(Root(), "docs/前端一致性.md")), "独占弹幕设置", "章节菜单的尺寸、输入及根标题样式");
             ContainsAll(File.ReadAllText(Path.Combine(Root(), "THIRD-PARTY-NOTICES.md")), "章节菜单共用格纹标题风格");
         });
         Test("弹幕修复记录区分离线通过、分区红项与合并状态", () =>
         {
-            foreach (var path in new[] { "PROGRESS.md", "docs/待交付批次.md" })
-            {
-                ValidateRepairRecord(RepairSection(File.ReadAllText(Path.Combine(Root(), path))));
-            }
+            ValidateRepairRecord(RepairSection(DecemberProgress()));
         });
         foreach (var boundary in new[] { "整次结果失败", "其余六红保留", "阻断统一交付" })
             Test($"弹幕修复记录拒绝丢失验收边界：{boundary}", () =>
             {
-                var section = RepairSection(File.ReadAllText(Path.Combine(Root(), "PROGRESS.md")));
+                var section = RepairSection(DecemberProgress());
                 ValidateRepairRecord(section);
                 Assert.Throws<AssertionException>(() => ValidateRepairRecord(
                     section.Replace(boundary, "结果全部通过", StringComparison.Ordinal)));
             });
         Test("弹幕修复记录移到后面及更新合并状态仍核对本批", () =>
         {
-            var section = RepairSection(File.ReadAllText(Path.Combine(Root(), "PROGRESS.md")));
+            var section = RepairSection(DecemberProgress());
             foreach (var status in new[] { "未合入 master", "已合入本地 master" })
             {
                 var updated = section.Replace("未合入 master", status, StringComparison.Ordinal)
@@ -168,6 +162,13 @@ internal static class PrivacyTests
                 ValidateRepairRecord(RepairSection(document));
             }
         });
+    }
+
+    private static string DecemberProgress()
+    {
+        var root = Root();
+        var archive = Path.Combine(root, "docs/archive/progress/PROGRESS-2026-12.md");
+        return File.ReadAllText(File.Exists(archive) ? archive : Path.Combine(root, "PROGRESS.md"));
     }
 
     private static string RepairSection(string text) => RecordSection(text, "弹幕审查八项修复");
@@ -185,7 +186,7 @@ internal static class PrivacyTests
     private static void ValidateRepairRecord(string section)
     {
         ContainsAll(section, "codex/danmaku-fixes-20261207", "DM-001", "DM-008",
-            "200/200", "168/168", "8/10", "整次结果失败", "其余六红保留", "阻断统一交付", "不销账");
+            "200/200", "168/168", "8/10", "整次结果失败", "其余六红保留", "阻断统一交付", "未推送");
         Assert.True(section.Contains("未合入 master", StringComparison.Ordinal)
             || section.Contains("已合入本地 master", StringComparison.Ordinal), "缺少本批合并状态");
     }
