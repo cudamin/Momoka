@@ -16,6 +16,8 @@
 - 本树原缺播放内核。固定批准归档的下载返回 HTTP 404，改以本机原始依赖 `C:/Users/89400/Momoka/libmpv-2.dll` 供应本树根目录：102,803,456 字节，SHA-256 `e20608e3c00a2d4d6329cff1164864cfccbd21ea482832dbbe7fce9989f046d1`，与既定批准清单完全一致；未借用其他树的 Momoka 构建产物。来源回执见 `artifacts/movie-autoplay-menu/runtime/provenance.json`，原生文件不纳入 Git。
 - `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 电影隐藏连播` 从本树生成自包含版本，资源、许可和批准载荷完整性校验通过：545 文件、290.4 MB。桌面 `C:/Users/89400/Desktop/电影隐藏连播.lnk` 指向本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录与该程序所在目录一致且无启动参数；宿主回读已确认，记录见 `artifacts/movie-autoplay-menu/shortcut.json` 与 `publish.log`。首次沙箱 COM 回读把目标映射到沙箱用户目录，宿主回读消除了该误判，未改写快捷方式。未覆盖主树快捷方式、未启动应用，功能由用户自行验收。
 
+- 用户随后要求「合并」，已将实现提交 `cbd8b466` 快进合入本地 `master`，未推送。通过主树 `tools/remove-worktree.ps1` 删除已合入的分支、7a0c 工作树及「电影隐藏连播」快捷方式，保留其他树与主快捷方式。10 个证据文件按原层次并逐一核对摘要后归档到 `C:/Users/89400/.codex/visualizations/2026/12/31/01a2cbf8-174f-77b1-9653-02dc75cf80e9/movie-autoplay-menu-7a0c/evidence/`；同级 `manifest.json`、`merge.log`、`cleanup.log` 保存归档、合并与清理回执。本次仅合并与安全清理，沿用用户自行验收要求，未重新构建或发布，AI 未运行测试或探针。
+
 # 2026-12-31 UI 动画与封面往返收尾
 
 - 工作树 `e243/Momoka`，分支 `codex/motion-e243`。用户要求优先修复返回主页封面落点、媒体库封面前进卡顿和返回动画缺失，随后明确「接通了就行，以后再优化吧，差不多就合并了」。按该决定停止新增性能原型，收尾合入本地 master，不推送，不改视频解码、渲染或补帧。
