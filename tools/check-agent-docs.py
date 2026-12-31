@@ -21,6 +21,8 @@ import re
 import tempfile
 from pathlib import Path
 
+from doc_links import FENCE, link_targets, reference_links, visible_lines
+
 POLICY = "CLAUDE.md"
 AGENTS = "AGENTS.md"
 OVERVIEW = "docs/架构总览.md"
@@ -49,9 +51,6 @@ ALLOWED_MISSING = {
     "tests/danmaku-credential.test.mjs": "弹幕 Worker 仓库的测试文件，本仓库不保存",
 }
 INLINE = re.compile(r"`([^`\n]+)`")
-LINK = re.compile(r"!?\[[^\]]*\]\(([^)#]+\.md)(?:#[^)]*)?\)")
-HEADING = re.compile(r"^#{1,6}\s")
-FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 # \w 覆盖中文等 Unicode 字母，让 docs/源码结构.md 这类内联路径也参与存在性校验；
 # 仍排除空白、通配符、锚点和命令参数，避免把命令示例当成单一路径。
 CLEAN = re.compile(r"^[\w./\-]+$")
@@ -96,7 +95,8 @@ def command_paths(text: str) -> list[tuple[int, str]]:
         match = FENCE.match(line)
         if match:
             if fence:
-                fence = ""
+                if match[1].startswith(fence) and not match[2].strip():
+                    fence = ""
             else:
                 fence = match.group(1)
                 powershell = match.group(2).strip().split(maxsplit=1)[0].lower() in ("powershell", "pwsh") if match.group(2).strip() else False
@@ -136,19 +136,12 @@ def check_document_map(root: Path) -> tuple[list[str], int]:
     overview = root / OVERVIEW
     if not overview.is_file():
         return [f"{OVERVIEW}: 缺少文档总入口"], 0
-    in_map = False
-    linked: set[str] = set()
-    for line in overview.read_text(encoding="utf-8-sig").splitlines():
-        if line.startswith("## "):
-            in_map = line.startswith("## 14.")
-        if in_map:
-            for target in LINK.findall(line):
-                linked.add((root / "docs" / target).resolve().as_posix())
+    linked = reference_links(overview, "14. 文档地图")
     docs = sorted((root / "docs").glob("*.md"))
     failures = [
         f"{OVERVIEW}: 文档地图未登记 docs/{doc.name}"
         for doc in docs
-        if doc.name != Path(OVERVIEW).name and doc.resolve().as_posix() not in linked
+        if doc != overview and doc.name not in linked
     ]
     return failures, len(docs)
 
@@ -157,12 +150,12 @@ def check_rule_index(root: Path) -> tuple[list[str], int]:
     policy = root / POLICY
     if not policy.is_file():
         return [f"{POLICY}: 缺少项目规则指引"], 0
-    text = policy.read_text(encoding="utf-8-sig")
+    linked = reference_links(policy, "按改动内容查阅规则")
     rules = sorted((root / RULE_DIR).glob("*.md"))
     failures = [
-        f"{POLICY}: 未路由 {RULE_DIR}/{rule.name}"
+        f"{POLICY}: 请在「按改动内容查阅规则」添加 [{rule.stem}]({RULE_DIR}/{rule.name})"
         for rule in rules
-        if f"{RULE_DIR}/{rule.name}" not in text
+        if f"{RULE_DIR}/{rule.name}" not in linked
     ]
     return failures, len(rules)
 
@@ -195,34 +188,20 @@ def check_skills(root: Path) -> tuple[list[str], int]:
         if not lines or lines[0].strip() != "---":
             failures.append(f"{relative}: 缺少 YAML frontmatter")
             continue
-        header = "\n".join(lines[1:]).split("\n---", 1)[0]
-        name = re.search(r"^name:\s*[\"']?([^\"'\n]+)", header, re.MULTILINE)
-        description = re.search(r"^description:\s*\S", header, re.MULTILINE)
+        end = next((i for i, line in enumerate(lines[1:], 1) if line.rstrip() == "---"), None)
+        if end is None:
+            failures.append(f"{relative}: 请以单独一行 --- 结束 YAML frontmatter")
+            continue
+        header = "\n".join(lines[1:end])
+        name = re.search(r"^name:[ \t]*[\"']?([^\"'\n]+)", header, re.MULTILINE)
+        description = re.search(r"^description:[ \t]*(.*)$", header, re.MULTILINE)
         if not name:
             failures.append(f"{relative}: frontmatter 缺少 name")
         elif name.group(1).strip() != skill.parent.name:
             failures.append(f"{relative}: name={name.group(1).strip()} 与目录名不一致")
-        if not description:
+        if not description or not description[1].strip(" \t\"'") or description[1].startswith("#"):
             failures.append(f"{relative}: frontmatter 缺少 description")
     return failures, len(skills)
-
-
-def reference_links(text: str) -> set[str]:
-    targets = set()
-    fence = ""
-    for line in text.splitlines():
-        match = FENCE.match(line)
-        if fence:
-            if match and match[1].startswith(fence) and not match[2].strip():
-                fence = ""
-            continue
-        if match:
-            fence = match[1]
-            continue
-        for link in LINK.finditer(INLINE.sub("", line)):
-            if not link[0].startswith("!"):
-                targets.add(link[1].removeprefix("./"))
-    return targets
 
 
 def check_reference_indexes(root: Path) -> tuple[list[str], int]:
@@ -234,19 +213,20 @@ def check_reference_indexes(root: Path) -> tuple[list[str], int]:
     """
     failures: list[str] = []
     count = 0
-    for skill in sorted((root / SKILL_DIR).glob("*/SKILL.md")):
-        references = skill.parent / "references"
-        if not references.is_dir():
-            continue
-        targets = reference_links(skill.read_text(encoding="utf-8-sig"))
+    for references in sorted((root / SKILL_DIR).glob("*/references")):
+        skill = references.parent / "SKILL.md"
         relative_skill = skill.relative_to(root).as_posix()
+        if not skill.is_file():
+            failures.append(f"{relative_skill}: 缺少参考文档入口")
+            continue
+        targets = reference_links(skill)
         for reference in sorted(references.rglob("*.md")):
             if not reference.is_file():
                 continue
             count += 1
             relative = reference.relative_to(skill.parent).as_posix()
             if relative not in targets:
-                failures.append(f"{relative_skill}: 主文件未索引 {relative}")
+                failures.append(f"{relative_skill}: 请添加 [{reference.stem}]({relative})")
     return failures, count
 
 
@@ -295,17 +275,56 @@ def check_feature_indexes(root: Path) -> tuple[list[str], int]:
     """Require every skill feature page to be reachable from its feature README."""
     failures: list[str] = []
     count = 0
-    for readme in sorted((root / SKILL_DIR).glob("*/features/README.md")):
-        features = readme.parent
-        targets = reference_links(readme.read_text(encoding="utf-8-sig"))
+    for features in sorted((root / SKILL_DIR).glob("*/features")):
+        readme = features / "README.md"
+        skill = features.parent / "SKILL.md"
         relative_readme = readme.relative_to(root).as_posix()
-        for feature in sorted(features.glob("*.md")):
-            if feature.name == "README.md":
+        if not readme.is_file():
+            failures.append(f"{relative_readme}: 缺少功能地图")
+            continue
+        if not skill.is_file() or "features/README.md" not in reference_links(skill):
+            failures.append(f"{skill.relative_to(root).as_posix()}: 请添加 [功能地图](features/README.md)")
+        targets = reference_links(readme)
+        for feature in sorted(features.rglob("*.md")):
+            if feature == readme:
                 continue
             count += 1
-            if feature.name not in targets:
-                failures.append(f"{relative_readme}: 功能地图未索引 {feature.name}")
+            relative = feature.relative_to(features).as_posix()
+            if relative not in targets:
+                failures.append(f"{relative_readme}: 请添加 [{feature.stem}]({relative})")
     return failures, count
+
+
+def check_progress(root: Path) -> tuple[list[str], int]:
+    """Use the log's own dates so a clean checkout stays valid across month boundaries."""
+    progress = root / "PROGRESS.md"
+    if not progress.is_file():
+        return ["请恢复 PROGRESS.md 及其归档索引"], 0
+    text = progress.read_text(encoding="utf-8-sig")
+    dates = [(number, match[1]) for number, line in visible_lines(text)
+             if (match := re.match(r"^#{1,2} (\d{4}-\d{2})-\d{2}\b", line))]
+    first_entry = dates[0][0] if dates else len(text.splitlines()) + 1
+    index = link_targets("\n".join(text.splitlines()[:first_entry - 1]))
+    volumes = sorted((root / "docs/archive/progress").glob("*.md"))
+    failures = []
+    months = set()
+    for path in volumes:
+        relative = path.relative_to(root).as_posix()
+        match = re.fullmatch(r"PROGRESS-(\d{4}-(?:0[1-9]|1[0-2]))\.md", path.name)
+        if not match:
+            failures.append(f"{relative}: 进展分卷请使用 PROGRESS-YYYY-MM.md 和有效月份")
+            continue
+        months.add(match[1])
+        if relative not in index:
+            failures.append(f"PROGRESS.md: 请在记录前补 [{match[1]}]({relative})")
+    current = max((month for _, month in dates), default="")
+    for number, month in dates:
+        if not 1 <= int(month[-2:]) <= 12:
+            failures.append(f"PROGRESS.md:{number}: 请将 {month} 改为有效月份")
+        elif month != current or month in months:
+            failures.append(f"PROGRESS.md:{number}: 请将 {month} 的记录整卷归入 docs/archive/progress/PROGRESS-{month}.md")
+            break
+    return failures, len(volumes)
 
 
 def run(root: Path) -> int:
@@ -315,6 +334,7 @@ def run(root: Path) -> int:
     for name, check in (
         ("路径", lambda: check_paths(root, docs)),
         ("文档地图", lambda: check_document_map(root)),
+        ("进展归档", lambda: check_progress(root)),
         ("规则索引", lambda: check_rule_index(root)),
         ("测试组名", lambda: check_groups(root)),
         ("技能元数据", lambda: check_skills(root)),
@@ -346,8 +366,18 @@ def self_test() -> int:
         (root / "docs" / "a.md").write_text("# A\n", encoding="utf-8")
         (root / "docs" / "b.md").write_text("# B\n", encoding="utf-8")
         (root / "docs" / "rules" / "rule.md").write_text("# Rule\n", encoding="utf-8")
-        (root / "CLAUDE.md").write_text("[rule](docs/rules/rule.md)\n", encoding="utf-8")
+        policy = root / POLICY
+        rule_heading = "## 按改动内容查阅规则\n"
+        rule_link = "[rule](./docs/rules/rule.md#rule)"
+        policy.write_text(rule_heading + rule_link + "\n", encoding="utf-8")
         (root / "AGENTS.md").write_text("[policy](CLAUDE.md)\n", encoding="utf-8")
+        archive = root / "docs/archive/progress"
+        archive.mkdir(parents=True)
+        volume = archive / "PROGRESS-2026-11.md"
+        volume.write_text("# 历史\n", encoding="utf-8")
+        index = "[2026-11](docs/archive/progress/PROGRESS-2026-11.md)\n"
+        progress = root / "PROGRESS.md"
+        progress.write_text(index + "## 2026-12-01 记录\n", encoding="utf-8")
         (root / "docs" / "源码结构.md").write_text("# 结构\n", encoding="utf-8")
         (root / "docs" / "开发与验证.md").write_text("# 开发\n", encoding="utf-8")
         (root / "docs" / "前端一致性.md").write_text("# 前端\n", encoding="utf-8")
@@ -358,6 +388,8 @@ def self_test() -> int:
         skill.mkdir(parents=True)
         (skill / "references").mkdir()
         (skill / "references" / "detail.md").write_text("# Detail\n", encoding="utf-8")
+        if not check_reference_indexes(root)[0]:
+            raise AssertionError("未发现缺失的参考文档入口 SKILL.md")
         (skill / "SKILL.md").write_text(
             '---\nname: "one"\ndescription: "d"\n---\n\n[detail](references/detail.md#detail)\n',
             encoding="utf-8",
@@ -374,6 +406,30 @@ def self_test() -> int:
         if clean != 0:
             print("自测失败：干净夹具应通过")
             return 1
+
+        for invalid in ("<!-- " + index + " -->", "!" + index, index.replace("2026-11", "2026-10"),
+                        index + "# 2026-11-30 旧记录\n## 2026-12-01 新记录\n",
+                        index + "# 2026-13-01 月份无效\n", index + "# 2026-11-30 已归档\n"):
+            progress.write_text(invalid, encoding="utf-8")
+            if not check_progress(root)[0]:
+                raise AssertionError(f"进展索引失效或混月未被发现：{invalid!r}")
+        progress.write_text(index + "~~~\n## 2026-11-30 示例\n~~~\n# 2026-12-01 记录\n", encoding="utf-8")
+        if check_progress(root)[0]:
+            raise AssertionError("示例标题不属于进展记录")
+        invalid_month = archive / "PROGRESS-2026-13.md"
+        volume.rename(invalid_month)
+        if not any("有效月份" in error for error in check_progress(root)[0]):
+            raise AssertionError("进展归档接受了无效月份")
+        invalid_month.rename(volume)
+
+        for example in (rule_link + "\n" + rule_heading, rule_heading + "## 按任务选用技能\n" + rule_link,
+                        rule_heading + "docs/rules/rule.md", rule_heading + "[x](docs/rules/rule.md.bak)",
+                        rule_heading + "[x](docs/rules/rule.md#missing)", rule_heading + "!" + rule_link,
+                        rule_heading + "~~~\n" + rule_link + "\n~~~", rule_heading + "<!--" + rule_link + "-->"):
+            policy.write_text(example, encoding="utf-8")
+            if not check_rule_index(root)[0]:
+                raise AssertionError(f"无效规则入口被当成路由：{example!r}")
+        policy.write_text(rule_heading + rule_link + "\n", encoding="utf-8")
 
         views = root / "src" / "Momoka.Shell" / "Views"
         views.mkdir(parents=True)
@@ -412,12 +468,18 @@ def self_test() -> int:
         features = skill / "features"
         features.mkdir()
         (features / "detail.md").write_text("# Detail\n", encoding="utf-8")
-        (features / "README.md").write_text("[详情](detail.md)\n", encoding="utf-8")
+        if not check_feature_indexes(root)[0]:
+            raise AssertionError("未发现缺失的功能地图")
+        (features / "README.md").write_text("[详情](./detail.md#detail)\n", encoding="utf-8")
+        if not check_feature_indexes(root)[0]:
+            raise AssertionError("功能地图在技能主文件中没有入口")
+        with (skill / "SKILL.md").open("a", encoding="utf-8") as stream:
+            stream.write("[地图](features/README.md)\n")
         feature_failures, feature_total = check_feature_indexes(root)
         if feature_failures or feature_total != 1:
             print("自测失败：功能地图完整时不应报错")
             return 1
-        (features / "README.md").write_text("# 功能地图\n", encoding="utf-8")
+        (features / "README.md").write_text("# 功能地图\n<!-- [详情](detail.md) -->\n", encoding="utf-8")
         feature_failures, _ = check_feature_indexes(root)
         if not any("detail.md" in failure for failure in feature_failures):
             print("自测失败：功能地图漏索引未被发现")
@@ -429,8 +491,8 @@ def self_test() -> int:
             "`src/components/external.js`\n`docs/shots/`\n"
             "`tests/danmaku-credential.test.mjs`\n`docs/不存在的文档.md`\n"
             "`--group Missing`\n`--group One 覆盖结构检查`\n\n"
-            "```powershell\npowershell -File tools/real.ps1\npowershell -File tools/missing.ps1\n```\n\n"
-            "## 14. 文档地图\n\n[a](a.md)\n",
+            "~~~~powershell\npowershell -File tools/real.ps1\n~~~\npowershell -File tools/missing.ps1\n~~~~\n\n"
+            "## 14. 文档地图\n\n[a](a.md)\n![b](b.md)\n<!-- [b](b.md) -->\n",
             encoding="utf-8",
         )
         failures, _ = check_paths(root, [overview])
@@ -468,11 +530,11 @@ def self_test() -> int:
             print("自测失败：--group 后面的说明文字被误判为组名")
             return 1
 
-        (skill / "SKILL.md").write_text("# no frontmatter\n", encoding="utf-8")
-        skill_failures, _ = check_skills(root)
-        if not any("frontmatter" in failure for failure in skill_failures):
-            print("自测失败：技能缺少元数据未被发现")
-            return 1
+        for bad_header in ("# no frontmatter\n", "---\nname: one\ndescription: d\n",
+                           '---\nname: one\ndescription: ""\n---\n', "---\nname: one\ndescription:\nother: d\n---\n"):
+            (skill / "SKILL.md").write_text(bad_header, encoding="utf-8")
+            if not check_skills(root)[0]:
+                raise AssertionError(f"未发现无效的技能元数据 {bad_header!r}")
 
         (skill / "SKILL.md").write_text(
             '---\nname: "one"\ndescription: "d"\n---\n', encoding="utf-8"
@@ -484,7 +546,11 @@ def self_test() -> int:
         link = "[detail](references/detail.md)"
         for example in (f"`{link}`", f"```md\n{link}\n```", f"~~~\n{link}\n~~~",
                         f"````md\n```\n{link}\n````", f"~~~\n    ~~~\n{link}\n~~~",
-                        "[other](references/detail.md.bak)", f"!{link}"):
+                        "[other](references/detail.md.bak)", "[detail](references/detail.md#gone)",
+                        f"<!--\n{link}\n-->", f"    {link}", f"\\{link}", f"!{link}",
+                        f"---\nname: one\ndescription: '{link}'\n---", f"> ~~~\n> {link}\n> ~~~",
+                        f"正文 `示例\n{link}\n`", f"~~~\n> ~~~\n{link}\n~~~",
+                        "[bad](references/detail.md%23detail)", "[](references/detail.md)"):
             (skill / "SKILL.md").write_text(example, encoding="utf-8")
             if not check_reference_indexes(root)[0]:
                 print(f"自测失败：示例被误认成索引 {example!r}")
@@ -497,7 +563,7 @@ def self_test() -> int:
         if index_failures:
             print("自测失败：主文件已索引参考文档仍被误报")
             return 1
-    print("Agent 文档检查自测通过：PR 模板断路径、文档断路径、地图漏项、规则漏路由、测试组名、技能元数据缺失、参考文档漏索引、功能地图漏索引和前端 XAML 清单重复/漏项/失效都会失败。")
+    print("Agent 文档检查自测通过：PR 模板断路径、文档断路径、地图漏项、进展混月与归档漏索引、规则漏路由、测试组名、技能元数据缺失、参考文档漏索引、功能地图漏索引和前端 XAML 清单重复/漏项/失效都会失败。")
     return 0
 
 

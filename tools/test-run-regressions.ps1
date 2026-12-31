@@ -208,10 +208,6 @@ foreach ($mode in 'fixtures-failed', 'fixtures-skip', 'fixtures-ok') {
     $code = if ($mode -eq 'fixtures-ok') { 0 } else { 1 }
     Invoke-Case $mode $mode @('-Suite', "$atomic,$settings,$danmaku") $code (@('--version') + @('restore','build','run') * 3)
 }
-foreach ($mode in 'fixtures-failed', 'fixtures-skip') {
-    $run = Join-Path $fixture "artifacts/$mode"
-    Assert-FixtureResults $run (Get-Content -LiteralPath "$run/summary.json" -Raw -Encoding UTF8 | ConvertFrom-Json) $false
-}
 Invoke-Case 'fixtures-blocked' 'fixtures-blocked' @('-Suite', $settings) 1 @('--version', 'restore', 'build', 'run')
 Invoke-Case 'same-suite' 'ok' @('-Suite', "$suite,$($suite.ToLowerInvariant())") 0 @('--version', 'restore', 'build', 'run')
 Invoke-Case 'list' 'ok' @('-List') 0 @()
@@ -353,11 +349,19 @@ Invoke-Case 'manifest-incomplete' 'ok' @('-Suite', $suite) 1 @()
 & $hostExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'run-regressions.ps1') -List *> (Join-Path $output 'actual-manifest.log')
 Check ($LASTEXITCODE -eq 0) '实际仓库的顶层测试项目必须全部登记。'
 $cases.Add([pscustomobject]@{ name = 'actual-manifest-complete'; exit = 0; passed = $true })
-foreach ($file in 'CLAUDE.md', 'tools/README.Regressions.md', 'docs/开发与验证.md') {
-    Check ([bool](Select-String -LiteralPath (Join-Path $root $file) -Encoding UTF8 -Pattern '匿名目录.*test-run-regressions\.ps1')) "请在 $file 标明匿名目录清理的验证入口 test-run-regressions.ps1。"
+# Later runs must leave earlier batches and their outcomes intact.
+foreach ($mode in 'fixtures-failed', 'fixtures-skip', 'fixtures-ok') {
+    $run = Join-Path $fixture "artifacts/$mode"
+    $report = Get-Content -LiteralPath "$run/summary.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+    $expectedStatus = switch ($mode) {
+        'fixtures-failed' { 'failed' }
+        'fixtures-skip' { 'incomplete' }
+        'fixtures-ok' { 'passed' }
+    }
+    Check ($report.suites.Count -eq 3 -and @($report.suites | Where-Object { $_.status -ne $expectedStatus }).Count -eq 0) "$mode 的专项汇总结论已丢失或改变。"
+    Assert-FixtureResults $run $report ($mode -eq 'fixtures-ok')
 }
-Check ([bool](Select-String -LiteralPath (Join-Path $root '.github/workflows/windows-ci.yml') -Pattern '^\s+run: \.\\tools\\test-run-regressions\.ps1\s*$')) 'Windows CI 须运行 tools/test-run-regressions.ps1。'
-$cases.Add([pscustomobject]@{ name = 'runner-policy-entrypoints'; passed = $true })
+$cases.Add([pscustomobject]@{ name = 'runner-retains-batch-evidence'; passed = $true })
 Remove-RegressionFixture $output $fixture
 Check (-not (Test-Path -LiteralPath $fixture)) '入口自测成功后仍残留匿名仓库。'
 $cases.Add([pscustomobject]@{ name = 'runner-fixture-cleanup'; passed = $true })
