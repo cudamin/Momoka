@@ -18,6 +18,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.AggregateMode = false;
         var scope = fixture.Session.Capture();
         var frame = AddProbeFrame();
+        using var motion = new ProbeMotionScope();
         LibraryPage? page = null;
         var evidence = new List<object>();
         try
@@ -28,7 +29,17 @@ internal sealed partial class ShellNavigationProbe
             var view = page.ViewModel;
             Require(!view.NoticeOpen && view.FilterVisibility == Visibility.Visible,
                 "Plex 未显示服务器声明的筛选入口");
-            await PlexActionAsync(view, "TogglePlexFilterAsync");
+            await LayoutAsync(page);
+            var filter = Get<Button>(page, "FilterButton");
+            var surface = Get<Border>(page, "PlexFilterPanel");
+            HomeMotion.ApplyPreference(true);
+            Require(filter.Focus(FocusState.Keyboard) && surface.Visibility == Visibility.Collapsed, "Plex 筛选按钮不能聚焦或面板预先展开");
+            InvokeButton(filter);
+            if (HomeMotion.AnimationsEnabled)
+                await SampleLibraryMotionAsync("Plex 行内筛选", surface, () => surface.Opacity, screen: "discovery-filter-opening-screen.png");
+            await UntilAsync(() => view.PlexFilterOpen && !view.PlexFilterLoading && view.PlexFilterRows.Count == 4
+                && VisibilityReveal.CurrentBoard(surface) is null);
+            Require(surface.Opacity == 1 && filter.FocusState != FocusState.Unfocused, "Plex 筛选展开未复位或夺走按钮焦点");
             foreach (var width in new[] { 1280, 760 })
             {
                 await LayoutAtClientSizeAsync(page, width, 1000);
@@ -68,7 +79,9 @@ internal sealed partial class ShellNavigationProbe
             var titleSort = view.SortEntries().Single(entry => entry.Option.Value == "titleSort");
             view.ChooseSort(titleSort.Option);
             await UntilAsync(() => !view.Busy);
-            view.ClosePlexFilter();
+            var collapse = Get<HyperlinkButton>(page, "PlexFilterCollapse");
+            ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(collapse).GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => surface.Visibility == Visibility.Collapsed && VisibilityReveal.CurrentBoard(surface) is null);
             await LayoutAsync(page);
             page.ShowSortMenu();
             await LayoutAsync(page);
@@ -115,7 +128,11 @@ internal sealed partial class ShellNavigationProbe
             Require(view.AlphaVisibility == Visibility.Collapsed, "降序仍展示不可用的正向字母跳转");
             Get<Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase>(page, "SortMenu").Hide();
             evidence.Add(new { CombinedFilters = 4, AlphaIndex = jump.Value.Index, Descending = true });
-            await view.TogglePlexFilterAsync();
+            await UntilAsync(() => OpenMenuPopups().Length == 0);
+            HomeMotion.ApplyPreference(false);
+            InvokeButton(filter);
+            await UntilAsync(() => surface.Visibility == Visibility.Visible && !view.PlexFilterLoading && view.PlexFilterRows.Count == 4);
+            Require(VisibilityReveal.CurrentBoard(surface) is null && surface.Opacity == 1, "关闭动画后重新打开 Plex 筛选仍有动画");
             await PlexActionAsync(view, "ClearPlexFiltersAsync");
             Require(view.FilterCount == 0 && !view.NoticeOpen, "清除Plex筛选失败");
             server.FailCatalog = true;

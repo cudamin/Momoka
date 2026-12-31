@@ -145,6 +145,7 @@
                                     Grid.Column="1"
                                     FontSize="{StaticResource EgCaptionFontSize}"
                                     Glyph="&#xE70D;"
+                                    local:ChevronMotion.IsOpen="{x:Bind IsOpen, Mode=OneWay}"
                                     VerticalAlignment="Center" />
                             </Grid>
                             <Button.Flyout>

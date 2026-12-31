@@ -1052,6 +1052,36 @@ internal sealed partial class ShellNavigationProbe
                 .ToArray();
             Require(pills.Length == 0, "订阅墙还留着带字的药丸键：" + string.Join("、", pills));
 
+            InvokeButton(wallBatch);
+            var batchSummary = Get<TextBlock>(wall, "WallBatchSummary");
+            var selectAll = Get<Button>(wall, "WallSelectAll");
+            await UntilAsync(() => wall.ViewModel.WallBatchMode && batchSummary.ActualHeight > 0 && selectAll.IsLoaded);
+            await LayoutAsync(wall);
+            await CheckSelectionCountAsync(batchSummary, () => InvokeButton(selectAll), true, "mp-wall-count-add-screen.png");
+            Require(wall.ViewModel.WallSelectedCount == wall.ViewModel.Wall.Count && wall.ViewModel.WallSelectedCount > 0,
+                "订阅墙全选后的计数与卡片数不符");
+            await CheckSelectionCountAsync(batchSummary, () => InvokeButton(selectAll), false, "mp-wall-count-clear-screen.png");
+            Require(wall.ViewModel.WallSelectedCount == 0, "订阅墙取消全选后仍有选中项");
+            using (var timing = new ProbeMotionScope())
+            {
+                HomeMotion.ApplyPreference(true);
+                InvokeButton(selectAll);
+                await UntilAsync(() => wall.ViewModel.WallSelectedCount > 0);
+                var activeCount = LibraryMotion.CurrentBoard(batchSummary);
+                activeCount?.Pause();
+                try
+                {
+                    InvokeButton(Get<Button>(wall, "WallExitBatch"));
+                    await UntilAsync(() => !wall.ViewModel.WallBatchMode);
+                    Require(LibraryMotion.CurrentBoard(batchSummary) is null && wall.ViewModel.WallSelectedCount == 0,
+                        "退出批量后仍残留上一次全选的计数或时钟");
+                }
+                finally
+                {
+                    if (activeCount is not null && ReferenceEquals(activeCount, LibraryMotion.CurrentBoard(batchSummary))) activeCount.Resume();
+                }
+            }
+            await LayoutAsync(wall);
             wallFilter.Flyout.ShowAt(wallFilter);
             var filterOptions = Get<StackPanel>(wall, "WallFilterOptions");
             var sortOptions = Get<StackPanel>(wall, "WallSortOptions");

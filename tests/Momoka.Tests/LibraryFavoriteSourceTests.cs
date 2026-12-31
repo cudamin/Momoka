@@ -109,6 +109,30 @@ internal static class LibraryFavoriteSourceTests
             Assert.True(fixture.Ids().Contains("a-0"));
             Assert.True(fixture.Ids().Contains("b-favorite"));
         });
+        Case("侧栏收藏仅有效换号在清空旧卡前通知一次结果切换，初载、重复选择和刷新保持静止", async () =>
+        {
+            using var fixture = New(shell);
+            var previous = new List<string>();
+            Action changing = () => previous.Add(string.Join(',', fixture.Ids()));
+            fixture.Invoke("add_ResultsReset", changing);
+            try
+            {
+                await fixture.Load();
+                Assert.False(await fixture.Choose("missing"));
+                Assert.False(await fixture.Choose(fixture.Source("a").Key));
+                Assert.Equal(0, previous.Count);
+                Assert.True(await fixture.Choose(fixture.Source("b").Key));
+                Assert.Equal("a-0", previous.Single());
+                Assert.False(await fixture.Choose(fixture.Source("b").Key));
+                await fixture.Load(reset: false);
+                await fixture.Load();
+                Assert.Equal(1, previous.Count);
+                Assert.True(await fixture.Choose(null));
+                Assert.True(previous.SequenceEqual(["a-0", "b-favorite"]));
+                Assert.Equal(2, fixture.Cards.Count);
+            }
+            finally { fixture.Invoke("remove_ResultsReset", changing); }
+        });
         Case("R-023 账号选择复位返回记录，卡片集合保持同一对象", async () =>
         {
             using var fixture = New(shell);

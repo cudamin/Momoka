@@ -51,6 +51,7 @@ public sealed partial class MoviePilotSubscriptionWallView : UserControl
     public MoviePilotSubscriptionWallView()
     {
         InitializeComponent();
+        WallBatchBanner.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => LibraryMotion.Stop(WallBatchSummary));
         // 网页端 scheduleExecutionPoll 的 2500ms 节拍；单趟在途收口由视图模型负责，这里只管按时敲。
         _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2500) };
         _pollTimer.Tick += (_, _) => _ = ViewModel.PollWallExecutionAsync();
@@ -76,6 +77,7 @@ public sealed partial class MoviePilotSubscriptionWallView : UserControl
     /// <summary>松开墙：停轮询、清属主。离页／换连接／汇总库都由宿主调它。</summary>
     internal void Detach()
     {
+        LibraryMotion.Stop(WallBatchSummary);
         _attached = false;
         UpdatePolling();
         _owner = null;
@@ -104,7 +106,12 @@ public sealed partial class MoviePilotSubscriptionWallView : UserControl
     private void OnToggleBatchMode(object sender, RoutedEventArgs e) => ViewModel.ToggleWallBatchMode();
     private void OnExitSort(object sender, RoutedEventArgs e) => ViewModel.ToggleWallSortMode();
     private void OnExitBatch(object sender, RoutedEventArgs e) => ViewModel.ExitWallBatchMode();
-    private void OnSelectAll(object sender, RoutedEventArgs e) => ViewModel.ToggleWallSelectAll();
+    private void OnSelectAll(object sender, RoutedEventArgs e)
+    {
+        var before = ViewModel.WallSelectedCount;
+        ViewModel.ToggleWallSelectAll();
+        LibraryMotion.Count(WallBatchSummary, before, ViewModel.WallSelectedCount);
+    }
     private void OnSearchAll(object sender, RoutedEventArgs e) => _ = ViewModel.WallSearchAllAsync();
     private void OnRefreshResources(object sender, RoutedEventArgs e) => _ = ViewModel.WallRefreshResourcesAsync();
     private void OnRefreshMetadata(object sender, RoutedEventArgs e) => _ = ViewModel.WallRefreshMetadataAsync();
@@ -285,7 +292,13 @@ public sealed partial class MoviePilotSubscriptionWallView : UserControl
     private void OnWallItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not MoviePilotSubscriptionCard card) return;
-        if (ViewModel.WallBatchMode) { ViewModel.ToggleWallSelected(card); return; }
+        if (ViewModel.WallBatchMode)
+        {
+            var before = ViewModel.WallSelectedCount;
+            ViewModel.ToggleWallSelected(card);
+            LibraryMotion.Count(WallBatchSummary, before, ViewModel.WallSelectedCount);
+            return;
+        }
         // 与横排封面点击一致：打开编辑订阅（MoviePilotSubscriptionsView.OnPosterOpen 同一条路）。
         _ = ViewModel.EditAsync(card,
             (subscription, save, remove) => MoviePilotSubscriptionEditor.ShowAsync(this, subscription, _service, save, remove));

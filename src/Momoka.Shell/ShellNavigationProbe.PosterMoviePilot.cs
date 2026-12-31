@@ -367,6 +367,7 @@ internal sealed partial class ShellNavigationProbe
                 InvokeButton(Get<Button>(download, "ToggleDownloadAdvanced"));
                 await UntilAsync(() => PanelVisible(Get<TextBox>(download, "DownloadMediaId"))
                     && !download.ViewModel.Busy && download.ViewModel.Sources.Count > 0);
+                await RequireChevronAsync(Get<Button>(download, "ToggleDownloadAdvanced"), true);
                 InvokeButton(Get<Button>(download, "SearchDownloadMedia"));
                 await UntilAsync(() => PanelVisible(Get<TextBox>(download, "DownloadSearchText")));
                 Require(!download.ViewModel.NoticeOpen, "展开高级选项时读取媒体来源失败");

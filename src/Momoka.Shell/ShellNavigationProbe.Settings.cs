@@ -1120,6 +1120,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             Require(jellyfin.IsExpanded && jellyfin.Rows.All(row => row.Visibility == Visibility.Visible),
                 "展开服务器组后条目或分区标题仍收着");
+            await RequireChevronAsync(toggles[0], true);
             var expandedItem = rail.ContainerFromItem(jellyfin.Entries[0]) as ListViewItem;
             Require(expandedItem is null || expandedItem.MinHeight == 40,
                 "展开的服务器组没有回到默认行高");

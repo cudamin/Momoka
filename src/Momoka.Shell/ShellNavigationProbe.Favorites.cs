@@ -15,6 +15,29 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private static void RequireFavoritesHeader(LibraryPage page, bool wrapped = false)
+    {
+        var title = Get<TextBlock>(page, "LibraryTitle");
+        var toolbar = Get<WrapRow>(page, "Toolbar");
+        var content = Get<Grid>(page, "EmbyContent");
+        var top = Top(toolbar, page);
+        var gap = Top(content, page) - top - toolbar.ActualHeight;
+        Require(title.Visibility == Visibility.Collapsed && Math.Abs(top - 32) <= 1 && Math.Abs(gap - 20) <= 1,
+            $"收藏页标题或留白异常，标题 {title.Visibility}，工具栏距顶 {top:0.0}，距内容 {gap:0.0} DIP");
+        // 直接量每行首尾控件的边界，避免仅容器居中、换行后按钮仍贴在左边。
+        var rows = toolbar.Children.OfType<FrameworkElement>()
+            .Where(child => child.Visibility == Visibility.Visible && child.ActualWidth > 0)
+            .GroupBy(child => Math.Round((Top(child, toolbar) + child.ActualHeight / 2) / 8)).ToArray();
+        Require(rows.Length >= (wrapped ? 2 : 1), $"收藏工具栏未按预期显示或换行，页宽 {page.ActualWidth}，行数 {rows.Length}");
+        foreach (var row in rows)
+        {
+            var left = row.Min(child => Left(child, page));
+            var right = page.ActualWidth - row.Max(child => Left(child, page) + child.ActualWidth);
+            Require(left >= 0 && right >= 0 && Math.Abs(left - right) <= 3,
+                $"收藏工具栏没有逐行居中，页宽 {page.ActualWidth}，左右留白 {left:0.0}/{right:0.0} DIP");
+        }
+    }
+
     private async Task FavoritesNavigationAsync()
     {
         static void Invoke(Button button)
@@ -123,6 +146,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     await LayoutAtClientSizeAsync(shell, width, 760);
                     RequireTitle(expected);
+                    if (shell.Pages.Content is LibraryPage favorites) RequireFavoritesHeader(favorites);
                     await SaveProbeScreenAsync($"favorites-{stage}-{width}-screen.png");
                 }
             }
@@ -171,6 +195,7 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAtClientSizeAsync(shell, width, 760);
                 Require(ReferenceEquals(sidebar.SelectedItem, favoritesItem), "收藏页未选中侧栏收藏项");
                 RequireTitle(favoritesTitle);
+                RequireFavoritesHeader(page);
                 await SaveReturnFrameAsync(shell, $"favorites-{width}.png");
                 await SaveProbeScreenAsync($"favorites-{width}-screen.png");
             }
@@ -322,6 +347,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task FavoriteAccountsAsync()
     {
         using var fixture = CreateFixture();
+        using var preference = new ProbeMotionScope();
         await fixture.SelectAsync("a.invalid", "账号甲");
         var first = fixture.Session.Capture();
         await fixture.SelectAsync("b.invalid", "账号乙");
@@ -373,15 +399,18 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             var button = Get<Button>(page, "FavoriteAccountButton");
             Require(button.Visibility == Visibility.Visible, "账号筛选按钮没有显示");
+            RequireFavoritesHeader(page);
+            Require(button.Focus(FocusState.Keyboard), "收藏账号按钮无法获取键盘焦点");
             var entries = page.BuildFavoriteAccountMenu();
             Require(string.Join(',', entries.Select(entry => entry.Label)) == "全部账号,a.invalid · 账号甲,b.invalid · 账号乙",
                 "账号筛选菜单顺序或文字不对");
             Require(entries.Count(entry => entry.IsChecked) == 1 && entries[0].IsChecked, "账号筛选默认勾错了");
-            page.ShowFavoriteAccountMenu();
+            InvokeButton(button);
             await LayoutAsync(page);
             await UntilAsync(() => OpenMenuPopups().Length > 0);
             await LayoutAsync(page);
             RequireMenuChrome("收藏账号浮层");
+            await RequireChevronAsync(button, true);
             var accountRoots = OpenMenuPopups().Select(popup => popup.Child as DependencyObject)
                 .Where(child => child is not null).Cast<DependencyObject>().ToArray();
             var checkedRow = accountRoots.SelectMany(root => Descendants(root)).OfType<ListViewItem>()
@@ -390,11 +419,27 @@ internal sealed partial class ShellNavigationProbe
             Require(BrushColor(check.Foreground) == ThemeHost.ToColor(ThemeHost.Current.Colors.Accent),
                 "收藏账号菜单的勾没有用强调色（EgMenuCheckIconStyle）");
             await SaveProbeScreenAsync("favorites-accounts-menu-screen.png", OpenMenuPopup());
-            ((Flyout)button.Flyout).Hide();
-
+            var list = Get<ListView>(page, "FavoriteAccountList");
+            var choice = list.Items.OfType<FavoriteAccountEntry>().Single(row => row.Key == second.Key);
+            var container = (ListViewItem)list.ContainerFromItem(choice);
+            var rowPeer = FrameworkElementAutomationPeer.CreatePeerForElement(container);
+            var listPeer = FrameworkElementAutomationPeer.CreatePeerForElement(list);
+            var itemPeer = listPeer?.GetChildren()?.Where(child => child.GetAutomationControlType() == AutomationControlType.ListItem)
+                .ElementAtOrDefault(list.IndexFromContainer(container));
+            var choose = itemPeer?.GetPattern(PatternInterface.Invoke) as IInvokeProvider
+                ?? rowPeer?.GetPattern(PatternInterface.Invoke) as IInvokeProvider
+                ?? throw new InvalidOperationException($"收藏账号选项不可调用：{itemPeer?.GetType().Name} / {rowPeer?.GetType().Name}");
+            var wall = Get<ItemsView>(page, "CardWall");
+            HomeMotion.ApplyPreference(true);
+            Require(HomeMotion.CurrentBoard(wall) is null, "首次进入收藏时额外启动整墙切换");
             var before = reads.Count;
-            await page.ViewModel.ChooseFavoriteAccountAsync(second.Key);
+            choose.Invoke();
+            if (HomeMotion.AnimationsEnabled)
+                await SampleLibraryMotionAsync("收藏账号切换", wall, () => wall.Opacity, screen: "favorites-accounts-changing-screen.png");
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy && page.ViewModel.Cards.Count == 1);
+            await UntilAsync(() => HomeMotion.CurrentBoard(wall) is null && !button.Flyout.IsOpen);
+            Require(wall.Opacity == 1 && button.FocusState != FocusState.Unfocused, "切换收藏账号后结果或焦点未复位");
+            await RequireChevronAsync(button, false);
             Require(page.ViewModel.Cards[0].Item.Id == "favorite-b" && page.ViewModel.Cards[0].Scope?.Key == second.Key,
                 "按账号筛选后仍混入其他账号");
             Require(page.ViewModel.FavoriteAccountLabel == "b.invalid · 账号乙", "账号筛选按钮没有跟随选中账号");
@@ -402,13 +447,22 @@ internal sealed partial class ShellNavigationProbe
                 "账号筛选菜单没有勾中选中账号");
             Require(reads.Skip(before).All(read => read.Host == "b.invalid"), "按账号筛选后仍向其他来源发请求");
             await LayoutAsync(page);
+            RequireFavoritesHeader(page);
             await SaveProbeScreenAsync("favorites-accounts-filtered-screen.png");
+            await LayoutAtClientSizeAsync(page, 440, 760);
+            RequireFavoritesHeader(page, wrapped: true);
+            await SaveProbeScreenAsync("favorites-accounts-wrapped-screen.png");
+            await LayoutAtClientSizeAsync(page, 1280, 900);
+            RequireFavoritesHeader(page);
 
+            await page.ViewModel.ChooseFavoriteAccountAsync(second.Key);
             await page.ViewModel.ChooseFavoriteAccountAsync("missing");
+            Require(HomeMotion.CurrentBoard(wall) is null, "重复或无效的收藏账号重播了结果切换");
             Require(page.ViewModel.Cards.Count == 1 && page.ViewModel.FavoriteAccountLabel == "b.invalid · 账号乙",
                 "未知账号改变了收藏筛选");
 
             reads.Clear();
+            HomeMotion.ApplyPreference(false);
             holdSecond = true;
             var switching = page.ViewModel.ChooseFavoriteAccountAsync(null);
             await UntilAsync(() => reads.Any(read => read.Host == "b.invalid"));
@@ -424,6 +478,7 @@ internal sealed partial class ShellNavigationProbe
 
             await page.ViewModel.ChooseFavoriteAccountAsync(null);
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy && page.ViewModel.Cards.Count == 2);
+            Require(HomeMotion.CurrentBoard(wall) is null && wall.Opacity == 1, "关闭动画后收藏账号切换仍有残留");
             Require(page.ViewModel.FavoriteAccountLabel == "全部账号", "回到全部账号后按钮文字没有复原");
             Require(first.IsAvailable && second.IsAvailable, "收藏筛选改变了在线来源");
             Require(fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),

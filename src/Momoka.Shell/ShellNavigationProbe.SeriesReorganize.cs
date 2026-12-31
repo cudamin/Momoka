@@ -119,7 +119,8 @@ internal sealed partial class ShellNavigationProbe
             var toggle = (IToggleProvider)peer!.GetPattern(PatternInterface.Toggle);
             CheckSeriesSelectionLayout(list, picker.ViewModel.Rows, "initial");
             await SaveProbeScreenAsync("mp-series-initial-screen.png", PopupContaining(picker));
-            toggle.Toggle();
+            var selectedCount = Get<TextBlock>(picker, "SelectedResourcesCount");
+            await CheckSelectionCountAsync(selectedCount, toggle.Toggle, true, "mp-series-count-add-screen.png", PopupContaining(picker));
             Require(picker.ViewModel.SelectedCount == 1 && picker.ViewModel.Rows[0].Selected && selectionBox.IsChecked == true,
                 "复选框勾选未同步列表选择或重复切换");
             await LayoutAsync(picker);
@@ -129,7 +130,8 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(picker.XamlRoot), selectionBox));
             CheckSeriesSelectionLayout(list, picker.ViewModel.Rows, "keyboard");
             await SaveProbeScreenAsync("mp-series-keyboard-screen.png", PopupContaining(picker));
-            toggle.Toggle();
+            await CheckSelectionCountAsync(selectedCount, toggle.Toggle, false, "mp-series-count-remove-screen.png", PopupContaining(picker));
+            Require(ReferenceEquals(FocusManager.GetFocusedElement(picker.XamlRoot), selectionBox), "计数动效抢走复选框焦点");
             Require(picker.ViewModel.SelectedCount == 0 && !picker.ViewModel.Rows[0].Selected, "取消勾选未同步列表选择");
             Require(picker.ViewModel.SelectedCount == 0 && !picker.IsPrimaryButtonEnabled, "清单不能默认授权整理所有文件");
             picker.ViewModel.SetSelected([picker.ViewModel.Rows[0]], true);
