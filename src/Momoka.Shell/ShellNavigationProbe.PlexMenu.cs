@@ -37,7 +37,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task PlexMenuFullFlowAsync(List<object> evidence)
     {
         using var fixture = CreateFixture();
-        var server = new PlexMenuProbeServer();
+        var server = new PlexMenuProbeServer { SplitPages = true };
         fixture.Transport.Reply = server.ReplyAsync;
         fixture.Transport.AllowPlexProfile = true;
         await fixture.SelectAsync("plex-menu.invalid", user: "42", kind: MediaServerKind.Plex);
@@ -111,8 +111,18 @@ internal sealed partial class ShellNavigationProbe
             evidence.Add(new { Surface = "media-info", Summary = summary, Parts = parts });
 
             // 3) 加入播放列表：已有列表（只列可编辑视频列表）、新建、未知写不自动重试。
+            server.ChangeTotal = true;
+            var writesBeforePaging = server.Writes.Count;
+            await ClickMenuItemAsync(moviePoster, "加入播放列表…");
+            var changedTotal = await WaitToastAsync("加入播放列表失败", InfoBarSeverity.Error);
+            Require(server.PlaylistOffsets.SequenceEqual([0, 2]) && server.Writes.Count == writesBeforePaging
+                && OpenDialogArray().Length == 0, "分页总数变化时应拒绝展示残缺列表和写入");
+            await ClearToastAsync(shell);
+            server.ChangeTotal = false;
             await ClickMenuItemAsync(moviePoster, "加入播放列表…");
             var playlistDialog = await WaitDialogAsync("加入播放列表");
+            Require(server.PlaylistOffsets.SequenceEqual([0, 2, 0, 2]), "恢复后必须从头按原始条目数翻页");
+            evidence.Add(new { Surface = "playlist-recovery", Error = changedTotal, Offsets = server.PlaylistOffsets.ToArray() });
             var playlistCombo = Named<ComboBox>(playlistDialog, "PlexPlaylist");
             Require(playlistCombo.Items.Count == 1
                 && playlistCombo.Items[0] is EmbyItem { Name: "我的视频列表" },
@@ -150,6 +160,7 @@ internal sealed partial class ShellNavigationProbe
             await ClearToastAsync(shell);
             await ClickMenuItemAsync(moviePoster, "加入播放列表…");
             var readbackToast = await WaitToastAsync("上一次加入播放列表的结果未能确认", InfoBarSeverity.Warning);
+            Require(server.PlaylistOffsets.Count == 8, "未知写提示前不应重新读取播放列表");
             Require(OpenDialogArray().Length == 0, "未知写核对提示出现前不应再次打开播放列表弹窗");
             Require(server.Writes.Count(write => write.StartsWith("PUT /playlists/61/items", StringComparison.Ordinal))
                 == playlistWrites + 1, "核对提示后仍发送了写入");
@@ -166,6 +177,7 @@ internal sealed partial class ShellNavigationProbe
             // 4) 添加到合集：只列可编辑合集、取消不发写、已有/新建及未知写核对。
             await ClickMenuItemAsync(moviePoster, "添加到合集…");
             var collectionDialog = await WaitDialogAsync("添加到合集");
+            Require(server.CollectionOffsets.SequenceEqual([0, 2]), "合集分页应跳过上一页的全部原始条目");
             var collectionList = Named<ListView>(collectionDialog, "List");
             Require(collectionList.Items.Count == 1
                 && collectionList.Items[0] is EmbyItem { Name: "假合集" },
@@ -214,12 +226,16 @@ internal sealed partial class ShellNavigationProbe
             await ClearToastAsync(shell);
             await ClickMenuItemAsync(moviePoster, "添加到合集…");
             var collectionReadback = await WaitToastAsync("上一次加入合集的结果未能确认", InfoBarSeverity.Warning);
+            Require(server.CollectionOffsets.Count == 8 && server.Writes.Count(write => write.StartsWith(
+                "PUT /library/collections/90/items", StringComparison.Ordinal)) == collectionWrites + 1,
+                "未知写提示前不应重读或重写合集");
             Require(OpenDialogArray().Length == 0, "合集未知写核对提示出现前不应再次打开合集弹窗");
             await ClearToastAsync(shell);
             server.CollectionWriteFailure = null;
             evidence.Add(new
             {
                 Surface = "collection",
+                Offsets = server.CollectionOffsets.ToArray(),
                 Toast = collectionToast,
                 NewToast = newCollectionToast,
                 UncertainToast = uncertainCollectionToast,
@@ -575,6 +591,10 @@ internal sealed partial class ShellNavigationProbe
         public HttpStatusCode? CollectionWriteFailure { get; set; }
         public int RefreshCalls { get; private set; }
         public int ScanCalls { get; private set; }
+        public bool SplitPages { get; init; }
+        public bool ChangeTotal { get; set; }
+        public List<int> PlaylistOffsets { get; } = [];
+        public List<int> CollectionOffsets { get; } = [];
         public List<string> Writes { get; } = [];
         public List<string> Requests { get; } = [];
         public List<(string Start, string Size)> ChildHeaders { get; } = [];
@@ -701,24 +721,17 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("/library/metadata/10", StringComparison.Ordinal))
                 return Reply(Json(MovieMetadata()));
             if (path.EndsWith("/playlists/all", StringComparison.Ordinal))
-                return Reply(Json(new
-                {
-                    MediaContainer = new
-                    {
-                        totalSize = 4,
-                        Metadata = new object[]
-                        {
-                            new { ratingKey = "61", type = "playlist", playlistType = "video", title = "我的视频列表",
-                                smart = false, readOnly = false, librarySectionID = "1" },
-                            new { ratingKey = "62", type = "playlist", playlistType = "video", title = "只读共享列表",
-                                smart = false, readOnly = true, librarySectionID = "1" },
-                            new { ratingKey = "63", type = "playlist", playlistType = "audio", title = "音乐列表",
-                                smart = false, readOnly = false, librarySectionID = "1" },
-                            new { ratingKey = "64", type = "playlist", playlistType = "video", title = "智能列表",
-                                smart = true, readOnly = false, librarySectionID = "1" }
-                        }
-                    }
-                }));
+                return ContainerPage(request, PlaylistOffsets,
+                [
+                    new { ratingKey = "61", type = "playlist", playlistType = "video", title = "我的视频列表",
+                        smart = false, readOnly = false, librarySectionID = "1" },
+                    new { ratingKey = "62", type = "playlist", playlistType = "video", title = "只读共享列表",
+                        smart = false, readOnly = true, librarySectionID = "1" },
+                    new { ratingKey = "63", type = "playlist", playlistType = "audio", title = "音乐列表",
+                        smart = false, readOnly = false, librarySectionID = "1" },
+                    new { ratingKey = "64", type = "playlist", playlistType = "video", title = "智能列表",
+                        smart = true, readOnly = false, librarySectionID = "1" }
+                ]);
             if (path.EndsWith("/playlists/61", StringComparison.Ordinal))
                 return Reply(Json(new
                 {
@@ -757,22 +770,15 @@ internal sealed partial class ShellNavigationProbe
                 }));
             }
             if (path.EndsWith("/library/sections/1/collections", StringComparison.Ordinal))
-                return Reply(Json(new
-                {
-                    MediaContainer = new
-                    {
-                        totalSize = 3,
-                        Metadata = new object[]
-                        {
-                            new { ratingKey = "90", type = "collection", title = "假合集", librarySectionID = "1",
-                                subtype = "movie", smart = false, readOnly = false },
-                            new { ratingKey = "91", type = "collection", title = "只读合集", librarySectionID = "1",
-                                subtype = "movie", smart = false, readOnly = true },
-                            new { ratingKey = "92", type = "collection", title = "智能合集", librarySectionID = "1",
-                                subtype = "movie", smart = true, readOnly = false }
-                        }
-                    }
-                }));
+                return ContainerPage(request, CollectionOffsets,
+                [
+                    new { ratingKey = "90", type = "collection", title = "假合集", librarySectionID = "1",
+                        subtype = "movie", smart = false, readOnly = false },
+                    new { ratingKey = "91", type = "collection", title = "只读合集", librarySectionID = "1",
+                        subtype = "movie", smart = false, readOnly = true },
+                    new { ratingKey = "92", type = "collection", title = "智能合集", librarySectionID = "1",
+                        subtype = "movie", smart = true, readOnly = false }
+                ]);
             if (path.EndsWith("/library/collections/90", StringComparison.Ordinal))
                 return Reply(Json(new
                 {
@@ -901,6 +907,18 @@ internal sealed partial class ShellNavigationProbe
                 }
             }
         };
+
+        private Task<HttpResponseMessage> ContainerPage(HttpRequestMessage request, List<int> offsets, object[] items)
+        {
+            if (!SplitPages) return Reply(Json(new { MediaContainer = new { totalSize = items.Length, Metadata = items } }));
+            var offset = Header(request, "X-Plex-Container-Start", -1);
+            offsets.Add(offset);
+            Require(offset is 0 or 2 && Header(request, "X-Plex-Container-Size", -1) == 200, "清单分页头不符");
+            // 第一页同时含可编辑和智能条目，第二页重复首项。既要按原始数推进，又要过滤并跨页去重。
+            var totalSize = items.Length + 2 + (ChangeTotal && offset == 0 ? 1 : 0);
+            object[] page = offset == 0 ? [items[0], items[^1]] : items;
+            return Reply(Json(new { MediaContainer = new { totalSize, Metadata = page } }));
+        }
 
         private void RecordChildHeaders(HttpRequestMessage request)
         {

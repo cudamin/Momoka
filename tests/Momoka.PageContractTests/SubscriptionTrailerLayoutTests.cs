@@ -166,17 +166,38 @@ internal static class SubscriptionTrailerLayoutTests
                 && brushes.All(brush => (string?)brush.Attribute("AlignmentX") == "Right"),
                 "商店剧照没有和媒体详情页一样靠右上对齐");
         });
-        Test("订阅详情：图下沿渐变与媒体详情页同一支 smoothstep，不再是一条 64 像素黑边", () =>
+        Test("订阅详情：滚动层只显示一张靠右剧照，与媒体详情共用平滑渐隐遮罩", () =>
         {
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
             XElement Named(string name) => page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == name);
-            var fade = Named("DetailBackdropFade");
-            Assert.Equal("{x:Bind MediaViewModel.BackdropHeight, Mode=OneWay}", (string?)fade.Attribute("Height"));
-            Assert.Null(fade.Attribute("Margin"));
-
+            var layer = Named("StoreBackdrop");
+            Assert.True(layer.Ancestors().Contains(Named("DetailScroll")) && layer.Ancestors().Contains(Named("StoreScrollContent")));
+            Assert.True(ReferenceEquals(Named("StoreBackdropMask").Parent, layer));
+            var image = layer.Descendants().Single(element => element.Name.LocalName == "ImageBrush");
+            Assert.Equal("{x:Bind MediaViewModel.Backdrop, Mode=OneWay}", (string?)image.Attribute("ImageSource"));
+            Assert.Equal("Right", (string?)image.Attribute("AlignmentX"));
+            Assert.Equal("Top", (string?)image.Attribute("AlignmentY"));
+            Assert.Contains("new StoreBackdropFade(StoreBackdropContent, StoreBackdrop, StoreBackdropMask)",
+                Source("Views/MoviePilotSubscriptionPage.Appearance.cs"));
+            var mask = Momoka.Shell.Views.StoreBackdropBlend.Mask(ambient: false);
+            const int side = Momoka.Shell.Views.StoreBackdropBlend.Side;
+            int Alpha(int y) => mask[4 * (y * side + side / 2) + 3];
+            Assert.Equal(255, Alpha(0));
+            Assert.Equal(0, Alpha(side - 1));
+            for (var row = 1; row < side; row++)
+                Assert.True(Alpha(row - 1) - Alpha(row) is >= 0 and < 10, "剧照下沿出现突变或反向加深");
+        });
+        Test("订阅详情：只有商店剧照使用背景图，正文外没有整页遮罩、渐变或旧背景占位", () =>
+        {
+            var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
+            XElement Named(string name) => page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == name);
+            Assert.True(Named("DetailContent").Elements().SequenceEqual([Named("DetailScroll")]));
+            Assert.False(page.Descendants().Any(element => ((string?)element.Attribute(X + "Name"))?.StartsWith("DetailBackdrop", StringComparison.Ordinal) == true));
+            Assert.Equal(1, page.Descendants().Attributes().Count(a => a.Value == "{x:Bind MediaViewModel.Backdrop, Mode=OneWay}"));
             var code = Source("Views/MoviePilotSubscriptionPage.xaml.cs");
-            Assert.Contains("Offset = 0.8 + 0.2 * t,", code);
-            Assert.Contains("ThemeHost.Current.Colors.Window", code);
+            Assert.DoesNotContain("PaintBackdropFade", code);
+            Assert.DoesNotContain("LiftBackdrop", code);
+            Assert.Contains("ThemeHost.Current.Colors.Window", Source("Views/MoviePilotSubscriptionPage.Store.cs"));
             Assert.DoesNotContain("BackdropFadeStops", code);
             Assert.DoesNotContain("BackdropFadeMargin", Source("ViewModels/MoviePilotMediaViewModel.cs"));
         });
