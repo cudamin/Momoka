@@ -19,7 +19,9 @@ internal static class SettingsRestartTests
             foreach (var stage in new[] { "results", "navigation", "focus", "complete" })
                 Assert.Contains("\"" + stage + "\"", body);
             Assert.Contains("finally", body);
-            Assert.Contains("steps.Add(new { query, waiting", body);
+            // 源码经 dotnet format 自动换行后，按空白归一核对同一调用与字段。
+            var compact = string.Join(" ", body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            Assert.Contains("steps.Add(new { query, waiting,", compact);
             Assert.Contains("page.SearchNavigationReading", body);
             var focus = body.IndexOf("Require(search.Focus(FocusState.Keyboard)", StringComparison.Ordinal);
             var frame = body.IndexOf("await WaitForDiagnosticsFrameAsync();", focus, StringComparison.Ordinal);
