@@ -36,7 +36,7 @@ internal sealed partial class ShellNavigationProbe
         {
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAsync(page);
-            var tabs = Get<ComboBox>(page, "SourceTabs");
+            var tabs = Get<SearchSourceTabs>(page, "SourceTabs");
             RequireSearchSourceLayout(page, 0);
             await SelectSearchSourceAsync(tabs, 1);
             await LayoutAsync(page);

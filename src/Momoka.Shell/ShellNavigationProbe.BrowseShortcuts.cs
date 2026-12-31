@@ -87,6 +87,26 @@ internal sealed partial class ShellNavigationProbe
 
             await fixture.SelectAsync();
             await EnterSidebarAsync(shell);
+            var title = Get<AutoSuggestBox>(shell, "TitleSearchBox");
+            var editor = PanelPart<TextBox>(title, "TextBox");
+            Require(editor.Focus(FocusState.Programmatic) && shell.Pages.Content is HomePage && !title.IsSuggestionListOpen,
+                "标题栏程序聚焦时不应导航或展开历史");
+            Require(FocusManager.TryMoveFocus(FocusNavigationDirection.Previous,
+                new FindNextElementOptions { SearchRoot = shell.XamlRoot.Content }), "无法定位标题框前一个焦点");
+            await PressShortcutAsync(_window.Handle, VirtualKey.Tab);
+            await UntilAsync(() => shell.Pages.Content is LibraryPage { IsReady: true } page
+                && page.SearchState.IsSearch && page.SearchInputFocused && !PanelVisible(title));
+            await PressShortcutAsync(_window.Handle, VirtualKey.Number1);
+            await UntilAsync(() => shell.Pages.Content is LibraryPage page && Get<AutoSuggestBox>(page, "SearchInput").Text == "1");
+            // 键入也会触发查询，只有显式提交才写入最近搜索。
+            var connection = fixture.Session.Capture().Connection;
+            Require(!RecentSearch.Read(fixture.Settings.Ui, connection).Any(entry => entry.Term == "1"), "键入时提前记录了搜索历史");
+            await PressShortcutAsync(_window.Handle, VirtualKey.Enter);
+            await UntilAsync(() => shell.Pages.Content is LibraryPage { IsReady: true } submitted
+                && submitted.ViewModel.SearchText == "1" && submitted.ViewModel.Cards.Count == 2
+                && RecentSearch.Read(fixture.Settings.Ui, connection).FirstOrDefault()?.Term == "1");
+            Read("title-search-tab-submit");
+            await GoHomeAsync();
             await FocusNavigationAsync();
             await CheckBrowseGuideAsync(shell);
             Read("browse-guide-closed");
@@ -96,7 +116,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => shell.Pages.Content is LibraryPage { IsReady: true } page && page.SearchInputFocused);
             var search = shell.Pages.Content as LibraryPage
                 ?? throw new InvalidOperationException("搜索快捷键没有打开媒体库搜索页");
-            var input = Get<AutoSuggestBox>(shell, "TitleSearchBox");
+            var input = Get<AutoSuggestBox>(search, "SearchInput");
             Require(PanelVisible(input) && search.SearchState.IsSearch && search.SearchInputFocused, "Ctrl+K 没有打开搜索并聚焦");
             Read("default-search-focused");
             await SaveProbeScreenAsync("browse-shortcut-search-screen.png");
@@ -120,8 +140,8 @@ internal sealed partial class ShellNavigationProbe
             Require(search.SearchInputFocused && input.Text == preservedQuery
                 && !VisualTreeHelper.GetOpenPopupsForXamlRoot(shell.XamlRoot)
                     .SelectMany(popup => Descendants(popup.Child)).OfType<ShortcutGuidePanel>().Any(),
-                "F1 在标题搜索编辑时打开了快捷键速查或打断输入");
-            Read("title-search-owns-f1");
+                "F1 在搜索页编辑时打开了快捷键速查或打断输入");
+            Read("search-input-owns-f1");
 
             var account = Get<Button>(shell, "AccountButton");
             Require(account.Focus(FocusState.Keyboard), "账号按钮不能取得键盘焦点");

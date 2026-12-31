@@ -2079,22 +2079,22 @@ class VerificationSkillTests(unittest.TestCase):
         self.assertRegex(guide, r"search-pair-1100\.txt.*search-pair-760\.txt.*canvas.*expected.*恢复原主题和窗口底色"
                                 r".*浅色截图仅供排查重绘差异")
         self.assertRegex(guide, r"Momoka\.Tests.*Momoka\.ResourceBrowserTests.*SearchLayout\.cs.*MoviePilotSearchShell\.cs"
-                                r".*48 DIP.*可拖动区域.*焦点交接.*TitleSearchSource.*SourceTabs.*左侧.*SearchSubmit.*右端")
+                                r".*48 DIP.*可拖动区域.*焦点交接.*TitleSearchBox.*不含来源下拉.*SourceTabs.*输入框下方.*SearchSubmit.*右端")
         self.assertRegex(guide, r"音乐库、版本搜索弹层、字幕页.*一个右侧查询键.*订阅墙.*立即变化.*还原.*一颗可见清除键.*读屏")
 
     def test_title_search_and_site_confirmation_guidance(self) -> None:
         recipe = read(FEATURES / "library-search.md")
-        self.assertLessEqual({"InspectLibrary", "InspectResources", "搜索来源"}, set(HANDLE.findall(recipe)))
+        self.assertLessEqual({"InspectLibrary", "InspectResources", "媒体库搜索"}, set(HANDLE.findall(recipe)))
         roles = read(ROOT / "docs/前端一致性.md")
         guide = read(ROOT / "docs/开发与验证.md")
         search = guide.split("### 搜索页紧凑布局与站点记忆", 1)[1].split("\n##", 1)[0]
         for text in (recipe, roles, search):
-            self.assertRegex(text, r"700 DIP.*固定在.*标题栏.*600 DIP.*低于 700 DIP.*放大镜.*页内")
-            self.assertIn("亚克力", text)
-        self.assertRegex(guide, r"focusMs.*focused.*searchFixed=true.*历史样本.*searchMotion.*searchCompleted.*不能.*混比")
+            self.assertRegex(text, r"700 DIP.*标题栏.*窗口宽度的 30%.*220 至 420 DIP.*不显示来源下拉或历史面板.*进入搜索页.*标题框收起.*页内输入框.*低于 700 DIP.*放大镜.*页内")
+            self.assertIn("来源分段栏", text)
+        self.assertRegex(guide, r"focusMs.*focused.*searchMotion.*searchCompleted.*历史样本.*searchFixed=true.*不能.*混比")
         self.assertRegex(roles, r"精确资源面板.*片名空间不足时，搜索按钮换行")
         policy = read(ROOT / "docs/rules/架构与代码规范.md")
-        self.assertRegex(policy, r"仅在 MoviePilot 已开启时.*来源下拉.*断线.*保留选中项.*阻止请求.*关闭 MoviePilot.*媒体库.*隐藏")
+        self.assertRegex(policy, r"仅在 MoviePilot 已开启时.*输入框下方的来源分段栏.*断线.*保留选中项.*阻止请求.*关闭 MoviePilot.*媒体库.*隐藏")
         for text in (search, read(ROOT / "docs/MoviePilot订阅.md")):
             self.assertRegex(text, r"断线.*保留选中项.*阻止请求.*关闭 MoviePilot.*隐藏.*回到媒体库")
             for phrase in ("默认搜索站点", "直接按默认站点搜索", "确认后搜索", "取消不保存", "恢复缓存", "服务端默认"):

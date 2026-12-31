@@ -14,14 +14,24 @@ internal static class SearchInputTests
             using var f = new MoviePilotFixture();
             var page = new LibraryPage();
             page.AttachFixture(f.Service);
-            page.SwitchFixture(2);
-            page.SubmitSearchFixture("断线");
-            Check.Equal(2, page.LastSubmittedSource);
-            f.Settings.MoviePilot.Enabled = false;
-            page.SubmitSearchFixture("星旅");
-            Check.Equal(0, page.LastSubmittedSource);
-            Check.Equal(0, page.SourceTabs.SelectedIndex);
-            Check.Equal("星旅", page.SearchSubmissions.Last());
+            foreach (var source in new[] { 1, 2, 3, 4 })
+            {
+                f.Settings.MoviePilot.Enabled = true;
+                page.NavigateSourceFixture(source);
+                page.SubmitSearchFixture("断线");
+                Check.Equal(source, page.LastSubmittedSource);
+                f.Settings.MoviePilot.Enabled = false;
+                page.SubmitSearchFixture("星旅");
+                Check.Equal(0, page.LastSubmittedSource);
+                Check.Equal("星旅", page.SearchSubmissions.Last());
+                Check.Same(page.SearchInput, page.SearchInput.XamlRoot!.Focused);
+                // 来源控件在导航后补发选中通知，不能再切回已关闭的来源。
+                page.SettleSourceFixture();
+                Check.Equal(0, page.SourceTabs.SelectedIndex);
+                Check.Equal(Visibility.Visible, page.EmbyContent.Visibility);
+                Check.Equal(Visibility.Collapsed, page.SearchUnavailableSurface.Visibility);
+            }
+            Check.Equal(8, page.SearchSubmissions.Count);
             Check.Equal(0, f.Http.Searches);
             page.Release();
             return Task.CompletedTask;
@@ -44,9 +54,9 @@ internal static class SearchInputTests
             Check.Null(page.SearchInput.XamlRoot!.Focused);
             Check.True(page.FocusSearchInput());
             Check.Same(page.SearchInput, page.SearchInput.XamlRoot.Focused);
-            page.TitleEditor = new();
-            Check.True(page.FocusSearchInput());
-            Check.Same(page.TitleEditor, page.TitleEditor.XamlRoot!.Focused);
+            page.SearchInput.Visibility = Visibility.Collapsed;
+            Check.False(page.FocusSearchInput());
+            page.SearchInput.Visibility = Visibility.Visible;
             page.SavedSearch.IsSearch = false;
             Check.False(page.FocusSearchInput());
             return Task.CompletedTask;
@@ -144,6 +154,22 @@ internal static class SearchInputTests
 
             page.SubmitSearchFixture("按钮");
             Check.Equal("按钮", page.SearchSubmissions[2]);
+            return Task.CompletedTask;
+        }
+        ));
+
+        cases.Add(("来源栏已处理的回车在输入框抬起时不补搜，下一次回车仍能搜索", () =>
+        {
+            var field = new TextBox { Text = "星旅" };
+            var submissions = new List<string>();
+            var guard = new SearchInputGuard(submit: submissions.Add);
+            guard.Watch(field);
+            guard.MarkEnterConsumed();
+            Check.False(field.Release(VirtualKey.Enter));
+            Check.Equal(0, submissions.Count);
+            Check.True(field.Release(VirtualKey.Enter));
+            Check.Equal("星旅", submissions.Single());
+            guard.Release();
             return Task.CompletedTask;
         }
         ));

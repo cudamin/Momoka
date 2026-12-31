@@ -106,7 +106,6 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// <see cref="Attach"/> alongside the container, so any one of them says whether that has run.
     /// </summary>
     private EmbySession? _session;
-    private readonly TitleSearchBar _searchBar;
     private ISettingsService? _settings;
     private readonly ServersViewModel _accountMode = new();
     private readonly LoadGeneration _aggregateLoads = new();
@@ -226,7 +225,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
             _browsePresentation.Attach();
             CardDetailTransition.CompleteReturn(ContentFrame);
             CompleteNavigation();
-            // Frame.Navigated 早于页面 OnNavigatedTo；等该页接完依赖后再转交标题输入。
+            // Frame.Navigated 早于页面 OnNavigatedTo，等页面接完请求再更新标题入口。
             var navigatedPage = ContentFrame.Content;
             if (navigatedPage is MoviePilotCalendarPage calendar) calendar.ShortcutSettings = _settings;
             DispatcherQueue.TryEnqueue(() =>
@@ -255,8 +254,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         // 只认 ElementTheme，不登记的话浅色主题下就是「白面配深色控件」。
         ThemeHost.Register(this);
         // 音乐页的标题栏仍用深色。搜索框底色跟随应用，原生占位文字和图标也要跟随。
-        ThemeHost.Register(TitleSearchHost);
-        _searchBar = new TitleSearchBar(TitleSearchBox, TitleSearchSource, ActivateTitleSearch, () => TitleSearchPage);
+        ThemeHost.Register(TitleSearchBox);
 
         PaintTitleActions();
         WireTitleFeedback();
@@ -2557,28 +2555,22 @@ public sealed partial class ShellPage : UserControl, IShellActions
         OpenSearch();
     }
 
-    internal void SyncTitleSearch()
+    private void SyncTitleSearch()
     {
         var signIn = SignInVisible;
-        var searchBoxArea = SidebarShown && Chrome.Visibility == Visibility.Visible;
+        var searchBoxArea = SidebarShown && Chrome.Visibility == Visibility.Visible && TitleSearchPage is null;
         var shown = searchBoxArea && ActualWidth >= 700;
         var searchBoxVisibility = shown ? Visibility.Visible : Visibility.Collapsed;
         // 登录卡上搜索与整排工具一起收起（2026-12-11 用户令）：未登录没有可搜的库，添加账号时那颗返回是唯一入口。
-        var buttonShown = !signIn && (!SidebarShown || (searchBoxArea && ActualWidth < 700 && TitleSearchPage is null));
+        var buttonShown = !signIn && (!SidebarShown || (searchBoxArea && ActualWidth < 700));
         var buttonVisibility = buttonShown ? Visibility.Visible : Visibility.Collapsed;
         var utilitiesVisibility = !signIn && (!SidebarShown || buttonShown) ? Visibility.Visible : Visibility.Collapsed;
         var layoutChanged = TitleSearchBox.Visibility != searchBoxVisibility
             || SearchButton.Visibility != buttonVisibility
             || TitleUtilities.Visibility != utilitiesVisibility;
 
-        // 先让新输入框可见，再交接焦点，最后收起旧框，避免 WinUI 把焦点移到其他控件。
-        if (shown)
-        {
-            TitleSearchBox.Width = Math.Clamp(ActualWidth - 2 * (CaptionRoom() + 72), 200, 600);
-            TitleSearchBox.Visibility = Visibility.Visible;
-        }
-        _searchBar?.Sync(shown, _settings?.Settings.MoviePilot.Enabled == true);
-        if (!shown) TitleSearchBox.Visibility = Visibility.Collapsed;
+        TitleSearchBox.Visibility = searchBoxVisibility;
+        if (shown) TitleSearchBox.Width = Math.Clamp(ActualWidth * 0.30, 220, 420);
         // 窄窗（< 700px）侧边栏模式下正中搜索框收起，放开标题栏左排放大镜；搜索页自身已有输入框时收起。
         SearchButton.Visibility = buttonVisibility;
         TitleUtilities.Visibility = utilitiesVisibility;
@@ -2808,7 +2800,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// <summary>
     /// The search page: the same grid as every library, with a term behind it instead of a folder.
     /// <para>
-    /// 标题栏那颗框和左上放大镜都走这里，进页时还没有词，光标留在当前可见的输入框；之后换词在那一页原地重查。
+    /// 标题栏和左上放大镜共用这个入口，进页后焦点落在内容区的输入框，换词时原地重查。
     /// 带词的搜索页（人物、MoviePilot 资源与字幕）各自构造 <see cref="LibraryRequest.Search"/> 直接导航，不经过这里。
     /// </para>
     /// <para>

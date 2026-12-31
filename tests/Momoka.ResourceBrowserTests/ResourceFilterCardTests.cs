@@ -1173,7 +1173,8 @@ internal static class ResourceFilterCardTests
             var offset = 0;
             foreach (var step in new[] { "await InspectAsync(\"checked\", true)", "await DismissAsync()", "await ExpandAsync()",
                 "await InspectAsync(\"reopen\", true)", "await InspectAsync(\"clear\", false)", "await DismissAsync()",
-                "drop.Focus(FocusState.Keyboard)", "PatternInterface.ExpandCollapse", "flyout.IsOpen && panel.IsLoaded && Choices(panel).Length == total",
+                "drop.Focus(FocusState.Keyboard)", "flyout.Opened += OnOpened", "PatternInterface.ExpandCollapse", "await opened.Task.WaitAsync(",
+                "flyout.IsOpen && panel.IsLoaded && Choices(panel).Length == total", "finally { flyout.Opened -= OnOpened; }",
                 "flyout.Closed += OnClosed", "flyout.Hide()", "await closed.Task.WaitAsync(",
                 "!flyout.IsOpen && !panel.IsLoaded && OpenMenuPopups().Length == 0", "finally { flyout.Closed -= OnClosed; }" })
             {

@@ -220,7 +220,7 @@ def check(root: Path) -> dict[str, bool]:
         and "内置来源或自定义凭据齐全" not in dandan,
         "R18-006": "MoviePilot 开启期间" in moviepilot and "五个来源始终显示" in moviepilot
         and "未连接或断线时保留选中项，不自动改选" in moviepilot
-        and "关闭 MoviePilot 时隐藏下拉并回到媒体库" in moviepilot
+        and "关闭 MoviePilot 时隐藏来源分段栏并回到媒体库" in moviepilot
         and "搜索页回到媒体库" not in moviepilot
         and "搜索页的 AniBT 来源、版本来源" not in moviepilot,
         "R18-007": "与飞牛影视同样待遇" not in texts["docs/Plex支持.md"],

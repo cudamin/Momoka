@@ -122,24 +122,32 @@ internal sealed partial class ShellNavigationProbe
                 Require(lastBox.Left >= -1 && lastBox.Right <= categoryScroll.ViewportWidth + 1,
                     $"最右侧播放列表分类不可达：{lastBox.Right:F1}/{categoryScroll.ViewportWidth:F1}");
                 categoryScroll.ChangeView(0, null, null, disableAnimation: true);
-                var sources = Get<ComboBox>(page, "SourceTabs");
+                var sources = Get<SearchSourceTabs>(page, "SourceTabs");
                 RequireSearchSourceLayout(page, 0);
                 if (width == 1040)
                 {
                     foreach (var index in new[] { 1, 2, 3, 4, 0 })
                     {
-                        await SelectSearchSourceAsync(sources, index, index == 1 && !DualScreenProbe.IsSecondary
-                            ? () => SaveSearchSourcesAsync((ComboBoxItem)sources.Items[index], "search-sources-open-screen.png") : null);
+                        await SelectSearchSourceAsync(sources, index);
                         await LayoutAsync(page);
                         RequireSearchSourceLayout(page, index);
+                        if (index == 1) await SaveProbeScreenAsync("search-sources-screen.png");
                     }
                     sources.Visibility = Visibility.Collapsed;
                     var rejected = false;
                     try { RequireSearchSourceLayout(page, 0); }
                     catch (InvalidOperationException) { rejected = true; }
                     finally { sources.Visibility = Visibility.Visible; }
-                    Require(rejected, "来源下拉消失的反例未被检测");
+                    Require(rejected, "来源分段栏消失的反例未被检测");
                     await LayoutAsync(page);
+                    var probeItem = (SegmentedItem)sources.Items[0];
+                    var radius = probeItem.CornerRadius;
+                    probeItem.CornerRadius = new CornerRadius(0);
+                    rejected = false;
+                    try { RequireSegmentedTabs(sources, 0); }
+                    catch (InvalidOperationException) { rejected = true; }
+                    finally { probeItem.CornerRadius = radius; }
+                    Require(rejected, "来源胶囊被改成方形的反例未被检测");
                 }
 
                 // 每个尺寸只聚焦和核对一次；宽帧另外覆盖全部存活主题。
@@ -208,7 +216,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAtWindowSizeAsync(page, 1040, 880);
             await SaveProbeScreenAsync("search-recent-screen-wide.png");
             await PersistentSearchHeaderAsync(page);
-            Get<ComboBox>(page, "SourceTabs").SelectedIndex = 1;
+            Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex = 1;
             await page.SearchTypingAsync("");
             var subscriptionPanel = page.MoviePilotPanel
                 ?? throw new InvalidOperationException("订阅来源没有创建搜索面板");
@@ -354,66 +362,58 @@ internal sealed partial class ShellNavigationProbe
     private static void RequireSearchSourceLayout(LibraryPage page, int selected, bool enabled = true)
     {
         var input = Get<AutoSuggestBox>(page, "SearchInput");
-        var sources = Get<ComboBox>(page, "SourceTabs");
+        var sources = Get<SearchSourceTabs>(page, "SourceTabs");
         var field = Descendants(input).OfType<TextBox>().Single(box => box.Name == "TextBox");
         // ContentElement 覆盖整个输入框，文字只占扣除 TextBox 内边距后的范围。
         var viewport = Bounds(Descendants(field).OfType<ScrollViewer>().Single(node => node.Name == "ContentElement"), input);
         var editor = new Rect(viewport.Left + field.Padding.Left, viewport.Top,
             viewport.Width - field.Padding.Left - field.Padding.Right, viewport.Height);
         var submit = Bounds(Descendants(input).OfType<Button>().Single(button => button.Name == "QueryButton"), input);
-        Require(Math.Abs(Get<Border>(page, "SearchSurface").ActualHeight - input.ActualHeight) <= 1
+        var surface = Get<Border>(page, "SearchSurface");
+        Require(Math.Abs(input.ActualWidth - Math.Min(900, Get<Grid>(page, "HeaderLayout").ActualWidth)) <= 1
             && Get<MoviePilotSitePicker>(page, "SearchSitePicker").Visibility == Visibility.Collapsed,
-            "来源或站点选择仍在搜索框外占位");
+            "页内搜索框宽度不正确或站点选择仍在搜索框内占位");
         Require(editor.Width >= 48 && editor.Right <= submit.Left + 1 && submit.Right <= input.ActualWidth + 1,
             $"输入与提交按钮重叠或输入区过窄，输入区域={editor}，提交区域={submit}");
         if (!enabled)
         {
-            Require(sources.Visibility == Visibility.Collapsed && editor.Left <= 16,
-                $"未启用 MoviePilot 时来源下拉仍显示或占位，输入左缘={editor.Left:F1}");
+            Require(sources.Visibility == Visibility.Collapsed && editor.Left <= 16 && sources.SelectedIndex == 0
+                && Math.Abs(surface.ActualHeight - input.ActualHeight) <= 1,
+                $"未启用 MoviePilot 时来源分段栏仍显示或占位，输入左缘={editor.Left:F1}，表单高度={surface.ActualHeight:F1}");
             return;
         }
         var box = Bounds(sources, input);
         Require(sources.Visibility == Visibility.Visible && sources.Items.Count == 5 && sources.SelectedIndex == selected
-            && sources.IsEnabled && box.Width > 0 && box.Height > 0 && box.Left >= -1 && box.Right <= editor.Left + 1
-            && box.Top >= -1 && box.Bottom <= input.ActualHeight + 1,
-            $"来源下拉未保持在输入框左侧或选择丢失，来源={sources.SelectedIndex}/{selected}，下拉区域={box}，输入区域={editor}");
-    }
-
-    private async Task SaveSearchSourcesAsync(ComboBoxItem item, string screen)
-    {
-        var popups = PopupContaining(item);
-        var panel = (FrameworkElement)popups.Single().Child;
-        await SaveSettledFrameAsync(panel, screen.Replace("-screen.png", "-render.png", StringComparison.Ordinal));
-        await SaveProbeScreenAsync(screen, popups);
-    }
-
-    private static async Task SelectSearchSourceAsync(ComboBox sources, int index, Func<Task>? whileOpen = null)
-    {
-        var owner = new ComboBoxAutomationPeer(sources);
-        var dropdown = owner.GetPattern(PatternInterface.ExpandCollapse) as IExpandCollapseProvider
-            ?? throw new InvalidOperationException("搜索来源没有原生展开入口");
-        var item = (ComboBoxItem)sources.Items[index];
-        dropdown.Expand();
-        try
+            && sources.IsEnabled && Math.Abs(box.Width - Math.Min(600, input.ActualWidth)) <= 1
+            && Math.Abs(box.Left + box.Width / 2 - input.ActualWidth / 2) <= 1
+            && Math.Abs(box.Top - input.ActualHeight - 8) <= 1 && box.Bottom <= surface.ActualHeight + 1,
+            $"来源分段栏未在输入框下方居中或选择丢失，来源={sources.SelectedIndex}/{selected}，分段栏={box}，输入区域={editor}");
+        RequireSegmentedTabs(sources, selected);
+        foreach (var item in sources.Items.OfType<SegmentedItem>())
         {
-            await UntilAsync(() => sources.IsDropDownOpen && item.IsLoaded && item.ActualHeight > 0);
-            var peer = new ComboBoxItemDataAutomationPeer(item, owner);
-            var selection = peer.GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider
-                ?? throw new InvalidOperationException("搜索来源没有原生选择入口");
-            Require(!string.IsNullOrWhiteSpace(FrameworkElementAutomationPeer.CreatePeerForElement(item)?.GetName()),
-                $"第 {index + 1} 个搜索来源缺少可读名称");
-            if (whileOpen is not null) await whileOpen();
-            selection.Select();
-            await UntilAsync(() => sources.SelectedIndex == index && item.IsSelected);
-        }
-        finally
-        {
-            GC.KeepAlive(owner);
-            if (sources.IsDropDownOpen) dropdown.Collapse();
+            var itemBox = Bounds(item, sources);
+            var label = (TextBlock)item.Content;
+            Require(item.Visibility == Visibility.Visible && itemBox.Left >= -1 && itemBox.Right <= sources.ActualWidth + 1
+                && label.TextWrapping == TextWrapping.NoWrap && !label.IsTextTrimmed,
+                $"搜索来源被隐藏、越界或截断：{label.Text}，区域={itemBox}，分段栏宽度={sources.ActualWidth}");
         }
     }
 
-    // 日历与 AniBT 需检查实际模板。只读资源键会漏掉 Toolkit 的默认选中色覆盖页面设置。
+    private static async Task SelectSearchSourceAsync(SearchSourceTabs sources, int index)
+    {
+        var item = (SegmentedItem)sources.Items[index];
+        var parent = FrameworkElementAutomationPeer.CreatePeerForElement(sources);
+        var name = AutomationProperties.GetName(item);
+        var peer = parent?.GetChildren()?.SingleOrDefault(child => child.GetName() == name)
+            ?? FrameworkElementAutomationPeer.CreatePeerForElement(item);
+        var selection = peer?.GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider
+            ?? throw new InvalidOperationException($"第 {index + 1} 个搜索来源没有原生选择入口");
+        Require(!string.IsNullOrWhiteSpace(peer!.GetName()), $"第 {index + 1} 个搜索来源缺少可读名称");
+        selection.Select();
+        await UntilAsync(() => sources.SelectedIndex == index && item.IsSelected);
+    }
+
+    // 搜索、日历与 AniBT 需检查实际模板。只读资源键会漏掉 Toolkit 的默认选中色覆盖页面设置。
     private static void RequireSegmentedTabs(Segmented tabs, int selectedIndex)
     {
         var resources = TabPalette(tabs);
@@ -474,7 +474,7 @@ internal sealed partial class ShellNavigationProbe
             await Task.WhenAll(old, newest);
             Require(fixture.Transport.Requests.All(request => !request.Contains(Uri.EscapeDataString("旧词"), StringComparison.Ordinal)), "防抖仍发送旧词");
             Require(page.LoadedCount == 2 && page.ViewModel.SearchText == "新词",
-                $"键入后没有结果：rows={page.LoadedCount}, text={page.ViewModel.SearchText}, source={Get<ComboBox>(page, "SourceTabs").SelectedIndex}, busy={page.ViewModel.Busy}, notice={page.ViewModel.NoticeMessage}, requests={string.Join(';', fixture.Transport.Requests)}");
+                $"键入后没有结果：rows={page.LoadedCount}, text={page.ViewModel.SearchText}, source={Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex}, busy={page.ViewModel.Busy}, notice={page.ViewModel.NoticeMessage}, requests={string.Join(';', fixture.Transport.Requests)}");
 
             // 同一趟媒体库搜索还该在结果里摆出订阅命中（只过滤本机订阅清单，不另发 MP 媒体搜索），
             // 身份对得上的结果卡同时带上已订阅标记。
@@ -504,7 +504,7 @@ internal sealed partial class ShellNavigationProbe
             Require(page.ViewModel.RecentSearches.Count == 0, "最近搜索不能逐条移除");
             var input = Get<AutoSuggestBox>(page, "SearchInput");
             input.Text = "订阅关键词";
-            var tabs = Get<ComboBox>(page, "SourceTabs");
+            var tabs = Get<SearchSourceTabs>(page, "SourceTabs");
 
             // 换来源只换面板，不替用户搜一次（2026-10-15 用户令「切换时不要自动触发搜索」）：切过去之后
             // 搜索请求数必须原封不动，搜不搜由回车或搜索图标决定。
@@ -530,7 +530,7 @@ internal sealed partial class ShellNavigationProbe
                 ?? throw new InvalidOperationException("订阅来源没有创建搜索面板");
             await UntilAsync(() => subscriptionPanel.ViewModel.Results.Count == 1);
             Require(mp.Paths.Any(path => path.Contains("media/search?title=", StringComparison.Ordinal)), "订阅未走媒体搜索");
-            Require(tabs.Visibility == Visibility.Visible, "提交搜索后来源下拉消失");
+            Require(tabs.Visibility == Visibility.Visible, "提交搜索后来源分段栏消失");
             await LayoutAsync(subscriptionPanel);
             Require(!Descendants(subscriptionPanel).OfType<ComboBox>().Any(picker => picker.Name == "SourceFilter"),
                 "MoviePilot 订阅搜索仍显示右侧来源筛选");
@@ -574,7 +574,7 @@ internal sealed partial class ShellNavigationProbe
             var delayedSearch = page.SubmitSearchAsync("等待资源");
             mp.PendingResource.TrySetResult(Json(Array.Empty<object>()));
             await delayedSearch;
-            Require(tabs.Visibility == Visibility.Visible, "迟到结果收起了来源下拉");
+            Require(tabs.Visibility == Visibility.Visible, "迟到结果收起了来源分段栏");
             mp.PendingResource = null;
 
             quiet = Searches(mp.Paths);
@@ -594,7 +594,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task PersistentSearchHeaderAsync(LibraryPage page)
     {
-        var tabs = Get<ComboBox>(page, "SourceTabs");
+        var tabs = Get<SearchSourceTabs>(page, "SourceTabs");
         var input = Get<AutoSuggestBox>(page, "SearchInput");
         var search = Get<Border>(page, "SearchSurface");
         var submit = Descendants(input).OfType<Button>().Single(button => button.Name == "QueryButton");
@@ -606,10 +606,10 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             var resources = page.MoviePilotResources
                 ?? throw new InvalidOperationException("MP 资源来源没有创建面板");
-            Require(tabs.Visibility == Visibility.Visible, $"{width} 宽帧的来源下拉未显示");
+            Require(tabs.Visibility == Visibility.Visible, $"{width} 宽帧的来源分段栏未显示");
             var expanded = search.ActualHeight;
             await page.SubmitSearchAsync("离线资源布局");
-            Require(tabs.Visibility == Visibility.Visible, "资源搜索结束后来源下拉消失");
+            Require(tabs.Visibility == Visibility.Visible, "资源搜索结束后来源分段栏消失");
             Require(Get<MoviePilotSitePicker>(resources, "SearchSitePicker").Visibility == Visibility.Collapsed,
                 "资源结果上方仍有重复站点入口");
             resources.ViewModel.Browser.SetResults(Enumerable.Range(1, 6).Select(index => new ViewModels.MoviePilotResourceRow(
@@ -627,7 +627,7 @@ internal sealed partial class ShellNavigationProbe
             resources.ViewModel.ShowEmptyNotice = false;
             await LayoutAsync(page);
             Require(tabs.Visibility == Visibility.Visible && Math.Abs(search.ActualHeight - expanded) <= 1,
-                $"{width} 搜索结束改变了来源下拉高度：before={expanded}, after={search.ActualHeight}");
+                $"{width} 搜索结束改变了来源分段栏高度：before={expanded}, after={search.ActualHeight}");
             Require(submit.ActualWidth == 64 && submit.IsTabStop, "搜索按钮未加宽或键盘无法定位");
             RequireSearchSourceLayout(page, 2);
             var browser = Get<MoviePilotResourceBrowser>(resources, "Browser");
@@ -651,7 +651,7 @@ internal sealed partial class ShellNavigationProbe
             Require(field.Focus(FocusState.Keyboard), "搜索栏无法通过键盘重新聚焦");
             await LayoutAsync(page);
             Require(tabs.Visibility == Visibility.Visible && search.ActualHeight >= expanded - 1,
-                "重新聚焦搜索栏改变了来源下拉");
+                "重新聚焦搜索栏改变了来源分段栏");
             await SaveProbeScreenAsync($"search-focused-resources-{width}-screen.png");
             foreach (var source in new[] { 0, 1, 3, 2 })
             {

@@ -25,6 +25,7 @@ public sealed partial class ShellPage
     private void ActivateTitleSearch()
     {
         if (TitleSearchPage is not null) return;
+        TitleSearchTransition.Prepare(ContentFrame, TitleSearchBox);
         OpenSearch();
     }
 }
