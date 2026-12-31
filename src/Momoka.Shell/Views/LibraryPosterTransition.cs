@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Shell.Presentation;
 
@@ -17,16 +16,8 @@ internal static class LibraryPosterTransition
         {
             if (cards[index].Item.IdentityKey != identity) continue;
             return repeater.TryGetElement(index) is ItemContainer row && repeater.GetElementIndex(row) == index
-                && FindPoster(row) is { } poster && ReferenceEquals(poster.Card, cards[index]) ? poster : null;
+                && LibraryVisualTree.Find<PosterCard>(row) is { } poster && ReferenceEquals(poster.Card, cards[index]) ? poster : null;
         }
-        return null;
-    }
-
-    private static PosterCard? FindPoster(DependencyObject node)
-    {
-        if (node is PosterCard poster) return poster;
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(node); index++)
-            if (FindPoster(VisualTreeHelper.GetChild(node, index)) is { } found) return found;
         return null;
     }
 

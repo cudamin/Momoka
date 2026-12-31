@@ -79,6 +79,7 @@ namespace Microsoft.UI.Xaml
     }
     public class FrameworkElement : UIElement
     {
+        public string Name { get; set; } = "";
         public FocusState? Focused { get; private set; }
         public bool Focus(FocusState state) { Focused = state; return true; }
         public int Reveals { get; set; }

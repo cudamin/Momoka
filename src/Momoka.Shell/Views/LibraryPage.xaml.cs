@@ -630,27 +630,10 @@ public sealed partial class LibraryPage : Page, IShellContent, IConnectedPosterP
     internal string Landing { get; private set; } = "";
 
     /// <summary>视觉树里所有这种东西，按从外到里的顺序。</summary>
-    private static IEnumerable<DependencyObject> DescendantsOf(DependencyObject node)
-    {
-        yield return node;
-
-        var children = VisualTreeHelper.GetChildrenCount(node);
-        for (var index = 0; index < children; index++)
-            foreach (var child in DescendantsOf(VisualTreeHelper.GetChild(node, index))) yield return child;
-    }
+    private static IEnumerable<DependencyObject> DescendantsOf(DependencyObject node) => LibraryVisualTree.DescendantsOf(node);
 
     /// <summary>视觉树里第一个这种东西，可以再挑名字。找不到就是 null —— 没实现出来的容器不是错。</summary>
-    private static T? Find<T>(DependencyObject node, string? name = null) where T : FrameworkElement
-    {
-        if (node is T hit && (name is null || hit.Name == name)) return hit;
-
-        var children = VisualTreeHelper.GetChildrenCount(node);
-
-        for (var index = 0; index < children; index++)
-            if (Find<T>(VisualTreeHelper.GetChild(node, index), name) is { } found) return found;
-
-        return null;
-    }
+    private static T? Find<T>(DependencyObject node, string? name = null) where T : FrameworkElement => LibraryVisualTree.Find<T>(node, name);
 
     /// <inheritdoc />
     public object? NavigationRequest => _request;

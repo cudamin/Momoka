@@ -11,6 +11,23 @@ internal static class LibraryPosterTransitionTests
 {
     internal static void Register()
     {
+        Test("媒体库共用视觉树查询保留外到内顺序、同名首项和未实现空结果", () =>
+        {
+            var root = new Border { Name = "root" };
+            var first = new PosterCard { Name = "poster" };
+            var nested = new Border();
+            var second = new PosterCard { Name = "poster" };
+            root.Children.Add(first);
+            root.Children.Add(nested);
+            nested.Children.Add(second);
+            Assert.True(ReferenceEquals(root, LibraryVisualTree.Find<Border>(root)));
+            Assert.True(ReferenceEquals(first, LibraryVisualTree.Find<PosterCard>(root, "poster")));
+            Assert.Null(LibraryVisualTree.Find<PosterCard>(root, "missing"));
+            Assert.True(LibraryVisualTree.DescendantsOf(root).SequenceEqual(new Microsoft.UI.Xaml.DependencyObject[] { root, first, nested, second }));
+            nested.Children.Clear();
+            Assert.Null(LibraryVisualTree.Find<PosterCard>(nested));
+        });
+
         Test("媒体库返回仅接受已实现的同项容器，拒绝回收索引和旧绑定", () =>
         {
             var first = new CardItem { Item = new() { IdentityKey = "other" } };
