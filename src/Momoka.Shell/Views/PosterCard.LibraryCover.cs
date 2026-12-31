@@ -16,7 +16,7 @@ public sealed partial class PosterCard
     {
         if (Card is { } card)
             LibraryCoverHost.Content = LibraryCover(card.HomeLibraryCoverPreset, card.HomeLibraryCoverImages,
-                card.Poster, card.LibraryTile0, card.Title, card.Item.IdentityKey);
+                card.NeedsLibraryIllustration, card.Title, card.Item.IdentityKey);
     }
 
     // 构图参考呀哈哈封面工坊 preset_templates.py 的静态模板，4943fb3a5bd00cc0e8b1b6f79f84bf2f1922ce41。
@@ -24,22 +24,31 @@ public sealed partial class PosterCard
     // Viewbox (整组缩放)、ImplicitTransition (旋转/渐变)。没有对应库封面组合；这里独立组合原生元素。
     // WinUI Clip 仅支持 RectangleGeometry，海报墙出框部分靠矩形 Clip 裁切。
     private UIElement? LibraryCover(string? preset, IReadOnlyList<BitmapImage>? pictures,
-        BitmapImage? poster, BitmapImage? libraryPoster, string title, string identity)
+        bool needsIllustration, string title, string identity)
     {
         // 预设覆盖封面不保留外框浅色描边，避免顶角露出白色短线；关闭时恢复样式。
         if (preset is null) Art.ClearValue(Border.BorderThicknessProperty);
         else Art.BorderThickness = new Thickness(0);
-        return CreateLibraryCover(preset, pictures, poster, libraryPoster, title, identity, Card);
+        if (needsIllustration && Card is { IsHomeLibrary: false, Item.Type: EmbyItemType.Playlist })
+        {
+            if (new AccessibilitySettings().HighContrast) return null;
+            var index = HomeLibraryCoverArtwork.PaletteIndex(identity);
+            var palette = UiThemes.All[index].Colors;
+            return CategoryPoster("\uE8FD", index, palette.Accent, palette.Window, palette.Text, standalone: true);
+        }
+        return CreateLibraryCover(preset, pictures, needsIllustration, title, identity, Card);
     }
 
     // 入口卡片和展开面板分别创建元素，共用图片、顺序、配色与文字构图。
     internal static UIElement? CreateLibraryCover(CardItem card) =>
         CreateLibraryCover(card.HomeLibraryCoverPreset, card.HomeLibraryCoverImages,
-            card.Poster, card.LibraryTile0, card.Title, card.Item.IdentityKey, card);
+            card.NeedsLibraryIllustration, card.Title, card.Item.IdentityKey, card);
 
     private static UIElement? CreateLibraryCover(string? preset, IReadOnlyList<BitmapImage>? pictures,
-        BitmapImage? poster, BitmapImage? libraryPoster, string title, string identity, CardItem? card)
+        bool needsIllustration, string title, string identity, CardItem? card)
     {
+        // 原图模式也不空着。此处只画静态叠卡，不改变卡片的取图路径，原图到达就撤下。
+        if (needsIllustration) preset = HomeLibraryCoverPresets.Stack;
         if (preset is null) return null;
         var canvas = new Canvas { Width = 208, Height = 117, Clip = new RectangleGeometry { Rect = new Rect(0, 0, 208, 117) } };
         var palette = UiThemes.All[HomeLibraryCoverArtwork.PaletteIndex(identity)].Colors;
@@ -59,7 +68,7 @@ public sealed partial class PosterCard
         canvas.Background = preset == HomeLibraryCoverPresets.Stack && !highContrast
             ? StackGradient(start, end, palette.Accent) : Gradient(start, end);
         IReadOnlyList<BitmapImage> images = pictures is { Count: > 0 } ? pictures
-            : poster is not null ? [poster] : libraryPoster is not null ? [libraryPoster] : [];
+            : card?.Poster is { } poster ? [poster] : card?.LibraryCoverTile is { } tile ? [tile] : [];
         var aurora = preset == HomeLibraryCoverPresets.Aurora;
         // 分类插画只用于绘制，不放进图片缓存，也不借用其它库或上一次连接的海报。
         var glyph = images.Count == 0 ? CategoryGlyph(card) : null;
@@ -381,16 +390,22 @@ public sealed partial class PosterCard
     {
         { IsSubscriptionLibrary: true, Item.Id: HomeLayout.MoviePilotMovies } => "\uE8B2",
         { IsSubscriptionLibrary: true, Item.Id: HomeLayout.MoviePilotSeries } => "\uE7F4",
-        _ when string.Equals(card?.Item.CollectionType, "playlists", StringComparison.OrdinalIgnoreCase) => "\uE8FD",
+        { Item: var item } when IsPlaylist(item) => "\uE8FD",
+        { IsHomeLibrary: true } => "\uE8B7",
         _ => null
     };
 
+    private static bool IsPlaylist(EmbyItem item) => item.Type == EmbyItemType.Playlist
+        || item.CollectionType?.Trim().ToLowerInvariant() is "playlists" or "playlist"
+        || (string.IsNullOrWhiteSpace(item.CollectionType) && item.Name?.Trim().ToLowerInvariant() is "播放列表" or "playlists");
+
     // 胶片两轨按奇偶交错，每三格一张分类标记，其余两格为不同配色的山景。
-    private static Viewbox CategoryPoster(string glyph, int index, ThemeColor accent, ThemeColor night, ThemeColor ink)
+    private static Viewbox CategoryPoster(string glyph, int index, ThemeColor accent, ThemeColor night, ThemeColor ink, bool standalone = false)
     {
         var sky = UiThemes.All[index % 5].Colors.Accent.Mix(accent, .35);
         var paper = new Canvas { Width = 41, Height = 58, Background = Gradient(night.Mix(sky, .28), sky) };
-        if (index % 3 == 0)
+        var showGlyph = standalone || index % 3 == 0;
+        if (showGlyph)
         {
             var icon = new FontIcon
             {
@@ -409,7 +424,7 @@ public sealed partial class PosterCard
             Canvas.SetTop(sun, 9 + index * 2);
             paper.Children.Add(sun);
         }
-        var peak = index % 3 == 0 ? 39 : 22 + index;
+        var peak = showGlyph ? 39 : 22 + index;
         paper.Children.Add(new Polygon
         {
             Points = [new(0, 42), new(11, peak + 5), new(19, peak + 9), new(32, peak), new(41, 37), new(41, 58), new(0, 58)],

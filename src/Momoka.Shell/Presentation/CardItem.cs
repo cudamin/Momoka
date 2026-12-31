@@ -279,6 +279,11 @@ public sealed partial class CardItem : INotifyPropertyChanged
             _ => nameof(FolderTile3)
         });
         if (index > 2) return;
+        if (IsHomeLibrary)
+        {
+            Raise(nameof(LibraryCoverTile));
+            Raise(nameof(NeedsLibraryIllustration));
+        }
         Raise(index switch
         {
             0 => nameof(LibraryTile0),
@@ -861,6 +866,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
             if (ReferenceEquals(_poster, value)) return;
             _poster = value;
             Raise();
+            if (CanIllustrate) Raise(nameof(NeedsLibraryIllustration));
             Raise(nameof(RowPoster));
         }
     }

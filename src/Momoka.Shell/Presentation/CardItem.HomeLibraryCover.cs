@@ -23,6 +23,16 @@ public sealed partial class CardItem
     public string? HomeLibraryCoverPreset => _homeLibraryCoverPreset;
     public IReadOnlyList<BitmapImage> HomeLibraryCoverImages => _homeLibraryCoverImages;
 
+    // 按货架识别首页库入口。服务器可能省略分类，也可能只成功返回拼图的第二、三张。
+    internal bool IsHomeLibrary { get; init; }
+    internal BitmapImage? LibraryCoverTile => LibraryWall ? LibraryTile0 ?? LibraryTile1 ?? LibraryTile2 : null;
+    private bool CanIllustrate => IsHomeLibrary || IsSubscriptionLibrary || Item.Type == EmbyItemType.Playlist;
+    // WinUI 的函数绑定在参数变成 null 时会跳过重绘。用非空布尔值通知关闭预设和撤下原图。
+    public bool NeedsLibraryIllustration => CanIllustrate
+        && _homeLibraryCoverPreset is null && Poster is null && LibraryCoverTile is null;
+    internal bool UsesLibraryPresentation => _homeLibraryCoverPreset is not null || IsSubscriptionLibrary
+        || (IsHomeLibrary && NeedsLibraryIllustration);
+
     internal void ApplyHomeLibraryCover(string? preset, IReadOnlyList<ArtworkRef> artwork)
     {
         preset = preset is null ? null : HomeLibraryCoverPresets.Normalize(preset);
@@ -44,6 +54,7 @@ public sealed partial class CardItem
         _failedAt = default;
         ClearHomeLibraryCoverImages();
         Raise(nameof(HomeLibraryCoverPreset));
+        if (preset is null) Raise(nameof(NeedsLibraryIllustration));
         RaiseImagePending();
         if (_wanted) _ = EnsurePosterAsync(_presentation);
     }

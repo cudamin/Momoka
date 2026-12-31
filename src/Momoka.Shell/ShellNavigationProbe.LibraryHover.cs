@@ -209,6 +209,34 @@ internal sealed partial class ShellNavigationProbe
             Require(coverHost.Content is null, "关闭后旧卡变化回填了预览封面");
             readings.Add("五种封面预设、迟到宽图/徽标拒绝、关闭覆盖后晚图与 Reset 解绑通过");
 
+            var playlist = new CardItem(ProbeLibrary("empty-list", "自定义片单", "playlists"), fixture.Images,
+                CardSize.LibraryWidth, wide: true)
+            { IsHomeLibrary = true };
+            cards.Add(playlist);
+            poster.Card = playlist;
+            await LayoutAsync(poster);
+            preview = await ShowAsync(playlist);
+            await SameCoverAsync(playlist, preview, "播放列表无图");
+            Require(new AccessibilitySettings().HighContrast || Descendants(PreviewCover(preview)).OfType<FontIcon>()
+                .Any(icon => icon.Glyph == "\uE8FD"), "改名的播放列表库没有分类插画");
+            typeof(CardItem).GetProperty(nameof(CardItem.Poster))!.SetValue(playlist, pictures[0]);
+            await LayoutAsync(preview);
+            RequireCurrentPreview(poster, playlist, preview, "播放列表原图到达");
+            Require(Get<ContentPresenter>(poster, "LibraryCoverHost").Content is null && PreviewCover(preview).Content is null
+                && ReferenceEquals(Get<Image>(preview, "PreviewImage").Source, pictures[0]), "播放列表原图仍被插画覆盖");
+            Call(poster, "ClosePreview", true);
+
+            var entry = CreateCard("empty-entry", EmbyItemType.Playlist);
+            poster.Card = entry;
+            await LayoutAsync(poster);
+            preview = await ShowAsync(entry);
+            Require(PreviewCover(preview).Content is not null, "无图播放列表条目的展开面板空白");
+            preview.SetArtwork(pictures[1]);
+            await UntilAsync(() => ReferenceEquals(Get<Image>(preview, "PreviewImage").Source, pictures[1]));
+            RequireCurrentPreview(poster, entry, preview, "播放列表条目宽图到达");
+            Require(PreviewCover(preview).Content is null, "条目插画挡住了真实宽图");
+            Call(poster, "ClosePreview", true);
+
             foreach (var key in new[] { HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries })
             {
                 var opens = 0;

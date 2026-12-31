@@ -10,6 +10,33 @@ internal static class HomeLibraryCoverLifecycleTests
 {
     internal static void Register()
     {
+        Case("首页库入口缺图、404 和原图到达时只在没有图片期间显示插画", async () =>
+        {
+            await using var fixture = new CardImageFixture(false);
+            fixture.Item.Type = EmbyItemType.CollectionFolder;
+            Assert.False(fixture.Card.NeedsLibraryIllustration, "非首页库卡片保留自己的占位");
+            var empty = new CardItem(fixture.Item, fixture.Images, 208, wide: true) { IsHomeLibrary = true };
+            await empty.EnsurePosterAsync(Task.CompletedTask);
+            Assert.True(empty.NeedsLibraryIllustration);
+            Assert.Equal(0, fixture.Handler.Count);
+            empty.AbandonPoster();
+
+            fixture.Item.PosterPaths = ["missing", "available"];
+            var library = new CardItem(fixture.Item, fixture.Images, 208, wide: true) { IsHomeLibrary = true };
+            var changed = false;
+            library.PropertyChanged += (_, args) => changed |= args.PropertyName == nameof(CardItem.NeedsLibraryIllustration);
+            var load = library.EnsurePosterAsync(Task.CompletedTask);
+            (await fixture.Handler.AtAsync(0)).Missing();
+            var second = await fixture.Handler.AtAsync(1);
+            Assert.True(library.NeedsLibraryIllustration);
+            second.Complete("real tile");
+            await load;
+            Assert.True(changed);
+            Assert.Equal("real tile", library.LibraryCoverTile!.FixtureImage);
+            Assert.False(library.NeedsLibraryIllustration);
+            library.AbandonPoster();
+        });
+
         foreach (var transition in new[] { "暂离树", "换容器", "离屏换宽", "主页保留后重入" })
             Case("订阅库覆盖封面：" + transition + "后恢复原海报且不重读图片", async () =>
             {

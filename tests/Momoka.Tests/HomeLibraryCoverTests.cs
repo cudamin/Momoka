@@ -371,6 +371,8 @@ internal static class HomeLibraryCoverTests
                     .SelectMany(shelf => Values(shell, shelf, "Cards")).ToArray();
                 Assert.Equal(2, libraryCards.Length);
                 Assert.True(otherCards.Length > 0);
+                Assert.True(libraryCards.All(card => shell.Get<bool>(card, "NeedsLibraryIllustration")), "原图缺失时每个库都有本地插画");
+                Assert.True(otherCards.All(card => !shell.Get<bool>(card, "NeedsLibraryIllustration")), "普通媒体条目不能套用库插画");
                 Assert.True(libraryCards.Concat(otherCards).All(card => shell.Get<string?>(card, "HomeLibraryCoverPreset") is null));
                 var originals = libraryCards.Select(card => JsonSerializer.Serialize(shell.Get<EmbyItem>(card, "Item"))).ToArray();
                 var requests = fixture.RequestCount;
@@ -385,6 +387,7 @@ internal static class HomeLibraryCoverTests
                     ui.HomeLibraryCoverPreset = preset;
                     shell.Invoke(home, "ApplyLibraryCovers", ui);
                     Assert.True(libraryCards.All(card => shell.Get<string?>(card, "HomeLibraryCoverPreset") == preset));
+                    Assert.True(libraryCards.All(card => !shell.Get<bool>(card, "NeedsLibraryIllustration")), "手选预设优先于默认插画");
                     Assert.True(otherCards.All(card => shell.Get<string?>(card, "HomeLibraryCoverPreset") is null));
                     Assert.True(libraryCards.SequenceEqual(Values(shell, library, "Cards")));
                     Assert.True(shelves.SequenceEqual(Values(shell, home, "Shelves")));

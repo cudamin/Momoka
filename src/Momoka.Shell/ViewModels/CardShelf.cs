@@ -293,7 +293,8 @@ public sealed partial class CardShelf : ObservableObject
         new(item, _images, _width, _wide, _cardSubtitle?.Invoke(item), _indicators,
             title: _cardTitle?.Invoke(item), rowInfo: _cardRowInfo?.Invoke(item),
             sourceLine: _sourceLine, aspect: _aspect, preferShowThumb: _preferShowThumb,
-            captionLeft: _captionLeft);
+            captionLeft: _captionLeft)
+        { IsHomeLibrary = HomeKey == HomeLayout.Libraries };
 
     /// <summary>
     /// The same, for a shelf drawn as 列表 rows rather than as cards — 详情页's 单集 list. Its own path

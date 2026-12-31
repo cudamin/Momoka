@@ -158,6 +158,12 @@ internal sealed partial class ShellNavigationProbe
                 await WaitForDiagnosticsFrameAsync();
                 await SaveProbeScreenAsync($"library-playlists-{width}-screen.png");
                 RequireCenteredToolbar(page, wrapped: width == 360);
+                var posters = Descendants(page).OfType<PosterCard>()
+                    .Where(poster => poster.ActualWidth > 0 && poster.Card?.Item.Type == EmbyItemType.Playlist).ToArray();
+                Require(posters.Length > 0 && (new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast
+                    || posters.All(poster => Descendants(Get<ContentPresenter>(poster, "LibraryCoverHost"))
+                        .OfType<FontIcon>().Any(icon => icon.Glyph == "\uE8FD" && icon.ActualHeight > 0))),
+                    "播放列表条目缺图时未绘制封面");
             }
 
             // 三套分类：电影库没有「合集」，混合内容库没有推荐／预告／收藏。电视剧库放最后，
