@@ -7,6 +7,13 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-31 推荐页隐藏空的继续观看（用户自行验收）
+
+- 工作树 `.codex/worktrees/f370/Momoka`，分支 `codex/fix-movie-recommendations-f370`，基于上一项修复 `e7b532ec`。用户验收后反馈「没有继续观看的时候隐藏这一栏」，沿用本轮用户自行验收要求；本条与实现独立提交，留在分支待合并，未推送。
+- 推荐页在服务器结果返回后，将每排定义与对应内容一起整理，只从显示集合中排除空的「继续观看」，标题、分隔线、卡片区和排间距一并收起。非空时恢复；Emby 电影的动态推荐与其他固定推荐货架沿用同一填充入口，避免过滤后错配影片或标题。可见排数与标题未变时仍保留货架实例。删除最后一张继续观看卡片时也立即移除空排；同步前端一致性说明。
+- 按用户要求自行验收，AI 未运行测试或探针，未新增或扩展用例、构建测试项目、启动应用、操作界面、登录或播放。本次只修改、读取差异，并执行所需产物的标准构建、资源与许可完整性检查及快捷方式更新。
+- 使用 `tools/publish.ps1 -NoArchive -OutputRoot ./artifacts/empty-continue-watching -Shortcut -ShortcutName 电影推荐修复 -DotnetPath <本机 SDK>` 完成 Release／x64 自包含构建和必要完整性检查，退出 0，545 文件、290.4 MB；日志 `artifacts/empty-continue-watching/publish.log`。同名桌面快捷方式已更新到本树 `artifacts/empty-continue-watching/publish/win-x64/Momoka.exe`，宿主回读目标、工作目录一致且无启动参数；记录 `shortcut.json`，发布 Shell SHA-256 `4b49b17d0c041cb02dc23dd67eee299173a1b7849d0f92100c1c7716a2404827`。独立目录保留旧版运行文件，不结束用户进程；主树快捷方式未改，用户关闭旧窗口后从同名快捷方式打开新版本。
+
 # 2026-12-31 电影推荐响应解析修复（用户自行验收）
 
 - 工作树 `.codex/worktrees/f370/Momoka`，分支 `codex/fix-movie-recommendations-f370`，基线 `c31cc700`。本条与实现同提交，留在分支待合并，未推送。用户最初要求 TDD 修复推荐页解析失败，取得旧版失败证据后补充「修好了弄个快捷方式我自己验收」，后续按根规则自行验收例外执行。

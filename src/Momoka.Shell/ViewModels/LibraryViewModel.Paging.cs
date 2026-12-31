@@ -27,6 +27,8 @@ public sealed partial class LibraryViewModel : PageViewModel
                     existing.AbandonPoster();
                     shelf.Cards.Remove(existing);
                 }
+            foreach (var shelf in RecommendedShelves.Where(shelf => shelf.HomeKey == HomeLayout.Resume && shelf.Cards.Count == 0).ToArray())
+                RecommendedShelves.Remove(shelf);
             _total = RecommendedShelves.Sum(shelf => shelf.Cards.Count);
             ShowEmptyNotice = _total == 0;
             RowsArrived();
