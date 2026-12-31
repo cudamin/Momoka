@@ -11,6 +11,35 @@ internal static class LibraryPosterTransitionTests
 {
     internal static void Register()
     {
+        Test("媒体库返回仅接受已实现的同项容器，拒绝回收索引和旧绑定", () =>
+        {
+            var first = new CardItem { Item = new() { IdentityKey = "other" } };
+            var target = new CardItem { Item = new() { IdentityKey = "target" } };
+            CardItem[] cards = [first, target];
+            var repeater = new ItemsRepeater { ReportedIndex = 1 };
+            Assert.Null(LibraryPosterTransition.ReturningPoster(null, cards, "target"));
+            Assert.Null(LibraryPosterTransition.ReturningPoster(repeater, cards, "missing"));
+            Assert.Equal(0, repeater.Queries);
+            Assert.Null(LibraryPosterTransition.ReturningPoster(repeater, cards, "target"));
+            var row = new ItemContainer();
+            var nested = new Border();
+            var poster = new PosterCard { Card = target };
+            row.Children.Add(nested);
+            nested.Children.Add(poster);
+            repeater.Elements[1] = row;
+            Assert.True(ReferenceEquals(poster, LibraryPosterTransition.ReturningPoster(repeater, cards, "target")));
+            repeater.ReportedIndex = 0;
+            Assert.Null(LibraryPosterTransition.ReturningPoster(repeater, cards, "target"));
+            repeater.ReportedIndex = 1;
+            poster.Card = first;
+            Assert.Null(LibraryPosterTransition.ReturningPoster(repeater, cards, "target"));
+            poster.Card = target;
+            row.Children.Clear();
+            Assert.Null(LibraryPosterTransition.ReturningPoster(repeater, cards, "target"));
+            repeater.Elements[1] = poster;
+            Assert.Null(LibraryPosterTransition.ReturningPoster(repeater, cards, "target"));
+        });
+
         foreach (var duration in new[] { 240, 380 })
             Test($"媒体库前进配置保留平台当前 {duration}ms 时长与四轨曲线", () =>
             {

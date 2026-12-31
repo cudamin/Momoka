@@ -63,6 +63,7 @@ namespace Microsoft.UI.Xaml
     public sealed class DependencyProperty;
     public class DependencyObject
     {
+        public List<DependencyObject> Children { get; } = [];
         public DependencyObject? Parent { get; set; }
         public Microsoft.UI.Dispatching.DispatcherQueue DispatcherQueue { get; } = new();
     }
@@ -118,6 +119,15 @@ namespace Microsoft.UI.Xaml
 
 namespace Microsoft.UI.Xaml.Controls
 {
+    public sealed class ItemContainer : Microsoft.UI.Xaml.FrameworkElement;
+    public sealed class ItemsRepeater : Microsoft.UI.Xaml.FrameworkElement
+    {
+        public Dictionary<int, Microsoft.UI.Xaml.UIElement> Elements { get; } = [];
+        public int ReportedIndex { get; set; }
+        public int Queries { get; private set; }
+        public Microsoft.UI.Xaml.UIElement? TryGetElement(int index) { Queries++; return Elements.GetValueOrDefault(index); }
+        public int GetElementIndex(Microsoft.UI.Xaml.UIElement element) => ReportedIndex;
+    }
     public class Page : Microsoft.UI.Xaml.FrameworkElement
     {
         public Frame? Frame { get; set; }
@@ -213,6 +223,8 @@ namespace Microsoft.UI.Xaml.Media
     }
     public static class VisualTreeHelper
     {
+        public static int GetChildrenCount(Microsoft.UI.Xaml.DependencyObject owner) => owner.Children.Count;
+        public static Microsoft.UI.Xaml.DependencyObject GetChild(Microsoft.UI.Xaml.DependencyObject owner, int index) => owner.Children[index];
         public static Microsoft.UI.Xaml.DependencyObject? GetParent(Microsoft.UI.Xaml.DependencyObject owner) => owner.Parent;
     }
 }
