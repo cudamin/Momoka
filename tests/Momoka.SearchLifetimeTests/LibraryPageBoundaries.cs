@@ -30,6 +30,11 @@ namespace Momoka.Shell.Views
         internal int SelectedIndex { get; set; }
     }
 
+    internal static class ItemMenuAvailability
+    {
+        internal static void Detach(Microsoft.UI.Xaml.FrameworkElement page) { }
+    }
+
     public sealed partial class LibraryPage : Microsoft.UI.Xaml.Controls.Page
     {
         private bool _released;
