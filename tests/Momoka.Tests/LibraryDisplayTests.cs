@@ -35,12 +35,62 @@ internal static class LibraryDisplayTests
         {
             Assert.Equal("PrimaryImageAspectRatio", LibraryDisplayCatalog.RequestFields([]));
         });
+        Test("媒体库设置：默认逐项显示，不自动分组到合集", () =>
+        {
+            var display = new LibraryDisplay();
+            Assert.False(display.GroupIntoCollections);
+            Assert.Equal("Title,ProductionYear", string.Join(',', display.Fields));
+        });
+        Test("媒体库设置：各分区默认不分组，保留原有显示字段", () =>
+        {
+            foreach (var section in Enum.GetValues<LibrarySection>())
+            {
+                var display = LibraryDisplayCatalog.DefaultFor(section);
+                Assert.False(display.GroupIntoCollections, section.ToString());
+                Assert.Equal(section == LibrarySection.Episodes ? "Title" : "Title,ProductionYear",
+                    string.Join(',', display.Fields), section.ToString());
+            }
+            foreach (var (section, index) in new[]
+            {
+                (LibrarySection.Genres, LibraryIndexKind.Genre),
+                (LibrarySection.Studios, LibraryIndexKind.Studio)
+            })
+            {
+                var display = LibraryDisplayCatalog.DefaultFor(section, index);
+                Assert.False(display.GroupIntoCollections, section.ToString());
+                Assert.Equal("Title", string.Join(',', display.Fields), section.ToString());
+            }
+        });
+        Test("媒体库设置：旧配置缺少分组字段时默认关闭", () =>
+        {
+            var display = System.Text.Json.JsonSerializer.Deserialize<LibraryDisplay>("{}")!;
+            Assert.False(display.GroupIntoCollections);
+            Assert.Equal("Title,ProductionYear", string.Join(',', display.Fields));
+        });
+        Test("媒体库设置：明确保存的分组开关经过归一化、复制和读写仍保留", () =>
+        {
+            foreach (var (grouped, json) in new[]
+            {
+                (true, "{\"GroupIntoCollections\":true}"),
+                (false, "{\"GroupIntoCollections\":false}")
+            })
+            {
+                var display = System.Text.Json.JsonSerializer.Deserialize<LibraryDisplay>(json)!;
+                Assert.Equal(grouped, display.GroupIntoCollections);
+                Assert.Equal(grouped, display.Normalized().GroupIntoCollections);
+                Assert.Equal(grouped, display.Clone().GroupIntoCollections);
+                var saved = System.Text.Json.JsonSerializer.Serialize(display);
+                var restored = System.Text.Json.JsonSerializer.Deserialize<LibraryDisplay>(saved)!;
+                Assert.Equal(grouped, restored.GroupIntoCollections);
+            }
+        });
         Test("媒体库设置：认不出的字段与重复项被整理掉，顺序按目录", () =>
         {
             var display = new LibraryDisplay
             {
                 View = (LibraryView)99,
                 CardSize = (LibraryCardSize)99,
+                GroupIntoCollections = true,
                 Fields = [LibraryField.Studios, LibraryField.Title, (LibraryField)77, LibraryField.Studios]
             }.Normalized();
 
@@ -139,10 +189,20 @@ internal static class LibraryDisplayTests
                     Assert.True(available - used < columns, $"{available}/{target}: 右侧多出空槽");
                 }
         });
+        Test("媒体库设置：电视节目默认查询明确关闭合集分组", () =>
+        {
+            foreach (var display in new[] { new LibraryDisplay(), LibraryDisplayCatalog.DefaultFor(LibrarySection.Items) })
+            {
+                var query = LibraryBrowse.Query("tvshows", "library-a", LibrarySection.Items, 0, 20,
+                    EmbySortBy.Name, false, new(), null, display);
+                Assert.Contains("GroupItemsIntoCollections=false", query.ToQueryString());
+                Assert.Equal("Series", string.Join(',', query.IncludeItemTypes));
+            }
+        });
         Test("媒体库设置：分组只发给库内的条目查询，推荐不认这一键", () =>
         {
             var on = LibraryBrowse.Query("tvshows", "library-a", LibrarySection.Items, 0, 20,
-                EmbySortBy.Name, false, new(), null, new LibraryDisplay());
+                EmbySortBy.Name, false, new(), null, new LibraryDisplay { GroupIntoCollections = true });
             Assert.Contains("GroupItemsIntoCollections=true", on.ToQueryString());
 
             var off = LibraryBrowse.Query("movies", "library-b", LibrarySection.Items, 0, 20,
