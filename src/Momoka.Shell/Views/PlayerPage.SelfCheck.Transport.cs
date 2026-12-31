@@ -18,7 +18,7 @@ public sealed partial class PlayerPage
         var status = ViewModel.Status;
         var chapters = ViewModel.ChapterMarks;
         var issues = new List<string>();
-        var sizes = new[] { 1280, 680, 560, 520, 420, 300, 240, 180 };
+        var sizes = new[] { 1280, 681, 680, 679, 560, 520, 420, 300, 240, 180, 1101 };
         try
         {
             Visibility = Visibility.Visible;
@@ -46,6 +46,16 @@ public sealed partial class PlayerPage
                     if (previous is { } prior && prior.Right > box.Left + 1)
                         issues.Add($"{width}: {control.Name}与前一控件重叠");
                     previous = box;
+                }
+                if (SpeedStrip.Visibility == Visibility.Visible || SpeedButton.Visibility == Visibility.Visible)
+                {
+                    var speed = BoundsOf(SpeedStrip.Visibility == Visibility.Visible ? SpeedStrip : SpeedButton);
+                    var center = speed.Left + speed.Width / 2;
+                    var clearance = TransportMiddle.ActualWidth / 2 + 2 * TransportRow.ColumnSpacing;
+                    var min = BoundsOf(TransportLeft).Right + clearance;
+                    var max = BoundsOf(TransportRight).Left - clearance;
+                    if (min <= max && Math.Abs(center - Math.Clamp(Root.ActualWidth / 2, min, max)) > 1)
+                        issues.Add($"{width}: 倍速中心 {center:0.##}，画面中心 {Root.ActualWidth / 2:0.##}，可用范围 {min:0.##}–{max:0.##}");
                 }
                 if (width / ChromeFactor < 680 && PlayButton.Visibility == Visibility.Visible
                     && string.IsNullOrWhiteSpace(FrameworkElementAutomationPeer.CreatePeerForElement(PlayButton)?.GetName()))
