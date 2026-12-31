@@ -1452,7 +1452,7 @@ internal static class PosterDialogStyleTests
             {
                 Assert.Equal(1, text.Split("ItemCommands.Show(").Length - 1);
                 var offset = 0;
-                foreach (var step in new[] { "ItemCommand.AddToPlaylist, ItemCommand.AddToCollection, ItemCommand.MediaInfo, ItemCommand.RefreshMetadata",
+                foreach (var step in new[] { "ItemCommand.AddToPlaylist, ItemCommand.AddToCollection, ItemCommand.RefreshMetadata, ItemCommand.MediaInfo",
                     "shell.PlexMenu = null", "ItemCommands.Show(", "CheckRows();", "shell.PlexMenu = plex.Caps",
                     "NotifyPermissionsChanged(", "permission-plex-{tag}.png", "plex.Writes.Count == 0", "shell.MoviePilotEnabled = true",
                     "RaiseMoviePilotAvailabilityChanged()", "CheckRows(ItemCommand.MoviePilotSubtitles", "ItemCommand.AniBtScrape",

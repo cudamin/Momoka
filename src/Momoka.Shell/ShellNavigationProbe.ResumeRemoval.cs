@@ -278,7 +278,7 @@ internal sealed partial class ShellNavigationProbe
             if (aggregate)
             {
                 Require(neighborStart > targetX && movement.Count > 0 && Math.Abs(movement[^1] - targetX) < 1
-                    && HomeMotion.AnimationsEnabled == movement.Any(x => x > targetX + 1 && x < neighborStart - 1),
+                    && HomeMotion.DecorativeAnimationsEnabled == movement.Any(x => x > targetX + 1 && x < neighborStart - 1),
                     "续播相邻卡未按动画开关补位");
                 await UntilAsync(() => ResumeFocused(page, remaining[^1]));
                 Require(remaining[^1].Item.Id == card.Item.Id && remaining[^1].Scope!.Key != card.Scope.Key,

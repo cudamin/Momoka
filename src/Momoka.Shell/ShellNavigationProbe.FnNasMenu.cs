@@ -471,6 +471,8 @@ internal sealed partial class ShellNavigationProbe
             var path = request.RequestUri!.AbsolutePath;
             if (path.EndsWith("/System/Info/Public", StringComparison.Ordinal))
                 return Task.FromResult(Json(new { ProductName = "Jellyfin", ServerName = "匿名人物库", Version = "10.10.7", Id = "person-menu" }));
+            if (path.EndsWith("/Users/Me", StringComparison.Ordinal) || path.EndsWith("/Users/user", StringComparison.Ordinal))
+                return Task.FromResult(Json(new { Id = "user", Name = "user", Policy = new { IsAdministrator = false } }));
             if (path.EndsWith("/Items/menu-person", StringComparison.Ordinal)) return Task.FromResult(Json(person));
             if (path.EndsWith("/Items", StringComparison.Ordinal))
                 return Task.FromResult(Json(new { Items = Array.Empty<EmbyItem>(), TotalRecordCount = 0 }));

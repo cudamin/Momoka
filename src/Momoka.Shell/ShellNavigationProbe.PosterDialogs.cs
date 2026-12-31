@@ -1736,7 +1736,7 @@ internal sealed partial class ShellNavigationProbe
         var requests = fixture.Transport.Requests.Count;
         var previous = shell.PlexMenu;
         var stages = new List<string>();
-        ItemCommand[] plexRows = [ItemCommand.AddToPlaylist, ItemCommand.AddToCollection, ItemCommand.MediaInfo, ItemCommand.RefreshMetadata];
+        ItemCommand[] plexRows = [ItemCommand.AddToPlaylist, ItemCommand.AddToCollection, ItemCommand.RefreshMetadata, ItemCommand.MediaInfo];
         var service = plex is null ? "MoviePilot" : "Plex";
         if (plex is not null) shell.PlexMenu = null;
         var menu = ItemCommands.Show(fixture.Session, shell, owner, card, null);
