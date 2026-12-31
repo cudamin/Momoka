@@ -92,8 +92,12 @@ internal static class LibraryBrowseTests
                 Assert.Null(legacy.ExcludeLocationTypes, kind + " 不发 ExcludeLocationTypes");
                 Assert.Equal("library-a", legacy.ParentId, kind + " 预告路径不改");
             }
-            Assert.Equal("library-a", LibraryBrowse.Query("movies", "library-a", LibrarySection.Trailers, 0, 20,
+            Assert.Null(LibraryBrowse.Query("movies", "library-a", LibrarySection.Trailers, 0, 20,
                 EmbySortBy.Name, false, new(), serverKind: MediaServerKind.Jellyfin).ParentId);
+            // Jellyfin Web 10.10.7 的 movietrailers.js 与 Emby 一样跨库查询预告片，但只筛类型 Trailer，
+            // 不限近 180 天首映；Emby 的 TrailersTab 才带 MinPremiereDate。
+            Assert.Equal("Trailer", string.Join(',', LibraryBrowse.Query("movies", "library-a", LibrarySection.Trailers,
+                0, 20, EmbySortBy.Name, false, new(), serverKind: MediaServerKind.Jellyfin).IncludeItemTypes));
             Assert.Null(LibraryBrowse.Query("movies", "library-a", LibrarySection.Trailers, 0, 20,
                 EmbySortBy.Name, false, new(), now: DateTimeOffset.UnixEpoch, serverKind: MediaServerKind.Jellyfin).MinPremiereDate);
             // Emby 的预告片带 MinPremiereDate = now - 180 天（videos/trailers.js: Date.now() - 15552e6）。
