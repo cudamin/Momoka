@@ -44,14 +44,15 @@ public sealed partial class HomeViewModel
             }
 
             var rowKey = HomeLayout.LibraryKey(card.Item);
-            if (card.IsNavigation || !_settledLibraryRows.Contains(rowKey))
+            var (row, recent) = _all.FirstOrDefault(entry => entry.Row.Key == rowKey);
+            // 隐藏的近期排不会发请求，直接使用库自带的图片。可见排仍等首批条目就绪。
+            if (card.IsNavigation || (row.Visible && !_settledLibraryRows.Contains(rowKey)))
             {
                 card.ApplyHomeLibraryCover(preset, []);
                 continue;
             }
 
-            var samples = _all.Where(entry => entry.Row.Key == rowKey)
-                .SelectMany(entry => entry.Shelf.Cards.Materialized).Select(sample => sample.Item);
+            var samples = row.Visible ? recent.Cards.Materialized.Select(sample => sample.Item) : [];
             card.ApplyHomeLibraryCover(preset, HomeLibraryCoverArtwork.Select(card.Item, samples, preset));
         }
     }
@@ -84,7 +85,7 @@ public sealed partial class HomeViewModel
             entry.Card.ApplyHomeLibraryCoverImages(preset, tiles);
             return;
         }
-        // 取图期间先画渐变文字，不把合成封面复制成九份再换掉。
+        // 取图期间用分类插画，取齐后一次替换为真实海报。
         entry.Card.ApplyHomeLibraryCoverImages(preset, []);
         _ = EnsureSubscriptionCoverTilesAsync(entry);
     }

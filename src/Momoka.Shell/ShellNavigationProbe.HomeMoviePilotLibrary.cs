@@ -22,13 +22,17 @@ internal sealed partial class ShellNavigationProbe
         fixture.Transport.Reply = (request, _) =>
         {
             var path = request.RequestUri!.AbsolutePath;
+            var playlistSource = request.RequestUri.Host == "b.invalid";
             if (path.EndsWith("/Views", StringComparison.Ordinal)) return Task.FromResult(Json(new
             {
-                Items = new[] { new EmbyItem { Id = "library", Name = "电影", Type = EmbyItemType.CollectionFolder, CollectionType = "movies", ImageTags = new() { ["Primary"] = "poster" } } }
+                Items = new[] { playlistSource
+                    ? ProbeLibrary("library", "播放列表", "playlists")
+                    : ProbeLibrary("library", "电影", "movies", "poster") }
             }));
             if (path.EndsWith("/Items/Resume", StringComparison.Ordinal) || path.EndsWith("/Shows/NextUp", StringComparison.Ordinal))
                 return Task.FromResult(Json(new { Items = Array.Empty<EmbyItem>() }));
-            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Task.FromResult(Json(new[] { movie }));
+            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal))
+                return Task.FromResult(Json(playlistSource ? Array.Empty<EmbyItem>() : new[] { movie }));
             if (path.Contains("/Images/", StringComparison.Ordinal))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(artwork) });
             return Task.FromResult(FakeTransport.Standard(request));
@@ -358,6 +362,36 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => home.ViewModel.LibraryShelf?.Cards.Count(card => card.IsNavigation) == 2);
             await LayoutAsync(home);
             await SaveProbeScreenAsync("mp-library-restored-screen.png");
+            ui.HomeLibraryPlacement = HomeLibraryPlacement.BelowCarousel;
+            ResizeProbeClient(1280, 900);
+            Call(home, "UpdateLibraryOverlay");
+            ui.HomeLibraryCoverOverride = true;
+            var emptyCards = home.ViewModel.LibraryShelf!.Cards.Where(item => item.IsSubscriptionLibrary
+                || item.Item.CollectionType == "playlists").ToArray();
+            Require(emptyCards.Length == 3, "应同时显示播放列表、电影和电视剧订阅入口");
+            var highContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+            foreach (var preset in new[] { HomeLibraryCoverPresets.FilmDrift, HomeLibraryCoverPresets.Wall,
+                HomeLibraryCoverPresets.Stack, HomeLibraryCoverPresets.Gradient, HomeLibraryCoverPresets.Aurora })
+            {
+                ui.HomeLibraryCoverPreset = preset;
+                home.ViewModel.ApplyLibraryCovers(ui);
+                await LayoutAsync(home);
+                var illustrated = !highContrast && HomeLibraryCoverPresets.RequiresArtwork(preset);
+                if (illustrated) await SaveProbeScreenAsync($"mp-library-empty-covers-{preset}-screen.png");
+                var posters = Descendants(Get<ItemsRepeater>(home, "ShelfRepeater")).OfType<PosterCard>().ToArray();
+                var glyphs = new HashSet<string>();
+                var missing = new List<string>();
+                foreach (var entry in emptyCards)
+                {
+                    var poster = posters.Single(item => ReferenceEquals(item.Card, entry) && item.ActualWidth > 0);
+                    var host = Get<ContentPresenter>(poster, "LibraryCoverHost");
+                    Require(entry.HomeLibraryCoverImages.Count == 0 && entry.Poster is null, "空库不能保留旧海报");
+                    var icon = Descendants(host).OfType<FontIcon>().FirstOrDefault(icon => icon.ActualWidth > 0 && icon.ActualHeight > 0);
+                    if (illustrated && (icon is null || !glyphs.Add(icon.Glyph))) missing.Add(entry.Title);
+                    if (!illustrated) Require(icon is null, "纯文字、极光或高对比不应叠加分类封面");
+                }
+                Require(missing.Count == 0, $"{preset} 缺少独立分类封面：{string.Join("、", missing)}");
+            }
             home.ViewModel.Open(MovieCard());
             await UntilAsync(() => shell.Pages.Content is MoviePilotSubscriptionsPage);
             page = (MoviePilotSubscriptionsPage)shell.Pages.Content;

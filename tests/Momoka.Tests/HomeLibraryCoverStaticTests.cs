@@ -126,6 +126,15 @@ internal static class HomeLibraryCoverStaticTests
                     "Bounds(poster, strip)", "poster.ActualWidth > 0", "rect.Left >= -1", "rect.Right <= strip.ActualWidth + 1");
             }
         });
+        Test("主页媒体库封面文档：缺图时的分类插画、取图来源和实屏入口可查", () =>
+        {
+            foreach (var file in new[] { "前端一致性.md", "后端能力矩阵.md", "MoviePilot订阅.md" })
+                Assert.Contains("本地分类插画", Read("docs", file));
+            var verification = Read("docs", "开发与验证.md");
+            Assert.Contains("隐藏播放列表近期排时保留库自带封面", verification);
+            Assert.Contains("后台首次补齐近期排后使用条目海报", verification);
+            Assert.Contains("mp-library-empty-covers-*-screen.png", verification);
+        });
         Test("主页订阅封面文档：暖返回保图与真正失效清理边界可查", () =>
         {
             foreach (var file in new[] { "开发与验证.md", "后端能力矩阵.md" })
@@ -172,7 +181,9 @@ internal static class HomeLibraryCoverStaticTests
         Test("主页媒体库静态封面：保留两种构图及无图、高对比和纯文字回退", () =>
         {
             var source = Source("PosterCard.LibraryCover.cs");
-            Assert.Contains("highContrast || preset == HomeLibraryCoverPresets.Gradient || images.Count == 0 && !aurora", source);
+            Assert.Contains("var glyph = images.Count == 0 ? CategoryGlyph(card) : null;", source);
+            Assert.Contains("var tileCount = glyph is null ? images.Count : 6;", source);
+            Assert.Contains("highContrast || preset == HomeLibraryCoverPresets.Gradient || tileCount == 0 && !aurora", source);
             var pictures = Block(source, "if (!textOnly)");
             foreach (var preset in new[] { "Stack", "Wall" })
             {
@@ -191,7 +202,8 @@ internal static class HomeLibraryCoverStaticTests
             var right = source.IndexOf("AddStackCard(StackPicture(2), 145, 21, 56, 82, 14, 0.68)", StringComparison.Ordinal);
             var front = source.IndexOf("AddStackCard(StackPicture(0), 126, 13, 62, 92)", StringComparison.Ordinal);
             Assert.True(left >= 0 && left < right && right < front, "后卡先展开，前卡最后直立覆盖");
-            Assert.Contains("BitmapImage StackPicture(int position) => images[Math.Min(position, images.Count - 1)]", source);
+            Assert.Contains("StackPicture(int position) => Picture(Math.Min(position, tileCount - 1))", source);
+            Assert.Contains("new Image { Source = images[index], Stretch = Stretch.UniformToFill }", source);
             var card = Block(source, "void AddStackCard(");
             Assert.Contains("RenderTransform = new RotateTransform { Angle = rotation }", card);
             Assert.Contains("Windows.UI.Color.FromArgb(22, 0, 0, 0)", card);
@@ -275,7 +287,9 @@ internal static class HomeLibraryCoverStaticTests
             Assert.Contains("MoviePilotLibraryArtwork.WallPosters", subscriptions);
             Assert.Contains("MoviePilotLibraryArtwork.CoverPosters", subscriptions);
             Assert.Contains("MoviePilotLibraryEntry", subscriptions);
-            Assert.Contains("_settledLibraryRows.Add(load.Row.Key)", Read("src/Momoka.Shell/ViewModels/HomeViewModel.cs"));
+            var home = ViewModelSource("HomeViewModel.cs");
+            CheckOrder(Block(home, "void ApplyShelf("), "shelf.Apply(items,", "_settledLibraryRows.Add(row.Key)");
+            Assert.Contains("ApplyShelf(load.Row, load.Shelf, items)", Block(home, "void PublishRow("));
             Assert.Contains("RestoreHomeLibraryCoverImages();", PresentationSource("CardItem.cs"));
             Assert.Contains("LoadTilesAsync", Read("src/Momoka.Shell/Media/MoviePilotLibraryCoverLoader.cs"));
         });

@@ -50,7 +50,7 @@ public sealed partial class CardItem
 
     /// <summary>
     /// 属主已经取好的一组封面海报（订阅入口的分类卡）。与服务器图片共用同一套预设绘制，
-    /// 但不再发图片请求；空数组表示属主还在取，先让预设画渐变文字，不退回那张会被复制九份的合成封面。
+    /// 卡片本身不发图片请求。没有可用海报时由预设绘制分类插画。
     /// </summary>
     internal void ApplyHomeLibraryCoverImages(string? preset, IReadOnlyList<BitmapImage> images)
     {

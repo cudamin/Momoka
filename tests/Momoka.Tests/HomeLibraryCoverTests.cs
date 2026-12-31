@@ -527,6 +527,49 @@ internal static class HomeLibraryCoverTests
             }
             finally { ((IDisposable)home).Dispose(); }
         });
+        Case("主页媒体库封面VM：隐藏播放列表近期排仍使用库封面，不读隐藏排", async () =>
+        {
+            using var fixture = new Fixture(shell, 3);
+            var ui = fixture.Settings.Settings.Ui;
+            ui.HomeLibraryCoverOverride = true;
+            ui.HomeLibraryCoverPreset = HomeLibraryCoverPresets.FilmDrift;
+            var home = fixture.CreateLoadingHome();
+            try
+            {
+                var library = ((IEnumerable)Field(home, "_libraryViews")!).Cast<EmbyItem>().First();
+                library.CollectionType = "playlists";
+                library.PrimaryImageTag = "playlist-cover";
+                ui.HomeRows.Single(row => row.Key == HomeLayout.LibraryKey(library)).Visible = false;
+                shell.Invoke(home, "BuildShelves");
+                await Load(shell, home);
+                var card = Values(shell, shell.Get<object>(home, "LibraryShelf"), "Cards")
+                    .Single(item => HomeLayout.LibraryKey(shell.Get<EmbyItem>(item, "Item")) == HomeLayout.LibraryKey(library));
+                Assert.False(fixture.Transport.HomeLatestRequests.Any(request => request.Parent == library.Id),
+                    "不能为了生成封面读取隐藏排");
+                var art = (IReadOnlyList<ArtworkRef>)Field(card, "_homeLibraryCoverArtwork")!;
+                Assert.Equal(1, art.Count, "隐藏近期排时播放列表自带的封面仍应可用");
+                Assert.Equal(new ArtworkRef(library.Id, EmbyImageStore.Primary, "playlist-cover"), art.Single());
+            }
+            finally { ((IDisposable)home).Dispose(); }
+        });
+        Case("主页媒体库封面VM：后台首次补齐库排后使用新读到的海报", async () =>
+        {
+            using var fixture = CoverFixture(shell);
+            var ui = fixture.Settings.Settings.Ui;
+            ui.HomeLibraryCoverOverride = true;
+            ui.HomeLibraryCoverPreset = HomeLibraryCoverPresets.FilmDrift;
+            var home = fixture.CreateLoadingHome();
+            try
+            {
+                await (Task)shell.Invoke(home, "BackgroundRefreshAsync")!;
+                var cards = Values(shell, shell.Get<object>(home, "LibraryShelf"), "Cards");
+                Assert.Equal(2, cards.Length);
+                foreach (var card in cards)
+                    Assert.Equal(9, ((IReadOnlyList<ArtworkRef>)Field(card, "_homeLibraryCoverArtwork")!).Count,
+                        "后台已发布的库排不应继续等待首读");
+            }
+            finally { ((IDisposable)home).Dispose(); }
+        });
         Case("主页媒体库封面VM：库排落屏前不拿库自身封面凑九宫格", async () =>
         {
             using var fixture = CoverFixture(shell);

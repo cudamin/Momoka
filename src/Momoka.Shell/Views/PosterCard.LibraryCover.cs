@@ -29,16 +29,16 @@ public sealed partial class PosterCard
         // 预设覆盖封面不保留外框浅色描边，避免顶角露出白色短线；关闭时恢复样式。
         if (preset is null) Art.ClearValue(Border.BorderThicknessProperty);
         else Art.BorderThickness = new Thickness(0);
-        return CreateLibraryCover(preset, pictures, poster, libraryPoster, title, identity);
+        return CreateLibraryCover(preset, pictures, poster, libraryPoster, title, identity, Card);
     }
 
     // 入口卡片和展开面板分别创建元素，共用图片、顺序、配色与文字构图。
     internal static UIElement? CreateLibraryCover(CardItem card) =>
         CreateLibraryCover(card.HomeLibraryCoverPreset, card.HomeLibraryCoverImages,
-            card.Poster, card.LibraryTile0, card.Title, card.Item.IdentityKey);
+            card.Poster, card.LibraryTile0, card.Title, card.Item.IdentityKey, card);
 
     private static UIElement? CreateLibraryCover(string? preset, IReadOnlyList<BitmapImage>? pictures,
-        BitmapImage? poster, BitmapImage? libraryPoster, string title, string identity)
+        BitmapImage? poster, BitmapImage? libraryPoster, string title, string identity, CardItem? card)
     {
         if (preset is null) return null;
         var canvas = new Canvas { Width = 208, Height = 117, Clip = new RectangleGeometry { Rect = new Rect(0, 0, 208, 117) } };
@@ -61,7 +61,10 @@ public sealed partial class PosterCard
         IReadOnlyList<BitmapImage> images = pictures is { Count: > 0 } ? pictures
             : poster is not null ? [poster] : libraryPoster is not null ? [libraryPoster] : [];
         var aurora = preset == HomeLibraryCoverPresets.Aurora;
-        var textOnly = highContrast || preset == HomeLibraryCoverPresets.Gradient || images.Count == 0 && !aurora;
+        // 分类插画只用于绘制，不放进图片缓存，也不借用其它库或上一次连接的海报。
+        var glyph = images.Count == 0 ? CategoryGlyph(card) : null;
+        var tileCount = glyph is null ? images.Count : 6;
+        var textOnly = highContrast || preset == HomeLibraryCoverPresets.Gradient || tileCount == 0 && !aurora;
         if (!textOnly)
         {
             switch (preset)
@@ -86,7 +89,7 @@ public sealed partial class PosterCard
                     int[] order = [2, 0, 4, 3, 1, 5, 8, 7, 6];
                     for (var row = 0; row < 3; row++)
                         for (var column = 0; column < 3; column++)
-                            AddImage(images[order[row * 3 + column] % images.Count],
+                            AddImage(Picture(order[row * 3 + column] % tileCount),
                                 106 + column * 50.5 - row * 18.9, -36 + row * 67.2,
                                 44.5, 66.2, 15.8);
                     // 左侧文字区保持足够对比，右端渐隐到海报墙，底色与整张封面同源。
@@ -142,7 +145,11 @@ public sealed partial class PosterCard
         if (motion is not null) _ = new LibraryCoverMotion(cover, motion);
         return cover;
 
-        BitmapImage StackPicture(int position) => images[Math.Min(position, images.Count - 1)];
+        UIElement StackPicture(int position) => Picture(Math.Min(position, tileCount - 1));
+
+        UIElement Picture(int index) => glyph is null
+            ? new Image { Source = images[index], Stretch = Stretch.UniformToFill }
+            : CategoryPoster(glyph, index, palette.Accent, start, ink);
 
         void AddFilmDrift(Storyboard board)
         {
@@ -164,7 +171,7 @@ public sealed partial class PosterCard
         void FilmStrip(Canvas reels, Storyboard board, int row, int seconds)
         {
             const int pitch = 44;
-            var count = Math.Max(3, (Math.Min(images.Count, 9) + 1 - row) / 2);
+            var count = Math.Max(3, (Math.Min(tileCount, 9) + 1 - row) / 2);
             var distance = count * pitch;
             var from = row == 0 ? 0 : -distance;
             var transform = new TranslateTransform { X = from };
@@ -189,13 +196,13 @@ public sealed partial class PosterCard
             };
             for (var index = 0; index < count + 4; index++)
             {
-                var pictureIndex = (2 * (index % count) + row) % images.Count;
+                var pictureIndex = (2 * (index % count) + row) % tileCount;
                 var frame = new Border
                 {
                     Width = HomeLibraryCoverPresets.FilmFrameWidth,
                     Height = 58,
                     CornerRadius = (CornerRadius)Application.Current.Resources["EgLibraryCoverTileCornerRadius"],
-                    Child = new Image { Source = images[pictureIndex], Stretch = Stretch.UniformToFill }
+                    Child = Picture(pictureIndex)
                 };
                 Canvas.SetLeft(frame, index * pitch + inset);
                 Canvas.SetTop(frame, 6);
@@ -313,7 +320,7 @@ public sealed partial class PosterCard
             canvas.Children.Add(shade);
         }
 
-        void AddStackCard(BitmapImage source, double x, double y, double width, double height,
+        void AddStackCard(UIElement picture, double x, double y, double width, double height,
             double rotation = 0, double opacity = 1)
         {
             var corners = (CornerRadius)Application.Current.Resources["EgSmallArtworkCornerRadius"];
@@ -343,7 +350,7 @@ public sealed partial class PosterCard
                 CornerRadius = corners,
                 BorderThickness = new Thickness(1),
                 BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(36, 255, 255, 255)),
-                Child = new Image { Source = source, Stretch = Stretch.UniformToFill }
+                Child = picture
             });
             Canvas.SetLeft(card, x);
             Canvas.SetTop(card, y);
@@ -353,7 +360,7 @@ public sealed partial class PosterCard
                 corners.BottomRight + spread, corners.BottomLeft + spread);
         }
 
-        void AddImage(BitmapImage source, double x, double y, double width, double height, double rotation)
+        void AddImage(UIElement picture, double x, double y, double width, double height, double rotation)
         {
             var frame = new Border
             {
@@ -362,12 +369,58 @@ public sealed partial class PosterCard
                 CornerRadius = (CornerRadius)Application.Current.Resources["EgLibraryCoverTileCornerRadius"],
                 RenderTransformOrigin = new(0.5, 0.5),
                 RenderTransform = new RotateTransform { Angle = rotation },
-                Child = new Image { Source = source, Stretch = Stretch.UniformToFill }
+                Child = picture
             };
             Canvas.SetLeft(frame, x);
             Canvas.SetTop(frame, y);
             canvas.Children.Add(frame);
         }
+    }
+
+    private static string? CategoryGlyph(CardItem? card) => card switch
+    {
+        { IsSubscriptionLibrary: true, Item.Id: HomeLayout.MoviePilotMovies } => "\uE8B2",
+        { IsSubscriptionLibrary: true, Item.Id: HomeLayout.MoviePilotSeries } => "\uE7F4",
+        _ when string.Equals(card?.Item.CollectionType, "playlists", StringComparison.OrdinalIgnoreCase) => "\uE8FD",
+        _ => null
+    };
+
+    // 胶片两轨按奇偶交错，每三格一张分类标记，其余两格为不同配色的山景。
+    private static Viewbox CategoryPoster(string glyph, int index, ThemeColor accent, ThemeColor night, ThemeColor ink)
+    {
+        var sky = UiThemes.All[index % 5].Colors.Accent.Mix(accent, .35);
+        var paper = new Canvas { Width = 41, Height = 58, Background = Gradient(night.Mix(sky, .28), sky) };
+        if (index % 3 == 0)
+        {
+            var icon = new FontIcon
+            {
+                Glyph = glyph,
+                Width = 41,
+                Height = 52,
+                Style = (Style)Application.Current.Resources["EgArtworkEmptyGlyphStyle"],
+                Foreground = new SolidColorBrush(Color(ink))
+            };
+            paper.Children.Add(icon);
+        }
+        else
+        {
+            var sun = new Ellipse { Width = 17, Height = 17, Fill = new SolidColorBrush(Color(ink.WithAlpha(210))) };
+            Canvas.SetLeft(sun, index % 2 == 0 ? 6 : 18);
+            Canvas.SetTop(sun, 9 + index * 2);
+            paper.Children.Add(sun);
+        }
+        var peak = index % 3 == 0 ? 39 : 22 + index;
+        paper.Children.Add(new Polygon
+        {
+            Points = [new(0, 42), new(11, peak + 5), new(19, peak + 9), new(32, peak), new(41, 37), new(41, 58), new(0, 58)],
+            Fill = Gradient(accent.Mix(night, .4), night)
+        });
+        paper.Children.Add(new Polygon
+        {
+            Points = [new(0, 46), new(13, 40 + index), new(26, 48), new(41, 42 - index), new(41, 58), new(0, 58)],
+            Fill = new SolidColorBrush(Color(night.WithAlpha(210)))
+        });
+        return new Viewbox { Stretch = Stretch.Fill, Child = paper };
     }
 
     // 封面画布自己按矩形裁海报墙，外框的圆角不会穿过 ContentPresenter 裁到它；
