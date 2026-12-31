@@ -7,9 +7,6 @@ using Momoka.Infrastructure;
 
 namespace Momoka.Configuration;
 
-/// <summary>本次加载仍需保护的原件。只有重新加载才能解除，区别于可重试的普通写入失败。</summary>
-public enum SettingsSavePause { None, OriginalUnavailable, LegacyProtection }
-
 /// <summary>
 /// Loads and saves settings.json. Load never throws: a corrupt file is preserved
 /// under a new name and the app starts on defaults rather than refusing to launch.
