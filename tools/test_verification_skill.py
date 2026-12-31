@@ -2135,12 +2135,21 @@ class VerificationSkillTests(unittest.TestCase):
     def test_title_search_and_site_confirmation_guidance(self) -> None:
         recipe = read(FEATURES / "library-search.md")
         self.assertLessEqual({"InspectLibrary", "InspectResources", "搜索来源"}, set(HANDLE.findall(recipe)))
+        self.assertIn("[标题栏最近搜索](library-search.md#标题栏最近搜索)", self.index)
+        self.assertIn("TitleSearchBox", HANDLE.findall(recipe))
+        structure = read(ROOT / "docs/源码结构.md")
+        for filename in ("TitleSearchHistory.cs", "TitleSearchBar.cs", "LibraryPage.SearchInput.cs"):
+            self.assertIn(f"(../src/Momoka.Shell/Views/{filename})", structure)
+        self.assertRegex(recipe, r"程序化焦点.*不展开")
+        self.assertRegex(recipe, r"删除.*重新展开.*仍在当前页")
         roles = read(ROOT / "docs/前端一致性.md")
         guide = read(ROOT / "docs/开发与验证.md")
         search = guide.split("### 搜索页紧凑布局与站点记忆", 1)[1].split("\n##", 1)[0]
         for text in (recipe, roles, search):
             self.assertRegex(text, r"700 DIP.*固定在.*标题栏.*600 DIP.*低于 700 DIP.*放大镜.*页内")
-            self.assertIn("亚克力", text)
+            self.assertRegex(text, r"点击.*Tab.*亚克力.*最近搜索.*当前页")
+            self.assertRegex(text, r"历史词.*回车.*查询按钮.*进入搜索页")
+            self.assertNotRegex(text, r"点击(?:或选择来源)?进入搜索页")
         self.assertRegex(guide, r"focusMs.*focused.*searchFixed=true.*历史样本.*searchMotion.*searchCompleted.*不能.*混比")
         self.assertRegex(roles, r"精确资源面板.*片名空间不足时，搜索按钮换行")
         policy = read(ROOT / "docs/rules/架构与代码规范.md")

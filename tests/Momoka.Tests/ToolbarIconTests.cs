@@ -150,9 +150,10 @@ internal static class ToolbarIconTests
             var home = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels", "HomeViewModel.cs"));
             Assert.Contains("_actions.TryOpenLibrary(id, shelf.Source);", home);
         });
-        TestHarness.Test("标题框保留原生编辑与查询键，按页动态接线", () =>
+        TestHarness.Test("标题框保留原生查询键，历史项单独提供可访问的移除操作", () =>
         {
-            var box = Named(Shell(), "TitleSearchBox");
+            var document = Shell();
+            var box = Named(document, "TitleSearchBox");
             Assert.Equal("AutoSuggestBox", box.Name.LocalName);
             Assert.Equal("OnTitleSearchGotFocus", box.Attribute("GotFocus")?.Value);
             Assert.Null(box.Attribute("TextChanged"));
@@ -161,6 +162,13 @@ internal static class ToolbarIconTests
             Assert.Equal("Center", box.Attribute("HorizontalAlignment")?.Value);
             Assert.Equal("Collapsed", box.Attribute("Visibility")?.Value);
             Assert.Equal("搜索媒体库、订阅等", box.Attribute("PlaceholderText")?.Value);
+            Assert.Equal("Term", box.Attribute("TextMemberPath")?.Value);
+            Assert.Equal("False", box.Attribute("UpdateTextOnSelect")?.Value);
+            var remove = Named(document, "RemoveTitleHistory");
+            Assert.True(remove.Ancestors().Contains(box));
+            Assert.Equal("{x:Bind RemoveCommand}", remove.Attribute("Command")?.Value);
+            Assert.Equal("{x:Bind RemoveVisibility}", remove.Attribute("Visibility")?.Value);
+            Assert.Equal("{x:Bind RemoveLabel}", remove.Attribute("AutomationProperties.Name")?.Value);
         });
         TestHarness.Test("标题栏搜索：宽窗固定居中，窄窗仅在搜索页收起放大镜", () =>
         {
@@ -177,11 +185,8 @@ internal static class ToolbarIconTests
             Assert.Contains("ActualWidth < 700 && TitleSearchPage is null", method);
             Assert.Contains("Math.Clamp(ActualWidth - 2 * (CaptionRoom() + 72), 200, 600)", method);
             Assert.Contains("Sync(shown, _settings?.Settings.MoviePilot.Enabled == true)", method);
-            var page = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "LibraryPage.xaml.cs"));
-            Assert.Contains("input.QuerySubmitted += OnSearchSubmitted", page);
-            Assert.Contains("old.QuerySubmitted -= OnSearchSubmitted", page);
-            Assert.Contains("input.TextChanged += OnSearchTextChanged", page);
-            Assert.Contains("old.TextChanged -= OnSearchTextChanged", page);
+            Assert.Contains("_searchHistory?.Reset()", method);
+            Assert.Contains("TitleSearchBox.Visibility = Visibility.Collapsed", method);
         });
         TestHarness.Test("标题栏收藏：爱心字形默认收着，没有收藏时不出现在那一排", () =>
         {

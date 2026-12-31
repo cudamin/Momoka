@@ -72,7 +72,7 @@ public sealed partial class LibraryPage
             && _searchInputGuard?.IsComposing != true) ApplySearchEdit(sender.Text);
     }
 
-    private void ApplySearchEdit(string? text)
+    internal void ApplySearchEdit(string? text)
     {
         if (!string.Equals(text, ViewModel.SearchText, StringComparison.Ordinal))
             _ = SearchTypingAsync(text ?? string.Empty);

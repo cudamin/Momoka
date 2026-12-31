@@ -87,6 +87,29 @@ internal sealed partial class ShellNavigationProbe
 
             await fixture.SelectAsync();
             await EnterSidebarAsync(shell);
+            var title = Get<AutoSuggestBox>(shell, "TitleSearchBox");
+            var editor = PanelPart<TextBox>(title, "TextBox");
+            var connection = fixture.Session.Capture().Connection;
+            RecentSearch.Remember(fixture.Settings.Ui, connection, "离线关键词");
+            Require(editor.Focus(FocusState.Programmatic) && !title.IsSuggestionListOpen,
+                "标题栏程序聚焦时不应打开历史");
+            Require(FocusManager.TryMoveFocus(FocusNavigationDirection.Previous,
+                new FindNextElementOptions { SearchRoot = shell.XamlRoot.Content }), "无法定位标题框前一个焦点");
+            await PressShortcutAsync(_window.Handle, VirtualKey.Tab);
+            Require(ReferenceEquals(FocusManager.GetFocusedElement(shell.XamlRoot), editor)
+                && title.IsSuggestionListOpen && shell.Pages.Content is HomePage, "Tab 到访未在主页展开标题搜索历史");
+            await PressShortcutAsync(_window.Handle, VirtualKey.Escape);
+            Require(!title.IsSuggestionListOpen && shell.Pages.Content is HomePage
+                && ReferenceEquals(FocusManager.GetFocusedElement(shell.XamlRoot), editor), "Esc 未在原页收起标题历史并保留输入焦点");
+            await PressShortcutAsync(_window.Handle, VirtualKey.Number1);
+            await UntilAsync(() => title.Text == "1");
+            Require(!title.IsSuggestionListOpen && shell.Pages.Content is HomePage,
+                $"无匹配词时页面为 {shell.Pages.Content?.GetType().Name}，列表展开={title.IsSuggestionListOpen}");
+            await PressShortcutAsync(_window.Handle, VirtualKey.Enter);
+            await UntilAsync(() => shell.Pages.Content is LibraryPage { IsReady: true } submitted
+                && submitted.SearchState.IsSearch && submitted.ViewModel.SearchText == "1" && submitted.ViewModel.Cards.Count == 2);
+            Read("title-history-tab-escape-submit");
+            await GoHomeAsync();
             await FocusNavigationAsync();
             await CheckBrowseGuideAsync(shell);
             Read("browse-guide-closed");

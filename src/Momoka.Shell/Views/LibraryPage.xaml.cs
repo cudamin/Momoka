@@ -1650,26 +1650,15 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         var focused = SearchInputFocused;
         DetachSearchTextBox();
-        if (_titleInput is { } old)
-        {
-            old.GotFocus -= OnSearchInputGotFocus;
-            old.QuerySubmitted -= OnSearchSubmitted;
-            old.TextChanged -= OnSearchTextChanged;
-        }
+        // 标题框在导航前后始终由同一个输入法守卫处理，不能在回车按下和抬起之间换手。
         _titleInput = input;
         _refreshTitle = refresh;
-        if (input is not null)
-        {
-            input.Text = ViewModel.SearchText;
-            input.GotFocus += OnSearchInputGotFocus;
-            input.QuerySubmitted += OnSearchSubmitted;
-            input.TextChanged += OnSearchTextChanged;
-        }
+        if (input is not null) input.Text = ViewModel.SearchText;
         SearchEntry.Visibility = input is null ? Visibility.Visible : Visibility.Collapsed;
         if (_released || _request?.IsSearch != true) return;
         ApplyHeaderLayout();
         if (focused) SearchEditor.Focus(FocusState.Programmatic);
-        if (SearchInputFocused) WatchEditor(FocusManager.GetFocusedElement(XamlRoot));
+        if (input is null && SearchInputFocused) WatchEditor(FocusManager.GetFocusedElement(XamlRoot));
     }
 
     /// <summary>实际焦点在不在搜索框的模板 TextBox 里（AutoSuggestBox 自己的 FocusState 不反映这一点）。</summary>
@@ -1767,7 +1756,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     }
 
     // 来源是用户明确选的分段，连接变化不能偷偷把 MP / AniBT 查询改成媒体库查询。
-    private void CancelTyping()
+    internal void CancelTyping()
     {
         _typing?.Cancel();
         _typing = null;

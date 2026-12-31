@@ -23,6 +23,7 @@
 | [通用弹窗](dialogs.md) | `InspectOutsideDismiss` | 内部操作保留弹窗；关闭或点外后回原页 | 2026-12-12 首次证明通过打开、内部按钮、关闭与重开；点外、下拉和菜单待验，历史证据见 PROGRESS |
 | [更多表单与设置实屏](dialogs.md#更多表单与设置实屏) | `InspectMoreFormsReference` | 同一控件切换主题并恢复，取消后无写入 | 仅按本轮主屏和 UIA 回执判定，实际键鼠另验 |
 | [更多表单键鼠取消](dialogs.md#更多表单键鼠取消) | `InspectMoreFormsInput` | 标题与锁定间往返，撤销后再清空，点外取消不穿透 | 须有同轮九步输入和取消回执，读屏另验 |
+| [标题栏最近搜索](library-search.md#标题栏最近搜索) | `search` 分区的匿名主窗口 | 展开、筛选、切换来源和删除单条时留在当前页，选词或提交后进入搜索页 | 核对分区回执和主屏截图，实际点击与 Tab 另验 |
 | [媒体库搜索](library-search.md) | `InspectLibrary` | 用户输入提交后查询词与结果同屏，能再次搜索 | 待验 |
 | [海报预览首键](library-search.md#海报预览首键) | `InspectPreviewKeyboard` | 分两次打开预览，分别按 Tab 与 Shift+Tab，核对焦点归还和零播放 | 待验，直接聚焦不能代替真实按键 |
 | [键盘登录到设置](library-search.md#键盘登录到设置) | `InspectKeyboardJourneyManual` | 从匿名登录切换来源，按 Enter 从窄窗搜索到详情，再经侧栏打开独立设置窗并返回原结果 | 待验，续跑只记实际输入的步骤 |

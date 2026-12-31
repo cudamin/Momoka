@@ -157,7 +157,7 @@ internal sealed partial class ShellNavigationProbe
                 await CaseAsync("音乐分区快切、搜索、刷新与离页中断", MusicSectionMotionAsync, 45, section: ShellProbeSections.Music);
                 await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
                 await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
-                await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
+                await CaseAsync("标题搜索框：程序化焦点不展开、打开历史后提交导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
                 return;
             }
             if (_options.ProbeSections is { Count: 1 } motionOnly && motionOnly.Contains(ShellProbeSections.Motion))
@@ -225,6 +225,7 @@ internal sealed partial class ShellNavigationProbe
                     ? ShellProbeSections.MicroMotion : ShellProbeSections.Library);
             await CaseAsync("媒体库搜索人物、合集、播放列表与实际导航", LibraryDiscoverySearchAsync, 90, section: TabSection(ShellProbeSections.Search));
             await CaseAsync("标题搜索：新建和复用页保留标题输入框、切换来源、提交并缩放", TitleSearchNavigationAsync, 60, section: ShellProbeSections.Search);
+            await CaseAsync("标题搜索：亚克力历史、筛选、单删和选择关键词", TitleSearchHistoryAsync, 45, section: ShellProbeSections.Search);
             await CaseAsync("Plex 人物题材身份与同库作品导航", LibraryDiscoveryPeopleAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("人物页：资料、作品带、影视作品与人物菜单", PersonPageAsync, 90, section: ShellProbeSections.PersonLayout);
             await CaseAsync("人物页：演职人员卡到人物页关联动画", PersonTransitionAsync, 60, section: ShellProbeSections.Person);
@@ -243,7 +244,7 @@ internal sealed partial class ShellNavigationProbe
                 await CaseAsync("更新横幅键盘聚焦暂停与离焦自动关闭", () => UpdateBannerAsync(checkFocus: true), 35, section: ShellProbeSections.Shell);
             await CaseAsync("更新横幅、手动预发布与下载链接", () => UpdateBannerAsync(checkFocus: false), 30, section: ShellProbeSections.Shell);
             await CaseAsync("登录页两步流程、主题与宽窄布局", SignInAppearanceAsync, 45, section: ShellProbeSections.Shell);
-            await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
+            await CaseAsync("标题搜索框：程序化焦点不展开、打开历史后提交导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
             await CaseAsync("侧边栏媒体库预览封面按钮与宽窄布局", SidebarLibraryPreviewAsync, 30, section: ShellProbeSections.Shell);
             await CaseAsync("图标栏静止预览、晚图与播放键折返", SidebarPreviewPointerAsync, 45, section: ShellProbeSections.SidebarPointer, requiresPointer: true);
             await CaseAsync("主页固定侧栏与标题栏、滚动焦点和原生三键", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell);

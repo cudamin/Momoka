@@ -310,10 +310,16 @@ public sealed partial class LibraryViewModel
     {
         if (!_active || row.Card.Scope is not { IsAvailable: true } scope || _settings is null) return;
         RecentSearch.Remove(_settings.Settings.Ui, scope.Connection, row.Entry);
+        ForgetRecentRow(row);
+        SaveSearchHistory();
+    }
+
+    // 标题栏在其他来源也能删记录，此时媒体库查询已暂停，但缓存行仍要同步移除。
+    internal void ForgetRecentRow(RecentSearchRow row)
+    {
         row.Card.AbandonPoster();
         RecentSearches.Remove(row);
         AnnounceLayout(nameof(ClearRecentVisibility), nameof(NoRecentVisibility));
-        SaveSearchHistory();
     }
 
     [RelayCommand]

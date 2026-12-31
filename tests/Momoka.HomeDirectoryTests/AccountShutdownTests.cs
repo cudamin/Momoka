@@ -14,6 +14,28 @@ internal static class AccountShutdownTests
 {
     internal static void Register(Action<string, Func<Task>> test)
     {
+        test("标题搜索：来源通知即使延后刷新目录也要先清空草稿，切换账号时解除旧页绑定", () => Run(async () =>
+        {
+            using var f = new Fixture("player");
+            f.Transport.Hold = false;
+            await f.SignIn();
+            await Task.Yield();
+            var home = f.Shell.ContentFrame.Content;
+            Assert.True(home is HomePage);
+            f.Shell.SearchHistoryResets.Clear();
+            f.Shell.BeginSourceOperation();
+            f.Shell.ReplaySourcesChanged();
+            Assert.True(f.Shell.SearchHistoryResets is [false], "等待来源变更完成时应先清空草稿，保留当前页绑定");
+            Assert.True(ReferenceEquals(home, f.Shell.ContentFrame.Content));
+            f.Shell.FinishSourceOperation();
+
+            f.Shell.SearchHistoryResets.Clear();
+            await f.Shell.SwitchForTest(f.Server, new AccountProfile { Id = "other-account" });
+            Assert.True(f.Shell.LoginVisible);
+            Assert.Null(f.Shell.ContentFrame.Content);
+            Assert.True(f.Shell.SearchHistoryResets is [true], "切换到待登录账号时应清空旧草稿并解除搜索页绑定");
+            Assert.Equal(1, f.Transport.Authentications, "没有保存凭据的新账号不得自动登录");
+        }));
         test("关闭账号：等待播放器停止前解除弹幕匹配失败提示", () => Run(async () =>
         {
             using var f = new Fixture("player");

@@ -107,6 +107,7 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
     /// </summary>
     private EmbySession? _session;
     private readonly TitleSearchBar _searchBar;
+    private TitleSearchHistory? _searchHistory;
     private ISettingsService? _settings;
     private readonly ServersViewModel _accountMode = new();
     private readonly LoadGeneration _aggregateLoads = new();
@@ -204,6 +205,7 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
 
         ContentFrame.Navigating += (_, args) =>
         {
+            _searchHistory?.Reset();
             CloseMoviePilotSearch();
             var returning = args.NavigationMode == Microsoft.UI.Xaml.Navigation.NavigationMode.Back
                 && ContentFrame.Content is DetailPage detail && CardDetailTransition.BeginReturn(detail);
@@ -256,7 +258,7 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
         ThemeHost.Register(this);
         // 音乐页的标题栏仍用深色。搜索框底色跟随应用，原生占位文字和图标也要跟随。
         ThemeHost.Register(TitleSearchHost);
-        _searchBar = new TitleSearchBar(TitleSearchBox, TitleSearchSource, ActivateTitleSearch, () => TitleSearchPage);
+        _searchBar = new TitleSearchBar(TitleSearchBox, TitleSearchSource, OpenSearch, () => TitleSearchPage);
 
         PaintTitleActions();
         WireTitleFeedback();
@@ -464,14 +466,16 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
     }
 
     /// <summary>
-    /// 标题搜索框的指针入口：按下那一下就算用户要到搜索页，和 2026-11-14「点它进搜索页」同一条路。
+    /// 只为编辑区展开历史，清空、搜索和删除按钮各自处理按下。
     /// 内层 TextBox 会把 PointerPressed 标掉，所以接线时带 <c>handledEventsToo</c>。
     /// </summary>
     private void OnTitleSearchPointerPressed(object sender, PointerRoutedEventArgs args)
     {
         var point = args.GetCurrentPoint(TitleSearchBox);
-        if (point.PointerDeviceType != PointerDeviceType.Mouse || point.Properties.IsLeftButtonPressed)
-            ActivateTitleSearch();
+        if (point.PointerDeviceType == PointerDeviceType.Mouse && !point.Properties.IsLeftButtonPressed) return;
+        for (var node = args.OriginalSource as DependencyObject; node is not null && node != TitleSearchBox; node = VisualTreeHelper.GetParent(node))
+            if (node is ButtonBase or ListViewItem) return;
+        ActivateTitleSearch();
     }
 
     /// <summary>
@@ -782,6 +786,8 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
         _services = services;
         _session = services.GetRequiredService<EmbySession>();
         _settings = services.GetRequiredService<ISettingsService>();
+        _searchHistory = new TitleSearchHistory(TitleSearchBox, _searchBar, _session, _settings,
+            () => Notify(UiText.Translate("最近搜索暂未保存，重启后可能丢失。"), InfoBarSeverity.Warning));
         _settings.SaveStateChanged += (_, _) => DispatcherQueue.TryEnqueue(RefreshAccountModeVisibility);
         OnSidebarPreferencesChanged(Settings.Ui);
         _capabilities = services.GetRequiredService<IServerCapabilities>();
@@ -2589,7 +2595,11 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
             TitleSearchBox.Visibility = Visibility.Visible;
         }
         _searchBar?.Sync(shown, _settings?.Settings.MoviePilot.Enabled == true);
-        if (!shown) TitleSearchBox.Visibility = Visibility.Collapsed;
+        if (!shown)
+        {
+            _searchHistory?.Reset();
+            TitleSearchBox.Visibility = Visibility.Collapsed;
+        }
         // 窄窗（< 700px）侧边栏模式下正中搜索框收起，放开标题栏左排放大镜；搜索页自身已有输入框时收起。
         SearchButton.Visibility = buttonVisibility;
         TitleUtilities.Visibility = utilitiesVisibility;
@@ -3218,6 +3228,7 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
     private void OnSourcesChanged()
     {
         if (_closing) return;
+        _searchHistory?.Reset();
         SignIn.ViewModel.RefreshSessionText();
         if (_accountMode.Busy && Settings.AggregateMode != _accountMode.AggregateMode)
         {
@@ -3296,6 +3307,7 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
     /// </summary>
     private void ReleaseContent()
     {
+        _searchHistory?.Reset(detach: true);
         CloseMoviePilotSearch();
         _browsePresentation.Stop();
         if (ContentFrame.Content is IShellContent page) page.Release();

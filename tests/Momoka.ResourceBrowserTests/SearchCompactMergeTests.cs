@@ -10,7 +10,7 @@ internal static class SearchCompactMergeTests
 
     internal static void Register(string sourceRoot)
     {
-        Test("标题搜索：宽窗保留原生输入，切入搜索页接管输入事件，离开时解绑", () =>
+        Test("标题搜索：宽窗保留原生输入，标题栏跨页共用同一组编辑与提交事件", () =>
         {
             var shell = Load(sourceRoot, "ShellPage.xaml");
             var input = Named(shell, "TitleSearchBox");
@@ -18,10 +18,9 @@ internal static class SearchCompactMergeTests
             Assert.Equal("OnTitleSearchGotFocus", input.Attribute("GotFocus")?.Value);
             CheckSearchTextAlignment(shell, LoadStyles(sourceRoot), "TitleSearchBox");
             var title = ReadView(sourceRoot, "ShellPage.Search.cs");
-            Assert.Contains("if (TitleSearchPage is not null) return", title);
-            Assert.Contains("OpenSearch()", title);
             var owner = ReadView(sourceRoot, "ShellPage.xaml.cs");
-            Assert.Contains("new TitleSearchBar(TitleSearchBox, TitleSearchSource, ActivateTitleSearch", owner);
+            Assert.Contains("new TitleSearchBar(TitleSearchBox, TitleSearchSource, OpenSearch", owner);
+            Assert.Contains("new TitleSearchHistory(TitleSearchBox, _searchBar, _session, _settings", owner);
             Assert.Contains("searchBoxArea && ActualWidth >= 700", owner);
             Assert.Contains("TitleSearchBox.Width = Math.Clamp(ActualWidth - 2 * (CaptionRoom() + 72), 200, 600)", owner);
             Assert.Contains("Sync(shown, _settings?.Settings.MoviePilot.Enabled == true)", owner);
@@ -33,12 +32,15 @@ internal static class SearchCompactMergeTests
             Assert.Contains("SearchEditor => _titleInput ?? SearchInput", page);
             Assert.Contains("SearchEntry.Visibility = input is null ? Visibility.Visible : Visibility.Collapsed", page);
             Assert.Contains("input.Text = ViewModel.SearchText", page);
-            foreach (var (action, handler) in new[] { ("GotFocus", "OnSearchInputGotFocus"),
-                ("QuerySubmitted", "OnSearchSubmitted"), ("TextChanged", "OnSearchTextChanged") })
+            var history = ReadView(sourceRoot, "TitleSearchHistory.cs");
+            foreach (var action in new[] { "GotFocus", "QuerySubmitted", "TextChanged" })
             {
-                Assert.Contains($"old.{action} -= {handler}", page);
-                Assert.Contains($"input.{action} += {handler}", page);
+                Assert.Equal(1, history.Split($"box.{action} +=").Length - 1, action);
+                Assert.DoesNotContain($"input.{action} +=", page);
             }
+            Assert.Contains("_guard.TakeQuerySubmitted()", history);
+            Assert.Contains("_bar.Page?.ApplySearchEdit(text)", history);
+            Assert.Contains("_bar.Submit(text)", history);
             Assert.DoesNotContain("TitleSearchTransition", title + page);
         });
         Test("标题搜索从侧栏主页回退时验证隐藏的箭头与可用的返回命令", () =>
@@ -143,8 +145,8 @@ internal static class SearchCompactMergeTests
             Assert.Contains("Show(_request?.IsSearch == true && _settings?.Settings.MoviePilot.Enabled == true)", vm);
             var bar = ReadView(sourceRoot, "TitleSearchBar.cs");
             Assert.Contains("_source.Visibility = shown && enabled ? Visibility.Visible : Visibility.Collapsed", bar);
-            Assert.Contains("current()?.ChooseSearchSource(selected)", bar);
-            Assert.Contains("_page?.SelectedSearchSource ?? 0", bar);
+            Assert.Contains("_page.ChooseSearchSource(source.SelectedIndex)", bar);
+            Assert.Contains("_page?.SelectedSearchSource ?? _draftSource", bar);
             var performanceProbe = File.ReadAllText(Path.Combine(sourceRoot,
                 "src/Momoka.Shell/ShellNavigationProbe.Performance.cs"));
             Assert.Contains("Get<object?>(normal, \"SourceTabs\") is null", performanceProbe);

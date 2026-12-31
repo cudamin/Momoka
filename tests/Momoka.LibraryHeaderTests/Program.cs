@@ -40,20 +40,78 @@ internal static class Program
             shell.Chrome.Visibility = shell.ContentHost.Visibility = Visibility.Visible;
             Assert.True(shell.BrowsingShortcutsEnabled);
         });
-        Test("标题框再次激活复用当前搜索页", () =>
+        Test("标题框：主动激活和 Tab 展开历史，恢复焦点、提交键和弹层不触发", () =>
         {
             var shell = new ShellPage();
+            shell.ReceiveTitleFocus(shell.Box.Editor, tab: false);
+            shell.ReceiveTitleFocus(new Button(), tab: true);
+            Assert.Equal(0, shell.HistoryOpens);
+            shell.ReceiveTitleFocus(shell.Box.Editor, tab: true);
+            Assert.Equal(1, shell.HistoryOpens);
             shell.FocusTitle();
-            Assert.Equal(1, shell.Navigations);
+            Assert.Equal(2, shell.HistoryOpens);
+            shell.MoviePilotSearch = new(true);
             shell.FocusTitle();
-            Assert.Equal(1, shell.Navigations);
+            Assert.Equal(2, shell.HistoryOpens);
+            Assert.Equal(0, shell.Navigations);
+        });
+        Test("标题搜索：草稿来源在切换前保留，重置或关闭 MoviePilot 后按媒体库提交", () =>
+        {
+            foreach (var reset in new[] { true, false })
+            {
+                var shell = new ShellPage();
+                shell.Bar.Sync(true, true);
+                shell.Source.SelectedIndex = 3;
+                shell.Box.Text = "旧词";
+                shell.Box.Width = 360;
+                shell.Box.Resize();
+                Assert.Equal(3, shell.Source.SelectedIndex);
+                Assert.Equal("输入片名", shell.Box.PlaceholderText);
+                if (reset) shell.Bar.ClearDraft();
+                else shell.Bar.Sync(true, false);
+                shell.Bar.Sync(true, true);
+                Assert.Equal(reset ? "" : "旧词", shell.Box.Text);
+                Assert.Equal(0, shell.Source.SelectedIndex);
+                Assert.Equal("搜索媒体库、订阅等", shell.Box.PlaceholderText);
+                Assert.Equal(0, shell.Navigations);
+                shell.Bar.Submit("新词");
+                Assert.Equal((0, "新词"), shell.Page!.Submissions.Single());
+                Assert.Equal(0, shell.Page.Edits.Count, "媒体库只走提交，避免再触发一次输入防抖");
+            }
+        });
+        Test("标题搜索：新页加载后只提交一次，页面切换或复用后丢弃旧词", () =>
+        {
+            foreach (var state in new[] { "current", "left", "reused" })
+            {
+                var shell = new ShellPage { DelayLoad = true };
+                shell.Bar.Sync(true, true);
+                shell.Source.SelectedIndex = 1;
+                shell.Bar.Submit("星旅");
+                var page = shell.Page!;
+                Assert.Equal(1, shell.Navigations);
+                Assert.Equal(0, page.Submissions.Count);
+                if (state == "left") shell.Page = null;
+                if (state == "reused") page.NavigationRequest = new();
+                page.Load();
+                page.Load();
+                if (state == "current")
+                {
+                    Assert.Equal((1, "星旅"), page.Submissions.Single());
+                    Assert.Equal("星旅", page.Edits.Single());
+                }
+                else
+                {
+                    Assert.Equal(0, page.Submissions.Count, state);
+                    Assert.Equal(0, page.Edits.Count, state);
+                }
+            }
         });
         Test("标题搜索：MP 关闭时收回所有来源留白，重新开启和窗口切换无重复导航", () =>
         {
             var shell = new ShellPage();
-            var box = new AutoSuggestBox { Width = 600, PlaceholderText = "搜索媒体库、订阅等" };
-            var source = new ComboBox();
-            var bar = new TitleSearchBar(box, source, shell.FocusTitle, () => shell.Page);
+            var box = shell.Box;
+            var source = shell.Source;
+            var bar = shell.Bar;
             bar.Sync(true, false);
             box.Load();
             Assert.Equal("搜索媒体库", box.PlaceholderText);
@@ -67,10 +125,17 @@ internal static class Program
             source.SelectedIndex = 2;
             bar.Sync(true, true);
             source.Close();
+            Assert.Equal(0, shell.Navigations);
+            Assert.Equal(2, source.SelectedIndex);
+            Assert.Equal(FocusState.Programmatic, box.FocusState);
+            Assert.Equal(160d, box.Editor.Padding.Left);
+            box.Text = "海岸";
+            bar.Submit(box.Text);
+            bar.Sync(true, true);
             var page = shell.Page!;
+            Assert.Equal((2, "海岸"), page.Submissions.Single());
             Assert.Equal(2, page.SelectedSearchSource);
             Assert.Equal(1, shell.Navigations);
-            Assert.Equal(FocusState.Programmatic, box.FocusState);
             Assert.Equal(8d, page.PageRoot.Margin.Top);
             Assert.Equal(Visibility.Collapsed, page.SourceTabs.Visibility);
             Assert.Equal(160d, box.Editor.Padding.Left);
@@ -85,9 +150,14 @@ internal static class Program
             bar.Sync(true, true);
             Assert.Equal(box, page.SearchEditor);
             Assert.Equal(2, source.SelectedIndex);
-            page.ChooseSearchSource(4);
+            source.SelectedIndex = 4;
             Assert.Equal(96d, source.Width);
             Assert.Equal(108d, box.Editor.Padding.Left);
+            bar.Submit("长夜");
+            Assert.Equal(page, shell.Page);
+            Assert.Equal(2, page.Submissions.Count);
+            Assert.Equal((4, "长夜"), page.Submissions.Last());
+            Assert.True(page.Edits is ["海岸", "长夜"]);
             page.ChooseSearchSource(0);
             bar.Sync(true, false);
             Assert.Equal(Visibility.Collapsed, source.Visibility);

@@ -155,7 +155,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     await MeasureAsync("search-open", () =>
                     {
-                        Call(app, "ActivateTitleSearch");
+                        app.OpenSearch();
                         searchReused = ReferenceEquals(prior, app.Pages.Content);
                         return Task.CompletedTask;
                     }, () => app.Pages.Content is LibraryPage { IsReady: true } page

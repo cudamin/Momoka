@@ -150,14 +150,26 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(title);
             var before = Bounds(title, shell);
             var prior = frame.Content;
+            var priorDepth = frame.BackStackDepth;
             Call(shell, "ActivateTitleSearch");
+            await LayoutAsync(title);
+            Require(title.IsSuggestionListOpen && ReferenceEquals(prior, frame.Content) && priorDepth == frame.BackStackDepth,
+                "展开搜索历史时意外离开原页面或改变了导航栈");
+            var editor = PanelPart<TextBox>(title, "TextBox");
+            var query = PanelPart<Button>(title, "QueryButton");
+            editor.Text = "星旅";
+            await UntilAsync(() => title.Text == "星旅");
+            Require(PanelVisible(query) && query.IsEnabled && shell.CurrentTag != LibraryRequest.SearchTag,
+                "标题框输入时提前搜索或查询按钮不可用");
+            InvokeButton(query);
             await UntilAsync(() => frame.Content is LibraryPage { IsLoaded: true, IsReady: true } page && page.SearchState.IsSearch);
             var search = (LibraryPage)frame.Content;
+            await UntilAsync(() => search.ViewModel.SearchText == "星旅" && search.ViewModel.Cards.Count == 2 && !search.ViewModel.Busy);
+            Require(!title.IsSuggestionListOpen && title.Text == "星旅", "首次提交后历史未关闭或关键词丢失");
             var input = Get<AutoSuggestBox>(search, "SearchInput");
             var tabs = Get<ComboBox>(search, "SourceTabs");
             var source = Get<ComboBox>(shell, "TitleSearchSource");
             await LayoutAsync(shell);
-            var editor = Descendants(title).OfType<TextBox>().Single(box => box.Name == "TextBox");
             var focused = ReferenceEquals(FocusManager.GetFocusedElement(shell.XamlRoot), editor);
             var reused = ReferenceEquals(prior, search);
             var box = Bounds(title, shell);
@@ -177,10 +189,10 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(title);
             Require(ReferenceEquals(search, frame.Content) && frame.BackStackDepth == depth
                 && ReferenceEquals(FocusManager.GetFocusedElement(shell.XamlRoot), editor), "再次激活标题搜索时重复导航或未返回原编辑框");
+            editor.Text = "星旅续集";
+            await UntilAsync(() => search.ViewModel.SearchText == "星旅续集" && search.ViewModel.Cards.Count == 2 && !search.ViewModel.Busy);
             editor.Text = "星旅";
-            await UntilAsync(() => search.ViewModel.SearchText == "星旅" && search.ViewModel.Cards.Count == 2 && !search.ViewModel.Busy);
-            var query = Descendants(title).OfType<Button>().Single(button => button.Name == "QueryButton");
-            Require(PanelVisible(query) && query.IsEnabled, "标题搜索框内没有可操作的查询按钮");
+            await UntilAsync(() => title.Text == "星旅");
             InvokeButton(query);
             await LayoutAsync(shell);
             await UntilAsync(() => !search.ViewModel.Busy && search.ViewModel.Cards.Count == 2 && title.Text == "星旅");
@@ -197,6 +209,133 @@ internal sealed partial class ShellNavigationProbe
                     && tabs.SelectedIndex == 0 && search.ViewModel.Cards.Count == 2 && search.SearchInputFocused, "恢复宽窗后标题搜索框、来源或结果没有恢复");
             }
             checks.Add(new { level = level.ToString(), gpu, reuse, reused, focused, box.Width, box.Y, results = search.ViewModel.Cards.Count });
+        }
+    }
+
+    private async Task TitleSearchHistoryAsync()
+    {
+        using var fixture = CreateFixture();
+        fixture.Settings.AggregateMode = false;
+        fixture.Settings.Ui.ShowHomeBanner = false;
+        var image = await FixtureImageAsync(400, 600);
+        var movies = HomeMovies("history-", 7, "匿名影片");
+        var homeReplies = HomeReplies(_ => image, latest: movies, resume: movies);
+        fixture.Transport.Reply = (request, token) => request.RequestUri!.AbsolutePath.EndsWith("/Shows/NextUp", StringComparison.Ordinal)
+            ? Task.FromResult(Items(0, 0)) : homeReplies(request, token);
+        var shell = AddSidebarShell(fixture);
+        var log = new List<string>();
+        try
+        {
+            await LayoutAtClientSizeAsync(shell, 1280, 800);
+            await fixture.SelectAsync();
+            await EnterSidebarAsync(shell);
+            var frame = shell.Pages;
+            var home = frame.Content;
+            var depth = frame.BackStackDepth;
+            var title = Get<AutoSuggestBox>(shell, "TitleSearchBox");
+            var editor = PanelPart<TextBox>(title, "TextBox");
+            var connection = fixture.Session.Capture().Connection;
+            var toggle = Get<Button>(shell, "NavToggleButton");
+            Require(toggle.Focus(FocusState.Keyboard) && editor.Focus(FocusState.Programmatic), "无法恢复标题编辑框焦点");
+            await LayoutAsync(shell);
+            Require(!title.IsSuggestionListOpen && AtHome(), "恢复焦点时自动展开或跳页");
+            var empty = await OpenAsync(1);
+            Require(empty.Items[0] is TitleSearchSuggestion { Entry: null } && !PanelVisible(RemoveButton(empty, 0)), "空历史未显示空态或出现了删除按钮");
+            await SaveProbeScreenAsync("title-search-history-empty-screen.png", PopupContaining(empty));
+            await LeaveAsync();
+            string[] terms = ["momoka", "minimax", "hills", "emby", "emby播放器"];
+            foreach (var term in terms.Reverse()) RecentSearch.Remember(fixture.Settings.Ui, connection, term);
+            Require(fixture.SettingsService.TrySave(), "未保存匿名关键词");
+            var list = await OpenAsync(terms.Length);
+            Require(Words(list).SequenceEqual(terms), "历史词顺序或内容错误");
+            var container = (Border)VisualTreeHelper.GetParent(list);
+            var popup = PopupContaining(list).Single();
+            log.Add($"surface={container.Background?.GetType().Name} width={container.ActualWidth} title={title.ActualWidth} inTree={popup.ShouldConstrainToRootBounds}");
+            await SaveSettledFrameAsync(container, "title-search-history-render.png");
+            await SaveProbeScreenAsync("title-search-history-screen.png", PopupContaining(list));
+            Require(popup.ShouldConstrainToRootBounds && container.Background is AcrylicBrush && Math.Abs(container.ActualWidth - title.ActualWidth) < 2,
+                "历史面板未使用同窗亚克力或未与输入框等宽");
+            editor.Text = "EMB";
+            await UntilAsync(() => list.Items.Count == 2);
+            Require(AtHome() && Words(list).SequenceEqual(terms.Skip(3)), "筛选时跳页或未按关键词匹配");
+            await SaveProbeScreenAsync("title-search-history-filter-screen.png", PopupContaining(list));
+            InvokeButton(PanelPart<Button>(editor, "DeleteButton"));
+            await UntilAsync(() => title.Text.Length == 0 && list.Items.Count == terms.Length);
+            await LayoutAsync(list);
+            var remove = RemoveButton(list, 1);
+            Require(new ButtonAutomationPeer(remove).GetName().Contains(terms[1], StringComparison.Ordinal), "移除按钮的读屏名称缺少对应词");
+            InvokeButton(remove);
+            await UntilAsync(() => RecentSearch.Read(fixture.Settings.Ui, connection).Count == 4);
+            Require(title.IsSuggestionListOpen && AtHome(), "删除历史时发生提交或收起");
+            await LeaveAsync();
+            list = await OpenAsync(4);
+            Require(Words(list).SequenceEqual(terms.Where(term => term != terms[1])), "重开时单删结果错误");
+            log.Add("empty=true filter=2 persisted=4 stayed=true");
+            var item = new ListViewItemDataAutomationPeer(list.Items[2], new ListViewAutomationPeer(list));
+            ((IInvokeProvider)item.GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => frame.Content is LibraryPage { IsReady: true, IsLoaded: true } page
+                && page.SearchState.IsSearch && page.ViewModel.SearchText == "emby" && page.ViewModel.Cards.Count == 2);
+            Require(!title.IsSuggestionListOpen && title.Text == "emby" && frame.BackStackDepth == depth + 1
+                && fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),
+                "选择历史词未正确提交一次或出现播放和写请求");
+            log.Add("chosen=emby results=2 navigations=1 plays=0 writes=0");
+            await SaveProbeScreenAsync("title-search-history-result-screen.png");
+
+            var results = (LibraryPage)frame.Content;
+            Call(shell, "ActivateTitleSearch");
+            await UntilAsync(() => title.IsSuggestionListOpen);
+            editor.Text = "embxx";
+            await UntilAsync(() => title.Text == "embxx" && !title.IsSuggestionListOpen);
+            editor.Text = "emb";
+            await UntilAsync(() => title.IsSuggestionListOpen && Suggestions().Items.Count == 2);
+            Require(ReferenceEquals(frame.Content, results), "从无匹配恢复历史时重复导航");
+            log.Add("filterRestored=true");
+            InvokeButton(PanelPart<Button>(editor, "DeleteButton"));
+            await UntilAsync(() => results.ViewModel.RecentSearches.Count == 4 && title.Text.Length == 0);
+            fixture.Settings.MoviePilot.Enabled = true;
+            var source = Get<ComboBox>(shell, "TitleSearchSource");
+            await UntilAsync(() => PanelVisible(source));
+            await SelectSearchSourceAsync(source, 2);
+            await UntilAsync(() => results.SelectedSearchSource == 2);
+            Call(shell, "ActivateTitleSearch");
+            await LayoutAsync(shell);
+            var loaded = Suggestions();
+            await UntilAsync(() => loaded.ContainerFromIndex(0) is ListViewItem { IsLoaded: true });
+            InvokeButton(RemoveButton(loaded, 0));
+            await UntilAsync(() => results.ViewModel.RecentSearches.Count == 3 && RecentSearch.Read(fixture.Settings.Ui, connection).Count == 3);
+            Require(ReferenceEquals(frame.Content, results) && results.SelectedSearchSource == 2,
+                "非媒体库来源移除历史时改变了页面或来源");
+            log.Add("inactiveLibraryRemoved=true remaining=3");
+
+            bool AtHome() => ReferenceEquals(frame.Content, home) && home is HomePage && frame.BackStackDepth == depth;
+            static IEnumerable<string> Words(ListView list) => list.Items.OfType<TitleSearchSuggestion>().Select(row => row.Term);
+            static Button RemoveButton(ListView list, int index) => PanelPart<Button>(list.ContainerFromIndex(index), "RemoveTitleHistory");
+            ListView Suggestions() => VisualTreeHelper.GetOpenPopupsForXamlRoot(shell.XamlRoot)
+                .SelectMany(popup => Descendants(popup.Child)).OfType<ListView>().Single(view => view.Name == "SuggestionsList");
+            async Task LeaveAsync()
+            {
+                Require(toggle.Focus(FocusState.Keyboard), "无法移出标题编辑框");
+                await UntilAsync(() => !title.IsSuggestionListOpen);
+                Require(AtHome(), "离开面板时意外跳转");
+            }
+            async Task<ListView> OpenAsync(int count)
+            {
+                Call(shell, "ActivateTitleSearch");
+                await LayoutAsync(shell);
+                var suggestions = Suggestions();
+                await UntilAsync(() => suggestions.ContainerFromIndex(count - 1) is ListViewItem { IsLoaded: true, ActualHeight: > 0 });
+                Require(AtHome() && title.IsSuggestionListOpen && suggestions.Items.Count == count, "展开搜索历史时跳页或条数不符");
+                log.Add($"opened={count} atHome=true");
+                return suggestions;
+            }
+        }
+        finally
+        {
+            await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, "title-search-history.txt"), log);
+            Call(shell, "StopMoviePilotMonitoring");
+            shell.Favorites.Dispose();
+            RemoveProbeShell(shell);
+            ResizeInspect(1420, 980);
         }
     }
 
@@ -396,7 +535,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>
     /// 2026-11-28 用户报「主页标题栏切换媒体库/账号会自动进搜索页」：换账号时内容页和账号菜单先被拆掉，
     /// 框架把焦点退给标题搜索框；旧实现把「焦点到了」当成一次点击。这条只钉住那一类焦点不算激活，
-    /// 以及指针/键盘两个入口共同调用的 <c>ActivateTitleSearch</c> 仍然把人送进搜索页。
+    /// 以及主动打开历史仍在原页，只有提交才进入搜索页。
     /// </summary>
     private async Task TitleSearchActivationAsync()
     {
@@ -427,12 +566,15 @@ internal sealed partial class ShellNavigationProbe
             Require(titleSearch.Focus(FocusState.Programmatic), "标题搜索框不能获得焦点");
             await Task.Delay(300);
             await LayoutAsync(shell);
-            Require(shell.CurrentTag != LibraryRequest.SearchTag && frame.Content is HomePage,
+            Require(!titleSearch.IsSuggestionListOpen && shell.CurrentTag != LibraryRequest.SearchTag && frame.Content is HomePage,
                 $"程序化焦点被当成了点击（{shell.CurrentTag}）");
             var titleFocus = CheckTrailingSearch(titleSearch, "title-focus", true);
             await SaveProbeScreenAsync("search-title-focus-screen.png");
 
             Call(shell, "ActivateTitleSearch");
+            await LayoutAsync(titleSearch);
+            Require(titleSearch.IsSuggestionListOpen && frame.Content is HomePage, "展开历史时提前跳页");
+            InvokeButton(PanelPart<Button>(titleSearch, "QueryButton"));
             await UntilAsync(() => shell.CurrentTag == LibraryRequest.SearchTag
                 && frame.Content is LibraryPage searchPage && searchPage.ViewModel.SearchVisibility == Visibility.Visible);
             await LayoutAsync(shell);

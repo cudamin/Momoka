@@ -10,7 +10,7 @@ namespace Microsoft.UI.Xaml
     public enum HorizontalAlignment { Left, Center, Right, Stretch }
     public enum FocusState { Unfocused, Keyboard, Programmatic }
     public sealed class XamlRoot { public (double Width, double Height) Size { get; set; } }
-    public sealed class RoutedEventArgs : EventArgs;
+    public sealed class RoutedEventArgs : EventArgs { public object? OriginalSource { get; init; } }
     public class DependencyObject { public DependencyObject? VisualParent { get; set; } }
     public class UIElement : DependencyObject
     {
@@ -190,6 +190,20 @@ namespace Momoka.Shell.Views
 
     public sealed partial class ShellPage
     {
+        private sealed class HistoryPanel
+        {
+            public int Opens { get; private set; }
+            public void Show() => Opens++;
+        }
+
+        private readonly HistoryPanel _searchHistory = new();
+        internal int HistoryOpens => _searchHistory.Opens;
+        internal AutoSuggestBox Box { get; } = new() { Width = 600, PlaceholderText = "搜索媒体库、订阅等" };
+        internal ComboBox Source { get; } = new();
+        internal TitleSearchBar Bar { get; }
+        internal bool DelayLoad { get; init; }
+        public ShellPage() => Bar = new TitleSearchBar(Box, Source, OpenSearch, () => TitleSearchPage);
+
         internal sealed record Session(bool IsSignedIn);
         internal sealed record SearchPanel(bool IsOpen);
         internal bool IsEnabled { get; set; } = true;
@@ -208,7 +222,18 @@ namespace Momoka.Shell.Views
         private readonly Microsoft.UI.Xaml.Controls.Frame ContentFrame = new();
         public LibraryPage? Page { get => ContentFrame.Content as LibraryPage; set => ContentFrame.Content = value; }
         public int Navigations { get; private set; }
-        internal void OpenSearch() { Navigations++; Page = new LibraryPage(); Page.Apply(search: true); }
+        internal void OpenSearch()
+        {
+            Navigations++;
+            Bar.ClearDraft(); // 导航会同步清空标题栏，提交的来源和词须在此前保留。
+            Page = new LibraryPage { IsLoaded = !DelayLoad };
+            Page.Apply(search: true);
+        }
+        internal void ReceiveTitleFocus(object source, bool tab)
+        {
+            _titleSearchTabPending = tab;
+            OnTitleSearchGotFocus(Box, new RoutedEventArgs { OriginalSource = source });
+        }
         public void FocusTitle() => ActivateTitleSearch();
     }
     internal static class AutomationProperties
@@ -277,6 +302,18 @@ namespace Momoka.Shell.Views
         private Action? _refreshTitle;
         internal AutoSuggestBox SearchEditor => _titleInput ?? SearchInput;
         internal int SelectedSearchSource => SearchSource;
+        internal object? NavigationRequest { get; set; } = new();
+        internal bool IsLoaded { get; set; } = true;
+        internal event Action<object, RoutedEventArgs>? Loaded;
+        internal void Load() { IsLoaded = true; Loaded?.Invoke(this, new()); }
+        internal List<(int Source, string Text)> Submissions { get; } = [];
+        internal List<string> Edits { get; } = [];
+        internal void ApplySearchEdit(string text) => Edits.Add(text);
+        internal Task SubmitSearchAsync(string text)
+        {
+            Submissions.Add((SearchSource, text));
+            return Task.CompletedTask;
+        }
         internal void ChooseSearchSource(int source) { SearchSource = source; ApplyHeaderLayout(); }
         internal void SetTitleInput(AutoSuggestBox? input, Action? refresh)
         {
