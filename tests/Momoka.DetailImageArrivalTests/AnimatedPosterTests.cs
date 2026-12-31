@@ -46,7 +46,7 @@ internal static partial class AnimatedPosterTests
                     return new AnimatedPngFrame(pixels, TimeSpan.FromMilliseconds(40));
                 }).ToArray();
                 AnimatedPngFrames.Decode = (_, _) => Task.FromResult<AnimatedPngFrames?>(new(width, height, 2, frames)
-                    { IndependentFrames = variant != "差分" });
+                { IndependentFrames = variant != "差分" });
                 fixture.Image.Source = fixture.Original();
                 fixture.InView();
                 var surface = fixture.Surface();

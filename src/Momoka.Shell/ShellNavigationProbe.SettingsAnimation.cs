@@ -102,30 +102,30 @@ internal sealed partial class ShellNavigationProbe
             Require(AccelerationControl(initial) is { IsOn: false } && !ui.UiAnimationHardwareAcceleration
                 && !HomeMotion.HardwareAccelerationRequested, "新开关必须默认关闭");
             foreach (var acceleration in new[] { true, false })
-            foreach (var gpu in new[] { true, false })
-            {
-                stage = "匿名旧存档预置";
-                var count = preferenceChanges;
-                SeedAnimationCompatibility(fixture, gpu);
-                Require(preferenceChanges == count + 1, "兼容字段通知次数异常");
-                stage = "独立加速开关";
-                var current = await ShowAnimationControlsAsync(page);
-                var toggle = AccelerationControl(current) ?? throw new InvalidOperationException("加速开关未实现");
-                Require(toggle.IsOn == ui.UiAnimationHardwareAcceleration && toggle.Focus(FocusState.Keyboard),
-                    "修改兼容值时加速偏好改变或失焦");
-                if (toggle.IsOn != acceleration)
-                    ((IToggleProvider)new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
-                var disk = new SettingsStore(paths, PassthroughSecretProtector.Instance).LoadStrict().Ui;
-                Require(toggle.IsOn == acceleration && ui.UiAnimationHardwareAcceleration == acceleration
-                    && HomeMotion.HardwareAccelerationRequested == acceleration
-                    && disk.UiAnimationHardwareAcceleration == acceleration && disk.GpuAnimationsEnabled == gpu && ui.GpuAnimationsEnabled == gpu
-                    && preferenceChanges == count + 1 && shellChanges == 0 && !fixture.SettingsService.HasUnsavedChanges,
-                    "加速开关写盘、独立通知或兼容值异常");
-                await ChangeAsync(UiAnimationLevel.Reduced, gpu, acceleration);
-                await ChangeAsync(UiAnimationLevel.Off, gpu, acceleration);
-                await ReenterAsync(gpu);
-                await ChangeAsync(UiAnimationLevel.Full, gpu, acceleration);
-            }
+                foreach (var gpu in new[] { true, false })
+                {
+                    stage = "匿名旧存档预置";
+                    var count = preferenceChanges;
+                    SeedAnimationCompatibility(fixture, gpu);
+                    Require(preferenceChanges == count + 1, "兼容字段通知次数异常");
+                    stage = "独立加速开关";
+                    var current = await ShowAnimationControlsAsync(page);
+                    var toggle = AccelerationControl(current) ?? throw new InvalidOperationException("加速开关未实现");
+                    Require(toggle.IsOn == ui.UiAnimationHardwareAcceleration && toggle.Focus(FocusState.Keyboard),
+                        "修改兼容值时加速偏好改变或失焦");
+                    if (toggle.IsOn != acceleration)
+                        ((IToggleProvider)new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
+                    var disk = new SettingsStore(paths, PassthroughSecretProtector.Instance).LoadStrict().Ui;
+                    Require(toggle.IsOn == acceleration && ui.UiAnimationHardwareAcceleration == acceleration
+                        && HomeMotion.HardwareAccelerationRequested == acceleration
+                        && disk.UiAnimationHardwareAcceleration == acceleration && disk.GpuAnimationsEnabled == gpu && ui.GpuAnimationsEnabled == gpu
+                        && preferenceChanges == count + 1 && shellChanges == 0 && !fixture.SettingsService.HasUnsavedChanges,
+                        "加速开关写盘、独立通知或兼容值异常");
+                    await ChangeAsync(UiAnimationLevel.Reduced, gpu, acceleration);
+                    await ChangeAsync(UiAnimationLevel.Off, gpu, acceleration);
+                    await ReenterAsync(gpu);
+                    await ChangeAsync(UiAnimationLevel.Full, gpu, acceleration);
+                }
             Require(snapshots.Count == 12 && snapshots.Select(s => s.Ui).Distinct().Count() == 12
                 && preferenceChanges == 16 && shellChanges == 0 && fixture.Actions.Plays == 0, "动画组合缺失或触发了全局刷新、播放");
             var run = new DirectoryInfo(_options.Paths.Root).Name;

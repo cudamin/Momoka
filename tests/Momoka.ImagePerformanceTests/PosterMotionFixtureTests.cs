@@ -191,7 +191,7 @@ internal static partial class AnimatedPngTests
         Test("合成实测须有独立启动回执、真实图层、相同原料和静止的位图工作量", () =>
         {
             var run = new PosterMotionRead("a", "Composition", null, 6, 7, 10, PosterCompositionBytes, 1)
-                { Layer = true, Starts = 2, Stops = 1, LayerAt = 21, CompositionFrames = 3 };
+            { Layer = true, Starts = 2, Stops = 1, LayerAt = 21, CompositionFrames = 3 };
             var end = run with { CompositionFrames = 123 };
             Assert.True(run.ComposedUntil(end, 30));
             Assert.False(run.ComposedUntil(run, 30));
@@ -213,7 +213,7 @@ internal static partial class AnimatedPngTests
         {
             const long bytes = PosterCompositionBytes;
             var immediate = new PosterMotionRead("a", "Composition", null, 6, 10, 10, bytes, 4)
-                { Layer = true, Starts = 2, Stops = 1, LayerAt = 20, End = "Navigation", CompositionFrames = 53 };
+            { Layer = true, Starts = 2, Stops = 1, LayerAt = 20, End = "Navigation", CompositionFrames = 53 };
             var before = immediate with { CompositionFrames = 55 };
             var after = immediate with { CompositionFrames = 59 };
             Assert.True(before.AfterCompositionSwitch("a", immediate, after, 30, true));
@@ -237,7 +237,7 @@ internal static partial class AnimatedPngTests
         {
             const long bytes = PosterCompositionBytes;
             var start = new PosterMotionRead("a", "Composition", null, 6, 8, 10, bytes, 2)
-                { Layer = true, Starts = 1, Stops = 0, LayerAt = 20, CompositionFrames = 3 };
+            { Layer = true, Starts = 1, Stops = 0, LayerAt = 20, CompositionFrames = 3 };
             var end = start with { CompositionFrames = 4 };
             Assert.True(start.ComposedUntil(end, 20));
             foreach (var altered in new[]

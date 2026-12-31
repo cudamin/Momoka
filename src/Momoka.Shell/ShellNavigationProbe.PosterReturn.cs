@@ -176,9 +176,22 @@ internal sealed partial class ShellNavigationProbe
                 var surface = (active as DetailPage)?.ConnectedPosterSurface ?? source?.ConnectedPosterSurface;
                 var box = surface?.XamlRoot is null ? default : Bounds(surface, _root);
                 var scroll = active is HomePage h ? Get<ScrollView>(h, "Scroller") : active is LibraryPage l ? Get<ItemsView>(l, "CardWall").ScrollView : null;
-                samples.Add(new { at, active = active?.GetType().Name, samePage = ReferenceEquals(active, page), sameCard = ReferenceEquals(source, tile),
-                    pending = source?.Card?.ImagePending, offset = scroll?.VerticalOffset, box.X, box.Y, box.Width, box.Height,
-                    pose = scroll?.State.ToString(), started = CardDetailTransition.Started(frame), returning = CardDetailTransition.Returning(frame) });
+                samples.Add(new
+                {
+                    at,
+                    active = active?.GetType().Name,
+                    samePage = ReferenceEquals(active, page),
+                    sameCard = ReferenceEquals(source, tile),
+                    pending = source?.Card?.ImagePending,
+                    offset = scroll?.VerticalOffset,
+                    box.X,
+                    box.Y,
+                    box.Width,
+                    box.Height,
+                    pose = scroll?.State.ToString(),
+                    started = CardDetailTransition.Started(frame),
+                    returning = CardDetailTransition.Returning(frame)
+                });
             }
             void Departed(object sender, RoutedEventArgs args) => observations.Add(new { at = Stopwatch.GetTimestamp(), stage = "unloaded", host = page.Frame is not null, attached = page is LibraryPage l && Get<ItemsView>(l, "CardWall").ItemsSource is not null });
             var client = window.ClientSize;

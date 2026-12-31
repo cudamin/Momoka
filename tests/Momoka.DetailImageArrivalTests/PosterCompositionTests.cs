@@ -158,7 +158,8 @@ internal static partial class AnimatedPosterTests
                 HomeMotion.SetAcceleration(true);
                 var pixels = Enumerable.Repeat((byte)255, width * height * 4).ToArray();
                 AnimatedPngFrames.Decode = (_, _) => Task.FromResult<AnimatedPngFrames?>(new(width, height, 0,
-                    [new(pixels, TimeSpan.FromMilliseconds(40)), new(pixels, TimeSpan.FromMilliseconds(40))]) { IndependentFrames = true });
+                    [new(pixels, TimeSpan.FromMilliseconds(40)), new(pixels, TimeSpan.FromMilliseconds(40))])
+                { IndependentFrames = true });
                 fixture.Image.Source = fixture.Original();
                 fixture.InView();
                 fixture.Ui.Until(() => supported ? fixture.Animation.CompositionStarts == 1 : fixture.Animation.CompositionFallback is not null, "纹理边界没有给出结果");

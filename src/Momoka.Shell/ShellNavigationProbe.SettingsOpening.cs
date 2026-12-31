@@ -565,11 +565,18 @@ internal sealed partial class ShellNavigationProbe
             finally
             {
                 var focused = FocusManager.GetFocusedElement(page.XamlRoot);
-                steps.Add(new { query, waiting, selected = page.SelectedCategory, text = search.Text,
+                steps.Add(new
+                {
+                    query,
+                    waiting,
+                    selected = page.SelectedCategory,
+                    text = search.Text,
                     result = page.ViewModel.SettingsSearchResults.FirstOrDefault()?.Label,
-                    visible = control is not null && Visible(control), focused = focused?.GetType().Name,
+                    visible = control is not null && Visible(control),
+                    focused = focused?.GetType().Name,
                     focusName = focused is DependencyObject element ? AutomationProperties.GetName(element) : null,
-                    page.SearchNavigationReading });
+                    page.SearchNavigationReading
+                });
             }
         }
 
