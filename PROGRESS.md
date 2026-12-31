@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-31 媒体库默认合集分组修正（用户自行验收）
+
+- 工作树 `def6/Momoka`，分支 `codex/library-collections-default-def6`，基于 `a238d685291237ef38cae025b53c2b660d9f6c1c`。用户反馈电视节目混入「动画」合集，要求按网页端修正，随后明确「修，修好了弄个快捷方式我自己验收」。本轮只在此分支提交，未合并或推送。
+- 根因为 `LibraryDisplay` 属性初始化与 `LibraryDisplayCatalog.DefaultFor` 两处默认开启分组。公开 Emby Web 26.0.60 的 `listcontroller.getViewSettings` 只在存档字符串为 `true` 时开启；`usersettings.get` 第二参允许读服务端偏好，不是默认值。静态源码保留于 `artifacts/collection-grouping/upstream/`，未登录真实服务。
+- 移除两处默认开启，让新配置、缺字段旧配置与旧视图迁移默认逐项显示；保留明确保存的 true/false。请求仍向服务端发送实际分组值，不在返回列表里过滤合集，保留分页与计数语义。同步协议说明及后端能力矩阵。旧库若已保存开启状态，需要用户在库设置里关闭一次，本轮未改真实用户设置。
+- 用户要求自行验收前已补五个用例及相邻断言，涉及默认值、各分区、缺字段、保存往返和电视节目查询。按最新自行验收要求，AI 未运行测试或探针，未构建测试项目、未启动应用或进行界面操作；没有 RED/GREEN 运行证据。
+- 用标准入口 `tools/publish.ps1 -DesktopPreview -OutputRoot ./artifacts/desktop-preview/collection-grouping -DotnetPath <本机 .NET 10 SDK>` 完成 Release/x64 自包含构建和必要的资源、许可、批准载荷与依赖完整性校验，退出 0，545 文件、192.4 MB。首轮沙盒内编译 Core 写产物被拒，保留 `artifacts/collection-grouping/publish-preview.log`；获准宿主构建通过，日志 `publish-preview-host.log`。体验件省略 `libmpv-2.dll`，仅供本次媒体库界面验收，不代表播放或正式发行验收。
+- 已通过 `tools/shortcut.ps1` 创建桌面 `合集显示修复.lnk`，指向本树 `artifacts/desktop-preview/collection-grouping/publish/win-x64/Momoka.exe`。回读目标与工作目录一致、无启动参数，证据 `artifacts/collection-grouping/shortcut.json`；主树快捷方式未改。本轮按用户要求自行验收，AI 未运行测试或探针。
+
 # 2026-12-31 UI 动画与封面往返收尾
 
 - 工作树 `e243/Momoka`，分支 `codex/motion-e243`。用户要求优先修复返回主页封面落点、媒体库封面前进卡顿和返回动画缺失，随后明确「接通了就行，以后再优化吧，差不多就合并了」。按该决定停止新增性能原型，收尾合入本地 master，不推送，不改视频解码、渲染或补帧。
