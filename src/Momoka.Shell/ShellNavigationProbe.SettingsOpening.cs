@@ -431,7 +431,8 @@ internal sealed partial class ShellNavigationProbe
             var original = await ShowAnimationControlsAsync(page);
             var acceleration = AccelerationControl(original) ?? throw new InvalidOperationException("恢复默认前缺少硬件加速开关");
             if (!acceleration.IsOn)
-                ((IToggleProvider)new ToggleSwitchAutomationPeer(acceleration).GetPattern(PatternInterface.Toggle)).Toggle();
+                acceleration.IsOn = true;
+            await UntilAsync(() => acceleration.IsOn && ui.UiAnimationHardwareAcceleration && HomeMotion.HardwareAccelerationRequested);
             Require(ui.UiAnimationHardwareAcceleration && HomeMotion.HardwareAccelerationRequested, "恢复默认前未启用硬件加速");
             await SelectAnimationLevelAsync(original.Combo, UiAnimationLevel.Reduced);
             await LayoutSettingsAsync(page);

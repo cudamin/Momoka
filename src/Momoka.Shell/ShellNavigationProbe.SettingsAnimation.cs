@@ -114,7 +114,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(toggle.IsOn == ui.UiAnimationHardwareAcceleration && toggle.Focus(FocusState.Keyboard),
                         "修改兼容值时加速偏好改变或失焦");
                     if (toggle.IsOn != acceleration)
-                        ((IToggleProvider)new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
+                        toggle.IsOn = acceleration;
                     var disk = new SettingsStore(paths, PassthroughSecretProtector.Instance).LoadStrict().Ui;
                     Require(toggle.IsOn == acceleration && ui.UiAnimationHardwareAcceleration == acceleration
                         && HomeMotion.HardwareAccelerationRequested == acceleration
