@@ -25,6 +25,11 @@ namespace Momoka.Shell
 }
 namespace Momoka.Shell.Views
 {
+    internal sealed class SearchSourceTabs : Microsoft.UI.Xaml.FrameworkElement
+    {
+        internal int SelectedIndex { get; set; }
+    }
+
     public sealed partial class LibraryPage : Microsoft.UI.Xaml.Controls.Page
     {
         private bool _released;
@@ -80,7 +85,7 @@ namespace Momoka.Shell.Views
         private PanelBoundary EnsureMoviePilotResources() => MoviePilotResources;
         private PanelBoundary EnsureMoviePilotSubtitles() => MoviePilotSubtitles;
         private PanelBoundary EnsureAniBtPanel() => AniBtPanel;
-        internal Microsoft.UI.Xaml.Controls.ComboBox SourceTabs { get; } = new();
+        internal SearchSourceTabs SourceTabs { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement EmbyContent { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement ToolbarSurface { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement SettingsOverlay { get; } = new();
@@ -136,8 +141,6 @@ namespace Momoka.Shell.Views
         internal Microsoft.UI.Xaml.Controls.TextBox SearchUnavailableTitle { get; } = new();
         internal Microsoft.UI.Xaml.Controls.TextBox SearchUnavailableMessage { get; } = new();
         internal Microsoft.UI.Xaml.Controls.TextBox SearchInput { get; } = new();
-        internal Microsoft.UI.Xaml.Controls.TextBox? TitleEditor { get; set; }
-        private Microsoft.UI.Xaml.Controls.TextBox SearchEditor => TitleEditor ?? SearchInput;
         internal bool _selecting;
         internal string? SavedSearchTerm => _request.SearchTerm;
         internal Momoka.Shell.ViewModels.MoviePilotSearchSnapshot? SavedMoviePilotSearch => _request.MoviePilotSearch;
@@ -165,7 +168,7 @@ namespace Momoka.Shell.Views
         }
         internal void SwitchFixture(int source) { SourceTabs.SelectedIndex = source; ApplySource(); }
         // 导航把请求的来源写进标签并钉住，来源标签加载后控件补发一次选中变化，用户按下标签再换：
-        // 真页面里 DropDownOpened／ChooseSearchSource 在选中变化之前记下「用户选的」。
+        // 真页面里来源栏的指针和按键事件在选中变化之前记下「用户选的」。
         internal void NavigateSourceFixture(int source)
         {
             _requestedSource = source;

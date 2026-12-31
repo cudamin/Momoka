@@ -122,6 +122,10 @@ internal static class ProbeIsolationTests
                 Assert.DoesNotContain(forbidden, focus);
             Assert.Contains("await FocusShortcutWindowAsync();", playback);
             var browse = Read("src/Momoka.Shell/ShellNavigationProbe.BrowseShortcuts.cs");
+            Assert.Contains("PressShortcutAsync(_window.Handle, VirtualKey.Tab)", browse);
+            Assert.Contains("page.SearchState.IsSearch && page.SearchInputFocused && !PanelVisible(title)", browse);
+            Assert.Contains("RecentSearch.Read(fixture.Settings.Ui, connection).FirstOrDefault()?.Term == \"1\"", browse);
+            Assert.Contains("title-search-tab-submit", browse);
             var hostFlow = Read("src/Momoka.Shell/ShellNavigationProbe.cs");
             var settings = hostFlow.IndexOf("() => SettingsShortcutSearchAsync(1100)", StringComparison.Ordinal);
             foreach (var journey in new[] { "PlayerAdditionalShortcutsAsync,", "BrowseShortcutsAsync," })

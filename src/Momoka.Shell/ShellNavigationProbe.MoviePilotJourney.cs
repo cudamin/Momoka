@@ -188,7 +188,7 @@ internal sealed partial class ShellNavigationProbe
                 search = search is null ? null : new
                 {
                     keyword = search.SearchState.Text,
-                    source = Get<ComboBox>(search, "SourceTabs").SelectedIndex,
+                    source = Get<SearchSourceTabs>(search, "SourceTabs").SelectedIndex,
                     titles = panel?.ViewModel.Results.Select(result => result.Title).ToArray() ?? [],
                     resultCount = panel?.ViewModel.Results.Count ?? 0,
                     busy = panel?.ViewModel.Busy ?? false

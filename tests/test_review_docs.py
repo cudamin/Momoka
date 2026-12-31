@@ -106,7 +106,7 @@ class ReviewDocsTests(unittest.TestCase):
         self.mutate("docs/MoviePilot订阅.md", "五个来源始终显示", "来源隐藏", "R18-006")
 
     def test_search_navigation_disabled(self):
-        self.mutate("docs/MoviePilot订阅.md", "关闭 MoviePilot 时隐藏下拉并回到媒体库", "关闭后仍显示所有来源", "R18-006")
+        self.mutate("docs/MoviePilot订阅.md", "关闭 MoviePilot 时隐藏来源分段栏并回到媒体库", "关闭后仍显示所有来源", "R18-006")
 
     def test_search_navigation_disconnected(self):
         self.mutate("docs/MoviePilot订阅.md", "未连接或断线时保留选中项，不自动改选", "断线后自动改选", "R18-006")
