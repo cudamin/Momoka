@@ -8,6 +8,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
 {
     public AppPaths Paths { get; } = paths;
     public bool HasUnsavedChanges => false;
+    public SettingsSavePause SavePause { get; set; }
     internal int SaveCalls { get; private set; }
     internal int ForbiddenAccesses { get; private set; }
     public event EventHandler? SaveStateChanged { add { } remove { } }

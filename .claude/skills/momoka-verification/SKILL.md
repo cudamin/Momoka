@@ -127,11 +127,11 @@ Choose the [probe scope](../../../docs/rules/验证与交付.md#探针范围与�
 
 Use [tests and delivery for every change](../../../CLAUDE.md#每次修改的测试与交付) to choose the cases to add or extend and the evidence to collect, then select the applicable commands and runtime scenarios below.
 
-Select the required checks in the [delivery table](../../../docs/rules/验证与交付.md#四道闸门与日常交付). When the change triggers the high-risk XAML check, the anonymous minimal load must instantiate the affected production view and apply its template. Record the view, theme, result and isolation. Use the [pending ledger](../../../docs/待交付批次.md) for the remaining visual and input checks.
+Select the required checks in the [delivery table](../../../docs/rules/验证与交付.md#四道闸门与日常交付). When the change triggers the high-risk XAML check, the anonymous minimal load must instantiate the affected production view and apply its template. Record the view, theme, result and isolation. Report any visual or input checks that could not be completed and why.
 
 For each changed behavior in the target tree, report the observed result and link to the evidence from this run. Use the runtime screenshot for a visual claim, measurements under matching conditions for a performance claim, and the executed case and its result for a workflow claim. Compare each run’s scope with the expected cases, including deferred external suites and probe sections skipped by default. Keep the first failure and identify the code or environment change before a rerun. When the checking tool changes, exercise its success and failure paths.
 
-Check the actual shortcut target and working directory against this worktree’s published output. Match the target commit and working-tree differences to the artifacts. Follow [Git and worktrees](../../../docs/rules/协作与文档.md#git-与协作) for merge and cleanup, and [release and ledger closure](../../../docs/rules/发布与依赖.md#发布状态与销账) for upload and closure decisions.
+Check the actual shortcut target and working directory against this worktree’s published output. Match the target commit and working-tree differences to the artifacts. Follow [Git and worktrees](../../../docs/rules/协作与文档.md#git-与协作) for merge and cleanup, and [release policy](../../../docs/rules/发布与依赖.md#发布状态) for upload decisions.
 
 The `-DesktopPreview` entry is a local UI preview only: it is not complete gate 3 or playback
 verification, cannot feed installers or external distribution, and any copy that actually includes

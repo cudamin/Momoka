@@ -103,19 +103,16 @@ foreach ($case in @(@{ name='native-failure'; code=23; mode='valid'; expected=1 
 # Execute the full publish script against anonymous build/packaging endpoints. The test checks
 # parameter delivery, not MSIX validity, certificates, installation or publication.
 $packageRoot = Join-Path $run 'package-source'
-foreach ($directory in @('tools', 'docs', 'src/Momoka.Shell', 'assets/shaders', 'assets/mpv-runtime', 'artifacts/publish/win-x64')) {
+foreach ($directory in @('tools', 'src/Momoka.Shell', 'assets/shaders', 'assets/mpv-runtime', 'artifacts/publish/win-x64')) {
     [IO.Directory]::CreateDirectory((Join-Path $packageRoot $directory)) | Out-Null
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'worktree-directory-delete.psm1') -Destination (Join-Path $packageRoot 'tools')
 Save (Join-Path $packageRoot 'tools/publish.ps1') ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'publish.ps1')))
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'mpv-payload-common.ps1') -Destination (Join-Path $packageRoot 'tools/mpv-payload-common.ps1')
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'release-ledger-common.ps1') -Destination (Join-Path $packageRoot 'tools/release-ledger-common.ps1')
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'check-release-ledger.py') -Destination (Join-Path $packageRoot 'tools/check-release-ledger.py')
 Copy-Item -LiteralPath (Join-Path $repo 'src/Momoka.Shell/Package.appxmanifest') -Destination (Join-Path $packageRoot 'src/Momoka.Shell/Package.appxmanifest')
 Copy-Item -LiteralPath (Join-Path $repo 'app.ico') -Destination (Join-Path $packageRoot 'app.ico')
 foreach ($file in @('src/Momoka.Shell/Momoka.Shell.csproj', 'libmpv-2.dll', 'assets/mpv-runtime/vulkan-1.dll', 'artifacts/publish/win-x64/Momoka.exe', 'requested.pfx')) { Save (Join-Path $packageRoot $file) 'anonymous placeholder' }
 Save (Join-Path $packageRoot 'Directory.Build.props') '<Project><PropertyGroup><Version>0.0.0</Version></PropertyGroup></Project>'
-Save (Join-Path $packageRoot 'docs/待交付批次.md') "# 待交付批次台账`n`n### 0.0.0 交付记录`n- **本轮纳入批次**：999`n`n### 999. 匿名夹具批次`n- **0.0.0 销账状态**：本条关闭（匿名夹具）。"
 Save (Join-Path $packageRoot 'tools/verify-publish.ps1') '$global:LASTEXITCODE = 0'
 Save (Join-Path $packageRoot 'fake-dotnet.ps1') "Write-Output '10.0.400'`n`$global:LASTEXITCODE = 0"
 Save (Join-Path $packageRoot 'fake-winapp.ps1') @'
@@ -130,16 +127,16 @@ $global:LASTEXITCODE = 0
 '@
 $packageDriver = Join-Path $packageRoot 'invoke.ps1'
 Save $packageDriver @'
-param([switch]$WithSign, [switch]$Store, [switch]$Shortcut, [string]$ShortcutName)
+param([switch]$WithSign, [switch]$Store, [switch]$WithoutCertificate, [switch]$Shortcut, [string]$ShortcutName)
 $ErrorActionPreference = 'Stop'
 function Get-Command {
     param([string]$Name, [string]$ErrorAction)
     if ($Name -eq 'winapp') { return [pscustomobject]@{ Path=(Join-Path $PSScriptRoot 'fake-winapp.ps1') } }
     if ($Name -eq 'dotnet') { return [pscustomobject]@{ Source=(Join-Path $PSScriptRoot 'fake-dotnet.ps1') } }
-    if ($Name -eq 'py') { return Microsoft.PowerShell.Core\Get-Command py -ErrorAction $ErrorAction }
     throw 'Unexpected command lookup'
 }
 $options = @{ SkipPublish=$true; NoArchive=$true; Msix=$true; DotnetPath=(Join-Path $PSScriptRoot 'fake-dotnet.ps1'); CertPath=(Join-Path $PSScriptRoot 'requested.pfx'); OutputRoot=(Join-Path $PSScriptRoot 'artifacts'); Sign=$WithSign; Store=$Store }
+if ($WithoutCertificate) { $options.Remove('CertPath') }
 if ($Shortcut) { $options.Shortcut = $true }
 if ($ShortcutName) { $options.ShortcutName = $ShortcutName }
 & (Join-Path $PSScriptRoot 'tools/publish.ps1') @options
@@ -157,6 +154,10 @@ foreach ($explicit in @($false, $true)) {
 Check (-not [IO.File]::Exists($oldStage) -and [IO.File]::ReadAllText($preserved) -ceq 'preserve verified output') 'SkipPublish rebuilds only the staging directory and preserves nested published files'
 $code = Invoke-Fixture 'store-certificate-rejected' $packageDriver @('-Store')
 Check ($code -ne 0) 'Store rejects certificate before packaging'
+Save (Join-Path $packageRoot 'tools/store-identity.json') '{"identityName":"Fixture.App","publisher":"CN=Fixture","publisherDisplayName":"Fixture"}'
+$code = Invoke-Fixture 'store-unsigned' $packageDriver @('-Store', '-WithoutCertificate')
+$captured = Get-Content -LiteralPath (Join-Path $packageRoot 'captured.json') -Raw | ConvertFrom-Json
+Check ($code -eq 0 -and $captured -contains '--no-sign' -and $captured -notcontains '--cert') 'Store packages verified output unsigned without repository docs'
 $code = Invoke-Fixture 'shortcut-name-delivered' $packageDriver @('-Shortcut','-ShortcutName','通知接管')
 $capturedShortcut = [IO.File]::ReadAllText((Join-Path $packageRoot 'tools/shortcut-captured.json')) | ConvertFrom-Json
 Check ($code -eq 0 -and $capturedShortcut.Name -eq '通知接管' -and $capturedShortcut.Exe -like '*Momoka.exe') "shortcut name delivered (exit=$code)"
@@ -198,13 +199,9 @@ $publishFixture = New-MpvPayloadFixture $repo (Join-Path $run 'promotion')
 $fixtureTools = Join-Path $publishFixture.repository 'tools'
 [IO.Directory]::CreateDirectory($fixtureTools) | Out-Null
 foreach ($file in @('promote-publish.ps1', 'worktree-directory-delete.psm1', 'verify-publish.ps1', 'verify-mpv-payload.ps1',
-        'mpv-payload-common.ps1', 'mpv-payload-dependencies.ps1', 'mpv-nuget-content-hash.ps1',
-        'release-ledger-common.ps1', 'check-release-ledger.py')) {
+        'mpv-payload-common.ps1', 'mpv-payload-dependencies.ps1', 'mpv-nuget-content-hash.ps1')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $fixtureTools
 }
-$fixtureProps = [xml]([IO.File]::ReadAllText((Join-Path $publishFixture.repository 'Directory.Build.props')))
-$fixtureVersion = [string]($fixtureProps.SelectSingleNode('/Project/PropertyGroup/Version').InnerText)
-Save (Join-Path $publishFixture.repository 'docs/待交付批次.md') "# 待交付批次台账`n`n### $fixtureVersion 交付记录`n- **本轮纳入批次**：999`n`n### 999. 匿名夹具批次`n- **$fixtureVersion 销账状态**：本条关闭（匿名夹具）。"
 
 $candidateRelative = 'artifacts/candidates/fixture candidate/publish/win-x64'
 $candidate = Join-Path $publishFixture.repository $candidateRelative
@@ -296,6 +293,29 @@ Check ($code -eq 0 -and (-not (Test-Path -LiteralPath $candidate)) -and
     (-not (Test-Path -LiteralPath $oldMarker)) -and
     ([IO.File]::ReadAllText((Join-Path $otherBackup 'sentinel.txt')) -ceq 'prior recovery files') -and
     @(Get-ChildItem -LiteralPath (Split-Path -Parent $official) -Filter 'win-x64.previous-*').Count -eq 1) 'successful promotion consumes the candidate and clears only its own rollback directory'
+
+# Reuse the promoted synthetic output and the production verifier. Only ISCC is a stand-in.
+$installerScript = Join-Path $fixtureTools 'installer.ps1'
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'installer.ps1') -Destination $installerScript
+Save (Join-Path $fixtureTools 'installer/Momoka.iss') 'fixture'
+Save (Join-Path $fixtureTools 'installer/Languages/ChineseSimplified.isl') 'fixture'
+$compiler = Join-Path $fixtureTools 'fixture-iscc.ps1'
+Save $compiler @'
+$version = ([string]@($args[0])[0]) -replace '^/DMyAppVersion=', ''
+[IO.File]::WriteAllText((Join-Path $PSScriptRoot "../artifacts/Momoka_windows-x64_$version.exe"), 'fixture')
+$global:LASTEXITCODE = 0
+'@
+$installArgs = @('-SkipPublish', '-ISCCPath', $compiler)
+$installerOutput = Join-Path $publishFixture.repository 'artifacts/Momoka_windows-x64_*.exe'
+$core = Join-Path $official 'Momoka.Core.dll'
+$heldCore = Join-Path $run 'held-core.dll'
+[IO.File]::Move($core, $heldCore)
+try {
+    $code = Invoke-Fixture 'installer-incomplete' $installerScript $installArgs
+    Check ($code -ne 0 -and -not (Test-Path $installerOutput)) 'incomplete published files block the installer before compilation'
+} finally { [IO.File]::Move($heldCore, $core) }
+$code = Invoke-Fixture 'installer-complete' $installerScript $installArgs
+Check ($code -eq 0 -and (Test-Path $installerOutput)) 'installer accepts the verified promoted files without repository docs'
 
 [IO.File]::WriteAllText((Join-Path $run 'results.json'), ($results.ToArray() | ConvertTo-Json) + "`n", $utf8)
 $failed = @($results | Where-Object { -not $_.passed }).Count

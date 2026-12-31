@@ -31,7 +31,65 @@ internal static class MediaBackendPortsTests
                 Assert.NotNull(session.Detail);
                 Assert.NotNull(session.Playback);
                 Assert.NotNull(session.Management);
+                Assert.True(session is IMediaBackendAdapter);
+                Assert.True(ReferenceEquals(session, session.Browse) && ReferenceEquals(session, session.Detail)
+                    && ReferenceEquals(session, session.Playback) && ReferenceEquals(session, session.Management));
+                Assert.True(!ReferenceEquals(session, MediaBackends.Provider.Session(kind, http, Connection(kind, device))));
             }
+        });
+
+        Test("多后端端口：同一传输的三个会话保留各自的名称、版本、权限和本地结果", () =>
+        {
+            var device = DeviceIdentity.Create("fixture-device", "1.0");
+            var transport = new StubTransport()
+                .Answer("media.example.invalid/api/v1/user/info", """{"code":0,"data":{"guid":"user","username":"fixture","is_admin":1}}""")
+                .Answer("media.example.invalid/", """{"MediaContainer":{"friendlyName":"other"}}""");
+            using var http = new EmbyHttp(transport);
+            foreach (var kind in new[] { MediaServerKind.FnNas, MediaServerKind.FnMusic, MediaServerKind.Plex })
+            {
+                var source = Connection(kind, device) with { ServerName = kind + " library", ServerVersion = "3.1", ServerId = "server" };
+                var client = new EmbyClient(http, source);
+                var session = client.BackendSession!;
+                var before = transport.Total;
+                var info = client.GetSystemInfoAsync(default).GetAwaiter().GetResult();
+                Assert.Equal(source.ServerName, info.ServerName);
+                Assert.Equal(source.ServerVersion, info.Version);
+                Assert.Equal(kind != MediaServerKind.FnNas, info.IsRestricted);
+                Assert.Equal(kind != MediaServerKind.FnMusic, session is IMediaBackendTranscoding);
+                if (kind == MediaServerKind.FnMusic)
+                {
+                    Assert.Equal(source.ServerId, info.Id);
+                    Assert.Equal(0, session.Browse.QueryResumeAsync(0, 2, default).GetAwaiter().GetResult().Items.Count);
+                    Assert.Throws<NotSupportedException>(() => session.Detail.SetWatchedAsync("song", true, default));
+                    Assert.Throws<NotSupportedException>(() => session.Detail.GetImageAsync("song", "Backdrop", null, 40, 0, default));
+                }
+                if (kind == MediaServerKind.Plex)
+                    Assert.Throws<NotSupportedException>(() => session.Detail.SetFavoriteAsync("1", true, default));
+                if (kind == MediaServerKind.FnNas)
+                {
+                    var sourceFile = new MediaSource { DirectStreamUrl = new Uri(source.ApiBase, "file") };
+                    Assert.Equal(sourceFile.DirectStreamUrl, session.Playback.StreamUrl(new(), sourceFile));
+                    sourceFile.DirectStreamUrl = new Uri("https://other.invalid/file");
+                    Assert.Throws<InvalidOperationException>(() => session.Playback.StreamUrl(new(), sourceFile));
+                }
+                Assert.Equal(before + (kind == MediaServerKind.FnMusic ? 0 : 1), transport.Total);
+            }
+        });
+
+        Test("多后端端口：Plex 读失败和在途取消不替换会话，再次读取每次仅发一个请求", () =>
+        {
+            const string root = "media.example.invalid/";
+            using var stop = new CancellationTokenSource();
+            var transport = new StubTransport().Fail(root, HttpStatusCode.Forbidden);
+            using var http = new EmbyHttp(transport);
+            var client = new EmbyClient(http, Connection(MediaServerKind.Plex, DeviceIdentity.Create("fixture-device", "1.0")));
+            var session = client.BackendSession;
+            Assert.Throws<PlexApiException>(() => client.GetCurrentUserAsync(default).GetAwaiter().GetResult());
+            transport.Answer(root, """{"MediaContainer":{}}""").When(root, () => stop.Cancel());
+            Assert.Throws<OperationCanceledException>(() => client.GetCurrentUserAsync(stop.Token).GetAwaiter().GetResult());
+            Assert.Equal("user-fixture", client.GetCurrentUserAsync(default).GetAwaiter().GetResult().Id);
+            Assert.True(ReferenceEquals(session, client.BackendSession));
+            Assert.Equal(3, transport.Total);
         });
 
         Test("多后端端口：后端协议异常经共享基类翻译为 Emby 异常类型", () =>

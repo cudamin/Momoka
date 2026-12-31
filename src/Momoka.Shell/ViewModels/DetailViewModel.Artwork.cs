@@ -81,7 +81,7 @@ public sealed partial class DetailViewModel : PageViewModel
         }
         if (!Attached || !Fresh(art, item)) return;
         NavigationTiming.Mark("art-load-begin");
-        _heroTiming = NavigationTiming.Capture();
+        var heroTiming = NavigationTiming.Capture();
 
         // 左上角那一格封面（「集页面的封面改用剧页面的封面」，2026-09-12）：集页取剧集那一层的 Primary ——
         // 就是剧页面上那张 2:3 海报，借的也是同一条路（show 在 WhenAll 外头就已经在路上了）。2026-11-09 用户令
@@ -156,14 +156,7 @@ public sealed partial class DetailViewModel : PageViewModel
                     .ConfigureAwait(true);
         }
 
-        // 电影和剧的头图：解到像素存起来（_heroPixels —— 裁切模糊的原料），按当前的模糊档位渲染上屏，自己
-        // 完成上屏（不经 Paint：它要多带一个生代号，重糊那一头比它新就不许盖上去）。「当窗口拉宽导致背景图
-        // 下方被裁切的时候，触发背景图模糊，裁切越多越模糊」：半径由 DetailHero.PictureCrop ×
-        // BackdropBlur.CropRadius 算（电影和剧没有基础半径，裁多少加多少；量化成档，拖窗口不为一个像素重糊），
-        // 档位换了由 UpdateHeroBlur 用同一批像素重糊。集页的宽版式不画这一张（紧凑版式画），所以那一页上这一
-        // 路解出来的东西多数时候躺在 _heroPixels 里等一次窗口变窄。
-        // 头图多带一个数上屏：这张图自己的高÷宽（ShowHero）——紧凑版式的带高和背景盒高都按它算
-        // （DetailHero.CompactHeight / PictureHeight）；量不成话（0 或负）就不动兜底的那 0.5625。
+        // 商店详情始终显示原图。改变窗口宽度或染色浓度只调版面和遮罩，不重新处理像素。
         async Task HeroAsync(EmbyItem page, CancellationToken token)
         {
             var cache = _heroCache;
@@ -202,29 +195,29 @@ public sealed partial class DetailViewModel : PageViewModel
 
             // 先用解码后的真实比例排图，再算可见下沿；初次加载不能沿用16:9兜底。
             HeroHeightRatio = source.Height / (double)source.Width;
-            _heroPixels = source;
-            _heroCacheTicket = selectedTicket;
-            var radius = HeroBlurTarget;
-            var generation = ++_heroBlurGeneration;
-            _heroBlurRadius = radius;
-            _heroRendering = true;
-
-            var rendered = await RenderHeroAsync(source, radius, token, selectedTicket, _heroTiming).ConfigureAwait(true);
-            if (rendered is null || !Attached || !Fresh(art, page) || generation != _heroBlurGeneration) return;
-            _heroRendering = false;
-            ShowHero(rendered);
+            token.ThrowIfCancellationRequested();
+            scope.ThrowIfNotAvailable();
+            if (!Attached || !Fresh(art, page)) return;
+            BackdropPixels = source;
+            BitmapImage? rendered;
+            if (selectedTicket is not null && cache!.TryGetPicture(selectedTicket, source, 0, out var cached))
+            {
+                heroTiming?.Mark("hero-picture-hit", 1);
+                rendered = cached;
+            }
+            else
+            {
+                rendered = await HeroPictureLoader.RenderAsync(source, 0, token, heroTiming).ConfigureAwait(true);
+                token.ThrowIfCancellationRequested();
+                scope.ThrowIfNotAvailable();
+                if (rendered is not null && selectedTicket is not null)
+                    cache!.RememberPicture(selectedTicket, source, 0, rendered);
+            }
+            if (rendered is null || !Attached || !Fresh(art, page)) return;
+            if (rendered.PixelWidth > 0 && rendered.PixelHeight > 0)
+                HeroHeightRatio = rendered.PixelHeight / (double)rendered.PixelWidth;
+            HeroImage = rendered;
             NavigationTiming.Mark("hero-image-assign", 1);
-        }
-
-        // 头图多带一个数上屏：这张图自己的高÷宽。紧凑版式的带高和背景那张的盒高都按它算
-        // （DetailHero.CompactHeight / PictureHeight —— 「窗口收窄时背景图要等比例缩放」），解出来的是
-        // 什么形状就照什么形状缩；量不成话（0 或负）就不动兜底的那 0.5625。集页的宽版式不画这张图，所以这一手
-        // 在那一页上多数时候白跑一趟 —— 而它算的正是窗口变窄之后要用的那个数，那一趟不能省。
-        void ShowHero(BitmapImage picture)
-        {
-            if (picture.PixelWidth > 0 && picture.PixelHeight > 0)
-                HeroHeightRatio = picture.PixelHeight / (double)picture.PixelWidth;
-            HeroImage = picture;
         }
 
         // 左上角那格封面：集页取剧集那一层的 Primary（「集页面的封面改用剧页面的封面」—— 剧页面上那张 2:3

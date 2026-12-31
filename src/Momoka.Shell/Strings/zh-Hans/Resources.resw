@@ -2331,9 +2331,6 @@
   <data name="MoviePilotMediaManagementDialog_RecordList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>整理记录与文件操作结果</value>
   </data>
-  <data name="MoviePilotMediaSeasonsView_SeasonsHeading.Text" xml:space="preserve">
-    <value>季</value>
-  </data>
   <data name="MoviePilotMediaSeasonsView_EpisodeGroupsHeading.Text" xml:space="preserve">
     <value>选择剧集组</value>
   </data>

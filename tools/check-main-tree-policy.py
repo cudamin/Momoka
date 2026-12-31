@@ -55,14 +55,13 @@ RELEASE_DETAILS = ".claude/skills/momoka-release/references/release-details.md"
 RUNTIME_PROOF = ".claude/skills/momoka-runtime-proof/SKILL.md"
 CODE_REVIEW = ".claude/skills/momoka-project-code-review/SKILL.md"
 FRONTEND = "docs/前端一致性.md"
-LEDGER = "docs/待交付批次.md"
 MATRIX = "docs/后端能力矩阵.md"
 PULL_REQUEST_TEMPLATE = ".github/PULL_REQUEST_TEMPLATE.md"
 WINUI_SHELL = ".claude/skills/momoka-winui-shell/SKILL.md"
 RETIRED_GALLERY_MAP = ".claude/skills/momoka-winui-shell/references/gallery-source-map.md"
-RELEASE_PACKAGING = "Close delivery items, package, and publish"
+RELEASE_PACKAGING = "Package and publish"
 RELEASE_STAGES = ("Select the candidate", "Verify and repair", RELEASE_PACKAGING)
-RELEASE_STEP_COUNTS = {"日常维护": 4, RELEASE_PACKAGING: 4}
+RELEASE_STEP_COUNTS = {"日常维护": 3, RELEASE_PACKAGING: 4}
 
 # Each entry maps owner file -> section title -> tuples of fragments belonging to one decision
 # (a paragraph, bullet or table row) inside that section.
@@ -79,7 +78,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         "用户自行验收": (
             ("我自己验收", "我来测试", "不强制新增、扩展或运行测试", "不跑探针", "不为了合并再补跑"),
             ("优先于本仓库所有规则、手册和技能", "项目规则及工具改动", "不额外构建测试项目或探针件"),
-            ("AI 未运行测试或探针", "不算本轮受阻", "不自动追加待统一验证任务", "合并仍须用户授权"),
+            ("AI 未运行测试或探针", "不算本轮受阻", "不自动追加验证任务", "合并仍须用户授权"),
         ),
         "每次修改的测试与交付": (
             ("#用户自行验收", "每个逻辑变更必须新增或扩展相关测试", "纯重构", "文案", "配置", "文档", "项目规则", "验证工具",
@@ -175,9 +174,9 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         "四道闸门与日常交付": (
             ("本节各级检查均适用", "每次修改的测试与交付", "测试和验收实证要求", "混合批次取各项必需检查的并集"),
             ("提交级", "编译受影响项目及测试", "运行新增或扩展的用例", "纯文档补相关文档测试", "不发布应用"),
-            ("批次级", "日常 UI 按改动运行相关测试", "libmpv-2.dll", "禁止绕过发布", "自动发布本树", "刷新快捷方式", "体验刷新不销账", "仅合并不触发"),
+            ("批次级", "日常 UI 按改动运行相关测试", "libmpv-2.dll", "禁止绕过发布", "自动发布本树", "刷新快捷方式", "体验刷新不代表交付通过", "仅合并不触发"),
             ("统一交付级", "用户明确要求", "目标提交", "已纳入", "最终整合代码", "闸门 1", "闸门 2", "闸门 3"),
-            ("交付即统一验证", "新增或扩展的相关测试在最终整合代码上的结果", "被阻断项的具体原因"),
+            ("交付即统一验证", "本次请求和目标提交的实际差异", "新增或扩展的相关测试在最终整合代码上的结果", "被阻断项的具体原因"),
             ("纯文档交付", "规则与技能", "文档验收", "混合批次"),
             ("候选件验收", "候选目录", "-Exe", "原样切换", "快捷方式"),
             ("四闸全验", "发新版本", "升级依赖或分析器", "失败、跳过或未执行", "阻断"),
@@ -213,17 +212,16 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         "工程韧性与并发冲突防御": (
             ("并行开发冲突", "bin/", "obj/", "artifacts/"),
             ("配置注入隔离", "tests/"),
-            ("文档维护时效", "7 天", "stale", "显式提示", "禁止无限制积压"),
-            ("既定例外登记", "待交付批次台账", "selfcheck-baseline.txt", "Agreements.txt", "禁止为规避告警"),
+            ("既定例外登记", "selfcheck-baseline.txt", "Agreements.txt", "禁止为规避告警"),
         ),
     },
     RULE_RELEASE: {
         "无人值守执行": (
-            ("日常维护", "销账", "日志", "打包和发布", "无需等待用户确认", "本轮授权"),
+            ("日常维护", "日志", "打包和发布", "无需等待用户确认", "本轮授权"),
             ("AI 自行决定执行中的技术取舍", "修复", "复验", "继续下一步"),
             ("只记录受阻事项", "完成其余独立步骤", "最终汇报", "恢复入口"),
         ),
-        "发布状态与销账": (
+        "发布状态": (
             ("第二、三段各用一位", "满十向前进位", "`0.1.9 → 0.2.0`", "Directory.Build.props", "UpdateTests",
              "实际程序集", "清单身份", "store-identity.json", "自包含与框架依赖"),
             ("预发布与正式发布均须明确上传授权", "四闸", "验收全过", "目标提交", "SHA-256", "上传状态",
@@ -234,16 +232,12 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("简体中文", "普通用户角度", "新增功能和问题修复", "MoviePilot 和各媒体库的适配版本", "安装包未签名",
              "推荐从微软商店下载", "安装步骤、验证结果和已知问题留在各自的项目记录里", "省略技术术语和代码"),
             ("日志复查", "发版前主动复查已有应用日志", "候选件验收时再复查本轮闸门、探针和运行日志",
-             "操作、失败阶段和有证据的原因", "PROGRESS.md", "待交付批次台账", "核对原因再归并",
+             "操作、失败阶段和有证据的原因", "PROGRESS.md", "核对原因再归并",
              "当前候选已包含修复时引用原记录", "当前候选版本复现时重开", "无结果、环境或上游问题可沿用仍适用的结论",
              "原因、触发条件或影响变化时重新排查", "AI 根据问题归属、当前版本的复现证据和实际影响自行决定是否修复",
              "需要修复的直接处理并重跑受影响检查", "其余记录结论和依据", "必需检查失败、跳过或未执行仍阻断"),
-            ("只关闭已合入 master", "目标提交", "必需检查全过", "交付产物已核对", "继续保留"),
+            ("交付范围", "用户指定范围和目标提交的实际改动", "打包前确认目标提交的必需检查通过且交付产物已核对"),
             ("合并后的代码必须重新验证", "分支报告只覆盖该分支", "原样切换到主树实际目录", "刷新并核对快捷方式"),
-            ("先完成目标范围内的待交付事项", "打发行包前销账已满足条件的条目",
-             "要求核对发行包或上传结果的条目，在取得对应证据后销账"),
-            ("check-release-ledger.py", "promote-publish.ps1", "installer.ps1", "publish.ps1", "本条关闭", "本条仍开放"),
-            ("仅关闭台账记录", "按用户令关闭，未经验证", "未经验证的关闭不算交付通过"),
         ),
         "依赖与分析器升级": (
             ("稳定发行版", "传递依赖", "未核", "NuGetAudit=false", "不替代依赖维护的漏洞审计", "先还原", "四道闸门"),
@@ -273,15 +267,14 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
     RELEASE: {
         "日常维护": (
             ("明确要求", "跑日常维护", "依次", "GitHub Release", "明确的发版请求"),
-            ("1. ", "补齐", "剩余工作", "最终整合代码", "统一交付验证", "复验", "核对交付结果后关闭", "仍受阻的部分保留"),
-            ("2. ", "每个分卷实际读到的字节位置", "AI 根据复现证据和影响自行决定是否修复", "需要修复时直接处理",
-             "补测试", "重新验收受影响的交付事项", "恢复为待交付", "覆盖缺口"),
-            ("3. ", "刷新桌面快捷方式", "tools/shortcut.ps1", "Momoka.lnk", "artifacts/publish/win-x64/Momoka.exe",
+            ("1. ", "每个分卷实际读到的字节位置", "AI 根据复现证据和影响自行决定是否修复", "需要修复时直接处理",
+             "补测试", "重跑受影响的检查", "覆盖缺口"),
+            ("2. ", "刷新桌面快捷方式", "tools/shortcut.ps1", "Momoka.lnk", "artifacts/publish/win-x64/Momoka.exe",
              "TargetPath", "WorkingDirectory", "libmpv-2.dll", "不改为指向候选件或体验件", "补验入口"),
-            ("4. ", "适用的提交检查", "整个待推送范围", "授权范围和提交检查均满足", "git push origin master", "回读远端提交"),
+            ("3. ", "适用的提交检查", "整个待推送范围", "授权范围和提交检查均满足", "git push origin master", "回读远端提交"),
         ),
         "Select the candidate": (
-            ("1. ", "pending-delivery ledger", "complete the remaining work for each included batch"),
+            ("1. ", "intended commit range", "affected behaviors", "required checks", "actual commands", "results", "evidence"),
             ("2. ", "Before building the release candidate", "review existing application logs",
              "Decide independently which new errors warrant a fix", "make the fixes directly", "add regression tests"),
         ),
@@ -297,12 +290,12 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
              "promote-publish.ps1", "TargetPath", "WorkingDirectory"),
         ),
         RELEASE_PACKAGING: (
-            ("1. ", "Before packaging", "close the ledger items", "required checks passed",
-             "local deliverable was checked", "awaiting package or upload evidence open"),
-            ("2. ", "Build and verify", "requested distributables", "only remaining requirement was a package check that now passes",
+            ("1. ", "Before packaging", "required checks passed",
+             "local deliverable was checked", "intended commit"),
+            ("2. ", "Build and verify", "requested distributables",
              "For a stable release, carry the previous test version's updates into the notes"),
             ("3. ", "publish the Release", "Read back"),
-            ("4. ", "only remaining requirement was an upload check that now passes", "preserve the release tag"),
+            ("4. ", "Record actual upload results", "preserve the release tag"),
         ),
     },
     RELEASE_DETAILS: {
@@ -322,7 +315,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         ),
         "Resume candidate promotion": (
             ("promotion.json", "before moving", "relative paths and SHA-256", "previous-*", "publish lock", "shortcut name"),
-            ("official directory matches the verified candidate", "shortcut", "ledger"),
+            ("official directory matches the verified candidate", "shortcut", "packaging steps"),
             ("candidate still matches", "previous official", "promote-publish.ps1"),
             ("official directory is missing", "one new backup", "restore", "Assert-PublishProcessesStopped"),
             ("conflicting directory", "preserve", "rebuild and verify"),
@@ -356,7 +349,7 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
         (RULE_VERIFY, "四道闸门与日常交付"),
         (RULE_VERIFY, "探针范围与复验"),
         (RULE_VERIFY, "资源占用与等待"),
-        (RULE_RELEASE, "发布状态与销账"),
+        (RULE_RELEASE, "发布状态"),
         (RULE_VERIFY, "播放相关改动的验证三档"),
         (POLICY, "每次修改的测试与交付"),
     ),
@@ -365,7 +358,7 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
         (RULE_VERIFY, "四道闸门与日常交付"),
         (RULE_VERIFY, "探针范围与复验"),
         (RULE_VERIFY, "资源占用与等待"),
-        (RULE_RELEASE, "发布状态与销账"),
+        (RULE_RELEASE, "发布状态"),
         (POLICY, "每次修改的测试与交付"),
     ),
     RUNTIME_PROOF: (
@@ -381,7 +374,7 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
         (RULE_VERIFY, "四道闸门与日常交付"),
         (RULE_VERIFY, "探针范围与复验"),
         (RULE_VERIFY, "资源占用与等待"),
-        (RULE_RELEASE, "发布状态与销账"),
+        (RULE_RELEASE, "发布状态"),
         (RULE_VERIFY, "播放相关改动的验证三档"),
         (RULE_SECURITY, "凭据"),
     ),
@@ -389,17 +382,11 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
         (RULE_VERIFY, "探针范围与复验"),
     ),
     RELEASE_DETAILS: (
-        (RULE_RELEASE, "发布状态与销账"),
+        (RULE_RELEASE, "发布状态"),
     ),
     FRONTEND: (
         (RULE_ARCH, "界面材质与平台冲突确认"),
         (RULE_VERIFY, "四道闸门与日常交付"),
-        (POLICY, "每次修改的测试与交付"),
-    ),
-    LEDGER: (
-        (RULE_COLLAB, "git-与协作"),
-        (RULE_VERIFY, "四道闸门与日常交付"),
-        (RULE_RELEASE, "发布状态与销账"),
         (POLICY, "每次修改的测试与交付"),
     ),
     MATRIX: (
@@ -420,23 +407,21 @@ REQUIRED = {
                   "code is actually copied",
                   "../../../docs/前端一致性.md"),
     DOC: ("tools/check-doc-commands.ps1", "py tools/check-main-tree-policy.py --self-test",
-          "](待交付批次.md)", "<中文简述>", "不带 `Momoka-` 前缀", "TargetPath", "WorkingDirectory",
+          "<中文简述>", "不带 `Momoka-` 前缀", "TargetPath", "WorkingDirectory",
           "按相对路径复制到 `$storeOutput/publish/win-x64`", "逐文件 SHA-256 与已验清单一致",
           "`Directory.Build.props` 的发行号与已验版本一致",
           "tools/remove-worktree.ps1", "tools/test-remove-worktree.ps1"),
-    SKILL: ("../../../docs/待交付批次.md", "instantiate the affected production view",
+    SKILL: ("instantiate the affected production view",
             "apply its template", "deferred external suites", "working directory"),
     RUNTIME_PROOF: ("../../../docs/开发与验证.md#实跑取证截图与启动数字",),
     CODE_REVIEW: ("../../../docs/开发与验证.md#现行规范先读这里", "../../../docs/架构总览.md"),
     RELEASE: ("references/release-details.md#triage-application-logs",
               "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=0", "GH_PROMPT_DISABLED=1"),
-    RELEASE_DETAILS: ("../../../../PROGRESS.md", "../../../../docs/待交付批次.md",
+    RELEASE_DETAILS: ("../../../../PROGRESS.md",
                       "Reopen a fixed issue when it reproduces on the candidate",
                       "Decide independently which findings warrant a fix", "Make those fixes directly",
                       "Apply the required gate and probe criteria to this run"),
     PULL_REQUEST_TEMPLATE: ("本次逻辑变更已新增或扩展相关测试",),
-    LEDGER: ("写清树与合并状态", "未纳入的批次保持待合并", "保留剩余未销账条目", "## 交付时怎么做", "## 已交付",
-             "记录新增或扩展的用例", "保留未通过的批次"),
     MATRIX: ("| 共享能力 | Emby | Jellyfin | 飞牛影视 | Plex |", "真实验证按后端分开记账",
              "只证明各自覆盖", "代码中的能力声明、适配器和契约测试是实现真源", "同一批次更新本表"),
 }
@@ -532,13 +517,6 @@ FORBIDDEN = {
         "A user request to deliver closes the pending ledger entries at the requested commit",
     ),
     FRONTEND: RETIRED_TEST_RULES + RETIRED_UI_RULES + ("测试豁免",),
-    LEDGER: RETIRED_UI_RULES + (
-        "分支已发布即算交付",
-        "只记已合入 master 的东西",
-        "只在合并完成时追加、只在交付完成时销账",
-        "从空表重新开始",
-        "测试失败仍可记为已交付",
-    ),
 }
 
 
@@ -913,19 +891,12 @@ def validate(texts: dict[str, str]) -> None:
     if "docs/rules/发布与依赖.md#无人值守执行)" not in release_intro:
         raise ValueError("unattended execution must apply to every release skill entry")
 
-    ledger_lines = [line for line in prose[LEDGER].splitlines() if line.strip()]
-    if not ledger_lines or ledger_lines[0] != "# 待交付批次台账":
-        raise ValueError("pending-delivery ledger must start with '# 待交付批次台账'")
-    ledger_h2 = [line for line in ledger_lines if line.startswith("## ")]
-    if not ledger_h2 or ledger_h2[-1] != "## 文档维护记录":
-        raise ValueError("pending-delivery ledger must keep '## 文档维护记录' as its final H2 section")
-
     anchors_by_owner: dict[str, set[str]] = {}
     for owner, owner_decisions in DECISIONS.items():
         owner_sections = sections(prose[owner].splitlines())
         anchors_by_owner[owner] = {slug(heading) for heading in owner_sections}
         if owner == RELEASE and tuple(title for title in owner_sections if title in RELEASE_STAGES) != RELEASE_STAGES:
-            raise ValueError("release must select and verify the candidate before closing and packaging")
+            raise ValueError("release must select and verify the candidate before packaging")
         for title, rules in owner_decisions.items():
             logical_blocks = decision_blocks(owner_sections.get(title, []))
             if owner == RELEASE and title in RELEASE_STEP_COUNTS:
@@ -1322,7 +1293,7 @@ def self_test(texts: dict[str, str]) -> int:
         (RULE_VERIFY, "重复率超预算须先审新增克隆，仅确属模板化/刻意结构时才调高上限并在提交说明写理由",
          "重复率超预算时可直接调高上限且无需说明"),
         (RULE_VERIFY, "禁止残留测试项", "允许保留测试项供下次复用"),
-        (RULE_RELEASE, "未经验证的关闭不算交付通过", "未经验证的关闭可以记为已交付"),
+        (RULE_RELEASE, "打包前确认目标提交的必需检查通过且交付产物已核对", "仅凭分支结果打包"),
         (RULE_RELEASE, "`0.1.9 → 0.2.0`", "`0.1.9 → 0.1.10`"),
         (RULE_RELEASE, "默认发布 `Pre-release`", "默认发布正式版"),
         (RULE_RELEASE, "不生成微软商店安装包", "同时生成微软商店安装包"),
@@ -1376,18 +1347,17 @@ def self_test(texts: dict[str, str]) -> int:
     must_reject(RULE_ARCH, "旧半透明叠层和按钮亚克力档位已退役", "亚克力档位默认开启")
     must_reject(RULE_ARCH, "硬限制不能靠确认解除", "硬限制可经用户确认解除")
     must_reject(RULE_SECURITY, "无遥测、广告和使用统计", "默认开启匿名遥测和使用统计")
-    must_reject(RULE_VERIFY, "禁止无限制积压", "允许长期保留过期条目")
+    must_reject(RULE_VERIFY, "本次请求和目标提交的实际差异", "以往未完成的全部工作")
     must_reject(POLICY, "", "### WinUI 官方优先与偏离确认\n", append=True)
     must_reject(POLICY, "", "### Fluent 界面验收\n", append=True)
     must_reject(POLICY, "", "- [Fluent 2](.claude/skills/fluent2-design/SKILL.md)\n", append=True)
     must_reject(AGENTS, "", "\n".join(f"- 冗余规则行 {index}" for index in range(16)), append=True)
-    must_reject(LEDGER, "# 待交付批次台账", "### 999. 越过一级标题前置的条目\n\n# 待交付批次台账")
-    must_reject(LEDGER, "", "\n## 2026-12-99 尾随待统一验证条目\n\n待统一验证。\n", append=True)
-    release = next(line for line in sections(prose_lines(texts[RULE_RELEASE]))["发布状态与销账"]
+    must_reject(RELEASE, "affected behaviors", "previous tasks")
+    must_reject(RELEASE, "local deliverable was checked", "branch report was available")
+    release = next(line for line in sections(prose_lines(texts[RULE_RELEASE]))["发布状态"]
                    if "预发布与正式发布均须明确上传授权" in line)
     wrapped_release = release.replace("，", "，\n  ", 2)
     validate({**texts, RULE_RELEASE: texts[RULE_RELEASE].replace(release, wrapped_release)})
-    must_reject(LEDGER, "写清树与合并状态", "<!--写清树与合并状态-->")
     must_reject(RULE_RELEASE, release, f"<!-- {release} -->")
     must_reject(RULE_RELEASE, release, f"```text\n{release}\n```")
     broken = texts[RULE_RELEASE].replace(release, "")

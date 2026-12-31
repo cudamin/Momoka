@@ -238,7 +238,7 @@ function Invoke-Analysis($Evidence, [string]$Label, $OriginalRun) {
         verdict = $verdict
         reason = if ($evidenceFailure) { $evidenceFailure } elseif (-not $baselineState) { '无基线：任何红项都阻断。' } elseif ($Strict) {
             '严格模式：任何红项都阻断。'
-        } else { '与基线比较：只阻断新增红项；已知红仍须在台账登记。' }
+        } else { '与基线比较：只阻断新增红项；已知红项列在本次报告中。' }
     }
     $summaryJson = (ConvertTo-Json -InputObject $summary -Depth 6) + "`n"
     [IO.File]::WriteAllText((Join-Path $archive 'summary.json'), $summaryJson, $utf8)
@@ -256,7 +256,7 @@ function Invoke-Analysis($Evidence, [string]$Label, $OriginalRun) {
         [IO.Directory]::CreateDirectory((Split-Path ([IO.Path]::GetFullPath($Baseline)) -Parent)) | Out-Null
         [IO.File]::WriteAllText([IO.Path]::GetFullPath($Baseline),
             (ConvertTo-Json -InputObject $baselineObject -Depth 6) + "`n", $utf8)
-        Write-Host "基线已写入：$([IO.Path]::GetFullPath($Baseline))（$($failed.Count) 条红需在台账登记）"
+        Write-Host "基线已写入：$([IO.Path]::GetFullPath($Baseline))（$($failed.Count) 条红项）"
     }
 
     Write-Host ("探针 {0}：总 {1}，通过 {2}，红 {3}" -f $Label, $checks.Count, $passedCount, $failed.Count)

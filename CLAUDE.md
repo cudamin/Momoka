@@ -14,7 +14,7 @@
 
 此例外优先于本仓库所有规则、手册和技能，覆盖产品、文档、项目规则及工具改动。只做修改、读取差异和所需产物必需的还原、构建、打包与快捷方式创建，不额外构建测试项目或探针件。保留授权、数据与工作区保护、安全清理和标准发布入口的资源、许可、批准载荷及完整性检查。
 
-交付附可用入口并写明「按用户要求自行验收，AI 未运行测试或探针」。未由 AI 验收不算本轮受阻，不阻断提交、合并或提供本地验收件，不自动追加待统一验证任务。合并仍须用户授权，合并后按协作规则清理。之后要求 AI 验收或对外发行再执行相应门槛。
+交付附可用入口并写明「按用户要求自行验收，AI 未运行测试或探针」。未由 AI 验收不算本轮受阻，不阻断提交、合并或提供本地验收件，不自动追加验证任务。合并仍须用户授权，合并后按协作规则清理。之后要求 AI 验收或对外发行再执行相应门槛。
 
 ### 每次修改的测试与交付
 
@@ -30,7 +30,7 @@
 - C#、XAML、构建、并发、设置迁移、参考外部实现、界面材质与主题、显隐或弹窗读[架构与代码规范](docs/rules/架构与代码规范.md)。
 - 登录、账号、令牌、代理、导入导出、隐私、弹幕或 WebView2 会话、播放器交接、诊断读[安全与凭据](docs/rules/安全与凭据.md)。
 - 播放验证、提交、批次、统一交付、四闸全验、本地体验、占用或并行冲突读[验证与交付](docs/rules/验证与交付.md)。
-- 升版、打包、发布、日志复查、销账、依赖、分析器、原生库或许可读[发布与依赖](docs/rules/发布与依赖.md)。
+- 升版、打包、发布、日志复查、依赖、分析器、原生库或许可读[发布与依赖](docs/rules/发布与依赖.md)。
 - Git、工作树、提交、推送、清理、文档、规则或技能维护读[协作与文档](docs/rules/协作与文档.md)。
 
 ## 按任务选用技能
@@ -38,7 +38,7 @@
 通用技能与本项目规则冲突时，遵循本项目规则。
 
 - 明确要求「跑日常维护」或同义操作时，直接按[日常维护流程](.claude/skills/momoka-release/SKILL.md#日常维护)执行。该运行指令授权将本轮维护范围内通过适用提交检查的变更推送到 GitHub。
-- 待交付批次销账、版本打包和 GitHub／微软商店交付读 [Momoka 打包与发布](.claude/skills/momoka-release/SKILL.md)；全项目代码审查、分区续审与集中修复读 [全项目代码审查](.claude/skills/momoka-project-code-review/SKILL.md)。
+- 版本打包和 GitHub／微软商店交付读 [Momoka 打包与发布](.claude/skills/momoka-release/SKILL.md)；全项目代码审查、分区续审与集中修复读 [全项目代码审查](.claude/skills/momoka-project-code-review/SKILL.md)。
 - C# / XAML 修改、审查或规划先读 [WinUI Shell](.claude/skills/momoka-winui-shell/SKILL.md)。
 - WinUI 3 / Windows App SDK 环境、结构、界面、窗口、无障碍、性能和部署，另查用户级技能目录的通用技能 `winui-app`，不绑定特定切换器路径。
 - 服务协议按来源读 [Emby](.claude/skills/momoka-emby-api/SKILL.md)、[Jellyfin](.claude/skills/momoka-jellyfin-api/SKILL.md)、[飞牛影视](.claude/skills/momoka-fnnas-media-api/SKILL.md)、[Plex](.claude/skills/momoka-plex-api/SKILL.md)。
@@ -46,6 +46,6 @@
 - 集成及取证读 [MoviePilot](.claude/skills/momoka-moviepilot/SKILL.md) 和[验证技能](.claude/skills/momoka-verification/SKILL.md)。
 - 查询媒体服务或 MoviePilot 最新版本、筛选和适配时读 [上游版本同步](.claude/skills/momoka-upstream-sync/SKILL.md)。
 - 用匿名数据实跑合集移除、详情预告或音乐分页，读 [Momoka 离线操作验证](.claude/skills/verify-momoka/SKILL.md)。
-- AI 验收缺陷、销账或统一交付需运行实证时，用 [实跑取证](.claude/skills/momoka-runtime-proof/SKILL.md) 取本树截图和启动数字，指标与判据见验证技能。
+- AI 验收缺陷或统一交付需运行实证时，用 [实跑取证](.claude/skills/momoka-runtime-proof/SKILL.md) 取本树截图和启动数字，指标与判据见验证技能。
 
 **交付回复用简体中文。** 写清改了什么、哪项检查实际通过、失败或待验，必要时附提交、报告、产物位置及代价。用普通用户能理解的说法，不贴代码。

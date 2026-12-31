@@ -182,7 +182,7 @@ try {
         $LASTEXITCODE = 0
     }
 
-    Invoke-Step '报告凭据扫描（PROGRESS、台账与归档）' {
+    Invoke-Step '报告凭据扫描（PROGRESS 与归档）' {
         $log = Join-Path $evidence 'report-credentials.log'
         $savedEa = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
