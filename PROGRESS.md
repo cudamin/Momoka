@@ -7,6 +7,13 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-31 电影推荐与 Jellyfin 预告片修复合并、归档及清理
+
+- 用户明确要求「合并」，将本轮三个提交 `e7b532ec`（电影推荐分类编号解析）、`27b97d25`（空继续观看整栏隐藏）、`be03f486`（Jellyfin 预告片对齐网页端条目查询）快进合入本地 master，由 `c31cc700` 更新至 `be03f486`，无冲突、未推送。主树原有未跟踪 `.claude/settings.local.json` 摘要与合并前一致，未暂存或改写。
+- 全部 `artifacts/` 已归档至主树 `artifacts/merged-movie-recommendations-f370-20261231/artifacts/`，共 1,650 文件、913,695,442 字节，数量、大小与 SHA-256 逐项一致；另保留本轮根目录批准的原生依赖及原快捷方式历史副本。入口回执为归档根的 `merge.json`、`archive.json` 与 `source-artifacts-manifest.json`。可重新生成的 `bin/obj` 缓存未归档；首次 RED、构建、发布和上游固定源码证据均保留。原报告中的绝对路径保持历史原值，迁移后按相同相对目录查阅。
+- 从主树使用 `tools/remove-worktree.ps1` 删除已全部合入、干净且未被其他会话占用的 `codex/fix-movie-recommendations-f370` 分支、`f370/Momoka` 工作树及桌面「电影推荐修复」分支快捷方式，见归档根 `cleanup.log`、`cleanup.json`。清理时没有该树的 Momoka 进程；主桌面 `Momoka.lnk` 的摘要未变，没有刷新或重新发布主树应用。
+- 原本最新的自行验收件保留于归档内 `artifacts/jellyfin-trailers/publish/win-x64/Momoka.exe`，包含本轮三项修复。本次只合并、归档和清理，不启动应用、不操作界面、不重新构建。按用户要求自行验收，AI 未运行测试或探针。没有新增功能通过证据；既有 `LibraryBrowseTests` 对 Jellyfin 预告片保留 `ParentId` 的旧预期尚未调整，后续若用户授权 AI 验收再按已核实的网页契约处理，本轮未改测试。
+
 # 2026-12-31 Jellyfin 预告片列表加载修复（用户自行验收）
 
 - 工作树 `.codex/worktrees/f370/Momoka`，分支 `codex/fix-movie-recommendations-f370`，基于 `27b97d25`。用户反馈电影库预告片返回 HTTP 500，要求参考网页端修复；沿用「修好了弄个快捷方式我自己验收」的要求。本条与实现独立提交，留在分支待合并，未推送。
