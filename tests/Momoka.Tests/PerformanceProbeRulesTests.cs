@@ -9,6 +9,18 @@ internal static class PerformanceProbeRulesTests
 {
     internal static void Register()
     {
+        Test("探针启动等待缺省为零，只接受三十秒内的非负整毫秒", () =>
+        {
+            Assert.Equal(0, PerformanceProbeRules.StartDelayMilliseconds(null));
+            foreach (var delay in new[] { 0, 1, 1000, 29999, 30000 })
+                Assert.Equal(delay, PerformanceProbeRules.StartDelayMilliseconds(delay.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            Assert.Equal(1, PerformanceProbeRules.StartDelayMilliseconds("00001"));
+        });
+        Test("探针启动等待拒绝越界、空白、符号、小数和溢出，不回落为无上限等待", () =>
+        {
+            foreach (var invalid in new[] { "", "-1", "+1", " 1", "1 ", "1.0", "1e3", "30001", "2147483648", "١" })
+                Assert.Throws<ArgumentException>(() => PerformanceProbeRules.StartDelayMilliseconds(invalid));
+        });
         Test("拖窗首帧：海报墙跨留白断点时按目标宽度计算客户区，保留固定占位", () =>
         {
             static double Inset(double width) => width < 720 ? 25 : 35;

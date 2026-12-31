@@ -68,6 +68,7 @@ namespace Microsoft.UI.Xaml
     }
     public class UIElement : DependencyObject
     {
+        internal Microsoft.UI.Composition.Visual CompositionVisual { get; } = new();
         public XamlRoot? XamlRoot { get; set; }
         public Visibility Visibility { get; set; }
         public double Opacity { get; set; } = 1;
@@ -188,6 +189,17 @@ namespace Microsoft.UI.Xaml.Navigation
 
 namespace Microsoft.UI.Xaml.Media
 {
+    public static class CompositionTarget
+    {
+        public static event EventHandler<object>? Rendering;
+        public static bool Listening => Rendering is not null;
+        public static void Render() => Rendering?.Invoke(null, new());
+        public static Action LateRender()
+        {
+            var handler = Rendering;
+            return () => handler?.Invoke(null, new());
+        }
+    }
     public sealed class CompositeTransform : Microsoft.UI.Xaml.DependencyObject
     {
         public double ScaleX { get; set; } = 1;
@@ -229,10 +241,14 @@ namespace Microsoft.UI.Xaml.Media.Animation
         public void Stop() => StopCalls++;
         public void Complete() => Completed?.Invoke(this, new());
     }
+    public sealed class BasicConnectedAnimationConfiguration;
     public sealed class DirectConnectedAnimationConfiguration;
+    public enum ConnectedAnimationComponent { OffsetX, OffsetY, Scale, CrossFade }
     public sealed class ConnectedAnimation
     {
         public object? Configuration { get; set; }
+        public Dictionary<ConnectedAnimationComponent, Microsoft.UI.Composition.ScalarKeyFrameAnimation> Components { get; } = [];
+        public void SetAnimationComponent(ConnectedAnimationComponent component, Microsoft.UI.Composition.ScalarKeyFrameAnimation animation) => Components.Add(component, animation);
         public enum EventFailure { None, Before, After }
         public EventFailure AddFailure { get; set; }
         public EventFailure RemoveFailure { get; set; }
@@ -282,6 +298,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
     public sealed class ConnectedAnimationService
     {
         public static ConnectedAnimationService Current { get; } = new();
+        public TimeSpan DefaultDuration { get; set; } = TimeSpan.FromMilliseconds(300);
         public static bool ThrowOnPrepare { get; set; }
         public static Action? Preparing { get; set; }
         public static List<ConnectedAnimation> Created { get; } = [];
@@ -295,6 +312,40 @@ namespace Microsoft.UI.Xaml.Media.Animation
             var animation = new ConnectedAnimation();
             Created.Add(animation);
             return animation;
+        }
+    }
+}
+
+namespace Microsoft.UI.Composition
+{
+    public sealed class Visual
+    {
+        public Compositor Compositor { get; } = new();
+    }
+    public sealed class Compositor
+    {
+        public CubicBezierEasingFunction CreateCubicBezierEasingFunction(System.Numerics.Vector2 first, System.Numerics.Vector2 second) => new(first, second);
+        public ScalarKeyFrameAnimation CreateScalarKeyFrameAnimation() => new();
+    }
+    public sealed record CubicBezierEasingFunction(System.Numerics.Vector2 ControlPoint1, System.Numerics.Vector2 ControlPoint2);
+    public sealed class ScalarKeyFrameAnimation
+    {
+        public readonly record struct KeyFrame(float Progress, string Expression, CubicBezierEasingFunction? Easing);
+        public TimeSpan Duration { get; set; }
+        public List<KeyFrame> KeyFrames { get; } = [];
+        public void InsertExpressionKeyFrame(float progress, string expression, CubicBezierEasingFunction? easing = null) => KeyFrames.Add(new(progress, expression, easing));
+    }
+}
+
+namespace Microsoft.UI.Xaml.Hosting
+{
+    public static class ElementCompositionPreview
+    {
+        public static Microsoft.UI.Xaml.UIElement? LastOwner { get; private set; }
+        public static Microsoft.UI.Composition.Visual GetElementVisual(Microsoft.UI.Xaml.UIElement owner)
+        {
+            LastOwner = owner;
+            return owner.CompositionVisual;
         }
     }
 }

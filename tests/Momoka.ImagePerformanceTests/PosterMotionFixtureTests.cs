@@ -6,6 +6,13 @@ namespace Momoka.Tests;
 
 internal static partial class AnimatedPngTests
 {
+    private const int PosterWidth = PosterMotionFixture.Width;
+    private const int PosterHeight = PosterMotionFixture.Height;
+    private const long PosterFrameBytes = 4L * PosterWidth * PosterHeight;
+    private const long PosterBitmapBytes = 4 * PosterFrameBytes;
+    private const long PosterCycleBytes = 7 * PosterFrameBytes;
+    private const long PosterCompositionBytes = PosterCycleBytes + 4 * (54 + 4L * PosterWidth * (PosterHeight + 2) * 6);
+
     private static void RegisterPosterMotion()
     {
         Test("换档后两次同一残色也不得误认正确，独立对照只取播放键左侧无图标的区域", () =>
@@ -181,11 +188,84 @@ internal static partial class AnimatedPngTests
             return Task.CompletedTask;
         });
 
+        Test("合成实测须有独立启动回执、真实图层、相同原料和静止的位图工作量", () =>
+        {
+            var run = new PosterMotionRead("a", "Composition", null, 6, 7, 10, PosterCompositionBytes, 1)
+                { Layer = true, Starts = 2, Stops = 1, LayerAt = 21, CompositionFrames = 3 };
+            var end = run with { CompositionFrames = 123 };
+            Assert.True(run.ComposedUntil(end, 30));
+            Assert.False(run.ComposedUntil(run, 30));
+            Assert.False(run.ComposedUntil(run with { CompositionFrames = 2 }, 30));
+            Assert.False((run with { CompositionFrames = 0 }).ComposedUntil(end, 30));
+            Assert.False(run.ValidUntil(run, true, 30));
+            Assert.False(run.ComposedUntil(end, 20));
+            foreach (var invalid in new[] { run with { Layer = false }, run with { FallbackReason = "failed" },
+                run with { LayerFallback = "Budget" }, run with { Starts = 1 }, run with { Stops = 0 },
+                run with { LayerAt = 0 }, run with { ReservedBytes = PosterCycleBytes }, run with { ReusedFrames = 2 },
+                run with { DecodedFrames = 7 }, run with { ActualPath = "WriteableBitmap" } })
+            {
+                Assert.False(invalid.ComposedUntil(invalid with { CompositionFrames = 123 }, 30));
+                Assert.False(run.ComposedUntil(invalid with { CompositionFrames = 123 }, 30));
+            }
+            return Task.CompletedTask;
+        });
+        Test("旧兼容值热切等待期间允许合成帧推进，图层、位图、预算和启动回执必须保持", () =>
+        {
+            const long bytes = PosterCompositionBytes;
+            var immediate = new PosterMotionRead("a", "Composition", null, 6, 10, 10, bytes, 4)
+                { Layer = true, Starts = 2, Stops = 1, LayerAt = 20, End = "Navigation", CompositionFrames = 53 };
+            var before = immediate with { CompositionFrames = 55 };
+            var after = immediate with { CompositionFrames = 59 };
+            Assert.True(before.AfterCompositionSwitch("a", immediate, after, 30, true));
+            Assert.False(before == immediate);
+            Assert.False(before.AfterCompositionSwitch("b", immediate, after, 30, true));
+            Assert.False(before.AfterCompositionSwitch("a", before, after, 30, true));
+            Assert.False(before.AfterCompositionSwitch("a", immediate, before, 30, true));
+            foreach (var changed in new[]
+            {
+                immediate with { Id = "b" }, immediate with { PaintedFrames = 11 }, immediate with { ReusedFrames = 5 },
+                immediate with { ReservedBytes = bytes - 1 }, immediate with { Starts = 1, Stops = 0 },
+                immediate with { LayerAt = 21 }, immediate with { Layer = false },
+                immediate with { FallbackReason = "FrameFailed" }, immediate with { LayerFallback = "Start" }
+            }) Assert.False(before.AfterCompositionSwitch("a", changed, after, 30, true));
+            var loading = new PosterMotionRead("a", "Static", null, 0, 0, 0, 0);
+            Assert.True(before.AfterCompositionSwitch("a", loading, after, 30, false));
+            Assert.False(before.AfterCompositionSwitch("a", loading, after, 30, true));
+            return Task.CompletedTask;
+        });
+        Test("合成回执仅允许合成帧数递增，换原料、重启、位图工作或预算变化均拒绝", () =>
+        {
+            const long bytes = PosterCompositionBytes;
+            var start = new PosterMotionRead("a", "Composition", null, 6, 8, 10, bytes, 2)
+                { Layer = true, Starts = 1, Stops = 0, LayerAt = 20, CompositionFrames = 3 };
+            var end = start with { CompositionFrames = 4 };
+            Assert.True(start.ComposedUntil(end, 20));
+            foreach (var altered in new[]
+            {
+                end with { Id = "b" }, end with { FirstPaintedAt = 11 }, end with { LayerAt = 21 },
+                end with { PaintedFrames = 9 }, end with { DecodedFrames = 7 }, end with { ReusedFrames = 3 },
+                end with { ReservedBytes = bytes - 1 }, end with { ReservedBytes = bytes + 1 },
+                end with { Starts = 2, Stops = 1 }, end with { End = "Navigation" },
+                end with { LayerFallback = "Start" }, end with { FallbackReason = "FrameFailed" },
+                end with { ActualPath = "WriteableBitmap" }, end with { Layer = false },
+                end with { CompositionFrames = 3 }, end with { CompositionFrames = 0 }, end with { CompositionFrames = -1 }
+            }) Assert.False(start.ComposedUntil(altered, 20));
+            Assert.False((start with { LayerAt = 10 }).ComposedUntil(end with { LayerAt = 10 }, 20));
+            Assert.False((start with { CompositionFrames = -1 }).ComposedUntil(end, 20));
+            return Task.CompletedTask;
+        });
         Test("GPU 偏好不改变同档 APNG 的连续绘制、同一位图或帧序", () =>
         {
             var still = new PosterMotionRead("a", "Static", null, 0, 0, 0, 0);
-            var frame = new PosterMotionRead("a", "WriteableBitmap", null, 6, 6, 1, 614400);
+            var frame = new PosterMotionRead("a", "WriteableBitmap", null, 6, 6, 1, PosterBitmapBytes);
             var next = frame with { DecodedFrames = 8, PaintedFrames = 7 };
+            var reused = frame with { ReusedFrames = 1, PaintedFrames = 7, ReservedBytes = PosterCycleBytes };
+            var replay = reused with { ReusedFrames = 3, PaintedFrames = 8 };
+            Assert.True(reused.ValidUntil(replay, true, 6));
+            Assert.False(reused.ValidUntil(replay with { ReusedFrames = 1 }, true, 6));
+            Assert.False(reused.ValidUntil(replay with { DecodedFrames = 5 }, true, 6));
+            Assert.False(reused.ValidUntil(replay with { ReservedBytes = PosterBitmapBytes }, true, 6));
+            Assert.False(reused.ValidUntil(replay with { ReusedFrames = -1 }, true, 6));
             Assert.True(frame.ValidUntil(next, true, 6));
             Assert.True(frame.ValidUntil(next with { DecodedFrames = 7 }, true, 6));
             Assert.True(frame.AfterSwitch("a", frame, next, true, false, false));
@@ -211,35 +291,35 @@ internal static partial class AnimatedPngTests
         {
             var bytes = PosterMotionFixture.Create();
             var image = (await AnimatedPngFrames.OpenAsync(bytes))!;
-            Assert.Equal((160, 240, 6, 0U), (image.Width, image.Height, image.FrameCount, image.Plays));
+            Assert.Equal((PosterWidth, PosterHeight, 6, 0U), (image.Width, image.Height, image.FrameCount, image.Plays));
             uint[] colors = [0xC23C5A, 0x218863, 0x3A65CA, 0xD89327, 0x8532B1, 0x2198B5];
             for (var i = 0; i < image.FrameCount; i++)
             {
                 var frame = (await image.ReadFrameAsync(i))!;
                 Assert.Equal(TimeSpan.FromMilliseconds(50), frame.Delay);
-                Assert.Equal(colors[i], At(80, 120));
-                Assert.Equal(colors[i], At(0, 120));
-                Assert.Equal(colors[i], At(159, 120));
-                Assert.Equal(i, PosterMotionFixture.FrameIndex(At(80, 120)));
-                Assert.Equal(0xF6F4EDU, At(40, 60));
-                Assert.Equal(0x1E2432U, At(120, 180));
+                Assert.Equal(colors[i], At(PosterWidth / 2, PosterHeight / 2));
+                Assert.Equal(colors[i], At(0, PosterHeight / 2));
+                Assert.Equal(colors[i], At(PosterWidth - 1, PosterHeight / 2));
+                Assert.Equal(i, PosterMotionFixture.FrameIndex(At(PosterWidth / 2, PosterHeight / 2)));
+                Assert.Equal(0xF6F4EDU, At(PosterWidth / 4, PosterHeight / 4));
+                Assert.Equal(0x1E2432U, At(PosterWidth * 3 / 4, PosterHeight * 3 / 4));
                 var screen = (byte[])frame.Pixels.Clone();
-                Assert.False(PosterMotionFixture.Sample(screen, 160, 240).Valid);
+                Assert.False(PosterMotionFixture.Sample(screen, PosterWidth, PosterHeight).Valid);
                 Array.Clear(screen, 0, 4);
-                var sample = PosterMotionFixture.Sample(screen, 160, 240);
+                var sample = PosterMotionFixture.Sample(screen, PosterWidth, PosterHeight);
                 Assert.True(sample.Valid);
                 Assert.Equal(i, sample.Index);
                 Assert.Equal(colors[i], sample.Rgb);
-                foreach (var (x, y) in new[] { (80, 120), (6, 120), (153, 120), (40, 60), (119, 179) })
+                foreach (var (x, y) in new[] { (PosterWidth / 2, PosterHeight / 2), ((int)Math.Round(.04 * (PosterWidth - 1)), PosterHeight / 2), ((int)Math.Round(.96 * (PosterWidth - 1)), PosterHeight / 2), (PosterWidth / 4, PosterHeight / 4), (PosterWidth * 3 / 4 - 1, PosterHeight * 3 / 4 - 1) })
                 {
                     var invalid = (byte[])screen.Clone();
-                    Array.Clear(invalid, (160 * y + x) * 4, 4);
-                    Assert.False(PosterMotionFixture.Sample(invalid, 160, 240).Valid);
+                    Array.Clear(invalid, (PosterWidth * y + x) * 4, 4);
+                    Assert.False(PosterMotionFixture.Sample(invalid, PosterWidth, PosterHeight).Valid);
                 }
-                Assert.True(await Failure(Task.Run(() => PosterMotionFixture.Sample(screen, 159, 240))) is ArgumentException);
+                Assert.True(await Failure(Task.Run(() => PosterMotionFixture.Sample(screen, PosterWidth - 1, PosterHeight))) is ArgumentException);
                 uint At(int x, int y)
                 {
-                    var start = (160 * y + x) * 4;
+                    var start = (PosterWidth * y + x) * 4;
                     var p = frame.Pixels;
                     Assert.Equal(byte.MaxValue, p[start + 3]);
                     return (uint)(p[start] | (p[start + 1] << 8) | (p[start + 2] << 16));

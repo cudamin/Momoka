@@ -11,6 +11,15 @@ using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 
+/// <summary>返回沿本次导航恢复的可见容器。只读页面自己的恢复状态，不为动画造卡或滚动。</summary>
+internal interface IConnectedPosterPage
+{
+    void ConfigureForward(ConnectedAnimation animation) { }
+    object? PosterReturnKey { get; }
+    bool PosterLayoutReady { get; }
+    PosterCard? ReturningPoster(string identity, PosterCard? original);
+}
+
 /// <summary>仅连接已显示的同项海报；弱源、Frame和账号身份限定寿命，缺目标直接沿原导航呈现。</summary>
 internal static class CardDetailTransition
 {
@@ -66,6 +75,7 @@ internal static class CardDetailTransition
             // core/core/elements/framework.cpp 的 UpdateRequiresCompNodeForRoundedCorners）。
             // 2026-11-21 改回 Image 只是排查「无动画」的试验，真因是来源身份判定；圆角按用户令（2026-12-01）恢复。
             animation = ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("Momoka.CardDetail." + Guid.NewGuid().ToString("N"), source.ConnectedPosterSurface);
+            (frame.Content as IConnectedPosterPage)?.ConfigureForward(animation);
             var superseded = Tickets.TryGetValue(frame, out _);
             if (superseded || !HomeMotion.ConnectedAnimationsEnabled)
             {
@@ -216,6 +226,11 @@ internal static class CardDetailTransition
     {
         private readonly WeakReference<PosterCard> _source = new(source);
         private readonly WeakReference<FrameworkElement>? _sourcePage = frame.Content is FrameworkElement page ? new(page) : null;
+        private readonly WeakReference<object>? _returnKey = frame.Content is IConnectedPosterPage { PosterReturnKey: { } key } ? new(key) : null;
+        private EventHandler<object>? _returnRendering;
+        private PosterCard? _landing;
+        private Rect _landingBounds;
+        private Border? _covered;
         private DetailPage? _target;
         private bool _returnQueued;
         private FrameworkElement? _returnPage;
@@ -329,11 +344,16 @@ internal static class CardDetailTransition
             if (page.ViewModel.CurrentItem is not { } item || !Matches(item))
                 return RejectReturn(ConnectedMotionReason.IdentityChanged);
             if (PrimaryArtwork(item) != Artwork) return RejectReturn(ConnectedMotionReason.ArtworkChanged);
-            if (!_source.TryGetTarget(out var source) || source.Card is not { } card || _sourcePage?.TryGetTarget(out _) != true)
-                return RejectReturn(ConnectedMotionReason.SourceUnavailable);
-            if (!Matches(card.Item)) return RejectReturn(ConnectedMotionReason.IdentityChanged);
-            if (PrimaryArtwork(card.Item) != Artwork || card.LoadedPosterArtwork is { } loaded && loaded != Artwork)
-                return RejectReturn(ConnectedMotionReason.ArtworkChanged);
+            _source.TryGetTarget(out var original);
+            if (_returnKey is null)
+            {
+                if (original?.Card is not { } card || _sourcePage?.TryGetTarget(out _) != true)
+                    return RejectReturn(ConnectedMotionReason.SourceUnavailable);
+                if (!Matches(card.Item)) return RejectReturn(ConnectedMotionReason.IdentityChanged);
+                if (PrimaryArtwork(card.Item) != Artwork || card.LoadedPosterArtwork is { } loaded && loaded != Artwork)
+                    return RejectReturn(ConnectedMotionReason.ArtworkChanged);
+            }
+            else if (!_returnKey.TryGetTarget(out _)) return RejectReturn(ConnectedMotionReason.TargetUnavailable);
             if (!VisibleImage(page.ConnectedPoster)) return RejectReturn(ConnectedMotionReason.TargetUnavailable);
             var returnPrepared = false;
             try
@@ -344,7 +364,7 @@ internal static class CardDetailTransition
                 StopAnimation();
                 // 落点必须是卡片的静止几何：指针还停在刚点过的卡上时，按下回弹的卡片缩放可能仍在收尾，
                 // 平台会按当时的状态算终点；这里先把卡片缩放归 1，避免返回落地时跟着缩一下。
-                source.SettleForConnectedReturn();
+                if (_returnKey is null) original!.SettleForConnectedReturn();
                 var returning = ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("Momoka.CardDetail.Return." + Guid.NewGuid().ToString("N"), page.ConnectedPosterSurface);
                 if (IsDisposed || previousGeneration != Generation || !HomeMotion.ConnectedAnimationsEnabled)
                 {
@@ -361,14 +381,7 @@ internal static class CardDetailTransition
                 _returnQueued = false;
                 Generation++;
                 WatchPreferences();
-                BeginTimeout(1200, () =>
-                {
-                    var generation = Generation;
-                    var reason = Started ? ConnectedMotionReason.CompletionTimeout : ConnectedMotionReason.PrepareTimeout;
-                    Report(Started, completed: false, reason, terminal: true);
-                    if (IsDisposed || generation != Generation) return;
-                    CancelCurrent(reason);
-                });
+                BeginTimeout(1200, ReturnTimedOut);
                 return true;
             }
             catch (Exception)
@@ -376,6 +389,14 @@ internal static class CardDetailTransition
                 CancelCurrent(ConnectedMotionReason.PrepareFailed);
                 return returnPrepared ? false : RejectReturn(ConnectedMotionReason.PrepareFailed);
             }
+        }
+
+        private void ReturnTimedOut()
+        {
+            var generation = Generation;
+            var reason = Started ? ConnectedMotionReason.CompletionTimeout : ConnectedMotionReason.PrepareTimeout;
+            Report(Started, completed: false, reason, terminal: true);
+            if (!IsDisposed && generation == Generation) CancelCurrent(reason);
         }
 
         private static bool RejectReturn(ConnectedMotionReason reason)
@@ -389,6 +410,13 @@ internal static class CardDetailTransition
             if (!IsReturning || _returnQueued) return;
             _returnQueued = true;
             var generation = Generation;
+            if (_returnKey is not null)
+            {
+                // Navigated 早于 OnNavigatedTo。布局、滚动和焦点交还可能分别经过多个合成帧。
+                _returnRendering = (_, _) => TryStartReturn(generation);
+                CompositionTarget.Rendering += _returnRendering;
+                return;
+            }
             if (!Frame.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => TryStartReturn(generation)))
                 Cancel(Frame, ConnectedMotionReason.TargetUnavailable);
         }
@@ -403,11 +431,17 @@ internal static class CardDetailTransition
         {
             if (IsDisposed || generation != Generation || !IsReturning || Started || IsStarting) return;
 
-            var reason = ReturnFailure();
+            _source.TryGetTarget(out var source);
+            ConnectedMotionReason? reason;
+            try { reason = _returnKey is null ? ReturnFailure() : LocateLanding(ref source); }
+            catch (Exception) { reason = ConnectedMotionReason.TargetUnavailable; } // 容器在查询或变换期间已离树，恢复底图并结束等待。
+            if (IsDisposed || generation != Generation) return;
+            if (reason is null) return;
             if (reason == ConnectedMotionReason.None)
             {
                 var started = false;
-                if (_source.TryGetTarget(out var source))
+                Uncover();
+                if (source is not null)
                     started = TryStart(source.ConnectedPosterSurface);
                 else reason = ConnectedMotionReason.SourceUnavailable;
 
@@ -416,6 +450,8 @@ internal static class CardDetailTransition
                 {
                     Started = true;
                     DetachReturnWait();
+                    // 深滚重建可耗尽准备时间；与前进一样，已启动的动画单独等待完成回执。
+                    BeginTimeout(1200, ReturnTimedOut);
                     BrowsePresentation.ResolveConnectedMotion(Frame, true);
                     ReportStarted();
                     return;
@@ -423,14 +459,48 @@ internal static class CardDetailTransition
                 if (reason == ConnectedMotionReason.None) reason = ConnectedMotionReason.StartRejected;
             }
 
-            if (IsReturnRetryable(reason))
+            if (_returnKey is null && IsReturnRetryable(reason.Value))
             {
                 WatchReturnPage(generation);
                 return;
             }
 
-            Report(false, completed: false, reason, terminal: true);
-            if (!IsDisposed) Cancel(Frame, reason);
+            Report(false, completed: false, reason.Value, terminal: true);
+            if (!IsDisposed) Cancel(Frame, reason.Value);
+        }
+
+        // null 表示页面还在恢复，等待下一次提交。失效、取消与超时都走同一条退订路径。
+        private ConnectedMotionReason? LocateLanding(ref PosterCard? source)
+        {
+            if (!HomeMotion.ConnectedAnimationsEnabled) return ConnectedMotionReason.Disabled;
+            if (!Matches(Item)) return ConnectedMotionReason.IdentityChanged;
+            if (Frame.Content is not IConnectedPosterPage page || _returnKey?.TryGetTarget(out var key) != true
+                || !ReferenceEquals(key, page.PosterReturnKey)) return ConnectedMotionReason.TargetUnavailable;
+            var prior = _landing;
+            _landing = null;
+            source = page.ReturningPoster(Item.IdentityKey, source);
+            if (!ReferenceEquals(_covered, source?.ConnectedPosterSurface)) Uncover();
+            if (source?.Card is not { } card) return page.PosterLayoutReady ? ConnectedMotionReason.SourceUnavailable : null;
+            if (!Matches(card.Item)) return ConnectedMotionReason.IdentityChanged;
+            if (PrimaryArtwork(card.Item) != Artwork || card.LoadedPosterArtwork is { } loaded && loaded != Artwork)
+                return ConnectedMotionReason.ArtworkChanged;
+            // 原生服务在 TryStart 前仍显示详情快照。恢复布局时只遮住同一张底图，命中与焦点留在原控件。
+            if (_covered is null && source.ConnectedPosterSurface is { Opacity: 1 } surface)
+            {
+                _covered = surface;
+                surface.Opacity = 0;
+            }
+            if (!page.PosterLayoutReady || card.LoadedPosterArtwork is null && card.ImagePending) return null;
+            if (card.LoadedPosterArtwork != Artwork || !VisibleSource(Frame, source)) return ConnectedMotionReason.SourceUnavailable;
+            if (!ReferenceEquals(prior, source)) source.SettleForConnectedReturn();
+            var poster = source.ConnectedPoster;
+            var bounds = poster.TransformToVisual(Frame).TransformBounds(new Rect(0, 0, poster.ActualWidth, poster.ActualHeight));
+            var stable = ReferenceEquals(prior, source) && Math.Abs(bounds.X - _landingBounds.X) <= 0.5
+                && Math.Abs(bounds.Y - _landingBounds.Y) <= 0.5 && Math.Abs(bounds.Width - _landingBounds.Width) <= 0.5
+                && Math.Abs(bounds.Height - _landingBounds.Height) <= 0.5;
+            _landing = source;
+            _landingBounds = bounds;
+            return stable ? ConnectedMotionReason.None : null;
         }
 
         /// <summary>源图还在、只是目标还没上树或还没排版；源图本身没了就不该等到超时。</summary>
@@ -466,8 +536,19 @@ internal static class CardDetailTransition
             })) _returnRetryQueued = false;
         }
 
+        private void Uncover()
+        {
+            if (_covered is not { } surface) return;
+            _covered = null;
+            surface.Opacity = 1;
+        }
+
         protected override void DetachReturnWait()
         {
+            Uncover();
+            if (_returnRendering is not null) CompositionTarget.Rendering -= _returnRendering;
+            _returnRendering = null;
+            _landing = null;
             if (_returnPage is not { } page) return;
             if (_returnPageLoaded is not null) page.Loaded -= _returnPageLoaded;
             if (_returnPageLayout is not null) page.LayoutUpdated -= _returnPageLayout;

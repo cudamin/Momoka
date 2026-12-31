@@ -46,7 +46,7 @@ internal sealed record HomeRequest(
 /// requests and the filling of the rows and the wording of the subheading, is in
 /// <see cref="HomeViewModel"/>, where it can be read without a window on screen.
 /// </summary>
-public sealed partial class HomePage : Page, IShellContent
+public sealed partial class HomePage : Page, IShellContent, IConnectedPosterPage
 {
     private const string Category = "主页";
 
@@ -1322,6 +1322,13 @@ public sealed partial class HomePage : Page, IShellContent
 
     /// <inheritdoc />
     public object? NavigationRequest => _request;
+
+    // 同一影片可能在多排出现。只认原排原卡，等本页自己的滚动和翻档完成，不改动视口。
+    object? IConnectedPosterPage.PosterReturnKey => this;
+    bool IConnectedPosterPage.PosterLayoutReady => !_released && IsLoaded && _restoredScroll is null
+        && !_foldScheduled && _fold is null && _foldLate is null && Scroller.State == ScrollingInteractionState.Idle
+        && (_headerRestoreTarget is not { } desired || Math.Abs(Scroller.VerticalOffset - Math.Clamp(desired, 0, Scroller.ScrollableHeight)) < 1);
+    PosterCard? IConnectedPosterPage.ReturningPoster(string identity, PosterCard? original) => original;
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {

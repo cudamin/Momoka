@@ -179,7 +179,7 @@ namespace Momoka.Shell.Views
     {
         internal static UiAnimationLevel PreferenceLevel { get; private set; } = UiAnimationLevel.Full;
         internal static bool GpuPreferenceEnabled { get; private set; }
-        internal static void ApplyPreference(UiAnimationLevel level, bool gpu) =>
+        internal static void ApplyPreference(UiAnimationLevel level, bool gpu, bool acceleration = false) =>
             (PreferenceLevel, GpuPreferenceEnabled) = (level, gpu);
         internal static void Stop(SectionBoundary target) => target.Stops++;
     }

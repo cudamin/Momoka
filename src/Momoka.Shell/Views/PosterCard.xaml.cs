@@ -189,9 +189,12 @@ public sealed partial class PosterCard : UserControl
                 _posterArrival.Stop();
             }
         });
+        var release = PosterAnimation.RetainFrame();
         return () =>
         {
+            if (!active) return;
             active = false;
+            release();
             Poster.UnregisterPropertyChangedCallback(Image.SourceProperty, token);
             // 取消时同一张动图仍在播放。把位图换回首图会重复解码并丢掉当前帧。
             if (ReferenceEquals(Card, card) && ReferenceEquals(Poster.Source, picture)

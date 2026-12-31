@@ -429,6 +429,10 @@ internal sealed partial class ShellNavigationProbe
         {
             SeedAnimationCompatibility(fixture, true);
             var original = await ShowAnimationControlsAsync(page);
+            var acceleration = AccelerationControl(original) ?? throw new InvalidOperationException("恢复默认前缺少硬件加速开关");
+            if (!acceleration.IsOn)
+                ((IToggleProvider)new ToggleSwitchAutomationPeer(acceleration).GetPattern(PatternInterface.Toggle)).Toggle();
+            Require(ui.UiAnimationHardwareAcceleration && HomeMotion.HardwareAccelerationRequested, "恢复默认前未启用硬件加速");
             await SelectAnimationLevelAsync(original.Combo, UiAnimationLevel.Reduced);
             await LayoutSettingsAsync(page);
             await VerifyAnimationControlsAsync(page, original, UiAnimationLevel.Reduced, true);
@@ -513,8 +517,10 @@ internal sealed partial class ShellNavigationProbe
             CheckAnimationResetArchive(File.ReadAllText(paths.SettingsFile), confirmed, appearanceSave, saves, preferences, shell);
             Require(ReferenceEquals(ui, fixture.Settings.Ui) && ui.AnimationLevel == level && ui.GpuAnimationsEnabled == !confirmed
                 && saved.Ui.AnimationLevel == level && saved.Ui.GpuAnimationsEnabled == !confirmed
+                && ui.UiAnimationHardwareAcceleration == !confirmed && saved.Ui.UiAnimationHardwareAcceleration == !confirmed
                 && saved.Ui.Appearance.Shared.FontSize == ui.Appearance.Shared.FontSize
                 && HomeMotion.PreferenceLevel == level && HomeMotion.GpuPreferenceEnabled == !confirmed && HomeMotion.EffectiveLevel == effective
+                && HomeMotion.HardwareAccelerationRequested == !confirmed
                 && Accounts(fixture.Settings).SequenceEqual(accounts) && Accounts(saved).SequenceEqual(accounts)
                 && !service.HasUnsavedChanges && !page.ViewModel.HasUnsavedChanges && fixture.Actions.Plays == 0,
                 stage + " 后内存、存档、实际效果、身份或保存状态异常");
@@ -534,17 +540,37 @@ internal sealed partial class ShellNavigationProbe
 
         async Task<T> SearchAsync<T>(string query, string category, string name) where T : Control
         {
-            Require(search.Focus(FocusState.Keyboard), "搜索框不能聚焦");
-            search.Text = query;
-            await UntilAsync(() => page.ViewModel.SettingsSearchResults.FirstOrDefault()?.Label == query);
-            Invoke(Get<Button>(page, "SettingsSearchButton"));
-            await UntilAsync(() => page.SelectedCategory == category && !search.IsSuggestionListOpen);
-            await LayoutSettingsAsync(page);
-            var control = SettingsControl<T>(page, name);
-            await UntilAsync(() => Visible(control) && Descendants(control).Any(item =>
-                ReferenceEquals(item, FocusManager.GetFocusedElement(page.XamlRoot))));
-            search.Text = "";
-            return control;
+            var waiting = "results";
+            T? control = null;
+            try
+            {
+                Require(search.Focus(FocusState.Keyboard), "搜索框不能聚焦");
+                // Focus 的 GotFocus 通知可能稍后送达。先让真实控件完成这一拍，
+                // 再模拟用户提交，避免旧的聚焦通知撤销同一调用栈内刚提交的搜索。
+                await WaitForDiagnosticsFrameAsync();
+                search.Text = query;
+                await UntilAsync(() => page.ViewModel.SettingsSearchResults.FirstOrDefault()?.Label == query);
+                waiting = "navigation";
+                Invoke(Get<Button>(page, "SettingsSearchButton"));
+                await UntilAsync(() => page.SelectedCategory == category && !search.IsSuggestionListOpen);
+                await LayoutSettingsAsync(page);
+                waiting = "focus";
+                control = SettingsControl<T>(page, name);
+                await UntilAsync(() => Visible(control) && Descendants(control).Any(item =>
+                    ReferenceEquals(item, FocusManager.GetFocusedElement(page.XamlRoot))));
+                search.Text = "";
+                waiting = "complete";
+                return control;
+            }
+            finally
+            {
+                var focused = FocusManager.GetFocusedElement(page.XamlRoot);
+                steps.Add(new { query, waiting, selected = page.SelectedCategory, text = search.Text,
+                    result = page.ViewModel.SettingsSearchResults.FirstOrDefault()?.Label,
+                    visible = control is not null && Visible(control), focused = focused?.GetType().Name,
+                    focusName = focused is DependencyObject element ? AutomationProperties.GetName(element) : null,
+                    page.SearchNavigationReading });
+            }
         }
 
         async Task ConfirmAsync(Button reset, bool accept)
@@ -628,13 +654,13 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutSettingsAsync(page, "字幕");
                 await LayoutSettingsAsync(page, "界面");
                 var before = await ShowAnimationControlsAsync(page);
-                Require(!HasGpuEntry(before) && values.GpuAnimationsEnabled == gpu && HomeMotion.GpuPreferenceEnabled == gpu,
+                Require(!HasLegacyGpuEntry(before) && values.GpuAnimationsEnabled == gpu && HomeMotion.GpuPreferenceEnabled == gpu,
                     "独立窗的兼容字段或档位入口不符");
                 await SelectAnimationLevelAsync(before.Combo, UiAnimationLevel.Off);
                 await LayoutSettingsAsync(page);
                 var hidden = ReadAnimationControls(page);
                 await VerifyAnimationControlsAsync(page, hidden, UiAnimationLevel.Off, gpu);
-                Require(values.GpuAnimationsEnabled == gpu && !HomeMotion.AnimationsEnabled && HomeMotion.GpuPreferenceEnabled == gpu && !HasGpuEntry(hidden),
+                Require(values.GpuAnimationsEnabled == gpu && !HomeMotion.AnimationsEnabled && HomeMotion.GpuPreferenceEnabled == gpu && !HasLegacyGpuEntry(hidden),
                     "关闭后出现闲置选项或旧偏好改变");
                 await RecordAsync(hidden, UiAnimationLevel.Off, gpu);
 
@@ -753,7 +779,7 @@ internal sealed partial class ShellNavigationProbe
                 prioritySystem = priorities.Count(WatchingSystem),
                 priorityLayout = priorities.Count(WatchingLayout),
                 title = new ComboBoxAutomationPeer(current.Combo).GetName(),
-                gpuVisible = HasGpuEntry(current)
+                gpuVisible = AccelerationControl(current) is not null
             });
 
             bool Visible(FrameworkElement row)

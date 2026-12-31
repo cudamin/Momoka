@@ -381,10 +381,13 @@ internal static class SettingsPageStateTests
                 fixture.List(vm, "Sections").Add(section);
                 var rows = fixture.List(section, "Rows");
                 var level = rows[0]!;
-                var others = rows.Cast<object>().Skip(1).ToArray();
+                var initialAcceleration = rows[1]!;
+                var others = rows.Cast<object>().Skip(2).ToArray();
                 Assert.Equal("UI 动画", Label(level));
                 Assert.Equal("SettingChoiceRow", level.GetType().Name);
-                Assert.Equal("封面文字对齐", Label(rows[1]!));
+                Assert.Equal("UI 动画 GPU 硬件加速", Label(initialAcceleration));
+                Assert.False(fixture.Get<bool>(initialAcceleration, "IsOn"));
+                Assert.Equal("封面文字对齐", Label(rows[2]!));
                 var choices = fixture.List(level, "Choices");
                 Assert.True(choices.Cast<object>().Select(Label).SequenceEqual(["关闭", "精简", "完整"]));
                 Assert.Equal("完整", Label(fixture.Get<object>(level, "Selected")));
@@ -395,21 +398,23 @@ internal static class SettingsPageStateTests
                 var changes = new List<NotifyCollectionChangedAction>();
                 ((INotifyCollectionChanged)rows).CollectionChanged += (_, args) => changes.Add(args.Action);
                 var hits = fixture.List(vm, "SettingsSearchResults");
-                NoGpuEntry();
+                CheckAccelerationRow(0);
                 Select(UiAnimationLevel.Reduced);
                 Assert.Equal(UiAnimationLevel.Reduced, ui.AnimationLevel);
-                NoGpuEntry();
+                CheckAccelerationRow(1);
+                fixture.Set(initialAcceleration, "IsOn", true);
+                Assert.False(ui.UiAnimationHardwareAcceleration || fixture.Get<bool>(initialAcceleration, "IsOn"));
                 service.NextSaveSucceeds = false;
                 Select(UiAnimationLevel.Off);
                 Assert.True(fixture.Get<bool>(vm, "HasUnsavedChanges"));
                 Assert.Equal(UiAnimationLevel.Off, ui.AnimationLevel);
-                NoGpuEntry();
+                CheckAccelerationRow(1);
                 Assert.Equal(2, service.TrySaveCalls);
                 service.NextSaveSucceeds = true;
                 Select(UiAnimationLevel.Full);
                 Assert.False(fixture.Get<bool>(vm, "HasUnsavedChanges"));
                 Assert.Equal(UiAnimationLevel.Full, ui.AnimationLevel);
-                NoGpuEntry();
+                CheckAccelerationRow(2);
                 Select(UiAnimationLevel.Reduced);
                 Select(UiAnimationLevel.Reduced);
                 Assert.Equal(4, service.TrySaveCalls);
@@ -469,21 +474,59 @@ internal static class SettingsPageStateTests
                 Assert.Equal(4, service.TrySaveCalls);
                 Assert.Equal(0, reloads);
 
-                void NoGpuEntry()
+                void CheckAccelerationRow(int expectedChanges)
                 {
                     Assert.Equal(initialGpu, ui.GpuAnimationsEnabled);
-                    Assert.True(ReferenceEquals(level, rows[0]) && others.SequenceEqual(rows.Cast<object>().Skip(1)));
-                    Assert.Equal(0, changes.Count);
+                    var visible = ui.AnimationLevel == UiAnimationLevel.Full;
+                    Assert.True(ReferenceEquals(level, rows[0]) && others.SequenceEqual(rows.Cast<object>().Skip(visible ? 2 : 1)));
+                    Assert.Equal(expectedChanges, changes.Count);
                     Assert.False(rows.Cast<object>().Any(row => Label(row) == "GPU 动画加速"));
-                    foreach (var query in new[] { "GPU 动画加速", "GPU acceleration for animations" })
-                    {
-                        fixture.Set(vm, "SettingsSearchQuery", query);
-                        Assert.Equal(0, hits.Count);
-                    }
+                    fixture.Set(vm, "SettingsSearchQuery", "GPU 硬件加速");
+                    var matches = hits.Cast<object>().Where(item => Label(item) == "UI 动画 GPU 硬件加速").ToArray();
+                    Assert.Equal(visible ? 1 : 0, matches.Length);
+                    if (visible) Assert.True(ReferenceEquals(rows[1], fixture.Get<object>(matches[0], "Row")));
+                    fixture.Set(vm, "SettingsSearchQuery", "");
                 }
                 string Label(object row) => fixture.Get<string>(row, "Label");
                 void Select(UiAnimationLevel target) => fixture.Set(level, "Selected", choices[(int)target]!);
             });
+        TestHarness.Test("动画硬件加速真实开关：保留偏好，重开纠正界面，已隐藏或已替换的旧行不能写回", () =>
+        {
+            var service = new FakeSettings();
+            var ui = service.Settings.Ui;
+            var vm = fixture.NewViewModel();
+            using var owner = (IDisposable)vm;
+            fixture.Attach(vm, service, fixture.NewLauncher());
+            var section = fixture.Invoke(vm, "InterfacePreferencesCard")!;
+            var sections = fixture.List(vm, "Sections");
+            sections.Add(section);
+            var rows = fixture.List(section, "Rows");
+            var level = rows[0]!;
+            var choices = fixture.List(level, "Choices");
+            var toggle = rows[1]!;
+            var reloads = 0;
+            using var changed = fixture.SubscribeShellPreference("Changed", _ => reloads++);
+            fixture.Set(toggle, "IsOn", true);
+            Assert.True(ui.UiAnimationHardwareAcceleration && !ui.GpuAnimationsEnabled);
+            fixture.Set(level, "Selected", choices[(int)UiAnimationLevel.Off]!);
+            Assert.False(rows.Contains(toggle));
+            fixture.Set(toggle, "IsOn", false);
+            fixture.Set(level, "Selected", choices[(int)UiAnimationLevel.Full]!);
+            var current = rows[1]!;
+            Assert.True(ui.UiAnimationHardwareAcceleration && fixture.Get<bool>(current, "IsOn"));
+            fixture.Invoke(vm, "Cancel");
+            fixture.Set(current, "IsOn", false);
+            Assert.True(ui.UiAnimationHardwareAcceleration);
+            ui.UiAnimationHardwareAcceleration = false;
+            fixture.Invoke(vm, "Activate");
+            fixture.Invoke(vm, "RefreshMotionApplicability");
+            Assert.False(fixture.Get<bool>(current, "IsOn"));
+            sections[sections.IndexOf(section)] = fixture.Invoke(vm, "InterfacePreferencesCard")!;
+            fixture.Set(current, "IsOn", true);
+            Assert.False(ui.UiAnimationHardwareAcceleration);
+            Assert.Equal(3, service.TrySaveCalls);
+            Assert.Equal(0, reloads);
+        });
         TestHarness.Test("界面动画真实行与匿名设置服务：保存失败后重试，重启、全局重置和导入兼容旧偏好",
             () => MotionPersistence(fixture));
         TestHarness.Test("界面动画真实关于行：取消备份、拒绝损坏配置、取消恢复与重置均保留主备和当前选择",
@@ -1512,7 +1555,10 @@ internal static class SettingsPageStateTests
             service.Settings.Ui.GpuAnimationsEnabled = true;
             Assert.True(service.TrySave());
             var rows = AttachRows(vm, service);
-            Assert.Equal("封面文字对齐", fixture.Get<string>(rows[1]!, "Label"));
+            Assert.Equal("UI 动画 GPU 硬件加速", fixture.Get<string>(rows[1]!, "Label"));
+            Assert.False(fixture.Get<bool>(rows[1]!, "IsOn"));
+            fixture.Set(rows[1]!, "IsOn", true);
+            Assert.True(store.LoadStrict().Ui.UiAnimationHardwareAcceleration);
             Assert.True(store.LoadStrict().Ui.GpuAnimationsEnabled);
             var previous = File.ReadAllBytes(paths.SettingsFile);
             using (var locked = new FileStream(paths.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -1539,7 +1585,9 @@ internal static class SettingsPageStateTests
         fixture.Invoke(next, "RefreshSettingsApplicability");
         Assert.Equal("完整", Selected());
         Assert.False(live.Settings.Ui.GpuAnimationsEnabled);
-        Assert.Equal("封面文字对齐", fixture.Get<string>(current[1]!, "Label"));
+        Assert.False(live.Settings.Ui.UiAnimationHardwareAcceleration);
+        Assert.Equal("UI 动画 GPU 硬件加速", fixture.Get<string>(current[1]!, "Label"));
+        Assert.False(fixture.Get<bool>(current[1]!, "IsOn"));
         SettingsPreferences.Apply(live.Settings, live.ReadBackup(export));
         fixture.Invoke(next, "RefreshSettingsApplicability");
         AssertHidden();
@@ -1549,6 +1597,7 @@ internal static class SettingsPageStateTests
         var saved = restarted.LoadStrict().Ui;
         Assert.Equal(UiAnimationLevel.Reduced, saved.AnimationLevel);
         Assert.True(saved.GpuAnimationsEnabled);
+        Assert.True(saved.UiAnimationHardwareAcceleration);
 
         IList AttachRows(object vm, ISettingsService settings)
         {
@@ -1564,7 +1613,8 @@ internal static class SettingsPageStateTests
         {
             Assert.Equal("关闭", Selected());
             Assert.True(live.Settings.Ui.GpuAnimationsEnabled);
-            Assert.False(current.Cast<object>().Any(row => fixture.Get<string>(row, "Label") == "GPU 动画加速"));
+            Assert.True(live.Settings.Ui.UiAnimationHardwareAcceleration);
+            Assert.False(current.Cast<object>().Any(row => fixture.Get<string>(row, "Label") is "GPU 动画加速" or "UI 动画 GPU 硬件加速"));
         }
     }
 

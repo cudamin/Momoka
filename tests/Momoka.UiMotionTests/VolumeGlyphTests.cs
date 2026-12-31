@@ -14,6 +14,56 @@ internal static class VolumeGlyphTests
 {
     internal static void Register()
     {
+        Test("静音首帧前连按两次立即还原，旧帧不能推进第三次切换", () =>
+        {
+            using var scene = new Scene();
+            var glyph = scene.Glyph;
+            glyph.IsAlternate = true;
+            var stale = CompositionTarget.CapturePostedFrame();
+            glyph.IsAlternate = false;
+            scene.AssertLanded(false, "Static");
+            glyph.IsAlternate = true;
+            scene.Clock.Advance(75);
+            stale();
+            scene.AssertRendering(0, 0);
+            CompositionTarget.Render();
+            scene.AssertRendering(.5, 1);
+            glyph.IsAlternate = false;
+            scene.Clock.Advance(37.5);
+            CompositionTarget.Render();
+            scene.AssertRendering(.25, 1);
+            glyph.IsAlternate = true;
+            scene.AssertRendering(.25, 0);
+            scene.Clock.Advance(56.25);
+            CompositionTarget.Render();
+            scene.AssertRendering(.625, 1);
+            scene.Clock.Advance(56.25);
+            CompositionTarget.Render();
+            scene.AssertLanded(true, "Rendering");
+            stale();
+            scene.AssertLanded(true, "Rendering");
+        });
+
+        Test("静音系统禁动效时连续切换不留帧和偏好订阅，恢复后从选中端点开始", () =>
+        {
+            using var scene = new Scene();
+            UISettings.SetAnimationsEnabled(false);
+            foreach (var level in new[] { UiAnimationLevel.Full, UiAnimationLevel.Reduced, UiAnimationLevel.Off })
+            {
+                HomeMotion.ApplyPreference(level, false);
+                scene.Glyph.IsAlternate = true;
+                scene.AssertLanded(true, "Static");
+                scene.Glyph.IsAlternate = false;
+                scene.AssertLanded(false, "Static");
+            }
+            HomeMotion.ApplyPreference(UiAnimationLevel.Full, true);
+            UISettings.SetAnimationsEnabled(true);
+            scene.Glyph.IsAlternate = true;
+            scene.AssertRendering(0, 0);
+            scene.Unload();
+            scene.AssertLanded(true, "Static");
+        });
+
         foreach (var muted in new[] { false, true })
             Test($"静音精简档从静音={muted} 切换再反向，等待首帧期间保持两端当前值", () =>
             {

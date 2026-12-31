@@ -19,6 +19,7 @@
         <Compile Include="..\..\src\Momoka.Shell\Views\ImageArrivalFade.cs" Link="Production\ImageArrivalFade.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\MotionPreferenceWatch.cs" Link="Production\MotionPreferenceWatch.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\AnimatedPoster.cs" Link="Production\AnimatedPoster.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\PosterComposition.cs" Link="Production\PosterComposition.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\AnimationSurfaceBudget.cs" Link="Production\AnimationSurfaceBudget.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Media\PosterCache.cs" Link="Production\PosterCache.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\DetailPage.ArtworkArrival.cs" Link="Production\DetailPage.ArtworkArrival.cs" />

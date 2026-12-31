@@ -1564,7 +1564,7 @@ public sealed class UiSettings
     /// </summary>
     public bool TransparencyEffects { get; set; } = true;
 
-    // 未选择过时沿用旧开关和原有执行路径。只保存用户明确选择的两项，系统限制和运行时回退不写入这里。
+    // 未选择过时沿用旧档位。旧 GPU 字段只供存档往返，不授予新路径的启用许可。
     private bool _legacyAnimationsEnabled = true;
     private UiAnimationLevel? _animationLevel;
     private bool? _gpuAnimationsEnabled;
@@ -1582,6 +1582,10 @@ public sealed class UiSettings
         get => _gpuAnimationsEnabled ?? false;
         set => _gpuAnimationsEnabled = value;
     }
+
+    /// <summary>仅在用户明确开启后尝试加速完整档的 UI 动画。缺字段时关闭。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool UiAnimationHardwareAcceleration { get; set; }
 
     /// <summary>兼容旧调用者。开关只改变档位，不改变 GPU 偏好。</summary>
     [JsonIgnore]

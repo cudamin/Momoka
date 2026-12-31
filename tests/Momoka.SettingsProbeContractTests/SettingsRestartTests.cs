@@ -11,6 +11,23 @@ internal static class SettingsRestartTests
 {
     internal static void Register()
     {
+        Test("恢复默认搜索失败保留结果、导航和焦点阶段，不把超时当作通过", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(SettingsProbeInputs.SourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SettingsOpening.cs"));
+            var body = source.Split("async Task<T> SearchAsync<T>", StringSplitOptions.None)[1]
+                .Split("async Task ConfirmAsync", StringSplitOptions.None)[0];
+            foreach (var stage in new[] { "results", "navigation", "focus", "complete" })
+                Assert.Contains("\"" + stage + "\"", body);
+            Assert.Contains("finally", body);
+            Assert.Contains("steps.Add(new { query, waiting", body);
+            Assert.Contains("page.SearchNavigationReading", body);
+            var focus = body.IndexOf("Require(search.Focus(FocusState.Keyboard)", StringComparison.Ordinal);
+            var frame = body.IndexOf("await WaitForDiagnosticsFrameAsync();", focus, StringComparison.Ordinal);
+            var text = body.IndexOf("search.Text = query;", StringComparison.Ordinal);
+            Assert.True(focus >= 0 && frame > focus && text > frame, "搜索提交须等待控件聚焦通知，不能让迟到的 GotFocus 取消新请求");
+            Assert.Contains("await UntilAsync(() => Visible(control)", body);
+            Assert.False(body.Contains("catch", StringComparison.Ordinal));
+        });
         Test("真实设置存档区分仅恢复外观、取消、全局恢复及重复通知", () =>
         {
             using var files = new FixtureDirectory();
@@ -19,6 +36,7 @@ internal static class SettingsRestartTests
             var live = new AppSettings();
             live.Ui.AnimationLevel = UiAnimationLevel.Reduced;
             live.Ui.GpuAnimationsEnabled = true;
+            live.Ui.UiAnimationHardwareAcceleration = true;
             store.Save(live);
             var before = File.ReadAllText(paths.SettingsFile);
             CheckAnimationResetArchive(before, false, true, 1, 0, 0);
@@ -33,6 +51,7 @@ internal static class SettingsRestartTests
             CheckAnimationResetArchive(reset, true, false, 1, 1, 1);
             Assert.Equal(UiAnimationLevel.Full, store.LoadStrict().Ui.AnimationLevel);
             Assert.False(store.LoadStrict().Ui.GpuAnimationsEnabled);
+            Assert.False(store.LoadStrict().Ui.UiAnimationHardwareAcceleration);
             Assert.Throws<InvalidDataException>(() => CheckAnimationResetArchive(reset, false, false, 0, 0, 0), "取消却执行了恢复");
             Assert.Throws<InvalidDataException>(() => CheckAnimationResetArchive(reset, true, true, 1, 1, 1), "混淆两种恢复");
             foreach (var count in new[] { 0, 2 })
@@ -58,7 +77,7 @@ internal static class SettingsRestartTests
             }
         });
 
-        Test("动画跨进程快照仅接受同产物匿名目录里的完整六组值", () =>
+        Test("动画跨进程快照仅接受同产物匿名目录里的完整十二组独立偏好", () =>
         {
             using var files = new FixtureDirectory();
             var previousId = Environment.ProcessId + 1;
@@ -68,7 +87,8 @@ internal static class SettingsRestartTests
             var path = Path.Combine(logs.FullName, RestartFile);
             var snapshots = (from level in Enum.GetValues<UiAnimationLevel>()
                              from gpu in new[] { false, true }
-                             select new AnimationSnapshot(AppSettings.CurrentSchemaVersion, new(level, gpu, level != UiAnimationLevel.Off))).ToArray();
+                             from hardware in new[] { false, true }
+                             select new AnimationSnapshot(AppSettings.CurrentSchemaVersion, new(level, gpu, level != UiAnimationLevel.Off, hardware))).ToArray();
             var expected = new AnimationRestart(RestartMarker, RestartBuild, prior, previousId, snapshots);
             void Store(AnimationRestart value) => File.WriteAllText(path, JsonSerializer.Serialize(value));
             AnimationRestart Read() => ReadAnimationRestart(current.FullName, prior);
@@ -82,10 +102,10 @@ internal static class SettingsRestartTests
             {
                 expected with { Run = current.Name }, expected with { ProcessId = Environment.ProcessId },
                 expected with { Marker = "other" }, expected with { Build = Guid.Empty },
-                expected with { States = snapshots[..5] }, expected with { States = [.. snapshots[..5], snapshots[0]] },
-                expected with { States = [.. snapshots[..5], snapshots[5] with { SchemaVersion = 0 }] },
-                expected with { States = [.. snapshots[..5], snapshots[5] with { Ui = new((UiAnimationLevel)9, true, true) }] },
-                expected with { States = [.. snapshots[..5], snapshots[5] with { Ui = new(UiAnimationLevel.Full, true, false) }] }
+                expected with { States = snapshots[..11] }, expected with { States = [.. snapshots[..11], snapshots[0]] },
+                expected with { States = [.. snapshots[..11], snapshots[11] with { SchemaVersion = 0 }] },
+                expected with { States = [.. snapshots[..11], snapshots[11] with { Ui = new((UiAnimationLevel)9, true, true, true) }] },
+                expected with { States = [.. snapshots[..11], snapshots[11] with { Ui = new(UiAnimationLevel.Full, true, false, true) }] }
             })
             {
                 Store(broken);
@@ -93,6 +113,7 @@ internal static class SettingsRestartTests
             }
             var valid = JsonSerializer.Serialize(expected);
             foreach (var broken in new[] { "{}", "{", valid.Replace("\"GpuAnimationsEnabled\":false,", "", StringComparison.Ordinal),
+                valid.Replace(",\"UiAnimationHardwareAcceleration\":false", "", StringComparison.Ordinal),
                 valid.Replace("\"States\":", "\"Extra\":false,\"States\":", StringComparison.Ordinal),
                 valid.Replace("\"AnimationLevel\":0", "\"AnimationLevel\":1,\"AnimationLevel\":0", StringComparison.Ordinal) })
             {

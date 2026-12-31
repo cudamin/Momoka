@@ -359,7 +359,7 @@ internal sealed partial class ShellNavigationProbe
             surface.XamlRoot.RasterizationScale);
     }
 
-    private static PosterContinuityFrame ReadSubscriptionMarker(MotionCaptureTiming timing, CompositionPlaybackProbe.ResizeScreenFrame frame, MotionMarkerRegion region)
+    private static PosterContinuityFrame ReadSubscriptionMarker(MotionCaptureTiming timing, CompositionPlaybackProbe.ResizeScreenFrame frame, MotionMarkerRegion region, int minimumRed = 170)
     {
         var valid = frame.Stable && frame.Width > 0 && frame.Height > 0
             && frame.Bytes.LongLength == (long)frame.Width * frame.Height * 4;
@@ -372,7 +372,7 @@ internal sealed partial class ShellNavigationProbe
             for (var x = 0; x < frame.Width; x++)
             {
                 var offset = (y * frame.Width + x) * 4;
-                if (frame.Bytes[offset + 2] < 170 || frame.Bytes[offset + 1] > 65 || frame.Bytes[offset] > 65) continue;
+                if (frame.Bytes[offset + 2] < minimumRed || frame.Bytes[offset + 1] > 65 || frame.Bytes[offset] > 65) continue;
                 count++;
                 left = Math.Min(left, x);
                 top = Math.Min(top, y);

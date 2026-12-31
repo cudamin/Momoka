@@ -39,7 +39,7 @@ public sealed record LayoutEntry(string Label, bool IsChecked, bool Wide = false
 /// page no longer names an element it might one day rename.
 /// </para>
 /// </summary>
-public sealed partial class LibraryPage : Page, IShellContent
+public sealed partial class LibraryPage : Page, IShellContent, IConnectedPosterPage
 {
     private const string Category = "媒体库";
 
@@ -657,6 +657,26 @@ public sealed partial class LibraryPage : Page, IShellContent
 
     /// <inheritdoc />
     public object? NavigationRequest => _request;
+
+    // 深滚后页面和容器都可以重建。导航历史的请求对象仍是同一份，定位和焦点由原锚点协议负责。
+    void IConnectedPosterPage.ConfigureForward(ConnectedAnimation animation) => LibraryPosterTransition.ConfigureForward(animation, this);
+
+    object? IConnectedPosterPage.PosterReturnKey => ViewModel.WindowEligible ? _request : null;
+    bool IConnectedPosterPage.PosterLayoutReady => !_released && IsLoaded && !_restoringAnchor && _pendingAnchor is null
+        && _pendingScroll is null && !_cardReturn.Pending && _scroll is { State: ScrollingInteractionState.Idle };
+
+    PosterCard? IConnectedPosterPage.ReturningPoster(string identity, PosterCard? original)
+    {
+        var cards = ViewModel.Cards;
+        for (var index = 0; index < cards.Count; index++)
+        {
+            if (cards[index].Item.IdentityKey != identity) continue;
+            var repeater = Find<ItemsRepeater>(CardWall);
+            return repeater?.TryGetElement(index) is ItemContainer row && repeater.GetElementIndex(row) == index
+                && Find<PosterCard>(row) is { } poster && ReferenceEquals(poster.Card, cards[index]) ? poster : null;
+        }
+        return null;
+    }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {

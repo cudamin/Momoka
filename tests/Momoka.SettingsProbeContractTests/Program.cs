@@ -42,39 +42,58 @@ internal static class Program
     private static void Register()
     {
         SettingsRestartTests.Register();
-        Test("探针嵌套切换、提前恢复和异常退出保留所有六种动画偏好", () =>
+        Test("探针嵌套切换、提前恢复和异常退出保留十二组独立动画偏好", () =>
         {
             using var original = new ShellNavigationProbe.ProbeMotionScope();
             foreach (var level in Enum.GetValues<UiAnimationLevel>())
                 foreach (var gpu in new[] { false, true })
+                foreach (var hardware in new[] { false, true })
                 {
-                    HomeMotion.ApplyPreference(level, gpu);
+                    HomeMotion.ApplyPreference(level, gpu, hardware);
                     var changes = 0;
+                    var accelerations = 0;
                     HomeMotion.PreferenceChanged += Changed;
+                    HomeMotion.AccelerationChanged += AccelerationChanged;
                     try
                     {
                         using (var outer = new ShellNavigationProbe.ProbeMotionScope())
                         {
-                            HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, !gpu);
+                            HomeMotion.ApplyPreference(level, gpu, !hardware);
+                            Assert.False(outer.IsCurrent);
+                            outer.Restore();
+                            Assert.True(outer.IsCurrent);
+                            Assert.Equal(hardware, HomeMotion.HardwareAccelerationRequested);
+                            Assert.Equal(0, changes);
+                            HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, !gpu, !hardware);
                             Assert.False(outer.IsCurrent);
                             try
                             {
                                 using var inner = new ShellNavigationProbe.ProbeMotionScope();
                                 HomeMotion.ApplyPreference(false);
+                                HomeMotion.ApplyPreference(UiAnimationLevel.Off, !gpu, hardware);
+                                Assert.False(inner.IsCurrent);
                                 throw new OperationCanceledException();
                             }
                             catch (OperationCanceledException) { }
                             Assert.Equal(UiAnimationLevel.Reduced, HomeMotion.PreferenceLevel);
                             Assert.Equal(!gpu, HomeMotion.GpuPreferenceEnabled);
+                            Assert.Equal(!hardware, HomeMotion.HardwareAccelerationRequested);
                             outer.Restore();
                             Assert.True(outer.IsCurrent);
                         }
                         Assert.Equal(level, HomeMotion.PreferenceLevel);
                         Assert.Equal(gpu, HomeMotion.GpuPreferenceEnabled);
+                        Assert.Equal(hardware, HomeMotion.HardwareAccelerationRequested);
                         Assert.Equal(4, changes);
+                        Assert.Equal(6, accelerations);
                     }
-                    finally { HomeMotion.PreferenceChanged -= Changed; }
+                    finally
+                    {
+                        HomeMotion.PreferenceChanged -= Changed;
+                        HomeMotion.AccelerationChanged -= AccelerationChanged;
+                    }
                     void Changed() => changes++;
+                    void AccelerationChanged() => accelerations++;
                 }
         });
         ShellProbeServicesTests.Register(System.Runtime.Loader.AssemblyLoadContext.Default.Assemblies.Single(

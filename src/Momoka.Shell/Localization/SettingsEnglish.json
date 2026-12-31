@@ -299,6 +299,8 @@
   "勾选要在主页与侧边栏显示的媒体库入口，并拖动或用箭头调整顺序。": "Check library shortcuts to show on Home and in the sidebar, and drag or use arrows to reorder them.",
   "未读取": "Not loaded",
   "UI 动画": "UI animations",
+  "UI 动画 GPU 硬件加速": "GPU hardware acceleration for UI animations",
+  "让 GPU 处理支持的动态海报。不支持时自动使用常规方式，不影响视频播放。": "Use the GPU for supported animated posters. Falls back automatically and does not affect video playback.",
   "精简": "Reduced",
   "完整": "Full",
   "精简保留短暂过渡，完整增加联动。始终遵循 Windows 动画设置。": "Reduced keeps transitions short. Full also animates related elements together. Windows animation settings always apply.",

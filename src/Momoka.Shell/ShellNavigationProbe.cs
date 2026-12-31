@@ -102,9 +102,12 @@ internal sealed partial class ShellNavigationProbe
                 if (selected.Contains(ShellProbeSections.MotionPosters))
                     await CaseAsync("动态海报连续实屏、裁切、焦点和重入", MotionPostersAsync, 120, ShellProbeSections.MotionPosters);
                 if (selected.Contains(ShellProbeSections.MotionPreferences))
-                    await CaseAsync("设置动画及 GPU 六组合、可达焦点与跨进程恢复", SettingsAnimationMatrixAsync, 120, ShellProbeSections.MotionPreferences);
+                    await CaseAsync("设置动画与独立加速十二组合、可达焦点与跨进程恢复", SettingsAnimationMatrixAsync, 120, ShellProbeSections.MotionPreferences);
                 if (selected.Contains(ShellProbeSections.LibraryReturn))
+                {
+                    await CaseAsync("主页滚动与媒体库重建后同图往返", PosterRoundTripsAsync, 120, ShellProbeSections.LibraryReturn);
                     await CaseAsync("媒体库深滚、详情返回与断点定位", LibraryReturnAsync, 120, ShellProbeSections.LibraryReturn);
+                }
                 if (selected.Contains(ShellProbeSections.FilterReturn))
                     await CaseAsync("媒体库筛选与设置反向、命中和离页", FilterReturnAsync, 120, ShellProbeSections.FilterReturn);
                 if (selected.Contains(ShellProbeSections.PreviewLayout))
@@ -642,14 +645,16 @@ internal sealed partial class ShellNavigationProbe
     }
 
     // 保存用户选择，不能从 Windows 当前是否允许动画反推档位。提前恢复用于中段复核或有序清理，
-    // using 兜住挂载或清理本身失败的路径。两项均未改变时，ApplyPreference 不重复发通知。
+    // using 兜住挂载或清理本身失败的路径。三项均未改变时，ApplyPreference 不重复发通知。
     internal sealed class ProbeMotionScope : IDisposable
     {
         private readonly UiAnimationLevel _level = HomeMotion.PreferenceLevel;
         private readonly bool _gpu = HomeMotion.GpuPreferenceEnabled;
+        private readonly bool _hardware = HomeMotion.HardwareAccelerationRequested;
 
-        internal bool IsCurrent => HomeMotion.PreferenceLevel == _level && HomeMotion.GpuPreferenceEnabled == _gpu;
-        internal void Restore() => HomeMotion.ApplyPreference(_level, _gpu);
+        internal bool IsCurrent => HomeMotion.PreferenceLevel == _level && HomeMotion.GpuPreferenceEnabled == _gpu
+            && HomeMotion.HardwareAccelerationRequested == _hardware;
+        internal void Restore() => HomeMotion.ApplyPreference(_level, _gpu, _hardware);
         public void Dispose() => Restore();
     }
 
@@ -790,6 +795,13 @@ internal sealed partial class ShellNavigationProbe
             page.Detach();
             page.ViewModel.Dispose();
             motion.Restore();
+        }
+        var startupDelay = PerformanceProbeRules.StartDelayMilliseconds(
+            Environment.GetEnvironmentVariable("MOMOKA_PROBE_START_DELAY_MS"));
+        if (startupDelay > 0)
+        {
+            Log.Info("外壳探针", $"诊断启动等待 {startupDelay} ms，尚未开始场景与计时");
+            await Task.Delay(startupDelay);
         }
     }
 
