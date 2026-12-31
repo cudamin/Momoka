@@ -286,7 +286,7 @@ internal static partial class ShellSelfCheck
                 ? "字幕卡上没有预览那一行"
                 : $"屏上那条画的是「{previewRow.Model.Text}」（{previewRow.Model.FontFamily}）；{previewProbe.Detail}");
 
-        // 快捷键那几张卡（「参考上图在设置中新增快捷键功能」，2026-09-08）：问三件事 —— 分区卡真按十三个分区排出来、
+        // 快捷键那几张卡（「参考上图在设置中新增快捷键功能」，2026-09-08）：问三件事 —— 分区卡真按十四个分区排出来、
         // 卡上真有那些可重绑的行（一条不多一条不少）、四行步长紧跟在各自的快捷键行下面；以及行本身那根「抓到键 →
         // 交回 VM」的线通不通（假行拨两下，SettingShortcutRow.Probe）。
         // 真正的判断（键归谁、冲不冲突）在 Core 的 ShortcutCatalog、单测钉着；派发那一头（每个动作都有处理器、默认键
@@ -332,7 +332,7 @@ internal static partial class ShellSelfCheck
         check("快捷键分区与步长", sectionTitles.SequenceEqual(new[]
             {
                 "播放与进度", "播放控制", "集数与章节", "速度与循环", "字幕", "次字幕与兼容性", "音轨与音频",
-                "画面与缩放", "画质与色彩", "视频与滤镜", "截图", "弹幕", "退出、跳过与恢复默认"
+                "画面与缩放", "画质与色彩", "视频与滤镜", "截图", "弹幕", "浏览导航", "退出、跳过与恢复默认"
             }) && seekSpansOk && seekHoldRowsOk
                 && shortcutSections.Last().Rows.OfType<SettingShortcutRow>().Select(row => row.Id)
                     .SequenceEqual(new[] { ShortcutCatalog.ExitPlayback, ShortcutCatalog.DismissNotice, ShortcutCatalog.DismissSkip, ShortcutCatalog.TakeSkip }),
