@@ -53,6 +53,8 @@ public sealed partial class FilterPanelViewModel : ObservableObject
     /// <summary>Jellyfin 10.10 紧凑布局（560 宽上限、胶囊多选、双列值浮层、固定底栏）；Emby 保持原样。</summary>
     public bool Compact => _compact;
 
+    internal int SelectedCount => _selection.Count;
+
     /// <summary>Jellyfin 底栏左侧的已选计数。</summary>
     [ObservableProperty]
     public partial string SelectedCountText { get; set; } = "已选 0 项";
@@ -187,7 +189,7 @@ Func<string, CancellationToken, Task<IReadOnlyList<FilterValue>>> lookup,
     private void ShowSummary()
     {
         Summary = _selection.IsEmpty ? "全部内容" : _selection.Describe(_fields);
-        SelectedCountText = $"已选 {_selection.Count} 项";
+        SelectedCountText = $"已选 {SelectedCount} 项";
         ClearCommand.NotifyCanExecuteChanged();
     }
 }

@@ -35,7 +35,7 @@ public sealed partial class MoviePilotDownloadViewModel : PageViewModel
     [ObservableProperty] public partial string MediaId { get; set; } = "";
     [ObservableProperty] public partial string SearchText { get; set; } = "";
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AdvancedVisibility), nameof(AdvancedLabel), nameof(AdvancedGlyph),
+    [NotifyPropertyChangedFor(nameof(AdvancedVisibility), nameof(AdvancedLabel),
         nameof(SearchVisibility))]
     public partial bool Advanced { get; set; }
     [ObservableProperty]
@@ -71,7 +71,6 @@ public sealed partial class MoviePilotDownloadViewModel : PageViewModel
     public string RuleText => _resource?.HitAndRun == true ? UiText.Translate("此资源有 HR 考核，请先核对站点做种要求。") : "";
     public string MediaIdLabel => $"{Source?.Name ?? "媒体"} 编号";
     public string AdvancedLabel => Advanced ? UiText.Translate("隐藏高级选项") : UiText.Translate("显示高级选项");
-    public string AdvancedGlyph => Advanced ? "\uE70E" : "\uE70D";
     public string IdentityStatus => _resolved is { } media
         ? $"已识别：{media.Title} · {MoviePilotSourceNames.Label(media.Source)} {media.Id} · {media.Type}"
         : _identityEdited ? UiText.Translate("识别信息已修改，请核对编号或按片名选择作品。") : "";

@@ -440,6 +440,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("设置分类动效与快速切换", SettingsEntranceAsync, 45, section: ShellProbeSections.Settings);
             await CaseAsync("卡片焦点宿主与设置控件具体名称", CardFocusAndSettingNamesAsync, 45, section: ShellProbeSections.Settings);
             await CaseAsync("设置搜索、无标题分隔线与滚动条避让", SettingsSearchLayoutAsync, 60, section: ShellProbeSections.Settings);
+            await CaseAsync("设置输入框其余配色与焦点恢复", SettingsSearchThemesAsync, 60, section: ShellProbeSections.Settings);
             await CaseAsync("关闭 MoviePilot 后仍可调整 AniBT 开关", SettingsMoviePilotAniBtAsync, 45, section: ShellProbeSections.Settings);
             await CaseAsync("全站输入框五主题中性焦点与窄窗", InputFocusControlsAsync, 90, section: ShellProbeSections.Search);
             await CaseAsync("字幕实时翻译的服务显隐、密钥及宽窄布局", SettingsTranslationAsync, 90, section: ShellProbeSections.Settings);

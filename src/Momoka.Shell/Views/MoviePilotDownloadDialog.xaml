@@ -95,7 +95,8 @@
             <Button x:Name="ToggleDownloadAdvanced" Command="{x:Bind ViewModel.ToggleAdvancedCommand}"
                 IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" Style="{StaticResource EgPanelLinkButtonStyle}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="{x:Bind ViewModel.AdvancedGlyph, Mode=OneWay}" FontSize="{StaticResource EgCaptionFontSize}" />
+                    <FontIcon Glyph="&#xE70D;" FontSize="{StaticResource EgCaptionFontSize}"
+                        local:ChevronMotion.IsOpen="{x:Bind ViewModel.Advanced, Mode=OneWay}" />
                     <TextBlock Text="{x:Bind ViewModel.AdvancedLabel, Mode=OneWay}" FontSize="{StaticResource EgCaptionFontSize}" />
                 </StackPanel>
             </Button>

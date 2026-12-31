@@ -90,6 +90,7 @@ internal sealed partial class ShellNavigationProbe
                 "非聚合模式仍显示下线或在线数量占位");
             menu.ShowAt(Get<Button>(shell, "AccountButton"));
             await UntilAsync(() => toggle.IsLoaded);
+            await RequireChevronAsync(Get<Button>(shell, "AccountButton"), true);
             var off = Get<VisualState>(shell, "_accountOffState");
             var reset = Get<DoubleAnimation>(shell, "_accountOffAnimation");
             Require(off.Storyboard.Children.Contains(reset) && reset.To == 0 && reset.Duration == TimeSpan.Zero

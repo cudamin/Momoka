@@ -163,6 +163,27 @@ internal static class Program
             Assert.Contains("AutomationProperties.GetName(control) == \"封面预设\"", source);
             Assert.Contains("== fixture.Settings.Ui.HomeLibraryCoverOverride", source);
         });
+        Test("设置搜索三档窗口和其余配色单独计时，自动与手动检查入口都保留", () =>
+        {
+            var root = Path.Combine(SettingsProbeInputs.SourceRoot, "src/Momoka.Shell");
+            var cases = File.ReadAllText(Path.Combine(root, "ShellNavigationProbe.cs"));
+            var inspect = File.ReadAllText(Path.Combine(root, "ShellNavigationProbe.Inspect.cs"));
+            var source = File.ReadAllText(Path.Combine(root, "ShellNavigationProbe.SettingsSearch.cs"));
+            foreach (var check in new[] { "SettingsSearchLayoutAsync", "SettingsSearchThemesAsync" })
+            {
+                Assert.Contains($"{check}, 60, section: ShellProbeSections.Settings)", cases);
+                Assert.Contains($"{check}, ShellProbeSections.Settings, 60)", inspect);
+            }
+            Assert.Contains("foreach (var width in new[] { 1100, 1440, 760 })", source);
+            Assert.Contains("await CheckInputsAsync(width, [UiThemes.Default]);", source);
+            Assert.Contains("await CheckInputsAsync(1100, UiThemes.All.Where(item => item.Id != UiThemes.DefaultId));", source);
+            Assert.Contains("var light = width == 760;", source);
+            Assert.Contains("AppearanceMode = light ? UiThemes.ModeLight : UiThemes.ModeDark", source);
+            Assert.Contains("page.ActualTheme == (light ? ElementTheme.Light : ElementTheme.Dark)", source);
+            Assert.Contains("BrushColor(mark.Background) == ThemeHost.ToColor(ThemeHost.Current.Colors.Accent)", source);
+            Assert.Contains("var restoreTheme = ThemeHost.Capture();", source);
+            Assert.Contains("restoreTheme();", source);
+        });
         Test("输入主题夹具先启用实际轮播从属行，关闭后旧定位拒绝，恢复保留值", () => WithPage((_, fixture, _) =>
         {
             fixture.Settings.Settings.Ui.ShowHomeBanner = false;
@@ -767,8 +788,8 @@ internal static class Program
             ShellNavigationProbe.BeginVisitForContract(page);
             var section = page.AddEntranceSection();
             var subscriptions = Windows.UI.ViewManagement.UISettings.Subscribers;
-            page.PendingSearchForContract = true;
             page.SelectedCategory = "快捷键";
+            page.PendingSearchForContract = true; // 正式搜索先选分类，随后登记这一行的定位请求。
             page.DispatcherQueue.HasThreadAccess = false;
             Windows.UI.ViewManagement.UISettings.SystemAnimations = false;
             Windows.UI.ViewManagement.UISettings.SystemAnimations = true;
@@ -791,12 +812,12 @@ internal static class Program
             ShellNavigationProbe.BeginVisitForContract(page);
             page.RaiseLoaded();
             page.AddEntranceSection();
-            page.PendingSearchForContract = true;
             page.SelectedCategory = "界面";
+            page.PendingSearchForContract = true;
             page.DispatcherQueue.Drain();
             Assert.Equal(0, page.SettingsScroll.ScrollResets);
-            page.PendingSearchForContract = false;
             page.SelectedCategory = "字幕";
+            Assert.False(page.PendingSearchForContract, "切换分类后仍保留旧搜索定位");
             page.DispatcherQueue.Drain();
             Assert.Equal(1, page.SettingsScroll.ScrollResets);
         }));

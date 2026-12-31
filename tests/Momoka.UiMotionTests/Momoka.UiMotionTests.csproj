@@ -18,6 +18,8 @@
         <Compile Include="..\..\src\Momoka.Shell\Views\PlayerPoseDriver.cs" Link="Production\PlayerPoseDriver.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\PlayerChromeStrip.cs" Link="Production\PlayerChromeStrip.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\FeedbackMotion.cs" Link="Production\FeedbackMotion.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\ChevronMotion.cs" Link="Production\ChevronMotion.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\SettingsSearchMarker.cs" Link="Production\SettingsSearchMarker.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\ViewDebounce.cs" Link="Production\ViewDebounce.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\SurfaceMotion.cs" Link="Production\SurfaceMotion.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\VisibilityReveal.cs" Link="Production\VisibilityReveal.cs" />

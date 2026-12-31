@@ -11,7 +11,6 @@ public sealed partial class MoviePilotSeriesTransferGroup : ObservableCollection
     public Visibility HeaderVisibility { get; }
     public string CountLabel => $"{Members.Count} 条资源";
     public string AutomationName => $"{Title}，{CountLabel}";
-    public string ChevronGlyph => Expanded ? "\uE70D" : "\uE76C";
     public bool Expanded { get; private set; } = true;
 
     internal MoviePilotSeriesTransferGroup(string title, IReadOnlyList<MoviePilotSeriesTransferRow> members, bool grouped)
@@ -27,6 +26,6 @@ public sealed partial class MoviePilotSeriesTransferGroup : ObservableCollection
         Expanded = !Expanded;
         if (Expanded) foreach (var row in Members) Add(row);
         else Clear();
-        OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(ChevronGlyph)));
+        OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(Expanded)));
     }
 }

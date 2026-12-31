@@ -187,7 +187,48 @@ internal static class Program
                 Assert.Equal(20d, page.EmbyContent.Margin.Top);
             }
         });
-        Test("收藏与预告恢复原有4DIP外层行距", () =>
+        Test("侧栏收藏只留标题栏，工具栏逐行居中并与库页同距，离开后恢复普通页头", () =>
+        {
+            var page = new LibraryPage();
+            foreach (var width in new[] { 1200d, 360d, 760d })
+            {
+                page.HeaderLayout.ActualWidth = width;
+                page.Apply(favorites: true);
+                Assert.Equal(Visibility.Collapsed, page.LibraryTitle.Visibility);
+                Assert.Equal(HorizontalAlignment.Center, page.ToolbarSurface.HorizontalAlignment);
+                Assert.True(page.Toolbar.CenterRows);
+                Assert.Equal(width, page.ToolbarSurface.MaxWidth);
+                Assert.Equal(0d, page.PageRoot.RowSpacing);
+                Assert.Equal(0d, page.HeaderGrid.RowSpacing);
+                Assert.Equal(0d, page.HeaderLayout.RowSpacing);
+                Assert.Equal(32d, page.PageRoot.Margin.Top + page.ToolbarSurface.Margin.Top);
+                Assert.Equal(20d, page.EmbyContent.Margin.Top);
+                page.Apply();
+                Assert.Equal(Visibility.Visible, page.LibraryTitle.Visibility);
+                Assert.Equal(HorizontalAlignment.Left, page.ToolbarSurface.HorizontalAlignment);
+                Assert.False(page.Toolbar.CenterRows);
+                Assert.Equal(0d, page.ToolbarSurface.Margin.Top);
+            }
+        });
+        Test("侧栏收藏与标题栏、页内搜索来回切换时分别恢复顶距和工具栏对齐", () =>
+        {
+            var page = new LibraryPage();
+            foreach (var inTitleBar in new[] { true, false })
+            {
+                page.Apply(favorites: true);
+                Assert.Equal(20d, page.PageRoot.Margin.Top);
+                Assert.Equal(HorizontalAlignment.Center, page.ToolbarSurface.HorizontalAlignment);
+                Assert.True(page.Toolbar.CenterRows);
+
+                page.Apply(search: true);
+                page.SetTitleInput(inTitleBar ? new AutoSuggestBox() : null, null);
+                Assert.Equal(inTitleBar ? 8d : 40d, page.PageRoot.Margin.Top);
+                Assert.Equal(HorizontalAlignment.Right, page.ToolbarSurface.HorizontalAlignment);
+                Assert.False(page.Toolbar.CenterRows);
+                Assert.Equal(0d, page.ToolbarSurface.Margin.Top);
+            }
+        });
+        Test("库内收藏分区与预告保留原有4DIP外层行距", () =>
         {
             foreach (var upcoming in new[] { false, true })
             {

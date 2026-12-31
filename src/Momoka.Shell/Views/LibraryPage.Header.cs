@@ -36,7 +36,7 @@ public sealed partial class LibraryPage
         Alpha.Margin = new Thickness(0, _alphaMargin.Top, right, _alphaMargin.Bottom);
     }
 
-    /// <summary>媒体库详情页的库名由外壳标题栏显示，页内不再重复标题行；分区、工具栏与搜索保留自己的版式。</summary>
+    /// <summary>库详情与侧栏收藏的标题由外壳显示。分区、工具栏与搜索保留自己的版式。</summary>
     private void ApplyHeaderLayout()
     {
         if (_attaching) return;
@@ -46,6 +46,8 @@ public sealed partial class LibraryPage
         HeaderApplies++;
 
         var search = _request?.IsSearch == true;
+        // 侧栏收藏是独立入口。IsFavoritesPage 指库内的收藏分区，仍需保留分区栏与原有行距。
+        var globalFavorites = _request?.IsFavorites == true;
         var sectionLibrary = ViewModel.IsSectionLibrary;
         var folderDrillDown = ViewModel.IsFolderDrillDown;
         var detailLibrary = ViewModel.IsLibraryDetailPage;
@@ -56,8 +58,8 @@ public sealed partial class LibraryPage
         // Jellyfin 的混合内容库根沿用网页端 list.html：没有分区签，工具条居中。文件夹下钻页标题仍由面包屑承担。
         var jellyfinList = ViewModel.UsesListLayoutPage;
         var contentPage = ViewModel.IsUpcomingPage || ViewModel.IsFavoritesPage;
-        // 非分区媒体库（如 Emby 家庭视频库）的详情页与分区库一样收起页内标题，不能把标题行的 20 DIP 行距留在头顶。
-        var plainDetail = detailLibrary && !contentPage;
+        // 侧栏收藏与非分区库详情共用页头间距，标题收起后不留空行。
+        var compactHeader = globalFavorites || (detailLibrary && !contentPage);
         // 截图整理仅保留 Emby/Jellyfin 继续观看的小标题与紧凑留白，其他页面沿用原版。
         var compactResume = !search && _request?.Row == HomeLayout.HomeRowTarget.Resume
             && ViewModel.SourceServerKind is MediaServerKind.Emby or MediaServerKind.Jellyfin;
@@ -66,12 +68,12 @@ public sealed partial class LibraryPage
         // 这一档把这些间距改由元素自己的外边距表达：行收起就一个像素不占，显示时仍是原来的 12／16。
         // 文件夹下钻页同理：页内大标题收起，工具条是头部唯一的一行。Jellyfin list 页没有分区签，
         // 也不该被 Grid 里那两行空位撑出百来像素的空白，所以同样改由外边距控制。
-        var headerByMargin = fnNasRoot || (sectionLibrary && !contentPage) || folderDrillDown || jellyfinList || compactResume || plainDetail;
+        var headerByMargin = fnNasRoot || (sectionLibrary && !contentPage) || folderDrillDown || jellyfinList || compactResume || compactHeader;
         var contentGap = new Thickness(0, compactResume ? 28 : 20, 0, 0);
         var pageMargin = (Thickness)Application.Current.Resources["EgPageMargin"];
         // 顶部 32 DIP 供原生窗口按钮使用，再留 8 DIP；去掉搜索标题后内容仍整体上移。
         pageMargin = search ? new Thickness(pageMargin.Left, _titleInput is null ? 40 : 8, pageMargin.Right, pageMargin.Bottom)
-            : sectionLibrary || fnNasRoot || folderDrillDown || jellyfinList || plainDetail ? new Thickness(20) : pageMargin;
+            : sectionLibrary || fnNasRoot || folderDrillDown || jellyfinList || compactHeader ? new Thickness(20) : pageMargin;
         var storeInset = StoreContentInset;
         PageRoot.Margin = storeInset is double inset ? new Thickness(inset, pageMargin.Top, inset, pageMargin.Bottom) : pageMargin;
         PageRoot.RowSpacing = search ? 0 : contentPage ? 4 : headerByMargin ? 0 : 20;
@@ -104,7 +106,7 @@ public sealed partial class LibraryPage
         // 文件夹下钻页的面包屑已经写着「媒体库 > 文件夹名」，网页端 list.html 也把这一行放在顶栏里，
         // 页内不再重复一道大标题；搜索页标题收起，媒体库详情页的库名外借给外壳标题栏，页内标题行连同
         // 右侧空位整行收起。标题收起后下面的内容自然上移，不留下空槽。
-        LibraryTitle.Visibility = search || folderDrillDown || detailLibrary ? Visibility.Collapsed : Visibility.Visible;
+        LibraryTitle.Visibility = search || folderDrillDown || detailLibrary || globalFavorites ? Visibility.Collapsed : Visibility.Visible;
         // 库页左上角标题一律是 Emby 媒体库那一档（2026-11-12 用户令：参考 emby 媒体库左上角标题的大小，
         // 统一其他库左上角标题的大小）。从前分类库、飞牛库根、Jellyfin list 与继续观看会落到分区库那一档
         // （36 → 20，2026-11-01 用户令），同一个库名在不同页面大小不一。档位只由 EgPageTitleStyle 决定，
@@ -115,9 +117,10 @@ public sealed partial class LibraryPage
         Grid.SetRow(LibrarySectionsSurface, 1);
         Grid.SetColumn(LibrarySectionsSurface, 0);
         Grid.SetColumnSpan(LibrarySectionsSurface, 2);
+        var centerToolbar = globalFavorites || fnNas || sectionLibrary || folderDrillDown || jellyfinList;
         ToolbarSurface.HorizontalAlignment = search ? HorizontalAlignment.Right
-            : fnNas || sectionLibrary || folderDrillDown || jellyfinList ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-        Toolbar.CenterRows = fnNas || sectionLibrary || folderDrillDown || jellyfinList;
+            : centerToolbar ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        Toolbar.CenterRows = centerToolbar;
         // 飞牛排序主键在药丸拆分后只占左半，右半留给独立可聚焦的方向按钮；非飞牛仍是整颗圆角药丸。
         SortButton.Padding = fnNas ? new Thickness(12, 0, 4, 0) : new Thickness(12, 0, 12, 0);
         SortButton.CornerRadius = fnNas ? new CornerRadius(16, 0, 0, 16)

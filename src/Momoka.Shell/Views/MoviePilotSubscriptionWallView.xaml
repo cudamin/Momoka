@@ -122,7 +122,7 @@
         </local:WrapRow>
 
         <!-- 批量操作横幅：摘要＋提示＋选择全部／批量启用／暂停／删除＋退出。 -->
-        <Border Visibility="{x:Bind ViewModel.WallBatchBannerVisibility, Mode=OneWay}"
+        <Border x:Name="WallBatchBanner" Visibility="{x:Bind ViewModel.WallBatchBannerVisibility, Mode=OneWay}"
             local:VisibilityReveal.IsEnabled="True"
             Background="{ThemeResource EgSurfaceAltBrush}" CornerRadius="{StaticResource EgCardCornerRadius}"
             Padding="12">

@@ -193,8 +193,7 @@ public sealed partial class LibraryPage
     {
         var count = SelectedBatchCards().Length;
         LibrarySelectionCount.Text = $"已选 {count} 项";
-        if (count != _lastSelectionCount && LibrarySelectionCount.ActualHeight > 0)
-            LibraryMotion.Count(LibrarySelectionCount, count > _lastSelectionCount);
+        LibraryMotion.Count(LibrarySelectionCount, _lastSelectionCount, count);
         _lastSelectionCount = count;
         LibrarySelectLoaded.IsEnabled = !_batchBusy;
         LibraryClearSelection.IsEnabled = !_batchBusy && count > 0;

@@ -12,7 +12,9 @@ public sealed partial class SettingsPage
 {
     private int _searchNavigationGeneration;
     private SettingsSearchResult? _pendingSearchNavigation;
+    private string? _submittedSearchText;
     private bool? _searchFocusScrolling;
+    internal SettingsSearchMarker SearchMarker { get; } = new();
     internal string SearchNavigationReading { get; private set; } = "尚未搜索";
 
     // 分类入场不能抢走搜索的目标位置；两个滚动请求只允许搜索这一份负责。
@@ -29,10 +31,25 @@ public sealed partial class SettingsPage
              node is not null; node = VisualTreeHelper.GetParent(node))
             if (node is ShortcutCaptureBox { IsCapturing: true }) return;
         if (!SettingsSearchBox.Focus(FocusState.Programmatic)) return;
+        CancelSearchNavigation();
+        args.Handled = true;
+    }
+
+    private void OnSettingsSearchFocus(object sender, RoutedEventArgs args) => CancelSearchNavigation();
+
+    private void OnSettingsSearchChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        // 同一输入的延迟通知不撤销刚提交的建议。
+        if (_submittedSearchText is not null && sender.Text != _submittedSearchText) CancelSearchNavigation();
+    }
+
+    private void CancelSearchNavigation()
+    {
         ++_searchNavigationGeneration;
         _pendingSearchNavigation = null;
+        _submittedSearchText = null;
+        SearchMarker.Stop();
         RestoreSearchFocusScrolling();
-        args.Handled = true;
     }
 
     private void OnShortcutSearchLoaded(object sender, RoutedEventArgs args)
@@ -78,21 +95,23 @@ public sealed partial class SettingsPage
     internal bool NavigateSettingsSearchResult(SettingsSearchResult result)
     {
         if (!_activity.IsCurrent(_activityToken) || !ViewModel.SelectSettingsSearchResult(result)) return false;
-        RestoreSearchFocusScrolling();
-        var generation = ++_searchNavigationGeneration;
+        CancelSearchNavigation();
+        var generation = _searchNavigationGeneration;
         var activity = _activityToken;
         _pendingSearchNavigation = result.Section is not null && result.Row is not null ? result : null;
         SearchNavigationReading = $"代次{generation} 排队";
         if (_pendingSearchNavigation is null) return true;
+        _submittedSearchText = SettingsSearchBox.Text;
         if (!DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = PositionSearchResultAsync(result, generation, activity)))
-            _pendingSearchNavigation = null;
+            CancelSearchNavigation();
         return true;
     }
 
     private async Task PositionSearchResultAsync(SettingsSearchResult result, int generation, CancellationToken activity)
     {
+        // 输入框可能比双向绑定先一步改变。旧定位不能在用户继续键入时把焦点送到设置行。
         bool IsCurrent() => generation == _searchNavigationGeneration && _activity.IsCurrent(activity)
-            && ViewModel.SelectedCategory == result.CategoryKey
+            && SettingsSearchBox.Text == _submittedSearchText && ViewModel.SelectedCategory == result.CategoryKey
             && result.Section is { } section && result.Row is { } row && section.Rows.Contains(row);
         try
         {
@@ -137,6 +156,8 @@ public sealed partial class SettingsPage
             _searchFocusScrolling ??= SettingsScroll.BringIntoViewOnFocusChange;
             SettingsScroll.BringIntoViewOnFocusChange = false;
             FirstFocusable(target)?.Focus(FocusState.Programmatic);
+            // 聚焦回调可能已触发另一次导航。只读设置也应能看到搜索落点。
+            if (IsCurrent() && target.Visibility == Visibility.Visible) SearchMarker.Show(target);
             await Task.Delay(16, activity);
         }
         catch (OperationCanceledException) when (activity.IsCancellationRequested) { }
