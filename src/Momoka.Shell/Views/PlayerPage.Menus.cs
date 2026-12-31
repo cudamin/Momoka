@@ -342,7 +342,7 @@ public sealed partial class PlayerPage
         menu.Items.Add(BuildShaderMenu());
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(BuildSkipMenu());
-        menu.Items.Add(BuildAutoPlayRow());
+        if (ViewModel.CurrentItem?.Type == EmbyItemType.Episode) menu.Items.Add(BuildAutoPlayRow());
         menu.Items.Add(new MenuFlyoutSeparator());
 
         // 这一行也有一份快捷键（Ctrl+I），与目录行同一条取法 —— 重绑后右列跟着走。
@@ -466,7 +466,8 @@ public sealed partial class PlayerPage
 
         row.Click += (source, _) =>
         {
-            if (source is ToggleMenuFlyoutItem toggle) ViewModel.AutoPlayNextEpisode = toggle.IsChecked;
+            if (ViewModel.CurrentItem?.Type == EmbyItemType.Episode && source is ToggleMenuFlyoutItem toggle)
+                ViewModel.AutoPlayNextEpisode = toggle.IsChecked;
         };
 
         return row;

@@ -7,12 +7,15 @@
 - `player-display-preferences` 两个开关可分别关闭和重开，重新打开菜单、重启和恢复偏好后保持对应状态。
 - `player-selection-menu-shortcuts` Ctrl+J 打开字幕选择，Ctrl+P 打开选集列表；沿用当前绑定和现有菜单。
 - `player-display-shortcuts` 默认 Ctrl+N 切换实时网速、Ctrl+F 切换文件信息，可改绑或解绑，菜单提示与当前绑定同步。
+- `player-autoplay-menu` 自动播放下一集仅在剧集单集的右键菜单显示，电影隐藏；切换条目后重开菜单即时更新并保留偏好。
 
 ## How to get to it (user POV)
 
 进入视频播放页，右键打开画面菜单，再展开「导航」。通过「显示实时网速」和「显示文件信息」分别控制两项辅助信息。两项默认开启，关闭文件信息不会隐藏片名；关闭网速不会隐藏文件信息。两条管线使用[同一菜单目录](../../../../src/Momoka.Core/Mpv/PlayerMenuCatalog.cs)和[本机播放偏好](../../../../src/Momoka.Core/Configuration/AppSettings.cs)。
 
 也可默认按 Ctrl+N 切换实时网速、Ctrl+F 切换文件信息，在「设置 → 快捷键 → 播放控制」中分别改绑或解绑。菜单和快捷键共用同一持久偏好，集成与内置独占窗口使用当前绑定，菜单右侧提示同步更新。旧用户自定义绑定优先，新增默认键冲突时显示「未设置」。独占菜单打开时 Ctrl+F 保留菜单搜索，关闭菜单后再执行播放动作。
+
+播放电影时，右键菜单的「跳过片头片尾」与「播放信息…」之间不显示「自动播放下一集」。切到剧集后重新打开菜单，该项恢复并沿用原勾选。匿名 `playback` 流程检查电影、单集、电影、单集四次重开，保存 `player-autoplay-*-screen.png` 与 `player-display.txt`；独占菜单 JSON 另用主测试 `player-autoplay-menu-fixture <Shell DLL> <仓库根>` 检查电影队列与迟到点击。
 
 ## Driving it with Computer Use
 

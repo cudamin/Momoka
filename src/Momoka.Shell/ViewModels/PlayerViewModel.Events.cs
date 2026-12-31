@@ -197,7 +197,7 @@ public sealed partial class PlayerViewModel
             case VideoWindowContract.AutoPlayNext:
                 // 右键画面菜单拨了「自动播放下一集」。值固定 toggle：拨到哪边由这里按当前值现算，
                 // 不认菜单推送那一份旧值（推送与点击之间设置窗口可能改过它）。
-                AutoPlayNextEpisode = !AutoPlayNextEpisode;
+                if (CurrentItem?.Type == EmbyItemType.Episode) AutoPlayNextEpisode = !AutoPlayNextEpisode;
                 break;
 
             case VideoWindowContract.ActivationClickToggle:
@@ -269,11 +269,11 @@ public sealed partial class PlayerViewModel
         // 播放信息…；集成侧在这些行之间放的是独立分隔线，这里落在前一行上。版本… 2026-12-11 用户令
         // 「去掉播放页面右键菜单中的 版本 按钮」后两边一起摘掉（控制条与 uosc 顶栏那颗版本按钮仍是入口）。
         // 后台单击开关已在「导航」目录里（见 PlayerMenuCatalog），不在这里重复。
-        items.Add(BuildUoscShaderMenu());
-        items[^1] = items[^1] with { Separator = true };
+        items.Add(BuildUoscShaderMenu() with { Separator = true });
         items.Add(BuildUoscSkipMenu());
-        items.Add(new UoscMenuItem("自动播放下一集",
-            $"script-message {VideoWindowContract.AutoPlayNext} toggle", true, AutoPlayNextEpisode, Separator: true));
+        if (CurrentItem?.Type == EmbyItemType.Episode) items.Add(new UoscMenuItem("自动播放下一集",
+            $"script-message {VideoWindowContract.AutoPlayNext} toggle", true, AutoPlayNextEpisode));
+        items[^1] = items[^1] with { Separator = true };
         items.Add(new UoscMenuItem("播放信息…", $"script-message {VideoWindowContract.MediaInfo} open", true, false,
             shortcutTexts.GetValueOrDefault(PlayerMenuCatalog.PlaybackInfoShortcut), Plain: true));
 

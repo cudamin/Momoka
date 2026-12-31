@@ -5,6 +5,7 @@ using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Mpv;
 using Momoka.Playback;
+using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Windows.Foundation;
@@ -91,6 +92,8 @@ internal sealed partial class ShellNavigationProbe
                 completed = true;
                 return;
             }
+
+            await CheckAutoPlayMenuAsync();
 
             // 四种组合都由真实菜单行到达；每步重新开菜单核对勾，再严格重读本次匿名设置。
             await ToggleAsync(PlayerMenuCatalog.FileInfoAction, expected: false);
@@ -344,6 +347,45 @@ internal sealed partial class ShellNavigationProbe
             vm.Title = originalTitle;
             vm.Subtitle = originalSubtitle;
             await LayoutAsync(page);
+        }
+
+        async Task CheckAutoPlayMenuAsync()
+        {
+            var originalItem = vm.CurrentItem;
+            var originalPreference = settings.Playback.AutoPlayNextEpisode;
+            try
+            {
+                foreach (var (type, visible, name) in new[]
+                {
+                    (EmbyItemType.Movie, false, "movie"),
+                    (EmbyItemType.Episode, true, "episode"),
+                    (EmbyItemType.Movie, false, "movie-return"),
+                    (EmbyItemType.Episode, true, "episode-return")
+                })
+                {
+                    vm.CurrentItem = new EmbyItem { Id = "autoplay-" + name, Type = type };
+                    page.ShowChromeForShot(null, sampleMinimize: false);
+                    menu.ShowAt(page, new FlyoutShowOptions { Position = new Point(80, 80) });
+                    await UntilAsync(() => menu.IsOpen && menu.Items.Count > 0);
+                    await LayoutAsync(page);
+                    var rows = menu.Items.OfType<ToggleMenuFlyoutItem>()
+                        .Where(row => row.Text == UiText.Translate("自动播放下一集")).ToArray();
+                    Require(rows.Length == (visible ? 1 : 0), $"{name} 自动播放下一集显隐错误");
+                    Require(settings.Playback.AutoPlayNextEpisode == originalPreference
+                        && rows.All(row => row.IsChecked == originalPreference), $"{name} 重建菜单改变了连播偏好或勾选");
+                    Require(menu.Items.Zip(menu.Items.Skip(1)).All(pair =>
+                        pair.First is not MenuFlyoutSeparator || pair.Second is not MenuFlyoutSeparator),
+                        $"{name} 隐藏连播后留下连续分隔线");
+                    await SaveProbeScreenAsync($"player-autoplay-{name}-screen.png", PopupContaining(menu.Items[0]));
+                    trace.Add($"autoplay item={type} visible={visible} preference={originalPreference}");
+                    await CloseMenuAsync();
+                }
+            }
+            finally
+            {
+                await CloseMenuAsync();
+                vm.CurrentItem = originalItem;
+            }
         }
 
         async Task<ToggleMenuFlyoutItem> OpenToggleAsync(string action)

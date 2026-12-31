@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-31 电影播放隐藏自动连播菜单
+
+- 工作树 `.codex/worktrees/7a0c/Momoka`，分支 `codex/movie-autoplay-menu-7a0c`，基线 `a238d685`。本条与实现同提交，留在分支待合并，未推送。用户随后明确「改好了弄个快捷方式我自己验收」，按根规则的自行验收例外收尾。
+- 集成播放页和内置独占窗口的右键菜单仅在当前条目为剧集单集时显示「自动播放下一集」；电影及电影多片队列均隐藏，保留原偏好与菜单分组线。两条菜单消息入口同时拒绝切到电影后迟到的连播操作，切回剧集后恢复原勾选。同步播放菜单说明与前端一致性约定。
+- 自行验收指令前已新增匿名 JSON 夹具及四次电影／单集往返的菜单探针。旧实现夹具 10 项、4 通过、6 失败，确认能识别电影多余菜单与迟到点击；受影响既有回归最终 117/117。中间类型族行数超预算已通过整理现有语句恢复为 6202 行，未抬高预算。最后一次 x64 Release Shell 编译 0 警告、0 错误；记录在 `artifacts/movie-autoplay-menu/build-final.log`。
+- 按用户要求自行验收，AI 未再运行测试或探针；修改后的新夹具、实屏和真实播放均未验收，不把修改前的失败记录或既有回归当作新行为通过。本阶段仅读取差异并完成所需构建、打包、资源完整性核对与快捷方式创建，不追加自动验收任务。此前日志保留在 `artifacts/movie-autoplay-menu/`。
+- 本树原缺播放内核。固定批准归档的下载返回 HTTP 404，改以本机原始依赖 `C:/Users/89400/Momoka/libmpv-2.dll` 供应本树根目录：102,803,456 字节，SHA-256 `e20608e3c00a2d4d6329cff1164864cfccbd21ea482832dbbe7fce9989f046d1`，与既定批准清单完全一致；未借用其他树的 Momoka 构建产物。来源回执见 `artifacts/movie-autoplay-menu/runtime/provenance.json`，原生文件不纳入 Git。
+- `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 电影隐藏连播` 从本树生成自包含版本，资源、许可和批准载荷完整性校验通过：545 文件、290.4 MB。桌面 `C:/Users/89400/Desktop/电影隐藏连播.lnk` 指向本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录与该程序所在目录一致且无启动参数；宿主回读已确认，记录见 `artifacts/movie-autoplay-menu/shortcut.json` 与 `publish.log`。首次沙箱 COM 回读把目标映射到沙箱用户目录，宿主回读消除了该误判，未改写快捷方式。未覆盖主树快捷方式、未启动应用，功能由用户自行验收。
+
 # 2026-12-31 UI 动画与封面往返收尾
 
 - 工作树 `e243/Momoka`，分支 `codex/motion-e243`。用户要求优先修复返回主页封面落点、媒体库封面前进卡顿和返回动画缺失，随后明确「接通了就行，以后再优化吧，差不多就合并了」。按该决定停止新增性能原型，收尾合入本地 master，不推送，不改视频解码、渲染或补帧。
