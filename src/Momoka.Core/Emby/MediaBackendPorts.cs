@@ -93,6 +93,16 @@ public interface IMediaBackendSession
     IMediaBackendManagement Management { get; }
 }
 
+/// <summary>同一适配器承接四个端口，所有入口使用同一连接和缓存。</summary>
+internal interface IMediaBackendAdapter : IMediaBackendSession, IMediaBackendBrowse, IMediaBackendDetail,
+    IMediaBackendPlayback, IMediaBackendManagement
+{
+    IMediaBackendBrowse IMediaBackendSession.Browse => this;
+    IMediaBackendDetail IMediaBackendSession.Detail => this;
+    IMediaBackendPlayback IMediaBackendSession.Playback => this;
+    IMediaBackendManagement IMediaBackendSession.Management => this;
+}
+
 /// <summary>
 /// 后端提供者：由组合根（<c>Momoka.Services</c>）实现并注册。Emby/Jellyfin 走自己的协议实现，返回
 /// <see langword="null"/>；飞牛影视、飞牛音乐与 Plex 由各自命名空间的适配器实现这些端口。

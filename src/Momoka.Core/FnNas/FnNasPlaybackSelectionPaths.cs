@@ -32,9 +32,11 @@ public static class FnNasPlaybackSelectionPaths
         ?? source.AudioStreams.FirstOrDefault(stream => !string.IsNullOrEmpty(stream.ProviderId))?.ProviderId
         ?? "";
 
-    public static Uri MediaUrl(EmbyConnection connection, MediaSource? source)
+    public static Uri MediaUrl(EmbyConnection connection, MediaSource? source) => MediaUrl(connection.ApiBase, source);
+
+    internal static Uri MediaUrl(Uri apiBase, MediaSource? source)
     {
-        if (source?.DirectStreamUrl is not { } address || !FnNasEndpoint.SameOrigin(connection.ApiBase, address)
+        if (source?.DirectStreamUrl is not { } address || !FnNasEndpoint.SameOrigin(apiBase, address)
             || !string.IsNullOrEmpty(address.UserInfo) || !string.IsNullOrEmpty(address.Query) || !string.IsNullOrEmpty(address.Fragment))
             throw new InvalidOperationException("飞牛影视未提供可安全播放的原始媒体地址");
         return address;

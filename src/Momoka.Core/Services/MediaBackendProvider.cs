@@ -22,9 +22,9 @@ public sealed class DefaultMediaBackendProvider : IMediaBackendProvider
 
     public IMediaBackendSession? Session(MediaServerKind kind, EmbyHttp http, EmbyConnection connection) => kind switch
     {
-        MediaServerKind.FnNas => new FnNasBackendSession(http.FnNasClient(), connection),
-        MediaServerKind.FnMusic => new FnMusicBackendSession(http.FnMusicClient(), connection),
-        MediaServerKind.Plex => new PlexBackendSession(http.PlexClient(), connection),
+        MediaServerKind.FnNas => new FnNasMediaAdapter(connection, http.FnNasClient()),
+        MediaServerKind.FnMusic => new FnMusicMediaAdapter(connection, http.FnMusicClient()),
+        MediaServerKind.Plex => new PlexMediaAdapter(connection, http.PlexClient()),
         _ => null
     };
 }
