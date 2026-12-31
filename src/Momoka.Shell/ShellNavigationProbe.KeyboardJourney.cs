@@ -161,7 +161,7 @@ internal sealed partial class ShellNavigationProbe
             }
             var searchPage = (LibraryPage)shell.Pages.Content;
             var titleSearch = Get<AutoSuggestBox>(shell, "TitleSearchBox");
-            var searchInput = resumeFromAnonymousSeed ? titleSearch : Get<AutoSuggestBox>(searchPage, "SearchInput");
+            var searchInput = Get<AutoSuggestBox>(searchPage, "SearchInput");
             if (resumeFromResult)
             {
                 // The previous run already witnessed the user's query; this run seeds only the same anonymous result.
@@ -178,7 +178,7 @@ internal sealed partial class ShellNavigationProbe
             Require(ExpectedResult(searchPage), "搜索没有保留唯一影片和目标来源");
             HomeMotion.ApplyPreference(false);
             await LayoutAtClientSizeAsync(shell, 760, 760);
-            await UntilAsync(() => titleSearch.Visibility == Visibility.Visible && titleSearch.Text == KeyboardJourneyProbeServer.Keyword);
+            await UntilAsync(() => titleSearch.Visibility == Visibility.Collapsed && searchInput.Text == KeyboardJourneyProbeServer.Keyword);
             var result = Descendants(searchPage).OfType<Button>().FirstOrDefault(button => button.Content is PosterCard { Card.Item.Id: KeyboardJourneyProbeServer.MovieId });
             Control resultTarget;
             if (result is null)
@@ -319,8 +319,9 @@ internal sealed partial class ShellNavigationProbe
             await Stage("back-ready", "press Alt+Left to return to search", _window.Handle, back,
                 () => shell.Pages.Content is LibraryPage restored && restored.SearchState.IsSearch && restored.ViewModel.IsReady);
             var restoredSearch = (LibraryPage)shell.Pages.Content;
-            await UntilAsync(() => titleSearch.Visibility == Visibility.Visible && titleSearch.Text == KeyboardJourneyProbeServer.Keyword);
-            KeyboardJourneyProbeRules.RequireFinal(titleSearch.Text,
+            var restoredInput = Get<AutoSuggestBox>(restoredSearch, "SearchInput");
+            await UntilAsync(() => titleSearch.Visibility == Visibility.Collapsed && restoredInput.Text == KeyboardJourneyProbeServer.Keyword);
+            KeyboardJourneyProbeRules.RequireFinal(restoredInput.Text,
                 ExpectedResult(restoredSearch),
                 actions.Plays, server.AuthenticationPosts, server.RejectedWrites);
             await SaveProbeScreenAsync("keyboard-journey-return-760-screen.png");

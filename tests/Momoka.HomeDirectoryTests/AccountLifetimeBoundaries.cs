@@ -119,12 +119,6 @@ namespace Momoka.Shell.Views
             return Hold ? Release.Task : Task.CompletedTask;
         }
     }
-    // 记录外壳要求标题搜索清理的时机和范围。输入控件本身由标题栏专项覆盖。
-    internal sealed class SearchHistoryBoundary
-    {
-        internal List<bool> ResetCalls { get; } = [];
-        internal void Reset(bool detach = false) => ResetCalls.Add(detach);
-    }
     internal sealed class DispatchBoundary
     {
         private readonly SynchronizationContext? _context = SynchronizationContext.Current;
@@ -144,8 +138,6 @@ namespace Momoka.Shell.Views
     }
     internal sealed partial class ShellPage
     {
-        private readonly SearchHistoryBoundary _searchHistory = new();
-        internal List<bool> SearchHistoryResets => _searchHistory.ResetCalls;
         private long _shellPlayIntent;
         private MusicVmBoundary? _music;
         internal MusicSurfaceBoundary MusicPlayer { get; } = new();

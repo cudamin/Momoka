@@ -281,74 +281,25 @@
                 TextTrimming="CharacterEllipsis" IsHitTestVisible="False" Visibility="Collapsed" />
         </Grid>
 
-        <!-- 搜索页与浏览页共用同一颗输入框。来源下拉位于编辑区左侧的留白里。 -->
-        <Grid x:Name="TitleSearchHost" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <Grid.Resources>
-                <ResourceDictionary>
-                    <ResourceDictionary.ThemeDictionaries>
-                        <ResourceDictionary x:Key="Dark">
-                            <StaticResource x:Key="AutoSuggestBoxSuggestionsListBackground" ResourceKey="EgFrostBrush" />
-                        </ResourceDictionary>
-                        <ResourceDictionary x:Key="Light">
-                            <StaticResource x:Key="AutoSuggestBoxSuggestionsListBackground" ResourceKey="EgFrostBrush" />
-                        </ResourceDictionary>
-                        <ResourceDictionary x:Key="HighContrast">
-                            <SolidColorBrush x:Key="AutoSuggestBoxSuggestionsListBackground" Color="{ThemeResource SystemColorWindowColor}" />
-                        </ResourceDictionary>
-                    </ResourceDictionary.ThemeDictionaries>
-                </ResourceDictionary>
-            </Grid.Resources>
-            <AutoSuggestBox
-                x:Name="TitleSearchBox"
-                x:Uid="ShellPage_TitleSearchBox"
-                Style="{StaticResource EgSearchBoxStyle}"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                VerticalContentAlignment="Center"
-                TextBoxStyle="{StaticResource EgSearchTextBoxStyle}"
-                PlaceholderText="搜索媒体库、订阅等"
-                TextMemberPath="Term"
-                UpdateTextOnSelect="False"
-                MaxSuggestionListHeight="300"
-                QueryIcon="Find"
-                GotFocus="OnTitleSearchGotFocus"
-                Visibility="Collapsed">
-                <AutoSuggestBox.Resources>
-                    <ResourceDictionary Source="ms-appx:///Theme/TextInputs.xaml" />
-                </AutoSuggestBox.Resources>
-                <AutoSuggestBox.ItemContainerStyle>
-                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        <Setter Property="Padding" Value="16,8" />
-                    </Style>
-                </AutoSuggestBox.ItemContainerStyle>
-                <AutoSuggestBox.ItemTemplate>
-                    <DataTemplate x:DataType="local:TitleSearchSuggestion">
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" MinHeight="40">
-                            <Border Width="40" Height="40" CornerRadius="{StaticResource EgSmallActionCornerRadius}"
-                                Background="{ThemeResource EgWindowBrush}">
-                                <FontIcon Glyph="&#xE81C;" FontSize="{StaticResource EgSubheadFontSize}"
-                                    Foreground="{ThemeResource EgTextDimBrush}" AutomationProperties.AccessibilityView="Raw" />
-                            </Border>
-                            <TextBlock Grid.Column="1" Text="{x:Bind Label}" VerticalAlignment="Center"
-                                Style="{StaticResource EgBodyStyle}" TextTrimming="CharacterEllipsis" />
-                            <Button x:Name="RemoveTitleHistory" Grid.Column="2" Style="{StaticResource EgIconButtonStyle}"
-                                AllowFocusOnInteraction="False" Command="{x:Bind RemoveCommand}" Visibility="{x:Bind RemoveVisibility}"
-                                AutomationProperties.Name="{x:Bind RemoveLabel}" ToolTipService.ToolTip="{x:Bind RemoveLabel}">
-                                <FontIcon Glyph="&#xE711;" FontSize="{StaticResource EgCaptionFontSize}" Foreground="{ThemeResource EgTextDimBrush}" />
-                            </Button>
-                        </Grid>
-                    </DataTemplate>
-                </AutoSuggestBox.ItemTemplate>
-            </AutoSuggestBox>
-            <ComboBox x:Name="TitleSearchSource" Style="{StaticResource EgSearchSourceStyle}" Visibility="Collapsed" SelectedIndex="0">
-                <ComboBoxItem x:Uid="LibraryPage_Localization1" AutomationProperties.Name="媒体库搜索"><TextBlock x:Uid="LibraryPage_Localization2" Text="媒体库" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></ComboBoxItem>
-                <ComboBoxItem x:Uid="LibraryPage_Localization3" AutomationProperties.Name="MoviePilot 订阅搜索"><TextBlock x:Uid="LibraryPage_Localization4" Text="MoviePilot 订阅" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></ComboBoxItem>
-                <ComboBoxItem x:Uid="LibraryPage_Localization5" AutomationProperties.Name="MoviePilot 资源搜索"><TextBlock x:Uid="LibraryPage_Localization6" Text="MoviePilot 资源" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></ComboBoxItem>
-                <ComboBoxItem x:Uid="LibraryPage_MoviePilotSubtitleTab" AutomationProperties.Name="MoviePilot 字幕搜索"><TextBlock x:Uid="LibraryPage_MoviePilotSubtitleTabText" Text="MoviePilot 字幕" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></ComboBoxItem>
-                <ComboBoxItem x:Uid="LibraryPage_AniBtSourceTab" AutomationProperties.Name="AniBT 搜索"><TextBlock Text="AniBT" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></ComboBoxItem>
-            </ComboBox>
-        </Grid>
+        <!-- Gallery MainWindow.xaml at 14a4a1a2b8ddc527dc4a7d5f7e743d7c2bc97db7:
+             点击标题栏搜索框或按 Tab 移入时打开搜索页，输入和提交由页内搜索框处理。
+             适配现有窗口挖洞及搜索页生命周期。Copyright (c) Microsoft Corporation. Licensed under the MIT License. -->
+        <AutoSuggestBox
+            x:Name="TitleSearchBox"
+            x:Uid="ShellPage_TitleSearchBox"
+            Style="{StaticResource EgSearchBoxStyle}"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            VerticalContentAlignment="Center"
+            TextBoxStyle="{StaticResource EgSearchTextBoxStyle}"
+            PlaceholderText="搜索媒体库、订阅等"
+            QueryIcon="Find"
+            GotFocus="OnTitleSearchGotFocus"
+            Visibility="Collapsed">
+            <AutoSuggestBox.Resources>
+                <ResourceDictionary Source="ms-appx:///Theme/TextInputs.xaml" />
+            </AutoSuggestBox.Resources>
+        </AutoSuggestBox>
 
     </Grid>
 

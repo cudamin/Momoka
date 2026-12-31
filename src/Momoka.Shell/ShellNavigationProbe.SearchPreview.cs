@@ -135,7 +135,7 @@ internal sealed partial class ShellNavigationProbe
             var page = (LibraryPage)frame.Content;
             await LayoutAsync(page);
             Resize(1420);
-            Get<ComboBox>(page, "SourceTabs").SelectedIndex = 2;
+            Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex = 2;
             Get<AutoSuggestBox>(page, "SearchInput").Text = "离线示例";
             // 预填匿名结果必须先于就绪回执，试用期间恢复默认的选站流程。
             var direct = fixture.Settings.MoviePilot.DirectSearchWithDefaultSites;

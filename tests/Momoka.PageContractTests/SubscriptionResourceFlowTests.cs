@@ -106,7 +106,9 @@ internal static class SubscriptionResourceFlowTests
         {
             var pageXaml = Load("Views/LibraryPage.xaml");
             var tabs = pageXaml.Descendants().Single(element => element.Attribute(X + "Name")?.Value == "SourceTabs");
-            var items = tabs.Descendants().Where(element => element.Name.LocalName == "ComboBoxItem").ToArray();
+            Assert.Equal("SearchSourceTabs", tabs.Name.LocalName);
+            Assert.Equal("1", tabs.Attribute("Grid.Row")?.Value);
+            var items = tabs.Elements().Where(element => element.Name.LocalName == "SegmentedItem").ToArray();
             Assert.Equal(5, items.Length);
             Assert.Equal("LibraryPage_MoviePilotSubtitleTab", items[3].Attribute(X + "Uid")?.Value);
             Assert.Equal("LibraryPage_AniBtSourceTab", items[4].Attribute(X + "Uid")?.Value);
@@ -190,7 +192,18 @@ internal static class SubscriptionResourceFlowTests
             var changed = page[start..end];
             Assert.Contains("if (_pinningSource && !_sourceChosen && SourceTabs.SelectedIndex != _requestedSource)", changed);
             Assert.Contains("SourceTabs.SelectedIndex = _requestedSource;", changed);
-            Assert.Contains("tabs.DropDownOpened += (_, _) => _sourceChosen = true;", page);
+            // 点击或按键切过来源后，不能再用导航请求覆盖用户的选择。
+            Assert.Contains("private void OnSourceTabsPointerPressed(object sender, PointerRoutedEventArgs e) => _sourceChosen = true;", page);
+            Assert.Contains("tabs.AddHandler(PointerPressedEvent, new PointerEventHandler(OnSourceTabsPointerPressed), handledEventsToo: true);", page);
+            Assert.Contains("tabs.PreviewKeyDown += OnSourceTabsKeyDown;", page);
+            var keyStart = page.IndexOf("private void OnSourceTabsKeyDown", StringComparison.Ordinal);
+            Assert.True(keyStart >= 0, "应保留来源栏的键盘事件处理");
+            var keyEnd = page.IndexOf("if (e.Key != Windows.System.VirtualKey.Enter) return;", keyStart, StringComparison.Ordinal);
+            Assert.True(keyEnd > keyStart, "应先处理方向键选择，再处理回车提交");
+            var navigationKeys = page[keyStart..keyEnd];
+            Assert.Contains("Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right", navigationKeys);
+            Assert.Contains("Windows.System.VirtualKey.Home or Windows.System.VirtualKey.End", navigationKeys);
+            Assert.Contains("_sourceChosen = true;", navigationKeys);
             var input = Source("Views/LibraryPage.SearchInput.cs");
             Assert.Contains("SourceTabs.SelectedIndex = _moviePilot?.Enabled == true ? source : 0;", input);
             Assert.Contains("if (_moviePilot?.Enabled == false && SearchSource != 0) ChooseSearchSource(0);", input);
@@ -204,7 +217,7 @@ internal static class SubscriptionResourceFlowTests
                 page[loadedStart..loadedEnd]);
             Assert.Contains("sourceTabs.SelectedIndex = _requestedSource;", page[loadedStart..loadedEnd]);
             // 钉定只在来源标签刚落下这一段窗口里生效：第一次排版对上就收手，别挡住之后的程序化切换。
-            Assert.Contains("private void WatchSourcePin(ComboBox tabs)", page);
+            Assert.Contains("private void WatchSourcePin(SearchSourceTabs tabs)", page);
             Assert.Contains("tabs.LayoutUpdated += TrackSourcePin;", page);
             Assert.Contains("private void TrackSourcePin(object? sender, object e)", page);
             Assert.Contains("_pinningSource = false;", page);

@@ -30,7 +30,7 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Register(frame);
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 1040, 880);
-            Get<ComboBox>(page, "SourceTabs").SelectedIndex = 2;
+            Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex = 2;
             await LayoutAsync(page);
             await page.SubmitSearchAsync("筛选配色");
             var browser = Get<MoviePilotResourceBrowser>(page.MoviePilotResources!, "Browser");

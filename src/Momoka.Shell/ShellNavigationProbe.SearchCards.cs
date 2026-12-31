@@ -71,7 +71,7 @@ internal sealed partial class ShellNavigationProbe
             frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 1040, 880);
-            Get<ComboBox>(page, "SourceTabs").SelectedIndex = 2;
+            Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex = 2;
             await LayoutAsync(page);
             await page.SubmitSearchAsync(title);
             var browser = Get<MoviePilotResourceBrowser>(page.MoviePilotResources!, "Browser");
@@ -254,7 +254,7 @@ internal sealed partial class ShellNavigationProbe
             frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 548, 880);
-            Get<ComboBox>(page, "SourceTabs").SelectedIndex = 2;
+            Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex = 2;
             await LayoutAsync(page);
             var resources = page.MoviePilotResources!;
             var browser = Get<MoviePilotResourceBrowser>(resources, "Browser");
@@ -402,7 +402,7 @@ internal sealed partial class ShellNavigationProbe
             frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 1040, 800);
-            Get<ComboBox>(page, "SourceTabs").SelectedIndex = 2;
+            Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex = 2;
             await LayoutAsync(page);
             var input = Get<AutoSuggestBox>(page, "SearchInput");
             input.Text = "离线资源布局";
@@ -714,8 +714,17 @@ internal sealed partial class ShellNavigationProbe
                 async Task ExpandAsync()
                 {
                     Require(picker.Visibility == Visibility.Visible && drop.Focus(FocusState.Keyboard), $"{sample} 快捷筛选入口不可用");
-                    ((IExpandCollapseProvider)FrameworkElementAutomationPeer.CreatePeerForElement(drop).GetPattern(PatternInterface.ExpandCollapse)).Expand();
-                    await UntilAsync(() => flyout.IsOpen && panel.IsLoaded && Choices(panel).Length == total);
+                    // 重新展开时 IsOpen 和布局尺寸可能先于入场完成，等原生 Opened 后再测中心命中。
+                    var opened = Pending<bool>();
+                    void OnOpened(object? sender, object args) => opened.TrySetResult(true);
+                    flyout.Opened += OnOpened;
+                    try
+                    {
+                        ((IExpandCollapseProvider)FrameworkElementAutomationPeer.CreatePeerForElement(drop).GetPattern(PatternInterface.ExpandCollapse)).Expand();
+                        await opened.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                        await UntilAsync(() => flyout.IsOpen && panel.IsLoaded && Choices(panel).Length == total);
+                    }
+                    finally { flyout.Opened -= OnOpened; }
                 }
 
                 async Task DismissAsync()
@@ -921,7 +930,7 @@ internal sealed partial class ShellNavigationProbe
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 600, 560);
             var input = Get<AutoSuggestBox>(page, "SearchInput");
-            var tabs = Get<ComboBox>(page, "SourceTabs");
+            var tabs = Get<SearchSourceTabs>(page, "SourceTabs");
             tabs.SelectedIndex = 1;
             await LayoutAsync(page);
             input.Text = "测试电影";

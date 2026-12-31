@@ -10,38 +10,36 @@ internal static class SearchCompactMergeTests
 
     internal static void Register(string sourceRoot)
     {
-        Test("标题搜索：宽窗保留原生输入，标题栏跨页共用同一组编辑与提交事件", () =>
+        Test("标题搜索：点击后通过关联动画交给页内输入框，浏览时保持标题栏宽度", () =>
         {
             var shell = Load(sourceRoot, "ShellPage.xaml");
             var input = Named(shell, "TitleSearchBox");
             Assert.Equal("Find", input.Attribute("QueryIcon")?.Value);
             Assert.Equal("OnTitleSearchGotFocus", input.Attribute("GotFocus")?.Value);
             CheckSearchTextAlignment(shell, LoadStyles(sourceRoot), "TitleSearchBox");
+            Assert.False(shell.Descendants().Any(node => (string?)node.Attribute(Xaml + "Name") == "TitleSearchSource"));
+            Assert.Null(input.Attribute("ItemsSource"));
+            Assert.Null(input.Attribute("TextChanged"));
+            Assert.Null(input.Attribute("QuerySubmitted"));
             var title = ReadView(sourceRoot, "ShellPage.Search.cs");
+            Assert.Contains("if (TitleSearchPage is not null) return", title);
+            Assert.Contains("TitleSearchTransition.Prepare(ContentFrame, TitleSearchBox)", title);
+            Assert.Contains("OpenSearch()", title);
+            Assert.DoesNotContain("OnTitleSearchTextChanged", title);
             var owner = ReadView(sourceRoot, "ShellPage.xaml.cs");
-            Assert.Contains("new TitleSearchBar(TitleSearchBox, TitleSearchSource, OpenSearch", owner);
-            Assert.Contains("new TitleSearchHistory(TitleSearchBox, _searchBar, _session, _settings", owner);
+            Assert.Contains("TitleSearchBox.AddHandler(PointerPressedEvent", owner);
+            Assert.DoesNotContain("TitleSearchHistory", owner + title);
+            Assert.DoesNotContain("TitleSearchSource", owner);
+            Assert.Contains("Chrome.Visibility == Visibility.Visible && TitleSearchPage is null", owner);
             Assert.Contains("searchBoxArea && ActualWidth >= 700", owner);
-            Assert.Contains("TitleSearchBox.Width = Math.Clamp(ActualWidth - 2 * (CaptionRoom() + 72), 200, 600)", owner);
-            Assert.Contains("Sync(shown, _settings?.Settings.MoviePilot.Enabled == true)", owner);
-            var search = ReadView(sourceRoot, "TitleSearchBar.cs");
-            Assert.Contains("previous?.SetTitleInput(null, null)", search);
-            Assert.Contains("page.SetTitleInput(_box, Refresh)", search);
-            Assert.Contains("_box.Text = string.Empty", search);
+            Assert.Contains("TitleSearchBox.Width = Math.Clamp(ActualWidth * 0.30, 220, 420)", owner);
+            var motion = ReadView(sourceRoot, "TitleSearchTransition.cs");
+            Assert.Contains("ConnectedAnimationService.GetForCurrentView()", motion);
+            Assert.Contains("DirectConnectedAnimationConfiguration", motion);
             var page = LibraryPageSource(sourceRoot);
-            Assert.Contains("SearchEditor => _titleInput ?? SearchInput", page);
-            Assert.Contains("SearchEntry.Visibility = input is null ? Visibility.Visible : Visibility.Collapsed", page);
-            Assert.Contains("input.Text = ViewModel.SearchText", page);
-            var history = ReadView(sourceRoot, "TitleSearchHistory.cs");
-            foreach (var action in new[] { "GotFocus", "QuerySubmitted", "TextChanged" })
-            {
-                Assert.Equal(1, history.Split($"box.{action} +=").Length - 1, action);
-                Assert.DoesNotContain($"input.{action} +=", page);
-            }
-            Assert.Contains("_guard.TakeQuerySubmitted()", history);
-            Assert.Contains("_bar.Page?.ApplySearchEdit(text)", history);
-            Assert.Contains("_bar.Submit(text)", history);
-            Assert.DoesNotContain("TitleSearchTransition", title + page);
+            Assert.Contains("TitleSearchTransition.Attach(Frame, SearchInput", page);
+            Assert.DoesNotContain("SetTitleInput(", page);
+            Assert.DoesNotContain("_titleInput", page);
         });
         Test("标题搜索从侧栏主页回退时验证隐藏的箭头与可用的返回命令", () =>
         {
@@ -64,20 +62,25 @@ internal static class SearchCompactMergeTests
             Assert.Contains("CheckAsync(shell, level, reuse: false)", check);
             Assert.DoesNotContain("HomeMotion.PreferenceEnabled", source);
             var run = source[end..source.IndexOf("private async Task TitleSearchActivationAsync()", end, StringComparison.Ordinal)];
+            Assert.Contains("HomeMotion.ConnectedAnimationsEnabled", run);
             Assert.Contains("HomeMotion.PreferenceLevel == level", run);
-            Assert.Contains("PanelVisible(title) && !PanelVisible(input) && focused", run);
-            Assert.Contains("Math.Abs(box.Width - 600) < 1", run);
-            Assert.Contains("Math.Abs(box.Left - before.Left) < 1", run);
-            Assert.Contains("Math.Abs(box.Top - before.Top) < 1", run);
+            Assert.Contains("outcome == \"idle\" && animation is null", run);
+            Assert.Contains("(720, 220), (1440, 420), (1280, 384)", check);
+            Assert.Contains("Math.Abs(box.Width - expectedWidth) < 1", run);
             Assert.Contains("frame.BackStackDepth == depth", run);
             Assert.Contains("editor.Text = \"星旅\"", run);
-            Assert.Contains("InvokeButton(query)", run);
+            Assert.Contains("input.QuerySubmitted += Submitted", run);
+            Assert.Contains("Press(query)", run);
+            Assert.Contains("submissions is [\"星旅\"]", run);
+            Assert.Contains("search.ViewModel.QueryToken != typingQuery", run);
+            Assert.Contains("input.QuerySubmitted -= Submitted", run);
+            Assert.Contains("RecentSearch.Read(fixture.Settings.Ui, connection).FirstOrDefault()?.Term == \"星旅\"", check);
             Assert.Contains("search.ViewModel.Cards.Count == 2", run);
-            Assert.Contains("!PanelVisible(source) && !PanelVisible(tabs) && tabs.SelectedIndex == 0", run);
             Assert.Contains("title-search-results-screen.png", run);
             Assert.Contains("title-search-narrow-screen.png", run);
             Assert.Contains("input.Text == \"星旅\"", run);
-            Assert.DoesNotContain("TitleSearchTransition", run);
+            Assert.Contains("title-search-home-screen.png", run);
+            Assert.Contains("title-search-restored-screen.png", run);
         });
         Test("聚合搜索验收在两来源都出现后检查实际卡片与说明文字", () =>
         {
@@ -127,10 +130,11 @@ internal static class SearchCompactMergeTests
             Assert.Throws<AssertionException>(() => CheckPosterActions(xml, styles));
         });
 
-        Test("搜索来源：开启 MoviePilot 才显示下拉，断线保留选择，关闭后恢复媒体库", () =>
+        Test("搜索来源：开启 MoviePilot 才显示整行，断线保留选择，关闭后恢复媒体库", () =>
         {
             var page = LibraryPageSource(sourceRoot);
-            Assert.Contains("SourceTabs.Visibility = _titleInput is null ? ViewModel.MoviePilotTabsVisibility : Visibility.Collapsed", page);
+            Assert.Contains("SourceTabs.Visibility = ViewModel.MoviePilotTabsVisibility", page);
+            Assert.Contains("SourceTabs.Margin = SourceTabs.Visibility == Visibility.Visible", page);
             Assert.Equal("False", (string?)Named(Load(sourceRoot, "LibraryPage.xaml"), "SourceTabs").Attribute(Xaml + "Load"));
             Assert.Contains("var sourceTabs = request.IsSearch ? EnsureSourceTabs() : SourceTabs;", page);
             Assert.Contains("request.IsSearch && _settings.Settings.MoviePilot.Enabled ? request.SearchSource : 0", page);
@@ -143,10 +147,6 @@ internal static class SearchCompactMergeTests
             Assert.DoesNotContain("SearchSource => SourceTabs.Visibility", page);
             var vm = TestHarness.ViewModelSource(sourceRoot, "LibraryViewModel.cs");
             Assert.Contains("Show(_request?.IsSearch == true && _settings?.Settings.MoviePilot.Enabled == true)", vm);
-            var bar = ReadView(sourceRoot, "TitleSearchBar.cs");
-            Assert.Contains("_source.Visibility = shown && enabled ? Visibility.Visible : Visibility.Collapsed", bar);
-            Assert.Contains("_page.ChooseSearchSource(source.SelectedIndex)", bar);
-            Assert.Contains("_page?.SelectedSearchSource ?? _draftSource", bar);
             var performanceProbe = File.ReadAllText(Path.Combine(sourceRoot,
                 "src/Momoka.Shell/ShellNavigationProbe.Performance.cs"));
             Assert.Contains("Get<object?>(normal, \"SourceTabs\") is null", performanceProbe);
@@ -161,8 +161,18 @@ internal static class SearchCompactMergeTests
             Assert.Contains("!await SearchSitePicker.ConfirmSearchAsync()", page);
             Assert.Contains("source != SearchSource || !SearchSourceAvailable || ViewModel.SearchText != text", page);
             Assert.DoesNotContain("SearchSiteSlot.Place(", page);
-            var field = ReadView(sourceRoot, "TitleSearchBar.cs");
-            Assert.Contains("SearchSiteSlot.ConfigureSubmit(box)", field);
+            Assert.DoesNotContain("SearchInput.Loaded +=", page);
+            var presentation = page[page.IndexOf("private void PresentSearch()", StringComparison.Ordinal)..];
+            Assert.Contains("SearchSiteSlot.ConfigureSubmit(SearchInput)", presentation);
+            Assert.Contains("SearchInput.LayoutUpdated += OnSearchInputLayoutUpdated", presentation);
+            Assert.Contains("if (!SearchInput.IsLoaded || SearchInput.ActualWidth <= 0)", presentation);
+            var subscribe = presentation.IndexOf("SearchInput.LayoutUpdated +=", StringComparison.Ordinal);
+            var attach = presentation.IndexOf("TitleSearchTransition.Attach(", StringComparison.Ordinal);
+            var updated = presentation.IndexOf("private void OnSearchInputLayoutUpdated(", StringComparison.Ordinal);
+            var unload = presentation.IndexOf("private void OnUnloaded(", StringComparison.Ordinal);
+            Assert.Contains("return;", presentation[subscribe..attach]);
+            Assert.Contains("PresentSearch();", presentation[updated..unload]);
+            Assert.Contains("SearchInput.LayoutUpdated -= OnSearchInputLayoutUpdated", presentation[unload..]);
             var slot = ReadView(sourceRoot, "SearchSiteSlot.cs");
             Assert.DoesNotContain("ColumnDefinitions.Insert", slot);
             Assert.Contains("query.Width = 64", slot);
@@ -191,17 +201,21 @@ internal static class SearchCompactMergeTests
             Assert.Contains("BeginBackgroundLoad()", vm);
         });
 
-        Test("搜索来源：标题栏与窄窗各把下拉放在输入框左端，没有单独的来源行", () =>
-        {
-            CheckSearchField(Load(sourceRoot, "LibraryPage.xaml"), "SearchEntry", "SearchInput", "SourceTabs");
-            CheckSearchField(Load(sourceRoot, "ShellPage.xaml"), "TitleSearchHost", "TitleSearchBox", "TitleSearchSource");
-        });
+        Test("搜索来源：页内输入框和来源栏分两行，各自居中", () =>
+            CheckSearchRows(Load(sourceRoot, "LibraryPage.xaml")));
 
-        Test("搜索来源：拒绝把下拉移回独立行或让旧的选站按钮占位", () =>
+        Test("搜索来源：拒绝来源栏与输入框重叠、顶到左沿或让旧的选站按钮占位", () =>
         {
             var xml = Load(sourceRoot, "LibraryPage.xaml");
-            Named(xml, "SourceTabs").SetAttributeValue("Grid.Row", "1");
-            Assert.Throws<AssertionException>(() => CheckSearchField(xml, "SearchEntry", "SearchInput", "SourceTabs"));
+            var tabs = Named(xml, "SourceTabs");
+            tabs.SetAttributeValue("Grid.Row", "0");
+            Assert.Throws<AssertionException>(() => CheckSearchRows(xml));
+            tabs.SetAttributeValue("Grid.Row", "1");
+            tabs.SetAttributeValue("HorizontalAlignment", "Left");
+            Assert.Throws<AssertionException>(() => CheckSearchRows(xml));
+            tabs.SetAttributeValue("HorizontalAlignment", "Center");
+            Named(xml, "SearchForm").SetAttributeValue("RowSpacing", "8");
+            Assert.Throws<AssertionException>(() => CheckSearchRows(xml));
             Named(xml, "SearchSitePicker").SetAttributeValue("Visibility", "Visible");
             Assert.Throws<AssertionException>(() => CheckSearchEntry(xml));
         });
@@ -214,8 +228,7 @@ internal static class SearchCompactMergeTests
             Assert.Contains("NewMediaSearches(mp.Paths, beforeReturnSearch)", source);
             Assert.Contains("NewMediaSearches(mp.Paths, beforeRepeatSearch)", source);
             Assert.DoesNotContain("subscriptionPanel.ViewModel.SourceChoices", source);
-            // The merged selector adds 4/8 DIP at the top; probes must read that live margin
-            // while keeping the caption-button clearance and tight content gap strict.
+            // 使用搜索区的实际顶边距，检查标题栏按钮与内容之间的留白。
             Assert.Contains("Math.Abs(box.Top - search.Margin.Top) <= 1", source);
             Assert.Contains("search.Margin.Top is 4 or 8", source);
             Assert.Contains("Get<Grid>(page, \"PageRoot\").Margin.Top == 40", source);
@@ -273,98 +286,141 @@ internal static class SearchCompactMergeTests
             Assert.DoesNotContain("HeaderTitle(", source);
         });
 
-        Test("搜索输入：外卡不绘制，不占内边距", () =>
-            CheckSearchSurface(Load(sourceRoot, "LibraryPage.xaml")));
+        Test("搜索胶囊：外卡不绘制也不占内边距", () =>
+            CheckSearchCapsules(Load(sourceRoot, "LibraryPage.xaml"), LoadSegmentedTabs(sourceRoot)));
 
-        Test("搜索来源：闭合时使用次级常规文字，展开沿用原生下拉和高对比度回退", () =>
+        Test("搜索胶囊：更紧凑的卡片保留标准字号与原搜索框尺寸", () =>
+            CheckSourceTabSize(LoadSegmentedTabs(sourceRoot), LoadStyles(sourceRoot)));
+
+        Test("搜索胶囊：尺寸契约拒绝恢复旧高度", () =>
         {
-            CheckSourceStyle(LoadStyles(sourceRoot));
-            CheckSourcePalette(XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Theme/Palette.xaml")));
+            var styles = LoadStyles(sourceRoot);
+            styles.Descendants().Single(node => node.Attribute(Xaml + "Key")?.Value == "EgPageTabHeight").Value = "28";
+            Assert.Throws<AssertionException>(() => CheckSourceTabSize(LoadSegmentedTabs(sourceRoot), styles));
+        });
+
+        Test("搜索胶囊：保留原生模板与五个稳定来源入口", () =>
+        {
+            var xml = Load(sourceRoot, "LibraryPage.xaml");
+            var tabs = Named(xml, "SourceTabs");
+            CheckSourceItems(tabs);
+            Assert.Equal("{StaticResource EgSegmentedTabsStyle}", tabs.Attribute("Style")?.Value);
+            Assert.Equal("{StaticResource EgSegmentedTabItemStyle}", tabs.Attribute("ItemContainerStyle")?.Value);
+            var styles = LoadSegmentedTabs(sourceRoot);
+            Assert.True(styles.Descendants().Any(node => node.Attribute("BasedOn")?.Value == "{StaticResource ButtonSegmentedStyle}"));
+            Assert.True(styles.Descendants().Any(node => node.Attribute("BasedOn")?.Value == "{StaticResource ButtonSegmentedItemStyle}"));
+            Assert.False(tabs.Descendants().Concat(styles.Descendants()).Any(node => node.Name.LocalName == "ControlTemplate"),
+                "来源胶囊不应替换框架的单选、键盘和辅助功能模板");
+            // Toolkit 的默认主题字典若与覆盖项同级，运行时会取回实心强调色。
+            var dictionaries = Named(xml, "SearchForm").Elements().Single(node => node.Name.LocalName == "Grid.Resources");
+            Assert.Equal("ms-appx:///Theme/SegmentedTabs.xaml", dictionaries.Elements().Single().Attribute("Source")?.Value);
+            Assert.Equal(2, styles.Descendants().Count(node =>
+                node.Attribute("Source")?.Value.Contains("CommunityToolkit.WinUI.Controls.Segmented/", StringComparison.Ordinal) == true));
+            var resources = tabs.Elements().Single(node => node.Name.LocalName == "SearchSourceTabs.Resources");
+            Assert.Equal("ms-appx:///Theme/SegmentedTabColors.xaml", resources.Elements().Single().Attribute("Source")?.Value);
+            var colors = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Theme/SegmentedTabColors.xaml"));
+            Assert.False(colors.Descendants().Any(node => node.Name.LocalName == "ResourceDictionary.MergedDictionaries"));
+            foreach (var theme in new[] { "Dark", "Light" })
+            {
+                var dict = colors.Descendants().Single(node => (string?)node.Attribute(Xaml + "Key") == theme);
+                string? Role(string key) => dict.Elements().Single(node => node.Attribute(Xaml + "Key")?.Value == key).Attribute("ResourceKey")?.Value;
+                Assert.Equal("EgTextDimBrush", Role("ButtonItemForeground"));
+                foreach (var state in new[] { "Selected", "SelectedPointerOver", "SelectedPressed" })
+                {
+                    Assert.Equal("EgPageTabSelectedBackground", Role("ButtonItemBackground" + state));
+                    Assert.Equal("EgPageTabSelectedForeground", Role("ButtonItemForeground" + state));
+                }
+            }
+            Assert.NotNull(colors.Descendants(xml.Root!.Name.Namespace + "ResourceDictionary")
+                .SingleOrDefault(node => (string?)node.Attribute(Xaml + "Key") == "HighContrast"));
         });
 
         Test("搜索说明：当前窗口宽度、来源和站点确认流程与布局一致", () =>
         {
             var readme = File.ReadAllText(Path.Combine(sourceRoot, "tests/Momoka.ResourceBrowserTests/README.md"));
-            foreach (var phrase in new[] { "窗口宽度达到 700 DIP", "宽度上限 600 DIP", "窄窗改用页内搜索框",
-                "五个来源的原生下拉", "关闭 MoviePilot 后隐藏下拉", "提交时确认站点", "写入就绪回执前恢复原设置" })
+            foreach (var phrase in new[] { "窗口宽度达到 700 DIP", "窗口宽度的 30%", "220 至 420 DIP", "点击后进入搜索页",
+                "页内搜索框最大宽度为 900 DIP", "五个来源单独一行", "关闭 MoviePilot 后隐藏整行", "提交时确认站点", "写入就绪回执前恢复原设置" })
                 Assert.Contains(phrase, readme);
-        });
-
-        Test("搜索来源：拒绝常驻不透明底色和自定义弹出模板", () =>
-        {
-            var styles = LoadStyles(sourceRoot);
-            var style = styles.Descendants().Single(node => (string?)node.Attribute(Xaml + "Key") == "EgSearchSourceStyle");
-            var background = style.Elements().Single(node => (string?)node.Attribute("Property") == "Background");
-            background.SetAttributeValue("Value", "Black");
-            Assert.Throws<AssertionException>(() => CheckSourceStyle(styles));
-            background.SetAttributeValue("Value", "Transparent");
-            style.Add(new XElement(style.Name.Namespace + "Setter", new XAttribute("Property", "Template")));
-            Assert.Throws<AssertionException>(() => CheckSourceStyle(styles));
         });
 
         Test("搜索来源：拒绝漏项、来源顺序变化或缺少辅助名称", () =>
         {
-            var xml = Load(sourceRoot, "ShellPage.xaml");
-            var items = Named(xml, "TitleSearchSource").Elements().ToArray();
+            var tabs = Named(Load(sourceRoot, "LibraryPage.xaml"), "SourceTabs");
+            var items = tabs.Elements().Where(node => node.Name.LocalName == "SegmentedItem").ToArray();
             var name = items[2].Attribute("AutomationProperties.Name")!;
             name.Remove();
-            Assert.Throws<AssertionException>(() => CheckSearchField(xml, "TitleSearchHost", "TitleSearchBox", "TitleSearchSource"));
+            Assert.Throws<AssertionException>(() => CheckSourceItems(tabs));
             items[2].Add(name);
             items[2].Remove();
-            Assert.Throws<AssertionException>(() => CheckSearchField(xml, "TitleSearchHost", "TitleSearchBox", "TitleSearchSource"));
+            Assert.Throws<AssertionException>(() => CheckSourceItems(tabs));
             items[1].AddBeforeSelf(items[2]);
-            Assert.Throws<AssertionException>(() => CheckSearchField(xml, "TitleSearchHost", "TitleSearchBox", "TitleSearchSource"));
+            Assert.Throws<AssertionException>(() => CheckSourceItems(tabs));
         });
 
-        Test("搜索来源：宽窄窗使用同一套标签和编辑留白，关闭 MoviePilot 后不再留空", () =>
+        Test("搜索胶囊：窄窗宽度扣除内边距和间隔且不会回退查询来源", () =>
         {
-            var page = LibraryPageSource(sourceRoot);
-            Assert.Contains("var formWidth = Math.Min(600, width)", page);
-            Assert.Contains("SearchEntry.Width = formWidth", page);
-            Assert.Contains("editor.PlaceholderText = SearchHeaderText.Placeholder(SearchSource", page);
-            Assert.Contains("SearchField.Layout(SearchInput, SourceTabs, formWidth)", page);
-            var field = ReadView(sourceRoot, "TitleSearchBar.cs");
-            Assert.Contains("SearchField.Layout(_box, _source, _box.Width)", field);
-            Assert.Contains("SearchHeaderText.Label(i, width)", field);
-            Assert.Contains("if (source.Visibility == Visibility.Visible)", field);
-            Assert.Contains("left = source.Width + 12", field);
-            Assert.Contains("editor.Padding = new Thickness(left, 0, 6, 0)", field);
-            var probe = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchLayout.cs"));
-            Assert.Contains("RequireSearchSourceLayout(page, 0, enabled: false)", probe);
-            Assert.Contains("sources.Visibility == Visibility.Collapsed && editor.Left <= 16", probe);
-            Assert.Contains("viewport.Left + field.Padding.Left", probe);
-            Assert.Contains("viewport.Width - field.Padding.Left - field.Padding.Right", probe);
-            Assert.Contains("box.Right <= editor.Left + 1", probe);
+            var source = LibraryPageSource(sourceRoot);
+            Assert.Contains("var formWidth = Math.Min(900, width)", source);
+            Assert.Contains("SearchEntry.Width = formWidth", source);
+            Assert.Contains("SourceTabs.Width = Math.Min(600, formWidth)", source);
+            Assert.Contains("(SourceTabs.Width - 14) / Math.Max(1, visibleTabs.Length)", source);
+            // 中英文、临界宽度、内边距和来源保持由 LibraryHeaderTests 执行真实页头逻辑。
+            Assert.Contains("label.Text = SearchHeaderText.Label(index, formWidth)", source);
+            Assert.Contains("SearchInput.PlaceholderText = SearchHeaderText.Placeholder(SearchSource", source);
         });
 
-        Test("搜索来源：原生辅助功能展开、选择与实屏取证覆盖两处下拉", () =>
+        Test("搜索胶囊：真实父级和数据项辅助功能接到原生单选", () =>
+        {
+            var xml = Load(sourceRoot, "LibraryPage.xaml");
+            Assert.Equal("SearchSourceTabs", Named(xml, "SourceTabs").Name.LocalName);
+            var source = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/SearchSourceTabs.cs"));
+            Assert.Contains("OnCreateAutomationPeer() => new SourceTabsAutomationPeer(this)", source);
+            Assert.Contains("ListViewBaseAutomationPeer(owner)", source);
+            Assert.Contains("OnCreateItemAutomationPeer(object item)", source);
+            Assert.Contains("new ListViewItemDataAutomationPeer(item, this)", source);
+            var page = LibraryPageSource(sourceRoot);
+            Assert.Contains("tabs.PreviewKeyDown += OnSourceTabsKeyDown", page);
+            Assert.Contains("tabs.AddHandler(PointerReleasedEvent, new PointerEventHandler(OnSourceTabsPointerReleased)", page);
+            var keyDown = page.IndexOf("private void OnSourceTabsKeyDown(", StringComparison.Ordinal);
+            var submit = page.IndexOf("SubmitSearchAsync(SearchInput.Text", StringComparison.Ordinal);
+            var consumed = page.IndexOf("MarkEnterConsumed()", StringComparison.Ordinal);
+            Assert.True(keyDown >= 0 && submit > keyDown && consumed > submit);
+        });
+
+        Test("搜索来源：探针检查来源栏位置、原生单选和关闭后立即提交", () =>
         {
             var title = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.Sidebar.cs"));
             var page = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchLayout.cs"));
-            Assert.Contains("new ComboBoxAutomationPeer(sources)", page);
-            Assert.Contains("new ComboBoxItemDataAutomationPeer(item, owner)", page);
-            Assert.Contains("PatternInterface.ExpandCollapse", page);
+            Assert.Contains("RequireSearchSourceLayout(page, 0, enabled: false)", page);
+            Assert.Contains("sources.Visibility == Visibility.Collapsed && editor.Left <= 16", page);
+            Assert.Contains("Math.Abs(surface.ActualHeight - input.ActualHeight) <= 1", page);
+            Assert.Contains("Math.Abs(box.Width - Math.Min(600, input.ActualWidth)) <= 1", page);
+            Assert.Contains("Math.Abs(box.Left + box.Width / 2 - input.ActualWidth / 2) <= 1", page);
+            Assert.Contains("Math.Abs(box.Top - input.ActualHeight - 8) <= 1", page);
+            Assert.Contains("RequireSegmentedTabs(sources, selected)", page);
+            Assert.Contains("FrameworkElementAutomationPeer.CreatePeerForElement(sources)", page);
             Assert.Contains("PatternInterface.SelectionItem", page);
-            Assert.Contains("search-sources-open-screen.png", page);
-            Assert.Contains("title-search-sources-open-screen.png", title);
+            Assert.Contains("search-sources-screen.png", page);
+            Assert.Contains("title-search-sources-screen.png", title);
             Assert.Contains("title-search-source-unavailable-screen.png", title);
             Assert.Contains("fixture.Settings.MoviePilot.Enabled = false", title);
-            Assert.Contains("!PanelVisible(source) && Math.Abs(editor.Padding.Left - padding) < 1", title);
+            Assert.Contains("title-search-disabled-submit-screen.png", title);
         });
 
-        Test("搜索输入：契约拒绝重新套外卡", () =>
+        Test("搜索胶囊：契约拒绝重新套外卡", () =>
         {
             var xml = Load(sourceRoot, "LibraryPage.xaml");
             Named(xml, "SearchSurface").SetAttributeValue("Background", "{ThemeResource EgSurfaceBrush}");
-            Assert.Throws<AssertionException>(() => CheckSearchSurface(xml));
+            Assert.Throws<AssertionException>(() => CheckSearchCapsules(xml, LoadSegmentedTabs(sourceRoot)));
         });
 
-        Test("搜索来源：契约拒绝用纯色替换主题下拉的亚克力", () =>
+        Test("搜索胶囊：契约拒绝方形来源栏", () =>
         {
-            var colors = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Theme/Palette.xaml"));
-            var brush = colors.Descendants().First(node => (string?)node.Attribute(Xaml + "Key") == "ComboBoxDropDownBackground");
-            brush.Name = brush.Name.Namespace + "SolidColorBrush";
-            Assert.Throws<AssertionException>(() => CheckSourcePalette(colors));
+            var styles = LoadSegmentedTabs(sourceRoot);
+            styles.Descendants().Single(node => node.Name.LocalName == "Setter"
+                && node.Attribute("Property")?.Value == "CornerRadius" && node.Attribute("Value")?.Value == "{StaticResource EgSegmentedTrackCornerRadius}")
+                .SetAttributeValue("Value", "0");
+            Assert.Throws<AssertionException>(() => CheckSearchCapsules(Load(sourceRoot, "LibraryPage.xaml"), styles));
         });
 
         Test("搜索合并：焦点契约拒绝误恢复强调色", () =>
@@ -499,6 +555,9 @@ internal static class SearchCompactMergeTests
     private static XDocument LoadStyles(string root) =>
         XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Theme/Styles.xaml"));
 
+    private static XDocument LoadSegmentedTabs(string root) =>
+        XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Theme/SegmentedTabs.xaml"));
+
     private static string ReadView(string root, string file) =>
         File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/Views", file));
 
@@ -543,7 +602,7 @@ internal static class SearchCompactMergeTests
         Assert.False(style.Descendants().Any(node => node.Name.LocalName == "ControlTemplate"));
     }
 
-    private static void CheckSearchSurface(XDocument xml)
+    private static void CheckSearchCapsules(XDocument xml, XDocument tabs)
     {
         var surface = Named(xml, "SearchSurface");
         Assert.Equal("0", surface.Attribute("Padding")?.Value);
@@ -552,28 +611,33 @@ internal static class SearchCompactMergeTests
         var input = Named(xml, "SearchInput");
         Assert.Equal("{StaticResource EgSearchBoxStyle}", input.Attribute("Style")?.Value);
         Assert.Null(input.Attribute("CornerRadius"));
+        Assert.True(tabs.Descendants().Any(node => node.Name.LocalName == "Setter"
+            && node.Attribute("Property")?.Value == "CornerRadius" && node.Attribute("Value")?.Value == "{StaticResource EgSegmentedTrackCornerRadius}"));
+        Assert.True(tabs.Descendants().Any(node => node.Name.LocalName == "Setter"
+            && node.Attribute("Property")?.Value == "CornerRadius" && node.Attribute("Value")?.Value == "{StaticResource EgSegmentedItemCornerRadius}"));
     }
 
-    private static void CheckSearchField(XDocument xml, string hostName, string inputName, string sourceName)
+    private static void CheckSearchRows(XDocument xml)
     {
-        var host = Named(xml, hostName);
-        var input = Named(xml, inputName);
-        var selector = Named(xml, sourceName);
-        Assert.Equal("Grid", host.Name.LocalName);
-        Assert.Equal("AutoSuggestBox", input.Name.LocalName);
-        Assert.Equal("ComboBox", selector.Name.LocalName);
-        Assert.True(input.Parent == host && selector.Parent == host && input.ElementsAfterSelf().Contains(selector));
-        foreach (var child in new[] { input, selector })
-        {
-            Assert.Null(child.Attribute("Grid.Row"));
-            Assert.Null(child.Attribute("Grid.Column"));
-        }
-        Assert.Equal("0", selector.Attribute("SelectedIndex")?.Value);
-        Assert.Equal("Collapsed", selector.Attribute("Visibility")?.Value);
-        Assert.Equal("{StaticResource EgSearchSourceStyle}", selector.Attribute("Style")?.Value);
-        Assert.False(selector.Descendants().Any(node => node.Name.LocalName == "ControlTemplate" ||
-            (string?)node.Attribute(Xaml + "Key") == "ComboBoxDropDownBackground"));
-        var items = selector.Elements().Where(node => node.Name.LocalName == "ComboBoxItem").ToArray();
+        var form = Named(xml, "SearchForm");
+        var input = Named(xml, "SearchEntry");
+        var tabs = Named(xml, "SourceTabs");
+        Assert.Equal(form, input.Parent);
+        Assert.Equal(form, tabs.Parent);
+        Assert.Equal("Auto,Auto", (string?)form.Attribute("RowDefinitions"));
+        Assert.Equal("0", (string?)form.Attribute("RowSpacing") ?? "0");
+        Assert.Equal("0", (string?)input.Attribute("Grid.Row") ?? "0");
+        Assert.Equal("1", (string?)tabs.Attribute("Grid.Row"));
+        Assert.Equal("Center", (string?)tabs.Attribute("HorizontalAlignment"));
+        Assert.Equal("Collapsed", (string?)tabs.Attribute("Visibility"));
+        Assert.False(form.Descendants().Any(node => node.Name.LocalName == "ComboBox"));
+        Assert.Equal("*", (string?)form.Attribute("ColumnDefinitions") ?? "*");
+        Assert.False(form.Elements().Any(node => node.Name.LocalName == "Grid.ColumnDefinitions"));
+    }
+
+    private static void CheckSourceItems(XElement tabs)
+    {
+        var items = tabs.Elements().Where(node => node.Name.LocalName == "SegmentedItem").ToArray();
         Assert.Equal(5, items.Length);
         Assert.Equal("媒体库|MoviePilot 订阅|MoviePilot 资源|MoviePilot 字幕|AniBT",
             string.Join('|', items.Select(item => item.Elements().Single().Attribute("Text")?.Value)));
@@ -581,41 +645,18 @@ internal static class SearchCompactMergeTests
         Assert.True(items.All(item => item.Elements().Single().Attribute("TextWrapping")?.Value == "NoWrap"));
     }
 
-    private static void CheckSourceStyle(XDocument styles)
+    private static void CheckSourceTabSize(XDocument tabs, XDocument styles)
     {
-        XElement Style(string key) => styles.Descendants().Single(node => (string?)node.Attribute(Xaml + "Key") == key);
-        var selector = Style("EgSearchSourceStyle");
-        var common = Style("EgComboBoxStyle");
-        string? Setter(string property) => selector.Elements().Single(node => (string?)node.Attribute("Property") == property)
-            .Attribute("Value")?.Value;
-        Assert.Equal("ComboBox", selector.Attribute("TargetType")?.Value);
-        Assert.Equal("{StaticResource EgComboBoxStyle}", selector.Attribute("BasedOn")?.Value);
-        Assert.Equal("{StaticResource DefaultComboBoxStyle}", common.Attribute("BasedOn")?.Value);
-        Assert.Equal("Left", Setter("HorizontalAlignment"));
-        Assert.Equal("Center", Setter("VerticalAlignment"));
-        Assert.Equal("Transparent", Setter("Background"));
-        Assert.Equal("{ThemeResource EgTextDimBrush}", Setter("Foreground"));
-        Assert.Equal("Normal", Setter("FontWeight"));
-        Assert.Equal("Left", Setter("HorizontalContentAlignment"));
-        Assert.Equal("{ThemeResource EgBorderStrongBrush}", Setter("BorderBrush"));
-        Assert.Equal("0,0,1,0", Setter("BorderThickness"));
+        var style = tabs.Descendants().Single(node => node.Attribute(Xaml + "Key")?.Value == "EgSegmentedTabItemStyle");
+        string? Setter(string property) => style.Descendants().Single(node => node.Name.LocalName == "Setter"
+            && node.Attribute("Property")?.Value == property).Attribute("Value")?.Value;
+        Assert.Equal("{StaticResource EgPageTabHeight}", Setter("MinHeight"));
+        Assert.Equal("{StaticResource EgPageTabHeight}", Setter("Height"));
+        Assert.Equal("{StaticResource EgPageTabPadding}", Setter("Padding"));
         Assert.Equal("{StaticResource EgCaptionFontSize}", Setter("FontSize"));
-        Assert.False(selector.Descendants().Concat(common.Descendants()).Any(node =>
-            node.Name.LocalName == "ControlTemplate" || (string?)node.Attribute("Property") == "Template"));
-    }
-
-    private static void CheckSourcePalette(XDocument palette)
-    {
-        XElement Theme(string key) => palette.Descendants().Single(node => node.Name.LocalName == "ResourceDictionary"
-            && (string?)node.Attribute(Xaml + "Key") == key);
-        foreach (var theme in new[] { "Dark", "Light" })
-        {
-            var brush = Theme(theme).Elements().Single(node => (string?)node.Attribute(Xaml + "Key") == "ComboBoxDropDownBackground");
-            Assert.Equal("AcrylicBrush", brush.Name.LocalName);
-            Assert.Equal("{StaticResource EgSurfaceElevatedColor}", (string?)brush.Attribute("FallbackColor"));
-        }
-        Assert.False(Theme("HighContrast").Elements().Any(node => node.Name.LocalName == "AcrylicBrush"
-            && (string?)node.Attribute(Xaml + "Key") == "ComboBoxDropDownBackground"));
+        Assert.Equal("SemiBold", Setter("FontWeight"));
+        Assert.Equal("24", styles.Descendants().Single(node => node.Attribute(Xaml + "Key")?.Value == "EgPageTabHeight").Value);
+        Assert.Equal("8,2", styles.Descendants().Single(node => node.Attribute(Xaml + "Key")?.Value == "EgPageTabPadding").Value);
     }
 
     private static void CheckPosterActions(XDocument xml, XDocument styles)

@@ -146,7 +146,7 @@ public sealed partial class LibraryPage
             finally { _suppressSourceApply = false; }
             return;
         }
-        // 打开下拉或从标题栏切换时已记下用户选择；来源下拉加载后补发的那一次不算，不播淡入。
+        // 指针按下或方向键已经先记下用户选择；来源标签加载后补发的那一次不算，不播淡入。
         var chosen = _sourceChosen;
         _sourceChosen = true;
         _pinningSource = false;
@@ -157,7 +157,7 @@ public sealed partial class LibraryPage
 
     /// <summary>
     /// 用户换来源后，新露面的那一格（媒体库结果区、搜索面板那一格或恢复说明）从下方 6 DIP 淡入 150ms，
-    /// 与整面墙重新查询落定的那一段同档（2026-12-01 动效审查）。导航、来源下拉加载补发与连接变化只走
+    /// 与整面墙重新查询落定的那一段同档（2026-12-01 动效审查）。导航、来源标签加载补发与连接变化只走
     /// <see cref="ApplySource"/>，不播。
     /// </summary>
     private void RevealSource()
@@ -175,7 +175,7 @@ public sealed partial class LibraryPage
         var available = SearchSourceAvailable;
 
         // 先把要显示的那一格接上、再让别的收手。跨页跳来的自动搜索／字幕读取就在 Ensure 里消费 ——
-        // 提前 Release 会把刚发出去的那一趟取消掉（来源下拉加载后补发的 SelectionChanged 会再走一遍这里）。
+        // 提前 Release 会把刚发出去的那一趟取消掉（来源标签加载后补发的 SelectionChanged 会再走一遍这里）。
         FrameworkElement? active = null;
         if (available)
         {

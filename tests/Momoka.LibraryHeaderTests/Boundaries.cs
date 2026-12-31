@@ -10,7 +10,7 @@ namespace Microsoft.UI.Xaml
     public enum HorizontalAlignment { Left, Center, Right, Stretch }
     public enum FocusState { Unfocused, Keyboard, Programmatic }
     public sealed class XamlRoot { public (double Width, double Height) Size { get; set; } }
-    public sealed class RoutedEventArgs : EventArgs { public object? OriginalSource { get; init; } }
+    public sealed class RoutedEventArgs : EventArgs;
     public class DependencyObject { public DependencyObject? VisualParent { get; set; } }
     public class UIElement : DependencyObject
     {
@@ -85,32 +85,12 @@ namespace Microsoft.UI.Xaml.Controls
     public sealed class Frame { public object? Content { get; set; } }
     public sealed class AutoSuggestBox : FrameworkElement
     {
-        public bool IsLoaded => true;
-        public TextBox Editor { get; } = new();
-        public event EventHandler? Loaded;
-        public event EventHandler? SizeChanged;
-        public void Load() => Loaded?.Invoke(this, EventArgs.Empty);
-        public void Resize() => SizeChanged?.Invoke(this, EventArgs.Empty);
         public string Text { get; set; } = "";
         public string PlaceholderText { get; set; } = "";
         public FocusState FocusState { get; set; }
         public bool Focus(FocusState state) { FocusState = state; return true; }
         public event Action<object, RoutedEventArgs>? LostFocus;
         public void LoseFocus() { FocusState = FocusState.Unfocused; LostFocus?.Invoke(this, new()); }
-    }
-    public sealed class TextBox : FrameworkElement;
-    public sealed class ComboBoxItem : ContentControl;
-    public sealed class ComboBox : FrameworkElement
-    {
-        public List<ComboBoxItem> Items { get; } = [];
-        public event EventHandler? SelectionChanged;
-        public event EventHandler? DropDownClosed;
-        public void Close() => DropDownClosed?.Invoke(this, EventArgs.Empty);
-        public int SelectedIndex
-        {
-            get;
-            set { if (field == value) return; field = value; SelectionChanged?.Invoke(this, EventArgs.Empty); }
-        }
     }
     public class UserControl : FrameworkElement { public Dictionary<string, object> Resources { get; } = new(); }
     public class Border : FrameworkElement;
@@ -190,20 +170,6 @@ namespace Momoka.Shell.Views
 
     public sealed partial class ShellPage
     {
-        private sealed class HistoryPanel
-        {
-            public int Opens { get; private set; }
-            public void Show() => Opens++;
-        }
-
-        private readonly HistoryPanel _searchHistory = new();
-        internal int HistoryOpens => _searchHistory.Opens;
-        internal AutoSuggestBox Box { get; } = new() { Width = 600, PlaceholderText = "搜索媒体库、订阅等" };
-        internal ComboBox Source { get; } = new();
-        internal TitleSearchBar Bar { get; }
-        internal bool DelayLoad { get; init; }
-        public ShellPage() => Bar = new TitleSearchBar(Box, Source, OpenSearch, () => TitleSearchPage);
-
         internal sealed record Session(bool IsSignedIn);
         internal sealed record SearchPanel(bool IsOpen);
         internal bool IsEnabled { get; set; } = true;
@@ -220,30 +186,28 @@ namespace Momoka.Shell.Views
         internal SearchPanel MoviePilotSearch { get; set; } = new(false);
         internal bool BrowsingShortcutsEnabled => CanHandleBrowsingShortcuts;
         private readonly Microsoft.UI.Xaml.Controls.Frame ContentFrame = new();
+        private readonly FrameworkElement TitleSearchBox = new();
         public LibraryPage? Page { get => ContentFrame.Content as LibraryPage; set => ContentFrame.Content = value; }
         public int Navigations { get; private set; }
+        public int PreparedAtNavigation { get; private set; }
         internal void OpenSearch()
         {
+            PreparedAtNavigation = TitleSearchTransition.Prepared;
             Navigations++;
-            Bar.ClearDraft(); // 导航会同步清空标题栏，提交的来源和词须在此前保留。
-            Page = new LibraryPage { IsLoaded = !DelayLoad };
+            Page = new LibraryPage();
             Page.Apply(search: true);
         }
-        internal void ReceiveTitleFocus(object source, bool tab)
+        internal void ReceiveTitleFocus(bool tab)
         {
             _titleSearchTabPending = tab;
-            OnTitleSearchGotFocus(Box, new RoutedEventArgs { OriginalSource = source });
+            OnTitleSearchGotFocus(TitleSearchBox, new());
         }
         public void FocusTitle() => ActivateTitleSearch();
     }
-    internal static class AutomationProperties
+    internal static class TitleSearchTransition
     {
-        public static void SetName(ComboBox source, string name) { }
-    }
-    internal static class SearchSiteSlot
-    {
-        internal static void ConfigureSubmit(AutoSuggestBox box) { }
-        internal static T? Find<T>(AutoSuggestBox box, string name) where T : FrameworkElement => box.Editor as T;
+        internal static int Prepared;
+        internal static bool Prepare(Frame? frame, UIElement? source) { Prepared++; return true; }
     }
     public sealed class HeaderAlphaBar : FrameworkElement
     {
@@ -298,30 +262,7 @@ namespace Momoka.Shell.Views
         public Microsoft.UI.Xaml.Controls.AutoSuggestBox SearchInput { get; } = new();
         public FrameworkElement SearchForm { get; } = new();
         public HeaderAlphaBar Alpha { get; } = new() { Margin = new Thickness(0, 0, 8, 0) };
-        private AutoSuggestBox? _titleInput;
-        private Action? _refreshTitle;
-        internal AutoSuggestBox SearchEditor => _titleInput ?? SearchInput;
-        internal int SelectedSearchSource => SearchSource;
-        internal object? NavigationRequest { get; set; } = new();
-        internal bool IsLoaded { get; set; } = true;
-        internal event Action<object, RoutedEventArgs>? Loaded;
-        internal void Load() { IsLoaded = true; Loaded?.Invoke(this, new()); }
-        internal List<(int Source, string Text)> Submissions { get; } = [];
-        internal List<string> Edits { get; } = [];
-        internal void ApplySearchEdit(string text) => Edits.Add(text);
-        internal Task SubmitSearchAsync(string text)
-        {
-            Submissions.Add((SearchSource, text));
-            return Task.CompletedTask;
-        }
-        internal void ChooseSearchSource(int source) { SearchSource = source; ApplyHeaderLayout(); }
-        internal void SetTitleInput(AutoSuggestBox? input, Action? refresh)
-        {
-            _titleInput = input;
-            _refreshTitle = refresh;
-            ApplyHeaderLayout();
-        }
-        public ComboBox SourceTabs { get; } = new();
+        public HeaderTabs SourceTabs { get; } = new();
         public HeaderSitePicker SearchSitePicker { get; } = new() { Visibility = Visibility.Collapsed };
         public int SearchSource { get; set; }
         public bool SearchSourceAvailable { get; set; }

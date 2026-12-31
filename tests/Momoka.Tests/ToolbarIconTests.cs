@@ -150,10 +150,9 @@ internal static class ToolbarIconTests
             var home = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels", "HomeViewModel.cs"));
             Assert.Contains("_actions.TryOpenLibrary(id, shelf.Source);", home);
         });
-        TestHarness.Test("标题框保留原生查询键，历史项单独提供可访问的移除操作", () =>
+        TestHarness.Test("标题栏搜索框点击后把输入移进内容区", () =>
         {
-            var document = Shell();
-            var box = Named(document, "TitleSearchBox");
+            var box = Named(Shell(), "TitleSearchBox");
             Assert.Equal("AutoSuggestBox", box.Name.LocalName);
             Assert.Equal("OnTitleSearchGotFocus", box.Attribute("GotFocus")?.Value);
             Assert.Null(box.Attribute("TextChanged"));
@@ -162,31 +161,24 @@ internal static class ToolbarIconTests
             Assert.Equal("Center", box.Attribute("HorizontalAlignment")?.Value);
             Assert.Equal("Collapsed", box.Attribute("Visibility")?.Value);
             Assert.Equal("搜索媒体库、订阅等", box.Attribute("PlaceholderText")?.Value);
-            Assert.Equal("Term", box.Attribute("TextMemberPath")?.Value);
-            Assert.Equal("False", box.Attribute("UpdateTextOnSelect")?.Value);
-            var remove = Named(document, "RemoveTitleHistory");
-            Assert.True(remove.Ancestors().Contains(box));
-            Assert.Equal("{x:Bind RemoveCommand}", remove.Attribute("Command")?.Value);
-            Assert.Equal("{x:Bind RemoveVisibility}", remove.Attribute("Visibility")?.Value);
-            Assert.Equal("{x:Bind RemoveLabel}", remove.Attribute("AutomationProperties.Name")?.Value);
         });
-        TestHarness.Test("标题栏搜索：宽窗固定居中，窄窗仅在搜索页收起放大镜", () =>
+        TestHarness.Test("标题栏搜索：商店侧栏宽窗使用居中框、窄窗放开左上放大镜，搜索页均收起", () =>
         {
             var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
-            var method = source[source.IndexOf("    internal void SyncTitleSearch()", StringComparison.Ordinal)..];
+            var method = source[source.IndexOf("    private void SyncTitleSearch()", StringComparison.Ordinal)..];
             method = method[..method.IndexOf("\n    }", StringComparison.Ordinal)];
-            Assert.Contains("SidebarShown && Chrome.Visibility == Visibility.Visible;", method);
+            Assert.Contains("SidebarShown && Chrome.Visibility == Visibility.Visible && TitleSearchPage is null", method);
             Assert.Contains("ActualWidth >= 700", method);
             Assert.Contains("ActualWidth < 700", method);
             Assert.Contains("TitleSearchBox.Visibility =", method);
+            Assert.Contains("Math.Clamp(ActualWidth * 0.30, 220, 420)", method);
             Assert.Contains("SearchButton.Visibility =", method);
             Assert.Contains("TitleUtilities.Visibility =", method);
             Assert.DoesNotContain("1000", method);
-            Assert.Contains("ActualWidth < 700 && TitleSearchPage is null", method);
-            Assert.Contains("Math.Clamp(ActualWidth - 2 * (CaptionRoom() + 72), 200, 600)", method);
-            Assert.Contains("Sync(shown, _settings?.Settings.MoviePilot.Enabled == true)", method);
-            Assert.Contains("_searchHistory?.Reset()", method);
-            Assert.Contains("TitleSearchBox.Visibility = Visibility.Collapsed", method);
+            var search = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.Search.cs"));
+            Assert.Contains("TitleSearchTransition.Prepare(ContentFrame, TitleSearchBox)", search);
+            var page = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "LibraryPage.xaml.cs"));
+            Assert.Contains("TitleSearchTransition.Attach(Frame, SearchInput", page);
         });
         TestHarness.Test("标题栏收藏：爱心字形默认收着，没有收藏时不出现在那一排", () =>
         {
@@ -267,7 +259,7 @@ internal static class ToolbarIconTests
             Assert.Contains("or ListViewBase or ItemsView or NavigationView or ComboBox", input);
             Assert.Contains("node is Slider or ComboBox or ListViewBase or ItemsView or NavigationView", input);
             Assert.Contains("internal bool FocusSearchInput()", search);
-            Assert.Contains("&& SearchEditor.Focus(FocusState.Programmatic)", search);
+            Assert.Contains("&& SearchInput.Focus(FocusState.Programmatic)", search);
             Assert.Contains("FilterOverlay.Visibility == Visibility.Visible", search);
             Assert.Contains("SettingsOverlay.Visibility == Visibility.Visible", search);
         });
@@ -323,7 +315,7 @@ internal static class ToolbarIconTests
             Assert.DoesNotContain("CheckSignInActions", sidebarProbe);
 
             var chrome = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
-            Assert.Contains("var buttonShown = !signIn && (!SidebarShown || (searchBoxArea && ActualWidth < 700 && TitleSearchPage is null));", chrome);
+            Assert.Contains("var buttonShown = !signIn && (!SidebarShown || (searchBoxArea && ActualWidth < 700));", chrome);
             Assert.Contains("private void OnSignInReturnClicked", chrome);
             Assert.Contains("if (!SignInVisible || _session?.IsSignedIn != true) return;", chrome);
 

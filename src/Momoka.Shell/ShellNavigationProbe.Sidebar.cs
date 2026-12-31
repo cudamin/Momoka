@@ -70,7 +70,9 @@ internal sealed partial class ShellNavigationProbe
                 fixture.Settings.Ui.ShowHomeBanner = false;
                 Require(!fixture.Settings.MoviePilot.Enabled, "匿名新用户应默认关闭 MoviePilot");
                 var image = await FixtureImageAsync(400, 600);
-                fixture.Transport.Reply = HomeReplies(_ => image, latest: [], resume: [], views: [ProbeLibrary("focus", "匿名片库")]);
+                var replies = HomeReplies(_ => image, latest: [], resume: [], views: [ProbeLibrary("focus", "匿名片库")]);
+                fixture.Transport.Reply = (request, token) => request.RequestUri!.AbsolutePath.EndsWith("/Shows/NextUp", StringComparison.Ordinal)
+                    ? Task.FromResult(Items(0, 0)) : replies(request, token);
                 var shell = AddSidebarShell(fixture);
                 try
                 {
@@ -78,6 +80,18 @@ internal sealed partial class ShellNavigationProbe
                     await LayoutAtClientSizeAsync(shell, 1280, 800);
                     await fixture.SelectAsync();
                     await EnterSidebarAsync(shell);
+                    if (level == UiAnimationLevel.Full)
+                    {
+                        var entry = Get<AutoSuggestBox>(shell, "TitleSearchBox");
+                        foreach (var (window, expected) in new[] { (720, 220), (1440, 420), (1280, 384) })
+                        {
+                            await LayoutAtClientSizeAsync(shell, window, 800);
+                            var bounds = Bounds(entry, shell);
+                            Require(PanelVisible(entry) && Math.Abs(bounds.Width - expected) < 1
+                                && Math.Abs(bounds.Left + bounds.Width / 2 - shell.ActualWidth / 2) <= 1,
+                                $"窗口宽 {shell.ActualWidth} 时标题搜索框应居中且宽 {expected}，实际={bounds}");
+                        }
+                    }
                     var frame = shell.Pages;
                     var home = Get<NavigationViewItem>(shell, "SidebarHome");
                     Require(shell.TryOpenLibrary("focus"), "未找到匿名片库");
@@ -107,11 +121,9 @@ internal sealed partial class ShellNavigationProbe
                         && results.SearchState.IsSearch && results.ViewModel.SearchText == "星旅" && results.ViewModel.Cards.Count == 2);
                     await LayoutAsync(shell);
                     var title = Get<AutoSuggestBox>(shell, "TitleSearchBox");
-                    var focus = FocusManager.GetFocusedElement(shell.XamlRoot);
-                    Require(PanelVisible(title) && title.Text == "星旅", "返回已有搜索结果后标题栏没有恢复关键词");
-                    Require(!((LibraryPage)frame.Content).SearchInputFocused
-                        && !Descendants(title).Any(child => ReferenceEquals(child, focus)),
-                        "返回已有搜索结果时编辑框抢占了焦点");
+                    var input = Get<AutoSuggestBox>(frame.Content, "SearchInput");
+                    Require(!PanelVisible(title) && PanelVisible(input) && input.Text == "星旅", "返回已有搜索结果后没有恢复页内关键词");
+                    Require(!((LibraryPage)frame.Content).SearchInputFocused, "返回已有搜索结果时编辑框抢占了焦点");
                     Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),
                         "标题搜索出现播放或写入");
                 }
@@ -148,257 +160,131 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => Get<object?>(Get<BrowsePresentation>(shell, "_browsePresentation"), "_motion") is null
                 && title.Visibility == Visibility.Visible && title.ActualWidth > 0);
             await LayoutAsync(title);
-            var before = Bounds(title, shell);
-            var prior = frame.Content;
-            var priorDepth = frame.BackStackDepth;
-            Call(shell, "ActivateTitleSearch");
-            await LayoutAsync(title);
-            Require(title.IsSuggestionListOpen && ReferenceEquals(prior, frame.Content) && priorDepth == frame.BackStackDepth,
-                "展开搜索历史时意外离开原页面或改变了导航栈");
-            var editor = PanelPart<TextBox>(title, "TextBox");
-            var query = PanelPart<Button>(title, "QueryButton");
-            editor.Text = "星旅";
-            await UntilAsync(() => title.Text == "星旅");
-            Require(PanelVisible(query) && query.IsEnabled && shell.CurrentTag != LibraryRequest.SearchTag,
-                "标题框输入时提前搜索或查询按钮不可用");
-            InvokeButton(query);
-            await UntilAsync(() => frame.Content is LibraryPage { IsLoaded: true, IsReady: true } page && page.SearchState.IsSearch);
-            var search = (LibraryPage)frame.Content;
-            await UntilAsync(() => search.ViewModel.SearchText == "星旅" && search.ViewModel.Cards.Count == 2 && !search.ViewModel.Busy);
-            Require(!title.IsSuggestionListOpen && title.Text == "星旅", "首次提交后历史未关闭或关键词丢失");
-            var input = Get<AutoSuggestBox>(search, "SearchInput");
-            var tabs = Get<ComboBox>(search, "SourceTabs");
-            var source = Get<ComboBox>(shell, "TitleSearchSource");
-            await LayoutAsync(shell);
-            var focused = ReferenceEquals(FocusManager.GetFocusedElement(shell.XamlRoot), editor);
-            var reused = ReferenceEquals(prior, search);
             var box = Bounds(title, shell);
-            Require(HomeMotion.PreferenceLevel == level && HomeMotion.GpuPreferenceEnabled == gpu, "标题搜索途中改变了动画设置");
-            Require(reuse == reused, "没有覆盖预期的搜索页复用路径");
-            Require(PanelVisible(title) && !PanelVisible(input) && focused && Math.Abs(box.Width - 600) < 1
-                && Math.Abs(box.Left - before.Left) < 1 && Math.Abs(box.Top - before.Top) < 1 && Math.Abs(box.Width - before.Width) < 1
-                && Math.Abs(box.Y + box.Height / 2 - 24) < 1.5,
-                $"激活搜索前后应只保留固定的标题栏输入框，激活前={before}，激活后={box}，焦点={focused}");
-            Require(!PanelVisible(source) && !PanelVisible(tabs) && tabs.SelectedIndex == 0 && editor.Padding.Left < 32,
-                "未开启 MoviePilot 时应直接搜索媒体库，不应出现来源选择或给它留空");
-            if (reuse) await SaveProbeScreenAsync(level == UiAnimationLevel.Full ? "title-search-reused-screen.png"
-                : $"title-search-reused-{level}-screen.png");
-
-            var depth = frame.BackStackDepth;
-            Call(shell, "ActivateTitleSearch");
-            await LayoutAsync(title);
-            Require(ReferenceEquals(search, frame.Content) && frame.BackStackDepth == depth
-                && ReferenceEquals(FocusManager.GetFocusedElement(shell.XamlRoot), editor), "再次激活标题搜索时重复导航或未返回原编辑框");
-            editor.Text = "星旅续集";
-            await UntilAsync(() => search.ViewModel.SearchText == "星旅续集" && search.ViewModel.Cards.Count == 2 && !search.ViewModel.Busy);
-            editor.Text = "星旅";
-            await UntilAsync(() => title.Text == "星旅");
-            InvokeButton(query);
-            await LayoutAsync(shell);
-            await UntilAsync(() => !search.ViewModel.Busy && search.ViewModel.Cards.Count == 2 && title.Text == "星旅");
-            Require(!PanelVisible(source) && !PanelVisible(tabs) && ReferenceEquals(search, frame.Content), "提交查询后出现额外来源栏或重复导航");
-            if (reuse && level == UiAnimationLevel.Full)
+            var expectedWidth = Math.Clamp(shell.ActualWidth * 0.30, 220, 420);
+            Require(Math.Abs(box.Width - expectedWidth) < 1 && Math.Abs(box.Left + box.Width / 2 - shell.ActualWidth / 2) <= 1
+                && Math.Abs(box.Y + box.Height / 2 - 24) < 1.5 && !Descendants(Get<Grid>(shell, "Chrome")).OfType<ComboBox>().Any(PanelVisible)
+                && Descendants(title).OfType<TextBox>().Single().Padding.Left <= 16,
+                $"标题搜索入口应居中且没有来源选择与预留空间，实际={box}");
+            var prior = frame.Content;
+            var sourcesEnabled = !reuse && level == UiAnimationLevel.Full;
+            if (sourcesEnabled)
             {
-                await SaveProbeScreenAsync("title-search-results-screen.png");
-                await LayoutAtClientSizeAsync(shell, 660, 800);
-                Require(!PanelVisible(title) && !PanelVisible(source) && PanelVisible(input) && input.Text == "星旅" && search.SearchInputFocused,
-                    "缩至窄窗后页内搜索框未接手现有查询");
-                await SaveProbeScreenAsync("title-search-narrow-screen.png");
-                await LayoutAtClientSizeAsync(shell, 1280, 800);
-                Require(PanelVisible(title) && !PanelVisible(input) && title.Text == "星旅" && Math.Abs(title.ActualWidth - 600) < 1
-                    && tabs.SelectedIndex == 0 && search.ViewModel.Cards.Count == 2 && search.SearchInputFocused, "恢复宽窗后标题搜索框、来源或结果没有恢复");
+                Require(prior is HomePage { ViewModel.NoticeOpen: false }, "标题搜索的匿名首页出现异常提示");
+                await SaveProbeScreenAsync("title-search-home-screen.png");
             }
-            checks.Add(new { level = level.ToString(), gpu, reuse, reused, focused, box.Width, box.Y, results = search.ViewModel.Cards.Count });
-        }
-    }
-
-    private async Task TitleSearchHistoryAsync()
-    {
-        using var fixture = CreateFixture();
-        fixture.Settings.AggregateMode = false;
-        fixture.Settings.Ui.ShowHomeBanner = false;
-        var image = await FixtureImageAsync(400, 600);
-        var movies = HomeMovies("history-", 7, "匿名影片");
-        var homeReplies = HomeReplies(_ => image, latest: movies, resume: movies);
-        fixture.Transport.Reply = (request, token) => request.RequestUri!.AbsolutePath.EndsWith("/Shows/NextUp", StringComparison.Ordinal)
-            ? Task.FromResult(Items(0, 0)) : homeReplies(request, token);
-        var shell = AddSidebarShell(fixture);
-        var log = new List<string>();
-        try
-        {
-            await LayoutAtClientSizeAsync(shell, 1280, 800);
-            await fixture.SelectAsync();
-            await EnterSidebarAsync(shell);
-            var frame = shell.Pages;
-            var home = frame.Content;
-            var depth = frame.BackStackDepth;
-            var title = Get<AutoSuggestBox>(shell, "TitleSearchBox");
-            var editor = PanelPart<TextBox>(title, "TextBox");
-            var connection = fixture.Session.Capture().Connection;
-            var toggle = Get<Button>(shell, "NavToggleButton");
-            Require(toggle.Focus(FocusState.Keyboard) && editor.Focus(FocusState.Programmatic), "无法恢复标题编辑框焦点");
-            await LayoutAsync(shell);
-            Require(!title.IsSuggestionListOpen && AtHome(), "恢复焦点时自动展开或跳页");
-            var empty = await OpenAsync(1);
-            Require(empty.Items[0] is TitleSearchSuggestion { Entry: null } && !PanelVisible(RemoveButton(empty, 0)), "空历史未显示空态或出现了删除按钮");
-            await SaveProbeScreenAsync("title-search-history-empty-screen.png", PopupContaining(empty));
-            await LeaveAsync();
-            string[] terms = ["momoka", "minimax", "hills", "emby", "emby播放器"];
-            foreach (var term in terms.Reverse()) RecentSearch.Remember(fixture.Settings.Ui, connection, term);
-            Require(fixture.SettingsService.TrySave(), "未保存匿名关键词");
-            var list = await OpenAsync(terms.Length);
-            Require(Words(list).SequenceEqual(terms), "历史词顺序或内容错误");
-            var container = (Border)VisualTreeHelper.GetParent(list);
-            var popup = PopupContaining(list).Single();
-            log.Add($"surface={container.Background?.GetType().Name} width={container.ActualWidth} title={title.ActualWidth} inTree={popup.ShouldConstrainToRootBounds}");
-            await SaveSettledFrameAsync(container, "title-search-history-render.png");
-            await SaveProbeScreenAsync("title-search-history-screen.png", PopupContaining(list));
-            Require(popup.ShouldConstrainToRootBounds && container.Background is AcrylicBrush && Math.Abs(container.ActualWidth - title.ActualWidth) < 2,
-                "历史面板未使用同窗亚克力或未与输入框等宽");
-            editor.Text = "EMB";
-            await UntilAsync(() => list.Items.Count == 2);
-            Require(AtHome() && Words(list).SequenceEqual(terms.Skip(3)), "筛选时跳页或未按关键词匹配");
-            await SaveProbeScreenAsync("title-search-history-filter-screen.png", PopupContaining(list));
-            InvokeButton(PanelPart<Button>(editor, "DeleteButton"));
-            await UntilAsync(() => title.Text.Length == 0 && list.Items.Count == terms.Length);
-            await LayoutAsync(list);
-            var remove = RemoveButton(list, 1);
-            Require(new ButtonAutomationPeer(remove).GetName().Contains(terms[1], StringComparison.Ordinal), "移除按钮的读屏名称缺少对应词");
-            InvokeButton(remove);
-            await UntilAsync(() => RecentSearch.Read(fixture.Settings.Ui, connection).Count == 4);
-            Require(title.IsSuggestionListOpen && AtHome(), "删除历史时发生提交或收起");
-            await LeaveAsync();
-            list = await OpenAsync(4);
-            Require(Words(list).SequenceEqual(terms.Where(term => term != terms[1])), "重开时单删结果错误");
-            log.Add("empty=true filter=2 persisted=4 stayed=true");
-            var item = new ListViewItemDataAutomationPeer(list.Items[2], new ListViewAutomationPeer(list));
-            ((IInvokeProvider)item.GetPattern(PatternInterface.Invoke)).Invoke();
-            await UntilAsync(() => frame.Content is LibraryPage { IsReady: true, IsLoaded: true } page
-                && page.SearchState.IsSearch && page.ViewModel.SearchText == "emby" && page.ViewModel.Cards.Count == 2);
-            Require(!title.IsSuggestionListOpen && title.Text == "emby" && frame.BackStackDepth == depth + 1
-                && fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),
-                "选择历史词未正确提交一次或出现播放和写请求");
-            log.Add("chosen=emby results=2 navigations=1 plays=0 writes=0");
-            await SaveProbeScreenAsync("title-search-history-result-screen.png");
-
-            var results = (LibraryPage)frame.Content;
-            Call(shell, "ActivateTitleSearch");
-            await UntilAsync(() => title.IsSuggestionListOpen);
-            editor.Text = "embxx";
-            await UntilAsync(() => title.Text == "embxx" && !title.IsSuggestionListOpen);
-            editor.Text = "emb";
-            await UntilAsync(() => title.IsSuggestionListOpen && Suggestions().Items.Count == 2);
-            Require(ReferenceEquals(frame.Content, results), "从无匹配恢复历史时重复导航");
-            log.Add("filterRestored=true");
-            InvokeButton(PanelPart<Button>(editor, "DeleteButton"));
-            await UntilAsync(() => results.ViewModel.RecentSearches.Count == 4 && title.Text.Length == 0);
-            fixture.Settings.MoviePilot.Enabled = true;
-            var source = Get<ComboBox>(shell, "TitleSearchSource");
-            await UntilAsync(() => PanelVisible(source));
-            await SelectSearchSourceAsync(source, 2);
-            await UntilAsync(() => results.SelectedSearchSource == 2);
-            Call(shell, "ActivateTitleSearch");
-            await LayoutAsync(shell);
-            var loaded = Suggestions();
-            await UntilAsync(() => loaded.ContainerFromIndex(0) is ListViewItem { IsLoaded: true });
-            InvokeButton(RemoveButton(loaded, 0));
-            await UntilAsync(() => results.ViewModel.RecentSearches.Count == 3 && RecentSearch.Read(fixture.Settings.Ui, connection).Count == 3);
-            Require(ReferenceEquals(frame.Content, results) && results.SelectedSearchSource == 2,
-                "非媒体库来源移除历史时改变了页面或来源");
-            log.Add("inactiveLibraryRemoved=true remaining=3");
-
-            bool AtHome() => ReferenceEquals(frame.Content, home) && home is HomePage && frame.BackStackDepth == depth;
-            static IEnumerable<string> Words(ListView list) => list.Items.OfType<TitleSearchSuggestion>().Select(row => row.Term);
-            static Button RemoveButton(ListView list, int index) => PanelPart<Button>(list.ContainerFromIndex(index), "RemoveTitleHistory");
-            ListView Suggestions() => VisualTreeHelper.GetOpenPopupsForXamlRoot(shell.XamlRoot)
-                .SelectMany(popup => Descendants(popup.Child)).OfType<ListView>().Single(view => view.Name == "SuggestionsList");
-            async Task LeaveAsync()
+            var completed = false;
+            ConnectedAnimation? animation = null;
+            void Prepared(Frame owner, ConnectedAnimation item)
             {
-                Require(toggle.Focus(FocusState.Keyboard), "无法移出标题编辑框");
-                await UntilAsync(() => !title.IsSuggestionListOpen);
-                Require(AtHome(), "离开面板时意外跳转");
+                if (!ReferenceEquals(owner, frame)) return;
+                animation = item;
+                item.Completed += Finished;
             }
-            async Task<ListView> OpenAsync(int count)
-            {
-                Call(shell, "ActivateTitleSearch");
-                await LayoutAsync(shell);
-                var suggestions = Suggestions();
-                await UntilAsync(() => suggestions.ContainerFromIndex(count - 1) is ListViewItem { IsLoaded: true, ActualHeight: > 0 });
-                Require(AtHome() && title.IsSuggestionListOpen && suggestions.Items.Count == count, "展开搜索历史时跳页或条数不符");
-                log.Add($"opened={count} atHome=true");
-                return suggestions;
-            }
-        }
-        finally
-        {
-            await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, "title-search-history.txt"), log);
-            Call(shell, "StopMoviePilotMonitoring");
-            shell.Favorites.Dispose();
-            RemoveProbeShell(shell);
-            ResizeInspect(1420, 980);
-        }
-    }
+            void Finished(ConnectedAnimation sender, object args) => completed = true;
 
-    // 只打开本次匿名设置的开关，不填写服务地址。未连接时仍能选来源，并给出继续操作的提示。
-    private async Task CheckTitleSourcesAsync(ShellPage shell, Fixture fixture)
-    {
-        var search = (LibraryPage)shell.Pages.Content;
-        var tabs = Get<ComboBox>(search, "SourceTabs");
-        var title = Get<AutoSuggestBox>(shell, "TitleSearchBox");
-        var source = Get<ComboBox>(shell, "TitleSearchSource");
-        var editor = Descendants(title).OfType<TextBox>().Single(box => box.Name == "TextBox");
-        var padding = editor.Padding.Left;
-        fixture.Settings.MoviePilot.Enabled = true;
-        await UntilAsync(() => PanelVisible(source));
-        await LayoutAsync(shell);
-        var box = Bounds(title, shell);
-        var selector = Bounds(source, shell);
-        var sourcePadding = editor.Padding.Left;
-        Require(Math.Abs(box.Width - 600) < 1 && selector.Left >= box.Left - 1 && selector.Top >= box.Top - 1
-            && selector.Bottom <= box.Bottom + 1 && selector.Right <= Bounds(editor, shell).Left + sourcePadding + 1
-            && selector.Right < box.Left + box.Width / 2 && !PanelVisible(tabs),
-            $"来源选择没有落在标题搜索框左侧的预留空间内，输入框={box}，来源={selector}，左边距={sourcePadding}");
-        Require(source.Items.Count == 5 && source.Items.OfType<ComboBoxItem>().Count() == 5 && source.SelectedIndex == 0,
-            "开启 MoviePilot 后标题栏未提供五个来源或未默认选中媒体库");
-        await SaveProbeScreenAsync("title-search-source-screen.png");
-        var label = PanelPart<ContentPresenter>(source, "ContentPresenter");
-        var arrow = PanelPart<FrameworkElement>(source, "DropDownGlyph");
-        var leftInset = Bounds(label, shell).Left - box.Left;
-        var rightInset = selector.Right - Bounds(arrow, shell).Right;
-        Require(leftInset > 0 && Math.Abs(leftInset - rightInset) <= 1,
-            $"标题搜索来源左右留白不对称，文字左侧={leftInset}，箭头右侧={rightInset}");
-
-        var owner = new ComboBoxAutomationPeer(source);
-        var dropdown = owner.GetPattern(PatternInterface.ExpandCollapse) as IExpandCollapseProvider
-            ?? throw new InvalidOperationException("标题搜索的来源选择无法自动展开");
-        foreach (var index in new[] { 2, 0, 1 })
-        {
-            var item = (ComboBoxItem)source.Items[index];
-            Require(source.Focus(FocusState.Keyboard), "来源选择器无法接收键盘焦点");
-            dropdown.Expand();
+            TitleSearchTransition.ResetOutcome();
+            TitleSearchTransition.Prepared += Prepared;
             try
             {
-                await UntilAsync(() => source.IsDropDownOpen && item.IsLoaded && PanelVisible(item));
-                if (index == 2)
+                Call(shell, "ActivateTitleSearch");
+                await UntilAsync(() => frame.Content is LibraryPage { IsLoaded: true, IsReady: true } page
+                    && page.SearchState.IsSearch && title.Visibility == Visibility.Collapsed);
+                var search = (LibraryPage)frame.Content;
+                var input = Get<AutoSuggestBox>(search, "SearchInput");
+                await LayoutAsync(input);
+                await UntilAsync(() => PerformanceProbeRules.SearchSettled(TitleSearchTransition.LastOutcome, completed)
+                    && HomeMotion.CurrentBoard(Get<Border>(search, "SearchSurface")) is null);
+                var editor = Descendants(input).OfType<TextBox>().Single(box => box.Name == "TextBox");
+                var focused = ReferenceEquals(FocusManager.GetFocusedElement(search.XamlRoot), editor);
+                var outcome = TitleSearchTransition.LastOutcome;
+                var reused = ReferenceEquals(prior, search);
+                var motion = HomeMotion.ConnectedAnimationsEnabled;
+                var enabled = level != UiAnimationLevel.Off;
+                checks.Add(new { box.Width, box.Y, sourcesEnabled, enabled, level = level.ToString(), gpu, motion, reuse, reused, outcome, completed, focused });
+                Require(HomeMotion.PreferenceLevel == level && HomeMotion.GpuPreferenceEnabled == gpu
+                    && motion == (level == UiAnimationLevel.Full && HomeMotion.SystemAnimationsEnabled), "标题搜索途中改变了动画设置或关联路径");
+                Require(reuse == reused, "没有覆盖预期的搜索页复用路径");
+                Require(focused && (motion ? outcome == "started" && completed : outcome == "idle" && animation is null),
+                    $"复用={reuse}，动画={motion}，回执={outcome}，完成={completed}，编辑框焦点={focused}");
+                Require(PanelVisible(input) && !PanelVisible(title), "标题搜索没有移交到页内输入框");
+                RequireSearchSourceLayout(search, 0, sourcesEnabled);
+                if (reuse) await SaveProbeScreenAsync(level == UiAnimationLevel.Full ? "title-search-reused-screen.png"
+                    : $"title-search-reused-{level}-screen.png");
+                var depth = frame.BackStackDepth;
+                Call(shell, "ActivateTitleSearch");
+                await LayoutAsync(input);
+                Require(ReferenceEquals(search, frame.Content) && frame.BackStackDepth == depth && search.SearchInputFocused,
+                    "重复激活搜索时重新导航或编辑框失焦");
+                editor.Text = "星旅";
+                await UntilAsync(() => search.ViewModel.SearchText == "星旅" && search.ViewModel.Cards.Count == 2 && !search.ViewModel.Busy);
+                var query = Descendants(input).OfType<Button>().Single(button => button.Name == "QueryButton");
+                Require(PanelVisible(query) && query.IsEnabled, "页内搜索框没有可操作的查询按钮");
+                Require(query.IsTabStop && AutomationProperties.GetAutomationId(query) == "SearchSubmit"
+                    && Math.Abs(query.ActualWidth - 64) <= 1,
+                    $"复用={reuse}，页内查询键宽度={query.ActualWidth}，允许 Tab={query.IsTabStop}");
+                // 键入时已显示两张卡，不能用原有结果判断查询按钮是否真正提交。
+                var typingQuery = search.ViewModel.QueryToken;
+                var submissions = new List<string>();
+                void Submitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) => submissions.Add(args.QueryText);
+                input.QuerySubmitted += Submitted;
+                try
                 {
-                    await UntilAsync(() => source.Items.OfType<ComboBoxItem>().All(PanelVisible));
-                    await SaveSearchSourcesAsync(item, "title-search-sources-open-screen.png");
+                    Press(query);
+                    await UntilAsync(() => submissions.Count > 0);
+                    await LayoutAsync(shell);
+                    Require(submissions is ["星旅"], "查询按钮没有恰好提交一次当前关键词");
+                    Require(search.ViewModel.QueryToken != typingQuery, "显式提交未发起新查询");
+                    await UntilAsync(() => !search.ViewModel.Busy && search.ViewModel.Cards.Count == 2 && input.Text == "星旅");
                 }
-                var peer = new ComboBoxItemDataAutomationPeer(item, owner);
-                if (peer.GetPattern(PatternInterface.SelectionItem) is not ISelectionItemProvider selection)
-                    throw new InvalidOperationException($"第 {index + 1} 个搜索来源缺少自动化选择入口");
-                selection.Select();
-                await UntilAsync(() => source.SelectedIndex == index && tabs.SelectedIndex == index);
+                finally
+                {
+                    input.QuerySubmitted -= Submitted;
+                }
+                Require(!PanelVisible(title) && ReferenceEquals(search, frame.Content), "提交查询后标题入口重新显示或重复导航");
+                if (sourcesEnabled)
+                {
+                    await SaveProbeScreenAsync("title-search-results-screen.png");
+                    await LayoutAtClientSizeAsync(shell, 660, 800);
+                    Require(!PanelVisible(title) && PanelVisible(input) && input.Text == "星旅" && search.SearchInputFocused,
+                        "缩至窄窗后页内搜索框没有保留查询与焦点");
+                    RequireSearchSourceLayout(search, 0);
+                    await SaveProbeScreenAsync("title-search-narrow-screen.png");
+                    await LayoutAtClientSizeAsync(shell, 1280, 800);
+                    Require(!PanelVisible(title) && search.ViewModel.Cards.Count == 2 && search.SearchInputFocused,
+                        "恢复宽窗后标题入口、搜索结果或焦点不正确");
+                    RequireSearchSourceLayout(search, 0);
+                }
             }
             finally
             {
-                if (source.IsDropDownOpen) dropdown.Collapse();
+                TitleSearchTransition.Prepared -= Prepared;
+                if (animation is not null) animation.Completed -= Finished;
             }
+        }
+    }
+
+    private async Task CheckTitleSourcesAsync(ShellPage shell, Fixture fixture)
+    {
+        var search = (LibraryPage)shell.Pages.Content;
+        var tabs = Get<SearchSourceTabs>(search, "SourceTabs");
+        var input = Get<AutoSuggestBox>(search, "SearchInput");
+        RequireSearchSourceLayout(search, 0, enabled: false);
+        // 只打开匿名设置的开关。没有服务地址时也应显示五个来源，并在选中时提示恢复。
+        fixture.Settings.MoviePilot.Enabled = true;
+        await UntilAsync(() => PanelVisible(tabs));
+        await LayoutAsync(shell);
+        RequireSearchSourceLayout(search, 0);
+        var selector = Bounds(tabs, input);
+        await SaveProbeScreenAsync("title-search-sources-screen.png");
+        foreach (var index in new[] { 2, 0, 1 })
+        {
+            await SelectSearchSourceAsync(tabs, index);
             await LayoutAsync(shell);
-            Require(ReferenceEquals(shell.Pages.Content, search) && !PanelVisible(tabs) && PanelVisible(source) && title.Text == "星旅"
-                && !Descendants(title).OfType<MoviePilotSitePicker>().Any()
+            RequireSearchSourceLayout(search, index);
+            Require(ReferenceEquals(shell.Pages.Content, search) && input.Text == "星旅"
                 && PanelVisible(Get<StackPanel>(search, "SearchUnavailableSurface")) == (index != 0),
-                $"切换到来源 {index} 后关键词、未连接提示或站点位置错误");
+                $"切换到来源 {index} 后关键词或未连接提示错误");
             if (index == 2) await SaveProbeScreenAsync("title-search-source-unavailable-screen.png");
         }
         var connection = fixture.Session.Capture().Connection;
@@ -406,27 +292,31 @@ internal sealed partial class ShellNavigationProbe
         var immediate = search.SubmitSearchAsync("归途");
         Require(tabs.SelectedIndex == 0, "关闭 MoviePilot 后立即提交仍指向旧来源");
         await immediate;
-        await UntilAsync(() => !PanelVisible(source) && Math.Abs(editor.Padding.Left - padding) < 1
-            && RecentSearch.Read(fixture.Settings.Ui, connection).FirstOrDefault()?.Term == "归途" && !search.ViewModel.Busy);
-        Require(!PanelVisible(tabs) && tabs.SelectedIndex == 0 && title.Text == "归途" && search.ViewModel.Cards.Count == 2,
-            "关闭 MoviePilot 后立即提交未返回媒体库结果");
+        await UntilAsync(() => !PanelVisible(tabs) && !search.ViewModel.Busy
+            && RecentSearch.Read(fixture.Settings.Ui, connection).FirstOrDefault()?.Term == "归途");
+        await LayoutAsync(shell);
+        RequireSearchSourceLayout(search, 0, enabled: false);
+        Require(input.Text == "归途" && search.ViewModel.Cards.Count == 2, "关闭 MoviePilot 后立即提交未返回媒体库结果");
         await SaveProbeScreenAsync("title-search-disabled-submit-screen.png");
+        fixture.Settings.MoviePilot.Enabled = true;
+        await UntilAsync(() => PanelVisible(tabs));
+        await LayoutAsync(shell);
+        RequireSearchSourceLayout(search, 0);
+        Require(input.Text == "归途", "恢复来源栏时丢失关键词");
+        await SaveProbeScreenAsync("title-search-restored-screen.png");
         await WritePerformanceEvidenceAsync("title-search-sources.json", new
         {
-            box.Width,
+            inputWidth = input.ActualWidth,
+            selector.Top,
             selector.Left,
-            selector.Right,
+            selector.Width,
             selector.Height,
-            leftInset,
-            rightInset,
-            sources = source.Items.Count,
-            sourcePadding,
-            immediateResults = search.ViewModel.Cards.Count,
-            restoredPadding = editor.Padding.Left
+            sources = tabs.Items.Count,
+            immediateResults = search.ViewModel.Cards.Count
         });
     }
 
-    // 标题栏与音乐库的编辑框都保留原生右侧搜索键。
+    // 标题栏是入口，音乐库是编辑器。两者使用原生右侧搜索键，保留各自的输入和导航职责。
     private bool CheckTrailingSearch(AutoSuggestBox box, string id, bool editing)
     {
         var editor = Descendants(box).OfType<TextBox>().Single();
@@ -535,7 +425,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>
     /// 2026-11-28 用户报「主页标题栏切换媒体库/账号会自动进搜索页」：换账号时内容页和账号菜单先被拆掉，
     /// 框架把焦点退给标题搜索框；旧实现把「焦点到了」当成一次点击。这条只钉住那一类焦点不算激活，
-    /// 以及主动打开历史仍在原页，只有提交才进入搜索页。
+    /// 以及指针/键盘两个入口共同调用的 <c>ActivateTitleSearch</c> 仍然把人送进搜索页。
     /// </summary>
     private async Task TitleSearchActivationAsync()
     {
@@ -555,7 +445,6 @@ internal sealed partial class ShellNavigationProbe
             var frame = shell.Pages;
             var titleSearch = Get<AutoSuggestBox>(shell, "TitleSearchBox");
             Require(titleSearch.Visibility == Visibility.Visible, "侧栏模式宽窗下标题搜索框没有露出来");
-            Require(!PanelVisible(Get<ComboBox>(shell, "TitleSearchSource")), "未开启 MoviePilot 时主页不应出现来源选择");
             Require(Get<Button>(shell, "NavToggleButton").Focus(FocusState.Keyboard), "测量标题搜索前无法移开焦点");
             await LayoutAsync(shell);
             var titleBounds = Bounds(titleSearch, shell);
@@ -566,20 +455,17 @@ internal sealed partial class ShellNavigationProbe
             Require(titleSearch.Focus(FocusState.Programmatic), "标题搜索框不能获得焦点");
             await Task.Delay(300);
             await LayoutAsync(shell);
-            Require(!titleSearch.IsSuggestionListOpen && shell.CurrentTag != LibraryRequest.SearchTag && frame.Content is HomePage,
+            Require(shell.CurrentTag != LibraryRequest.SearchTag && frame.Content is HomePage,
                 $"程序化焦点被当成了点击（{shell.CurrentTag}）");
             var titleFocus = CheckTrailingSearch(titleSearch, "title-focus", true);
             await SaveProbeScreenAsync("search-title-focus-screen.png");
 
             Call(shell, "ActivateTitleSearch");
-            await LayoutAsync(titleSearch);
-            Require(titleSearch.IsSuggestionListOpen && frame.Content is HomePage, "展开历史时提前跳页");
-            InvokeButton(PanelPart<Button>(titleSearch, "QueryButton"));
             await UntilAsync(() => shell.CurrentTag == LibraryRequest.SearchTag
                 && frame.Content is LibraryPage searchPage && searchPage.ViewModel.SearchVisibility == Visibility.Visible);
             await LayoutAsync(shell);
-            Require(PanelVisible(titleSearch) && Math.Abs(titleSearch.ActualWidth - 600) < 1
-                && !PanelVisible(Get<AutoSuggestBox>(frame.Content, "SearchInput")), "打开搜索页后没有保留唯一的标题栏搜索框");
+            Require(!PanelVisible(titleSearch) && PanelVisible(Get<AutoSuggestBox>(frame.Content, "SearchInput")),
+                "打开搜索页后应仅保留页内输入框");
             Require(titleRest && titleFocus && centered, $"标题搜索框默认、聚焦或 48 DIP 高标题栏中心不一致：{titleBounds}");
         }
         finally

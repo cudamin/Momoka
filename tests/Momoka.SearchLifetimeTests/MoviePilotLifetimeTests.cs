@@ -654,7 +654,7 @@ internal static class MoviePilotLifetimeTests
             Check.Contains("_moviePilotPanel?.CancelSearch();", switchSource);
             Check.False(switchSource.Contains("_moviePilotPanel?.Release();", StringComparison.Ordinal));
         });
-        Test("实际搜索来源：标题栏接手输入时页内下拉显隐不影响导航，恢复不自动搜索", async () =>
+        Test("实际搜索来源：已启用时来源栏暂时收起不改变导航，恢复不自动搜索", async () =>
         {
             using var f = new MoviePilotFixture(); await f.ConnectAsync();
             var page = new LibraryPage(); page.AttachFixture(f.Service);

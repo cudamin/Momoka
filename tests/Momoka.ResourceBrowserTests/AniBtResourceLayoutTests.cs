@@ -342,8 +342,8 @@ internal static class AniBtResourceLayoutTests
             Assert.Null(surface.Attribute("BorderBrush"));
             Assert.NotNull(surface.Descendants().Single(node => node.Attribute(x + "Name")?.Value == "SearchInput"));
             var sources = surface.Descendants().Single(node => node.Attribute(x + "Name")?.Value == "SourceTabs");
-            Assert.Equal("ComboBox", sources.Name.LocalName);
-            Assert.Equal(5, sources.Elements().Count(node => node.Name.LocalName == "ComboBoxItem"));
+            Assert.Equal("SearchSourceTabs", sources.Name.LocalName);
+            Assert.Equal(5, sources.Elements().Count(node => node.Name.LocalName == "SegmentedItem"));
             var title = xml.Descendants().Single(node => node.Attribute(x + "Name")?.Value == "LibraryTitle");
             Assert.Equal("{x:Bind ViewModel.Heading, Mode=OneWay}", title.Attribute("Text")?.Value);
             Assert.Equal("{x:Bind local:LibraryPage.BrowseHintVisibility(ViewModel.SearchVisibility), Mode=OneWay}", title.Attribute("Visibility")?.Value);

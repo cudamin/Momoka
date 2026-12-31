@@ -106,8 +106,6 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
     /// <see cref="Attach"/> alongside the container, so any one of them says whether that has run.
     /// </summary>
     private EmbySession? _session;
-    private readonly TitleSearchBar _searchBar;
-    private TitleSearchHistory? _searchHistory;
     private ISettingsService? _settings;
     private readonly ServersViewModel _accountMode = new();
     private readonly LoadGeneration _aggregateLoads = new();
@@ -205,7 +203,6 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
 
         ContentFrame.Navigating += (_, args) =>
         {
-            _searchHistory?.Reset();
             CloseMoviePilotSearch();
             var returning = args.NavigationMode == Microsoft.UI.Xaml.Navigation.NavigationMode.Back
                 && ContentFrame.Content is DetailPage detail && CardDetailTransition.BeginReturn(detail);
@@ -228,7 +225,7 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
             _browsePresentation.Attach();
             CardDetailTransition.CompleteReturn(ContentFrame);
             CompleteNavigation();
-            // Frame.Navigated 早于页面 OnNavigatedTo；等该页接完依赖后再转交标题输入。
+            // Frame.Navigated 早于页面 OnNavigatedTo，等页面接完请求再更新标题入口。
             var navigatedPage = ContentFrame.Content;
             if (navigatedPage is MoviePilotCalendarPage calendar) calendar.ShortcutSettings = _settings;
             DispatcherQueue.TryEnqueue(() =>
@@ -257,8 +254,7 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
         // 只认 ElementTheme，不登记的话浅色主题下就是「白面配深色控件」。
         ThemeHost.Register(this);
         // 音乐页的标题栏仍用深色。搜索框底色跟随应用，原生占位文字和图标也要跟随。
-        ThemeHost.Register(TitleSearchHost);
-        _searchBar = new TitleSearchBar(TitleSearchBox, TitleSearchSource, OpenSearch, () => TitleSearchPage);
+        ThemeHost.Register(TitleSearchBox);
 
         PaintTitleActions();
         WireTitleFeedback();
@@ -466,16 +462,14 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
     }
 
     /// <summary>
-    /// 只为编辑区展开历史，清空、搜索和删除按钮各自处理按下。
+    /// 标题搜索框的指针入口：按下那一下就算用户要到搜索页，和 2026-11-14「点它进搜索页」同一条路。
     /// 内层 TextBox 会把 PointerPressed 标掉，所以接线时带 <c>handledEventsToo</c>。
     /// </summary>
     private void OnTitleSearchPointerPressed(object sender, PointerRoutedEventArgs args)
     {
         var point = args.GetCurrentPoint(TitleSearchBox);
-        if (point.PointerDeviceType == PointerDeviceType.Mouse && !point.Properties.IsLeftButtonPressed) return;
-        for (var node = args.OriginalSource as DependencyObject; node is not null && node != TitleSearchBox; node = VisualTreeHelper.GetParent(node))
-            if (node is ButtonBase or ListViewItem) return;
-        ActivateTitleSearch();
+        if (point.PointerDeviceType != PointerDeviceType.Mouse || point.Properties.IsLeftButtonPressed)
+            ActivateTitleSearch();
     }
 
     /// <summary>
@@ -786,8 +780,6 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
         _services = services;
         _session = services.GetRequiredService<EmbySession>();
         _settings = services.GetRequiredService<ISettingsService>();
-        _searchHistory = new TitleSearchHistory(TitleSearchBox, _searchBar, _session, _settings,
-            () => Notify(UiText.Translate("最近搜索暂未保存，重启后可能丢失。"), InfoBarSeverity.Warning));
         _settings.SaveStateChanged += (_, _) => DispatcherQueue.TryEnqueue(RefreshAccountModeVisibility);
         OnSidebarPreferencesChanged(Settings.Ui);
         _capabilities = services.GetRequiredService<IServerCapabilities>();
@@ -2574,32 +2566,22 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
         OpenSearch();
     }
 
-    internal void SyncTitleSearch()
+    private void SyncTitleSearch()
     {
         var signIn = SignInVisible;
-        var searchBoxArea = SidebarShown && Chrome.Visibility == Visibility.Visible;
+        var searchBoxArea = SidebarShown && Chrome.Visibility == Visibility.Visible && TitleSearchPage is null;
         var shown = searchBoxArea && ActualWidth >= 700;
         var searchBoxVisibility = shown ? Visibility.Visible : Visibility.Collapsed;
         // 登录卡上搜索与整排工具一起收起（2026-12-11 用户令）：未登录没有可搜的库，添加账号时那颗返回是唯一入口。
-        var buttonShown = !signIn && (!SidebarShown || (searchBoxArea && ActualWidth < 700 && TitleSearchPage is null));
+        var buttonShown = !signIn && (!SidebarShown || (searchBoxArea && ActualWidth < 700));
         var buttonVisibility = buttonShown ? Visibility.Visible : Visibility.Collapsed;
         var utilitiesVisibility = !signIn && (!SidebarShown || buttonShown) ? Visibility.Visible : Visibility.Collapsed;
         var layoutChanged = TitleSearchBox.Visibility != searchBoxVisibility
             || SearchButton.Visibility != buttonVisibility
             || TitleUtilities.Visibility != utilitiesVisibility;
 
-        // 先让新输入框可见，再交接焦点，最后收起旧框，避免 WinUI 把焦点移到其他控件。
-        if (shown)
-        {
-            TitleSearchBox.Width = Math.Clamp(ActualWidth - 2 * (CaptionRoom() + 72), 200, 600);
-            TitleSearchBox.Visibility = Visibility.Visible;
-        }
-        _searchBar?.Sync(shown, _settings?.Settings.MoviePilot.Enabled == true);
-        if (!shown)
-        {
-            _searchHistory?.Reset();
-            TitleSearchBox.Visibility = Visibility.Collapsed;
-        }
+        TitleSearchBox.Visibility = searchBoxVisibility;
+        if (shown) TitleSearchBox.Width = Math.Clamp(ActualWidth * 0.30, 220, 420);
         // 窄窗（< 700px）侧边栏模式下正中搜索框收起，放开标题栏左排放大镜；搜索页自身已有输入框时收起。
         SearchButton.Visibility = buttonVisibility;
         TitleUtilities.Visibility = utilitiesVisibility;
@@ -2829,7 +2811,7 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
     /// <summary>
     /// The search page: the same grid as every library, with a term behind it instead of a folder.
     /// <para>
-    /// 标题栏那颗框和左上放大镜都走这里，进页时还没有词，光标留在当前可见的输入框；之后换词在那一页原地重查。
+    /// 标题栏和左上放大镜共用这个入口，进页后焦点落在内容区的输入框，换词时原地重查。
     /// 带词的搜索页（人物、MoviePilot 资源与字幕）各自构造 <see cref="LibraryRequest.Search"/> 直接导航，不经过这里。
     /// </para>
     /// <para>
@@ -3228,7 +3210,6 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
     private void OnSourcesChanged()
     {
         if (_closing) return;
-        _searchHistory?.Reset();
         SignIn.ViewModel.RefreshSessionText();
         if (_accountMode.Busy && Settings.AggregateMode != _accountMode.AggregateMode)
         {
@@ -3307,7 +3288,6 @@ public sealed partial class ShellPage : UserControl, IShellActions, IContinuePla
     /// </summary>
     private void ReleaseContent()
     {
-        _searchHistory?.Reset(detach: true);
         CloseMoviePilotSearch();
         _browsePresentation.Stop();
         if (ContentFrame.Content is IShellContent page) page.Release();

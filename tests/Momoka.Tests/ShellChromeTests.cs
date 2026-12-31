@@ -54,11 +54,9 @@ internal static class ShellChromeTests
             Assert.Equal("Center", search.Attribute("VerticalAlignment")?.Value);
             Assert.Null(search.Attribute("Height"));
             Assert.Null(search.Attribute("Margin"));
-            var host = Named(document, "TitleSearchHost");
-            Assert.Equal(Named(document, "AppTitleBar").Parent, host.Parent);
-            Assert.Equal("Center", host.Attribute("HorizontalAlignment")?.Value);
-            Assert.Equal(host, search.Parent);
-            Assert.Equal(host, Named(document, "TitleSearchSource").Parent);
+            Assert.Equal(Named(document, "AppTitleBar").Parent, search.Parent);
+            Assert.False(document.Descendants().Any(node => (string?)node.Attribute(Xaml + "Name") == "TitleSearchSource"),
+                "标题搜索入口不应附带媒体库下拉框");
         });
 
         Test("标题栏那一排：40×40 的托盘，返回与折叠 20、工具字形 28", () =>
@@ -178,33 +176,17 @@ internal static class ShellChromeTests
             Assert.Contains("Log.Warn(Category, \"面包屑返回失败，保留当前页面\", error);", code);
         });
 
-        Test("标题搜索框：点击输入区或 Tab 只展开历史，排除按钮、列表项和账号切换恢复的焦点", () =>
+        Test("标题搜索框：指针按下或 Tab 到访才进搜索页，账号切换退回来的焦点不算激活", () =>
         {
             var chrome = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
             Assert.Contains("TitleSearchBox.AddHandler(PointerPressedEvent", chrome);
             Assert.Contains("new PointerEventHandler(OnTitleSearchPointerPressed), handledEventsToo: true", chrome);
-            Assert.Contains("if (node is ButtonBase or ListViewItem) return", chrome);
             Assert.Contains("PreviewKeyDown += OnShellPreviewKeyDown;", chrome);
             Assert.Contains("homePage.FocusHeaderScroll();", chrome);
 
             var search = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.Search.cs"));
             Assert.Contains("private void ActivateTitleSearch()", search);
             Assert.Contains("if (!_titleSearchTabPending) return;", search);
-            Assert.Contains("_searchHistory?.Show()", search);
-            Assert.DoesNotContain("OpenSearch()", search);
-        });
-        Test("标题搜索历史：深浅主题沿用亚克力，系统高对比度使用窗口实色", () =>
-        {
-            var host = Named(Shell(), "TitleSearchHost");
-            foreach (var theme in new[] { "Dark", "Light", "HighContrast" })
-            {
-                var dictionary = host.Descendants().Single(node => (string?)node.Attribute(Xaml + "Key") == theme);
-                var background = dictionary.Elements().Single(node =>
-                    (string?)node.Attribute(Xaml + "Key") == "AutoSuggestBoxSuggestionsListBackground");
-                if (theme == "HighContrast")
-                    Assert.Equal("{ThemeResource SystemColorWindowColor}", background.Attribute("Color")?.Value);
-                else Assert.Equal("EgFrostBrush", background.Attribute("ResourceKey")?.Value);
-            }
         });
     }
 
