@@ -17,21 +17,15 @@ namespace Momoka.Shell.ViewModels
         private const int StillDecodeWidth = 260;
         private DetailHeroCache? _heroCache = null;
         private readonly FakeScope _scope = new();
-        private readonly FakeImages _images = new();
+        private readonly FakeImages _images;
         private CancellationTokenSource? _art;
         private EmbyItem? _detail;
-        private object? _heroTiming;
-        private HeroPictureLoader.HeroPixels? _heroPixels;
-        private DetailHeroCache.Ticket? _heroCacheTicket;
-        private int _heroBlurGeneration;
-        private int _heroBlurRadius;
-        private bool _heroRendering;
-        private int HeroBlurTarget => 0;
+        internal HeroPictureLoader.HeroPixels? BackdropPixels { get; private set; }
+        public DetailArtworkFixture() => _images = new(this);
         private bool _active = true;
         private bool _actionsReady;
         private FakeSubjectCard? _subjectStateCard = null;
         private CancellationTokenSource? _versionLoad = null;
-        private CancellationTokenSource? _blurCancel = null;
         private int _lifetime;
         private FakeShelf? EpisodeShelf => null;
         private bool Attached => _active;
@@ -52,7 +46,6 @@ namespace Momoka.Shell.ViewModels
         public ArtworkRef? FooterPick { get; private set; }
         public double HeroHeightRatio { get; private set; }
         public string Title => _detail?.Name ?? "";
-        internal bool HeroRendering => _heroRendering;
         internal bool ActionsReady => _actionsReady;
         public void Reactivate() => _active = true;
         public Task Start(EmbyItem item)
@@ -99,8 +92,16 @@ namespace Momoka.Shell.ViewModels
             return HoldDecode ? DecodeRelease.Task : Task.FromResult<BitmapImage?>(new());
         }
         private void ShowCorner(BitmapImage picture) => CornerImage = picture;
-        private Task<BitmapImage?> RenderHeroAsync(HeroPictureLoader.HeroPixels pixels, int radius, CancellationToken token,
-            DetailHeroCache.Ticket? ticket, object? timing) => Task.FromResult<BitmapImage?>(new());
+        public TaskCompletionSource<BitmapImage?>? DeferredHero { get; set; }
+        public List<int> HeroRadii { get; } = [];
+        public CancellationToken HeroToken { get; private set; }
+        internal Task<BitmapImage?> RenderAsync(int radius, CancellationToken token)
+        {
+            HeroRadii.Add(radius);
+            HeroToken = token;
+            // 故意让合成层在离页后仍可返回，验证生产代码在 await 后重新核对归属。
+            return DeferredHero?.Task ?? Task.FromResult<BitmapImage?>(new());
+        }
     }
     /// <summary>详情页抢排只读这两个数；真正的视图模型由生产工程编译。</summary>
     internal sealed class DetailViewModel
@@ -118,10 +119,15 @@ namespace Momoka.Shell.ViewModels
         public void Change() => PropertyChanged?.Invoke(this, new("fixture"));
     }
     internal sealed class FakeScope { public void ThrowIfNotAvailable() { } }
-    internal sealed class FakeImages
+    internal sealed class FakeImages(DetailArtworkFixture owner)
     {
-        public Task<HeroPictureLoader.HeroPixels?> GetDecodedAsync(FakeScope scope, string itemId, string type, string? tag, int width,
-            Func<byte[], Task<HeroPictureLoader.HeroPixels?>> decode, CancellationToken token) => decode([]);
+        public async Task<HeroPictureLoader.HeroPixels?> GetDecodedAsync(FakeScope scope, string itemId, string type, string? tag, int width,
+            Func<byte[], Task<HeroPictureLoader.HeroPixels?>> decode, CancellationToken token)
+        {
+            var result = await decode([]);
+            if (result is not null) result.Owner = owner;
+            return result;
+        }
     }
     internal sealed class DetailHeroCache
     {
@@ -130,10 +136,23 @@ namespace Momoka.Shell.ViewModels
         public Ticket? Begin(FakeScope scope, ArtworkRef picture, int width, int? generation) => null;
         public bool TryGetPixels(Ticket ticket, out HeroPictureLoader.HeroPixels? pixels) { pixels = null; return false; }
         public void RememberPixels(Ticket ticket, HeroPictureLoader.HeroPixels pixels) { }
+        public bool TryGetPicture(Ticket ticket, HeroPictureLoader.HeroPixels pixels, int radius, out BitmapImage picture)
+        {
+            picture = null!;
+            return false;
+        }
+        public void RememberPicture(Ticket ticket, HeroPictureLoader.HeroPixels pixels, int radius, BitmapImage picture) { }
     }
     internal static class HeroPictureLoader
     {
-        public sealed class HeroPixels { public int Width => 1920; public int Height => 1080; }
+        public sealed class HeroPixels
+        {
+            public int Width => 1920;
+            public int Height => 1080;
+            public DetailArtworkFixture? Owner { get; set; }
+        }
+        public static Task<BitmapImage?> RenderAsync(HeroPixels pixels, int radius, CancellationToken token, object? timing) =>
+            pixels.Owner!.RenderAsync(radius, token);
         public static Task<HeroPixels?> DecodePixelsAsync(byte[] bytes, int width, CancellationToken token) => Task.FromResult<HeroPixels?>(new());
     }
 }

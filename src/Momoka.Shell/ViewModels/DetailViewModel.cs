@@ -557,8 +557,6 @@ public sealed partial class DetailViewModel : PageViewModel
         _actionsReady = false;
         _announcedShapeType = null;
         _active = true;
-        _heroCacheTicket = null;
-        _heroTiming = null;
         _scope = images.CaptureScope(request.Item);
         _actions = actions;
         _seed = request.Item;
@@ -872,15 +870,11 @@ public sealed partial class DetailViewModel : PageViewModel
         _lifetime++;
         base.Cancel();
         _art?.Cancel();
-        // 还在路上的那趟重糊也别让它回来把图换掉 —— 页面都走了。
-        _blurCancel?.Cancel();
         // Frame can still measure the departing page. Clearing this deferred source prevents a late
         // GetAt from creating a new current-account card and restarting its image request after leave.
         EpisodeShelf?.Clear();
         BusyChanged();
         AnnounceAffordances();
-        _heroTiming = null;
-        _heroCacheTicket = null;
     }
 
     /// <inheritdoc />
@@ -893,10 +887,5 @@ public sealed partial class DetailViewModel : PageViewModel
         _art?.Cancel();
         _art?.Dispose();
         _art = null;
-        _blurCancel?.Cancel();
-        _blurCancel?.Dispose();
-        _blurCancel = null;
-        _heroTiming = null;
-        _heroCacheTicket = null;
     }
 }
