@@ -85,6 +85,7 @@ internal sealed partial class ShellNavigationProbe
                 && ticks[5].Height > ticks[0].Height && ticks[0].Height > ticks[1].Height
                 && ticks[5].Opacity > ticks[0].Opacity, "1× 的整倍、半倍、普通刻度高度或边缘淡化不正确");
             await SaveProbeScreenAsync("player-speed-normal-screen.png");
+            CheckCenter(chapters.Length);
             var volume = vm.Volume;
             foreach (var value in new[] { 1.5, 0.9, 1.0 })
             {
@@ -113,10 +114,18 @@ internal sealed partial class ShellNavigationProbe
                     $"{count} 个章节时上下章按钮或倍速尺显隐错误");
                 trace.Add($"chapters={count} previous={previous.Visibility} next={next.Visibility}");
                 if (count == 0) await SaveProbeScreenAsync("player-speed-no-chapters-screen.png");
+                CheckCenter(count);
             }
             Require(fixture.Actions.Plays == 0 && handle.Commands.Count == 2, "倍速或章节操作误发播放或其他命令");
             Call(playback, "Subscribe", Get<object>(playback, "_active"));
             await CheckStatsButtonAsync(page, handle);
+
+            void CheckCenter(int chapterCount)
+            {
+                var center = strip.TransformToVisual(page).TransformPoint(default).X + strip.ActualWidth / 2;
+                trace.Add($"chapters={chapterCount} speedCenter={center:0.##} pageCenter={page.ActualWidth / 2:0.##}");
+                Require(Math.Abs(center - page.ActualWidth / 2) <= 1, $"倍速尺偏离播放页中心：{trace[^1]}");
+            }
 
             async Task JumpAsync(Button button, int seconds)
             {

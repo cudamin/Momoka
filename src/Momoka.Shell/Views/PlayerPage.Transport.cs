@@ -15,6 +15,8 @@ public sealed partial class PlayerPage
     {
         WireInlineSpeed();
         WireTimelineArtwork();
+        foreach (var group in new FrameworkElement[] { TransportRow, TransportLeft, TransportMiddle, TransportRight })
+            group.SizeChanged += CenterTransport;
         SeekSlider.BeginDrag = BeginTimelineGesture;
         SeekSlider.PressPosition = PressTimelineChapter;
         SeekSlider.FinishDrag = FinishTimelineGesture;
@@ -66,6 +68,16 @@ public sealed partial class PlayerPage
     }
 
     private void OnTransportResized(object sender, SizeChangedEventArgs e) => ArrangeTransport();
+
+    private void CenterTransport(object sender, SizeChangedEventArgs e)
+    {
+        // 两个弹性列平分剩余空间。补偿两端按钮组的半个宽差，窄窗最多移到相邻空列的边界。
+        var columns = TransportRow.ColumnDefinitions;
+        var shift = (TransportRight.ActualWidth - TransportLeft.ActualWidth) / 2;
+        shift = Math.Clamp(shift, -columns[1].ActualWidth, columns[3].ActualWidth);
+        // 两侧边距相抵，保持中间列的测量宽度和按钮命中区一致。
+        TransportMiddle.Margin = new Thickness(shift, 0, -shift, 0);
+    }
 
     private void ArrangeTransport()
     {
