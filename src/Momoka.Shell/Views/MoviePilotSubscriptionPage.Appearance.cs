@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using Momoka.Configuration;
-using Momoka.Emby;
 using Momoka.Shell.ViewModels;
 using Windows.UI;
 
@@ -14,8 +13,6 @@ public sealed partial class MoviePilotSubscriptionPage
 {
     private UiSettings _appearanceSettings = new();
     private readonly List<ControlBackgroundBrushes> _actionBackgrounds = [];
-    private readonly AcrylicBrush _backdropFill = new() { TintTransitionDuration = TimeSpan.Zero };
-    private readonly SolidColorBrush _backdropShade = new();
     private readonly Windows.UI.ViewManagement.AccessibilitySettings _accessibility = new();
     private readonly Windows.UI.ViewManagement.UISettings _systemAppearance = new();
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _appearanceSystemTimer;
@@ -59,11 +56,10 @@ public sealed partial class MoviePilotSubscriptionPage
         if (!_appearanceObserved || contrast == _lastHighContrast && effects == _lastAdvancedEffects) return;
         _lastHighContrast = contrast;
         _lastAdvancedEffects = effects;
-        PaintBackdropFade();
         ApplyMaterialAppearance();
     }
 
-    // 背景与窄窗遮罩读背景图外观参数；操作按钮固定走商店面色，高对比度落系统实色。
+    // 剧照遮罩按当前图片与主题取色，操作按钮在高对比度下使用系统实色。
     private void ApplyMaterialAppearance()
     {
         PaintStoreBackdrop();
@@ -74,30 +70,6 @@ public sealed partial class MoviePilotSubscriptionPage
                 : BrushColor("EgOnScrimBrush");
         MediaTitle.Foreground = new SolidColorBrush(heroInk);
         MediaMeta.Foreground = new SolidColorBrush(heroInk);
-        var ui = _appearanceSettings;
-        var contrast = _accessibility.HighContrast;
-        var tint = contrast ? _systemAppearance.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background)
-            : ThemeHost.ToColor(ShellPrefs.AppearanceColor(true, ui));
-        tint.A = byte.MaxValue;
-        var narrow = MediaViewModel.PageWidth is > 0 and < DetailHero.CompactFloor;
-        var material = !narrow;
-        if (contrast || !material)
-        {
-            _backdropShade.Color = contrast ? tint : Color.FromArgb(
-                AppearanceOpacity.ScrimAlpha(DetailHero.ScrimCeiling, AppearanceOpacity.ReadingVeil), tint.R, tint.G, tint.B);
-            DetailBackdropScrim.Background = _backdropShade;
-        }
-        else
-        {
-            _backdropFill.TintColor = tint;
-            _backdropFill.FallbackColor = tint;
-            _backdropFill.TintOpacity = AppearanceOpacity.Tint(ui.BackdropTintOpacity, UiSettings.DefaultBackdropTintOpacity);
-            _backdropFill.TintLuminosityOpacity = AppearanceOpacity.Tint(ui.BackdropTintLuminosityOpacity, UiSettings.DefaultBackdropTintLuminosityOpacity);
-            _backdropFill.Opacity = 1;
-            _backdropFill.AlwaysUseFallback = false;
-            DetailBackdropScrim.Background = _backdropFill;
-        }
-
         ApplyActionAppearance();
     }
 
@@ -167,8 +139,6 @@ public sealed partial class MoviePilotSubscriptionPage
                 ? "EgTextOnAccentBrush" : "EgTextBrush"));
     }
 
-    private readonly SolidColorBrush _sheetBrush = new();
-
     private IEnumerable<StackPanel> BodyPanels => [PeoplePanel, RecommendationsPanel, SimilarPanel];
 
     private void PrepareShowcase()
@@ -181,13 +151,10 @@ public sealed partial class MoviePilotSubscriptionPage
         // 左右对称遮罩，左沿按右沿同一条曲线收到画布上，左上角才有一条从窗口底色升起来的渐变。
         _storeAmbientFade = new StoreBackdropFade(StoreAmbientContent, StoreAmbient, StoreAmbientMask,
             StoreBackdropFadeShape.AmbientSymmetric);
-        _sheetBrush.Color = Microsoft.UI.Colors.Transparent;
-        BodySheet.Background = _sheetBrush;
-        DetailBackdropBand.Opacity = DetailHero.BackdropOpacity;
+        BodySheet.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 
         // 展示卡面跟随外壳资源换色：换主题、高对比度都重铺一遍面板底。
         StoreCardMaterialSource.RegisterPropertyChangedCallback(Border.BackgroundProperty, (_, _) => ApplyPlainMica());
-        MicaLayerSource.RegisterPropertyChangedCallback(Border.BackgroundProperty, (_, _) => ApplyPlainMica());
     }
 
     private void WatchShowcaseTheme()
@@ -202,8 +169,6 @@ public sealed partial class MoviePilotSubscriptionPage
 
     private void OnShowcaseThemeChanged(Momoka.Theming.UiTheme theme)
     {
-        PaintBackdropFade();
-        _sheetBrush.Color = Microsoft.UI.Colors.Transparent;
         ApplyMaterialAppearance();
         SubscribeHeart.Foreground = SubscribeBrush(MediaViewModel.IsFullySubscribed, MediaViewModel.SeasonsVisibility);
         ApplyPlainMica();
@@ -218,7 +183,7 @@ public sealed partial class MoviePilotSubscriptionPage
     {
         if (args.PropertyName == nameof(MoviePilotMediaViewModel.BackdropPending)) UpdateOverviewWidth();
         if (args.PropertyName is nameof(MoviePilotMediaViewModel.Backdrop)
-            or nameof(MoviePilotMediaViewModel.PageWidth) or nameof(MoviePilotMediaViewModel.BackdropRatio)
+            or nameof(MoviePilotMediaViewModel.PageWidth)
             or nameof(MoviePilotMediaViewModel.HeroBandHeight) or nameof(MoviePilotMediaViewModel.BackdropPixels))
             PaintStoreBackdrop();
         if (args.PropertyName is nameof(MoviePilotMediaViewModel.TrailerSubject))
@@ -243,13 +208,5 @@ public sealed partial class MoviePilotSubscriptionPage
         SeasonPanel.BorderThickness = default;
         // 2026-11-28：简洁档的「其他信息」也用同一块官方实色卡片。
         HeroFacts.Background = StoreCardMaterialSource.Background;
-    }
-
-    private void SettleShowcase()
-    {
-        PaintStoreBackdrop();
-        _sheetBrush.Color = Microsoft.UI.Colors.Transparent;
-        ApplyPlainMica();
-        DetailBackdropBand.Opacity = DetailHero.BackdropOpacity;
     }
 }

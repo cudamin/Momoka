@@ -14,7 +14,6 @@ using Momoka.Shell.Media;
 using Momoka.Shell.Platform;
 using Momoka.Shell.ViewModels;
 using Momoka.Theming;
-using Windows.UI;
 using Windows.Foundation;
 using Momoka.Shell.Presentation;
 
@@ -93,7 +92,6 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         // 点搜索只在本页弹站点表，确认后交给外壳跳到搜索页的 MoviePilot 资源／MoviePilot 字幕。
         SearchSitePicker.Attach(SearchSites);
         SearchSitePicker.SearchOnConfirm = true;
-        PaintBackdropFade();
         PrepareShowcase();
         PrepareActionAppearance();
         WatchActionMenu(SearchSubscription, (MenuFlyout)SearchSubscription.Flyout);
@@ -142,66 +140,18 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         };
     }
 
-    /// <summary>
-    /// 图下沿那道渐变 —— 与媒体详情页 <c>DetailPage.PaintBackdropFade</c> 的 <c>BackdropEdgeFade</c> 同一支：
-    /// 整张图从上面透明，最后 20% 用 smoothstep 收到主题窗口色，末色与正文纸面同色，图被视口或纸面截断时
-    /// 不再留下一条硬边。
-    /// <para>
-    /// 在代码里画而不是在标记里写停点：这一页此前一处硬编码颜色都没有，写三十几个色值会往「Shell XAML 里的
-    /// 硬编码颜色只减不增」那条基线上加一大串。颜色跟主题与高对比度走（同媒体详情页）。
-    /// </para>
-    /// </summary>
-    private void PaintBackdropFade()
-    {
-        var color = _accessibility.HighContrast
-            ? _systemAppearance.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background)
-            : ThemeHost.ToColor(ThemeHost.Current.Colors.Window);
-        BackdropFadeBrush.GradientStops.Clear();
-        BackdropFadeBrush.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(0, color.R, color.G, color.B) });
-        for (var step = 0; step <= 32; step++)
-        {
-            var t = step / 32d;
-            var alpha = (byte)Math.Round(255 * t * t * (3 - 2 * t));
-            BackdropFadeBrush.GradientStops.Add(new GradientStop
-            {
-                Offset = 0.8 + 0.2 * t,
-                Color = Color.FromArgb(alpha, color.R, color.G, color.B)
-            });
-        }
-    }
-
     public object? NavigationRequest => _request is { Subscription: { } subscription } request
         ? request with { Subscription = ViewModel.Deleted ? null : ViewModel.Selected?.Subscription ?? subscription, Media = subscription.Media }
         : _request;
 
-    private void OnDetailLoaded(object sender, RoutedEventArgs args)
-    {
-        LiftBackdrop();
-        UpdateStoreTrailer();
-    }
-    private void OnDetailSizeChanged(object sender, SizeChangedEventArgs args)
-    {
-        LiftBackdrop();
-        UpdateStoreTrailer();
-    }
+    private void OnDetailLoaded(object sender, RoutedEventArgs args) => UpdateStoreTrailer();
 
-    /// <summary>
-    /// 这一页看得见的那一段有多宽、多高 —— 背景那张画多高（<c>MoviePilotMediaViewModel.BackdropHeight</c>）
-    /// 和头部那一段让开多少（<c>HeroMinHeight</c>）都问它。只有布好的滚动视图知道自己的视口，怎么用这个数
-    /// 是 Core 那两支纯函数的事，不在这个处理器里。
-    /// <para>
-    /// 0 不写回去：首次排版或页面暂时不在台上时这一层量出来是 0，写进去会让背景图当场消失；真正布好时
-    /// SizeChanged 会再量一次。
-    /// </para>
-    /// </summary>
+    private void OnDetailSizeChanged(object sender, SizeChangedEventArgs args) => UpdateStoreTrailer();
+
+    // 未完成初次布局或离页时会量到 0，保留上一次有效尺寸。
     private void OnDetailScrollSizeChanged(object sender, SizeChangedEventArgs args)
     {
-        // 宽高各自写回视图模型，派生值（背景盒高、头部下限）跟着它们自己重算。正文两列的宽高由
-        // BodyRow 自己的 SizeChanged 处理（见 OnBodyRowSizeChanged），这里不再顺手调版面。
-        if (args.NewSize.Width > 0)
-        {
-            MediaViewModel.PageWidth = args.NewSize.Width;
-        }
+        if (args.NewSize.Width > 0) MediaViewModel.PageWidth = args.NewSize.Width;
         // 卡片与侧边栏／窗口边的间距按整扇窗口（含侧栏）判「窗口最宽」：2K 最大化 2560 时左右各 300。
         var fullWidth = XamlRoot?.Size.Width ?? 0;
         if (fullWidth > 0) MediaViewModel.FullWindowWidth = fullWidth;
@@ -310,20 +260,6 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         if (args.NewSize.Height > 0) MediaViewModel.HeroBandHeight = args.NewSize.Height + HeroBlock.Margin.Bottom;
     }
 
-    private void LiftBackdrop()
-    {
-        if (XamlRoot?.Content is not UIElement root) return;
-        var lift = Math.Max(0, TransformToVisual(root).TransformPoint(default).Y);
-
-        // 头部那一段让开的高度是「图的下沿折进滚动内容坐标」，所以要减掉这一截（赶在提前返回之前写：
-        // 换主题、面包屑显隐都会挪它，而那些时候边距未必变）。
-        MediaViewModel.HeaderLift = lift;
-        // 简洁档不再有页面级的局部材质要挪（2026-11-12 起底是外壳那块画布，它本来就铺满窗口）；
-        // 只有背景图那一层还要顶到窗口上沿。
-        if (Math.Abs(DetailBackdropRoot.Margin.Top + lift) > 0.5)
-            DetailBackdropRoot.Margin = new Thickness(0, -lift, 0, 0);
-    }
-
     // 多个出品国家、公司和平台在同一格内自然折行，不让每个短名称都独占一整行。
     public static string FactValue(string value) => value.ReplaceLineEndings(Localization.UiText.Translate("、"));
     public static Visibility FactVisibility(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
@@ -370,17 +306,14 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     public static Brush SubscribeBrush(bool fullySubscribed, Visibility seasons) =>
         (Brush)Application.Current.Resources[fullySubscribed && seasons == Visibility.Visible ? "EgDangerBrush" : "EgTextBrush"];
 
-    /// <summary>
-    /// 设置 → 详情页外观里那条「显示模式」改了：这一页和电影／剧／季详情页一样当场跟上，不要求重开页面。
-    /// 设置窗口在另一条线上喊这一声，所以照详情页那一支把落定排回 UI 线程。
-    /// </summary>
+    // 设置窗口可能从另一条线程发出外观更新，回到本页的 UI 线程重绘。
     private void WatchAppearance()
     {
         Loaded += (_, _) =>
         {
             _appearanceObserved = true;
             StartMaterialWatch();
-            SettleShowcase();
+            ApplyPlainMica();
             ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
             ShellPrefs.AppearanceChanged += OnAppearanceChanged;
         };
@@ -410,22 +343,22 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         if (!_appearanceObserved) return;
         if (DispatcherQueue.HasThreadAccess)
         {
-            ApplyDisplayMode(ui);
+            RefreshAppearance(ui);
             return;
         }
 
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (_appearanceObserved) ApplyDisplayMode(ui);
+            if (_appearanceObserved) RefreshAppearance(ui);
         });
     }
 
     /// <summary>设置变了：把当前外观设置写回并重铺卡面、材质与标题条（2026-12-21 起不再有显示模式开关）。</summary>
-    private void ApplyDisplayMode(UiSettings ui)
+    private void RefreshAppearance(UiSettings ui)
     {
         _appearanceSettings = ui;
         ApplyMaterialAppearance();
-        SettleShowcase();
+        ApplyPlainMica();
         SyncTitleStrip();
     }
 
@@ -473,7 +406,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         ApplyBodyLayout(BodyRow.ActualWidth);
         _bodyLayoutWidth = BodyRow.ActualWidth > 0 ? BodyRow.ActualWidth : double.NaN;
         ApplyMaterialAppearance();
-        SettleShowcase();
+        ApplyPlainMica();
         MoviePilotPosterTransition.Attach(this, request, media);
         SyncTitleStrip();
         if (request.Subscription is not null) _ = ViewModel.ReloadAsync();
