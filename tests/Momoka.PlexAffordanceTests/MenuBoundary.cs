@@ -5,7 +5,8 @@ internal static class ItemMenuAvailability
 {
     internal static void Attach(object page, Momoka.Emby.EmbySession session, object shell,
         Func<Momoka.Shell.Presentation.CardItem, bool>? canSelect = null,
-        Func<Momoka.Shell.Presentation.CardItem, bool>? listContext = null, Action? header = null) { }
+        Func<Momoka.Shell.Presentation.CardItem, bool>? listContext = null, Action? header = null)
+    { }
     internal static void Detach(object page) { }
     internal static void RefreshHeader(object page) { }
     internal static void Refresh(PosterCard poster) { }
