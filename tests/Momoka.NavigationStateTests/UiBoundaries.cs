@@ -253,7 +253,7 @@ namespace Momoka.Shell.Views
     }
     internal sealed record CardItem(EmbyItem Item, EmbyImageStore Images, int Width)
     {
-        internal bool AllowResumeRemoval { get; init; } = true;
+        internal bool AllowResumeRemoval { get; init; }
     }
     internal static class ItemCommands
     {

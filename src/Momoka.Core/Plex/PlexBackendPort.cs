@@ -50,107 +50,67 @@ internal sealed class PlexBackendAuthentication(EmbyHttp http, DeviceIdentity de
 }
 
 /// <summary>Plex 的浏览、详情与用户状态、播放端口实现。</summary>
-internal sealed class PlexBackendSession : IMediaBackendBrowse, IMediaBackendDetail, IMediaBackendPlayback, IMediaBackendTranscoding,
-    IMediaBackendManagement, IMediaBackendSession
+public sealed partial class PlexMediaAdapter : IMediaBackendAdapter, IMediaBackendTranscoding
 {
-    private readonly EmbyConnection _connection;
-    private readonly PlexMediaAdapter _media;
+    private readonly string _serverName = "";
+    private readonly string? _serverVersion;
 
-    public PlexBackendSession(PlexClient client, EmbyConnection connection)
+    internal PlexMediaAdapter(EmbyConnection server, PlexClient client) : this(client, server.PlexConnection())
     {
-        _connection = connection;
-        _media = new(client, connection.PlexConnection());
+        _serverName = server.ServerName;
+        _serverVersion = server.ServerVersion;
     }
 
-    // Plex 专属目录入口与通用列表必须共用同一连接的目录缓存和刷新代次。
-    internal PlexMediaAdapter Media => _media;
-
-    public IMediaBackendBrowse Browse => this;
-    public IMediaBackendDetail Detail => this;
-    public IMediaBackendPlayback Playback => this;
-    public IMediaBackendManagement Management => this;
-
-    public Task<MusicLyrics?> GetLyricsAsync(string itemId, CancellationToken cancellationToken) =>
+    Task<MusicLyrics?> IMediaBackendBrowse.GetLyricsAsync(string itemId, CancellationToken token) =>
         Task.FromResult<MusicLyrics?>(null);
 
-    public Task<string?> ChangePasswordAsync(string newPassword, CancellationToken cancellationToken) =>
+    Task<string?> IMediaBackendManagement.ChangePasswordAsync(string newPassword, CancellationToken token) =>
         throw new NotSupportedException("该账号不是飞牛影视账号");
 
-    public Task<EmbyUser> GetCurrentUserAsync(CancellationToken cancellationToken) => _media.GetCurrentUserAsync(cancellationToken);
+    Task<EmbySystemInfo> IMediaBackendBrowse.GetSystemInfoAsync(CancellationToken token) =>
+        GetSystemInfoAsync(_serverName, _serverVersion, token);
 
-    public Task<EmbySystemInfo> GetSystemInfoAsync(CancellationToken cancellationToken) =>
-        _media.GetSystemInfoAsync(_connection.ServerName, _connection.ServerVersion, cancellationToken);
-
-    public Task<List<EmbyItem>> GetViewsAsync(CancellationToken cancellationToken) => _media.GetViewsAsync(cancellationToken);
-
-    public Task<ItemsResult> GetItemsAsync(ItemQuery query, CancellationToken cancellationToken) =>
-        _media.GetItemsAsync(query, cancellationToken);
-
-    public Task<ItemsResult> QueryResumeAsync(int startIndex, int limit, CancellationToken cancellationToken) =>
-        _media.QueryResumeAsync(startIndex, limit, cancellationToken);
-
-    public Task<List<EmbyItem>> GetLatestAsync(string? parentId, int limit, string? includeItemTypes, CancellationToken cancellationToken) =>
-        _media.GetLatestAsync(parentId, limit, includeItemTypes, cancellationToken);
-
-    public Task<List<EmbyItem>> GetRandomAsync(int limit, IReadOnlyList<string> includeItemTypes, CancellationToken cancellationToken) =>
-        _media.GetRandomAsync(limit, includeItemTypes, cancellationToken);
-
-    public Task<List<EmbyItem>> WithCarouselArtworkAsync(IReadOnlyList<EmbyItem> items, int slots, CancellationToken cancellationToken) =>
+    Task<List<EmbyItem>> IMediaBackendBrowse.WithCarouselArtworkAsync(IReadOnlyList<EmbyItem> items, int slots, CancellationToken token) =>
         Task.FromResult(items.ToList());
 
-    public async Task<ItemsResult> QueryNextUpAsync(string? seriesId, int limit, CancellationToken cancellationToken)
+    async Task<ItemsResult> IMediaBackendBrowse.QueryNextUpAsync(string? seriesId, int limit, CancellationToken token)
     {
-        var items = await _media.GetNextUpAsync(seriesId, limit, cancellationToken).ConfigureAwait(false);
+        var items = await GetNextUpAsync(seriesId, limit, token).ConfigureAwait(false);
         return new ItemsResult { Items = items, TotalRecordCount = items.Count };
     }
 
-    public Task<List<EmbyItem>> GetSeasonsAsync(string seriesId, CancellationToken cancellationToken) =>
-        _media.GetSeasonsAsync(seriesId, cancellationToken);
+    Task<EmbyItem> IMediaBackendDetail.GetItemAsync(string itemId, bool includePeople, CancellationToken token) =>
+        GetItemAsync(itemId, token);
 
-    public Task<List<EmbyItem>> GetEpisodesAsync(string seriesId, string? seasonId, CancellationToken cancellationToken) =>
-        _media.GetEpisodesAsync(seriesId, seasonId, cancellationToken);
-
-    public Task<List<EmbyItem>> GetSimilarAsync(string itemId, int limit, CancellationToken cancellationToken) =>
-        _media.GetSimilarAsync(itemId, limit, cancellationToken);
-
-    public Task<EmbyItem> GetItemAsync(string itemId, bool includePeople, CancellationToken cancellationToken) =>
-        _media.GetItemAsync(itemId, cancellationToken);
-
-    public Task<byte[]> GetImageAsync(string itemId, string imageType, string? tag, int maxWidth, int? index,
-        CancellationToken cancellationToken) => _media.GetImageAsync(tag, maxWidth, cancellationToken);
-
-    public Task<EmbyUserData?> SetWatchedAsync(string itemId, bool watched, CancellationToken cancellationToken) =>
-        _media.SetWatchedAsync(itemId, watched, cancellationToken);
+    Task<byte[]> IMediaBackendDetail.GetImageAsync(string itemId, string imageType, string? tag, int maxWidth, int? index,
+        CancellationToken token) => GetImageAsync(tag, maxWidth, token);
 
     // Plex's server API has no per-item favourite flag at all — favourites there belong to the
     // account service, not to the library — so this is refused rather than faked as a label.
-    public Task<EmbyUserData?> SetFavoriteAsync(string itemId, bool favorite, CancellationToken cancellationToken) =>
+    Task<EmbyUserData?> IMediaBackendDetail.SetFavoriteAsync(string itemId, bool favorite, CancellationToken token) =>
         throw new NotSupportedException("Plex 不支持收藏条目");
 
-    public Task<EmbyUserData?> GetUserDataAsync(string itemId, CancellationToken cancellationToken) =>
-        _media.GetUserDataAsync(itemId, cancellationToken);
+    Uri IMediaBackendPlayback.StreamUrl(EmbyItem item, MediaSource? source) =>
+        PlexPlaybackSelectionPaths.MediaUrl(connection.ApiBase, source);
 
-    public Uri StreamUrl(EmbyItem item, MediaSource? source) =>
-        PlexPlaybackSelectionPaths.MediaUrl(_connection.ApiBase, source);
+    Uri IMediaBackendPlayback.SubtitleUrl(EmbyItem item, MediaSource source, MediaStream subtitle) =>
+        PlexPlaybackSelectionPaths.SubtitleUrl(connection.ApiBase, subtitle);
 
-    public Uri SubtitleUrl(EmbyItem item, MediaSource source, MediaStream subtitle) =>
-        PlexPlaybackSelectionPaths.SubtitleUrl(_connection.ApiBase, subtitle);
+    Task IMediaBackendPlayback.ReportStartAsync(PlaybackReport report, CancellationToken token) =>
+        ReportPlaybackStartAsync(report, token);
 
-    public Task ReportStartAsync(PlaybackReport report, CancellationToken cancellationToken) =>
-        _media.ReportPlaybackStartAsync(report, cancellationToken);
+    Task<IReadOnlyList<VideoQuality>> IMediaBackendTranscoding.GetVideoQualitiesAsync(string itemId, MediaSource source, CancellationToken token) =>
+        GetVideoQualitiesAsync(source, token);
 
-    public Task<IReadOnlyList<VideoQuality>> GetVideoQualitiesAsync(string itemId, MediaSource source, CancellationToken token) =>
-        _media.GetVideoQualitiesAsync(source, token);
+    Task<TranscodeStream> IMediaBackendTranscoding.OpenTranscodeAsync(TranscodeInput input, CancellationToken token) =>
+        Task.FromResult(OpenTranscode(input, token));
 
-    public Task<TranscodeStream> OpenTranscodeAsync(TranscodeInput input, CancellationToken token) =>
-        Task.FromResult(_media.OpenTranscode(input, token));
+    Task IMediaBackendTranscoding.CloseTranscodeAsync(TranscodeStream stream, CancellationToken token) =>
+        CloseTranscodeAsync(stream, token);
 
-    public Task CloseTranscodeAsync(TranscodeStream stream, CancellationToken token) =>
-        _media.CloseTranscodeAsync(stream, token);
+    Task IMediaBackendPlayback.ReportProgressAsync(PlaybackReport report, CancellationToken token) =>
+        ReportPlaybackProgressAsync(report, token);
 
-    public Task ReportProgressAsync(PlaybackReport report, CancellationToken cancellationToken) =>
-        _media.ReportPlaybackProgressAsync(report, cancellationToken);
-
-    public Task ReportStoppedAsync(PlaybackReport report, CancellationToken cancellationToken) =>
-        _media.ReportPlaybackStoppedAsync(report, cancellationToken);
+    Task IMediaBackendPlayback.ReportStoppedAsync(PlaybackReport report, CancellationToken token) =>
+        ReportPlaybackStoppedAsync(report, token);
 }

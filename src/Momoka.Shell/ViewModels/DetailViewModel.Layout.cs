@@ -1,6 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Momoka.Configuration;
-using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Playback;
 using Momoka.Services;
@@ -82,7 +81,6 @@ public sealed partial class DetailViewModel : PageViewModel
         AnnounceHeroHeights();
         AnnounceLayout(nameof(Narrow), nameof(Squeeze), nameof(ColumnVideoVisibility),
             nameof(VideoLineVisibility), nameof(ColumnPickersVisibility));
-        UpdateHeroBlur();
         AnnounceLayout(nameof(PaperMinHeight), nameof(TailMinHeight), nameof(PictureHeight),
             nameof(TailSpacing), nameof(TailPanelPadding), nameof(OverviewPanelPadding));
         AnnounceSheetLayout();
@@ -130,16 +128,11 @@ public sealed partial class DetailViewModel : PageViewModel
         nameof(StoreBackdropWidth))]
     public partial double HeroHeightRatio { get; set; } = 9d / 16;
 
-    // 原裁切模糊常数随沉浸/纸面档退役；商店版式的背景图固定按 0 档取图。
-
-    /// <summary>解好的头图原图像素 —— 裁切模糊的原料。导航换条目、换图时整个作废。</summary>
-    private HeroPictureLoader.HeroPixels? _heroPixels;
-    internal HeroPictureLoader.HeroPixels? BackdropPixels => _heroPixels;
+    /// <summary>当前剧照的原始像素用于两侧补色和文字取色，换图时作废。</summary>
+    internal HeroPictureLoader.HeroPixels? BackdropPixels { get; private set; }
     internal UiSettings AppearanceSettings => _settings?.Settings.Ui ?? new UiSettings();
 
-    private NavigationTimingRun? _heroTiming;
     private DetailHeroCache? _heroCache;
-    private DetailHeroCache.Ticket? _heroCacheTicket;
 
     internal void UseHeroCache(DetailHeroCache cache) => _heroCache = cache;
 
@@ -167,108 +160,6 @@ public sealed partial class DetailViewModel : PageViewModel
     {
         _stillColorPixels = pixels;
         OnPropertyChanged(nameof(StillColorPixels));
-    }
-
-    /// <summary>上一次渲染用的模糊档位；-1 是「还没出过图」。</summary>
-    private int _heroBlurRadius = -1;
-
-    /// <summary>重糊的生代号：谁后到谁算数，路上换了档就作废先回来那一张。</summary>
-    private int _heroBlurGeneration;
-
-    /// <summary>这一张头图正在重糊 —— 换档之前先拦住「旧的那张盖上来」。</summary>
-    private bool _heroRendering;
-
-    /// <summary>
-    /// 这一趟重糊的取消牌。拖窗口一次换十几档，旧的一趟要当场停下 —— 1280×720 上一趟 σ=24 的卷积是秒级的，
-    /// 不取消就会攒成一队，屏上停在几秒前的读数。条目离开也走它（<see cref="Cancel"/>）。
-    /// </summary>
-    private CancellationTokenSource? _blurCancel;
-
-    /// <summary>
-    /// 当前的模糊档位 —— 按裁切占比（<see cref="DetailHero.PictureCrop"/>）换算半径。电影和剧没有基础
-    /// 半径，裁多少加多少；集页只在紧凑版式里画这张图，宽版式上裁切占比算出来照样有值，只是没有一层画它。
-    /// <para>
-    /// 2026-11-07 起只有这一条路：设置里的高斯模糊选项随「去掉高斯模糊和颜色遮罩」一起退役，压在图上的那层
-    /// 亚克力自己会糊，不再另跑一遍 CPU 卷积去调模糊程度。裁切模糊留着 —— 它管的是图自己被窗口裁掉多少，
-    /// 和那层材料无关（省电回退成实色时这张图还在）。两项浓度都拖到 0 时那层材料什么都不盖，图按原样清晰
-    /// 显示 —— 与 2026-11-06 那句「0 档图原样清晰」是同一件事，只是现在的 0 档由两项染色浓度一起表达。
-    /// </para>
-    /// </summary>
-    private int HeroBlurTarget => 0;
-
-    /// <summary>
-    /// 窗口形状变了（<c>DetailPage.OnBodySizeChanged</c> 量完宽高顺手喊一声）：按新的裁切占比算模糊档位，
-    /// 换档就用缓存的那批像素重糊一遍。生代号让「谁后到谁算数」—— 重糊还在路上又换了一档，先回来那一张
-    /// 作废。不做可等待：拖窗口不等一次几十毫秒的像素活，屏上短暂停在上一档是这条路的正常形态。
-    /// </summary>
-    public void UpdateHeroBlur()
-    {
-        if (!Attached || _heroPixels is null) return;
-
-        var target = HeroBlurTarget;
-        if (target == _heroBlurRadius) return;
-
-        var generation = ++_heroBlurGeneration;
-        _heroBlurRadius = target;
-        _heroRendering = true;
-
-        _blurCancel?.Cancel();
-        _blurCancel?.Dispose();
-        _blurCancel = new CancellationTokenSource();
-        var token = CancellationTokenSource.CreateLinkedTokenSource(
-            _art?.Token ?? CancellationToken.None, _blurCancel.Token).Token;
-        _ = RenderBlurAsync(generation, _heroPixels, target, token);
-    }
-
-    private async Task<BitmapImage?> RenderHeroAsync(HeroPictureLoader.HeroPixels pixels, int radius,
-        CancellationToken token, DetailHeroCache.Ticket? ticket, NavigationTimingRun? timing)
-    {
-        token.ThrowIfCancellationRequested();
-        ticket?.Scope.ThrowIfNotAvailable();
-        var cache = _heroCache;
-        // 详情页不再走高斯那一路：压在图上的亚克力自己会糊，CPU 这边只按裁切占比做盒式模糊。
-        if (cache is not null && ticket is not null && cache.TryGetPicture(ticket, pixels, radius, out var kept, false))
-        {
-            timing?.Mark("hero-picture-hit", 1);
-            return kept;
-        }
-        var picture = await HeroPictureLoader.RenderAsync(pixels, radius, token, timing, false).ConfigureAwait(true);
-        token.ThrowIfCancellationRequested();
-        ticket?.Scope.ThrowIfNotAvailable();
-        if (picture is not null && cache is not null && ticket is not null)
-            cache.RememberPicture(ticket, pixels, radius, picture, false);
-        return picture;
-    }
-
-    private async Task RenderBlurAsync(int generation, HeroPictureLoader.HeroPixels pixels, int radius,
-        CancellationToken token)
-    {
-        try
-        {
-            var picture = await RenderHeroAsync(pixels, radius, token, _heroCacheTicket, _heroTiming)
-                .ConfigureAwait(true);
-
-            if (Attached && generation == _heroBlurGeneration && picture is not null)
-            {
-                _heroRendering = false;
-                HeroImage = picture;
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception error)
-        {
-            Log.Debug(Category, $"背景图按裁切重糊失败：{error.Message}");
-        }
-        finally
-        {
-            if (generation == _heroBlurGeneration && _heroRendering)
-            {
-                _heroRendering = false;
-                _heroBlurRadius = -1;
-            }
-        }
     }
 
     /// <summary>

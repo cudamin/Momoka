@@ -103,7 +103,7 @@ internal sealed partial class ShellNavigationProbe
                     await CheckTitleTipAsync(page);
                 }
                 if (width is 1240 or 760 or 360 && page.ViewModel.StoreMode)
-                    await CheckContinueMenuAsync(page, reads, $"detail-continue-menu-series-{width}-screen.png");
+                    await CheckDetailMenuAsync(page, reads, $"detail-menu-series-{width}-screen.png");
                 RequireCardOrder(page, fixture.Settings.Ui.SeriesCards.Select(card => card.Key));
                 panels.First(panel => panel.Visibility == Visibility.Visible).StartBringIntoView();
                 await LayoutAsync(page);
@@ -123,7 +123,7 @@ internal sealed partial class ShellNavigationProbe
             ShellPrefs.ApplyDetailLayout(fixture.Settings.Ui);
             await LayoutAsync(page);
             Require(ReferenceEquals(info, Get<StackPanel>(page, "InfoPanel")) && info.Visibility == Visibility.Visible, "信息卡未原实例恢复");
-            // 已观看图标沿用固定绿色；连播状态由更多菜单的原生勾选标记表示。
+            // 已观看图标沿用固定绿色。
             var active = (SolidColorBrush)page.Resources["EgActionActiveBrush"];
             Require(active.Color == Windows.UI.Color.FromArgb(0xFF, 0x52, 0xB5, 0x4B),
                 $"已观看图标不是绿色：{active.Color}");
@@ -223,7 +223,6 @@ internal sealed partial class ShellNavigationProbe
         var host = Get<Grid>(page, "TitleTipHost");
         var away = Get<TextBlock>(page, "ScoreText");
         var window = _window!;
-        var top = window.TopMost;
         var pointer = new ShellProbePointer(window.Handle);
         var moves = 0;
         var delivered = new Point();
@@ -231,7 +230,7 @@ internal sealed partial class ShellNavigationProbe
         _root.AddHandler(UIElement.PointerMovedEvent, moved, true);
         try
         {
-            window.TopMost = true;
+            window.Activate();
             await FocusPointerWindowAsync(pointer, away);
             await MoveAsync(away, away);
             await UntilAsync(() => !TitleTips().Any());
@@ -249,8 +248,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             _root.RemoveHandler(UIElement.PointerMovedEvent, moved);
-            try { pointer.Dispose(); }
-            finally { window.TopMost = top; }
+            pointer.Dispose();
         }
 
         IEnumerable<Popup> TitleTips() => VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot)
@@ -273,48 +271,27 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    /// <summary>
-    /// 从真实更多按钮打开菜单，核对连播已移入菜单、电影不显示，并通过菜单自动化切换两态后重开读回。
-    /// </summary>
-    private async Task CheckContinueMenuAsync(DetailPage page, List<string> reads, string? screenshot = null)
+    /// <summary>通过详情页真实的更多按钮打开、关闭并重开，核对动作和分组保持一致。</summary>
+    private async Task CheckDetailMenuAsync(DetailPage page, List<string> reads, string? screenshot = null)
     {
-        RequireContinueMenuPlacement(page);
-        var expected = page.ViewModel.ContinueVisibility == Visibility.Visible;
-        var before = page.ViewModel.ContinuePlay;
+        RequireNoStandaloneContinue(page);
         MenuFlyout? active = null;
-        var topMost = _window!.TopMost;
         try
         {
-            // 独立 HWND 的菜单须在宿主置顶之后打开，否则拍屏时宿主会盖住菜单。
-            if (screenshot is not null) _window.TopMost = true;
-            var row = await OpenAsync();
+            if (screenshot is not null) _window!.Activate();
+            var first = await OpenAsync();
             if (screenshot is not null) await SaveProbeScreenAsync(screenshot, OpenMenuPopups());
-            if (!expected)
-            {
-                Require(page.ViewModel.ContinuePlay == before, "电影更多菜单改变了连播偏好");
-                reads.Add($"连播菜单：电影/{page.ViewModel.PageWidth:0} 不显示，集卡头无残留。");
-                return;
-            }
-
-            foreach (var value in new[] { !before, before })
-            {
-                new MenuFlyoutItemAutomationPeer(row!).Invoke();
-                await UntilAsync(() => page.ViewModel.ContinuePlay == value);
-                await CloseAsync();
-                row = await OpenAsync();
-                if (screenshot is not null && value != before)
-                    await SaveProbeScreenAsync(screenshot.Replace("-screen.png", "-toggled-screen.png", StringComparison.Ordinal), OpenMenuPopups());
-            }
-            reads.Add($"连播菜单：{page.ViewModel.CurrentItem?.Type}/{page.ViewModel.PageWidth:0} 开/关写回、重开读回通过，集卡头无残留。");
+            await CloseAsync();
+            var reopened = await OpenAsync();
+            Require(first == reopened, $"详情更多菜单重开后分组改变：{first} → {reopened}");
+            reads.Add($"{page.ViewModel.CurrentItem?.Type}/{page.ViewModel.PageWidth:0} 重开一致：{first}");
         }
         finally
         {
-            page.ViewModel.ContinuePlay = before;
-            try { await CloseAsync(); }
-            finally { _window.TopMost = topMost; }
+            await CloseAsync();
         }
 
-        async Task<MenuFlyoutItem?> OpenAsync()
+        async Task<string> OpenAsync()
         {
             var anchor = new[] { Get<Button>(page, "ColumnMoreButton"), Get<Button>(page, "CompactMoreButton") }
                 .First(PanelVisible);
@@ -328,19 +305,11 @@ internal sealed partial class ShellNavigationProbe
             if (page.ViewModel.CurrentItem?.Type == EmbyItemType.Episode)
                 Require(!active.Items.Any(item => item.Tag is ItemCommand.Play or ItemCommand.Details
                     or ItemCommand.PlayAllFromHere or ItemCommand.OpenSeries), "单集更多菜单仍包含重复的播放、详情或所属剧集入口");
-            var entries = active.Items.OfType<MenuFlyoutItem>().Where(entry =>
-                AutomationProperties.GetAutomationId(entry) == "DetailContinueMenuItem").ToArray();
-            Require(entries.Length == (expected ? 1 : 0), "更多菜单连播条目数量或类型显隐错误");
-            if (!expected) return null;
-            var entry = entries.Single();
-            var position = active.Items.IndexOf(entry);
+            var signature = RequireItemMenuGroups(active.Items);
             if (page.ViewModel.RestartVisibility == Visibility.Visible)
-                Require(position > 0 && AutomationProperties.GetAutomationId(active.Items[position - 1]) == "DetailRestartMenuItem",
-                    "更多菜单的连播应紧跟从头开始");
-            Require(entry.IsEnabled && PanelVisible(entry)
-                && entry.Text == Localization.UiText.Translate("连播"), "更多菜单连播条目不可见或文案错误");
-            reads.Add(RequireContinueMenuLayout(active, entry, page.ViewModel.ContinuePlay));
-            return entry;
+                Require(AutomationProperties.GetAutomationId(active.Items[0]) == "DetailRestartMenuItem",
+                    "详情更多菜单首项应为从头开始：" + signature);
+            return signature;
         }
 
         async Task CloseAsync()
@@ -351,29 +320,7 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    private static string RequireContinueMenuLayout(MenuFlyout menu, MenuFlyoutItem entry, bool enabled)
-    {
-        var command = menu.Items.OfType<MenuFlyoutItem>().First(row => row != entry && row.Icon is not null);
-        var icon = Descendants(command).OfType<Viewbox>().Single(view => view.Name == "IconRoot");
-        var title = Descendants(command).OfType<TextBlock>().Single(text => text.Text == command.Text);
-        var label = Descendants(entry).OfType<TextBlock>().Single(text => text.Text == entry.Text);
-        var check = (FontIcon)entry.Icon;
-        var iconX = icon.TransformToVisual(command).TransformPoint(default).X;
-        var titleX = title.TransformToVisual(command).TransformPoint(default).X;
-        var labelX = label.TransformToVisual(entry).TransformPoint(default).X;
-        var checkX = check.TransformToVisual(entry).TransformPoint(default).X;
-        var right = entry.ActualWidth - checkX - check.ActualWidth;
-        var metrics = $"连播 {enabled}：普通图标 {iconX:0.#}、文字 {titleX:0.#}/{labelX:0.#}、勾 {checkX:0.#}、右距 {right:0.#}、行宽 {entry.ActualWidth:0.#} DIP";
-        Require(iconX is >= 0 and <= 22 && Math.Abs(titleX - labelX) <= 1.5
-            && check.ActualWidth > 0 && checkX >= labelX + label.ActualWidth - 1 && right is >= 0 and <= 22,
-            "连播挤占左侧图标列、文字错位或勾未靠右：" + metrics);
-        Require(check.Glyph == "\uE73E" && check.Opacity == (enabled ? 1 : 0)
-            && new MenuFlyoutItemAutomationPeer(entry).GetItemStatus() == Localization.UiText.Translate(enabled ? "已开启" : "已关闭"),
-            "连播勾或读屏状态与设置不一致：" + metrics);
-        return metrics;
-    }
-
-    private static void RequireContinueMenuPlacement(DetailPage page) => Require(
+    private static void RequireNoStandaloneContinue(DetailPage page) => Require(
         page.FindName("StoreContinueEntry") is null && page.FindName("StoreContinueSwitch") is null
         && page.FindName("StoreContinueSwitchScale") is null && page.FindName("ColumnContinueButton") is null
         && page.FindName("CompactContinueButton") is null && Get<ShelfHead>(page, "EpisodeHead").Trailing is null,
@@ -462,7 +409,7 @@ internal sealed partial class ShellNavigationProbe
                 && new[] { watched, favorite, more }.All(button => ReferenceEquals(button.Parent, coverActions))
                 && episodeHead.Trailing is null,
                 "商店主播放键未在三颗图标下方、三颗未排在同一行，或集卡右上角仍保留连播入口");
-            RequireContinueMenuPlacement(page);
+            RequireNoStandaloneContinue(page);
             Require(ReferenceEquals(actionBlock.Parent, Get<StackPanel>(page, "HeroStack")),
                 "商店操作块没有排在片名那一栏里");
             // 2026-12-07 用户令「加大片名压在背景图上的面积，让片名更不容易被省略」：宽版式这一段

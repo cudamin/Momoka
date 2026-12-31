@@ -18,6 +18,7 @@ internal static class ItemMenuTests
 {
     public static void Register()
     {
+        RegisterWebMenus();
         RegisterResume();
         RegisterSeries();
         RegisterMovie();
@@ -30,9 +31,72 @@ internal static class ItemMenuTests
         RegisterEmbyAlignment();
     }
 
+    private static void RegisterWebMenus()
+    {
+        foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin, MediaServerKind.FnNas })
+        {
+            Test($"{kind} 网页菜单：电影、单集、剧季在未看、断点和已看时的观看与收藏行", () =>
+            {
+                var profile = ServerCapabilitiesProfile.For(kind);
+                foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Episode, EmbyItemType.Series, EmbyItemType.Season })
+                    foreach (var played in new[] { false, true })
+                        foreach (var ticks in new[] { 0L, 1800_000_000L })
+                            foreach (var detail in new[] { false, true })
+                            {
+                                var item = new EmbyItem
+                                {
+                                    Id = "item",
+                                    Type = type,
+                                    ChildCount = 10,
+                                    RunTimeTicks = 6000_000_000,
+                                    UserData = new() { Played = played, IsFavorite = played, PlaybackPositionTicks = ticks, UnplayedItemCount = 4 }
+                                };
+                                var menu = ItemMenu.ForDisplay(ItemMenu.For(item, profile, listContext: !detail), item, detail, kind);
+                                var marks = menu.Where(r => r.Command is ItemCommand.MarkPlayed or ItemCommand.MarkUnplayed).ToArray();
+                                var favorites = menu.Where(r => r.Command is ItemCommand.Favorite or ItemCommand.Unfavorite).ToArray();
+                                if (kind == MediaServerKind.Emby)
+                                {
+                                    Assert.Equal(played ? ItemCommand.MarkUnplayed : ItemCommand.MarkPlayed, marks.Single().Command);
+                                    if (type == EmbyItemType.Season) Assert.Equal(0, favorites.Length);
+                                    else Assert.Equal(played ? ItemCommand.Unfavorite : ItemCommand.Favorite, favorites.Single().Command);
+                                }
+                                else
+                                {
+                                    Assert.Equal(0, marks.Length);
+                                    Assert.Equal(0, favorites.Length);
+                                }
+                                Assert.False(menu.Any(row => row.Command == ItemCommand.HideFromResume));
+                                if (kind == MediaServerKind.Jellyfin && detail)
+                                    Assert.False(menu.Any(row => row.Command is ItemCommand.Shuffle or ItemCommand.PlayAllFromHere));
+                            }
+            });
+        }
+
+        Test("Emby 网页菜单：相同断点只在继续观看给出移出，普通卡和详情不继承", () =>
+        {
+            var item = Resuming();
+            foreach (var resume in new[] { false, true })
+            {
+                var plan = ItemMenu.For(item, allowResumeRemoval: resume);
+                Assert.Equal(resume, ItemMenu.ForDisplay(plan, item).Any(row => row.Command == ItemCommand.HideFromResume));
+                Assert.False(ItemMenu.ForDisplay(plan, item, detail: true).Any(row => row.Command == ItemCommand.HideFromResume));
+            }
+        });
+
+        Test("Jellyfin 网页菜单：详情主项无随机，子卡保留，选择和加入集合在同一组", () =>
+        {
+            var item = new EmbyItem { Id = "series", Type = EmbyItemType.Series, IsFolder = true };
+            var plan = ItemMenu.For(item, jellyfin: true, canSelect: true);
+            var card = ItemMenu.ForDisplay(plan, item, source: MediaServerKind.Jellyfin);
+            Assert.Contains("随机播放 | ── | 多选 | 加入集合", Labels(card));
+            var detail = ItemMenu.ForDisplay(ItemMenu.For(item, jellyfin: true), item, true, MediaServerKind.Jellyfin);
+            Assert.False(detail.Any(row => row.Command is ItemCommand.Shuffle or ItemCommand.ScanLibrary or ItemCommand.ViewMissingEpisodes));
+        });
+    }
+
     private static void RegisterMultiSelect()
     {
-        Test("封面菜单：Emby 与 Jellyfin 多选在用户状态之后、组织之前，单独成组", () =>
+        Test("封面菜单：Emby 多选单独成组，Jellyfin 多选排在组织组首行", () =>
         {
             var item = Resuming();
             foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
@@ -43,12 +107,22 @@ internal static class ItemMenuTests
                 Assert.Equal("多选", selection.Label);
                 Assert.True(selection.Command is null && !selection.IsRule);
                 var index = menu.IndexOf(selection);
-                var lastState = kind == MediaServerKind.Emby ? ItemCommand.HideFromResume : ItemCommand.Favorite;
-                Assert.Equal(lastState, menu[index - 2].Command);
-                Assert.True(menu[index - 1].IsRule && menu[index + 1].IsRule);
-                Assert.Equal(ItemCommand.AddToCollection, menu[index + 2].Command);
-
-                menu.RemoveRange(index, 2);
+                var visible = ItemMenu.ForDisplay(menu, item, source: kind).ToList();
+                var selected = visible.IndexOf(selection);
+                Assert.True(selected > 0 && visible[selected - 1].IsRule);
+                if (kind == MediaServerKind.Emby)
+                {
+                    Assert.Equal(ItemCommand.MarkPlayed, visible[selected - 2].Command);
+                    Assert.True(visible[selected + 1].IsRule);
+                    Assert.Equal(ItemCommand.Download, visible[selected + 2].Command);
+                    menu.RemoveRange(index, 2);
+                }
+                else
+                {
+                    Assert.Equal(ItemCommand.PlayNext, visible[selected - 2].Command);
+                    Assert.Equal(ItemCommand.AddToCollection, visible[selected + 1].Command);
+                    menu.RemoveAt(index);
+                }
                 var original = ItemMenu.For(item, profile, listContext: true, canQueue: true);
                 Assert.True(original.SequenceEqual(menu), "关闭多选后其余行与分隔线完全不变");
             }
@@ -84,44 +158,47 @@ internal static class ItemMenuTests
 
     private static void RegisterJellyfin()
     {
-        Test("Jellyfin 更多菜单：隐藏续播移除且保留其他用户状态与媒体操作", () =>
+        Test("Jellyfin 更多菜单：观看与收藏独立于更多，保留媒体操作", () =>
         {
             var item = Resuming();
             item.MediaType = "Video";
-            var emby = ItemMenu.For(item).Where(row => !row.IsRule).Select(row => row.Command).ToArray();
+            var emby = ItemMenu.For(item, allowResumeRemoval: true).Where(row => !row.IsRule).Select(row => row.Command).ToArray();
             var jellyfin = ItemMenu.For(item, jellyfin: true).Where(row => !row.IsRule).Select(row => row.Command).ToArray();
             Assert.False(jellyfin.Contains(ItemCommand.HideFromResume));
-            // Jellyfin 分支：Emby 专属行（Emby 的媒体信息、打开所属季、队列行、合集遗漏项）不出现；
+            // Jellyfin 分支：Emby 专属的媒体信息、打开所属季与合集遗漏项不出现；
             // 「从这里开始播放」两边网页端都有，不算 Emby 专属。
             foreach (var embyOnly in (ItemCommand[])[
                 ItemCommand.HideFromResume, ItemCommand.Convert,
-                ItemCommand.PlayNext, ItemCommand.AppendToQueue, ItemCommand.OpenSeason, ItemCommand.MediaInfo,
+                ItemCommand.OpenSeason, ItemCommand.MediaInfo,
                 ItemCommand.ViewMissingItems])
             {
                 Assert.False(jellyfin.Contains(embyOnly), $"Jellyfin 不该出现 Emby 专属命令 {embyOnly}");
                 Assert.False(ItemMenu.Supports(embyOnly, jellyfin: true), $"{embyOnly} 在 Jellyfin 不受支持");
             }
-            // Jellyfin 网页端的「从这里开始播放」紧跟「播放」，「媒体信息」排在刷新之前，其余用户状态与媒体操作保持原序。
+            // Jellyfin 网页端的「从这里开始播放」紧跟「播放」，「媒体信息」排在刷新之前，观看按钮保留命令能力。
             Assert.Equal(ItemCommand.PlayAllFromHere, jellyfin[Array.IndexOf(jellyfin, ItemCommand.Play) + 1]);
             Assert.True(jellyfin.Contains(ItemCommand.MoreMediaInfo));
             Assert.True(ItemMenu.Supports(ItemCommand.PlayFromBeginning, jellyfin: true));
             Assert.True(ItemMenu.Supports(ItemCommand.PlayAllFromHere, jellyfin: true));
+            Assert.True(ItemMenu.Supports(ItemCommand.AppendToQueue, jellyfin: true));
+            Assert.True(ItemMenu.Supports(ItemCommand.PlayNext, jellyfin: true));
+            Assert.False(jellyfin.Contains(ItemCommand.AppendToQueue) || jellyfin.Contains(ItemCommand.PlayNext));
             Assert.True(ItemMenu.Supports(ItemCommand.MoreMediaInfo, jellyfin: true));
             Assert.True(ItemMenu.Supports(ItemCommand.DownloadAll, jellyfin: true));
-            Assert.True(jellyfin.Contains(ItemCommand.MarkUnplayed));
+            Assert.False(jellyfin.Contains(ItemCommand.MarkUnplayed));
             Assert.False(ItemMenu.Supports(ItemCommand.HideFromResume, jellyfin: true));
             Assert.True(ItemMenu.Supports(ItemCommand.MarkUnplayed, jellyfin: true));
             Assert.True(emby.Contains(ItemCommand.HideFromResume));
-            Assert.True(ItemMenu.For(new EmbyItem { Id = "s", Type = EmbyItemType.Series }, jellyfin: true)
+            Assert.False(ItemMenu.For(new EmbyItem { Id = "s", Type = EmbyItemType.Series }, jellyfin: true)
                 .Any(row => row.Command == ItemCommand.ViewMissingEpisodes));
             Assert.Equal(1800_000_000L, item.ResumeTicks);
         });
 
-        Test("Jellyfin 更多菜单：过滤后保留遗漏集、识别和分隔结构", () =>
+        Test("Jellyfin 更多菜单：保留识别，不显示 Emby 遗漏集或整机扫库", () =>
         {
             var series = new EmbyItem { Id = "series", Type = EmbyItemType.Series };
             var menu = ItemMenu.For(series, jellyfin: true);
-            Assert.True(menu.Any(row => row.Command == ItemCommand.ViewMissingEpisodes));
+            Assert.False(menu.Any(row => row.Command is ItemCommand.ViewMissingEpisodes or ItemCommand.ScanLibrary));
             Assert.True(menu.Any(row => row.Command == ItemCommand.Identify));
             Assert.False(menu[0].IsRule || menu[^1].IsRule);
             for (var index = 1; index < menu.Count; index++) Assert.False(menu[index - 1].IsRule && menu[index].IsRule);
@@ -131,7 +208,7 @@ internal static class ItemMenuTests
         {
             // Jellyfin Web 10.10.7 的 itemContextMenu：CollectionFolder 有播放、随机播放、加入播放列表、
             // 编辑元数据、修改图片和刷新元数据（对库走扫描模式）。canMarkPlayed 不含 CollectionFolder，
-            // 所以没有标记已看；单库扫描仍是 Emby 的独立命令，Jellyfin 保留整机的「重新扫描媒体库」。
+            // 库卡不额外提供全服务器扫描。
             var labels = JellyfinLabels(new EmbyItem
             {
                 Id = "lib1",
@@ -140,7 +217,7 @@ internal static class ItemMenuTests
             });
 
             Assert.Equal(
-                "播放 | 随机播放 | 打开 | 加入播放列表… | 编辑元数据 | 修改图片 | 刷新元数据 | 重新扫描媒体库",
+                "播放 | 随机播放 | 打开 | 加入播放列表… | 编辑元数据 | 修改图片 | 刷新元数据",
                 labels);
         });
 
@@ -166,14 +243,16 @@ internal static class ItemMenuTests
                 Name = "电影",
                 Type = EmbyItemType.Movie,
                 MediaType = "Video",
+                CanDownload = true,
+                CanDelete = true,
                 RunTimeTicks = 6000_000_000
             };
             Assert.Equal(
-                "播放 | 从这里开始播放 | 详细信息 | 标为已播放 | 加入收藏 | 加入集合 | 加入播放列表… | 下载 | 编辑元数据 | 修改图片 | 修改字幕 | 刮削元数据 | 媒体信息 | 刷新元数据 | 重新扫描媒体库 | 删除媒体",
+                "播放 | 从这里开始播放 | 详细信息 | 加入集合 | 加入播放列表… | 下载 | 删除媒体 | 编辑元数据 | 修改图片 | 修改字幕 | 刮削元数据 | 媒体信息 | 刷新元数据",
                 JellyfinLabels(movie));
-            Assert.Equal("删除系列", ItemMenu.For(new EmbyItem { Id = "s", Type = EmbyItemType.Series }, jellyfin: true)
+            Assert.Equal("删除系列", ItemMenu.For(new EmbyItem { Id = "s", Type = EmbyItemType.Series, CanDelete = true }, jellyfin: true)
                 .Single(row => row.Command == ItemCommand.Delete).Label);
-            Assert.Equal("删除剧集", ItemMenu.For(new EmbyItem { Id = "e", Type = EmbyItemType.Episode }, jellyfin: true)
+            Assert.Equal("删除剧集", ItemMenu.For(new EmbyItem { Id = "e", Type = EmbyItemType.Episode, CanDelete = true }, jellyfin: true)
                 .Single(row => row.Command == ItemCommand.Delete).Label);
             // 没有 MediaType 的列表条目不再被当成视频：修改字幕要求 MediaType === 'Video'（网页端 canEditSubtitles）。
             Assert.False(ItemMenu.For(new EmbyItem { Id = "movie", Type = EmbyItemType.Movie }, jellyfin: true)
@@ -191,9 +270,9 @@ internal static class ItemMenuTests
     /// <summary>继续观看那一排上的一张卡：一集看到一半。</summary>
     private static void RegisterResume()
     {
-        Test("更多菜单：继续观看那张卡上，用户要的十一条都在", () =>
+        Test("更多菜单：继续观看卡区分标记已看和从列表移除", () =>
         {
-            var labels = Labels(Resuming());
+            var labels = Labels(ItemMenu.For(Resuming(), allowResumeRemoval: true));
 
             foreach (var wanted in (string[])[
                 "添加到合集…",
@@ -204,7 +283,7 @@ internal static class ItemMenuTests
                 "搜索字幕…",
                 "从头播放",
                 "媒体信息",
-                "标记为未观看",
+                "标记为已观看",
                 "刷新元数据",
                 "从继续观看移除",
                 "打开所属剧集",
@@ -215,13 +294,14 @@ internal static class ItemMenuTests
             Assert.DoesNotContain("扫描媒体库文件", labels);
         });
 
-        Test("更多菜单：看到一半的条目「已观看」和「未观看」两条同时给", () =>
+        Test("更多菜单：Emby 看到一半仍按 Played 给出一条标记，移出另列", () =>
         {
-            // 一条都能说：看完了，或者当没看过（那一下把进度清掉）。从前这里只有一条、按 Played 翻面，于是
-            // 继续观看那一排上永远只有「标记为已观看」—— 用户要的「标记为未播放」在那儿根本没有。
-            var labels = Labels(Resuming());
+            var item = Resuming();
+            var labels = Labels(ItemMenu.For(item, allowResumeRemoval: true));
             Assert.Contains("标记为已观看", labels);
-            Assert.Contains("标记为未观看", labels);
+            Assert.DoesNotContain("标记为未观看", labels);
+            Assert.Contains("── | 从继续观看移除", labels);
+            Assert.Equal(1800_000_000L, item.ResumeTicks);
         });
 
         Test("更多菜单：没看过、也没进度的条目不给「未观看」，也不给「从继续观看移除」", () =>
@@ -768,7 +848,8 @@ internal static class ItemMenuTests
                             Assert.Equal(listContext && type != EmbyItemType.CollectionFolder, commands.Contains(ItemCommand.PlayAllFromHere));
                             Assert.Equal(canQueue && item.IsPlayable, commands.Contains(ItemCommand.PlayNext));
                             Assert.Equal(canQueue && item.IsPlayable, commands.Contains(ItemCommand.AppendToQueue));
-                            if (commands.Contains(ItemCommand.Delete)) Assert.Equal(ItemCommand.Delete, commands[^1]);
+                            if (commands.Contains(ItemCommand.Delete) && commands.Contains(ItemCommand.RefreshMetadata))
+                                Assert.True(commands.IndexOf(ItemCommand.Delete) < commands.IndexOf(ItemCommand.RefreshMetadata));
                         }
         });
 
@@ -799,9 +880,9 @@ internal static class ItemMenuTests
 
             // 队列两行并进播放组，位于「从这里播放」之后、「标记为已观看」之前，不再挂在菜单末尾。
             var queued = ItemMenu.For(movie, listContext: true, canQueue: true).Where(row => !row.IsRule).Select(row => row.Command!.Value).ToList();
-            Assert.True(queued.IndexOf(ItemCommand.PlayNext) > queued.IndexOf(ItemCommand.PlayAllFromHere));
-            Assert.True(queued.IndexOf(ItemCommand.AppendToQueue) > queued.IndexOf(ItemCommand.PlayNext));
-            Assert.True(queued.IndexOf(ItemCommand.AppendToQueue) < queued.IndexOf(ItemCommand.MarkPlayed));
+            Assert.True(queued.IndexOf(ItemCommand.AppendToQueue) > queued.IndexOf(ItemCommand.PlayAllFromHere));
+            Assert.True(queued.IndexOf(ItemCommand.PlayNext) > queued.IndexOf(ItemCommand.AppendToQueue));
+            Assert.True(queued.IndexOf(ItemCommand.PlayNext) < queued.IndexOf(ItemCommand.MarkPlayed));
 
             // 类型排除项（网页端 playAllFromHere 不摆这些）。
             foreach (var type in (string[])["Program", "Recording", "TvChannel", "Chapter"])
@@ -1088,10 +1169,8 @@ internal static class ItemMenuTests
             Assert.True(menu.Where(row => row.IsRule).All(row => row.Label.Length == 0));
         });
 
-        Test("更多菜单：删除永远是最后一条", () =>
+        Test("更多菜单：Emby 删除位于图片和字幕后、识别和刷新前", () =>
         {
-            // 单独一段摆在末尾，前面还隔着一条分隔线 —— 它连磁盘上的文件一起删，不该和「刷新元数据」贴在
-            // 一起被误点。
             foreach (var item in (EmbyItem[])[
                 Resuming(),
                 new() { Id = "s1", Type = EmbyItemType.Series },
@@ -1099,8 +1178,10 @@ internal static class ItemMenuTests
             {
                 var menu = ItemMenu.For(item);
 
-                Assert.Equal(ItemCommand.Delete, menu[^1].Command);
-                Assert.True(menu[^2].IsRule, "删除前面没有分隔线");
+                var index = menu.ToList().FindIndex(row => row.Command == ItemCommand.Delete);
+                Assert.True(index > 0 && index + 1 < menu.Count);
+                Assert.True(menu[index - 1].Command is ItemCommand.ChangeCover or ItemCommand.Subtitles);
+                Assert.True(menu[index + 1].Command is ItemCommand.Identify or ItemCommand.RefreshMetadata);
             }
         });
     }
@@ -1253,7 +1334,7 @@ internal static class ItemMenuTests
             foreach (var (kind, jellyfin, fnNas, plex, before, after) in new[]
             {
                 (MediaServerKind.Emby, false, false, false, ItemCommand.Download, ItemCommand.EditMetadata),
-                (MediaServerKind.Jellyfin, true, false, false, ItemCommand.Download, ItemCommand.EditMetadata),
+                (MediaServerKind.Jellyfin, true, false, false, ItemCommand.Delete, ItemCommand.EditMetadata),
                 (MediaServerKind.Plex, true, false, true, ItemCommand.MarkUnplayed, ItemCommand.OpenSeries),
                 (MediaServerKind.FnNas, true, true, true, ItemCommand.Delete, ItemCommand.OpenSeries)
             })
@@ -1422,7 +1503,7 @@ internal static class ItemMenuTests
                 Assert.DoesNotContain("搜索其他版本", LabelsMp(new EmbyItem { Id = "x", Type = type }));
         });
 
-        Test("更多菜单：开了 MoviePilot 也不打乱形状——删除仍是最后一条、没有两条挨着的分隔线", () =>
+        Test("更多菜单：开了 MoviePilot 也保留管理组顺序和分隔线", () =>
         {
             foreach (var item in (EmbyItem[])[
                 Resuming(),
@@ -1439,7 +1520,7 @@ internal static class ItemMenuTests
             }
 
             var film = ItemMenu.For(new EmbyItem { Id = "m1", Type = EmbyItemType.Movie }, moviePilotEnabled: true);
-            Assert.Equal(ItemCommand.Delete, film[^1].Command);
+            Assert.Contains("搜索字幕… | 删除 | 识别", Labels(film));
         });
     }
 
@@ -1499,6 +1580,8 @@ internal static class ItemMenuTests
         Type = EmbyItemType.Episode,
         SeriesId = "s1",
         SeriesName = "某剧",
+        CanDownload = true,
+        CanDelete = true,
         RunTimeTicks = 6000_000_000,
         UserData = new EmbyUserData { PlaybackPositionTicks = 1800_000_000, PlayedPercentage = 30 }
     };

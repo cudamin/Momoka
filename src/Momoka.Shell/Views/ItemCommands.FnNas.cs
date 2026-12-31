@@ -299,12 +299,18 @@ internal static partial class ItemCommands
         GuardAsync(shell, "重新播放失败", async () =>
         {
             var item = card.Item;
-            if (!session.Connection.Capabilities.UsesNativeLayout || !card.IsCurrent || !item.IsFnNasResumeRecord
-                || string.IsNullOrWhiteSpace(item.Id)) return;
+            if (!session.Connection.Capabilities.UsesNativeLayout || !session.IsAvailable || !card.IsCurrent
+                || !card.AllowResumeRemoval || !item.IsFnNasResumeRecord || string.IsNullOrWhiteSpace(item.Id)
+                || !ReferenceEquals(item.Source?.UserStateOwner, session.UserStateOwner)) return;
+            var identity = item.IdentityKey;
+            var itemId = item.Id;
             var mediaGuid = item.MediaSources.FirstOrDefault()?.Id ?? "";
             // 官方 RestartPlay：先 POST play/record ts:0 把服务器断点归零，成功后从头起播（ExactStart 跳过续播点）。
             await TellAsync(session, (client, token) => client.FnNas.ReportPlaybackAsync(client.FnNasConnection,
-                FnNasItemActions.RestartRecord(item.Id, mediaGuid), token), shell, ItemCommand.RestartPlay).ConfigureAwait(true);
+                FnNasItemActions.RestartRecord(itemId, mediaGuid), token), shell, ItemCommand.RestartPlay).ConfigureAwait(true);
+            if (!session.IsAvailable || !card.IsCurrent || !card.AllowResumeRemoval || !item.IsFnNasResumeRecord
+                || item.Id != itemId || item.IdentityKey != identity
+                || !ReferenceEquals(item.Source?.UserStateOwner, session.UserStateOwner)) return;
             var choice = new PlaybackChoice(null, null, null, false, 0) { ExactStart = true };
             await shell.PlayAsync(item, choice: choice).ConfigureAwait(true);
         });

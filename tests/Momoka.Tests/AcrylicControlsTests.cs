@@ -289,6 +289,37 @@ internal static class AcrylicControlsTests
             Assert.Contains("OnCardContextRequested", home);
             Assert.Contains("OnCardActionRequested", home);
         });
+        Test("媒体库封面：右键和更多按钮都沿用详情菜单的系统亚克力，多选后的批量菜单保留实底", () =>
+        {
+            var library = Source("Views/LibraryPage.xaml.cs");
+            foreach (var handler in new[] { "OnCardContextRequested", "OnCardActionRequested" })
+            {
+                var body = library.Split("private void " + handler + "(")[1].Split("\n    }")[0];
+                Assert.Contains("ItemCommands.Handle(", body);
+                Assert.Contains("presenterStyle: (Style)Application.Current.Resources[\"EgDetailMenuPresenterStyle\"]", body);
+            }
+            var batch = Named(Read("Views/LibraryPage.xaml"), "LibraryBatchMenu");
+            Assert.Equal("{StaticResource EgPanelMenuPresenterStyle}", (string?)batch.Attribute("MenuFlyoutPresenterStyle"));
+        });
+        Test("媒体库菜单取证：正常激活后检查前台和材质输入状态，失焦不能记作激活截图", () =>
+        {
+            var source = Source("ShellNavigationProbe.EmbyCardMenu.cs");
+            var capture = source.Split("async Task CheckLibraryMenuThemesAsync(PosterCard card)")[1]
+                .Split("MenuFlyoutItem[] MenuItems()")[0];
+            Check(capture);
+            foreach (var required in new[] { "await UntilAsync(HasForeground", "_window!.FocusChanged += WatchForeground",
+                "_window!.FocusChanged -= WatchForeground", "lostForeground", "active=True", "RequireForeground();" })
+                Assert.Throws<AssertionException>(() => Check(capture.Replace(required, "removed", StringComparison.Ordinal)));
+
+            static void Check(string text)
+            {
+                foreach (var required in new[] { "await UntilAsync(HasForeground", "_window!.FocusChanged += WatchForeground",
+                    "_window!.FocusChanged -= WatchForeground", "lostForeground", "active=True", "RequireForeground();" })
+                    Assert.Contains(required, text);
+                Assert.True(text.Split("RequireForeground();").Length >= 3);
+                Assert.DoesNotContain("TopMost = true", text);
+            }
+        });
         Test("播放菜单：右键/音轨/字幕/剧集/版本与弹幕设置沿用详情更多菜单表面", () =>
         {
             var page = Read("Views/PlayerPage.xaml");
@@ -485,7 +516,7 @@ internal static class AcrylicControlsTests
                     "详情页仍合入按钮亚克力字典");
             });
 
-        Test("详情操作：连播只在更多菜单，已观看仍保留固定绿色", () =>
+        Test("详情操作：连播入口已移除，已观看仍保留固定绿色", () =>
         {
             var page = Read("Views/DetailPage.xaml");
             var active = page.Descendants(Xaml + "SolidColorBrush")
@@ -939,7 +970,7 @@ internal static class AcrylicControlsTests
             Assert.DoesNotContain("Get<ToggleSwitch>(detail, \"StoreContinueSwitch\")", source);
             Assert.Contains("RequireStoreCoverActionAppearance(detail);", source);
             Assert.Contains("RequireAccentSurface([play]);", source);
-            Assert.Contains("await CheckContinueMenuAsync(detail, reads);", source);
+            Assert.Contains("await CheckDetailMenuAsync(detail, reads);", source);
             Assert.Contains("await CheckRestoredActionAsync(icons[0], restHidden: true);", source);
             Assert.Contains("ControlBackgroundBrushes.FixedHover", source);
             Assert.Contains("await CheckPickerBackgroundAsync(picker, icons[0]);", source);

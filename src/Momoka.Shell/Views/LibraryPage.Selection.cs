@@ -136,6 +136,7 @@ public sealed partial class LibraryPage
             _selectionCards.Clear();
         }
         finally { _syncingSelection = false; }
+        ItemMenuAvailability.RefreshPage(this);
         LibraryBatchMenu.Hide();
         LibraryBatchCommandBar.IsOpen = false;
         if (animated)

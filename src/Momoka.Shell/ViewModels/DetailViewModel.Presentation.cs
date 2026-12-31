@@ -44,25 +44,6 @@ public sealed partial class DetailViewModel : PageViewModel
     public partial bool Favorite { get; set; }
 
     /// <summary>
-    /// 详情页「更多」与设置页、播放器共用自动播放下一集的偏好。
-    /// </summary>
-    public bool ContinuePlay
-    {
-        get => Attached && Settings.Playback.AutoPlayNextEpisode;
-        set
-        {
-            if (!Attached || Settings.Playback.AutoPlayNextEpisode == value) return;
-
-            Settings.Playback.AutoPlayNextEpisode = value;
-            _settings!.Save();
-            OnPropertyChanged(nameof(ContinuePlay));
-        }
-    }
-
-    /// <summary>剧、季和单集详情页提供连播，电影页隐藏。</summary>
-    public Visibility ContinueVisibility => Show(_detail is not null && ItemMenu.CanContinuePlayback(_detail));
-
-    /// <summary>
     /// 副标题那一行画的是一行字还是一排点得动的类型：有类型就是后者（见 <see cref="SublineGenres"/>），
     /// 单集页和只剩剧名的季页还是前者。
     /// </summary>

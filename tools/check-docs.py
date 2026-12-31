@@ -15,41 +15,13 @@ import tempfile
 from pathlib import Path
 from urllib.parse import unquote
 
-LINK = re.compile(r"!?\[([^\]]*)\]\(([^)]+)\)")
-INLINE_CODE = re.compile(r"`[^`]*`")
-HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
-SKILL_LINK = re.compile(r"\]\(\.claude/skills/([^/()]+)/SKILL\.md(?:#[^)]*)?\)")
+from doc_links import headings, links, reference_links
+
+SKILL_LINK = re.compile(r"\.claude/skills/([^/()]+)/SKILL\.md")
 SCHEMES = ("http://", "https://", "mailto:", "computer:", "file:")
 # 本机绝对路径（`C:/...`、`C:\...`、UNC `\\server\share`）只在本机作为证据存在；
 # 它们既不是仓库内的相对链接，也不该在 CI 或其他机器上被要求存在。
 LOCAL_ABSOLUTE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\)")
-
-
-def slug(text: str) -> str:
-    value = text.strip().lower()
-    value = re.sub(r"[^\w\u4e00-\u9fff\- ]", "", value)
-    return value.replace(" ", "-")
-
-
-def headings(path: Path) -> set[str]:
-    values: set[str] = set()
-    in_fence = False
-    for line in path.read_bytes().decode("utf-8-sig").splitlines():
-        if line.lstrip().startswith(("```", "~~~")):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
-        match = HEADING.match(line)
-        if match:
-            base = slug(match.group(2))
-            anchor = base
-            suffix = 0
-            while anchor in values:
-                suffix += 1
-                anchor = f"{base}-{suffix}"
-            values.add(anchor)
-    return values
 
 
 def tracked_docs(root: Path) -> list[Path]:
@@ -66,48 +38,37 @@ def tracked_docs(root: Path) -> list[Path]:
 
 def check_skill_index(root: Path) -> list[str]:
     policy = root / "CLAUDE.md"
-    if not policy.is_file():
-        return []
-    indexed = set(SKILL_LINK.findall(INLINE_CODE.sub("", policy.read_text(encoding="utf-8-sig"))))
     directory = root / ".claude" / "skills"
     actual = {
         path.parent.name
         for path in directory.glob("*/SKILL.md")
         if path.is_file()
     } if directory.is_dir() else set()
-    return [f"CLAUDE.md: skill index missing {name}" for name in sorted(actual - indexed)] + [
+    if not policy.is_file():
+        return ["CLAUDE.md: restore the 按任务选用技能 index"] if actual else []
+    indexed = {match[1] for path in reference_links(policy, "按任务选用技能")
+               if (match := SKILL_LINK.fullmatch(path))}
+    return [
+        f"CLAUDE.md: skill index missing {name}, add [{name}](.claude/skills/{name}/SKILL.md) under 按任务选用技能"
+        for name in sorted(actual - indexed)
+    ] + [
         f"CLAUDE.md: skill index names missing skill {name}" for name in sorted(indexed - actual)
     ]
 
 
 def check_file(path: Path) -> list[str]:
     failures: list[str] = []
-    lines = path.read_bytes().decode("utf-8-sig").splitlines()
-    in_fence = False
-    for number, line in enumerate(lines, 1):
-        if line.lstrip().startswith(("```", "~~~")):
-            in_fence = not in_fence
+    for number, target in links(path.read_text(encoding="utf-8-sig")):
+        if target.startswith(SCHEMES) or LOCAL_ABSOLUTE.match(target):
             continue
-        if in_fence:
+        relative, _, anchor = target.partition("#")
+        resolved = (path.parent / unquote(relative)).resolve() if relative else path
+        if not resolved.exists():
+            failures.append(f"{path}:{number}: missing {target}")
             continue
-        for match in LINK.finditer(INLINE_CODE.sub("", line)):
-            target = match.group(2).strip()
-            if not target:
-                continue
-            if target.startswith("<") and target.endswith(">"):
-                target = target[1:-1]
-            elif " " in target:
-                target = target.split()[0]
-            if target.startswith(SCHEMES) or LOCAL_ABSOLUTE.match(target):
-                continue
-            relative, _, anchor = target.partition("#")
-            resolved = (path.parent / unquote(relative)).resolve() if relative else path
-            if not resolved.exists():
-                failures.append(f"{path}:{number}: missing {target}")
-                continue
-            if anchor and resolved.suffix.lower() == ".md":
-                if unquote(anchor).lower() not in headings(resolved):
-                    failures.append(f"{path}:{number}: missing anchor {target}")
+        if anchor and resolved.suffix.lower() == ".md":
+            if unquote(anchor).lower() not in headings(resolved):
+                failures.append(f"{path}:{number}: missing anchor {target}")
     return failures
 
 
@@ -129,25 +90,45 @@ def self_test() -> int:
             "\n"
             "```text\n[fenced](missing-fenced.md)\n```\n"
             "\n"
+            "`example\n[hidden](missing-inline.md)\n`\n"
             "[bad](missing.md)\n"
+            "![bad](missing-icon.png)\n"
             "[bad-anchor](b.md#不存在)\n",
             encoding="utf-8",
         )
-        skills = root / ".claude" / "skills"
-        for name in ("alpha", "orphan"):
-            (skills / name).mkdir(parents=True)
-            (skills / name / "SKILL.md").write_text("---\nname: fixture\n---\n", encoding="utf-8")
-        (root / "CLAUDE.md").write_text(
-            "[alpha](.claude/skills/alpha/SKILL.md)\n[gone](.claude/skills/gone/SKILL.md)\n",
-            encoding="utf-8",
-        )
+        skill = root / ".claude/skills/alpha/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("---\nname: alpha\n---\n# 用法\n", encoding="utf-8")
+        if not check_skill_index(root):
+            raise AssertionError("skill without CLAUDE.md was accepted")
+        policy = root / "CLAUDE.md"
+        section = "## 按任务选用技能\n\n"
+        link = "[alpha](.claude/skills/alpha/SKILL.md)"
+        for valid in (link, link.replace("(.", "(./."), link[:-1] + "#用法)", "### 子节\n" + link,
+                      "~~~\n```\n~~~~\n" + link, link[:-1] + ' "说明")'):
+            policy.write_text(section + valid + "\n", encoding="utf-8")
+            if check_skill_index(root):
+                raise AssertionError(f"valid skill route rejected: {valid!r}")
+        for hidden in ("", "## 其他\n" + link, f"```md\n{link}\n```", f"~~~~\n~~~\n{link}\n~~~~",
+                       f"~~~\n```\n{link}\n~~~", f"``{link}``", f"    {link}", f"`示例\n{link}\n`",
+                       f"<!--\n{link}\n-->", f"!{link}", f"\\{link}", link.replace("alpha]", "]"),
+                       link[:-1] + "#不存在)", link[:-1] + ".bak)", f"> ~~~\n> {link}\n> ~~~"):
+            policy.write_text(link + "\n" + section + hidden + "\n", encoding="utf-8")
+            if not any("missing alpha" in error for error in check_skill_index(root)):
+                raise AssertionError(f"invalid skill route accepted: {hidden!r}")
+        policy.write_text("```\n" + section + "```\n" + link + "\n", encoding="utf-8")
+        if not check_skill_index(root):
+            raise AssertionError("a fenced heading opened the skill index")
+        policy.write_text(section + "[gone](.claude/skills/gone/SKILL.md)\n", encoding="utf-8")
         index_failures = check_skill_index(root)
-        if not any("missing orphan" in failure for failure in index_failures):
+        if len(index_failures) != 2:
+            raise AssertionError(f"unexpected skill routes: {index_failures}")
+        if not any("missing alpha" in failure for failure in index_failures):
             raise AssertionError("self-test did not reject an unindexed skill")
         if not any("names missing skill gone" in failure for failure in index_failures):
             raise AssertionError("self-test did not reject a stale skill index entry")
         failures = [item for path in tracked_docs(root) for item in check_file(path)]
-        expected = ("missing.md", "missing anchor b.md#不存在", "missing anchor #没有本节",
+        expected = ("a.md:20: missing missing.md", "a.md:21: missing missing-icon.png", "missing anchor b.md#不存在", "missing anchor #没有本节",
                     "missing .claude/skills/gone/SKILL.md")
         for marker in expected:
             if not any(marker in failure for failure in failures):
@@ -161,7 +142,7 @@ def self_test() -> int:
         docs = set(tracked_docs(root))
         if not {root / "a.md", root / "b.md"} <= docs or root / "ignored.md" in docs:
             raise AssertionError("tracked and untracked documents must be checked, ignored files excluded")
-    print("Document link self-test passed: tracked and untracked files, local and cross-file anchors, duplicate headings and ignored examples.")
+    print("Document link self-test passed: tracked and untracked files, local and cross-file anchors, duplicate headings, visible skill routes and ignored examples.")
     return 0
 
 

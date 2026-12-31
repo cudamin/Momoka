@@ -49,7 +49,6 @@ namespace Microsoft.UI.Xaml
         public Dictionary<string, object> Resources { get; } = new()
         {
             ["EgDetailMenuPresenterStyle"] = new Style(),
-            ["EgContinueMenuItemStyle"] = new Style(),
             ["EgDialogSurfaceStyle"] = new Style(),
             ["EgPosterDialogStyle"] = new Style(),
             ["EgDialogSecondaryButtonStyle"] = new Style(),
@@ -95,28 +94,10 @@ namespace Microsoft.UI.Xaml.Controls
     public sealed class MenuFlyout
     {
         internal FrameworkElement? Anchor { get; set; }
-        public List<MenuFlyoutItemBase> Items { get; } = [];
+        internal Action? Restart { get; init; }
+        internal Action? Trailer { get; init; }
         public event EventHandler<object>? Closed;
         public void Hide() => Closed?.Invoke(this, new object());
-    }
-    public class MenuFlyoutItemBase
-    {
-        internal string? AutomationId { get; set; }
-    }
-    public sealed class FontIcon
-    {
-        public string Glyph { get; set; } = "";
-        public double FontSize { get; set; }
-        public double Opacity { get; set; } = 1;
-    }
-    public sealed class MenuFlyoutItem : MenuFlyoutItemBase
-    {
-        public Style? Style { get; set; }
-        public string Text { get; set; } = "";
-        public FontIcon? Icon { get; set; }
-        internal string? ItemStatus { get; set; }
-        public event EventHandler<RoutedEventArgs>? Click;
-        internal void ClickForFixture() => Click?.Invoke(this, new RoutedEventArgs());
     }
     public enum InfoBarSeverity { Informational, Success, Warning, Error }
     public enum ContentDialogResult { None, Primary, Secondary }
@@ -163,8 +144,6 @@ namespace Microsoft.UI.Xaml.Automation
     internal static class AutomationProperties
     {
         internal static void SetAutomationId(ContentDialog dialog, string id) => dialog.AutomationId = id;
-        internal static void SetAutomationId(MenuFlyoutItemBase item, string id) => item.AutomationId = id;
-        internal static void SetItemStatus(MenuFlyoutItem item, string status) => item.ItemStatus = status;
     }
 }
 
@@ -234,7 +213,6 @@ namespace Momoka.Shell.Views
         internal static ItemCommand NextCommand { get; set; } = ItemCommand.Delete;
         internal static bool MenuOnlyForFixture { get; set; }
         internal static bool LastSelfForFixture { get; private set; }
-        private static Task FnNasRestartAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw new InvalidOperationException("Fixture rejects unrelated command");
         private static Task FnNasScanLibraryAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw new InvalidOperationException("Fixture rejects unrelated command");
         private static Task FnNasLibraryPosterAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw new InvalidOperationException("Fixture rejects unrelated command");
         internal static MenuFlyout Show(EmbySession session, IShellActions shell, FrameworkElement owner, CardItem card,
@@ -243,12 +221,10 @@ namespace Momoka.Shell.Views
             Func<CardItem, Action?>? select = null, bool self = false,
             Action? restart = null, Action? trailer = null,
             Action<CardItem>? resumeRemoved = null, Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
-            Action<MenuFlyout, FrameworkElement>? showAtAnchor = null,
-            Func<MenuFlyoutItemBase?>? continuePlayback = null)
+            Action<MenuFlyout, FrameworkElement>? showAtAnchor = null)
         {
-            var menu = new MenuFlyout();
+            var menu = new MenuFlyout { Restart = restart, Trailer = trailer };
             LastSelfForFixture = self;
-            if (continuePlayback?.Invoke() is { } continuation) menu.Items.Add(continuation);
             if (position is null) showAtAnchor?.Invoke(menu, owner);
             if (!ReferenceEquals(menu.Anchor, owner))
                 throw new InvalidOperationException("详情命令必须由原来的更多按钮定位菜单");

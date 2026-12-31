@@ -2311,9 +2311,6 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MoviePilotMediaManagementDialog_RecordList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Organization records and file operation results</value>
   </data>
-  <data name="MoviePilotMediaSeasonsView_SeasonsHeading.Text" xml:space="preserve">
-    <value>Season</value>
-  </data>
   <data name="MoviePilotMediaSeasonsView_EpisodeGroupsHeading.Text" xml:space="preserve">
     <value>Choose episode group</value>
   </data>

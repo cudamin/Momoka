@@ -156,6 +156,35 @@ internal static class Program
                 Assert.True(page.Toolbar.CenterRows);
             }
         });
+        Test("播放列表等无分区库的工具栏在宽窄窗口逐行居中，离开库页恢复对齐", () =>
+        {
+            var root = Root();
+            var pageXaml = XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Views/LibraryPage.xaml"));
+            var filterChips = pageXaml.Descendants().Single(node => node.Attributes()
+                .Any(attribute => attribute.Name.LocalName == "Name" && attribute.Value == "LibraryFilterChips"));
+            var chipRows = filterChips.Descendants().Single(node => node.Name.LocalName == "WrapRow");
+            Assert.Equal("True", chipRows.Attribute("CenterRows")?.Value);
+            Assert.True(File.ReadAllText(Path.Combine(root, "docs/前端一致性.md"))
+                .Contains("有无分区栏均将数量、操作和筛选标签逐行居中", StringComparison.Ordinal));
+            foreach (var kind in Enum.GetValues<MediaServerKind>().Where(kind => kind != MediaServerKind.FnMusic))
+            {
+                var page = new LibraryPage();
+                page.ViewModel.SourceServerKind = kind;
+                page.ViewModel.IsLibraryDetailPage = true;
+                foreach (var width in new[] { 1200d, 360d, 760d })
+                {
+                    page.HeaderLayout.ActualWidth = width;
+                    page.Apply();
+                    Assert.Equal(HorizontalAlignment.Center, page.ToolbarSurface.HorizontalAlignment, kind.ToString());
+                    Assert.True(page.Toolbar.CenterRows);
+                    Assert.True(page.LibraryFilterChips.CenterRows);
+                    Assert.Equal(width, page.ToolbarSurface.MaxWidth);
+                }
+                page.ViewModel.IsLibraryDetailPage = false;
+                page.Apply(search: true);
+                Assert.Equal(HorizontalAlignment.Right, page.ToolbarSurface.HorizontalAlignment);
+            }
+        });
         Test("非分区媒体库详情页（如Emby家庭视频）同样收起标题且不残留20DIP行距", () =>
         {
             var page = new LibraryPage();

@@ -107,7 +107,9 @@ internal sealed class EmbyCardMenuFixture : IAsyncDisposable, IDisposable
         return item;
     }
 
-    public CardItem Card(EmbyItem item) => new(item, _images, 170);
+    public CardItem Card(EmbyItem item) => Card(item, resume: false);
+
+    public CardItem Card(EmbyItem item, bool resume) => new(item, _images, 170) { AllowResumeRemoval = resume };
 
     public PosterCard Poster(CardItem card, FrameworkElement? owner = null)
     {
@@ -277,9 +279,8 @@ internal sealed class EmbyCardMenuRequest(string kind, Uri address, IReadOnlyDic
     }
 }
 
-internal sealed class EmbyCardMenuShell : IShellActions, IContinuePlayback
+internal sealed class EmbyCardMenuShell : IShellActions
 {
-    public bool ContinuePlay { get; set; }
     public ItemMenuPermissions Permissions { get; set; }
     public bool QueueAvailable { get; set; }
     public bool HasPendingVideoQueue { get; set; }

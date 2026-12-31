@@ -253,8 +253,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(PosterEmptyVisibility), nameof(PosterPending))]
     public partial BitmapImage? Poster { get; set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BackdropVisibility), nameof(BackdropHeight), nameof(HeroMinHeight),
-        nameof(StoreBackdropHeight), nameof(StoreAmbientHeight), nameof(StoreTailHeight))]
+    [NotifyPropertyChangedFor(nameof(StoreTailHeight))]
     public partial BitmapImage? Backdrop { get; set; }
     internal HeroPictureLoader.HeroPixels? BackdropPixels { get; private set; }
     [ObservableProperty]
@@ -277,29 +276,9 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         OnPropertyChanged(nameof(PosterEmptyVisibility));
     }
 
-    /// <summary>
-    /// 沉浸模式退役（2026-12-21）后订阅详情不再铺整屏背景图，这一层恒收起；商店装饰背景走 Store 那一支。
-    /// </summary>
-    public Visibility BackdropVisibility => Visibility.Collapsed;
-
-    /// <summary>
-    /// 背景那张位图的高 ÷ 宽（16:9 是 0.5625），图解出来时跟着 <see cref="Backdrop"/> 一起换。它喂背景
-    /// 盒高（<see cref="BackdropHeight"/>）：用户令 2026-10-13「参考电影页面的背景图修改订阅页面的背景图」
-    /// —— 电影详情页那张是「宽的窗口上铺满第一屏、窄下来整张等比缩小」，按的就是图自己的形状
-    /// （<c>DetailViewModel.HeroHeightRatio</c> 同一套账）。图还没解出来时按 16:9 兜底：背景那几张全是横图，
-    /// 第一帧按它布、真图到了再修正。
-    /// </summary>
+    /// <summary>滚动视口的宽度。剧照使用内容列宽度，卡片留白还需整窗宽度。</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BackdropHeight), nameof(HeroMinHeight))]
-    public partial double BackdropRatio { get; set; } = 9d / 16;
-
-    /// <summary>
-    /// 这一页看得见的那一段有多宽／多高，由页面在每次改尺寸时量给
-    /// （<c>MoviePilotSubscriptionPage.OnDetailScrollSizeChanged</c>）。背景那张画多高、尾部让开多少都问它。
-    /// 0 是「还没量」（第一次布局之前），<see cref="DetailHero.PictureHeight"/> 按那个档给。
-    /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BackdropHeight), nameof(HeroMinHeight), nameof(BodySheetPadding),
+    [NotifyPropertyChangedFor(nameof(BodySheetPadding),
         nameof(HeaderPadding), nameof(ContentGutterWidth), nameof(StorePageWidth), nameof(StoreBackdropWidth),
         nameof(StoreBackdropHeight), nameof(StoreAmbientHeight), nameof(StorePreviewMargin), nameof(StoreWide),
         nameof(StoreTailHeight))]
@@ -313,49 +292,14 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(BodySheetPadding), nameof(HeaderPadding), nameof(ContentGutterWidth))]
     public partial double FullWindowWidth { get; set; }
 
-    /// <inheritdoc cref="PageWidth"/>
+    /// <summary>视口高度决定淡墨层和预告片底色需要覆盖的范围。</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BackdropHeight), nameof(HeroMinHeight))]
     public partial double Viewport { get; set; }
 
-    /// <summary>
-    /// 头部那一叠（封面、片名、操作、资料卡、简介）连上下留白实测有多高，由页面量给
-    /// （<c>MoviePilotSubscriptionPage.OnHeroContentSizeChanged</c>）。它是背景盒高的下限：图比这一叠矮的话，
-    /// 头部的下半截就落到图外面那段页底色上，而压在图上那几行字用的是固定浅墨（<c>EgOnScrim*</c>），
-    /// 在那里读不出来。同电影详情页 <c>DetailViewModel.HeroRoom</c>。
-    /// <para>
-    /// 量的是头部里面那一叠、不是让它让开高度的那一层（<c>HeroSection</c>）—— 那一层的高由
-    /// <see cref="HeroMinHeight"/> 定，拿它当自变量就成了自己喂自己。
-    /// </para>
-    /// </summary>
+    /// <summary>由标题区内容实测。背景可以依此预留高度，标题区自身不依赖背景高度。</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BackdropHeight), nameof(HeroMinHeight), nameof(StoreBackdropHeight),
-        nameof(StoreAmbientHeight), nameof(StoreTailHeight))]
+    [NotifyPropertyChangedFor(nameof(StoreBackdropHeight), nameof(StoreAmbientHeight), nameof(StoreTailHeight))]
     public partial double HeroBandHeight { get; set; }
-
-    /// <summary>
-    /// 背景那一层被顶上窗口上沿的那一截（标题栏加页面在窗口里的偏移，见
-    /// <c>MoviePilotSubscriptionPage.LiftBackdrop</c>）。滚动内容的坐标比窗口坐标低这一截，所以「图的下沿」
-    /// 折进内容坐标要减掉它 —— 不减的话尾部永远多让出一截标题栏高的空画面（同电影详情页
-    /// <c>DetailViewModel.HeaderLift</c>）。
-    /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HeroMinHeight))]
-    public partial double HeaderLift { get; set; }
-
-    /// <summary>
-    /// 背景那一张这次画多高 —— 常态走 <see cref="DetailHero.PictureHeight"/>：宽的窗口上被视口封顶、照旧铺满
-    /// 第一屏；窄到「页宽 × 图的高宽比」够不着视口之后整张等比缩小、一像素不裁。下限是头部那一叠的实测高，
-    /// 别让压在图上那几行字落到图外面去。
-    /// <para>
-    /// 沉浸档（<see cref="Showcase"/>）里直接铺到窗口下沿（<see cref="DetailHero.ImmersivePictureHeight"/>）：
-    /// 那一档正文纸面变成半透明洗色，背景要从片名一直透到页尾。商店模式另有装饰背景，这个数不参与商店布局。
-    /// </para>
-    /// </summary>
-    public double BackdropHeight => DetailHero.PictureHeight(PageWidth, BackdropRatio, Viewport, HeroBandHeight);
-
-    /// <summary>头部按内容量高，背景图不会给正文增加首屏占位。</summary>
-    public double HeroMinHeight => 0;
 
     /// <summary>
     /// 商店档装饰背景与右侧剧照／预告的取宽基准：与媒体详情页同一档，最多按 <see cref="DetailHero.StoreCardMaxWidth"/>
@@ -439,21 +383,11 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         }
     }
 
-    /// <summary>2026-12-21 沉浸模式退役：订阅详情只剩简洁（商店）版式，这一格恒成立。</summary>
-    public bool Plain => true;
-
     /// <summary>
     /// 作品资料是否与季区并排，由页面的 <c>ApplyBodyLayout</c> 按正文实际宽度决定。
     /// </summary>
     [ObservableProperty]
     public partial bool WideLayout { get; set; }
-
-    partial void OnWideLayoutChanged(bool value) => AnnouncePresentation();
-
-    public double BackdropOpacity => DetailHero.BackdropOpacity;
-
-    /// <summary>沉浸模式退役后不再有纸面版式的图下沿渐变，恒收起。</summary>
-    public Visibility BackdropFadeVisibility => Visibility.Collapsed;
 
     // 360 / 760 / 宽版保持既有 32 / 56 / 96 边距，中间连续过渡。
     // 921.6 以下顶边和左边保持一致，切换右侧剧照后顶边停在 72。
@@ -484,32 +418,6 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// <summary>商店版式货架标题前照旧画强调条（沉浸档退役后不再有收起它的那一档）。</summary>
     public bool ShowShelfLines => true;
 
-    /// <summary>版面上这几样都从版式派生，尺寸或图变化时由这一处一起喊一声。</summary>
-    private void AnnouncePresentation() => AnnounceLayout(nameof(Plain),
-        nameof(BackdropVisibility), nameof(BackdropHeight), nameof(HeroMinHeight),
-        nameof(BackdropOpacity), nameof(BackdropFadeVisibility),
-        nameof(BodySheetPadding), nameof(HeaderPadding), nameof(ContentGutterWidth),
-        nameof(BodySheetSpacing), nameof(BodyPanelPadding), nameof(ShowShelfLines),
-        nameof(StorePageWidth), nameof(StoreBackdropWidth), nameof(StoreBackdropHeight),
-        nameof(StoreAmbientHeight), nameof(StorePreviewMargin), nameof(StoreWide),
-        nameof(StoreTailHeight), nameof(TrailerButtonVisibility));
-
-    /// <summary>页面内边距（<c>EgPageMargin</c>）—— 页面标记与这里读同一个资源，不在两处各写一套数。</summary>
-    private static Thickness PageMargin => Application.Current is { } app
-        && app.Resources.TryGetValue("EgPageMargin", out var value) && value is Thickness margin
-        ? margin
-        : new(32, 28, 32, 28);
-
-    /// <summary>解出来的那张图的高宽比上屏（同电影详情页 <c>DetailViewModel.ShowHero</c> 那一手）。量不成话
-    /// （0 或负）就不动兜底的那 0.5625。</summary>
-    partial void OnBackdropChanged(BitmapImage? value)
-    {
-        if (value is { PixelWidth: > 0, PixelHeight: > 0 })
-            BackdropRatio = value.PixelHeight / (double)value.PixelWidth;
-
-        // 图的来去能翻大窗模式（没有图就没有可透的东西），版面上的派生值跟着一起喊。
-        AnnouncePresentation();
-    }
     [ObservableProperty] public partial string SubscribeLabel { get; private set; } = UiText.Translate("订阅");
     [ObservableProperty] public partial string SubscribeGlyph { get; private set; } = "\uEB51";
     [ObservableProperty] public partial bool IsFullySubscribed { get; private set; }

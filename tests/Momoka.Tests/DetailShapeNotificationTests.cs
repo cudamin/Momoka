@@ -773,7 +773,7 @@ internal static partial class DetailActionReadinessTests
             {
                 using var f = new Fixture(assembly, root, shape);
                 f.Transport.HoldDetail = true;
-                var notices = Watch(f, "ContinueVisibility");
+                var notices = Watch(f, "FooterVisibility");
                 var load = f.Load();
                 f.Transport.WaitForDetail();
                 Assert.Equal(1, notices.Count, "预览必须先确定版式");
@@ -788,7 +788,7 @@ internal static partial class DetailActionReadinessTests
         {
             using var f = new Fixture(assembly, root, Shape.Movie);
             Await(f.Load());
-            var shape = Watch(f, "ContinueVisibility");
+            var shape = Watch(f, "FooterVisibility");
             var affordance = Watch(f, "CanOpenGenre");
             f.Transport.Catalog["movie"].Name = "updated anonymous movie";
             f.Transport.Catalog["movie"].MediaSources.Clear();
@@ -803,21 +803,21 @@ internal static partial class DetailActionReadinessTests
         {
             using var f = new Fixture(assembly, root, Shape.Movie, stub: true);
             f.Transport.HoldDetail = true;
-            var notices = Watch(f, "ContinueVisibility");
+            var notices = Watch(f, "FooterVisibility");
             var load = f.Load();
             f.Transport.WaitForDetail();
             Assert.Equal(0, notices.Count, "存根不能冒充预览");
             f.Transport.DetailRelease.TrySetResult(true);
             Await(load);
             Assert.Equal(1, notices.Count);
-            Assert.Equal("Collapsed", f.Get("ContinueVisibility")!.ToString());
+            Assert.True(f.Get("CurrentItem") is EmbyItem { Type: EmbyItemType.Movie });
         });
 
         Test("P1 同一预览对象被更正类型仍通知新布局", () =>
         {
             using var f = new Fixture(assembly, root, Shape.Movie);
             f.Transport.HoldDetail = true;
-            var notices = Watch(f, "ContinueVisibility");
+            var notices = Watch(f, "FooterVisibility");
             var load = f.Load();
             f.Transport.WaitForDetail();
             Assert.Equal(1, notices.Count);
@@ -826,7 +826,7 @@ internal static partial class DetailActionReadinessTests
             f.Transport.DetailRelease.TrySetResult(true);
             Await(load);
             Assert.Equal(2, notices.Count);
-            Assert.Equal("Visible", f.Get("ContinueVisibility")!.ToString());
+            Assert.True(f.Get("CurrentItem") is EmbyItem { Type: EmbyItemType.Episode });
         });
 
         Test("P1 同类型重新Attach仍重建本访问版式", () =>
@@ -834,7 +834,7 @@ internal static partial class DetailActionReadinessTests
             using var f = new Fixture(assembly, root, Shape.Movie);
             Await(f.Load());
             f.Reattach(f.Seed);
-            var notices = Watch(f, "ContinueVisibility");
+            var notices = Watch(f, "FooterVisibility");
             Await(f.Load());
             Assert.Equal(1, notices.Count, "旧访问的通知不能代表新访问已就绪");
             Assert.True(f.Can("PlayCommand"));
@@ -852,7 +852,7 @@ internal static partial class DetailActionReadinessTests
             Await(f.Load());
             observable.PropertyChanged -= fail;
             Assert.True(f.Get("NoticeOpen") is true);
-            var notices = Watch(f, "ContinueVisibility");
+            var notices = Watch(f, "FooterVisibility");
             Await(f.Load());
             Assert.Equal(1, notices.Count, "失败的半批通知不能标记为已宣布");
             Assert.True(f.Can("PlayCommand"));
@@ -862,7 +862,7 @@ internal static partial class DetailActionReadinessTests
         {
             using var f = new Fixture(assembly, root, Shape.Movie, stub: true);
             f.Seed.Type = null!;
-            var notices = Watch(f, "ContinueVisibility");
+            var notices = Watch(f, "FooterVisibility");
             Await(f.Load());
             Assert.Equal(1, notices.Count);
         });
@@ -882,7 +882,7 @@ internal static partial class DetailActionReadinessTests
             observable.PropertyChanged -= fail;
             Assert.True(f.Get("NoticeOpen") is true);
             f.Seed.Type = EmbyItemType.Movie;
-            var notices = Watch(f, "ContinueVisibility");
+            var notices = Watch(f, "FooterVisibility");
             Await(f.Load());
             Assert.Equal(1, notices.Count, "中途失败后即使恢复旧类型，也不能复用上一批记录");
             Assert.True(f.Can("PlayCommand"));
@@ -892,7 +892,7 @@ internal static partial class DetailActionReadinessTests
         {
             using var f = new Fixture(assembly, root, Shape.Series);
             Await(f.Load());
-            var shape = Watch(f, "ContinueVisibility");
+            var shape = Watch(f, "FooterVisibility");
             var episodes = Watch(f, "EpisodeStripVisibility");
             f.Transport.Episodes.Clear();
             Await(f.Load());

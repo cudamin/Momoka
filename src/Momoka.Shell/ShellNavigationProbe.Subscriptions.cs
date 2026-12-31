@@ -757,8 +757,8 @@ internal sealed partial class ShellNavigationProbe
                     var hasCardSurface = panel.Background is Microsoft.UI.Xaml.Media.SolidColorBrush { Color.A: > 0 }
                         or Microsoft.UI.Xaml.Media.AcrylicBrush { FallbackColor.A: > 0 };
                     Require(hasCardSurface
-                            && (!media.Plain || ReferenceEquals(panel.Style, Application.Current.Resources["EgStoreDetailCardStyle"])),
-                        $"{name} 那一段没有板底（两档都是当前主题卡片层）");
+                            && ReferenceEquals(panel.Style, Application.Current.Resources["EgStoreDetailCardStyle"]),
+                        $"{name} 那一段没有使用当前主题的商店卡面");
                     Require(Descendants(strip).OfType<ScrollViewer>().Count() == 0 && Descendants(strip).OfType<ScrollView>().Any(),
                         $"{name} 里还有内层 ScrollViewer —— 指针停在带上时它会吃掉整页的竖向滚轮");
                     Require(strip.Visibility == Visibility.Visible && ReferenceEquals(strip.ItemsSource, cards),

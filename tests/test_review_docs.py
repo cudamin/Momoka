@@ -188,20 +188,32 @@ class ReviewDocsTests(unittest.TestCase):
 
     def test_emby_menu_conversion_contract(self):
         for path, required in (
-            (docs.EMBY_MENU, "「多选」继续独立分组"),
-            (docs.EMBY_MENU, "行末右侧显示勾"),
-            (docs.EMBY_MENU, "左侧只用原有图标位"),
+            (docs.EMBY_MENU, "更多」菜单不再显示「连播」"),
+            (docs.EMBY_MENU, "UserData.Played"),
+            (docs.EMBY_MENU, "断点不增加第二行"),
+            (docs.EMBY_MENU, "当前继续观看容器"),
+            (docs.EMBY_MENU, "只有相邻非空组之间显示一条分隔线"),
             (docs.EMBY_MENU, "不是全局删除五项"),
             (docs.EMBY_MENU, "gotoItem:true"),
             (docs.EMBY_MENU, "isGetInfoVisible"),
             (docs.EMBY_SKILL, "未知、缺字段和 `false` 都拒绝"),
             (docs.EMBY_ENDPOINTS, "缺失或超时正文不能触发重复创建"),
             (docs.BACKEND_MATRIX, "Emby封面菜单.md#9-当前菜单与转换边界2026-12-30"),
+            (docs.BACKEND_MATRIX, "退出多选后重新核对入口"),
             ("PRIVACY.md", "**Emby background media conversion.**"),
             ("PRIVACY.md", "不能撤销任务"),
+            ("PRIVACY.md", "更多菜单不再提供此开关"),
+            ("PRIVACY.md", "More menus no longer contain the switch"),
         ):
             with self.subTest(path=path, required=required):
                 self.mutate(path, required, "[omitted]", "Emby menu and conversion documentation")
+
+    def test_emby_menu_rejects_retired_autoplay_controls(self):
+        for retired in ("有「从头开始」时紧随其后", "行末右侧显示勾", "详情页与卡片共用普通菜单行"):
+            with self.subTest(retired=retired):
+                current = "更多」菜单不再显示「连播」"
+                self.mutate(docs.EMBY_MENU, current, current + "\n" + retired,
+                            "Emby menu and conversion documentation")
 
     def test_emby_sdk_license_boundary(self):
         self.mutate(docs.EMBY_SDK, "不要复制或引入 SDK 代码", "允许复制", "Emby SDK license boundary")

@@ -1,5 +1,4 @@
 using Momoka.Emby;
-using Momoka.Music;
 
 namespace Momoka.FnMusic;
 
@@ -35,97 +34,80 @@ internal sealed class FnMusicBackendAuthentication(EmbyHttp http) : IMediaBacken
 }
 
 /// <summary>飞牛音乐的浏览、详情与用户状态、播放端口实现。</summary>
-internal sealed class FnMusicBackendSession : IMediaBackendBrowse, IMediaBackendDetail, IMediaBackendPlayback,
-    IMediaBackendManagement, IMediaBackendSession
+public sealed partial class FnMusicMediaAdapter : IMediaBackendAdapter
 {
     private const string Unsupported = "飞牛音乐不支持此影视操作";
 
-    private readonly EmbyConnection _connection;
-    private readonly FnMusicMediaAdapter _media;
+    private readonly string _serverName = "";
+    private readonly string? _serverVersion;
+    private readonly string? _serverId;
 
-    public FnMusicBackendSession(FnMusicClient client, EmbyConnection connection)
+    internal FnMusicMediaAdapter(EmbyConnection server, FnMusicClient client) : this(client, server.FnMusicConnection())
     {
-        _connection = connection;
-        _media = new(client, connection.FnMusicConnection());
+        _serverName = server.ServerName;
+        _serverVersion = server.ServerVersion;
+        _serverId = server.ServerId;
     }
 
-    public IMediaBackendBrowse Browse => this;
-    public IMediaBackendDetail Detail => this;
-    public IMediaBackendPlayback Playback => this;
-    public IMediaBackendManagement Management => this;
-
-    public Task<MusicLyrics?> GetLyricsAsync(string itemId, CancellationToken cancellationToken) =>
-        _media.GetLyricsAsync(itemId, cancellationToken);
-
-    public Task<string?> ChangePasswordAsync(string newPassword, CancellationToken cancellationToken) =>
+    Task<string?> IMediaBackendManagement.ChangePasswordAsync(string newPassword, CancellationToken token) =>
         throw new NotSupportedException("该账号不是飞牛影视账号");
 
-    public Task<EmbyUser> GetCurrentUserAsync(CancellationToken cancellationToken) => _media.GetCurrentUserAsync(cancellationToken);
-
-    public Task<EmbySystemInfo> GetSystemInfoAsync(CancellationToken cancellationToken) => Task.FromResult(new EmbySystemInfo
+    Task<EmbySystemInfo> IMediaBackendBrowse.GetSystemInfoAsync(CancellationToken token) => Task.FromResult(new EmbySystemInfo
     {
-        ServerName = _connection.ServerName,
-        Version = _connection.ServerVersion,
-        Id = _connection.ServerId,
+        ServerName = _serverName,
+        Version = _serverVersion,
+        Id = _serverId,
         IsRestricted = true
     });
 
-    public Task<List<EmbyItem>> GetViewsAsync(CancellationToken cancellationToken) => _media.GetViewsAsync(cancellationToken);
-
-    public Task<ItemsResult> GetItemsAsync(ItemQuery query, CancellationToken cancellationToken) =>
-        _media.GetItemsAsync(query, cancellationToken);
-
-    public Task<ItemsResult> QueryResumeAsync(int startIndex, int limit, CancellationToken cancellationToken) =>
+    Task<ItemsResult> IMediaBackendBrowse.QueryResumeAsync(int startIndex, int limit, CancellationToken token) =>
         Task.FromResult(new ItemsResult());
 
-    public Task<List<EmbyItem>> GetLatestAsync(string? parentId, int limit, string? includeItemTypes, CancellationToken cancellationToken) =>
+    Task<List<EmbyItem>> IMediaBackendBrowse.GetLatestAsync(string? parentId, int limit, string? includeItemTypes, CancellationToken token) =>
         Task.FromResult(new List<EmbyItem>());
 
-    public Task<List<EmbyItem>> GetRandomAsync(int limit, IReadOnlyList<string> includeItemTypes, CancellationToken cancellationToken) =>
+    Task<List<EmbyItem>> IMediaBackendBrowse.GetRandomAsync(int limit, IReadOnlyList<string> includeItemTypes, CancellationToken token) =>
         Task.FromResult(new List<EmbyItem>());
 
-    public Task<List<EmbyItem>> WithCarouselArtworkAsync(IReadOnlyList<EmbyItem> items, int slots, CancellationToken cancellationToken) =>
+    Task<List<EmbyItem>> IMediaBackendBrowse.WithCarouselArtworkAsync(IReadOnlyList<EmbyItem> items, int slots, CancellationToken token) =>
         Task.FromResult(items.ToList());
 
-    public Task<ItemsResult> QueryNextUpAsync(string? seriesId, int limit, CancellationToken cancellationToken) =>
+    Task<ItemsResult> IMediaBackendBrowse.QueryNextUpAsync(string? seriesId, int limit, CancellationToken token) =>
         Task.FromResult(new ItemsResult());
 
-    public Task<List<EmbyItem>> GetSeasonsAsync(string seriesId, CancellationToken cancellationToken) =>
+    Task<List<EmbyItem>> IMediaBackendBrowse.GetSeasonsAsync(string seriesId, CancellationToken token) =>
         throw new NotSupportedException(Unsupported);
 
-    public Task<List<EmbyItem>> GetEpisodesAsync(string seriesId, string? seasonId, CancellationToken cancellationToken) =>
+    Task<List<EmbyItem>> IMediaBackendBrowse.GetEpisodesAsync(string seriesId, string? seasonId, CancellationToken token) =>
         throw new NotSupportedException(Unsupported);
 
-    public Task<List<EmbyItem>> GetSimilarAsync(string itemId, int limit, CancellationToken cancellationToken) =>
+    Task<List<EmbyItem>> IMediaBackendBrowse.GetSimilarAsync(string itemId, int limit, CancellationToken token) =>
         throw new NotSupportedException(Unsupported);
 
-    public Task<EmbyItem> GetItemAsync(string itemId, bool includePeople, CancellationToken cancellationToken) =>
-        _media.GetItemAsync(itemId, cancellationToken);
+    Task<EmbyItem> IMediaBackendDetail.GetItemAsync(string itemId, bool includePeople, CancellationToken token) =>
+        GetItemAsync(itemId, token);
 
-    public Task<byte[]> GetImageAsync(string itemId, string imageType, string? tag, int maxWidth, int? index,
-        CancellationToken cancellationToken) => imageType == EmbyImageStore.Primary
-        ? _media.GetImageAsync(tag, maxWidth, cancellationToken)
+    Task<byte[]> IMediaBackendDetail.GetImageAsync(string itemId, string imageType, string? tag, int maxWidth, int? index,
+        CancellationToken token) => imageType == EmbyImageStore.Primary
+        ? GetImageAsync(tag, maxWidth, token)
         : throw new NotSupportedException("飞牛音乐不支持此图像类型");
 
-    public Task<EmbyUserData?> SetWatchedAsync(string itemId, bool watched, CancellationToken cancellationToken) =>
+    Task<EmbyUserData?> IMediaBackendDetail.SetWatchedAsync(string itemId, bool watched, CancellationToken token) =>
         throw new NotSupportedException(Unsupported);
 
-    public Task<EmbyUserData?> SetFavoriteAsync(string itemId, bool favorite, CancellationToken cancellationToken) =>
-        _media.SetFavoriteAsync(itemId, favorite, cancellationToken);
-
-    public Task<EmbyUserData?> GetUserDataAsync(string itemId, CancellationToken cancellationToken) =>
+    Task<EmbyUserData?> IMediaBackendDetail.GetUserDataAsync(string itemId, CancellationToken token) =>
         throw new NotSupportedException(Unsupported);
 
-    public Uri StreamUrl(EmbyItem item, MediaSource? source) =>
+    Uri IMediaBackendPlayback.StreamUrl(EmbyItem item, MediaSource? source) =>
         source?.DirectStreamUrl ?? throw new NotSupportedException("飞牛音乐不支持播放此曲目格式");
 
-    public Uri SubtitleUrl(EmbyItem item, MediaSource source, MediaStream subtitle) =>
+    Uri IMediaBackendPlayback.SubtitleUrl(EmbyItem item, MediaSource source, MediaStream subtitle) =>
         throw new NotSupportedException("飞牛音乐不支持字幕操作");
 
-    public Task ReportStartAsync(PlaybackReport report, CancellationToken cancellationToken) =>
-        _media.ReportPlaybackStartAsync(report, cancellationToken);
+    Task IMediaBackendPlayback.ReportStartAsync(PlaybackReport report, CancellationToken token) =>
+        ReportPlaybackStartAsync(report, token);
 
-    public Task ReportProgressAsync(PlaybackReport report, CancellationToken cancellationToken) => Task.CompletedTask;
+    Task IMediaBackendPlayback.ReportProgressAsync(PlaybackReport report, CancellationToken token) => Task.CompletedTask;
 
-    public Task ReportStoppedAsync(PlaybackReport report, CancellationToken cancellationToken) => Task.CompletedTask;
+    Task IMediaBackendPlayback.ReportStoppedAsync(PlaybackReport report, CancellationToken token) => Task.CompletedTask;
 }

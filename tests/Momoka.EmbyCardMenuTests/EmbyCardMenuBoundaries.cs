@@ -29,7 +29,6 @@ namespace Microsoft.UI.Xaml
         {
             ["EgPanelMenuPresenterStyle"] = new(),
             ["EgPanelMenuItemStyle"] = new(),
-            ["EgContinueMenuItemStyle"] = new(),
             ["EgPanelSubMenuItemStyle"] = new()
         };
     }

@@ -1,7 +1,7 @@
 ---
 name: momoka-release
 description: >-
-  Deliver Momoka batches and ship Windows releases. Use when asked to run 日常维护, or for 待交付批次销账,
+  Verify Momoka changes and ship Windows releases. Use when asked to run 日常维护, or for
   四道闸门, release probes, triage of 弹幕匹配 / 预告片 logs, version bumps, GitHub Pre-releases,
   and a requested GitHub Latest release with an unsigned Microsoft Store MSIX for the user to upload.
 ---
@@ -16,23 +16,22 @@ Read [CLAUDE.md](../../../CLAUDE.md) from the active worktree at the start and a
 
 用户明确要求「跑日常维护」或同义操作时，依次完成以下步骤。升版、发行包、发布标签、GitHub Release 和微软商店发行按明确的发版请求办理。
 
-1. **做完待交付事项并销账。** 读取[待交付批次台账](../../../docs/待交付批次.md)，核对本轮 `master` 的目标提交，逐项补齐已纳入事项的剩余工作。产品批次在最终整合代码上做[统一交付验证](../../../docs/rules/验证与交付.md#四道闸门与日常交付)，按[验证与修复流程](#verify-and-repair)执行，处理本轮能解决的失败并复验。必需检查通过且核对交付结果后关闭对应条目，在台账和 [PROGRESS.md](../../../PROGRESS.md) 记录实际结果与证据。未合并或仍受阻的部分保留并写明原因。
-2. **复查新增报错并按需修复。** 按[日志复查流程](references/release-details.md#triage-application-logs)只读检查本机应用日志，从每个分卷实际读到的字节位置续查，另按运行编号检查本轮验证日志。AI 根据复现证据和影响自行决定是否修复。需要修复时直接处理，补测试，重跑受影响的检查并重新验收受影响的交付事项。若本轮刚关闭的事项无法通过复验，将它恢复为待交付。在 [PROGRESS.md](../../../PROGRESS.md) 记录复查时段、版本、处理依据和覆盖缺口。
-3. **刷新桌面快捷方式。** 运行 `tools/shortcut.ps1` 重建本树主快捷方式 `Momoka.lnk`，默认目标为本工作树 `artifacts/publish/win-x64/Momoka.exe` 对应的发布件；写完回读 `TargetPath` 与 `WorkingDirectory`，核对指向该程序及其所在目录，并记入 [PROGRESS.md](../../../PROGRESS.md)。主快捷方式只能指向含批准 `libmpv-2.dll` 且通过校验的发布件；正式发布目录缺失、发布件未通过校验或写入受阻时保留旧快捷方式，不改为指向候选件或体验件，在汇报中写明阻碍、当前目标与补验入口。
-4. **提交并推送到 GitHub。** 按 [Git 与协作](../../../docs/rules/协作与文档.md#git-与协作)执行适用的提交检查并提交本轮改动。核对 `origin` 和远端 `master`，审查整个待推送范围，包括先前未推送的提交。授权范围和提交检查均满足时执行 `git push origin master`，回读远端提交确认。远端已同步时记录核对结果。推送受阻时保留已完成的本地提交并写明原因。
+1. **复查新增报错并按需修复。** 按[日志复查流程](references/release-details.md#triage-application-logs)只读检查本机应用日志，从每个分卷实际读到的字节位置续查，另按运行编号检查本轮验证日志。AI 根据复现证据和影响自行决定是否修复。需要修复时直接处理，补测试，重跑受影响的检查。在 [PROGRESS.md](../../../PROGRESS.md) 记录复查时段、版本、处理依据和覆盖缺口。
+2. **刷新桌面快捷方式。** 运行 `tools/shortcut.ps1` 重建本树主快捷方式 `Momoka.lnk`，默认目标为本工作树 `artifacts/publish/win-x64/Momoka.exe` 对应的发布件；写完回读 `TargetPath` 与 `WorkingDirectory`，核对指向该程序及其所在目录，并记入 [PROGRESS.md](../../../PROGRESS.md)。主快捷方式只能指向含批准 `libmpv-2.dll` 且通过校验的发布件；正式发布目录缺失、发布件未通过校验或写入受阻时保留旧快捷方式，不改为指向候选件或体验件，在汇报中写明阻碍、当前目标与补验入口。
+3. **提交并推送到 GitHub。** 按 [Git 与协作](../../../docs/rules/协作与文档.md#git-与协作)执行适用的提交检查并提交本轮改动。核对 `origin` 和远端 `master`，审查整个待推送范围，包括先前未推送的提交。授权范围和提交检查均满足时执行 `git push origin master`，回读远端提交确认。远端已同步时记录核对结果。推送受阻时保留已完成的本地提交并写明原因。
 
-汇报已完成和受阻的交付事项、新增报错及处理结果、快捷方式目标与刷新结果、GitHub 推送状态和已核对的远端提交。
+汇报本轮检查及受阻原因、新增报错及处理结果、快捷方式目标与刷新结果、GitHub 推送状态和已核对的远端提交。
 
 ## Select the candidate
 
-1. Read the [pending-delivery ledger](../../../docs/待交付批次.md) and confirm the tree, branch, HEAD, index, working changes, and intended commit range under [Git 与协作](../../../docs/rules/协作与文档.md#git-与协作). For delivery or a versioned release, list the included open batches, flag stale items under the current project rules, and complete the remaining work for each included batch. Record the behavior to verify, required checks, actual commands, results, and closure decision. Share identical checks across batches and preserve each unique behavior.
+1. Confirm the tree, branch, HEAD, index, working changes, and intended commit range under [Git 与协作](../../../docs/rules/协作与文档.md#git-与协作). Identify the affected behaviors from the requested scope and the changes in that range. Record the required checks, actual commands, results, and evidence for each behavior. Run identical checks once.
 2. Before building the release candidate, [review existing application logs](references/release-details.md#triage-application-logs) and check earlier decisions. Decide independently which new errors warrant a fix based on reproduction and impact. For issues selected for repair, reproduce the problem through the normal flow with isolated inputs, add regression tests under [每次修改的测试与交付](../../../CLAUDE.md#每次修改的测试与交付), and make the fixes directly. Record the reason for any finding left open or already explained. Protect [credentials](../../../docs/rules/安全与凭据.md#凭据) and use the [playback authorization tiers](../../../docs/rules/验证与交付.md#播放相关改动的验证三档) for live data and playback.
-3. For an authorized GitHub release, the channel, exact title and tag, Store handoff and preflight evidence follow [发布状态与销账](../../../docs/rules/发布与依赖.md#发布状态与销账); apply that owner text instead of restating it here.
+3. For an authorized GitHub release, the channel, exact title and tag, Store handoff and preflight evidence follow [发布状态](../../../docs/rules/发布与依赖.md#发布状态); apply that owner text instead of restating it here.
 4. For a versioned release, bump the three-part `Version` and the corresponding four-part assembly/file versions in [Directory.Build.props](../../../Directory.Build.props), update the source tag and link in [NOTICE.txt](../../../assets/mpv-runtime/NOTICE.txt), review the changed entry in the [approved payload](../../../assets/mpv-runtime/approved-payload.json), rebuild and run [UpdateTests](../../../tests/Momoka.Tests/UpdateTests.cs), then commit and use the exact resulting source revision for final verification. The suffix and decimal-carry rules are in the linked owner section.
 
 ## Verify and repair
 
-Select the required verification level under the [four-gate policy](../../../docs/rules/验证与交付.md#四道闸门与日常交付). For a new version, use all four gates on the final integrated code. For ledger delivery without a release, apply the unified-delivery requirements. Preserve the reports with the source commit and any worktree diff.
+Select the required verification level under the [four-gate policy](../../../docs/rules/验证与交付.md#四道闸门与日常交付). For a new version, use all four gates on the final integrated code. For a requested product delivery without a release, apply the unified-delivery requirements. Preserve the reports with the source commit and any worktree diff.
 
 1. Run the full `tools/quality.ps1` including Release compilation; require all steps, zero warnings and zero errors. The gate definition and diagnostic-only flags are in [四道闸门与日常交付](../../../docs/rules/验证与交付.md#四道闸门与日常交付).
 2. Rebuild the Release tests and run the [complete gate 2 command](../../../docs/开发与验证.md#现行规范先读这里) with zero failures and skips. Locate the installed Node executable, Playwright modules directory and browser executable, then pass their actual paths via `-ExternalNode`, `-ExternalNodeModules` and `-ExternalBrowser`. Check the actual suites and `summary.json` for omissions, failures, skips and deferrals; if a prerequisite is unavailable, run the available suites and record the external suite as pending. Exclude a duplicate suite only within the policy’s same-build allowance.
@@ -45,9 +44,9 @@ Before promoting the candidate, [review the new gate, probe, and runtime logs](r
 
 After all required checks pass, [record the directory hashes before switching and use them on restart](references/release-details.md#resume-candidate-promotion). On the first switch, run `tools/promote-publish.ps1 -CandidateRoot <candidate publish directory>`. Create or refresh this worktree's shortcut to the promoted executable, read back `TargetPath` and `WorkingDirectory`, and use `-SkipPublish` for release packaging.
 
-## Close delivery items, package, and publish
+## Package and publish
 
-1. Before packaging, close the ledger items included in the verified master target whose remaining work is complete, required checks passed, and local deliverable was checked. Apply [发布状态与销账](../../../docs/rules/发布与依赖.md#发布状态与销账). Split partially verified items and keep portions awaiting package or upload evidence open. Record the checked commit, reports, and local deliverable in [PROGRESS.md](../../../PROGRESS.md).
-2. Build and verify the [requested distributables](references/release-details.md#assemble-and-verify-the-distributables) from the verified publish directory. Tie the packaged bytes to the exact tested release commit. Close any items whose only remaining requirement was a package check that now passes. Match the channel and assets to the existing authorization and check the [GitHub release notes](references/release-details.md#write-github-release-notes) in plain Simplified Chinese before remote writes. For a stable release, carry the previous test version's updates into the notes.
+1. Before packaging, confirm the required checks passed and the local deliverable was checked against the intended commit. Record the commit, reports, and local deliverable in [PROGRESS.md](../../../PROGRESS.md).
+2. Build and verify the [requested distributables](references/release-details.md#assemble-and-verify-the-distributables) from the verified publish directory. Tie the packaged bytes to the exact tested release commit. Match the channel and assets to the existing authorization and check the [GitHub release notes](references/release-details.md#write-github-release-notes) in plain Simplified Chinese before remote writes. For a stable release, carry the previous test version's updates into the notes.
 3. For an authorized GitHub release, push the tested source and publish the Release at its verified tag in the selected channel. Read back remote master, the tag's commit, the exact title, the Release type, `/releases/latest`, and uploaded assets. For a stable release, hand off the Store MSIX path and SHA-256 for the user to upload.
-4. Close any items whose only remaining requirement was an upload check that now passes. Record actual upload results in [PROGRESS.md](../../../PROGRESS.md). Keep ledger and progress updates in a follow-up commit and preserve the release tag. Report in Simplified Chinese with the version and Release, commits, gate and probe results and report locations, log decisions, closed and open batches, and the absolute artifact paths and SHA-256 values.
+4. Record actual upload results in [PROGRESS.md](../../../PROGRESS.md). Commit the progress update separately and preserve the release tag. Report in Simplified Chinese with the version and Release, commits, gate and probe results, report locations, log decisions, and the absolute artifact paths and SHA-256 values.

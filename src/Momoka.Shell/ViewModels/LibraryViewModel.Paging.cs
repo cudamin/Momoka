@@ -171,7 +171,8 @@ public sealed partial class LibraryViewModel : PageViewModel
                 folderFrame: Section == LibrarySection.Folders && View == LibraryView.Poster,
                 cardLayout: IsCardFrameView,
                 // 搜索结果里的单集用另一档框线（见 PosterCard 的 EpisodeFrameStyle）；别的页面不动。
-                episodeFrame: _request?.IsSearch == true);
+                episodeFrame: _request?.IsSearch == true)
+            { AllowResumeRemoval = IsResumePage };
         card.MoviePilotSubscribed = _moviePilotSubscriptionIndex.Contains(item);
         return card;
     }
