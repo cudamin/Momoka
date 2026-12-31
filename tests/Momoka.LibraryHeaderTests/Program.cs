@@ -61,6 +61,8 @@ internal static class Program
             Assert.Equal(10d, box.Editor.Padding.Left);
             bar.Sync(true, true);
             Assert.Equal(Visibility.Visible, source.Visibility);
+            Assert.Equal(96d, source.Width);
+            Assert.Equal(108d, box.Editor.Padding.Left);
             Assert.Equal(0, shell.Navigations);
             source.SelectedIndex = 2;
             bar.Sync(true, true);
@@ -83,6 +85,9 @@ internal static class Program
             bar.Sync(true, true);
             Assert.Equal(box, page.SearchEditor);
             Assert.Equal(2, source.SelectedIndex);
+            page.ChooseSearchSource(4);
+            Assert.Equal(96d, source.Width);
+            Assert.Equal(108d, box.Editor.Padding.Left);
             page.ChooseSearchSource(0);
             bar.Sync(true, false);
             Assert.Equal(Visibility.Collapsed, source.Visibility);
@@ -98,7 +103,7 @@ internal static class Program
             Assert.Equal(0d, page.SearchForm.RowSpacing);
             Assert.Equal(0d, page.SourceTabs.Margin.Top);
             Assert.Equal(Visibility.Visible, page.SourceTabs.Visibility);
-            Assert.Equal(124d, page.SearchInput.Editor.Padding.Left);
+            Assert.Equal(108d, page.SearchInput.Editor.Padding.Left);
             page.ViewModel.MoviePilotTabsVisibility = Visibility.Collapsed;
             page.Apply(search: true);
             Assert.Equal(Visibility.Collapsed, page.SourceTabs.Visibility);

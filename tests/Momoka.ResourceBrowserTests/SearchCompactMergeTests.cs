@@ -274,7 +274,7 @@ internal static class SearchCompactMergeTests
         Test("搜索输入：外卡不绘制，不占内边距", () =>
             CheckSearchSurface(Load(sourceRoot, "LibraryPage.xaml")));
 
-        Test("搜索来源：沿用原生下拉、主题亚克力和高对比度回退", () =>
+        Test("搜索来源：闭合时使用次级常规文字，展开沿用原生下拉和高对比度回退", () =>
         {
             CheckSourceStyle(LoadStyles(sourceRoot));
             CheckSourcePalette(XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Theme/Palette.xaml")));
@@ -592,7 +592,9 @@ internal static class SearchCompactMergeTests
         Assert.Equal("Left", Setter("HorizontalAlignment"));
         Assert.Equal("Center", Setter("VerticalAlignment"));
         Assert.Equal("Transparent", Setter("Background"));
-        Assert.Equal("{ThemeResource EgAccentBrush}", Setter("Foreground"));
+        Assert.Equal("{ThemeResource EgTextDimBrush}", Setter("Foreground"));
+        Assert.Equal("Normal", Setter("FontWeight"));
+        Assert.Equal("Left", Setter("HorizontalContentAlignment"));
         Assert.Equal("{ThemeResource EgBorderStrongBrush}", Setter("BorderBrush"));
         Assert.Equal("0,0,1,0", Setter("BorderThickness"));
         Assert.Equal("{StaticResource EgCaptionFontSize}", Setter("FontSize"));

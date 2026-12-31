@@ -84,8 +84,8 @@ internal static class SearchField
                 if (source.Items[i] is ComboBoxItem { Content: TextBlock text })
                     text.Text = SearchHeaderText.Label(i, width);
             }
-            var longLabel = source.SelectedIndex is 1 or 2 or 3 && width >= 520;
-            source.Width = longLabel ? 148 : width < 340 ? 96 : 112;
+            var moviePilot = source.SelectedIndex is 1 or 2 or 3;
+            source.Width = !moviePilot || width < 340 ? 96 : width < 520 ? 112 : 148;
             left = source.Width + 12;
         }
         if (editor.Padding.Left != left) editor.Padding = new Thickness(left, 0, 6, 0);

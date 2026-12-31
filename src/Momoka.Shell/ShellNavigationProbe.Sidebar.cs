@@ -222,6 +222,12 @@ internal sealed partial class ShellNavigationProbe
         Require(source.Items.Count == 5 && source.Items.OfType<ComboBoxItem>().Count() == 5 && source.SelectedIndex == 0,
             "开启 MoviePilot 后标题栏未提供五个来源或未默认选中媒体库");
         await SaveProbeScreenAsync("title-search-source-screen.png");
+        var label = PanelPart<ContentPresenter>(source, "ContentPresenter");
+        var arrow = PanelPart<FrameworkElement>(source, "DropDownGlyph");
+        var leftInset = Bounds(label, shell).Left - box.Left;
+        var rightInset = selector.Right - Bounds(arrow, shell).Right;
+        Require(leftInset > 0 && Math.Abs(leftInset - rightInset) <= 1,
+            $"标题搜索来源左右留白不对称，文字左侧={leftInset}，箭头右侧={rightInset}");
 
         var owner = new ComboBoxAutomationPeer(source);
         var dropdown = owner.GetPattern(PatternInterface.ExpandCollapse) as IExpandCollapseProvider
@@ -272,6 +278,8 @@ internal sealed partial class ShellNavigationProbe
             selector.Left,
             selector.Right,
             selector.Height,
+            leftInset,
+            rightInset,
             sources = source.Items.Count,
             sourcePadding,
             immediateResults = search.ViewModel.Cards.Count,

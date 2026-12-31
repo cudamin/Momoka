@@ -436,14 +436,16 @@
         <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="MinWidth" Value="0" />
+        <!-- 闭合项按内容宽度靠左。外距 3 加内距 11，与原生下拉箭头的右距 14 对齐。 -->
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="Margin" Value="3,0,0,0" />
+        <Setter Property="Padding" Value="11,0,0,0" />
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{ThemeResource EgAccentBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource EgTextDimBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource EgBorderStrongBrush}" />
         <Setter Property="BorderThickness" Value="0,0,1,0" />
-        <Setter Property="Padding" Value="8,0,4,0" />
         <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontWeight" Value="Normal" />
     </Style>
 
     <Style x:Key="EgSelectionItemStyle" TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
