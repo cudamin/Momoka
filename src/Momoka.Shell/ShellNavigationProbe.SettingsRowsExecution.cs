@@ -37,18 +37,72 @@ internal sealed record SettingsRowsProbeExecution(
     [property: JsonPropertyName("lastBeganAt")] long LastBeganAt,
     [property: JsonPropertyName("lastEndedAt")] long LastEndedAt)
 {
+    [JsonPropertyName("lastTurnAt")]
+    public long LastTurnAt { get; init; }
+    [JsonPropertyName("lastPreparedAt")]
+    public long LastPreparedAt { get; init; }
+    [JsonPropertyName("lastReadyFrameAt")]
+    public long LastReadyFrameAt { get; init; }
+    [JsonPropertyName("copyPreparation")]
+    public SettingsRowsMotion.CopyPreparation CopyPreparation { get; init; }
+
     internal static SettingsRowsProbeExecution Read(SettingsRowsMotion motion) => new(
         // 历史回执含外接合成轨道数。当前设置行仅用 Storyboard，兼容字段固定为零，另记实际淡变数。
         motion.LastPath, motion.LastFallbackReason, motion.LastTrackCount, 0, motion.LastOpacityCount,
         motion.LastDurationMs, motion.LastGhostCount, motion.LastMovedSections,
         motion.AddedFromOpacity, motion.RemovedAtReverseOpacity, motion.LastQueuedAt, motion.LastLayoutAt,
-        motion.LastBeganAt, motion.LastEndedAt);
+        motion.LastBeganAt, motion.LastEndedAt)
+    {
+        LastTurnAt = motion.LastTurnAt,
+        LastPreparedAt = motion.LastPreparedAt,
+        LastReadyFrameAt = motion.LastReadyFrameAt,
+        CopyPreparation = motion.LastCopyPreparation
+    };
 
     internal bool IsWaitingForStart(long start, long input, int copies) =>
         start <= LastQueuedAt && LastQueuedAt <= input && LastBeganAt == 0 && LastEndedAt == 0
         && LastFallbackReason is null && LastGhostCount == copies && LastPath == "Static"
         && LastTrackCount == 0 && LastOpacityCount == 0 && LastCompositionCount == 0 && LastDurationMs == 0
         && (copies == 0 ? LastLayoutAt == 0 : LastQueuedAt <= LastLayoutAt && LastLayoutAt <= input);
+
+    // 从收起态出发。允许输入到显示有延迟，但两次折返必须能在实屏上分别识别。
+    internal static bool HasTwoTurns(long start, long close, long reopen, (long At, int Top)[] frames)
+    {
+        if (frames.Length < 5 || frames[0].At >= start || start >= close || close >= reopen) return false;
+        var bottom = frames[^1].Top;
+        var top = frames[0].Top;
+        var peak = top;
+        var trough = bottom;
+        var phase = 0;
+        for (var i = 1; i < frames.Length; i++)
+        {
+            var (at, y) = frames[i];
+            if (at <= frames[i - 1].At || y < top - 2 || y > bottom + 2) return false;
+            if (phase == 0 && y > top + 2)
+            {
+                if (at < start || at >= reopen) return false;
+                phase = 1;
+            }
+            if (phase == 1)
+            {
+                peak = Math.Max(peak, y);
+                if (peak >= bottom - 2) return false;
+                if (y >= peak - 2) continue;
+                if (at < close) return false;
+                phase = 2;
+            }
+            if (phase == 2)
+            {
+                trough = Math.Min(trough, y);
+                if (trough <= top + 2) return false;
+                if (y <= trough + 2) continue;
+                if (at < reopen || y >= bottom - 2) return false;
+                phase = 3;
+            }
+            else if (phase == 3 && y < frames[i - 1].Top - 2) return false;
+        }
+        return phase == 3;
+    }
 
     // 独立按实屏两端和固定 100 ms 时长复算。只接受中间 30% 时间窗内的真实交接，拒绝触底再展开。
     internal static bool IsReducedMidpoint(double? firstMs, double? inputMs, double? turnMs, int? collapsedTop,
@@ -245,6 +299,11 @@ internal readonly record struct SettingsFocusReading(SettingsFocusBounds Bounds,
 
     internal bool KeyboardEvidence(bool comparable, SettingsFocusEdges edges) =>
         Input.DeliveredToIsland && AcceptsFocus(false, comparable, edges);
+
+    // 程序激活按 GettingFocus 的实际设备判读。鼠标模式仍要求原控件接键，键盘模式须有四边提示。
+    internal bool ActivationEvidence(bool mouseActivation, bool comparable, SettingsFocusEdges edges) =>
+        Input.DeliveredToIsland && comparable
+        && (FocusState == "Keyboard" ? edges.Visible : mouseActivation && FocusState == "Pointer");
 
     internal bool Matches(SettingsFocusReading after, string foreground, string owner) =>
         this == after && Primary && Loaded && Foreground == foreground && Owner == owner;
