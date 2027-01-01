@@ -14,6 +14,39 @@ internal static class ImageIdentityTests
 
     public static void Register()
     {
+        Case("图片身份：旧版名称与缓存文件跨版本直读，原图、章节与损坏恢复共用同一键", async () =>
+        {
+            using var fixture = new Fixture();
+            await fixture.Select("https://a.invalid/Media", "u");
+            var scope = fixture.Session.Capture();
+            string[] tags = ["", "a-B", "a/b?g=1&z=2", "中文 🎬", "\u0000\\\"\\r", new string('集', 4096)];
+            foreach (var user in new[] { "u", "甲", "U" })
+            foreach (var id in new[] { "same", "同名/🎥", "A?b=1&x=2" })
+            foreach (var type in new[] { "Primary", "Chapter0", "Thumb" })
+            foreach (var tag in tags)
+            foreach (var width in new[] { 0, 170, 200, 320, 400 })
+            {
+                var connection = scope.Connection with { UserId = user };
+                var legacy = LegacyKey(connection, id, type, tag, width);
+                Assert.Equal(legacy, EmbyImageStore.CacheKey(connection, id, type, tag, width));
+            }
+
+            var poster = fixture.LegacyPath(scope, "Primary", "中文 🎬");
+            var chapter = fixture.LegacyPath(scope, "Chapter0", "untagged");
+            await File.WriteAllTextAsync(poster, "old");
+            await File.WriteAllTextAsync(chapter, "chapter");
+            Assert.Equal("old", Text(await fixture.Get("中文 🎬")));
+            Assert.Equal("chapter", Text(await fixture.Store.GetChapterAsync(scope, "same", 0, null, 320, None)));
+            Assert.Equal(0, fixture.Transport.Images.Count);
+            var repaired = await fixture.Store.GetDecodedAsync(scope, "same", "Primary", "中文 🎬", 320,
+                bytes => Task.FromResult<string?>(Text(bytes) == "old" ? throw new InvalidDataException() : Text(bytes)), None);
+            Assert.Equal("a.invalid/u", repaired);
+            Assert.Equal(repaired, await File.ReadAllTextAsync(poster));
+            Assert.Equal(repaired, Text(await fixture.Get("中文 🎬")));
+            Assert.Equal("chapter", await File.ReadAllTextAsync(chapter));
+            Assert.Equal(1, fixture.Transport.Images.Count);
+        });
+
         Case("图片身份：不同服务器的相同条目标签不共用磁盘缓存", async () =>
         {
             using var fixture = new Fixture();
@@ -140,6 +173,16 @@ internal static class ImageIdentityTests
         });
     }
 
+    private static string LegacyKey(EmbyConnection connection, string id, string type, string tag, int width)
+    {
+        var identity = System.Text.Json.JsonSerializer.Serialize(new[]
+        {
+            connection.ApiBase.AbsoluteUri, connection.UserId, id, type, tag,
+            width.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        });
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(identity))) + ".img";
+    }
+
     private static string Text(byte[]? bytes) => bytes is null ? "" : Encoding.UTF8.GetString(bytes);
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
     private static void Case(string name, Func<Task> run) =>
@@ -175,6 +218,9 @@ internal static class ImageIdentityTests
             _settings.Servers.Add(server);
             Assert.True(await Session.TryRestoreAsync(server, account, None));
         }
+
+        public string LegacyPath(EmbySessionScope scope, string type, string tag) =>
+            Path.Combine(_temp.FullName, "images", LegacyKey(scope.Connection, "same", type, tag, 320));
 
         public Task<byte[]?> Get(string tag = "same") => Store.GetAsync("same", "Primary", tag, 320, None);
 

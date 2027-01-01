@@ -1,6 +1,5 @@
 using System.Net;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Momoka.Diagnostics;
 using Momoka.Infrastructure;
@@ -158,13 +157,15 @@ public sealed class EmbyImageStore
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(decode);
-        var bytes = await GetAsync(scope, itemId, imageType, tag, width, cancellationToken).ConfigureAwait(true);
-        if (bytes is null || bytes.Length == 0) return null;
-        var rejected = bytes;
         var key = CacheKey(scope.Connection, itemId, imageType, tag, width);
-        var path = Path.Combine(_directory, key);
+        byte[]? rejected = null;
         for (var attempt = 0; ; attempt++)
         {
+            var bytes = await Fetch(scope, key,
+                (client, token) => client.GetImageBytesAsync(itemId, imageType, tag, width, token),
+                $"{itemId}/{imageType}", cancellationToken, recover: attempt > 0).ConfigureAwait(true);
+            if (bytes is null || bytes.Length == 0) return null;
+            rejected ??= bytes;
             try
             {
                 scope.ThrowIfUnavailable();
@@ -175,7 +176,7 @@ public sealed class EmbyImageStore
                 scope.ThrowIfUnavailable();
                 cancellationToken.ThrowIfCancellationRequested();
                 if (image is not null && (attempt > 0 || _recoveryBytes.TryGetValue(bytes, out _)))
-                    await UpdateRejectedCacheAsync(scope, path, rejected, bytes, cancellationToken).ConfigureAwait(true);
+                    await UpdateRejectedCacheAsync(scope, key, rejected, bytes, cancellationToken).ConfigureAwait(true);
                 scope.ThrowIfUnavailable();
                 cancellationToken.ThrowIfCancellationRequested();
                 return image;
@@ -185,26 +186,13 @@ public sealed class EmbyImageStore
                 scope.ThrowIfUnavailable();
                 cancellationToken.ThrowIfCancellationRequested();
                 if (ImageDecodeFailure.ProvesInvalidData(error))
-                    await UpdateRejectedCacheAsync(scope, path, bytes, replacement: null, cancellationToken).ConfigureAwait(true);
+                    await UpdateRejectedCacheAsync(scope, key, bytes, replacement: null, cancellationToken).ConfigureAwait(true);
                 if (attempt > 0) throw;
             }
-
-            scope.ThrowIfUnavailable();
-            cancellationToken.ThrowIfCancellationRequested();
-            // Bypass the rejected disk value, but use the same in-flight table as a normal cache miss.
-            // A caller arriving after invalidation must join this download, not start a duplicate GET.
-            // Canceling one caller cancels only its wait; recovery bytes are persisted after decoding.
-            using var demand = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, scope.Lifetime);
-            bytes = await _downloads.RunAsync(key, shared => DownloadAsync(scope,
-                (client, token) => client.GetImageBytesAsync(itemId, imageType, tag, width, token),
-                $"{itemId}/{imageType}", path, shared, persist: false), demand.Token).ConfigureAwait(true);
-            scope.ThrowIfUnavailable();
-            cancellationToken.ThrowIfCancellationRequested();
-            if (bytes is null || bytes.Length == 0) return null;
         }
     }
 
-    private Task UpdateRejectedCacheAsync(EmbySessionScope scope, string path, byte[] rejected,
+    private Task UpdateRejectedCacheAsync(EmbySessionScope scope, string key, byte[] rejected,
         byte[]? replacement, CancellationToken cancellationToken) => Task.Run(() =>
     {
         lock (_cacheGate)
@@ -213,6 +201,7 @@ public sealed class EmbyImageStore
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
+                var path = Path.Combine(_directory, key);
                 // Coordinate our own writers; stale decodes cannot delete a newer value or overwrite it
                 // with a delayed recovery. Missing paths may receive only a successfully decoded value.
                 if (File.Exists(path))
@@ -258,7 +247,8 @@ public sealed class EmbyImageStore
         string key,
         Func<EmbyClient, CancellationToken, Task<byte[]>> download,
         string description,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool recover = false)
     {
         scope.ThrowIfUnavailable();
         cancellationToken.ThrowIfCancellationRequested();
@@ -267,7 +257,9 @@ public sealed class EmbyImageStore
         // A hit is a file read, and it used to be a synchronous one — on the UI thread, because that is
         // who asks. A screen of forty cards therefore stopped forty times waiting on the disk, which is
         // exactly the stutter a fast scroll showed. Off the thread, the scroll keeps moving.
-        if (await ReadCachedAsync(path, cancellationToken).ConfigureAwait(false) is { } cached)
+        // Recovery bypasses the rejected disk value but joins ordinary cache misses. Only a
+        // successful decode may persist the recovered bytes. Each caller cancels only its own wait.
+        if (!recover && await ReadCachedAsync(path, cancellationToken).ConfigureAwait(false) is { } cached)
         {
             NavigationTiming.Mark("image-hit");
             // 看过一眼就把这张的时间戳往前推 —— 淘汰按的就是这个时间（见 Prune）。不这么做的话「最旧」说的是
@@ -286,9 +278,9 @@ public sealed class EmbyImageStore
         // download belongs to nobody, so a caller that walks away no longer empties the answer the
         // caller beside it was waiting for.
         using var demand = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, scope.Lifetime);
-        NavigationTiming.Mark("image-download");
+        if (!recover) NavigationTiming.Mark("image-download");
         var bytes = await _downloads
-            .RunAsync(key, shared => DownloadAsync(scope, download, description, path, shared), demand.Token)
+            .RunAsync(key, shared => DownloadAsync(scope, download, description, path, shared, persist: !recover), demand.Token)
             .ConfigureAwait(false);
         scope.ThrowIfUnavailable();
         cancellationToken.ThrowIfCancellationRequested();
@@ -301,7 +293,7 @@ public sealed class EmbyImageStore
         string description,
         string path,
         CancellationToken cancellationToken,
-        bool persist = true)
+        bool persist)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -416,12 +408,12 @@ public sealed class EmbyImageStore
     /// <summary>磁盘和解码缓存共用的身份键；令牌轮换不换图，服务器路径及账号必须区分。</summary>
     public static string CacheKey(EmbyConnection connection, string itemId, string imageType, string tag, int width)
     {
-        var identity = JsonSerializer.Serialize(new[]
+        var identity = JsonSerializer.SerializeToUtf8Bytes(new[]
         {
             connection.ApiBase.AbsoluteUri, connection.UserId, itemId, imageType, tag,
             width.ToString(System.Globalization.CultureInfo.InvariantCulture)
         });
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity))) + ".img";
+        return Convert.ToHexStringLower(SHA256.HashData(identity)) + ".img";
     }
 
     /// <summary>
