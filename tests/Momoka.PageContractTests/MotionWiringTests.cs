@@ -924,6 +924,27 @@ internal static class MotionWiringTests
             Assert.Contains("_storeTrailerFailed = null;", retry);
             Assert.Contains("Update();", retry);
         });
+        Test("商店预告换片只在清空旧画刷后布局，同条目和失败条目不重开播放器", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var source = File.ReadAllText(Path.Combine(views, "StoreTrailerController.cs")).Replace("\r\n", "\n");
+            var start = Between(source, "    internal void Start(EmbyItem subject)", "\n    }\n");
+            var current = start.IndexOf("var current = ReferenceEquals(subject, _storeTrailerSubject);", StringComparison.Ordinal);
+            Assert.True(current >= 0);
+            Assert.DoesNotContain("Layout();", start[..current]);
+            var stop = start.IndexOf("StopStoreTrailer();", StringComparison.Ordinal);
+            Assert.True(stop > current);
+            Assert.Contains("if (current || ReferenceEquals(subject, _storeTrailerFailed))\n        {\n            Layout();", start[current..stop]);
+            Assert.Contains("return;", start[current..stop]);
+            Assert.Equal(1, Occurrences(start[..stop], "Layout();"));
+            Assert.Contains("StopStoreTrailer();\n        Layout();\n        _storeTrailerSubject = subject;", start);
+            Assert.Equal(1, Occurrences(start[stop..], "Layout();"));
+            Assert.Equal(1, Occurrences(start, "StartStoreTrailerAsync("));
+            var prepare = Between(source, "    private async Task StartStoreTrailerAsync(", "\n    }\n");
+            Assert.Contains("Layout();\n            if (preview is null)", prepare);
+            var reveal = Between(source, "    private void RevealStoreTrailer()", "\n    }\n");
+            Assert.Contains("Layout();\n        _storeTrailerOpened = true;", reveal);
+        });
         Test("商店预告只在媒体详情监听音轨，只在订阅详情将找不到来源记为失败", () =>
         {
             var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
@@ -961,8 +982,8 @@ internal static class MotionWiringTests
 
                 // 淡入途中再进 UpdateStoreTrailer（同一条目的布局刷新）不抢先收剧照。
                 Assert.Contains("CoversBackdrop => " + prefix + "Opened && " + prefix + "Presence?.Revealing != true;", source);
-                Assert.Contains("CoversBackdrop) backdrop.Visibility = Visibility.Collapsed;",
-                    Between(source, "        if (ReferenceEquals(subject, " + prefix + "Subject))", "return;"));
+                Assert.Contains("if (current && CoversBackdrop) backdrop.Visibility = Visibility.Collapsed;",
+                    Between(source, "var current = ReferenceEquals(subject, " + prefix + "Subject);", "return;"));
 
                 // 当场收（换条目、离页、失败、窄窗）先停掉进出，待报的回调作废，剧照照旧摆回。
                 var stop = Between(source, "    internal void StopStoreTrailer()", "\n    }\n");

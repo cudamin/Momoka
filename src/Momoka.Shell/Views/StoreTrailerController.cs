@@ -162,14 +162,14 @@ internal sealed class StoreTrailerController(FrameworkElement page, PageViewMode
 
     internal void Start(EmbyItem subject)
     {
-        Layout();
-
-        if (ReferenceEquals(subject, _storeTrailerSubject))
+        var current = ReferenceEquals(subject, _storeTrailerSubject);
+        if (current || ReferenceEquals(subject, _storeTrailerFailed))
         {
-            if (CoversBackdrop) backdrop.Visibility = Visibility.Collapsed;
+            Layout();
+            if (current && CoversBackdrop) backdrop.Visibility = Visibility.Collapsed;
             return;
         }
-        if (ReferenceEquals(subject, _storeTrailerFailed)) return;
+        // 换片会清空两张画刷，先释放旧画面，避免刚画好就丢弃。
         StopStoreTrailer();
         Layout();
         _storeTrailerSubject = subject;
