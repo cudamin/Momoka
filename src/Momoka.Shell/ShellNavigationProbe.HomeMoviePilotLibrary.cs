@@ -253,13 +253,17 @@ internal sealed partial class ShellNavigationProbe
                                             .Where(poster => ReferenceEquals(poster.Card, item)).ToArray();
                                         var hosts = holders.Select(poster => Get<ContentPresenter>(poster, "LibraryCoverHost")).ToArray();
                                         var images = hosts.SelectMany(host => Descendants(host).OfType<Image>()).ToArray();
+                                        var scroller = Get<ScrollView>(strip, "Scroller");
                                         return $"{preset} {libraryId} -> {item.Item.Id}: imageServiceUnavailable={unavailable}, returned={restored},"
                                             + $" retainedCard={ReferenceEquals(item, previousCards[item.Item.Id])}, reusedImages={item.HomeLibraryCoverImages.SequenceEqual(previousPictures[item.Item.Id])},"
                                             + $" extraImageReads={server.ImageRequests.Count - imageReads},"
                                             + $" preset={item.HomeLibraryCoverPreset ?? "null"}, posters={item.HomeLibraryCoverImages.Count}, holders={holders.Length},"
                                             + $" hosts={string.Join(",", hosts.Select(host => host.Content?.GetType().Name ?? "null"))},"
                                             + $" sources={images.Length}, distinctSources={images.Select(image => image.Source).Distinct().Count()},"
-                                            + $" sourcesMatch={images.All(image => image.Source is BitmapImage bitmap && item.HomeLibraryCoverImages.Contains(bitmap))}";
+                                            + $" sourcesMatch={images.All(image => image.Source is BitmapImage bitmap && item.HomeLibraryCoverImages.Contains(bitmap))},"
+                                            + $" scroll={scroller.State}, width={scroller.ViewportWidth}, strip={strip.ActualWidth}, offset={scroller.HorizontalOffset},"
+                                            + $" visible={VisibleInStrip(strip, item)}, ready={holders.All(poster => SubscriptionCoverReady(poster, preset))},"
+                                            + $" hostOpacity={string.Join(",", hosts.Select(host => host.Opacity))}, imageOpacity={string.Join(",", images.Select(image => image.Opacity).Distinct())}";
                                     }));
                                 if (!restored)
                                     await SaveProbeScreenAsync($"mp-library-cover-{preset}-{suffix}-return-failed-screen.png");

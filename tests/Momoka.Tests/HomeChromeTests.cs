@@ -98,11 +98,16 @@ internal static class HomeChromeTests
 
             var subscriptions = XDocument.Load(Path.Combine(Root(),
                 "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionsView.xaml"));
-            var strips = subscriptions.Descendants().Where(element => element.Name.LocalName == "ShelfStrip").ToArray();
-            Assert.Equal(2, strips.Length);
-            Assert.True(strips.All(element =>
-                    element.Attribute("DragPaging")?.Value == "{x:Bind Row.DragPaging, Mode=OneWay}"),
+            var row = page.Descendants().Single(element => element.Name.LocalName == "MoviePilotSubscriptionsView");
+            Assert.Equal("{x:Bind}", row.Attribute("Row")?.Value);
+            var strip = subscriptions.Descendants().Single(element => element.Name.LocalName == "ShelfStrip");
+            Assert.Equal("{x:Bind Row.DragPaging, Mode=OneWay}", strip.Attribute("DragPaging")?.Value,
                 "订阅两排没有跟随主页的拖拽翻页开关");
+            Assert.Equal("{x:Bind Row.Cards, Mode=OneWay}", strip.Attribute("ItemsSource")?.Value);
+            Assert.Equal("{x:Bind Row.Title, Mode=OneWay}", subscriptions.Descendants()
+                .Single(element => element.Name.LocalName == "ShelfHead").Attribute("Title")?.Value);
+            Assert.False(subscriptions.Descendants().Any(element => element.Name.LocalName == "Button"),
+                "主页订阅排不应提供独立刷新按钮");
 
             var model = File.ReadAllText(Path.Combine(Root(),
                 "src", "Momoka.Shell", "ViewModels", "HomeViewModel.cs"));

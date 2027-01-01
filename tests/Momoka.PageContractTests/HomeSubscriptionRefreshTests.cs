@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Momoka.Configuration;
+using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;
 using static Momoka.Tests.TestHarness;
@@ -10,6 +11,36 @@ namespace Momoka.Tests
     {
         internal static void Register()
         {
+            Test("主页订阅两排共享一次读取，标题各自导航，拖动翻页同时开关，离页后均失效", () =>
+            {
+                using var client = new MoviePilotClient();
+                using var service = Service(client);
+                var owner = new MoviePilotHomeSubscriptions();
+                var destinations = new List<string>();
+                try
+                {
+                    owner.Attach(service, null);
+                    owner.UseLibrary(destinations.Add);
+                    Assert.True(ReferenceEquals(owner.ViewModel.Movies, owner.Movies.Cards));
+                    Assert.True(ReferenceEquals(owner.ViewModel.Series, owner.Series.Cards));
+                    Assert.Equal(HomeLayout.FixedTitle(HomeLayout.MoviePilotMovies), owner.Movies.Title);
+                    Assert.Equal(HomeLayout.FixedTitle(HomeLayout.MoviePilotSeries), owner.Series.Title);
+                    foreach (var enabled in new[] { false, true, false })
+                    {
+                        owner.ApplyDragPaging(enabled);
+                        Assert.Equal(enabled, owner.Movies.DragPaging);
+                        Assert.Equal(enabled, owner.Series.DragPaging);
+                    }
+                    owner.Series.OpenLibrary();
+                    owner.Movies.OpenLibrary();
+                    owner.CancelForNavigation();
+                    owner.Movies.OpenLibrary();
+                    owner.Series.OpenLibrary();
+                    Assert.True(destinations.SequenceEqual(new[] { HomeLayout.MoviePilotSeries, HomeLayout.MoviePilotMovies }));
+                    Assert.Equal(1, owner.ViewModel.Reloads);
+                }
+                finally { owner.Release(); }
+            });
             Test("订阅属主首次加载后停留三分钟不再自动读取", () =>
             {
                 using var client = new MoviePilotClient();

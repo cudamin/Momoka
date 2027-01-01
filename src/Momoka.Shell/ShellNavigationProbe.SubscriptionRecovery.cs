@@ -11,7 +11,7 @@ internal sealed partial class ShellNavigationProbe
     {
         using var server = new SubscriptionProbeServer { Poster = await FixtureImageAsync(), FailedImageUrl = "https://poster.invalid/1.png" };
         var (_, service) = SubscriptionService(server);
-        var view = new MoviePilotSubscriptionsView();
+        var view = new SubscriptionRows();
         _root.Children.Add(view);
         view.Attach(service, null);
         try

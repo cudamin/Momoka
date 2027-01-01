@@ -165,7 +165,7 @@ internal static class MoviePilotPopularTests
             var end = source.IndexOf("private void OnLibraryRequested(", start, StringComparison.Ordinal);
             Assert.True(start >= 0 && end > start, "主页订阅缺少普通封面入口");
             var open = source[start..end];
-            Assert.Contains("var source = Source;", open);
+            Assert.Contains("Row?.Owner is not { } source", open);
             Assert.Contains("!source.ViewModel.Owns(card)", open);
             Assert.True(open.IndexOf("source.ViewModel.Owns(card)", StringComparison.Ordinal)
                 < open.IndexOf("MoviePilotPosterTransition.Navigate(", StringComparison.Ordinal),
@@ -178,7 +178,8 @@ internal static class MoviePilotPopularTests
             Assert.Contains("() => source.Open(card)", open);
             Assert.DoesNotContain("MoviePilotPosterTransition", source[..start] + source[end..],
                 "悬停预览详情、编辑与菜单入口保持普通导航");
-            Assert.Contains("private void Open(MoviePilotSubscriptionCard card) => Source.Open(card);", source);
+            Assert.Contains("Row?.Owner.Open(card);", source[end..]);
+            Assert.Contains("MoviePilotSubscriptionMenu.Create(this, source.ViewModel, card, () => source.Open(card), source.Service)", source[end..]);
             var view = XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Views/MoviePilotSubscriptionsView.xaml"));
             var poster = view.Descendants().Single(element => element.Name.LocalName == "MoviePilotSubscriptionPoster");
             Assert.Equal("OnPosterOpen", (string?)poster.Attribute("OpenRequested"));

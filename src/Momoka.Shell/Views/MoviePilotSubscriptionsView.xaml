@@ -19,10 +19,9 @@
         </DataTemplate>
     </UserControl.Resources>
     <StackPanel Spacing="{StaticResource EgSpaceM}" Visibility="{x:Bind ViewModel.Visible, Mode=OneWay}">
-      <StackPanel Spacing="{StaticResource EgSpaceM}" Visibility="{x:Bind MoviesVisible(ViewModel.MoviesVisibility, ViewModel.NoticeOpen), Mode=OneWay}">
         <Grid>
-            <local:ShelfHead x:Name="MoviesHead" Note="{x:Bind ViewModel.MoviesNote, Mode=OneWay}" Offer="True" Invoked="OnLibraryRequested" />
-            <Button x:Uid="MoviePilotSubscriptionsView_RefreshSubscriptions" x:Name="RefreshSubscriptions" HorizontalAlignment="Right" Content="刷新订阅" Visibility="Collapsed" Style="{StaticResource EgSecondaryButtonStyle}" Command="{x:Bind ViewModel.RefreshCommand}" />
+            <local:ShelfHead Title="{x:Bind Row.Title, Mode=OneWay}" Offer="True" Invoked="OnLibraryRequested"
+                Note="{x:Bind CategoryNote(ViewModel.MoviesNote, ViewModel.SeriesNote), Mode=OneWay}" />
             <!-- 加载条覆盖标题下沿，不额外撑高整排，避免触发主页媒体库自动换位。 -->
             <ProgressBar Style="{StaticResource EgActivityBarStyle}" IsIndeterminate="True" VerticalAlignment="Bottom" IsHitTestVisible="False"
                 Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
@@ -30,22 +29,8 @@
         <InfoBar IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}" Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"
             Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}"
             Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}" />
-        <local:ShelfStrip x:Name="MovieSubscriptions" DragPaging="{x:Bind Row.DragPaging, Mode=OneWay}" ItemsSource="{x:Bind ViewModel.Movies, Mode=OneWay}" ItemTemplate="{StaticResource SubscriptionTemplate}"
-            ItemSpacing="18" PictureHeight="255" Visibility="{x:Bind ViewModel.MoviesVisibility, Mode=OneWay}" />
-      </StackPanel>
-      <StackPanel Spacing="{StaticResource EgSpaceM}" Visibility="{x:Bind SeriesVisible(ViewModel.SeriesVisibility, ViewModel.NoticeOpen), Mode=OneWay}">
-        <Grid>
-            <local:ShelfHead x:Name="SeriesHead" Note="{x:Bind ViewModel.SeriesNote, Mode=OneWay}" Offer="True" Invoked="OnLibraryRequested" />
-            <Button x:Uid="MoviePilotSubscriptionsView_RefreshSeriesSubscriptions" x:Name="RefreshSeriesSubscriptions" HorizontalAlignment="Right" Content="刷新订阅" Visibility="Collapsed"
-                Style="{StaticResource EgSecondaryButtonStyle}" Command="{x:Bind ViewModel.RefreshCommand}" />
-            <ProgressBar Style="{StaticResource EgActivityBarStyle}" IsIndeterminate="True" VerticalAlignment="Bottom" IsHitTestVisible="False"
-                Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
-        </Grid>
-        <InfoBar IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}" Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"
-            Visibility="{x:Bind SeriesNoticeVisibility(ViewModel.NoticeVisibility), Mode=OneWay}"
-            Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}" />
-        <local:ShelfStrip x:Name="SeriesSubscriptions" DragPaging="{x:Bind Row.DragPaging, Mode=OneWay}" ItemsSource="{x:Bind ViewModel.Series, Mode=OneWay}" ItemTemplate="{StaticResource SubscriptionTemplate}"
-            ItemSpacing="18" PictureHeight="255" Visibility="{x:Bind ViewModel.SeriesVisibility, Mode=OneWay}" />
-      </StackPanel>
+        <local:ShelfStrip DragPaging="{x:Bind Row.DragPaging, Mode=OneWay}" ItemsSource="{x:Bind Row.Cards, Mode=OneWay}"
+            ItemTemplate="{StaticResource SubscriptionTemplate}" ItemSpacing="18" PictureHeight="255"
+            Visibility="{x:Bind StripVisibility(ViewModel.MoviesVisibility, ViewModel.SeriesVisibility), Mode=OneWay}" />
     </StackPanel>
 </UserControl>

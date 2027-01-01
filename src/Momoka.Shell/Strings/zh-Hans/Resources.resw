@@ -3171,12 +3171,6 @@
   <data name="MoviePilotSubscriptionPopularView_LoadMore.Content" xml:space="preserve">
     <value>加载更多</value>
   </data>
-  <data name="MoviePilotSubscriptionsView_RefreshSubscriptions.Content" xml:space="preserve">
-    <value>刷新订阅</value>
-  </data>
-  <data name="MoviePilotSubscriptionsView_RefreshSeriesSubscriptions.Content" xml:space="preserve">
-    <value>刷新订阅</value>
-  </data>
   <data name="MoviePilotSubscriptionWallCard_CardMore.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>订阅管理</value>
   </data>

@@ -13,6 +13,34 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    // 与首页一样，两排由同一份订阅读取驱动。检查台可直接挂载这两排，无需创建完整首页。
+    private sealed class SubscriptionRows : UserControl
+    {
+        private readonly MoviePilotHomeSubscriptions _owner = new();
+        internal MoviePilotSubscriptionsViewModel ViewModel => _owner.ViewModel;
+
+        internal SubscriptionRows()
+        {
+            Content = new StackPanel
+            {
+                Spacing = PanelToken<double>("EgSpaceM"),
+                Children =
+                {
+                    new MoviePilotSubscriptionsView { Row = _owner.Movies },
+                    new MoviePilotSubscriptionsView { Row = _owner.Series }
+                }
+            };
+        }
+
+        internal void Attach(MoviePilotService service, Action<MoviePilotSubscription>? open)
+        {
+            _owner.Attach(service, open);
+            ViewModel.UseConfirm(ConfirmDialog.ForLibrary(this, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
+        }
+
+        internal void Release() => _owner.Release();
+    }
+
     private async Task MoviePilotSubscriptionsAsync()
     {
         using var server = new SubscriptionProbeServer();
@@ -22,7 +50,7 @@ internal sealed partial class ShellNavigationProbe
         server.Items[4]["last_update"] = DateTimeOffset.Now.AddDays(-4).ToString("O");
         server.Items[1]["name"] = "这是一个需要超过两行才能完整显示的电影订阅长标题，保留年份也不应该被遮挡";
         var (settings, service) = SubscriptionService(server);
-        var view = new MoviePilotSubscriptionsView();
+        var view = new SubscriptionRows();
         var scroll = new ScrollViewer { Content = view, Padding = new Thickness(28) };
         var host = new Page { Content = scroll, Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window)) };
         _root.Children.Add(host);
@@ -43,10 +71,39 @@ internal sealed partial class ShellNavigationProbe
             var vm = view.ViewModel;
             await UntilAsync(() => vm.IsReady);
             Require(vm.Movies.Count == 3 && vm.Series.Count == 2, "订阅没有分成电影和电视剧：" + vm.NoticeMessage);
-            Require(((StackPanel)view.Content).Visibility == Visibility.Visible, "订阅读回来了，板块却没有出现");
-            Require(Get<Button>(view, "RefreshSubscriptions").Visibility == Visibility.Collapsed
-                && Get<Button>(view, "RefreshSeriesSubscriptions").Visibility == Visibility.Collapsed,
+            await LayoutAsync(scroll);
+            var rows = Descendants(view).OfType<MoviePilotSubscriptionsView>().ToArray();
+            Require(rows.Length == 2 && rows.All(row => row.IsLoaded && row.ActualHeight > 0
+                && row.Content is StackPanel { Visibility: Visibility.Visible } && ReferenceEquals(row.ViewModel, vm)),
+                "订阅读回来了，两排没有同时出现或没有共用一份数据");
+            Require(!Descendants(view).OfType<Button>().Any(button => button.Visibility == Visibility.Visible
+                && (ReferenceEquals(button.Command, vm.RefreshCommand) || button.Content as string == "刷新订阅")),
                 "主页订阅标题旁仍然露出「刷新订阅」");
+            var reads = server.SubscriptionReads;
+            foreach (var enabled in new[] { true, false })
+            {
+                rows[0].Row!.Owner.ApplyDragPaging(enabled);
+                await LayoutAsync(scroll);
+                foreach (var row in rows)
+                {
+                    var head = Descendants(row).OfType<ShelfHead>().Single();
+                    var strip = Descendants(row).OfType<ShelfStrip>().Single();
+                    var movies = row.Row!.Key == HomeLayout.MoviePilotMovies;
+                    Require(head.Title == HomeLayout.FixedTitle(row.Row.Key) && head.Note == (movies ? vm.MoviesNote : vm.SeriesNote)
+                        && strip.DragPaging == enabled && strip.Visibility == Visibility.Visible && strip.ActualHeight > 0
+                        && ReferenceEquals(strip.ItemsSource, movies ? vm.Movies : vm.Series)
+                        && !ReferenceEquals(strip.ItemsSource, movies ? vm.Series : vm.Movies),
+                        "电影与电视剧标题、读数、拖动开关或封面来源串排");
+                }
+            }
+            Require(rows.Select(row => row.Row!.Key).ToHashSet().SetEquals([HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries]),
+                "缺少电影或电视剧订阅排");
+            var notices = rows.Select(row => Descendants(row).OfType<InfoBar>().Single()).ToArray();
+            vm.NoticeOpen = true;
+            await UntilAsync(() => notices.All(bar => bar.IsOpen && bar.Visibility == Visibility.Visible));
+            notices[1].IsOpen = false;
+            await UntilAsync(() => !vm.NoticeOpen && notices.All(bar => !bar.IsOpen && bar.Visibility == Visibility.Collapsed));
+            Require(server.SubscriptionReads == reads && server.Writes.Count == 0, "开关拖动或关闭提示重复读写订阅");
             foreach (var width in new[] { 1240, 760 })
             {
                 ResizeInspect(width, 1000); await LayoutAsync(scroll);
