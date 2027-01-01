@@ -652,7 +652,7 @@ internal static class HomeLibraryCoverTests
                 ((IDictionary)Field(home, "_moviePilotLibraries")!)[id] = entry;
                 shell.Invoke(home, "SyncLibraryCovers");
                 Assert.Equal(HomeLibraryCoverPresets.Wall, shell.Get<string?>(card, "HomeLibraryCoverPreset"));
-                Assert.True((bool)Field(card, "_homeLibraryCoverFromOwner")!, "订阅入口的预设图应由属主提供");
+                Assert.True(Field(card, "_homeLibraryCoverOwnerImages") is Array { Length: 0 }, "订阅入口取图失败仍由属主提供");
                 Assert.Equal(0, ((IReadOnlyList<ArtworkRef>)Field(card, "_homeLibraryCoverArtwork")!).Count);
                 Assert.True(shell.Get<object>(card, "Poster") is null, "不能留下会被复制九份的合成封面");
                 var failedAt = entryType.GetProperty("TileFailedAt", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;

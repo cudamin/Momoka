@@ -1011,13 +1011,13 @@ public sealed partial class CardItem : INotifyPropertyChanged
         // 重排时容器可能再发 Loaded / 换卡通知。已有画面继续显示，不能借 Ensure 绕过停拖防抖；
         // 首张仍为空时照常加载，避免新进入视口的卡片被迫等待。真正离屏会清图并解除该标记。
         if (_deferImageRefresh && (_poster is not null || _tiles?.Any(tile => tile.Image is not null) == true
-            || _homeLibraryCoverImages.Count > 0)) return;
+            || HomeLibraryCoverImages.Count > 0)) return;
 
         if (_homeLibraryCoverPreset is not null)
         {
             if (!Configuration.HomeLibraryCoverPresets.RequiresArtwork(_homeLibraryCoverPreset)) return;
             // 订阅海报由属主提供；容器回收后恢复已有来源，不重新合成或请求图片。
-            if (_homeLibraryCoverFromOwner)
+            if (_homeLibraryCoverOwnerImages is not null)
             {
                 RestoreHomeLibraryCoverImages();
                 return;
@@ -1393,7 +1393,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
     /// </summary>
     public void AbandonPoster()
     {
-        _homeLibraryCoverOwnerImages = [];
+        if (_homeLibraryCoverOwnerImages is not null) _homeLibraryCoverOwnerImages = [];
         _presentation = null;
         _holder = null;
         _otherHolders = null;
