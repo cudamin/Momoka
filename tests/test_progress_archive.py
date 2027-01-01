@@ -22,6 +22,14 @@ def heading_month(block: str) -> str | None:
 
 
 class ProgressArchiveTests(unittest.TestCase):
+    def test_december_preserves_both_levels_of_dated_entries(self):
+        text = self.volumes()["2026-12"].read_text(encoding="utf-8")
+        headings = re.findall(r"^#{1,2} \d{4}-\d{2}-\d{2}.*", text, re.M)
+        self.assertEqual(110, sum(line.startswith("# 2026-12-") for line in headings))
+        self.assertEqual(215, sum(line.startswith("## 2026-12-") for line in headings))
+        self.assertEqual(325, len(headings))
+        self.assertIn("电影推荐与 Jellyfin 预告片修复合并、归档及清理", headings[0])
+
     def volumes(self) -> dict[str, Path]:
         return {VOLUME.match(path.name).group(1): path for path in sorted(ARCHIVE.glob("PROGRESS-*.md"))}
 
