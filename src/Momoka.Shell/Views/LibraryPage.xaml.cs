@@ -693,8 +693,7 @@ public sealed partial class LibraryPage : Page, IShellContent, IConnectedPosterP
             services.GetRequiredService<EmbyImageStore>(),
             _capabilities, _moviePilot);
         ItemMenuAvailability.Attach(this, _session, _actions,
-            canSelect: card => SelectionCallback()(card) is not null,
-            listContext: card => ItemCommands.PlayFromHere(ViewModel, card) is { Count: > 0 });
+            canSelect: card => SelectionCallback()(card) is not null);
         // 在子控件进入可视树之前确定顺序，避免 Loaded 中拆装按钮打断其菜单事件与焦点。
         if (ViewModel.UsesNativeLayout && !request.IsSearch) ReorderFnNasToolbar();
 

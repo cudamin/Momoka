@@ -1230,9 +1230,7 @@ public sealed partial class DetailPage : Page, IShellContent
         // Native Frame navigation callbacks do not inherit AsyncLocal; capture this Frame's gate
         // after Attach resets the prior visit and before Reload starts artwork.
         ViewModel.UseImagePresentation(BrowsePresentation.WaitForImagesAsync(this));
-        ItemMenuAvailability.Attach(this, _session, _actions,
-            listContext: card => ItemCommands.PlayFromHere(ViewModel, card) is { Count: > 0 },
-            header: RefreshMoreVisibility);
+        ItemMenuAvailability.Attach(this, _session, _actions, header: RefreshMoreVisibility);
 
         ViewModel.PropertyChanged += OnViewModelChanged;
         // Attach 的能力通知早于这次订阅；同页重入即使题材未变/详情读取失败，也要收起旧链接。

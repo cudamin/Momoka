@@ -1395,8 +1395,7 @@ public sealed partial class HomePage : Page, IShellContent, IConnectedPosterPage
 
         // 「拖动封面翻页」在暖缓存命中时也要按当前设置补一遍：那几条货架没有重新 BuildShelves，
         // 开关只在造排时读过一次就会停在上一趟的档上。
-        ItemMenuAvailability.Attach(this, _session, _actions,
-            listContext: card => ItemCommands.PlayFromHere(ViewModel, card) is { Count: > 0 });
+        ItemMenuAvailability.Attach(this, _session, _actions);
         ViewModel.ApplyDragPaging(settings.Settings.Ui);
         ViewModel.UseMoviePilotLibrary(Subscriptions, request.OpenSubscriptionLibrary);
         // 2026-11-29：主页两排订阅的标题也是订阅库入口（与「媒体库」那排的标题同一条去处）。

@@ -53,7 +53,15 @@ internal static class DetailMenuTests
         Test("更多入口：四页面持有可用性订阅，海报复用及退出选择重算入口", () =>
         {
             foreach (var name in new[] { "HomePage.xaml.cs", "LibraryPage.xaml.cs", "DetailPage.xaml.cs", "PersonPage.xaml.cs" })
-                Assert.Contains("ItemMenuAvailability.Attach(this, _session, _actions", Source("Views/" + name));
+            {
+                var page = Source("Views/" + name);
+                Assert.Contains("ItemMenuAvailability.Attach(this, _session, _actions", page);
+                var attach = page.Split("ItemMenuAvailability.Attach(")[1].Split(");")[0];
+                Assert.DoesNotContain("PlayFromHere(", attach);
+                Assert.DoesNotContain("listContext:", attach);
+                Assert.Contains("playFromHere:", page);
+            }
+            Assert.DoesNotContain("_listContext", Source("Views/ItemMenuAvailability.cs"));
             foreach (var name in new[] { "HomePage.xaml.cs", "LibraryPage.SearchLifecycle.cs", "DetailPage.xaml.cs", "PersonPage.xaml.cs" })
                 Assert.Contains("ItemMenuAvailability.Detach(this)", Source("Views/" + name));
             var poster = Source("Views/PosterCard.xaml.cs");

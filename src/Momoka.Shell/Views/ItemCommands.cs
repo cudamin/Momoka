@@ -425,9 +425,10 @@ internal static partial class ItemCommands
     }
 
     internal static bool HasCommands(IShellActions shell, CardItem card, bool self = false,
-        bool restart = false, bool trailer = false, bool listContext = false, bool canSelect = false) =>
+        bool restart = false, bool trailer = false, bool canSelect = false) =>
         restart || trailer || shell.HasPendingVideoQueue ||
-        DisplayPlan(shell, card, self, listContext, canSelect).Any(row => !row.IsRule
+        // 列表只为已有播放行的 Emby 卡片增加「从这里播放」，不会把空菜单变成可用菜单。
+        DisplayPlan(shell, card, self, listContext: false, canSelect).Any(row => !row.IsRule
             && (row.Command != ItemCommand.RemoveFromLibrary || shell.FnNasRemovalAvailable));
 
     private static IReadOnlyList<ItemMenuEntry> DisplayPlan(IShellActions shell, CardItem card,

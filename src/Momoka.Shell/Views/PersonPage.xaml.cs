@@ -58,9 +58,7 @@ public sealed partial class PersonPage : Page, IShellContent
         ViewModel.PropertyChanged -= OnViewModelChanged;
         ViewModel.PropertyChanged += OnViewModelChanged;
         ViewModel.Attach(request, _actions, services.GetRequiredService<EmbyImageStore>());
-        ItemMenuAvailability.Attach(this, _session, _actions,
-            listContext: card => ItemCommands.PlayFromHere(ViewModel, card) is { Count: > 0 },
-            header: RefreshMoreVisibility);
+        ItemMenuAvailability.Attach(this, _session, _actions, header: RefreshMoreVisibility);
         _actions.SetTitleStrip(TitleStrip.Plain);
         // 演职人员卡那张图先交给页头，原生关联动画才有目标快照；高清头像到达后由视图模型替换。
         PersonTransition.Attach(this, request.Person, PortraitImage,
