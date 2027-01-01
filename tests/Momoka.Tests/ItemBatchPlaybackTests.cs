@@ -18,6 +18,61 @@ namespace Momoka.Tests
         {
             Test("批量播放：收集服务可独立调用", () =>
                 Assert.NotNull(typeof(EmbyItem).Assembly.GetType("Momoka.Emby.ItemBatchPlayback")));
+            Test("显式播放队列：防御复制保留同一媒体的不同位置，换版本不改原队列", () =>
+            {
+                var first = Movie("repeat");
+                var second = Movie("middle");
+                var repeated = Movie("repeat");
+                var source = new[] { first, second, repeated };
+                var queue = new UserPlaybackQueue(source) { CurrentIndex = 2 };
+                source[0] = Movie("changed");
+                var replacement = Movie("other");
+                var next = queue.ReplaceCurrent(first.IdentityKey, replacement);
+                Assert.True(queue.SequenceEqual([first, second, repeated]));
+                Assert.True(next.SequenceEqual([first, second, replacement]));
+                Assert.Equal(2, next.CurrentIndex);
+                Assert.Equal(2, next.Rebind(next).CurrentIndex);
+                Assert.True(ReferenceEquals(queue, queue.ReplaceCurrent("unknown", replacement)));
+            });
+            Test("显式播放队列：长列表的待播导航共享只读顺序，各自保留槽位和版本", () =>
+            {
+                using var fixture = new Fixture();
+                var input = Enumerable.Range(0, 1024).Select(i => fixture.Item($"v-{i % 16}")).ToArray();
+                var order = new UserPlaybackQueue(input) { CurrentIndex = 16 };
+                var session = new SessionPlaybackQueue();
+                session.Begin();
+                var start = GC.GetAllocatedBytesForCurrentThread();
+                session.AdoptInitial(input[16], order);
+                var bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+                Assert.True(bytes < 1024 * 1024, $"1024 项待播导航不应为每个位置都复制整份数组，分配 {bytes} 字节");
+                var tail = session.Pending;
+                Assert.Equal(1007, tail.Count);
+                Assert.Equal(1007, tail.Select(row => row.Slot).Distinct().Count());
+                for (var i = 0; i < tail.Count; i++)
+                {
+                    var queue = (UserPlaybackQueue)tail[i].Navigation!;
+                    Assert.Equal(i + 17, queue.IndexOfCurrent(tail[i].Item.IdentityKey));
+                    Assert.True(ReferenceEquals(queue[i + 17], input[i + 17]));
+                }
+                var next = EpisodeNavigation.Step(order, input[16].IdentityKey, 1)!;
+                Assert.Equal(17, ((UserPlaybackQueue)next.Siblings).CurrentIndex);
+                var last = (UserPlaybackQueue)tail[^1].Navigation!;
+                Assert.Null(EpisodeNavigation.Step(last, input[^1].IdentityKey, 1));
+                var changed = last.ReplaceCurrent(input[^1].IdentityKey, fixture.Item("other-version"));
+                Assert.Equal("other-version", changed[^1].Id);
+                Assert.True(ReferenceEquals(input[^1], next.Siblings[^1]));
+                Assert.True(ReferenceEquals(input[^1], last[^1]));
+                Assert.True(ReferenceEquals(input[^1], order[^1]));
+                Assert.Equal(0, fixture.Http.Requests.Count);
+            });
+            Test("显式播放队列：非泛型集合同步对象不暴露可改写的内部顺序", () =>
+            {
+                var order = new UserPlaybackQueue([Movie("first"), Movie("second")]);
+                var sync = ((System.Collections.ICollection)order).SyncRoot;
+                if (sync is System.Collections.IList list && !list.IsReadOnly) list[0] = Movie("changed");
+                Assert.Equal("first", order[0].Id);
+                Assert.Throws<NotSupportedException>(() => ((IList<EmbyItem>)order)[0] = Movie("changed"));
+            });
             Test("批量播放：仅所选文件、保持首次顺序且去重", () => Run(async () =>
             {
                 using var fixture = new Fixture();
