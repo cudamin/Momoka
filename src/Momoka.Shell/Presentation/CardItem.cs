@@ -169,11 +169,16 @@ public sealed partial class CardItem : INotifyPropertyChanged
     /// 飞牛卡的封面拼图：文件夹的 <c>poster_list</c> 最多四张（官方按 1／2／3／4 格排版），
     /// 媒体库的 <c>posters</c> 最多三张（官方库卡并排三份）。
     /// </summary>
-    private readonly BitmapImage?[] _collageTiles = new BitmapImage?[4];
-    private readonly int[] _collageWidths = new int[4];
+    private Tile[]? _tiles;
 
-    /// <summary>服务器明说没有的那几格；与单张海报的 <see cref="_missing"/> 同理，不再反复问。</summary>
-    private readonly HashSet<int> _missingCollageTiles = [];
+    private struct Tile
+    {
+        internal BitmapImage? Image;
+        internal int Width;
+        // 服务器确认的缺图与已显示的旧图可以并存。回收只清图，不重复请求缺图。
+        internal bool Missing;
+        internal readonly bool Ready(int width) => Missing || (Image is not null && Width == width);
+    }
 
     /// <summary>这一种封面墙要几张：文件夹看 <see cref="FolderTileCount"/>，库卡看 <see cref="LibraryTileCount"/>。</summary>
     private int CollageTileCount => FolderCollage ? FolderTileCount : LibraryTileCount;
@@ -185,19 +190,21 @@ public sealed partial class CardItem : INotifyPropertyChanged
     private async Task EnsureCollageAsync(Task? presentation)
     {
         if (Scope is not { IsAvailable: true } scope || _loading is not null) return;
-        if (Enumerable.Range(0, CollageTileCount).All(index => _collageTiles[index] is not null && _collageWidths[index] == _width)) return;
-        if (_missingCollageTiles.Count >= CollageTileCount) return;
         if (_failedAt != default && !ImageCachePolicy.WorthRetrying(_failedAt, DateTime.UtcNow)) return;
+        var tiles = _tiles ??= new Tile[4];
+        var first = 0;
+        while (first < CollageTileCount && tiles[first].Ready(_width)) first++;
+        if (first == CollageTileCount) return;
 
         var cts = new CancellationTokenSource();
         _loading = cts;
         try
         {
             var width = _width;
-            for (var index = 0; index < CollageTileCount; index++)
+            for (var index = first; index < CollageTileCount; index++)
             {
                 if (!ReferenceEquals(_loading, cts) || cts.IsCancellationRequested || !scope.IsAvailable || width != _width) return;
-                if ((_collageTiles[index] is not null && _collageWidths[index] == width) || _missingCollageTiles.Contains(index)) continue;
+                if (tiles[index].Ready(width)) continue;
                 var path = _item.PosterPaths[index];
                 var key = PosterCache.Key(scope.Connection, _item.Id, EmbyImageStore.Primary, path, width);
                 if (PosterCache.TryGet(key, out var kept))
@@ -215,7 +222,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
                 if (!ReferenceEquals(_loading, cts) || cts.IsCancellationRequested || !scope.IsAvailable || width != _width) return;
                 if (bitmap is null)
                 {
-                    _missingCollageTiles.Add(index);
+                    tiles[index].Missing = true;
                     continue;
                 }
                 PosterCache.Remember(key, bitmap);
@@ -245,51 +252,32 @@ public sealed partial class CardItem : INotifyPropertyChanged
         return ReferenceEquals(_loading, loading) && !loading.IsCancellationRequested && scope.IsAvailable;
     }
 
-    /// <summary>
-    /// 两种封面墙（文件夹的四格、库卡的三格）共用同一批图，所以每一格两个属性名都要通知 ——
-    /// 只喊 Folder 那一边，库卡收到图也不会重画。
-    /// </summary>
-    private void SetCollageTile(int index, BitmapImage bitmap)
-    {
-        _collageWidths[index] = _width;
-        if (ReferenceEquals(_collageTiles[index], bitmap)) return;
-        _collageTiles[index] = bitmap;
-        RaiseCollageTile(index);
-    }
-
     private void ClearCollageTiles()
     {
-        for (var index = 0; index < _collageTiles.Length; index++)
-        {
-            _collageWidths[index] = 0;
-            if (_collageTiles[index] is null) continue;
-            _collageTiles[index] = null;
-            RaiseCollageTile(index);
-        }
+        if (_tiles is null) return;
+        for (var index = 0; index < _tiles.Length; index++) SetCollageTile(index, null);
     }
 
-    private void RaiseCollageTile(int index)
+    // 文件夹与库卡共用一组图源。列表首图和首页库插画还需跟随相应槽位。
+    private void SetCollageTile(int index, BitmapImage? bitmap)
     {
+        var tiles = _tiles ??= new Tile[4];
+        tiles[index].Width = bitmap is null ? 0 : _width;
+        if (ReferenceEquals(tiles[index].Image, bitmap)) return;
+        tiles[index].Image = bitmap;
         if (index == 0) Raise(nameof(RowPoster));
         Raise(index switch
         {
-            0 => nameof(FolderTile0),
-            1 => nameof(FolderTile1),
-            2 => nameof(FolderTile2),
-            _ => nameof(FolderTile3)
+            0 => nameof(CollageTile0),
+            1 => nameof(CollageTile1),
+            2 => nameof(CollageTile2),
+            _ => nameof(CollageTile3)
         });
-        if (index > 2) return;
-        if (IsHomeLibrary)
+        if (IsHomeLibrary && index < 3)
         {
             Raise(nameof(LibraryCoverTile));
             Raise(nameof(NeedsLibraryIllustration));
         }
-        Raise(index switch
-        {
-            0 => nameof(LibraryTile0),
-            1 => nameof(LibraryTile1),
-            _ => nameof(LibraryTile2)
-        });
     }
 
     /// <summary>
@@ -507,10 +495,10 @@ public sealed partial class CardItem : INotifyPropertyChanged
     public Visibility FolderTile1Visibility => Show(FolderTileCount > 1);
     public Visibility FolderTile2Visibility => Show(FolderTileCount > 2);
     public Visibility FolderTile3Visibility => Show(FolderTileCount > 3);
-    public BitmapImage? FolderTile0 => _collageTiles[0];
-    public BitmapImage? FolderTile1 => _collageTiles[1];
-    public BitmapImage? FolderTile2 => _collageTiles[2];
-    public BitmapImage? FolderTile3 => _collageTiles[3];
+    public BitmapImage? CollageTile0 => _tiles?[0].Image;
+    public BitmapImage? CollageTile1 => _tiles?[1].Image;
+    public BitmapImage? CollageTile2 => _tiles?[2].Image;
+    public BitmapImage? CollageTile3 => _tiles?[3].Image;
     public int FolderTile0Row => FolderTileSlot(0).Row;
     public int FolderTile0Column => FolderTileSlot(0).Column;
     public int FolderTile0RowSpan => FolderTileSlot(0).RowSpan;
@@ -555,9 +543,6 @@ public sealed partial class CardItem : INotifyPropertyChanged
     public Visibility LibraryTile0Visibility => Show(LibraryTileCount > 0);
     public Visibility LibraryTile1Visibility => Show(LibraryTileCount > 1);
     public Visibility LibraryTile2Visibility => Show(LibraryTileCount > 2);
-    public BitmapImage? LibraryTile0 => _collageTiles[0];
-    public BitmapImage? LibraryTile1 => _collageTiles[1];
-    public BitmapImage? LibraryTile2 => _collageTiles[2];
 
     /// <summary>
     /// 飞牛音乐库根条目：宽卡没有库封面接口，用同一张专辑封面压暗铺底、方形封面居中，
@@ -880,7 +865,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
     }
 
     /// <summary>列表行只显示一张图；目录封面拼图以第一张已到达海报作为首图。</summary>
-    public BitmapImage? RowPoster => Poster ?? FolderTile0;
+    public BitmapImage? RowPoster => Poster ?? CollageTile0;
 
     /// <summary>已显示图片的真实取图引用；仅成功解码或解码缓存命中后有效，不用首选候选猜图。</summary>
     internal ArtworkRef? LoadedPosterArtwork => _poster is not null ? _loadedArtwork : null;
@@ -1067,7 +1052,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
         if (presentation is not null) _presentation = presentation;
         // 重排时容器可能再发 Loaded / 换卡通知。已有画面继续显示，不能借 Ensure 绕过停拖防抖；
         // 首张仍为空时照常加载，避免新进入视口的卡片被迫等待。真正离屏会清图并解除该标记。
-        if (_deferImageRefresh && (_poster is not null || _collageTiles.Any(image => image is not null)
+        if (_deferImageRefresh && (_poster is not null || _tiles?.Any(tile => tile.Image is not null) == true
             || _homeLibraryCoverImages.Count > 0)) return;
 
         if (_homeLibraryCoverPreset is not null)

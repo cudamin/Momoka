@@ -79,15 +79,15 @@ internal static class CardArtworkRecoveryTests
                     fixture.Card.ReleasePoster(fixture.Container, keepWaiting);
                     first.Complete("downloaded tile");
                     await load;
-                    var tile0 = type == EmbyItemType.Folder ? fixture.Card.FolderTile0 : fixture.Card.LibraryTile0;
-                    var tile1 = type == EmbyItemType.Folder ? fixture.Card.FolderTile1 : fixture.Card.LibraryTile1;
+                    var tile0 = fixture.Card.CollageTile0;
+                    var tile1 = fixture.Card.CollageTile1;
                     Assert.Equal(keepWaiting, tile0 is not null);
                     Assert.Equal(keepWaiting, tile1 is not null);
                     Assert.Equal(1, fixture.Handler.Count);
                     if (!keepWaiting)
                     {
                         await fixture.Card.EnsurePosterAsync();
-                        Assert.NotNull(type == EmbyItemType.Folder ? fixture.Card.FolderTile1 : fixture.Card.LibraryTile1);
+                        Assert.NotNull(fixture.Card.CollageTile1);
                         Assert.Equal(1, fixture.Handler.Count);
                     }
                 }));
