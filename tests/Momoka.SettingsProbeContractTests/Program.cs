@@ -388,6 +388,24 @@ internal static class Program
                 Assert.False(page.ViewModel.ShowsHosted);
             }, kind));
         }
+        Test("设置探针从飞牛切回 Emby 同名媒体库时只切分类，不改变默认账号", () => WithPage((context, fixture, page) =>
+        {
+            var emby = fixture.Source("a");
+            var fnNas = fixture.Add("server-b", "b", MediaServerKind.FnNas);
+            ShellNavigationProbe.BeginVisitForContract(page);
+            context.Await(page.RefreshForContract());
+            foreach (var source in new[] { fnNas, emby, fnNas })
+            {
+                Assert.True(page.SelectForContract("媒体库", source.Key));
+                Assert.Equal(source.Key, page.ViewModel.SelectedSourceKey);
+                Assert.Equal(source.Connection.ServerKind, ShellRuntime.Current.Get<MediaServerKind>(fixture.Vm, "SelectedServerKind"));
+                var reads = page.HostedReads;
+                Assert.False(page.SelectForContract("媒体库", source.Key));
+                Assert.Equal(reads, page.HostedReads);
+                Assert.True(emby.IsCurrent);
+            }
+            Assert.Equal(0, fixture.Settings.Writes);
+        }, MediaServerKind.Emby));
         Test("同名媒体库按来源选中，重复选择不再导航，来源缺失时沿用按名称匹配", () => WithPage((context, fixture, page) =>
         {
             var second = fixture.Add("server-b", "b", MediaServerKind.FnNas);
