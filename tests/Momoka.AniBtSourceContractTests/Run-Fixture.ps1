@@ -87,7 +87,7 @@ foreach ($file in @(Get-ChildItem -LiteralPath $PSScriptRoot -File | Where-Objec
 }
 [IO.File]::WriteAllText("$prefix-input-manifest.json", ($inputs | ConvertTo-Json -Depth 4).Replace("`r`n", "`n") + "`n", [Text.UTF8Encoding]::new($false))
 $packages = @()
-foreach ($spec in @(@('communitytoolkit.mvvm', '8.4.2'), @('microsoft.visualstudio.threading.analyzers', '18.12.1'),
+foreach ($spec in @(@('communitytoolkit.mvvm', '8.4.2'), @('microsoft.visualstudio.threading.analyzers', '18.13.4'),
     @('microsoft.codeanalysis.bannedapianalyzers', '5.6.0'), @('roslynator.analyzers', '5.0.1'))) {
     $name, $version = $spec
     $cached = Join-Path $HOME ".nuget\packages\$name\$version\$name.$version.nupkg"
