@@ -21,7 +21,7 @@ internal sealed partial class ShellNavigationProbe
 
     private Task SettingsOpeningAsync() => SettingsOpeningAsync(inspect: false);
 
-    private async Task SettingsOpeningAsync(bool inspect, bool motionOnly = false, string? selectionTheme = null)
+    private async Task SettingsOpeningAsync(bool inspect, bool motionOnly = false, string? selectionTheme = null, bool appearanceOnly = false)
     {
         using var fixture = CreateFixture();
         await fixture.SelectAsync("a.invalid", "a");
@@ -73,6 +73,13 @@ internal sealed partial class ShellNavigationProbe
             if (selectionTheme is not null)
             {
                 await CaptureSelectionHostAsync(page, fixture.Settings.Ui, selectionTheme, null, window);
+                return;
+            }
+            if (appearanceOnly)
+            {
+                await SettingsAppearanceAsync(page, window, fixture);
+                timing.Add($"完整外观走查完成 {watch.ElapsedMilliseconds} ms");
+                File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "settings-appearance-times.txt"), timing);
                 return;
             }
             if (motionOnly)
@@ -141,7 +148,6 @@ internal sealed partial class ShellNavigationProbe
                     "重开丢失缓存页面或草稿集合");
                 Require(ReferenceEquals(groups, page.ViewModel.CategoryGroups), "插件不变仍重新构建聚合目录");
             }
-            if (!inspect) await SettingsAppearanceAsync(page, window, fixture);
             foreach (var current in Momoka.Theming.UiThemes.All)
             {
                 ThemeHost.Apply(current.Id);
