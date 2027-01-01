@@ -51,7 +51,7 @@ internal static class DeleteCommandTests
         });
         Test("飞牛续播命令：真实等待确认期间来源退出，不写入也不回调", () =>
         {
-            using var f = new DeleteFixture();
+            using var f = new DeleteFixture(resume: true);
             f.Card.Item.IsFnNasResumeRecord = true;
             f.Dialogs.PendingConfirm = new(TaskCreationOptions.RunContinuationsAsynchronously);
             var refreshed = 0;
@@ -67,7 +67,7 @@ internal static class DeleteCommandTests
         });
         Test("飞牛续播命令：确认提交在飞时拒绝同项重入，完成可重试", () =>
         {
-            using var f = new DeleteFixture();
+            using var f = new DeleteFixture(resume: true);
             f.Card.Item.IsFnNasResumeRecord = true;
             f.Transport.HoldContinue = true;
             var refreshed = 0;
@@ -84,7 +84,7 @@ internal static class DeleteCommandTests
         });
         Test("飞牛续播命令：确认后仅删除播放记录，刷新不走媒体删除", () =>
         {
-            using var f = new DeleteFixture();
+            using var f = new DeleteFixture(resume: true);
             f.Card.Item.IsFnNasResumeRecord = true;
             var original = f.Card.Item.UserData;
             var refreshed = 0;
@@ -100,7 +100,7 @@ internal static class DeleteCommandTests
         foreach (var boundary in new[] { "cancel", "revoked", "ordinary", "denied", "detail" })
             Test("飞牛续播命令：" + boundary + "不得刷新或误删媒体", () =>
             {
-                using var f = new DeleteFixture();
+                using var f = new DeleteFixture(resume: true);
                 f.Card.Item.IsFnNasResumeRecord = boundary != "ordinary";
                 if (boundary == "cancel") f.Dialogs.ConfirmResult = ContentDialogResult.None;
                 if (boundary == "revoked") f.Dialogs.BeforeConfirm = f.Revoke;
@@ -109,7 +109,7 @@ internal static class DeleteCommandTests
                 {
                     f.Attach("item");
                     f.Card.Item.IsFnNasResumeRecord = true;
-                    typeof(CardItem).GetProperty(nameof(CardItem.AllowResumeRemoval))!.SetValue(f.Card, false);
+                    Assert.False(f.Card.AllowResumeRemoval);
                 }
                 var refreshed = 0;
                 f.Await(f.Command("FnNasRemoveContinueAsync", () => refreshed++, f.RemovedCallback()));

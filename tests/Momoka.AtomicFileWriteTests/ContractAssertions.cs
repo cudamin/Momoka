@@ -62,7 +62,12 @@ internal static class Check
 
     public static void DirectoryFiles(string root, params string[] expected)
     {
+        // A Delete-shared reader retained by ReplaceFile can leave the replaced file under an
+        // OS-owned ~RFxxxxxx.TMP delete-pending alias until that handle closes. It is not a
+        // product temp file; product temps are "<name>.<guid>.tmp" and never match this pattern.
         var actual = Directory.GetFiles(root, "*", SearchOption.AllDirectories)
+            .Where(path => !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(path),
+                @"~RF[0-9a-fA-F]+\.TMP$"))
             .Select(Path.GetFullPath).Order(StringComparer.OrdinalIgnoreCase).ToArray();
         var ordered = expected.Select(Path.GetFullPath).Order(StringComparer.OrdinalIgnoreCase).ToArray();
         That(ordered.SequenceEqual(actual, StringComparer.OrdinalIgnoreCase),

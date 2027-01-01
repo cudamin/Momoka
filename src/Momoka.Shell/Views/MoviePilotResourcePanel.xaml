@@ -29,9 +29,9 @@
             <TextBlock x:Name="MediaHeading" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource EgSubheadStyle}"
                 ToolTipService.ToolTip="{x:Bind ViewModel.Heading, Mode=OneWay}"
                 Text="{x:Bind ViewModel.Heading, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-            <Grid x:Name="ResourceActions" Grid.Column="2" ColumnDefinitions="Auto,Auto" ColumnSpacing="12"
+            <Grid x:Name="ResourceActions" Grid.Column="2" ColumnDefinitions="Auto,Auto"
                 HorizontalAlignment="Right" SizeChanged="OnHeaderSizeChanged">
-                <local:MoviePilotSitePicker x:Name="SearchSitePicker" VerticalAlignment="Center" />
+                <local:MoviePilotSitePicker x:Name="SearchSitePicker" Visibility="Collapsed" SearchOnConfirm="True" />
                 <Button x:Uid="MoviePilotResourcePanel_RetrySearch" x:Name="RetrySearch" Grid.Column="1" Content="搜索资源" Click="OnRetry" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
             </Grid>
         </Grid>

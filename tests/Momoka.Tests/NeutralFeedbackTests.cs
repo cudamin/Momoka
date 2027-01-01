@@ -156,6 +156,7 @@ internal static class NeutralFeedbackTests
             Assert.Contains("input.MinHeight == 36", probe);
             Assert.Contains("search-focus-neutral-{theme.Id}-screen.png", probe);
             Assert.Contains("搜索标题重新显示的反例未被检测", probe);
+            Assert.Contains("来源分段栏消失的反例未被检测", probe);
             Assert.Contains("来源胶囊被改成方形的反例未被检测", probe);
         });
 

@@ -16,7 +16,8 @@ internal sealed partial class ShellNavigationProbe
         var originalBounds = new Windows.Graphics.RectInt32(app.Position.X, app.Position.Y, app.Size.Width, app.Size.Height);
         var server = new SearchProgressServer();
         using var fixture = await CreateFixture(server).SelectDefaultAsync();
-        var service = ConfigureMoviePilot(fixture);
+        fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
+        var service = await ConnectMoviePilotAsync(fixture);
         var view = new MoviePilotVersionsView();
         _root.Children.Add(view);
         var restoreTheme = ThemeHost.Capture();
@@ -227,6 +228,9 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("login/access-token", StringComparison.Ordinal))
                 return Task.FromResult(Json(new { access_token = "fixture" }));
             if (request.Method != HttpMethod.Get) Writes++;
+            if (path.EndsWith("/dashboard/system", StringComparison.Ordinal)) return Task.FromResult(Json(new { }));
+            if (path.EndsWith("/mediaserver/clients", StringComparison.Ordinal) || path.EndsWith("/download/clients", StringComparison.Ordinal))
+                return Task.FromResult(Json(Array.Empty<object>()));
             if (path.EndsWith("/search/title/stream", StringComparison.Ordinal))
             {
                 Stream = new ProgressEventStream();

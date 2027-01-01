@@ -19,8 +19,8 @@ function Test-SecondaryPictures([string]$Directory, [string[]]$Selected) {
 function Write-DualScreenResult($Run, $Split) {
     $pair = $Run.Pair
     $snapshots = [ordered]@{
-        primary = Read-ProbeEvidence $Run.Directory $Split.Primary
-        secondary = Read-ProbeEvidence $Run.SecondaryDirectory $Split.Secondary
+        primary = Read-ProbeEvidence $Run.Directory $Split.Primary -Request $Run.Screen -Role '主屏' -Display $pair.primaryDisplay
+        secondary = Read-ProbeEvidence $Run.SecondaryDirectory $Split.Secondary -Request '副屏（仅渲染图，不作为主屏实拍）' -Role '非主屏' -Display $pair.secondaryDisplay
     }
     $archive = New-Archive 'dual-screen'
     Copy-Item -LiteralPath (Join-Path $Run.Directory 'logs/dual-screen.json') -Destination $archive
@@ -34,28 +34,24 @@ function Write-DualScreenResult($Run, $Split) {
     $reports = [ordered]@{}
     foreach ($role in $snapshots.Keys) {
         $evidence = $snapshots[$role]
-        $isMain = $role -eq 'primary'
-        $display = if ($isMain) { $pair.primaryDisplay } else { $pair.secondaryDisplay }
-        $screenType = if ($isMain) { '主屏' } else { '非主屏' }
-        $note = if ($isMain) { $Run.Screen } else { '副屏（仅渲染图，不作为主屏实拍）' }
-        $line = Get-ScreenLine $evidence.Directory
-        if ($display -notmatch '^[0-9]+$' -or $line -notmatch "^主窗口开在第 [1-9][0-9]* 块屏幕（共 [1-9][0-9]* 块，$screenType），.*，显示器 $display$") {
+        if (-not $evidence.ScreenMatches) {
+            $screenType = if ($role -eq 'primary') { '主屏' } else { '非主屏' }
             $issues += "$screenType 窗口实际位置不匹配"
         }
         $folder = Join-Path $archive $role
         [IO.Directory]::CreateDirectory($folder) | Out-Null
-        Write-ProbeEvidence $evidence $folder $note $line
+        Write-ProbeEvidence $evidence $folder
         $checks = $evidence.Checks
         $red = @($evidence.Failed | ForEach-Object { $_.Name })
         $failed += $red.Count
         $total += $checks.Count
         $reports[$role] = [ordered]@{
-            sections = $evidence.Sections; screenActual = $line; directory = $evidence.Directory
+            sections = $evidence.Sections; screenActual = $evidence.ScreenActual; directory = $evidence.Directory
             total = $checks.Count; failed = $red
             reportSha256 = $evidence.ReportSha256
             scopeSha256 = $evidence.ScopeSha256
         }
-        Write-Host "$note $($checks.Count) 项，失败 $($red.Count) 项 $($red -join '、')"
+        Write-Host "$($evidence.Screen) $($checks.Count) 项，失败 $($red.Count) 项 $($red -join '、')"
     }
     # 独立回执不生成单屏 originalRun。子目录即使单独分析也不能把渲染图当作主屏实拍。
     $summary = [ordered]@{

@@ -402,6 +402,7 @@ internal sealed partial class ShellNavigationProbe
             Require(items.Select(entry => entry.Text).SequenceEqual(["按标题搜索", "按 IMDb 搜索", "搜索字幕"]),
                 "搜索菜单缺项或顺序变化");
             var selected = items.Single(entry => entry.Text == choice);
+            if (search.ContentTemplate is not null) await RequireChevronAsync(search, true);
             if (!confirm) await CaptureDetailMenuAsync("scene-search-menu-screen.png", selected);
             RequireDetailMenuAnchor(search, open: true);
             new MenuFlyoutItemAutomationPeer(selected).Invoke();

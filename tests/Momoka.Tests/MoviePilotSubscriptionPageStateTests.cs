@@ -331,9 +331,13 @@ internal static class MoviePilotSubscriptionPageStateTests
                 && chrome.Contains("!subscriptionDetail", StringComparison.Ordinal),
                 "订阅详情页仍占着顶部面包屑那一行");
             var seasons = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotMediaSeasonsView.xaml"));
-            var seasonHeading = seasons.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SeasonsHeading");
             var groupHeading = seasons.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "EpisodeGroupsHeading");
-            Assert.True(ReferenceEquals(seasonHeading.Parent, groupHeading.Parent));
+            Assert.False(seasons.Descendants().Any(element => (string?)element.Attribute(x + "Name") == "SeasonsHeading"));
+            Assert.Equal("季与剧集", (string?)Named("SeasonHead").Attribute("Title"));
+            Assert.Equal("选择剧集组", (string?)groupHeading.Attribute("Text"));
+            var groupList = seasons.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "EpisodeGroups");
+            Assert.True(ReferenceEquals(groupHeading.ElementsAfterSelf().First(), groupList.Parent));
+            Assert.Equal("{x:Bind ViewModel.GroupsVisibility, Mode=OneWay}", (string?)groupList.Parent!.Attribute("Visibility"));
             Assert.Equal("{x:Bind ViewModel.GroupsVisibility, Mode=OneWay}", (string?)groupHeading.Attribute("Visibility"));
             var group = seasons.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SwitchEpisodeGroup");
             Assert.Equal("Transparent", (string?)group.Attribute("Background"));
@@ -600,6 +604,28 @@ internal static class MoviePilotSubscriptionPageStateTests
 
     private static void RegisterOverviewState(Assembly shell)
     {
+        Test("MP 订阅详情仅改变可见高度或资料卡列数时，顶部剧照尺寸、留白和请求次数不变", () =>
+        {
+            using var fixture = new MediaFixture(shell, series: true);
+            var requests = fixture.Transport.Total;
+            fixture.Set("HeroBandHeight", 350d);
+            foreach (var width in new[] { 600d, 921d, 921.6d, 1360d, 1920d, 600d })
+            {
+                fixture.Set("PageWidth", width);
+                double[] Read() => [ (double)fixture.Get("StoreBackdropHeight"), (double)fixture.Get("StoreBackdropWidth"),
+                    (double)fixture.Get("StoreAmbientHeight"), (double)fixture.Get("StoreTailHeight"),
+                    (double)fixture.Get("ContentGutterWidth") ];
+                var initial = Read();
+                Assert.True(initial[0] > 0 && initial[1] > 0 && initial[0] == initial[2]);
+                foreach (var height in new[] { 900d, 360d, 1200d, 900d })
+                {
+                    fixture.Set("Viewport", height);
+                    fixture.Set("WideLayout", height > 600);
+                    Assert.True(Read().SequenceEqual(initial), $"{width}×{height} 的顶部尺寸受无关的视口高度或资料卡布局影响");
+                }
+            }
+            Assert.Equal(requests, fixture.Transport.Total, "调整尺寸不能触发网络操作");
+        });
         Test("MP 剧照到达前宽窗为画面留位，窄窗、图片失败和离页不留空白", () =>
         {
             using var fixture = new MediaFixture(shell, series: false);
@@ -628,26 +654,27 @@ internal static class MoviePilotSubscriptionPageStateTests
             next.SetException(new IOException("late reply"));
             Assert.Equal(0d, (double)fixture.Get("StoreTailHeight"));
         });
-        Test("MP 订阅详情宽窄切换按原序通知背景、留白与预告，保持商店布局", () =>
+        Test("MP 订阅详情资料卡换列只通知列数，视口增高只通知高度，商店剧照仍由页宽和标题区决定", () =>
         {
             using var fixture = new MediaFixture(shell, series: false);
             var changes = new List<string>();
             ((System.ComponentModel.INotifyPropertyChanged)fixture.Vm).PropertyChanged += (_, e) => changes.Add(e.PropertyName ?? "");
-            string[] layout =
-            [
-                "Plain", "BackdropVisibility", "BackdropHeight", "HeroMinHeight", "BackdropOpacity",
-                "BackdropFadeVisibility", "BodySheetPadding", "HeaderPadding", "ContentGutterWidth", "BodySheetSpacing",
-                "BodyPanelPadding", "ShowShelfLines", "StorePageWidth", "StoreBackdropWidth", "StoreBackdropHeight",
-                "StoreAmbientHeight", "StorePreviewMargin", "StoreWide", "StoreTailHeight", "TrailerButtonVisibility"
-            ];
             var initial = (bool)fixture.Get("WideLayout");
             foreach (var next in new[] { !initial, initial })
             {
                 changes.Clear();
                 fixture.Set("WideLayout", next);
                 fixture.Set("WideLayout", next);
-                Assert.True(changes.SequenceEqual(layout.Append("WideLayout")), string.Join(", ", changes));
-                Assert.True((bool)fixture.Get("Plain"));
+                Assert.True(changes.SequenceEqual(["WideLayout"]), string.Join(", ", changes));
+                changes.Clear();
+                var height = next ? 720d : 960d;
+                fixture.Set("Viewport", height);
+                fixture.Set("Viewport", height);
+                Assert.True(changes.SequenceEqual(["Viewport"]), string.Join(", ", changes));
+                changes.Clear();
+                fixture.Set("HeroBandHeight", height / 2);
+                Assert.True(changes.SequenceEqual(["HeroBandHeight", "StoreBackdropHeight", "StoreAmbientHeight", "StoreTailHeight"]),
+                    string.Join(", ", changes));
                 Assert.Equal("Collapsed", fixture.Get("TrailerButtonVisibility").ToString());
             }
         });
@@ -663,7 +690,7 @@ internal static class MoviePilotSubscriptionPageStateTests
                 fixture.Set("PageWidth", width);
                 Assert.True(changes.SequenceEqual(new[]
                 {
-                    "PageWidth", "BackdropHeight", "HeroMinHeight", "BodySheetPadding", "HeaderPadding", "ContentGutterWidth",
+                    "PageWidth", "BodySheetPadding", "HeaderPadding", "ContentGutterWidth",
                     "StorePageWidth", "StoreBackdropWidth", "StoreBackdropHeight", "StoreAmbientHeight", "StorePreviewMargin",
                     "StoreWide", "StoreTailHeight"
                 }), string.Join(", ", changes));

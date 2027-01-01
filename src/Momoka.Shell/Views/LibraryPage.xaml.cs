@@ -39,7 +39,7 @@ public sealed record LayoutEntry(string Label, bool IsChecked, bool Wide = false
 /// page no longer names an element it might one day rename.
 /// </para>
 /// </summary>
-public sealed partial class LibraryPage : Page, IShellContent
+public sealed partial class LibraryPage : Page, IShellContent, IConnectedPosterPage
 {
     private const string Category = "媒体库";
 
@@ -196,16 +196,6 @@ public sealed partial class LibraryPage : Page, IShellContent
         ViewModel.PropertyChanged += OnViewModelChanged;
 
         SearchInput.GotFocus += OnSearchInputGotFocus;
-        SearchInput.Loaded += (_, _) => PlaceSearchSites();
-        // 搜索页的站点表（用户令 2026-11-22）：「完成」左边多一颗「立即搜索」，按它保存这次的选择并当场重搜。
-        SearchSitePicker.SearchNow = true;
-        SearchSitePicker.SearchRequested += (_, _) =>
-        {
-            if (SearchSource == 3 && _moviePilotSubtitles is { ViewModel.HasSelectedMedia: true } subtitles)
-                _ = subtitles.ViewModel.ReloadAsync();
-            else
-                _ = SubmitSearchAsync(SearchInput.Text ?? string.Empty);
-        };
         ViewModel.SubmitRecentSearch = SubmitSearchAsync;
         SearchCategories.SelectionChanged += OnSearchCategoryChanged;
         HeaderLayout.SizeChanged += OnHeaderSizeChanged;
@@ -640,30 +630,23 @@ public sealed partial class LibraryPage : Page, IShellContent
     internal string Landing { get; private set; } = "";
 
     /// <summary>视觉树里所有这种东西，按从外到里的顺序。</summary>
-    private static IEnumerable<DependencyObject> DescendantsOf(DependencyObject node)
-    {
-        yield return node;
-
-        var children = VisualTreeHelper.GetChildrenCount(node);
-        for (var index = 0; index < children; index++)
-            foreach (var child in DescendantsOf(VisualTreeHelper.GetChild(node, index))) yield return child;
-    }
+    private static IEnumerable<DependencyObject> DescendantsOf(DependencyObject node) => LibraryVisualTree.DescendantsOf(node);
 
     /// <summary>视觉树里第一个这种东西，可以再挑名字。找不到就是 null —— 没实现出来的容器不是错。</summary>
-    private static T? Find<T>(DependencyObject node, string? name = null) where T : FrameworkElement
-    {
-        if (node is T hit && (name is null || hit.Name == name)) return hit;
-
-        var children = VisualTreeHelper.GetChildrenCount(node);
-
-        for (var index = 0; index < children; index++)
-            if (Find<T>(VisualTreeHelper.GetChild(node, index), name) is { } found) return found;
-
-        return null;
-    }
+    private static T? Find<T>(DependencyObject node, string? name = null) where T : FrameworkElement => LibraryVisualTree.Find<T>(node, name);
 
     /// <inheritdoc />
     public object? NavigationRequest => _request;
+
+    // 深滚后页面和容器都可以重建。导航历史的请求对象仍是同一份，定位和焦点由原锚点协议负责。
+    void IConnectedPosterPage.ConfigureForward(ConnectedAnimation animation) => LibraryPosterTransition.ConfigureForward(animation, this);
+
+    object? IConnectedPosterPage.PosterReturnKey => ViewModel.WindowEligible ? _request : null;
+    bool IConnectedPosterPage.PosterLayoutReady => !_released && IsLoaded && !_restoringAnchor && _pendingAnchor is null
+        && _pendingScroll is null && !_cardReturn.Pending && _scroll is { State: ScrollingInteractionState.Idle };
+
+    PosterCard? IConnectedPosterPage.ReturningPoster(string identity, PosterCard? original) =>
+        LibraryPosterTransition.ReturningPoster(Find<ItemsRepeater>(CardWall), ViewModel.Cards, identity);
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -705,7 +688,8 @@ public sealed partial class LibraryPage : Page, IShellContent
 
         _moviePilot = services.GetRequiredService<MoviePilotService>();
         _moviePilot.AvailabilityChanged += OnMoviePilotAvailabilityChanged;
-        _settings.Settings.MoviePilot.AniBtChanged += OnAniBtSettingChanged;
+        _settings.Settings.MoviePilot.AniBtChanged += OnSearchSettingsChanged;
+        _settings.Settings.MoviePilot.ConnectionChanged += OnSearchSettingsChanged;
         ViewModel.UseSnapshots(services.GetRequiredService<BrowseSnapshotStore>());
         if (!resumed) ViewModel.Attach(
             request,
@@ -714,6 +698,11 @@ public sealed partial class LibraryPage : Page, IShellContent
             _session,
             services.GetRequiredService<EmbyImageStore>(),
             _capabilities, _moviePilot);
+        ItemMenuAvailability.Attach(this, _session, _actions,
+            canSelect: card => SelectionCallback()(card) is not null,
+            listContext: card => ItemCommands.PlayFromHere(ViewModel, card) is { Count: > 0 });
+        // 在子控件进入可视树之前确定顺序，避免 Loaded 中拆装按钮打断其菜单事件与焦点。
+        if (ViewModel.UsesNativeLayout && !request.IsSearch) ReorderFnNasToolbar();
 
         // 搜索面板只在真正切到那个来源时才建；这里只记下要恢复的 MoviePilot 结果与跨页跳来的搜索请求。
         // 返回栈复用同一页时（resumed）面板已在，跨页请求不能留到下一次手切来源才执行。
@@ -726,12 +715,11 @@ public sealed partial class LibraryPage : Page, IShellContent
         // 返回搜索页时恢复来源；新请求默认仍从媒体库开始。
         // 搜索页复用为普通库时，已有的来源栏也要复位，否则上一次的面板会遮住库内容。
         var sourceTabs = request.IsSearch ? EnsureSourceTabs() : SourceTabs;
-        _requestedSource = request.IsSearch ? request.SearchSource : 0;
+        _requestedSource = request.IsSearch && _settings.Settings.MoviePilot.Enabled ? request.SearchSource : 0;
         _sourceChosen = false;
         _pinningSource = request.IsSearch;
         if (sourceTabs is not null)
         {
-            ApplyAniBtTab();
             if (_pinningSource) WatchSourcePin(sourceTabs);
             _suppressSourceApply = true;
             try { sourceTabs.SelectedIndex = _requestedSource; }
@@ -944,7 +932,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         _layoutRoot = XamlRoot;
         if (_layoutRoot is { } root) root.Changed += OnWindowLayoutChanged;
-        if (ViewModel.UsesNativeLayout && _request?.IsSearch != true) ReorderFnNasToolbar();
         ApplyHeaderLayout();
         // 来源标签加载完才建出选中项：导航时写进去的选择可能已被控件改回第一项。用户还没自己选过，
         // 就按这次请求再钉一次（静默改回不会发 SelectionChanged，所以这里也得补一手）。
@@ -965,13 +952,29 @@ public sealed partial class LibraryPage : Page, IShellContent
 
     private void PresentSearch()
     {
+        // 复用库页时输入框刚从隐藏切到可见。等编辑框与查询键都完成布局，再移交焦点。
+        SearchInput.LayoutUpdated -= OnSearchInputLayoutUpdated;
+        if (!SearchInput.IsLoaded || SearchInput.ActualWidth <= 0)
+        {
+            SearchInput.LayoutUpdated += OnSearchInputLayoutUpdated;
+            return;
+        }
+        SearchSiteSlot.ConfigureSubmit(SearchInput);
         var navigation = _navigation;
         TitleSearchTransition.Attach(Frame, SearchInput, SearchSurface, ViewModel.SearchText.Length == 0,
             () => !_released && navigation == _navigation && IsLoaded);
     }
 
+    private void OnSearchInputLayoutUpdated(object? sender, object args)
+    {
+        if (_released || _request?.IsSearch != true)
+            SearchInput.LayoutUpdated -= OnSearchInputLayoutUpdated;
+        else if (SearchInput.IsLoaded && SearchInput.ActualWidth > 0) PresentSearch();
+    }
+
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        SearchInput.LayoutUpdated -= OnSearchInputLayoutUpdated;
         if (_layoutRoot is { } root) root.Changed -= OnWindowLayoutChanged;
         _layoutRoot = null;
         HomeMotion.Stop(SearchSurface);
@@ -1035,6 +1038,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void ReorderFnNasToolbar()
     {
         UIElement[] order = [FilterButton, SortSurface, FnNasLayoutButton];
+        if (Toolbar.Children.Take(order.Length).SequenceEqual(order)) return;
         foreach (var control in order) Toolbar.Children.Remove(control);
         for (var index = 0; index < order.Length; index++) Toolbar.Children.Insert(index, order[index]);
     }
@@ -1246,6 +1250,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         }
         ViewModel.PrepareCollectionMembers();
         ItemCommands.Handle(_session, _actions, sender, args, ViewModel.Episodes(), Reload, RemovalCallback(), ViewModel.MarkedWatched,
+            presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"],
             select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval(), playFromHere: card => ItemCommands.PlayFromHere(ViewModel, card), visible: ViewModel.Cards);
     }
 
@@ -1264,6 +1269,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         PreviewHeadingTransition.Prepare(Frame, poster);
         CardDetailTransition.Navigate(this, poster, () =>
             ItemCommands.Handle(_session, _actions, sender, args, ViewModel.Episodes(), Reload, RemovalCallback(), ViewModel.MarkedWatched,
+                presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"],
                 select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval(), playFromHere: card => ItemCommands.PlayFromHere(ViewModel, card), visible: ViewModel.Cards));
     }
 
@@ -1472,22 +1478,20 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// <summary>Tooling: the same for the filter panel.</summary>
     internal void ShowFilterPanel() => OpenFilter();
 
-    /// <summary>工具栏那颗筛选键：打开盖在整页上的面板。</summary>
-    private void OnFilterClicked(object sender, RoutedEventArgs e)
+    internal bool CanReloadLibrary => !BrowsingInputBlocked && _request is { } request
+        && (!request.IsSearch || SearchSource == 0 && !string.IsNullOrWhiteSpace(request.SearchTerm));
+    internal bool CanUseFilter => CanReloadLibrary && FilterButton is
+    {
+        IsLoaded: true, IsEnabled: true,
+        Visibility: Visibility.Visible, ActualWidth: > 0
+    } && ViewModel.FilterVisibility == Visibility.Visible;
+    private void OnFilterClicked(object sender, RoutedEventArgs e) => InvokeFilter();
+
+    internal void InvokeFilter()
     {
         // 飞牛的筛选是工具栏下面展开的一条，不是 Emby 那块盖住整页的浮层。
-        if (ViewModel.UsesNativeLayout)
-        {
-            _ = ViewModel.ToggleFnNasFilterAsync();
-            return;
-        }
-        if (ViewModel.UsesSectionCatalog)
-        {
-            _ = ViewModel.TogglePlexFilterAsync();
-            return;
-        }
-
-        OpenFilter();
+        if (ViewModel.UsesNativeLayout) _ = ViewModel.ToggleFnNasFilterAsync();
+        else OpenFilter();
     }
 
     private void OnFnNasFilterCloseClicked(object sender, RoutedEventArgs e) => ViewModel.CloseFnNasFilter();
@@ -1650,31 +1654,15 @@ public sealed partial class LibraryPage : Page, IShellContent
         ViewModel.ApplyFilters();
     }
 
-    /// <summary>
-    /// 在系统 AutoSuggestBox 的清除键与查询键之间加一格，保留原生输入、清除和回车语义。
-    /// 同时扩展模板的跨列表面，站点入口也在输入框边框内；模板重建时重新挂载。搜索页与「在 MoviePilot 搜索版本」
-    /// 窗口共用 <see cref="SearchSiteSlot"/> 这一份做法。
-    /// </summary>
-    private void PlaceSearchSites() => SearchSiteSlot.Place(SearchInput, SearchSitePicker);
-
     /// <summary>实际焦点在不在搜索框的模板 TextBox 里（AutoSuggestBox 自己的 FocusState 不反映这一点）。</summary>
     internal bool SearchInputFocused => SearchInput.XamlRoot is { } root
         && FocusManager.GetFocusedElement(root) is DependencyObject focused && Within(focused, SearchInput);
 
-    internal Task SubmitSearchAsync(string text)
-    {
-        CancelTyping();
-        if (_released) return Task.CompletedTask;
-        // 从来源标签按回车后把焦点交回输入框，接着修改关键词不必再点一次。
-        SearchInput.Focus(FocusState.Programmatic);
-        return RunSearchAsync(text, remember: true);
-    }
-
     /// <summary>
     /// 键入（<see cref="OnSearchTextChanged"/>）与离线探针共用这条入口。
     /// <para>
-    /// <b>随输入更新只属于「媒体库」这一个来源</b>：另外三个（MoviePilot 订阅、MoviePilot 资源、AniBT）都要用户
-    /// 按回车或点搜索图标才发请求（2026-10-15 用户令）。那三个来源上键入仍做「收起旧查询」这一步 —— 它不发请求，
+    /// <b>随输入更新只属于「媒体库」这一个来源</b>：另外四个（MoviePilot 订阅、资源、字幕、AniBT）都要用户
+    /// 按回车或点搜索图标才发请求（2026-10-15 用户令）。那些来源上键入仍做「收起旧查询」这一步 —— 它不发请求，
     /// 但能让上一个关键词的结果不再挂在新词下面，也让清空输入框回到空态。
     /// </para>
     /// </summary>
@@ -1682,6 +1670,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         if (_released) return;
         CancelTyping();
+        RestoreLibraryIfDisabled();
         if (SearchSource != 0)
         {
             ViewModel.SearchText = text;
@@ -1718,6 +1707,18 @@ public sealed partial class LibraryPage : Page, IShellContent
         {
             ApplySource();
             return;
+        }
+        if (remember && SearchSource is 2 or 3 && !string.IsNullOrWhiteSpace(text))
+        {
+            var navigation = _navigation;
+            var source = SearchSource;
+            if (!await SearchSitePicker.ConfirmSearchAsync() || _released || navigation != _navigation
+                || source != SearchSource || !SearchSourceAvailable || ViewModel.SearchText != text) return;
+            if (source == 3 && _moviePilotSubtitles is { ViewModel.HasSelectedMedia: true } subtitles)
+            {
+                await subtitles.ViewModel.ReloadAsync();
+                return;
+            }
         }
         if (SearchSource == 0) ArmSearchResultReveal(text);
         await (SearchSource switch
@@ -1830,14 +1831,6 @@ public sealed partial class LibraryPage : Page, IShellContent
             (subscription, save, remove) => MoviePilotSubscriptionEditor.ShowAsync(this, subscription, service, save, remove));
     }
 
-    /// <summary>
-    /// 指针点了来源标签：把光标交回搜索框。点击把焦点留在标签上，而用户接下来要么打新词、要么按回车
-    /// 用现有的词搜 —— 两件事都要求焦点在框里。挂 <c>PointerReleased</c> 而不是无条件抢：键盘方向键
-    /// 在标签之间移动时焦点本来就该留在标签上（见 <see cref="OnSourceTabsKeyDown"/>）。
-    /// </summary>
-    /// <summary>
-    /// 指针按下就算用户自己选了来源（早于选中项变化），后续选择归用户，不再钉回导航请求的那一项。
-    /// </summary>
     private void OnSourceTabsPointerPressed(object sender, PointerRoutedEventArgs e) => _sourceChosen = true;
 
     private void OnSourceTabsPointerReleased(object sender, PointerRoutedEventArgs e)
@@ -1878,19 +1871,13 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (SearchSource != 0) ApplySource();
     });
 
-    private void OnAniBtSettingChanged(object? sender, EventArgs args) => DispatcherQueue.TryEnqueue(() =>
+    private void OnSearchSettingsChanged(object? sender, EventArgs args) => DispatcherQueue.TryEnqueue(() =>
     {
-        if (_released) return;
-        ApplyAniBtTab();
-        ApplySource();
+        if (_released || _request?.IsSearch != true) return;
+        RestoreLibraryIfDisabled();
+        if (SearchSource != 0) ApplySource();
         ApplyHeaderLayout();
     });
-
-    /// <summary>用户指定搜索页固定五个来源；AniBT 开关只决定该页能否搜索，不移走标签。</summary>
-    private void ApplyAniBtTab()
-    {
-        if (AniBtSourceTab is not null) AniBtSourceTab.Visibility = Visibility.Visible;
-    }
 
     /// <summary>MoviePilot 订阅面板：首次切到这个来源时创建并接线。</summary>
     private MoviePilotSearchPanel EnsureMoviePilotPanel()
@@ -2042,12 +2029,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         return panel;
     }
 
-    /// <summary>
-    /// 换来源只换面板，不替用户搜一次。旧行为是拿框里现有的词直接发一趟搜索，用户 2026-10-15 报的就是
-    /// 它（「切换时不要自动触发搜索」）—— 词换不换、搜不搜都归用户按回车决定。所以这里只剩三件事：切
-    /// 显隐、收起旧请求、按新来源改占位文案；把光标交给搜索框那一手在
-    /// <see cref="OnSourceTabsPointerReleased"/>。
-    /// </summary>
+    /// <summary>用户切换媒体库分类后，按现有关键词查询新分类。</summary>
     private void OnSearchCategoryChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         if (!_released && sender.SelectedItem?.Tag is string name && Enum.TryParse<LibrarySearchCategory>(name, out var category))

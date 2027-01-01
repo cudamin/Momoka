@@ -63,8 +63,8 @@ public sealed partial class CardItem : INotifyPropertyChanged
 
     private readonly EmbyItem _item;
 
-    /// <summary>详情预览可能沿用续播 seed；详情菜单不继承列表记录的移除入口。</summary>
-    public bool AllowResumeRemoval { get; init; } = true;
+    /// <summary>由继续观看货架或列表授予。普通卡、详情与搜索不会因为复用同一条目而继承移出入口。</summary>
+    public bool AllowResumeRemoval { get; init; }
     private readonly EmbyImageStore _images;
     private readonly Action? _navigate;
     private readonly Func<CancellationToken, Task<byte[]>>? _fetchPoster;
@@ -279,6 +279,11 @@ public sealed partial class CardItem : INotifyPropertyChanged
             _ => nameof(FolderTile3)
         });
         if (index > 2) return;
+        if (IsHomeLibrary)
+        {
+            Raise(nameof(LibraryCoverTile));
+            Raise(nameof(NeedsLibraryIllustration));
+        }
         Raise(index switch
         {
             0 => nameof(LibraryTile0),
@@ -439,7 +444,15 @@ public sealed partial class CardItem : INotifyPropertyChanged
     internal bool IsSubscriptionLibrary => IsNavigation && _item.Type == EmbyItemType.CollectionFolder
         && HomeLayout.IsMoviePilot(_item.Id);
     internal void OpenNavigation() => _navigate?.Invoke();
-    public Visibility MoreVisibility => Show(!IsSelecting && !IsNavigation && !_item.IsDisplayOnly);
+    private bool _menuAvailable = true;
+    public Visibility MoreVisibility => Show(_menuAvailable && !IsSelecting && !IsNavigation && !_item.IsDisplayOnly);
+
+    internal void SetMenuAvailability(bool available)
+    {
+        if (_menuAvailable == available) return;
+        _menuAvailable = available;
+        Raise(nameof(MoreVisibility));
+    }
 
     private bool _isSelecting;
 
@@ -861,6 +874,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
             if (ReferenceEquals(_poster, value)) return;
             _poster = value;
             Raise();
+            if (CanIllustrate) Raise(nameof(NeedsLibraryIllustration));
             Raise(nameof(RowPoster));
         }
     }

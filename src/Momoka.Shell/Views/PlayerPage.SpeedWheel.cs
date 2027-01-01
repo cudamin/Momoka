@@ -57,7 +57,7 @@ public sealed partial class PlayerPage
     private long _wheelStartedAt;
 
     private bool _wheelAnimating;
-    private PlayerViewModel.InteractionContext _wheelContext;
+    private TransportMenuInput? _wheelInput;
 
     /// <summary>接线与刻度的第一次摆放。构造器调用一次；刻度挂在 Flyout 的内容树里，不上屏也在树上。</summary>
     private void WireSpeedWheel()
@@ -149,11 +149,9 @@ public sealed partial class PlayerPage
 
     private void OnSpeedWheelOpened(object sender, object e)
     {
-        if (!Attached) return;
-        _wheelContext = ViewModel.CaptureInteraction();
-
-        StopWheelAnimation();
-        _wheelDragging = false;
+        if (!Attached || !SpeedWheelFlyout.IsOpen) return;
+        ReleaseSpeedWheel();
+        _wheelInput = BeginMenuInput(SpeedWheelFlyout);
 
         // 打开时停在与当前速度对应的连续位置上，不吸附 —— 理由见类注释。第一次交单之前 applied 记着
         // 现速：用户只是开开看看又关上，一格都不该多发。
@@ -168,6 +166,13 @@ public sealed partial class PlayerPage
 
     private void OnSpeedWheelClosed(object sender, object e)
     {
+        if (!SpeedWheelFlyout.IsOpen) ReleaseSpeedWheel();
+    }
+
+    private void ReleaseSpeedWheel()
+    {
+        if (_wheelInput is null) return;
+        _wheelInput = null;
         ViewModel.PropertyChanged -= OnSpeedWheelViewModelChanged;
         StopWheelAnimation();
         _wheelDragging = false;
@@ -266,7 +271,7 @@ public sealed partial class PlayerPage
     /// <summary>中线跨过刻度 = 换档：把中线那一档交给 mpv。没跨过（相邻两次问的同一根）就什么都不发。</summary>
     private void ApplyWheelCrossing()
     {
-        if (!Attached || _inputSuspended || !ViewModel.IsCurrentInteraction(_wheelContext))
+        if (_wheelInput?.IsCurrent != true)
         {
             StopWheelAnimation();
             return;

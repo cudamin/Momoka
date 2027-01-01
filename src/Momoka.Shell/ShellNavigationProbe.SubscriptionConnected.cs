@@ -30,9 +30,11 @@ internal sealed partial class ShellNavigationProbe
             wallBuffers = new MotionFrameBuffers(captureRegion.Area.Right - captureRegion.Area.Left + 1, captureRegion.Area.Bottom - captureRegion.Area.Top + 1, 256);
             homeBuffers = new MotionFrameBuffers(captureRegion.Area.Right - captureRegion.Area.Left + 1, captureRegion.Area.Bottom - captureRegion.Area.Top + 1, 256);
             png = await CoverMarkedImageAsync(260, 375);
+            // 先连续采集两个入口，避免在主页采屏前额外保留三轮夹具的整窗截图。
+            foreach (var home in new[] { false, true })
+                await CheckAsync(home, UiAnimationLevel.Full, hasPoster: true);
             foreach (var home in new[] { false, true })
             {
-                await CheckAsync(home, UiAnimationLevel.Full, hasPoster: true);
                 await CheckAsync(home, UiAnimationLevel.Full, hasPoster: true, arriving: true);
                 await CheckAsync(home, UiAnimationLevel.Off, hasPoster: true);
                 await CheckAsync(home, UiAnimationLevel.Full, hasPoster: false);
@@ -187,11 +189,10 @@ internal sealed partial class ShellNavigationProbe
                 }
                 var sourceImage = card.Poster;
                 sourceBounds = SubscriptionMarkerBounds(sourceSurface);
-                if (hasPoster)
-                {
-                    server.ImageGate = imageGate;
-                    server.ImageGateUrl = posterUrl;
-                }
+                // 刚到图场景已读取一次来源封面，仅计算本次打开详情新增的同址请求。
+                server.ImageGate = imageGate;
+                server.ImageGateUrl = posterUrl;
+                var posterReadsBeforeOpen = Volatile.Read(ref server.GatedPortraitRequestCount);
                 if (connected && !arriving)
                 {
                     region = captureRegion;
@@ -271,6 +272,10 @@ internal sealed partial class ShellNavigationProbe
                 }
                 if (connected) Require(ReferenceEquals(detail!.MediaViewModel.Poster, sourceImage)
                     && ReferenceEquals(targetBrush.ImageSource, sourceImage), "关联海报落定后没有持续保留来源位图");
+                await UntilAsync(() => detail!.ViewModel.IsReady && !detail.ViewModel.Busy);
+                Require(detail!.ViewModel.Episodes.Count == 1, "订阅文件统计未加载，无法核对详情双路取图");
+                var posterReads = Volatile.Read(ref server.GatedPortraitRequestCount) - posterReadsBeforeOpen;
+                Require(posterReads == (hasPoster && !connected ? 1 : 0), $"订阅详情封面额外读取 {posterReads} 次，关联={connected}，有图={hasPoster}");
                 await SaveProbeScreenAsync(prefix + "-final-screen.png", deferred: imageWrites);
                 evidence.Add(new
                 {
@@ -287,6 +292,7 @@ internal sealed partial class ShellNavigationProbe
                     reusedImmediately,
                     opened,
                     transport.DetailReads,
+                    posterReads,
                     writes = server.Writes.Count,
                     receipts,
                     sampled = pixels.Count
@@ -353,7 +359,7 @@ internal sealed partial class ShellNavigationProbe
             surface.XamlRoot.RasterizationScale);
     }
 
-    private static PosterContinuityFrame ReadSubscriptionMarker(MotionCaptureTiming timing, CompositionPlaybackProbe.ResizeScreenFrame frame, MotionMarkerRegion region)
+    private static PosterContinuityFrame ReadSubscriptionMarker(MotionCaptureTiming timing, CompositionPlaybackProbe.ResizeScreenFrame frame, MotionMarkerRegion region, int minimumRed = 170)
     {
         var valid = frame.Stable && frame.Width > 0 && frame.Height > 0
             && frame.Bytes.LongLength == (long)frame.Width * frame.Height * 4;
@@ -366,7 +372,7 @@ internal sealed partial class ShellNavigationProbe
             for (var x = 0; x < frame.Width; x++)
             {
                 var offset = (y * frame.Width + x) * 4;
-                if (frame.Bytes[offset + 2] < 170 || frame.Bytes[offset + 1] > 65 || frame.Bytes[offset] > 65) continue;
+                if (frame.Bytes[offset + 2] < minimumRed || frame.Bytes[offset + 1] > 65 || frame.Bytes[offset] > 65) continue;
                 count++;
                 left = Math.Min(left, x);
                 top = Math.Min(top, y);

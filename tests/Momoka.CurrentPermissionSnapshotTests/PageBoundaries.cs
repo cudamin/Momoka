@@ -62,6 +62,7 @@ internal sealed partial class PermissionPage : IDisposable
         StopSourceMonitoring();
     }
     private void ObserveCategoryGroups() { }
+    private void CancelSearchNavigation() { }
     private void StopSettingsContentMotion() { }
     private void QueueSettingsEntrance() { }
     private void ShowHosted()

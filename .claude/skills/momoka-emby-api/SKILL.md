@@ -17,7 +17,7 @@ description: "Momoka 与 Emby Server 的 REST 协议层：基址、鉴权头、�
 
 ## 最容易猜错的三处
 
-1. **客户端不调用 `/Items/{Id}/PlaybackInfo`。** 播放地址由 `EmbyUrl.Stream` 拼成 `Videos/{itemId}/stream{ext}?Static=true&MediaSourceId=…`。将来接转码决策、直连判断或媒体源切换才需要 PlaybackInfo，现在没有。
+1. **原画默认直放。** `EmbyUrl.Stream` 使用静态地址。需要确认转码能力或明确选择码率时，`EmbyClient.Transcoding` 对所选版本发 `POST /Items/{Id}/PlaybackInfo`，验证权限、源和会话后生成 HLS 请求。协议和结束会话见[播放接口](references/endpoints.md#播放)。
 2. **规格有缺口。** 4.10.0.40 未登记客户端在用的 `Notifications/Services`、`Notifications/Services/Configured`，以及通知选项用的 `GET Users` 和 `GET Library/VirtualFolders`；后两条返回列表，不能换成返回分页的 `*Query`。规格缺项不证明接口不存在，源码调用也不证明当前服务器支持；发现新缺口登记到 [接口清单](references/endpoints.md#规格缺口)。
 3. **参数名不同不等于接口不同。** 客户端用 `{itemId}` / `{Connection.UserId}`，规格用 `{Id}` / `{UserId}`；按结构和 HTTP 方法对，别按字面量 grep。例如 `Users/{Connection.UserId}/Items/{itemId}` 对应 `/Users/{UserId}/Items/{Id}`，`Items/{itemId}/Images/{imageType}` 对应 `/Items/{Id}/Images/{Type}`。章节图仍走 `/Items/{Id}/Images/{Type}/{Index}` 且 `Type=Chapter`。
 
@@ -47,6 +47,8 @@ description: "Momoka 与 Emby Server 的 REST 协议层：基址、鉴权头、�
 合集：写入按当前条目的 `CanEditItems` 或管理员回退判定，并带产生该授权的 `PermissionReadRevision`；账号快照变化使旧授权失效。移除成员用 `POST Collections/{id}/Items/Delete?Ids=…`，不调用 `DeleteItemAsync`。Jellyfin 的 `EnableCollectionManagement` 不适用于 Emby。
 
 下载入口按 `GET /Users/{Id}` 的账号策略显隐：只有明确 `false` 才收起，`null` 照旧显示，服务器仍是最终闸门；整剧/整季下载看账号策略，不看条目自己的 `CanDownload`。图片上传的两种正文（条目原始字节、用户头像 Base64 文本）与规格冲突见 [传输与鉴权](references/http-and-auth.md#正文形状不是一套)。
+
+媒体转换与下载权限分开：仅 Emby 当前账号明确 `EnableMediaConversion=true` 才显示并允许提交；未知、缺字段和 `false` 都拒绝。2026-12-30 对照官方 Web 26.0.60 的 `baseitemcontroller.canConvert`、`modules/sync/sync.js` 与 `ApiClient.createSyncJob`，接入电影、剧、季、单集、视频及影视库（含混合库）。目标和选项经 `GET Sync/Options?IncludeProviders=ConvertSyncProvider` 读取，确认后以 JSON `POST Sync/Jobs`；成功只表示服务器接受后台任务。入口与执行层都复查来源、权限和当前选项，不能重用旧权限或盲重发。请求字段与固定源码见 [转换端点](references/endpoints.md#服务器后台媒体转换2026-12-30)，菜单按对应页面显隐、用户明确差异和 MoviePilot 保留范围见 [Emby 封面菜单](../../../docs/Emby封面菜单.md#9-当前菜单与转换边界2026-12-30)。
 
 ## 实时通知
 

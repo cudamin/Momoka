@@ -15,6 +15,140 @@ internal static partial class AnimatedPosterTests
     public static void Register()
     {
         RegisterBitmap();
+        RegisterComposition();
+        Test("循环预留不能抢占在用的位图，容量不足立即回退，归还后可用", () =>
+        {
+            var budget = new AnimationSurfaceBudget(32);
+            var original = budget.TryReserve(24);
+            Assert.NotNull(original);
+            Assert.True(budget.TryReserve(9) is null);
+            using var extra = budget.TryReserve(8);
+            Assert.NotNull(extra);
+            original!.Dispose();
+            original.Dispose();
+            Assert.True(budget.TryReserve(25) is null);
+            using var next = budget.TryReserve(24);
+            Assert.NotNull(next);
+        });
+        foreach (var variant in new[] { "预览", "超限", "差分", "不足", "有限" })
+            Test($"独立像素预算与末帧：{variant}", () =>
+            {
+                using var fixture = new Fixture(withArrival: false, preview: variant == "预览");
+                var budget = (AnimationSurfaceBudget)typeof(AnimatedPoster).GetField("CardSurfaces",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+                using var fill = variant == "不足" ? budget.TryReserve(192L * 1024 * 1024 - 16) : null;
+                var width = variant == "超限" ? 260 : 1;
+                var height = variant == "超限" ? 260 : 1;
+                var frames = Enumerable.Range(1, 4).Select(index =>
+                {
+                    var pixels = new byte[width * height * 4];
+                    pixels[0] = (byte)index;
+                    return new AnimatedPngFrame(pixels, TimeSpan.FromMilliseconds(40));
+                }).ToArray();
+                AnimatedPngFrames.Decode = (_, _) => Task.FromResult<AnimatedPngFrames?>(new(width, height, 2, frames)
+                { IndependentFrames = variant != "差分" });
+                fixture.Image.Source = fixture.Original();
+                fixture.InView();
+                var surface = fixture.Surface();
+                fixture.Ui.Until(() => surface.PaintedPixels.Count == 8, "末帧没有交回");
+                Assert.True(surface.PaintedPixels.SequenceEqual(new byte[] { 1, 2, 3, 4, 1, 2, 3, 4 }));
+                Assert.Equal(variant == "有限" ? 4 : 8, fixture.Animation.DecodedFrames);
+                Assert.Equal(16L * width * height, fixture.Animation.ReservedBytes);
+                fill?.Dispose();
+                Assert.Equal(0, Microsoft.UI.Xaml.Media.CompositionTarget.Subscriptions);
+                fixture.OutOfView();
+                Released(fixture);
+                Assert.Equal(0L, fixture.Animation.ReservedBytes);
+            });
+        foreach (var width in new[] { 256, 257 })
+            Test($"独立帧缓存一 MiB 边界，宽度 {width}", () =>
+            {
+                using var fixture = new Fixture(withArrival: false);
+                const int height = 256;
+                var reads = 0;
+                var frames = Enumerable.Range(1, 4).Select(index =>
+                {
+                    var pixels = new byte[width * height * 4];
+                    pixels[0] = (byte)index;
+                    return new AnimatedPngFrame(pixels, TimeSpan.FromMilliseconds(40));
+                }).ToArray();
+                AnimatedPngFrames.Decode = (_, _) => Task.FromResult<AnimatedPngFrames?>(new(width, height, 2, frames)
+                {
+                    IndependentFrames = true,
+                    Read = (index, _) =>
+                    {
+                        reads++;
+                        return Task.FromResult<AnimatedPngFrame?>(frames[index]);
+                    }
+                });
+                fixture.Image.Source = fixture.Original();
+                fixture.InView();
+                var surface = fixture.Surface();
+                fixture.Ui.Until(() => surface.PaintedPixels.Count >= 8, "缓存边界两轮未完成");
+                Assert.True(surface.PaintedPixels.Take(8).SequenceEqual(new byte[] { 1, 2, 3, 4, 1, 2, 3, 4 }));
+                Assert.Equal(width == 256 ? 4 : 8, fixture.Animation.DecodedFrames);
+                Assert.Equal(width == 256 ? 4 : 8, reads);
+                fixture.OutOfView();
+                Released(fixture);
+                Assert.Equal(0L, fixture.Animation.ReservedBytes);
+            });
+        Test("循环中复用容器后换原料，旧像素、时钟和预留不污染新图", () =>
+        {
+            using var fixture = new Fixture(withArrival: false);
+            AnimatedPngFrames.Decode = (bytes, _) => Task.FromResult<AnimatedPngFrames?>(Fixture.Frames with
+            {
+                IndependentFrames = true,
+                Frames = bytes[0] == 1 ? Fixture.Frames.Frames : [new([66, 0, 0, 255], TimeSpan.FromMilliseconds(40)), new([77, 0, 0, 255], TimeSpan.FromMilliseconds(40))]
+            });
+            fixture.Image.Source = fixture.Original(1);
+            fixture.InView();
+            var prior = fixture.Surface();
+            fixture.Ui.Until(() => prior.PaintedPixels.Count >= 3, "旧图未循环");
+            fixture.Image.Source = fixture.Original(2);
+            var count = prior.PaintedPixels.Count;
+            var next = fixture.Surface();
+            fixture.Ui.Until(() => next.PaintedPixels.Count >= 4, "新图未循环");
+            Assert.True(next.PaintedPixels.Take(4).SequenceEqual(new byte[] { 66, 77, 66, 77 }));
+            Assert.Equal(count, prior.PaintedPixels.Count);
+            Assert.Equal(2, fixture.Animation.DecodedFrames);
+        });
+        foreach (var plays in new[] { 0u, 3u })
+            Test($"小幅独立帧仅在首轮解码，复用维持原顺序、尾帧及回收隔离，循环 {plays}", () =>
+            {
+                using var fixture = new Fixture(withArrival: false);
+                var reads = 0;
+                AnimatedPngFrames.Decode = (_, _) => Task.FromResult<AnimatedPngFrames?>(Fixture.Frames with
+                {
+                    Plays = plays,
+                    IndependentFrames = true,
+                    Read = (index, _) =>
+                    {
+                        reads++;
+                        return Task.FromResult<AnimatedPngFrame?>(Fixture.Frames.Frames[index]);
+                    }
+                });
+                var original = fixture.Original();
+                fixture.Image.Source = original;
+                fixture.InView();
+                var surface = fixture.Surface();
+                fixture.Ui.Until(() => surface.PaintedPixels.Count >= 6, "三轮未画完");
+                Assert.Equal(2, reads, "循环时重复解码了已经拿到的独立像素");
+                Assert.True(surface.PaintedPixels.Take(6).SequenceEqual(new byte[] { 11, 22, 11, 22, 11, 22 }));
+                Assert.Equal(2, fixture.Animation.DecodedFrames);
+                if (plays == 3)
+                {
+                    Assert.Equal(6, surface.PaintedPixels.Count);
+                    Assert.Equal((byte)22, surface.PaintedPixels[^1]);
+                    Assert.Equal(0, Microsoft.UI.Xaml.Media.CompositionTarget.Subscriptions);
+                }
+                fixture.OutOfView();
+                Released(fixture);
+                Assert.Equal(0L, fixture.Animation.ReservedBytes);
+                Assert.True(ReferenceEquals(original, fixture.Image.Source));
+                fixture.InView();
+                Assert.False(ReferenceEquals(surface, fixture.Surface()));
+                Assert.Equal(4, reads);
+            });
         Test("完整切精简须停 APNG 和逐帧回调，切回完整在原位恢复", () =>
         {
             using var fixture = new Fixture(withArrival: false);
@@ -476,7 +610,7 @@ internal static partial class AnimatedPosterTests
         internal static readonly AnimatedPngFrames Frames = new(1, 1, 0,
             [new([11, 0, 0, 255], TimeSpan.FromMilliseconds(40)), new([22, 0, 0, 255], TimeSpan.FromMilliseconds(40))]);
 
-        internal Fixture(bool withArrival = true)
+        internal Fixture(bool withArrival = true, bool preview = false)
         {
             Assert.Equal(0, HomeMotion.Subscriptions);
             Storyboard.Created.Clear();
@@ -485,7 +619,7 @@ internal static partial class AnimatedPosterTests
             Image.Load();
             Fade = new(Image);
             if (!withArrival) Fade.Dispose();
-            Animation = new AnimatedPoster(Image, withArrival ? Fade : null);
+            Animation = new AnimatedPoster(Image, withArrival ? Fade : null, preview);
         }
 
         internal UiPump Ui { get; } = new();
@@ -512,6 +646,7 @@ internal static partial class AnimatedPosterTests
         public void Dispose()
         {
             Image.Unload();
+            HomeMotion.SetAcceleration(false);
             Fade.Dispose();
             UISettings.Enabled = true;
             HomeMotion.PreferenceEnabled = true;

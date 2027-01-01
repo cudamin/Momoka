@@ -25,7 +25,7 @@ internal sealed partial class ShellNavigationProbe
         internal void Verify(SettingsRowsProbeExecution execution, string name, long startQpc, long endQpc,
             List<string> errors, bool interrupted = false)
         {
-            if (execution.Validate(startQpc, endQpc, 5, !interrupted && Switch.IsOn, HomeMotion.AnimationsEnabled,
+            if (execution.Validate(startQpc, endQpc, 5, Switch.IsOn, HomeMotion.AnimationsEnabled,
                 HomeMotion.IsReduced, interrupted: interrupted) is { } error)
                 errors.Add($"{name}：{error}");
         }
@@ -61,6 +61,7 @@ internal sealed partial class ShellNavigationProbe
         var card = (Border)VisualTreeHelper.GetParent(rows);
         var nextTitle = Descendants(page).OfType<TextBlock>().Single(t => t.Name == "SettingsSectionTitle" && t.Text == "主页版面");
         var banner = SettingsControl<ToggleSwitch>(rows, "显示主页轮播大图");
+        _window!.Activate();
         var peer = new ToggleSwitchAutomationPeer(banner);
         Require(peer.GetName() == "显示主页轮播大图" && banner.Focus(FocusState.Keyboard), "轮播开关缺少名称或无法聚焦");
         var journey = new CarouselJourney(page, rows, card, banner, nextTitle);
@@ -90,9 +91,17 @@ internal sealed partial class ShellNavigationProbe
                 await SaveProbeScreenAsync("motion-rows-initial-screen.png");
                 var actions = new List<string> { "collapse", "expand", "reverse" };
                 if (animated && HomeMotion.IsReduced) actions.Add("reverse-midpoint");
+                actions.Add("reopen");
                 int? collapsedTop = null;
                 foreach (var action in actions)
                 {
+                    if (action == "reopen")
+                    {
+                        journey.Toggle();
+                        await UntilAsync(() => page.IsContentMotionSettled);
+                        await WaitForDiagnosticsFrameAsync();
+                        AssertState("before-reopen", false);
+                    }
                     var top = await CaptureCarouselRowsAsync(journey, action, windows, samples, errors, collapsedTop);
                     if (action == "collapse") collapsedTop = top;
                     await SaveProbeScreenAsync($"motion-rows-{action}-screen.png");
@@ -777,6 +786,7 @@ internal sealed partial class ShellNavigationProbe
         var activationSamples = new List<object>();
         var settling = new List<object>();
         var witnessHidden = false;
+        var mouseActivation = false;
         var topMost = window.TopMost;
         try
         {
@@ -869,7 +879,7 @@ internal sealed partial class ShellNavigationProbe
                     inactive.Before.Foreground == "host", inactive.Before.Backdrop);
                 valid &= inactive.Before.Inactive(inactive.After, keyboard.Before.Bounds) && background.Matches(inactiveReference)
                     && screen.Width == baseline.Width && screen.Height == baseline.Height;
-                valid &= await CompareAsync(returned, navigation: false);
+                valid &= await CompareAsync(returned, navigation: false, activation: true);
                 Require(valid, "下拉框焦点对照缺少稳定前台、键盘输入归岛、真实切出切回或四边提示，见 settings-child-ring.json");
             }
             finally
@@ -883,7 +893,7 @@ internal sealed partial class ShellNavigationProbe
             }
             Require(SettingsFocusReading.CompletedSwitch(transitions, witnessHidden), "焦点切换次序错误或对照窗未收起");
 
-            async Task<bool> CompareAsync(CarouselFocusShot shot, bool navigation)
+            async Task<bool> CompareAsync(CarouselFocusShot shot, bool navigation, bool activation = false)
             {
                 var frame = await ReadAsync(shot);
                 var backdrop = new SettingsBackdropFrame(SettingsBackdropSample.Read(frame.Pixels, frame.Width, frame.Height),
@@ -895,8 +905,9 @@ internal sealed partial class ShellNavigationProbe
                     : default;
                 var keyboardEvidence = !navigation && shot.Before.KeyboardEvidence(comparable, edges);
                 var delivered = shot.Before.Input.DeliveredToIsland && shot.After.Input.DeliveredToIsland;
-                results.Add(new { shot.File, navigation, shot.Before.FocusState, comparable, edges, keyboardEvidence, delivered, reference, backdrop });
-                return navigation ? shot.Before.AcceptsFocus(true, comparable, edges) : keyboardEvidence;
+                var activationEvidence = activation && delivered && shot.Before.ActivationEvidence(mouseActivation, comparable, edges);
+                results.Add(new { shot.File, navigation, activation, mouseActivation, shot.Before.FocusState, comparable, edges, keyboardEvidence, activationEvidence, delivered, reference, backdrop });
+                return activation ? activationEvidence : navigation ? shot.Before.AcceptsFocus(true, comparable, edges) : keyboardEvidence;
             }
         }
         catch (TimeoutException error) { throw new InvalidOperationException("焦点切换或绘制超时", error); }
@@ -922,14 +933,19 @@ internal sealed partial class ShellNavigationProbe
             });
         }
 
-        void OnGettingFocus(object sender, GettingFocusEventArgs args) => focusEvents.Add(new
+        void OnGettingFocus(object sender, GettingFocusEventArgs args)
         {
-            qpc = Stopwatch.GetTimestamp(),
-            state = args.FocusState.ToString(),
-            device = args.InputDevice.ToString(),
-            direction = args.Direction.ToString(),
-            target = ReferenceEquals(args.NewFocusedElement, current)
-        });
+            var target = ReferenceEquals(args.NewFocusedElement, current);
+            mouseActivation = target && args.InputDevice == FocusInputDeviceKind.Mouse;
+            focusEvents.Add(new
+            {
+                qpc = Stopwatch.GetTimestamp(),
+                state = args.FocusState.ToString(),
+                device = args.InputDevice.ToString(),
+                direction = args.Direction.ToString(),
+                target
+            });
+        }
 
         async Task<SettingsBackdropFrame> WaitForInactiveBackdropAsync(nint witness, SettingsFocusBounds expected)
         {
@@ -985,7 +1001,8 @@ internal sealed partial class ShellNavigationProbe
                     samples.Stable,
                     input = ReadCarouselInput(current)
                 });
-                Require(focused && current.FocusState == FocusState.Keyboard, "切回后焦点或键盘模式丢失");
+                Require(focused && (current.FocusState == FocusState.Keyboard || mouseActivation && current.FocusState == FocusState.Pointer),
+                    "切回后焦点丢失或焦点模式与输入设备不符");
                 if (samples.Ready) return;
             }
             while (Stopwatch.GetElapsedTime(start).TotalSeconds < 4);
@@ -1165,7 +1182,12 @@ internal sealed partial class ShellNavigationProbe
         var foreground = title.ReadLocalValue(TextBlock.ForegroundProperty);
         var animated = HomeMotion.AnimationsEnabled;
         var midpoint = name == "reverse-midpoint";
-        var reverse = name == "reverse" || midpoint;
+        var reopen = name == "reopen";
+        var reverse = name == "reverse" || midpoint || reopen;
+        long closeQpc = 0, closeTurnQpc = 0;
+        double? openingMs = null;
+        SettingsRowsProbeExecution? opening = null;
+        var closeOpacity = 1d;
         var firstTick = midpoint ? Pending<(Storyboard Board, long At, double Ms)>() : null;
         long firstTickQpc = 0, reverseReturnedQpc = 0;
         double? firstTickMs = null;
@@ -1227,7 +1249,7 @@ internal sealed partial class ShellNavigationProbe
                     screen.Add((frame, timing, marker));
                     if (screen.Count >= 2 && MotionProbeEvidence.SamePresentation(screen[^2].Marker, marker))
                         ready.TrySetResult(true);
-                }, () => clock.Elapsed.TotalMilliseconds, 250, 8, CancellationToken.None,
+                }, () => clock.Elapsed.TotalMilliseconds, 250, reopen ? 1 : 8, CancellationToken.None,
                 () => Volatile.Read(ref finishedAtMs) >= 0 ? Volatile.Read(ref finishedAtMs) : null);
             try
             {
@@ -1235,6 +1257,24 @@ internal sealed partial class ShellNavigationProbe
                 CompositionTarget.Rendering += Observe;
                 startQpc = Stopwatch.GetTimestamp();
                 journey.Toggle();
+                if (reopen)
+                {
+                    while (animated && page.HasConditionalMotion(rows) && Stopwatch.GetElapsedTime(startQpc).TotalSeconds < 3)
+                    {
+                        if (Get<Storyboard?>(motion, "_board") is { } openingBoard && openingBoard.GetCurrentTime().TotalMilliseconds >= 28)
+                        {
+                            openingMs = openingBoard.GetCurrentTime().TotalMilliseconds;
+                            break;
+                        }
+                        await Task.Delay(4);
+                    }
+                    opening = SettingsRowsProbeExecution.Read(motion);
+                    closeQpc = Stopwatch.GetTimestamp();
+                    journey.Verify(opening, name, startQpc, closeQpc, errors, interrupted: true);
+                    if (animated && (openingMs is not > 0 || openingMs >= .8 * opening.LastDurationMs))
+                        errors.Add($"展开时未在前 80% 收起，实际 {openingMs} ms");
+                    journey.Toggle();
+                }
                 if (reverse)
                 {
                     if (firstTick is not null)
@@ -1264,9 +1304,17 @@ internal sealed partial class ShellNavigationProbe
                                 var copy = Get<Canvas?>(motion, "_ghostRows")?.Children.OfType<ContentPresenter>()
                                     .FirstOrDefault(c => c.Content is SettingRow { Label: "轮播图版式" });
                                 removed = copy?.Opacity;
+                                if (opening is not null && openingMs is { } firstMs)
+                                {
+                                    closeTurnQpc = motion.LastTurnAt;
+                                    var elapsed = Math.Max(firstMs, Stopwatch.GetElapsedTime(opening.LastBeganAt, closeTurnQpc).TotalMilliseconds);
+                                    closeOpacity = 1 - Math.Pow(1 - Math.Clamp(elapsed / opening.LastDurationMs, 0, 1), 3);
+                                    if (!HomeMotion.IsReduced && (copy is null || Math.Abs((double)copy.GetAnimationBaseValue(UIElement.OpacityProperty) - closeOpacity) > .04))
+                                        errors.Add("展开中收起时退出副本未接续原行透明度");
+                                }
                                 reverseBoardMs = board.GetCurrentTime().TotalMilliseconds;
                                 expectedOpacityByClock = HomeMotion.IsReduced ? 0
-                                    : Math.Pow(1 - Math.Clamp(reverseBoardMs.Value / SettingsRowsMotion.DurationMs, 0, 1), 3);
+                                    : closeOpacity * Math.Pow(1 - Math.Clamp(reverseBoardMs.Value / SettingsRowsMotion.DurationMs, 0, 1), 3);
                                 break;
                             }
                             await Task.Delay(4);
@@ -1274,7 +1322,7 @@ internal sealed partial class ShellNavigationProbe
                     }
                     interrupted = SettingsRowsProbeExecution.Read(motion);
                     reverseQpc = Stopwatch.GetTimestamp();
-                    journey.Verify(interrupted, name, startQpc, reverseQpc, errors, interrupted: true);
+                    journey.Verify(interrupted, name, reopen ? closeQpc : startQpc, reverseQpc, errors, interrupted: true);
                     journey.Toggle();
                     reverseReturnedQpc = Stopwatch.GetTimestamp();
                     if (animated)
@@ -1316,7 +1364,7 @@ internal sealed partial class ShellNavigationProbe
             }
             // 保存输入时读数和交接时刻两个独立值。实际屏幕转折另按连续 PNG 与每次采集区间核验。
             double? expectedOpacityAtTurn = effectiveTurnMs is { } turnMs && interrupted is { LastDurationMs: > 0 }
-                ? HomeMotion.IsReduced ? 0 : Math.Pow(1 - Math.Clamp(turnMs / interrupted.LastDurationMs, 0, 1), 3)
+                ? HomeMotion.IsReduced ? 0 : closeOpacity * Math.Pow(1 - Math.Clamp(turnMs / interrupted.LastDurationMs, 0, 1), 3)
                 : null;
             var titleEnd = title.TransformToVisual(_root).TransformPoint(default);
             var expectedTravel = (titleEnd.Y - titleStart.Y) * scale;
@@ -1327,7 +1375,7 @@ internal sealed partial class ShellNavigationProbe
             var tail = screen.Where(x => x.Frame.Pixels.At >= endQpc).TakeLast(3).ToArray();
             var changed = screen.Where(x => x.Frame.Pixels.At >= startQpc && x.Marker.Visible
                 && Math.Abs(x.Marker.Top - before.Top) > 2).ToList();
-            var middle = changed.Where(x => reverse ? x.Marker.Top < before.Top - 2
+            var middle = changed.Where(x => reverse && !reopen ? x.Marker.Top < before.Top - 2
                 : x.Marker.Top > minY + 2 && x.Marker.Top < maxY - 2).ToList();
             var frames = new List<object>();
             foreach (var (frame, timing, marker) in screen)
@@ -1340,6 +1388,11 @@ internal sealed partial class ShellNavigationProbe
             {
                 name,
                 startQpc,
+                opening,
+                openingMs,
+                closeQpc,
+                closeTurnQpc,
+                closeOpacity,
                 reverseQpc,
                 reverseReturnedQpc,
                 firstTickQpc,
@@ -1385,6 +1438,9 @@ internal sealed partial class ShellNavigationProbe
                     errors.Add($"反向没有从删除副本当前进度接续，删除 DP={removed}，输入预期={expectedOpacityByClock}，交接预期={expectedOpacityAtTurn}，恢复={added}");
             }
 
+            if (reopen && animated && !SettingsRowsProbeExecution.HasTwoTurns(startQpc, closeQpc, reverseQpc,
+                screen.Select(x => (x.Frame.Pixels.At, x.Marker.Top)).ToArray()))
+                errors.Add("展开、收起、再展开未在实屏上形成连续的两次折返");
             if (midpoint && (interrupted is not { LastDurationMs: 100 } || firstTickQpc < interrupted.LastBeganAt
                 || firstTickQpc > reverseQpc || turnQpc <= reverseQpc
                 || !SettingsRowsProbeExecution.IsReducedMidpoint(firstTickMs, reverseBoardMs, effectiveTurnMs,

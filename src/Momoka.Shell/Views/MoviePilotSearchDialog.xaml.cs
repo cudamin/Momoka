@@ -16,6 +16,7 @@ public sealed partial class MoviePilotSearchDialog : UserControl
     private int _generation;
     private Control? _restoreFocus;
     private CancellationTokenRegistration _sourceLifetime;
+    private Func<Task>? _initialSubtitleSearch;
 
     public MoviePilotSearchDialog()
     {
@@ -47,55 +48,52 @@ public sealed partial class MoviePilotSearchDialog : UserControl
         FocusSearch(AnimeView);
     }
 
-    internal Task ShowSubtitlesAsync(MoviePilotService service, string keyword, (string Type, int? Season, int? Episode)? match = null)
-    {
-        if (!OpenSubtitles(service, keyword)) return Task.CompletedTask;
-        return SubtitlesView.ViewModel.SearchAsync(keyword, match);
-    }
+    internal Task ShowSubtitlesAsync(MoviePilotService service, string keyword, (string Type, int? Season, int? Episode)? match = null) =>
+        OpenSubtitlesAsync(service, keyword, () => SubtitlesView.ViewModel.SearchAsync(keyword, match));
 
-    internal Task ShowSubtitlesAsync(MoviePilotService service, MoviePilotDetailSearch search)
-    {
-        if (!service.IsCurrentConnection(search.Media.ConnectionStamp) || !OpenSubtitles(service, search.Media.Title))
-            return Task.CompletedTask;
-        return SubtitlesView.ViewModel.LoadSubtitlesAsync(search.Media, search.Options.Episode, search);
-    }
+    internal Task ShowSubtitlesAsync(MoviePilotService service, MoviePilotDetailSearch search) =>
+        service.IsCurrentConnection(search.Media.ConnectionStamp)
+            ? OpenSubtitlesAsync(service, search.Media.Title,
+                () => SubtitlesView.ViewModel.LoadSubtitlesAsync(search.Media, search.Options.Episode, search))
+            : Task.CompletedTask;
 
-    private bool OpenSubtitles(MoviePilotService service, string keyword)
+    private Task OpenSubtitlesAsync(MoviePilotService service, string keyword, Func<Task> search)
     {
-        if (!Open(service, "MoviePilot 字幕")) return false;
+        if (!Open(service, "MoviePilot 字幕")) return Task.CompletedTask;
         SubtitleHost.Visibility = Visibility.Visible;
         SubtitlesView.Attach(service);
         SubtitleSitePicker.Attach(SubtitlesView.ViewModel.SearchSites);
         SubtitleSearchInput.Text = keyword;
-        PlaceSubtitleSites();
+        _initialSubtitleSearch = search;
+        ConfigureSubtitleSubmit();
         FocusSearch(SubtitleHost);
-        return true;
+        return SubmitSubtitlesAsync(keyword);
     }
 
-    /// <summary>
-    /// 字幕搜索框在弹层打开前一直收着，原生 AutoSuggestBox 模板也就不会创建。等它露出来后再把站点入口
-    /// 搬进模板；如果这一帧仍未完成排版，挂到 LayoutUpdated 上补一次，避免站点选择器落在搜索框下方。
-    /// </summary>
-    private void PlaceSubtitleSites()
+    // 初次选站取消后，原词重试仍携带影片身份或季集限制。改词、关闭或改连后旧请求失效。
+    private async Task SubmitSubtitlesAsync(string keyword)
     {
-        if (!IsOpen || SubtitleHost.Visibility != Visibility.Visible) return;
-
-        SubtitleSearchInput.ApplyTemplate();
-        var placed = SearchSiteSlot.Place(SubtitleSearchInput, SubtitleSitePicker);
-        var alreadyPlaced = SubtitleSitePicker.Parent is Grid parent && !ReferenceEquals(parent, SubtitleEntry);
-        if (placed || alreadyPlaced)
+        var generation = _generation;
+        if (!IsOpen || _service is not { } service || !ConnectionCurrent(service)) return;
+        if (!string.IsNullOrWhiteSpace(keyword) && !await SubtitleSitePicker.ConfirmSearchAsync()) return;
+        if (generation != _generation || !IsOpen || !ConnectionCurrent(service) || SubtitleSearchInput.Text != keyword) return;
+        if (_initialSubtitleSearch is { } search)
         {
-            SubtitleSearchInput.LayoutUpdated -= OnSubtitleSearchLayoutUpdated;
-            SubtitleSitePicker.Visibility = Visibility.Visible;
-            return;
+            _initialSubtitleSearch = null;
+            await search();
         }
-
-        SubtitleSitePicker.Visibility = Visibility.Collapsed;
-        SubtitleSearchInput.LayoutUpdated -= OnSubtitleSearchLayoutUpdated;
-        SubtitleSearchInput.LayoutUpdated += OnSubtitleSearchLayoutUpdated;
+        else if (SubtitlesView.ViewModel.HasSelectedMedia) await SubtitlesView.ViewModel.ReloadAsync();
+        else await SubtitlesView.SearchAsync(keyword);
     }
 
-    private void OnSubtitleSearchLayoutUpdated(object? sender, object args) => PlaceSubtitleSites();
+    private void ConfigureSubtitleSubmit()
+    {
+        SubtitleSearchInput.LayoutUpdated -= OnSubtitleSearchLayoutUpdated;
+        if (IsOpen && SubtitleHost.Visibility == Visibility.Visible && !SearchSiteSlot.ConfigureSubmit(SubtitleSearchInput))
+            SubtitleSearchInput.LayoutUpdated += OnSubtitleSearchLayoutUpdated;
+    }
+
+    private void OnSubtitleSearchLayoutUpdated(object? sender, object args) => ConfigureSubtitleSubmit();
 
     private bool Open(MoviePilotService service, string title, bool anime = false)
     {
@@ -114,7 +112,6 @@ public sealed partial class MoviePilotSearchDialog : UserControl
         SubtitleHost.Visibility = Visibility.Collapsed;
         Visibility = Visibility.Visible;
         FitSurface();
-        VersionsView.EnsureSearchSitesPlaced();
         return true;
     }
 
@@ -135,13 +132,13 @@ public sealed partial class MoviePilotSearchDialog : UserControl
         _generation++;
         _sourceLifetime.Dispose();
         SubtitleSearchInput.LayoutUpdated -= OnSubtitleSearchLayoutUpdated;
-        SubtitleSitePicker.Visibility = Visibility.Collapsed;
         if (_service is { } service)
         {
             service.AvailabilityChanged -= OnAvailabilityChanged;
             service.AniBtAvailabilityChanged -= OnAvailabilityChanged;
         }
         _service = null;
+        _initialSubtitleSearch = null;
         SubtitleSitePicker.ClosePopup();
         VersionsView.Release();
         AnimeView.Release();
@@ -191,7 +188,7 @@ public sealed partial class MoviePilotSearchDialog : UserControl
         var generation = _generation;
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (!IsOpen || generation != _generation) return;
+            if (!IsOpen || generation != _generation || PanelDismissal.HasChildPopup(XamlRoot)) return;
             UpdateLayout();
             var input = FindSearch(panel);
             if (input is null || !input.Focus(FocusState.Programmatic)) SearchDialogClose.Focus(FocusState.Programmatic);
@@ -219,35 +216,21 @@ public sealed partial class MoviePilotSearchDialog : UserControl
         SearchDialogSurface.Margin = new Thickness(padding.Left, inset.Top, padding.Right, inset.Bottom);
         SearchDialogSurface.Width = Math.Clamp(DialogRoot.ActualWidth - padding.Left - padding.Right, 0, SearchDialogSurface.MaxWidth);
         SearchDialogSurface.Height = height;
-        SubtitleSitePicker.SetCompact(SearchDialogSurface.Width < 560 ? 108 : 180);
     }
 
-    private void OnSubtitleInputLoaded(object sender, RoutedEventArgs args)
-    {
-        PlaceSubtitleSites();
-    }
+    private void OnSubtitleInputLoaded(object sender, RoutedEventArgs args) => ConfigureSubtitleSubmit();
 
     private async void OnSubtitleSearch(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        try { await SearchSubtitlesAsync(args.QueryText ?? sender.Text ?? ""); }
+        try { await SubmitSubtitlesAsync(args.QueryText ?? sender.Text ?? ""); }
+        catch (OperationCanceledException) { }
         catch (Exception error) { Log.Warn("moviepilot", "字幕搜索入口失败", error); }
-    }
-
-    private async void OnSubtitleSearchRequested(object? sender, EventArgs args)
-    {
-        try { await SearchSubtitlesAsync(SubtitleSearchInput.Text ?? ""); }
-        catch (Exception error) { Log.Warn("moviepilot", "字幕选站搜索失败", error); }
-    }
-
-    private Task SearchSubtitlesAsync(string keyword)
-    {
-        if (!IsOpen || _service is not { } service || !ConnectionCurrent(service)) return Task.CompletedTask;
-        return SubtitlesView.ViewModel.HasSelectedMedia
-            ? SubtitlesView.ViewModel.ReloadAsync() : SubtitlesView.SearchAsync(keyword);
     }
 
     private void OnSubtitleTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
-        if (IsOpen && args.Reason == AutoSuggestionBoxTextChangeReason.UserInput && args.CheckCurrent()) SubtitlesView.Clear();
+        if (!IsOpen || args.Reason != AutoSuggestionBoxTextChangeReason.UserInput || !args.CheckCurrent()) return;
+        _initialSubtitleSearch = null;
+        SubtitlesView.Clear();
     }
 }

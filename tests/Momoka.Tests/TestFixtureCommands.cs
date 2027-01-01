@@ -16,6 +16,8 @@ internal static class TestFixtureCommands
             return FnNasLibraryDisplayViewTests.Run(layoutShell, layoutRoot);
         if (args is ["playback-http-native-probe", var probeDll])
             return PlaybackHttpNativeProbe.Run(probeDll);
+        if (args is ["transcode-native-probe", var hlsDll])
+            return TranscodingTests.RunNative(hlsDll);
         if (args is ["fnnas-subtitle-native-fixture", var subtitleDll])
             return FnNasMediaTests.RunNativeSubtitle(subtitleDll);
         if (args is ["moviepilot-subscription-history-fixture", var historyShell, var historyRoot])
@@ -79,6 +81,8 @@ internal static class TestFixtureCommands
             return PlayerVolumeGestureTests.RunTracks(trackShell, trackRoot);
         if (args is ["player-volume-gesture-fixture", var volumeShell, var volumeRoot])
             return PlayerVolumeGestureTests.Run(volumeShell, volumeRoot);
+        if (args is ["player-autoplay-menu-fixture", var autoPlayShell, var autoPlayRoot])
+            return PlayerVolumeGestureTests.RunAutoPlayMenu(autoPlayShell, autoPlayRoot);
         if (args is ["svp-pipe-child", var svpPipe]) return SvpRuntimeTests.RunPipeChild(svpPipe);
         if (args is ["svp-native-fixture", var svpNative]) return SvpRuntimeTests.RunNative(svpNative);
         if (args is ["video-sync-review-fixture", var videoShell, var videoRoot])

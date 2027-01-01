@@ -628,7 +628,7 @@ internal sealed partial class ShellNavigationProbe
             ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
             : ((SolidColorBrush)Application.Current.Resources[key]).Color;
 
-    /// <summary>「连播 / 已观看」那支固定的绿（#52B54B）；高对比度让给系统前景。</summary>
+    /// <summary>「已观看」那支固定的绿（#52B54B）；高对比度让给系统前景。</summary>
     private static Windows.UI.Color ActiveDetailInk() =>
         new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast
             ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
@@ -795,13 +795,16 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task CheckDetailMenuAcrylicAsync(DetailPage page, Fixture fixture, string theme, bool poster = false)
     {
-        var originalTopMost = _window!.TopMost;
         var enabled = fixture.Actions.MoviePilotEnabled;
+        var lostForeground = false;
+        bool HasForeground() => Interop.Native.GetForegroundWindow() == _window!.Handle;
+        void WatchForeground(bool active) { if (!active) lostForeground = true; }
         try
         {
-            _window.TopMost = true;
             TraceLibraryForeground("menu-before-activate");
-            _window.Activate();
+            if (!HasForeground()) _window!.Activate();
+            await UntilAsync(HasForeground, attempts: 120);
+            _window!.FocusChanged += WatchForeground;
             TraceLibraryForeground("menu-after-activate");
             fixture.Actions.MoviePilotEnabled = true;
             var anchor = Get<Button>(page, "ColumnMoreButton");
@@ -857,6 +860,7 @@ internal sealed partial class ShellNavigationProbe
 
                 void CheckOpen()
                 {
+                    Require(!lostForeground && HasForeground(), $"{name} 详情菜单采样失去主窗前台");
                     var current = Presenters();
                     Require(active.IsOpen && ReferenceEquals(active, Get<MenuFlyout?>(page, "_moreMenu"))
                         && current.Length == layers && opened.Length == layers && current.Contains(presenters[0])
@@ -867,10 +871,10 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
+            _window!.FocusChanged -= WatchForeground;
             Get<MenuFlyout?>(page, "_moreMenu")?.Hide();
             foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot).ToArray()) popup.IsOpen = false;
             fixture.Actions.MoviePilotEnabled = enabled;
-            _window.TopMost = originalTopMost;
             TraceLibraryForeground("menu-restored");
             await UntilAsync(() => OpenMenuPopups().Length == 0);
         }

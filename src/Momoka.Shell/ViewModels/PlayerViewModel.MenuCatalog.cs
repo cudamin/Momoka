@@ -89,7 +89,7 @@ public sealed partial class PlayerViewModel
         };
         if (HasPendingQueue)
         {
-            rows.Add(HostRow("管理待播项…", "video-queue-manage") with { AutomationId = "PlayerQueueManage" });
+            rows.Add(HostRow("管理待播项…", "video-queue-manage", "open-queue-menu") with { AutomationId = "PlayerQueueManage" });
             rows.Add(HostRow("清空待播项", "video-queue-clear") with { AutomationId = "PlayerQueueClear" });
         }
         return DynamicGroup("本次播放队列", rows) with { AutomationId = "PlayerSessionVideoQueue" };

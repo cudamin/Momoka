@@ -557,8 +557,6 @@ public sealed partial class DetailViewModel : PageViewModel
         _actionsReady = false;
         _announcedShapeType = null;
         _active = true;
-        _heroCacheTicket = null;
-        _heroTiming = null;
         _scope = images.CaptureScope(request.Item);
         _actions = actions;
         _seed = request.Item;
@@ -838,12 +836,6 @@ public sealed partial class DetailViewModel : PageViewModel
         // 轨道那几个集合是上一个条目留下的，从一部剧翻到一集时它们可能一个都没变，那边的通知一次不会来。
         OnPropertyChanged(nameof(PickersVisibility));
 
-        // 连播那颗跟着页面的种类收放（电影不画，见 ContinueVisibility）：从一部电影翻到一部剧时别的通知
-        // 一次都不会来，这里不喊它就停在上一颗的状态。商店开关与沉浸药丸各自那一份同理。
-        OnPropertyChanged(nameof(ContinueVisibility));
-        OnPropertyChanged(nameof(StoreContinueVisibility));
-        OnPropertyChanged(nameof(ColumnContinueVisibility));
-
         // 页尾那张横幅只摆在三种页面上（电影、剧、集，见 FooterVisibility），也就是跟着页面的种类走。图本身可能
         // 还是上一个条目那张，那边的通知一次不会来。
         OnPropertyChanged(nameof(FooterVisibility));
@@ -875,15 +867,11 @@ public sealed partial class DetailViewModel : PageViewModel
         _lifetime++;
         base.Cancel();
         _art?.Cancel();
-        // 还在路上的那趟重糊也别让它回来把图换掉 —— 页面都走了。
-        _blurCancel?.Cancel();
         // Frame can still measure the departing page. Clearing this deferred source prevents a late
         // GetAt from creating a new current-account card and restarting its image request after leave.
         EpisodeShelf?.Clear();
         BusyChanged();
         AnnounceAffordances();
-        _heroTiming = null;
-        _heroCacheTicket = null;
     }
 
     /// <inheritdoc />
@@ -896,10 +884,5 @@ public sealed partial class DetailViewModel : PageViewModel
         _art?.Cancel();
         _art?.Dispose();
         _art = null;
-        _blurCancel?.Cancel();
-        _blurCancel?.Dispose();
-        _blurCancel = null;
-        _heroTiming = null;
-        _heroCacheTicket = null;
     }
 }

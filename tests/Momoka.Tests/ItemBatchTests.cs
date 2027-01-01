@@ -38,13 +38,53 @@ internal static class ItemBatchTests
             foreach (var name in new[] { "GetEditablePlaylistsAsync", "CreatePlaylistAsync", "AddToPlaylistAsync", "ScanLibraryFilesAsync" })
                 Assert.NotNull(typeof(EmbyClient).GetMethod(name), name);
         });
-        Test("媒体批量：后台媒体转换命令与协议已退役", () =>
+        Test("媒体批量：单项恢复转换协议但批量入口仍不提供转换", () =>
         {
-            Assert.False(Enum.TryParse<ItemCommand>("Convert", out _));
-            Assert.True(ItemBatch.Commands.All(command => command.ToString() != "Convert"));
+            Assert.True(Enum.TryParse<ItemCommand>("Convert", out _));
+            Assert.False(ItemBatch.Commands.Contains(ItemCommand.Convert));
+            using var fixture = new Fixture(MediaServerKind.Emby);
+            Assert.False(ItemBatch.Allowed(ItemCommand.Convert, fixture.Source, fixture.Entries[0],
+                new(CanConvertMedia: true, IsAdministrator: true)));
             foreach (var name in new[] { "GetConversionOptionsAsync", "CreateConversionJobAsync" })
-                Assert.True(typeof(EmbyClient).GetMethod(name) is null, name);
-            Assert.True(typeof(EmbyItem).Assembly.GetType("Momoka.Emby.EmbyConversionSelection") is null);
+                Assert.NotNull(typeof(EmbyClient).GetMethod(name), name);
+            Assert.NotNull(typeof(EmbyItem).Assembly.GetType("Momoka.Emby.EmbyConversionSelection"));
+        });
+        Test("Emby权限刷新：后台转换与播放转码独立变化，未返回转换权限时收回旧授权", () => Run(async () =>
+        {
+            using var fixture = new Fixture(MediaServerKind.Emby);
+            var capabilities = new ServerCapabilities(fixture.Session);
+            fixture.Http.Answer("System/Info", "{}");
+            async Task Refresh(string policy, bool? conversion, bool transcode)
+            {
+                fixture.Http.Answer("Users/user", "{\"Policy\":" + policy + "}");
+                var revision = fixture.Source.PermissionRevision;
+                await capabilities.ProbeAsync();
+                Assert.Equal(revision + 1, fixture.Source.PermissionRevision);
+                Assert.Equal(conversion, capabilities.PermissionsFor(fixture.Source.Key).CanConvertMedia);
+                Assert.Equal(conversion, fixture.Source.CurrentConnection.CanConvertMedia);
+                Assert.Equal(transcode, fixture.Source.CurrentConnection.CanTranscodeVideo);
+            }
+
+            await Refresh("""{"EnableMediaConversion":false,"EnableVideoPlaybackTranscoding":true}""", false, true);
+            await Refresh("""{"EnableMediaConversion":true,"EnableVideoPlaybackTranscoding":true}""", true, true);
+            await Refresh("""{"EnableMediaConversion":true,"EnableVideoPlaybackTranscoding":false}""", true, false);
+            await Refresh("{}", null, false);
+        }));
+        Test("Emby转换策略：明确授权经过用户映射与来源能力读取，管理员不代替转换权限", () =>
+        {
+            using var fixture = new Fixture(MediaServerKind.Emby);
+            var policy = System.Text.Json.JsonSerializer.Deserialize<EmbyUserPolicy>("""
+                {"IsAdministrator":false,"EnableContentDownloading":false,"EnableMediaConversion":true}
+                """)!;
+            fixture.Session.ReplaceClient(fixture.Source, policy.ApplyTo(fixture.Source.CurrentConnection));
+            var capabilities = new ServerCapabilities(fixture.Session);
+            Assert.Equal(true, capabilities.PermissionsFor(fixture.Source.Key).CanConvertMedia);
+            Assert.Equal(false, capabilities.PermissionsFor(fixture.Source.Key).CanDownload);
+            Assert.Equal(true, policy.ToPermissions().CanConvertMedia);
+            foreach (var kind in new[] { MediaServerKind.Jellyfin, MediaServerKind.FnNas, MediaServerKind.Plex })
+                Assert.Equal(false, policy.ToPermissions(kind).CanConvertMedia);
+            var administrator = new EmbyUserPolicy { IsAdministrator = true };
+            Assert.Null(administrator.ToPermissions().CanConvertMedia);
         });
         Test("媒体批量：Emby删除权限与安全类型拒绝零写", () => Run(async () =>
         {

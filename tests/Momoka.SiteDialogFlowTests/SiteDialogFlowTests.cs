@@ -18,6 +18,7 @@ internal static class SiteDialogFlowTests
     {
         Console.OutputEncoding = Encoding.UTF8;
         RegisterLocalizedDialogTests();
+        RegisterSearchSubmissionTests();
         Test("站点对话流程：从浮层继承实际主题，关闭换色后重新读取", () =>
         {
             using var fixture = new Fixture();
@@ -164,7 +165,7 @@ internal static class SiteDialogFlowTests
             Completed(result);
         });
 
-        Test("站点对话流程：搜索页「完成」只保存、「立即搜索」保存并当场搜索", () =>
+        Test("站点对话流程：兼容底栏「完成」只保存、「立即搜索」保存并当场搜索", () =>
         {
             using var fixture = new Fixture();
             var picker = fixture.Picker(searchNow: true);
@@ -193,7 +194,7 @@ internal static class SiteDialogFlowTests
             Assert.True(picker.CurrentDialog is null);
         });
 
-        Test("站点对话流程：搜索页底栏两颗键跟着草稿可确认状态一起亮暗", () =>
+        Test("站点对话流程：兼容底栏两颗键跟着草稿可确认状态一起亮暗", () =>
         {
             using var fixture = new Fixture();
             var picker = fixture.Picker(searchNow: true);
@@ -382,6 +383,115 @@ internal static class SiteDialogFlowTests
             Assert.Equal(0, fixture.Transport.Reads);
         });
         return Run();
+    }
+
+    private static void RegisterSearchSubmissionTests()
+    {
+        Test("提交搜索：默认每次确认，连续两次提交只有第一位调用者可以搜索", () =>
+        {
+            using var fixture = new Fixture();
+            var picker = fixture.Picker();
+            var first = picker.ConfirmSearchAsync();
+            var dialog = picker.CurrentDialog!;
+            Assert.False(first.IsCompleted);
+            Assert.Equal("搜索", dialog.ConfirmText);
+            Assert.Equal(Visibility.Collapsed, dialog.SearchNowVisibility);
+            Assert.False(Completed(picker.ConfirmSearchAsync()));
+            Assert.True(ReferenceEquals(dialog, picker.CurrentDialog));
+            Assert.Equal(1, fixture.Transport.Reads);
+            dialog.ViewModel.Sites[1].Selected = true;
+            Assert.Equal(0, fixture.Saves);
+            dialog.PressPrimary();
+            Assert.True(Completed(first));
+            Assert.True(picker.CurrentDialog is null);
+            Assert.Equal("2", picker.ViewModel.Selection!.QueryValue());
+            var repeat = picker.ConfirmSearchAsync();
+            Assert.False(repeat.IsCompleted);
+            Assert.Equal(2, fixture.Transport.Reads);
+            Assert.Equal("2", picker.CurrentDialog!.ViewModel.Selection!.QueryValue());
+            picker.CurrentDialog.PressX();
+            Assert.False(Completed(repeat));
+            Assert.Equal(1, fixture.Saves);
+        });
+
+        Test("提交搜索：清空时不能搜索，取消草稿不保存，重新提交后可确认", () =>
+        {
+            using var fixture = new Fixture();
+            var picker = fixture.Picker();
+            var first = picker.ConfirmSearchAsync();
+            var dialog = picker.CurrentDialog!;
+            dialog.ViewModel.ClearSelectionCommand.Execute(null);
+            Assert.False(dialog.IsPrimaryButtonEnabled);
+            dialog.PressPrimary();
+            Assert.False(first.IsCompleted);
+            dialog.ViewModel.Sites[0].Selected = true;
+            dialog.PressX();
+            Assert.False(Completed(first));
+            Assert.Equal(0, fixture.Saves);
+            Assert.True(picker.ViewModel.UseDefault);
+            var next = picker.ConfirmSearchAsync();
+            Assert.True(picker.CurrentDialog!.ViewModel.UseDefault);
+            picker.CurrentDialog.PressPrimary();
+            Assert.True(Completed(next));
+            Assert.Equal(1, fixture.Saves);
+        });
+
+        Test("提交搜索：打开直搜后沿用本机选择，站点核对留给搜索面板，关闭后恢复逐次确认", () =>
+        {
+            using var fixture = new Fixture();
+            var picker = fixture.Picker();
+            fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
+            Assert.True(Completed(picker.ConfirmSearchAsync()));
+            Assert.True(picker.CurrentDialog is null && picker.ViewModel.UseDefault);
+            Assert.Equal(0, fixture.Saves);
+            fixture.Service.SaveSearchSitePreference(fixture.Service.ConnectionStamp, null, false, [2]);
+            Assert.True(Completed(picker.ConfirmSearchAsync()));
+            Assert.True(picker.CurrentDialog is null && picker.ViewModel.HasPendingSelection);
+            Assert.Equal(0, fixture.Transport.Reads);
+            var loading = picker.ViewModel.PrepareSelectionAsync();
+            Assert.True(loading.IsCompletedSuccessfully);
+            Assert.Equal("2", picker.ViewModel.Selection!.QueryValue());
+            Assert.Equal(1, fixture.Transport.Reads);
+            fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = false;
+            var manual = picker.ConfirmSearchAsync();
+            Assert.False(manual.IsCompleted);
+            Assert.Equal("2", picker.CurrentDialog!.ViewModel.Selection!.QueryValue());
+            picker.ClosePopup();
+            Assert.False(Completed(manual));
+            Assert.Equal(1, fixture.Saves);
+        });
+
+        Test("提交搜索：更换宿主撤销在途确认，不将旧草稿提交给新来源", () =>
+        {
+            using var fixture = new Fixture();
+            var picker = fixture.Picker();
+            var result = picker.ConfirmSearchAsync();
+            var previous = picker.CurrentDialog!.ViewModel;
+            previous.Sites[0].Selected = true;
+            picker.ViewModel = fixture.Picker().ViewModel;
+            Assert.False(Completed(result));
+            Assert.True(picker.CurrentDialog is null && picker.ViewModel.UseDefault);
+            Assert.False(previous.CommitSelection());
+            Assert.Equal(0, fixture.Saves);
+        });
+
+        Test("提交搜索：确认后关窗期间连接失效，原请求和后续直搜均不放行", () =>
+        {
+            using var fixture = new Fixture();
+            var picker = fixture.Picker();
+            var result = picker.ConfirmSearchAsync();
+            var dialog = picker.CurrentDialog!;
+            dialog.ViewModel.Sites[0].Selected = true;
+            dialog.Closed += (_, _) => fixture.Settings.MoviePilot.Enabled = false;
+            dialog.PressPrimary();
+            Assert.False(Completed(result));
+            Assert.True(picker.CurrentDialog is null);
+            Assert.Equal(1, fixture.Saves);
+            Assert.False(Completed(picker.ConfirmSearchAsync()));
+            fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
+            Assert.False(Completed(picker.ConfirmSearchAsync()));
+            Assert.Equal(1, fixture.Transport.Reads);
+        });
     }
 
     private static void RegisterLocalizedDialogTests()

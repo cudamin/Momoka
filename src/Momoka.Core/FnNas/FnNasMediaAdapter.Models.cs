@@ -425,7 +425,14 @@ public sealed partial class FnNasMediaAdapter
         }
     }
 
-    public static JsonObject PlaybackRecord(PlaybackReport report) => new()
+    public static JsonObject PlaybackRecord(PlaybackReport report)
+    {
+        var record = PlaybackFields(report);
+        if (report.FnNasSelection?.PlayLink is { } link) record["play_link"] = link;
+        return record;
+    }
+
+    private static JsonObject PlaybackFields(PlaybackReport report) => new()
     {
         ["item_guid"] = report.ItemId,
         ["media_guid"] = report.MediaSourceId,

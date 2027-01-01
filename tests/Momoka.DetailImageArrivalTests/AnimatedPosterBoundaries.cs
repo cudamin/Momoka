@@ -29,6 +29,7 @@ namespace Momoka.Shell.Media
             (_, _) => Task.FromResult<AnimatedPngFrames?>(null);
 
         internal int FrameCount => Frames.Count;
+        internal bool IndependentFrames { get; init; }
 
         internal static Task<AnimatedPngFrames?> OpenAsync(byte[] bytes, CancellationToken token) => Decode(bytes, token);
 

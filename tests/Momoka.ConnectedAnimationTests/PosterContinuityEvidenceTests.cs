@@ -12,6 +12,21 @@ internal static class PosterContinuityEvidenceTests
 
     internal static void Register()
     {
+        Test("封面单例采屏只缩小本次案例，计时轮始终保留全部往返", () =>
+        {
+            Assert.Null(ConnectedPosterContinuity.SelectRoundTrip(null, true));
+            Assert.Null(ConnectedPosterContinuity.SelectRoundTrip("", true));
+            foreach (var selected in new[] { "home-0", "home-1", "home-2", "library-0", "library-1", "library-2" })
+            {
+                Assert.Equal(selected, ConnectedPosterContinuity.SelectRoundTrip(selected, true));
+                Assert.Null(ConnectedPosterContinuity.SelectRoundTrip(selected, false));
+            }
+            Assert.Null(ConnectedPosterContinuity.SelectRoundTrip("invalid", false));
+            var rejected = false;
+            try { ConnectedPosterContinuity.SelectRoundTrip("home-3", true); }
+            catch (ArgumentException) { rejected = true; }
+            Assert.True(rejected);
+        });
         Test("关联海报投影：原始比例和栅格比例由控件几何独立得出标记端点", () =>
         {
             Assert.Equal(new PosterContinuityBounds(10, 20, 52, 394),
@@ -76,6 +91,24 @@ internal static class PosterContinuityEvidenceTests
             Assert.Equal(1, result.IntermediateFrames);
             Assert.Equal(0, result.BlankFrames);
             Assert.Equal(20d, result.MaxGapMs);
+        });
+        Test("原路落位：中段、接近目标和最终交接均有实屏标记", () =>
+        {
+            var result = Direct(50, 90, 106);
+            Assert.Equal("passed", result.Outcome);
+            Assert.Equal(2, result.IntermediateFrames);
+        });
+        Test("原路落位：错位停住再瞬移、先飞过目标再回弹均不得通过", () =>
+        {
+            Assert.Equal("landing-jump", Direct(40, 70, 70).Reason);
+            Assert.Equal("landing-reversed", Direct(80, 100, 84).Reason);
+            Assert.Equal("landing-overshoot", Direct(80, 100, 121).Reason);
+        });
+        Test("原路落位：双图、漏帧、长采样间隙不能作为连续实证", () =>
+        {
+            Assert.Equal("marker-outside-single-poster-envelope", Direct(40, 70, 92, twice: true).Reason);
+            Assert.Equal("marker-missing-in-captured-frame", Direct(40, 70, 92, blank: true).Reason);
+            Assert.Equal("capture-gap-exceeds-limit", Direct(40, 70, 92, gap: true).Reason);
         });
         Test("关联海报连续性：原生重力弧线可短暂下探至两端联合区域之外", () =>
         {
@@ -244,6 +277,16 @@ internal static class PosterContinuityEvidenceTests
 
     private static PosterContinuityDecision Evaluate(PosterContinuityFrame[] frames) =>
         ConnectedPosterContinuity.Evaluate(frames, Source, Target, 10, 70);
+
+    private static PosterContinuityDecision Direct(int x, int middle, int last, bool twice = false, bool blank = false, bool gap = false)
+    {
+        static PosterContinuityBounds At(int left) => new(left, 10, left + 19, 219);
+        var frames = new[] { Frame(0, At(10)), Frame(10, At(10)), Frame(20, At(x)),
+            Frame(30, At(middle)), Frame(40, At(last)), Frame(50, At(110)), Frame(gap ? 100 : 60, At(110)) };
+        if (twice) frames[3] = Frame(30, new(10, 10, 129, 219));
+        if (blank) frames[3] = frames[3] with { Pixels = 0 };
+        return ConnectedPosterContinuity.EvaluateDirect(frames, At(10), At(110), 5, 55);
+    }
 
     private static PosterContinuityDecision EvaluateArc(PosterContinuityFrame[] frames) =>
         ConnectedPosterContinuity.Evaluate(frames, ArcSource, ArcTarget, 10, 70);

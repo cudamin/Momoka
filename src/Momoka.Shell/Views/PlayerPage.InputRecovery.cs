@@ -92,7 +92,7 @@ public sealed partial class PlayerPage
     }
 
     private bool CanHandlePlaybackShortcuts => Attached && _window is not null && Visibility == Visibility.Visible
-        && !_inputSuspended && !_holds.HasFlag(ChromeHold.Menu) && !_chrome.PictureMenuOpen;
+        && !_inputSuspended && !AnyMenuOpen;
 
     internal void OnPreviewShortcut(object sender, KeyRoutedEventArgs e)
     {
@@ -227,7 +227,8 @@ public sealed partial class PlayerPage
     private bool ExecuteShortcut(string action, VirtualKey key, bool repeated, out bool wakeChrome)
     {
         wakeChrome = false;
-        if (repeated && action is "toggle-pause" or "toggle-fullscreen" or ShortcutCatalog.ExitPlayback or ShortcutCatalog.DismissNotice) return true;
+        if (repeated && (action.StartsWith("open-", StringComparison.Ordinal) || action is "toggle-pause" or "toggle-fullscreen"
+            or ShortcutCatalog.ExitPlayback or ShortcutCatalog.DismissNotice)) return true;
 
         wakeChrome = WakesChrome(action);
         // 单击跳秒，按住半秒后 → 倍速、← 倍速倒放（不支持倒放时退回连续快退）。自动重复交给同一段长按判定。

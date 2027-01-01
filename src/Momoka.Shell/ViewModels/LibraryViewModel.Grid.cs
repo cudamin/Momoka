@@ -489,12 +489,9 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// </summary>
     public Visibility SearchVisibility => Show(_request?.IsSearch == true);
 
-    /// <summary>
-    /// 搜索页的五个来源（媒体库／MP 订阅／MP 资源／MP 字幕／AniBT）固定显示。连接与开关决定是否可以执行，
-    /// 不再决定导航入口在不在。
-    /// </summary>
+    // 只有用户关闭整个集成才撤下来源。已启用但暂时断线时保留当前选择与恢复提示。
     public Visibility MoviePilotTabsVisibility =>
-        Show(_request?.IsSearch == true);
+        Show(_request?.IsSearch == true && _settings?.Settings.MoviePilot.Enabled == true);
 
     private MoviePilotService? _moviePilot;
 

@@ -144,7 +144,8 @@ internal static class ToolbarIconTests
 
             var header = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "LibraryPage.Header.cs"));
             Assert.Contains("var detailLibrary = ViewModel.IsLibraryDetailPage;", header);
-            Assert.Contains("LibraryTitle.Visibility = search || folderDrillDown || detailLibrary ? Visibility.Collapsed : Visibility.Visible;", header);
+            Assert.Contains("var globalFavorites = _request?.IsFavorites == true;", header);
+            Assert.Contains("detailLibrary || globalFavorites ? Visibility.Collapsed : Visibility.Visible;", header);
 
             // 主页「最近添加 · 库名」牌子与库卡片共用同一个进库入口，因此都落到上述库详情页。
             var home = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels", "HomeViewModel.cs"));
@@ -171,6 +172,7 @@ internal static class ToolbarIconTests
             Assert.Contains("ActualWidth >= 700", method);
             Assert.Contains("ActualWidth < 700", method);
             Assert.Contains("TitleSearchBox.Visibility =", method);
+            Assert.Contains("Math.Clamp(ActualWidth * 0.30, 220, 420)", method);
             Assert.Contains("SearchButton.Visibility =", method);
             Assert.Contains("TitleUtilities.Visibility =", method);
             Assert.DoesNotContain("1000", method);
@@ -239,6 +241,28 @@ internal static class ToolbarIconTests
             }
             Assert.Equal("Left", accelerators[0].Attribute("Key")?.Value);
             Assert.Equal("Right", accelerators[1].Attribute("Key")?.Value);
+        });
+        TestHarness.Test("浏览快捷键：独立输入适配器保留搜索焦点、编辑与弹层所有权", () =>
+        {
+            var shell = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
+            var input = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "BrowseShortcutInput.cs"));
+            var search = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "LibraryPage.SearchInput.cs"));
+            Assert.Contains("new BrowseShortcutInput(this", shell);
+            Assert.Contains("TitleSearchPage?.FocusSearchInput()", shell);
+            Assert.Contains("owner.PreviewKeyDown += OnKeyDown;", input);
+            Assert.Contains("owner.PreviewKeyUp += OnKeyUp;", input);
+            Assert.Contains("owner.Unloaded += OnLostFocus;", input);
+            Assert.Contains("ShortcutCatalog.LookupBrowsing(bindings, stroke)", input);
+            Assert.Contains("PanelDismissal.HasChildPopup(_owner.XamlRoot)", input);
+            Assert.Contains("ControlOwnsKey(stroke)", input);
+            Assert.Contains("ShortcutCaptureBox or WebView2", input);
+            Assert.Contains("node is ButtonBase or NavigationViewItem or SelectorItem or ItemContainer", input);
+            Assert.Contains("or ListViewBase or ItemsView or NavigationView or ComboBox", input);
+            Assert.Contains("node is Slider or ComboBox or ListViewBase or ItemsView or NavigationView", input);
+            Assert.Contains("internal bool FocusSearchInput()", search);
+            Assert.Contains("&& SearchInput.Focus(FocusState.Programmatic)", search);
+            Assert.Contains("FilterOverlay.Visibility == Visibility.Visible", search);
+            Assert.Contains("SettingsOverlay.Visibility == Visibility.Visible", search);
         });
         TestHarness.Test("外壳快捷键：不向整页生成Alt提示，返回按钮仍保留正常提示", () =>
         {

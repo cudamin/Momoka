@@ -56,19 +56,51 @@ internal sealed partial class ShellNavigationProbe
     private async Task CloseMoviePilotDialogAsync(ContentDialog? dialog, Task? showing)
     {
         if (showing is null) return;
-        if (!showing.IsCompleted && dialog is not null)
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var phases = new List<string>();
+        void Mark(string phase) => phases.Add($"{watch.ElapsedMilliseconds} ms {phase}");
+        void Closing(ContentDialog sender, ContentDialogClosingEventArgs args) => Mark($"closing cancel={args.Cancel} result={args.Result}");
+        void Closed(ContentDialog sender, ContentDialogClosedEventArgs args) => Mark($"closed result={args.Result}");
+        if (dialog is not null)
         {
-            // 提交中 Closing 会拒绝 Hide，等待匿名服务完成，不能绕过写保护。
-            await UntilAsync(() => showing.IsCompleted || (dialog switch
-            {
-                MoviePilotReorganizeDialog form => !Get<bool>(form, "_submitting"),
-                { Content: MoviePilotSubscriptionEditor editor } => !editor.ViewModel.Working,
-                _ => true
-            }));
-            if (!showing.IsCompleted) dialog.Hide();
+            dialog.Closing += Closing;
+            dialog.Closed += Closed;
         }
-        await showing.WaitAsync(MoviePilotDialogTimeout);
-        if (dialog is not null) await UntilAsync(() => !DialogsFor(_root.XamlRoot).Contains(dialog));
+        try
+        {
+            Mark($"start type={dialog?.GetType().Name} task={showing.Status} loaded={dialog?.IsLoaded}");
+            if (!showing.IsCompleted && dialog is not null)
+            {
+                // 提交中 Closing 会拒绝 Hide，等待匿名服务完成，不能绕过写保护。
+                await UntilAsync(() => showing.IsCompleted || (dialog switch
+                {
+                    MoviePilotReorganizeDialog form => !Get<bool>(form, "_submitting"),
+                    { Content: MoviePilotSubscriptionEditor editor } => !editor.ViewModel.Working,
+                    _ => true
+                }));
+                Mark("submission-settled");
+                if (!showing.IsCompleted) dialog.Hide();
+                Mark($"hide-returned task={showing.Status} loaded={dialog.IsLoaded}");
+            }
+            await showing.WaitAsync(MoviePilotDialogTimeout);
+            Mark("show-task-complete");
+            if (dialog is not null) await UntilAsync(() => !DialogsFor(_root.XamlRoot).Contains(dialog));
+            Mark("popup-removed");
+        }
+        catch (TimeoutException error)
+        {
+            throw new TimeoutException("MoviePilot 弹窗关闭超时：" + string.Join("；", phases), error);
+        }
+        finally
+        {
+            if (dialog is not null)
+            {
+                dialog.Closing -= Closing;
+                dialog.Closed -= Closed;
+            }
+            Mark($"finish task={showing.Status} loaded={dialog?.IsLoaded}");
+            File.AppendAllLines(Path.Combine(_options.Paths.LogDirectory, "mp-dialog-close.txt"), phases);
+        }
     }
 
     private async Task MoviePilotSeriesReorganizeAsync()
@@ -119,7 +151,8 @@ internal sealed partial class ShellNavigationProbe
             var toggle = (IToggleProvider)peer!.GetPattern(PatternInterface.Toggle);
             CheckSeriesSelectionLayout(list, picker.ViewModel.Rows, "initial");
             await SaveProbeScreenAsync("mp-series-initial-screen.png", PopupContaining(picker));
-            toggle.Toggle();
+            var selectedCount = Get<TextBlock>(picker, "SelectedResourcesCount");
+            await CheckSelectionCountAsync(selectedCount, toggle.Toggle, true, "mp-series-count-add-screen.png", PopupContaining(picker));
             Require(picker.ViewModel.SelectedCount == 1 && picker.ViewModel.Rows[0].Selected && selectionBox.IsChecked == true,
                 "复选框勾选未同步列表选择或重复切换");
             await LayoutAsync(picker);
@@ -129,7 +162,8 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(picker.XamlRoot), selectionBox));
             CheckSeriesSelectionLayout(list, picker.ViewModel.Rows, "keyboard");
             await SaveProbeScreenAsync("mp-series-keyboard-screen.png", PopupContaining(picker));
-            toggle.Toggle();
+            await CheckSelectionCountAsync(selectedCount, toggle.Toggle, false, "mp-series-count-remove-screen.png", PopupContaining(picker));
+            Require(ReferenceEquals(FocusManager.GetFocusedElement(picker.XamlRoot), selectionBox), "计数动效抢走复选框焦点");
             Require(picker.ViewModel.SelectedCount == 0 && !picker.ViewModel.Rows[0].Selected, "取消勾选未同步列表选择");
             Require(picker.ViewModel.SelectedCount == 0 && !picker.IsPrimaryButtonEnabled, "清单不能默认授权整理所有文件");
             picker.ViewModel.SetSelected([picker.ViewModel.Rows[0]], true);

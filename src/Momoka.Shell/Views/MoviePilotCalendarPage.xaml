@@ -4,15 +4,12 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Momoka.Shell.Views"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
-    Background="Transparent" KeyboardAcceleratorPlacementMode="Hidden">
-    <Page.KeyboardAccelerators>
-        <KeyboardAccelerator Key="F5" Invoked="OnRefreshKey" />
-    </Page.KeyboardAccelerators>
+    Background="Transparent">
     <Page.ContextFlyout>
-        <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource EgDetailMenuPresenterStyle}">
+        <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource EgDetailMenuPresenterStyle}" Opening="OnCalendarMenuOpening">
             <MenuFlyoutItem x:Uid="MoviePilotCalendarPage_CurrentMonth" x:Name="CurrentMonth" Text="回到今天" Click="OnToday" />
             <MenuFlyoutItem x:Uid="MoviePilotCalendarPage_RefreshCalendar" x:Name="RefreshCalendar"
-                Text="刷新日历" KeyboardAcceleratorTextOverride="F5" Click="OnRefresh" />
+                Text="刷新日历" Click="OnRefresh" />
         </MenuFlyout>
     </Page.ContextFlyout>
     <Page.Resources>

@@ -189,9 +189,12 @@ public sealed partial class PosterCard : UserControl
                 _posterArrival.Stop();
             }
         });
+        var release = PosterAnimation.RetainFrame();
         return () =>
         {
+            if (!active) return;
             active = false;
+            release();
             Poster.UnregisterPropertyChangedCallback(Image.SourceProperty, token);
             // 取消时同一张动图仍在播放。把位图换回首图会重复解码并丢掉当前帧。
             if (ReferenceEquals(Card, card) && ReferenceEquals(Poster.Source, picture)
@@ -513,6 +516,7 @@ public sealed partial class PosterCard : UserControl
     private static void OnCardChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var card = (PosterCard)sender;
+        ItemMenuAvailability.Refresh(card);
         card.EndStateFeedback();
 
         // The card being replaced is still in its page's list and would otherwise keep its bitmap.
@@ -548,6 +552,7 @@ public sealed partial class PosterCard : UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        ItemMenuAvailability.Refresh(this);
         _live = true;
         _hover.Attach();
         _focus.Attach();
@@ -974,7 +979,7 @@ public sealed partial class PosterCard : UserControl
     private void LoadPreviewArtwork(double width)
     {
         _previewArtwork?.Cancel();
-        if (Card is not { } card || card.HomeLibraryCoverPreset is not null || card.IsSubscriptionLibrary) return;
+        if (Card is not { } card || card.UsesLibraryPresentation) return;
         var cts = new CancellationTokenSource();
         _previewArtwork = cts;
         _ = LoadPreviewArtworkAsync(card, _preview!, (int)Math.Round(width), cts);
@@ -1022,7 +1027,7 @@ public sealed partial class PosterCard : UserControl
     {
         if (!ShellPrefs.Trailers.HoverAutoplay) return;
         if (Card is not { } card || _preview is not { } preview) return;
-        if (card.HomeLibraryCoverPreset is not null || card.IsSubscriptionLibrary) return;
+        if (card.UsesLibraryPresentation) return;
         _previewTrailer?.Cancel();
         var cts = new CancellationTokenSource();
         _previewTrailer = cts;
@@ -1079,7 +1084,7 @@ public sealed partial class PosterCard : UserControl
     /// </summary>
     private async Task<EmbyItem> EnsurePreviewDetailsAsync(CardItem card, CancellationToken cancellationToken)
     {
-        if (card.HomeLibraryCoverPreset is not null || card.IsSubscriptionLibrary) return card.Item;
+        if (card.UsesLibraryPresentation) return card.Item;
         if (card.PreviewDetailsLoaded || !NeedsPreviewDetails(card.Item)) return card.Item;
         if (card.Scope is not { IsAvailable: true } scope) return card.Item;
 

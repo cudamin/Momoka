@@ -49,6 +49,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => OpenMenuPopups().Length > 0);
             await LayoutAsync(page);
             RequireMenuChrome("Jellyfin 布局浮层");
+            await RequireChevronAsync(Get<Button>(page, "JellyfinLayoutButton"), true);
             await SaveProbeScreenAsync("jellyfin-library-layout-menu-screen.png", OpenMenuPopups());
             page.HideJellyfinLayoutMenu();
             await SettleAsync();

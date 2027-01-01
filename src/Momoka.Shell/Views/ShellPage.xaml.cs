@@ -225,8 +225,9 @@ public sealed partial class ShellPage : UserControl, IShellActions
             _browsePresentation.Attach();
             CardDetailTransition.CompleteReturn(ContentFrame);
             CompleteNavigation();
-            // Frame.Navigated 早于页面 OnNavigatedTo；等该页接完依赖后再转交标题输入。
+            // Frame.Navigated 早于页面 OnNavigatedTo，等页面接完请求再更新标题入口。
             var navigatedPage = ContentFrame.Content;
+            if (navigatedPage is MoviePilotCalendarPage calendar) calendar.ShortcutSettings = _settings;
             DispatcherQueue.TryEnqueue(() =>
             {
                 if (ReferenceEquals(ContentFrame.Content, navigatedPage)) SyncTitleSearch();
@@ -260,6 +261,10 @@ public sealed partial class ShellPage : UserControl, IShellActions
         // 标题搜索框的两种用户到访：指针按下（内层 TextBox 会先把事件标掉），以及 Tab 把焦点送进来。
         TitleSearchBox.AddHandler(PointerPressedEvent,
             new PointerEventHandler(OnTitleSearchPointerPressed), handledEventsToo: true);
+        _ = new BrowseShortcutInput(this, () => _settings?.Settings.Shortcuts.Bindings,
+            () => _musicPageOpen ? MusicPlayer : ContentFrame.Content, () => CanHandleBrowsingShortcuts,
+            new(OpenSearch, () => ShowSettings(), () => HomeButton.IsEnabled ? ReturnHome : null,
+                () => _musicBarShown && _music?.Visible == true ? OpenMusicPage : null));
         PreviewKeyDown += OnShellPreviewKeyDown;
 
         // 面包屑那一行的墨：字是我们那个格子自己画的（模板里绑的就是这一支画刷），中间那个人字尖归框架的
@@ -309,6 +314,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         AggregateModeItem.Loaded += (_, _) => EnsureAccountToggleOffState();
 
         _toastPresence = ToastBar.Attach(Toast, _toast);
+        _toastPresence.ShownChanged += () => NoticeChanged?.Invoke();
         Toast.Closed += (_, _) =>
         {
             if (_pendingUpdate is not null) DispatcherQueue.TryEnqueue(ShowPendingUpdate);
@@ -1211,6 +1217,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         if (_shutdownTask is null) Notify(message, InfoBarSeverity.Warning);
     }
 
+    internal event Action? NoticeChanged;
     internal bool NoticeShown => Toast.IsOpen && _toastPresence.IsShown;
     internal void DismissNotice() => _toastPresence.Hide();
     internal void NotifyDanmakuMatchFailed(string message) => ShowNotice(message, InfoBarSeverity.Warning, "FrostedNotice");
@@ -2548,18 +2555,6 @@ public sealed partial class ShellPage : UserControl, IShellActions
         OpenSearch();
     }
 
-    /// <summary>
-    /// 标题栏正中那颗搜索框在不在屏上、多宽。
-    /// <para>
-    /// 商店侧边栏左边只有返回/折叠，右边是账号（40 宽）加系统那三颗，七百就够。
-    /// 2026-11-14 关闭商店模式恢复旧标题栏：居中框收起，左上放大镜（<see cref="SearchButton"/>）始终显示。
-    /// 侧边栏 2026-11-13 起没有「搜索」项，所以居中框在窄窗里
-    /// 收起时就没有搜索入口 —— 用户令只删入口，不为窄窗另造一颗。
-    /// </para>
-    /// <para>
-    /// 宽度取窗口的三成、夹在 220–420 之间：商店那颗也是这么一段，窄窗跟着缩、宽屏不会拉成一条横杠。
-    /// </para>
-    /// </summary>
     private void SyncTitleSearch()
     {
         var signIn = SignInVisible;
@@ -2599,12 +2594,9 @@ public sealed partial class ShellPage : UserControl, IShellActions
         _ = EnterShellAsync();
     }
 
-    /// <summary>
-    /// 需求 6 的那颗「主页」：回到主页那一屏。顶上标签栏 2026-09-08 删掉之后，回主页只此一颗
-    /// （在主页上它自己变暗，见 <see cref="SyncChrome"/>）。<see cref="GoTo"/> 里 <c>_current == "home"</c>
-    /// 那道门保证「已经在主页又点一次」什么都不做。
-    /// </summary>
-    private void OnHomeClicked(object sender, RoutedEventArgs e)
+    private void OnHomeClicked(object sender, RoutedEventArgs e) => ReturnHome();
+
+    private void ReturnHome()
     {
         NavigationTiming.Click("home-button");
         if (SignInVisible && _session?.IsSignedIn == true)
@@ -2808,7 +2800,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// <summary>
     /// The search page: the same grid as every library, with a term behind it instead of a folder.
     /// <para>
-    /// 标题栏那颗框和左上放大镜都走这里，进页时还没有词，光标由页面放进内容区的输入框；之后换词在那一页原地重查。
+    /// 标题栏和左上放大镜共用这个入口，进页后焦点落在内容区的输入框，换词时原地重查。
     /// 带词的搜索页（人物、MoviePilot 资源与字幕）各自构造 <see cref="LibraryRequest.Search"/> 直接导航，不经过这里。
     /// </para>
     /// <para>
@@ -2822,7 +2814,11 @@ public sealed partial class ShellPage : UserControl, IShellActions
     {
         if (_services is null) return;
 
-        if (_current == LibraryRequest.SearchTag) return;
+        if (_current == LibraryRequest.SearchTag)
+        {
+            TitleSearchPage?.FocusSearchInput();
+            return;
+        }
 
         Log.Info(Category, "打开搜索页");
 

@@ -33,7 +33,7 @@ internal static class FnNasUserStateCardTests
         Case("R-024 真卡片写入失败不翻状态、不补读或触发已看回调", async () =>
         {
             await using var f = Native(watched: true, initial: false);
-            f.Menu(ItemCommand.MarkPlayed);
+            f.Hover(CardAction.Watched);
             f.Handler.At(0).Fail();
             await ItemUserStateContext.UntilAsync(() => f.PendingChanges == 0, "failed native write left pending state");
             Assert.False(f.Card.Watched);
@@ -87,10 +87,10 @@ internal static class FnNasUserStateCardTests
         Case("R-024 新未看已确认，旧已看补读不得复活状态或进度", async () =>
         {
             await using var f = Native(watched: true, initial: false);
-            f.Menu(ItemCommand.MarkPlayed);
+            f.Hover(CardAction.Watched);
             f.Handler.At(0).Complete(null, noContent: false);
             await ItemUserStateContext.UntilAsync(() => f.Handler.Count == 2, "missing old followup");
-            f.Menu(ItemCommand.MarkUnplayed);
+            f.Hover(CardAction.Watched);
             f.Handler.At(2).Complete(null, noContent: false);
             await ItemUserStateContext.UntilAsync(() => f.Handler.Count == 4, "missing new followup");
             f.Handler.At(3).Complete(State(played: false, position: 0), noContent: false);

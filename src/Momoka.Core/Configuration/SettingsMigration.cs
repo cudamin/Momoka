@@ -772,6 +772,7 @@ public static class SettingsMigration
                     || field.Equals(nameof(UiSettings.AppearanceMode), StringComparison.OrdinalIgnoreCase)
                     || field.Equals(nameof(UiSettings.AnimationLevel), StringComparison.OrdinalIgnoreCase)
                     || field.Equals(nameof(UiSettings.GpuAnimationsEnabled), StringComparison.OrdinalIgnoreCase)
+                    || field.Equals(nameof(UiSettings.UiAnimationHardwareAcceleration), StringComparison.OrdinalIgnoreCase)
                     || field.Equals(nameof(UiSettings.AnimationsEnabled), StringComparison.OrdinalIgnoreCase)
                         && HasValidAnimationLevel(root, ui)))
             {

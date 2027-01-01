@@ -461,6 +461,115 @@ try {
       } finally { await page.close(); }
     }
   });
+  await test('emby: dashboard heading icon buttons retain their upstream icon font', async () => {
+    const page = await createPage('emby');
+    try {
+      await page.evaluate(() => {
+        // Emby 4.10.3.0 dashboard/dashboard.html and modules/emby-elements/emby-button/emby-button.js:
+        // emby-sectiontitle appends an i.md-icon.secondaryText beside its h2, not inside a text button.
+        const upstream = document.createElement('style');
+        upstream.textContent = '.md-icon { font-family: "Fixture Emby Icons"; } .material-icons { font-family: "Fixture Material Icons"; }';
+        document.head.append(upstream);
+        document.getElementById('pageContent').innerHTML =
+          '<div class="dashboardSection"><div class="sectionTitleContainer">' +
+          '<a is="emby-sectiontitle" class="emby-button button-link sectionTitleTextButton sectionTitleTextButton-link">' +
+          '<h2 class="sectionTitle sectionTitleText-withseeall">活动日志</h2>' +
+          '<i id="activityMoreIcon" class="md-icon sectionTitleMoreIcon secondaryText autortl">&#xe5e1;</i></a></div>' +
+          '<p id="secondaryLabel" class="secondaryText">匿名辅助说明</p><h2 class="sectionTitle">邻近按钮' +
+          '<button id="headingIcon" class="emby-button md-icon" aria-label="更多活动">&#xe5cc;</button>' +
+          '<button id="materialHeadingIcon" class="emby-button material-icons" aria-label="更多日志">chevron_right</button>' +
+          '<button id="nestedHeadingIcon" class="emby-button" aria-label="嵌套图标"><span class="md-icon">&#xe5cc;</span></button>' +
+          '<button id="headingTextButton" class="emby-button">查看日志</button></h2></div>';
+      });
+      await tick(page);
+      const fonts = await page.evaluate(() => {
+        const font = selector => getComputedStyle(document.querySelector(selector)).fontFamily;
+        return {
+          heading: font('.sectionTitle'),
+          icon: font('#headingIcon'),
+          material: font('#materialHeadingIcon'),
+          nested: font('#nestedHeadingIcon .md-icon'),
+          text: font('#headingTextButton'),
+          activityMore: font('#activityMoreIcon'),
+          secondary: font('#secondaryLabel'),
+          ui: font('body')
+        };
+      });
+      await fs.writeFile(path.join(output, 'emby-dashboard-icon-fonts.json'), JSON.stringify(fonts, null, 2) + '\n');
+      assert.equal(fonts.activityMore, '"Fixture Emby Icons"',
+        'The activity heading chevron must keep its icon font even with secondaryText');
+      assert.equal(fonts.icon, '"Fixture Emby Icons"',
+        'An icon-only button must retain the font that maps its upstream glyph');
+      assert.equal(fonts.material, '"Fixture Material Icons"',
+        'A ligature icon button must retain its upstream icon font');
+      assert.equal(fonts.nested, '"Fixture Emby Icons"', 'Nested button icons retain the same font contract');
+      assert.equal(fonts.text, fonts.heading, 'Ordinary text buttons continue to inherit their heading font');
+      assert.equal(fonts.secondary, fonts.ui, 'Ordinary secondary text keeps the UI font');
+    } finally { await page.close(); }
+  });
+  await test('emby: active session progress stays below the poster and playback time', async () => {
+    const page = await createPage('emby');
+    const measurements = [];
+    try {
+      await page.evaluate(() => {
+        // Minimal geometry from Emby 4.10.3.0 modules/cardbuilder/card.css and dashboard/dashboard.css.
+        // cardbuilder.js renders sideFooter cards with a 5.4em image; the progress footer uses that
+        // same offset from the card box, so adding generic panel padding breaks their shared origin.
+        const upstream = document.createElement('style');
+        upstream.textContent =
+          '.cardBox { padding:0!important; margin:.74em; position:relative; }' +
+          '.cardBox-sideFooter { display:flex; flex-direction:row; overflow:hidden; }' +
+          '.activeSession .cardBox-sideFooter { flex-wrap:wrap; }' +
+          '.cardImageContainer-sideFooter { width:5.4em; height:5.4em; flex-shrink:0; }' +
+          '.cardFooterContent { flex-grow:1; display:flex; flex-direction:column; justify-content:center; overflow:hidden; }' +
+          '.activeSession .cardFooterContent { max-width:calc(100% - 6em); }' +
+          '.cardFooterContent-start { text-align:start; padding:0 .75em; }' +
+          '.cardFooter-side { padding-top:0; padding-bottom:0; }' +
+          '.cardText { padding:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }' +
+          '.innerCardFooter { position:absolute; left:0; right:0; overflow:hidden; }' +
+          '.activeSession .innerCardFooter { top:5.4em; bottom:initial; }' +
+          '.cardSideFooter-bottomsections { flex-basis:100%; }';
+        document.head.append(upstream);
+        document.getElementById('pageContent').innerHTML =
+          '<div class="dashboardSection"><h2 class="sectionTitle">正在播放</h2>' +
+          '<div class="activeSession"><div id="sessionCard" class="cardBox visualCardBox cardBox-sideFooter">' +
+          '<div id="sessionPoster" class="cardContent cardImageContainer cardImageContainer-sideFooter">' +
+          '<svg width="50" height="75" viewBox="0 0 50 75" aria-label="匿名海报"><rect width="50" height="75" fill="#6b5066"/><text x="8" y="42" fill="white" font-size="13">影片</text></svg></div>' +
+          '<div class="cardFooterContent cardFooterContent-start"><div class="cardFooter cardFooter-side">' +
+          '<div class="cardText cardText-first">匿名剧集</div>' +
+          '<div class="cardText cardText-secondary">S1:E21 - 很长的匿名剧集标题</div>' +
+          '<div id="sessionTime" class="cardText cardText-secondary">27:09 / 58:59</div></div></div>' +
+          '<div class="innerCardFooter"><div id="sessionProgress" class="itemProgressBar cardProgressBarContainer">' +
+          '<div class="itemProgressBarForeground" style="width:46%;height:100%"></div></div></div>' +
+          '<div class="cardSideFooter-bottomsections activeSession-bottomsections"><div class="activeSession-bottomsection">' +
+          '匿名播放器 · 直接播放</div></div></div></div></div>';
+      });
+      for (const theme of ['dark', 'light']) {
+        if (theme === 'light') await page.evaluate(payload.updates.light);
+        for (const width of [1000, 360]) {
+          await page.setViewportSize({ width, height: 640 });
+          await tick(page);
+          await page.locator('#sessionCard').scrollIntoViewIfNeeded();
+          const geometry = await page.evaluate(() => {
+            const bounds = id => {
+              const rect = document.getElementById(id).getBoundingClientRect();
+              return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right, height: rect.height };
+            };
+            return { card: bounds('sessionCard'), poster: bounds('sessionPoster'), time: bounds('sessionTime'), progress: bounds('sessionProgress') };
+          });
+          measurements.push({ theme, width, ...geometry });
+          await page.screenshot({ path: path.join(output, `emby-active-session-${theme}-${width}.png`) });
+        }
+      }
+      await fs.writeFile(path.join(output, 'emby-active-session-geometry.json'), JSON.stringify(measurements, null, 2) + '\n');
+      for (const { theme, width, poster, time, progress } of measurements) {
+        const label = `${theme} at ${width}px`;
+        assert(progress.top >= poster.bottom - 1, `${label}: progress crosses the poster (${JSON.stringify({ poster, progress })})`);
+        assert(progress.top >= time.bottom - 1, `${label}: progress crosses the playback time (${JSON.stringify({ time, progress })})`);
+        assert(progress.height > 0, `${label}: the progress indicator remains visible`);
+      }
+    } finally { await page.close(); }
+  });
   await test('emby: dashboard lists share the section card surface', async () => {
     const page = await createPage('emby');
     try {

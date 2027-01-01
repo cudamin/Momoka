@@ -29,7 +29,7 @@ public sealed partial class PlayerPage
     /// </summary>
     internal (bool Ok, string Detail) ProbeShortcuts()
     {
-        var actions = ShortcutCatalog.Actions;
+        var actions = ShortcutCatalog.Actions.Where(action => !ShortcutCatalog.IsBrowsing(action.Id)).ToList();
         var handlerIds = ShortcutHandlers.Keys.ToHashSet(StringComparer.Ordinal);
 
         // 窗口无关动作由驻留 VM 执行；只认页面那 21 个处理器会把已有截图等动作也误报为缺失。
@@ -101,7 +101,7 @@ public sealed partial class PlayerPage
             ShortcutCatalog.ExitPlayback, ShortcutCatalog.DismissNotice, ShortcutCatalog.DismissSkip, ShortcutCatalog.TakeSkip
         ];
 
-        var actions = ShortcutCatalog.Actions;
+        var actions = ShortcutCatalog.Actions.Where(action => !ShortcutCatalog.IsBrowsing(action.Id)).ToList();
         var wrong = new List<string>();
 
         var missing = quiet.Where(id => actions.All(action => action.Id != id)).ToList();

@@ -170,8 +170,14 @@ def check_step(step, empty_cache, policy=None):
     if name == "search-open":
         result["focused"] = int(step["focused"] is True and valid_number(step["focusMs"])
                                 and 0 < step["focusMs"] <= step["full"])
-        result["animated"] = int(step["searchMotion"] == "started" and step["searchCompleted"] is True)
-        absent = step["searchMotion"] == "idle" and step["searchCompleted"] is False
+        if "searchFixed" in step:
+            require(policy and step["searchFixed"] is True and step["actualConnectedPath"] is None
+                    and step["motion"] == [] and "searchMotion" not in step and "searchCompleted" not in step,
+                    "标题搜索框未保持原位或混入关联动画回执")
+        else:
+            # 旧归档仍按当时的移动动画验收，不能和固定标题栏的结果比较耗时。
+            result["animated"] = int(step["searchMotion"] == "started" and step["searchCompleted"] is True)
+            absent = step["searchMotion"] == "idle" and step["searchCompleted"] is False
     if page == "DetailPage" or name in ("small-return", "large-return"):
         direction = "forward" if page == "DetailPage" else "return"
         terminal = [m for m in step["motion"] if m["Terminal"] is True]
@@ -221,6 +227,8 @@ def measure(data):
                 and after["Files"] == 63 and after["Bytes"] > 0 and before == (
             after if seed == "restore" else {"Files": 0, "Bytes": 0}), "缓存文件或字节数不符")
     policy = motion_policy(data)
+    require(len({"searchFixed" in step for step in steps if step["name"] == "search-open"}) == 1,
+            "两次打开搜索使用了不同的输入框布局")
     rows = {f"{visit}/{name}": check_step(step, seed == "none", policy) for (visit, name), step in zip(ORDER, steps)}
     elapsed = data["elapsedMs"]
     require(valid_number(elapsed) and elapsed >= sum(r["elapsed"] for r in rows.values())
@@ -267,7 +275,8 @@ def summarize(runs):
         return (run["screen"], data["runtime"], data["dpi"], data.get("seed", "none"), data.get("finalUsage", {}).get("Bytes"),
                 "measured" if "ageTotal" in data else "estimated",
                 "lastFrame" if "offsetMs" in data["steps"][0] else "cleanup", data.get("refreshHz"),
-                tuple(sorted(data.get("motionPolicy", {}).items())))
+                tuple(sorted(data.get("motionPolicy", {}).items())),
+                any("searchFixed" in step for step in data["steps"] if step["name"] == "search-open"))
     samples = [measure(run["data"]) for run in runs]
     conditions = {group_key(r) for r in runs}
     builds = {r["build"] for r in runs}
@@ -287,10 +296,11 @@ def summarize(runs):
                 row[key] = {"p50": median(values), "p95": percentile95(values)}
         rows[name] = row
     condition = conditions.pop()
-    _, runtime, dpi, cache, cache_bytes, timing, endpoint, refresh_hz, policy = condition
+    _, runtime, dpi, cache, cache_bytes, timing, endpoint, refresh_hz, policy, fixed_search = condition
     return dict(n=len(runs), executable=runs[0]["build"][0], assembly=runs[0]["build"][1],
                 runtime=runtime, dpi=dpi, cache=cache, cacheBytes=cache_bytes, profile=modes.pop(),
                 refreshHz=refresh_hz, motionPolicy=dict(policy) or None, motionImplementation=implementations.pop(),
+                searchFixed=fixed_search,
                 timingSha256=[r["sha"] for r in runs], processTiming=timing, endpoint=endpoint, rows=rows), condition
 
 
@@ -299,7 +309,7 @@ def compare(before, after):
     require(len({r["id"] for r in runs}) == len({r["sha"] for r in runs}) == len(runs), "重复归档或同一次运行")
     left, conditions = summarize(before)
     right, other = summarize(after)
-    require(conditions == other, "两组屏幕、刷新率、运行时、动效设置、缩放、图片缓存或计时口径不一致")
+    require(conditions == other, "两组屏幕、刷新率、运行时、动效设置、搜索布局、缩放、图片缓存或计时口径不一致")
     speed = {}
     for name, a in left["rows"].items():
         b = right["rows"][name]

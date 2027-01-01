@@ -147,7 +147,8 @@ internal sealed partial class ShellNavigationProbe
                     Require(ReferenceEquals(page, app.Pages.Content), "从详情返回时首屏库页没有复用");
                 }
                 receipts.Clear();
-                Require(CanUse(search), "标题搜索入口被遮挡");
+                Require(CanUse(search) && Math.Abs(search.ActualWidth - Math.Clamp(app.ActualWidth * 0.30, 220, 420)) < 1,
+                    "标题搜索入口宽度错误或被遮挡");
                 TitleSearchTransition.ResetOutcome();
                 searchCompleted = false;
                 TitleSearchTransition.Prepared += Prepared;
@@ -163,7 +164,8 @@ internal sealed partial class ShellNavigationProbe
                         searchReused = ReferenceEquals(prior, app.Pages.Content);
                         return Task.CompletedTask;
                     }, () => app.Pages.Content is LibraryPage { IsReady: true } page
-                        && page.SearchState.IsSearch && CanUse(Get<AutoSuggestBox>(page, "SearchInput")),
+                        && page.SearchState.IsSearch && search.Visibility == Visibility.Collapsed
+                        && CanUse(Get<AutoSuggestBox>(page, "SearchInput")) && EditorFocused(),
                         () => app.Pages.Content is LibraryPage page && !Get<bool>(page, "_waitingForNavigationFrame")
                             && PerformanceProbeRules.SearchSettled(TitleSearchTransition.LastOutcome, searchCompleted)
                             && HomeMotion.CurrentBoard(Get<Border>(page, "SearchSurface")) is null);

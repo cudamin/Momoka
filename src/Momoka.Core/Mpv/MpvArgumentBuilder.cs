@@ -75,6 +75,7 @@ public static class MpvArgumentBuilder
             arguments.Add($"--{name}={value}");
         }
 
+        if (request.StartPaused) arguments.Add("--pause=yes");
         if (request.AudioOnly)
             foreach (var option in LibMpvPipelinePolicy.BuildAudioOnly([])) arguments.Add($"--{option.Name}={option.Value}");
         else if (request.Fullscreen is { } fullscreen)

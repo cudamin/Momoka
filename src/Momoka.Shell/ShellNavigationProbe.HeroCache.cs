@@ -21,7 +21,11 @@ internal sealed partial class ShellNavigationProbe
         fixture.Transport.Reply = DetailReplies([seed], _ => bytes);
         var cache = fixture.Services.GetRequiredService<DetailHeroCache>();
         cache.Clear();
-        using var sink = new NavigationTimingFileSink(Path.Combine(_options.Paths.LogDirectory, "hero-cache-timing.ndjson"));
+        var path = Path.Combine(_options.Paths.LogDirectory, "hero-cache-timing.ndjson");
+        using var sink = new NavigationTimingFileSink(path);
+        int BackdropRequests() => fixture.Transport.Requests.Count(request =>
+            request.Contains("/Images/Backdrop", StringComparison.OrdinalIgnoreCase));
+        var before = BackdropRequests();
         NavigationTiming.Start(new NavigationTimingRecorder(sink));
         BitmapImage? first = null;
         long steadyBytes = 0;
@@ -51,13 +55,16 @@ internal sealed partial class ShellNavigationProbe
                 frame.Content = null;
                 frame.BackStack.Clear();
             }
+            var firstRequests = BackdropRequests() - before;
+            Require(firstRequests == 1, $"反复进入同一详情共请求了 {firstRequests} 次背景图");
+            NavigationTiming.Click("probe-hero-tag-change");
             seed.BackdropImageTags = ["changed"];
             Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, seed)), "换图详情导航失败");
             var changed = (DetailPage)frame.Content!;
             await UntilAsync(() => changed.ViewModel.HeroImage is not null && changed.IsReady);
             await LayoutAsync(changed);
             Require(!ReferenceEquals(first, changed.ViewModel.HeroImage), "图片标签变更仍沿用旧背景");
-            var oldTicket = Get<DetailHeroCache.Ticket>(changed.ViewModel, "_heroCacheTicket");
+            var oldTicket = cache.Begin(fixture.Session.Capture(), ItemArtwork.Hero(seed).First(), 1280);
             var pixels = changed.ViewModel.BackdropPixels ?? throw new InvalidOperationException("换图后没有原始像素");
             Require(cache.TryGetPicture(oldTicket, pixels, 0, out var picture)
                 && ReferenceEquals(changed.ViewModel.HeroImage, picture), "清除前未命中换图后的原始背景");
@@ -79,10 +86,38 @@ internal sealed partial class ShellNavigationProbe
             cache.RememberPicture(oldTicket, pixels, 0, picture);
             Require(cache.Bytes == 0 && !cache.TryGetPixels(oldTicket, out _)
                 && !cache.TryGetPicture(oldTicket, pixels, 0, out _), "旧结果在清除后回填缓存");
-            var generation = Get<int>(changed.ViewModel, "_heroBlurGeneration");
-            await LayoutAtClientSizeAsync(changed, 760, 900);
-            Require(Get<int>(changed.ViewModel, "_heroBlurGeneration") == generation
-                && ReferenceEquals(changed.ViewModel.HeroImage, picture) && cache.Bytes == 0, "调整宽度时原图被重新处理");
+            var requests = BackdropRequests();
+            Require(requests - before == 2, "换标签时没有恰好请求一张新图");
+            var ui = fixture.Settings.Ui;
+            var tint = ui.BackdropTintOpacity;
+            var light = ui.BackdropTintLuminosityOpacity;
+            try
+            {
+                foreach (var (width, strength) in new[] { (1920, 0), (760, 45), (1280, 100), (760, 0) })
+                {
+                    ui.BackdropTintOpacity = ui.BackdropTintLuminosityOpacity = strength;
+                    changed.ViewModel.RefreshAppearance();
+                    await LayoutAtClientSizeAsync(changed, width, 900);
+                    Require(ReferenceEquals(changed.ViewModel.HeroImage, picture)
+                        && ReferenceEquals(changed.ViewModel.BackdropPixels, pixels)
+                        && cache.Bytes == 0 && BackdropRequests() == requests,
+                        $"{width} 宽、浓度 {strength} 时更换了原图、重新请求或回填了清空的缓存");
+                }
+            }
+            finally
+            {
+                ui.BackdropTintOpacity = tint;
+                ui.BackdropTintLuminosityOpacity = light;
+                changed.ViewModel.RefreshAppearance();
+            }
+            sink.Flush();
+            sink.Dispose();
+            var options = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            var stages = File.ReadLines(path).Select(line => System.Text.Json.JsonSerializer.Deserialize<NavigationTimingEvent>(line, options)).ToArray();
+            var filters = stages.Where(stage => stage.Stage == "hero-blur-begin").Select(stage => stage.Count).ToArray();
+            var copies = stages.Where(stage => stage.Stage == "hero-copy-end").Select(stage => stage.Count).ToArray();
+            Require(filters.SequenceEqual([0, 0]) && copies.SequenceEqual([0, 0]),
+                $"首图与换图应各渲染一次原图，实际半径 {string.Join(',', filters)}，复制字节 {string.Join(',', copies)}");
             await SaveProbeScreenAsync("performance-hero-cache-760-screen.png");
             changed.Release();
             frame.Content = null;
@@ -93,6 +128,10 @@ internal sealed partial class ShellNavigationProbe
                 visits = 30,
                 reused = 29,
                 steadyBytes,
+                firstRequests,
+                backdropRequests = requests - before,
+                filters,
+                copies,
                 budgetBytes = DetailHeroCache.DefaultBudgetBytes,
                 changedTagReloaded = true,
                 settingsClearExecuted = true,

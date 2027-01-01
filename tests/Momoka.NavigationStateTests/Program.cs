@@ -417,7 +417,7 @@ internal static class Program
                         Assert.Equal(command, panel.Command);
                         Assert.True(ReferenceEquals(page.CurrentItem, panel.Card.Item));
                         Assert.Equal(CardSize.PosterWidth, panel.Card.Width);
-                        Assert.Equal(command != ItemCommand.ChangeCover, panel.Card.AllowResumeRemoval);
+                        Assert.False(panel.Card.AllowResumeRemoval, "详情展示面板不授予继续观看列表的移出能力");
                         page.Panels.Clear();
                     }
                     Assert.True(shell.DetailVisits.SequenceEqual(Enumerable.Repeat(false, 7)));

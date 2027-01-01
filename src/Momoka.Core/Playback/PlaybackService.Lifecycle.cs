@@ -30,7 +30,9 @@ public sealed partial class PlaybackService
         public long Generation { get; } = generation;
         public PlaybackTrackState TrackState { get; } = trackState;
         public EmbySessionScope? Scope { get; } = scope;
-        public string SessionId { get; } = Guid.NewGuid().ToString("N");
+        public string SessionId { get; } = request.Transcode?.Stream.SessionId ?? Guid.NewGuid().ToString("N");
+        public volatile VideoQualityMenu? QualityMenu;
+        public long QualityQuery;
         public SemaphoreSlim Reports { get; } = new(1, 1);
         public volatile bool Ending;
         public bool StopReported { get; set; }
@@ -85,6 +87,7 @@ public sealed partial class PlaybackService
         lock (_requestGate)
         {
             if (_shutdownCompletion is not null) throw new OperationCanceledException("播放器正在关闭");
+            CheckQualityChange(scope, ticket);
             if (_latestRequest is { Established: false } previous) Cancel(previous.Startup);
             _latestRequest = operation;
             _operations.Add(operation);
@@ -367,6 +370,22 @@ public sealed partial class PlaybackService
         var display = await InitialHdrDisplayAsync(ticket, operation.Startup.Token).ConfigureAwait(false);
         ThrowIfSuperseded(operation);
         var request = planner.Plan(ticket, connection, audioDevice, display) with { Fullscreen = fullscreen };
+        CheckQualityChange(scope, ticket);
+        await using var media = await TranscodeMedia.PrepareAsync(scope, ticket, request, operation.Startup.Token).ConfigureAwait(false);
+        ThrowIfSuperseded(operation);
+        CheckQualityChange(scope, ticket);
+        if (media is not null) request = ApplyTranscode(request, media);
+        if (ticket.QualityChange is not null)
+        {
+            var status = Status;
+            var current = scope.CurrentConnection;
+            request = request with
+            {
+                StartPaused = status.Paused,
+                StartSeconds = status.HasPosition && double.IsFinite(status.Position) ? status.Position : request.StartSeconds,
+                HttpHeaders = MediaServerHeaders.Create(current.Device, current.AccessToken, current.ServerKind)
+            };
+        }
         var backendKind = ticket.AudioOnly ? MpvBackendKind.BuiltInLibMpv : settings.Mpv.Backend;
         PlayingAttempt? old;
         IPlaybackHandle? live;
@@ -481,7 +500,7 @@ public sealed partial class PlaybackService
                 }
                 RaiseNowPlaying(ticket.Item, attempt.Generation, attempt.Request.AudioOnly);
                 await ReportAsync(scope, "开始", (client, token) => client.ReportPlaybackStartAsync(
-                    Build(attempt, TimeFormat.ToTicks(Math.Max(0, request.StartSeconds)), false, null), token), operation.Lifetime.Token)
+                    Build(attempt, TimeFormat.ToTicks(Math.Max(0, request.StartSeconds)), request.StartPaused, null), token), operation.Lifetime.Token)
                     .ConfigureAwait(false);
                 attempt.Reports.Release();
                 startReserved = false;

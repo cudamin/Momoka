@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
@@ -37,15 +38,17 @@ public sealed partial class HomePage
             listContext: false, canQueue: card.IsCurrent && _actions.CanQueueVideo(card.Item),
             serverVersion: card.Scope?.Connection.ServerVersion,
             plexMenu: card.Scope is { } plexScope ? _actions.PlexMenuFor(plexScope) : null);
+        plan = ItemMenu.ForDisplay(plan, card.Item);
         var menu = ItemCommands.Build(_session, _actions, this, card);
+        var commands = menu.Items;
         var labels = new List<string>(menu.Items.Count);
-        var ok = menu.Items.Count == plan.Count;
+        var ok = commands.Count == plan.Count;
 
-        for (var index = 0; index < Math.Min(menu.Items.Count, plan.Count); index++)
+        for (var index = 0; index < Math.Min(commands.Count, plan.Count); index++)
         {
             var wanted = plan[index];
 
-            switch (menu.Items[index])
+            switch (commands[index])
             {
                 case MenuFlyoutSeparator:
                     ok &= wanted.IsRule;
@@ -57,14 +60,14 @@ public sealed partial class HomePage
                         && submenu.Icon is FontIcon { Glyph.Length: > 0 } && submenu.IsEnabled
                         && wanted.Children is { } children && submenu.Items.Count == children.Count
                         && submenu.Items.OfType<MenuFlyoutItem>().Select(entry => (entry.Text, entry.Tag))
-                            .SequenceEqual(children.Select(child => (child.Label, (object)child.Command!.Value)))
+                            .SequenceEqual(children.Select(child => (UiText.Translate(child.Label), (object)child.Command!.Value)))
                         && submenu.Items.OfType<MenuFlyoutItem>().All(entry => entry.IsEnabled && entry.Icon is FontIcon { Glyph.Length: > 0 });
                     labels.Add(submenu.Text);
                     break;
 
                 case MenuFlyoutItem entry:
                     ok &= !wanted.IsRule
-                        && entry.Text == wanted.Label
+                        && entry.Text == UiText.Translate(wanted.Label)
                         && entry.Tag is ItemCommand command && command == wanted.Command
                         && entry.Icon is FontIcon { Glyph.Length: > 0 }
                         && entry.IsEnabled;

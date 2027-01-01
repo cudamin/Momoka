@@ -142,6 +142,7 @@ namespace Momoka.Shell.Views
     public sealed class HeaderRequest
     {
         public bool IsSearch { get; set; }
+        public bool IsFavorites { get; set; }
         public Momoka.Emby.HomeLayout.HomeRowTarget? Row { get; set; }
     }
     public sealed class HeaderViewModel
@@ -170,11 +171,38 @@ namespace Momoka.Shell.Views
 
     public sealed partial class ShellPage
     {
+        internal sealed record Session(bool IsSignedIn);
+        internal sealed record SearchPanel(bool IsOpen);
+        internal bool IsEnabled { get; set; } = true;
+        internal bool _closing { get; set; }
+        internal bool Starting { get; set; }
+        internal object? _services { get; set; } = new();
+        internal object? _settings { get; set; } = new();
+        internal Session? _session { get; set; } = new(true);
+        internal bool SignInVisible { get; set; }
+        internal bool _musicPageOpen { get; set; }
+        internal FrameworkElement Chrome { get; } = new();
+        internal FrameworkElement ContentHost { get; } = new();
+        internal FrameworkElement Player { get; } = new() { Visibility = Visibility.Collapsed };
+        internal SearchPanel MoviePilotSearch { get; set; } = new(false);
+        internal bool BrowsingShortcutsEnabled => CanHandleBrowsingShortcuts;
         private readonly Microsoft.UI.Xaml.Controls.Frame ContentFrame = new();
         private readonly FrameworkElement TitleSearchBox = new();
         public LibraryPage? Page { get => ContentFrame.Content as LibraryPage; set => ContentFrame.Content = value; }
         public int Navigations { get; private set; }
-        internal void OpenSearch() { Navigations++; Page = new LibraryPage(); Page.Apply(search: true); }
+        public int PreparedAtNavigation { get; private set; }
+        internal void OpenSearch()
+        {
+            PreparedAtNavigation = TitleSearchTransition.Prepared;
+            Navigations++;
+            Page = new LibraryPage();
+            Page.Apply(search: true);
+        }
+        internal void ReceiveTitleFocus(bool tab)
+        {
+            _titleSearchTabPending = tab;
+            OnTitleSearchGotFocus(TitleSearchBox, new());
+        }
         public void FocusTitle() => ActivateTitleSearch();
     }
     internal static class TitleSearchTransition
@@ -236,16 +264,17 @@ namespace Momoka.Shell.Views
         public FrameworkElement SearchForm { get; } = new();
         public HeaderAlphaBar Alpha { get; } = new() { Margin = new Thickness(0, 0, 8, 0) };
         public HeaderTabs SourceTabs { get; } = new();
-        public HeaderSitePicker SearchSitePicker { get; } = new();
+        public HeaderSitePicker SearchSitePicker { get; } = new() { Visibility = Visibility.Collapsed };
         public int SearchSource { get; set; }
         public bool SearchSourceAvailable { get; set; }
         public int HeaderApplies { get; private set; }
         private void RefreshWallMetrics() { }
         public void ApplyGridView() => ApplyAlphaResize();
 
-        public void Apply(bool search = false, bool attaching = false, bool resume = false)
+        public void Apply(bool search = false, bool attaching = false, bool resume = false, bool favorites = false)
         {
             _request.IsSearch = search;
+            _request.IsFavorites = favorites;
             _request.Row = resume ? Momoka.Emby.HomeLayout.HomeRowTarget.Resume : null;
             _attaching = attaching;
             ApplyHeaderLayout();

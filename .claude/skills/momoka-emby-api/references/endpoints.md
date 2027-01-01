@@ -29,6 +29,8 @@
 | POST | `/Collections` | 新建合集并加入条目 |
 | POST | `/Collections/{Id}/Items` | 加入已有合集 |
 | POST | `/Collections/{Id}/Items/Delete` | 只解除成员关系；不删除媒体文件 |
+| GET | `/Sync/Options` | Emby 后台转换目标、配置、画质与可用字段；只选择 `ConvertSyncProvider` |
+| POST | `/Sync/Jobs` | 创建 Emby 后台转换任务；用户确认后才提交 |
 
 浏览字段（2026-11-13）：`EmbyFields.Browse` 显式请求 `CommunityRating` 供悬停评分；已读 4.10.1.0 官方 `home/hometab.js` 的评分展示查询分支，固定 SHA 与匿名验证见 [开发与验证](../../../../docs/开发与验证.md)。不因此给 Jellyfin 发送不支持的 `Fields`，也不额外发逐卡详情请求。
 
@@ -37,6 +39,16 @@
 补充来源为固定官方 SDK `f8499bd9`（4.10.2.0）及 Web 4.10.1.0；主表的历史规格基准未更换。目录 `GET Users/{UserId}/Items` 读取 `Playlist` / `Recursive` / `SortName`；成员沿官方 Web 的同用户 `Items?ParentId=&SortBy=ListItemOrder`。服务端 `CanEditItems=true` 才成为可写目标，写前重新读相同账号/ID 的 Playlist DTO。
 
 创建 `POST Playlists`（`Name` / `Ids` / `UserId` / `MediaType=Video`），添加 `POST Playlists/{id}/Items`（`Ids` / `UserId` / `SkipDuplicates` JSON），移除 `POST Playlists/{id}/Items/Delete?EntryIds`，排序 `POST Playlists/{id}/Items/{entryId}/Move/{newIndex}`。`EntryIds` 来自成员 `PlaylistItemId`，不是媒体 `Id`；不触碰 `DeleteItem`。2xx 头确认与可选创建 ID 正文分开，缺回执为独立未知写，不自动重发。固定源码文件与未实服边界见历史批次记录；本仓测试只覆盖匿名实际客户端。
+
+## 服务器后台媒体转换（2026-12-30）
+
+补充来源为本轮匿名读取的官方 hosted Web **26.0.60**，没有替换本表 4.10.0.40 的历史 OpenAPI 基准，也没有执行真实服务器转换。`modules/common/itemmanager/baseitemcontroller.js` 的 `canConvert`、`modules/commandprocessor.js` 的 `convert`、`modules/sync/sync.js` 的 `showMenu/renderForm/setJobValues` 与 `modules/emby-apiclient/apiclient.js` 的 `createSyncJob` 构成可追溯调用链。`sync.js` SHA256 为 `35496D9DBF875D7909CC9F074EEEAED0FE635A1E277D37A77BA35D684FD430A9`；本轮公开静态副本在忽略目录 `artifacts/detail-menu/upstream/`。这些是源码协议证据，不是任务写入或文件生成成功的实证。
+
+入口和执行均要求 Emby 当前账号 `EnableMediaConversion=true`；与管理员、下载权限和播放转码分开。电影、剧、季、单集、普通视频和影视库（含混合库）在范围内；虚拟非文件夹条目、音乐、照片、图书、游戏、直播、播放列表库和合集库不在本轮范围。其他媒体服务不能调用此路径。
+
+`GET Sync/Options` 发送 `UserId`、逗号连接的 `ItemIds`、`IncludeProviders=ConvertSyncProvider`，选目标后增加 `TargetId` 重读。官方表单还接受可选 `ParentId/Category`，本轮按所选条目创建任务，不发送这些额外字段。只展示响应 `Options` 声明的项目；配置与画质分别来自 `ProfileOptions/QualityOptions`，画质还需当前配置的 `EnableQualityOptions`。自定义配置的容器为 `mkv/mp4/ts`，视频编码为 `h264/hevc/h264,hevc/hevc,h264`，音频编码为 `aac/mp3/aac,mp3/aac,mp3,ac3`；自定义画质的 Mbps 乘 `1_000_000` 后发 `Bitrate`。
+
+`POST Sync/Jobs` 使用 JSON 正文：`UserId`、逗号连接的 `ItemIds`、`TargetId`，以及适用的 `Profile/Quality/Bitrate/Container/VideoCodec/AudioCodec/UnwatchedOnly/SyncNewContent/ItemLimit`。提交前重新读目标选项并复查身份与权限；取消不提交。2xx 接受回执与可选任务编号分开保存，缺失或超时正文不能触发重复创建；接受任务不代表转换完成。任务及输出由该 Emby 服务器管理，已接受任务须在服务器转换管理中停止或删除。当前原生表单覆盖和真实服务写入结果分别由本轮报告说明，不能引用旧批次成功充当验证。
 
 ## Emby 原生元数据编辑目录（2026-10-28）
 
@@ -86,6 +98,9 @@
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
 | GET | `/Videos/{Id}/stream` · `/Videos/{Id}/stream.{Container}` | 原始流，容器有值时带扩展名；客户端加 `Static=true` + `MediaSourceId` |
+| POST | `/Items/{Id}/PlaybackInfo` | 查询指定源或请求转码，禁止自动打开直播和直放，校验 `SupportsTranscoding` 与 `PlaySessionId` |
+| GET | `/Videos/{Id}/master.m3u8` | 重建同源 H.264/AAC 参数，总上限分配给视频和音频，使用完整 VOD 时间轴 |
+| DELETE | `/Videos/ActiveEncodings` | 按 `DeviceId` 与 `PlaySessionId` 结束当前转码，独立于进度上报 |
 | POST | `/Sessions/Playing` | 开始播放 |
 | POST | `/Sessions/Playing/Progress` | 进度 |
 | POST | `/Sessions/Playing/Stopped` | 停止 |
@@ -144,6 +159,7 @@
 - **类型 / 工作室 / 标签按 id 过滤**（`listcontroller.getQueryInfo`：`GenreIds`/`StudioIds`/`TagIds`）：面板可选值来自 `GET /Genres`、`/Studios`、`/Tags`，带同一 `ParentId`/`Recursive`/`IncludeItemTypes`；勾选后发 `GenreIds=id1,id2`（**逗号**）。旧存档只有名称或清单缺 id 时整组退回名称键 `Genres=名称|名称`（**竖线**，不可与逗号混用）；`Genres=名称1,名称2` 会被当成一个不存在的类型得 0 条。`GenreId`/`StudioId`（类型/平台下钻）同理优先发 `GenreIds`/`StudioIds`，无 id 时退回名称。实服只读核对：`Genres=动画|X` 与 `GenreIds=id1,id2` 同为 16 条；`TagIds` 无数据可验；`GenreIds`/`TagIds` 未入 OpenAPI。
 - **分区签由库根 `Subviews` 决定**（`videos/videos.js` / `tv/tv.js` `getTabs`）：4.10.3.0 实服电影库 6=`movies,genres,movies,folders`、电视库 4=`series,playlists,collections,studios,genres,episodes,series,folders`、混合库 13269=`movies,series,playlists,collections,genres,folders`。`Subviews` 缺省时退回按库类型的固定名单。
 - **视图设置按库×分区存**（`getSettingsKey` / `getViewSettings`）：网页端 `settingsKey` 如 `{libId}-1-videos`、`-trailers`、`-genres`、`-folders`、`-series`、`-collections`、`-studios`；Momoka 用 `identity:<sha>:<libId>[/section/<Section>]`，只有电影库「收藏」签与「影片」签共用同一个 settingsKey（网页端 `favorites` → `VideosTab`），收藏无存档时继承本库 Items 显示设置（不落盘），改过一次后独立保存；其余分区（如「集」默认只有标题）各有自己的 key 与默认值，不继承。
+- **合集分组缺省关闭**（2026-12-31，公开 Emby Web 26.0.60）：`modules/tabbedview/listcontroller.js` 的 `getViewSettings` 只有读到已保存的字符串 `true` 才开启。`usersettings.get` 的第二参表示允许读服务端偏好，不是默认值；`modules/common/baselistcontroller.js` 只在开启时向查询加入 `GroupItemsIntoCollections=true`。Momoka 新建显示设置、缺字段旧配置与旧视图迁移均默认关闭，保留明确保存的开关值；关闭时仍显式发送 `false`，避免客户端在响应后过滤合集而破坏分页与计数。匿名静态源码保存在 `artifacts/collection-grouping/upstream/`，本次未连接真实服务器。
 - **表格列头排序**（`modules/datagrid/datagrid.js`）：有 `column.sortBy` 的列头是按钮（`title/aria-label = 排序方式：{列名}`），当前列带方向图标；点同列翻转 `SortOrder`，点别列按该选项默认方向。`baseitemcontroller.js` 的 `getColumns` 里「集号」`EpisodeNumber` 为 `sortBy: null` 不可排；`AudioCodec` 列头有 `sortBy="AudioCodec,SortName"` 但排序菜单不收它。
 - **筛选面板字段表**（`getVisibleFilters` + `baseitemcontroller.getAvailableFields`）：按 4.10.3.0 源码字段表裁剪；多类型页 `getDisplayPreset()=null` 只推 IsUnplayed/IsPlayed、IsFavorite、Is3D、Resolution、Containers、Years、Genres、Studios、Tags、OfficialRatings、HasOverview/IsLocked。4.10.3.0 的 `listcontroller.js` / `viewsettings.js` 没有「非管理员隐藏分组到合集」或「按筛选自动禁用分组」的逻辑（`supportsGroupIntoCollections()` 恒为 `true`，`getViewSettings` 直接读用户设置），Momoka 不另行加门控。
 
@@ -176,7 +192,7 @@
 | 你可能会猜 | 实际 |
 | --- | --- |
 | 规格没有 `GET /Users`，所以服务器不支持 | 通知选项正在调用它；这是规格缺口。公开用户列表使用 `/Users/Public` |
-| `/Items/{ItemId}/PlaybackInfo` | 路径是 `/Items/{Id}/PlaybackInfo`；而且**客户端根本没用它** |
+| `/Items/{ItemId}/PlaybackInfo` | 实际路径 `/Items/{Id}/PlaybackInfo` 用于播放码率协商 |
 | 章节图需要独立的 `/Images/Chapter/…` 规格条目 | 对应已有 `/Items/{Id}/Images/{Type}/{Index}`，`Type=Chapter`；参数名不同不改变路由 |
 | 条目图片上传要转 Base64 | 当前条目图片发送原始字节；先核对实现与实测证据 |
 

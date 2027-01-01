@@ -252,6 +252,27 @@ internal static partial class Program
 
     private static void RegisterTitleSearchPreferences()
     {
+        Test("标题搜索从宽窗入口移到页内编辑框，完成后不再占用导航事件", () =>
+        {
+            using var fixture = new Fixture();
+            var frame = fixture.Frame;
+            var title = new FrameworkElement { XamlRoot = frame.XamlRoot, ActualWidth = 420 };
+            var input = new FrameworkElement { XamlRoot = frame.XamlRoot, ActualWidth = 900 };
+            try
+            {
+                Assert.True(TitleSearchTransition.Prepare(frame, title));
+                var animation = ConnectedAnimationService.Created.Last();
+                title.Visibility = Visibility.Collapsed;
+                TitleSearchTransition.Attach(frame, input, fixture.Target, empty: true, () => true);
+                Assert.Equal(input, animation.LastTarget);
+                Assert.True(input.Focused is FocusState.Programmatic);
+                animation.Complete();
+                Assert.Equal(1, animation.StartCalls);
+                Assert.Equal(0, fixture.Target.Reveals);
+                Assert.False(frame.HasNavigationHandlers || frame.HasUnloadedHandlers || input.HasUnloadedHandlers);
+            }
+            finally { frame.Unload(); }
+        });
         Test("标题搜索等待布局时目标复用，不对新页面的输入框补播", () =>
         {
             using var fixture = new Fixture();
