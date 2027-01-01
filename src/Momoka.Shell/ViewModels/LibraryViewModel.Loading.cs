@@ -168,11 +168,11 @@ public sealed partial class LibraryViewModel : PageViewModel
         if (next == before) return false;
 
         _gridFit = next;
+        // 宽度通知可能同步触发下一轮测量，每张卡都读最新格宽。
         if (IsCardWall)
-            foreach (var card in Cards) card.Resize(next.Cell, refreshImage: false);
-        CardWidth = next.Cell;
-        OnPropertyChanged(nameof(CardMinWidth));
-        if (before.Columns != next.Columns) OnPropertyChanged(nameof(GridColumns));
+            foreach (var card in Cards) card.Resize(CardWidth, refreshImage: false);
+        if (before.Cell != CardWidth) AnnounceLayout(nameof(CardWidth), nameof(RowHeight), nameof(CellWidth));
+        if (before.Columns != _gridFit.Columns) OnPropertyChanged(nameof(GridColumns));
         UpdateSearchGroupMetrics();
         return true;
     }
@@ -186,7 +186,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         foreach (var card in Cards)
         {
-            card.Resize(CardBuildWidth, refreshImage: false);
+            card.Resize(CardWidth, refreshImage: false);
             card.RefreshPosterSize();
         }
     }
@@ -557,9 +557,6 @@ public sealed partial class LibraryViewModel : PageViewModel
         ResetMoviePilotSubscriptionState();
         // 搜索页等真的有词要搜时再读（见 OnSearchTextChanged）；普通媒体库页进来就要拿它标封面。
         if (request.IsSearch != true) EnsureMoviePilotSubscriptions();
-
-        // 「海报宽度」那一行设置 2026-09-05 删掉了，宽度回到 CardSize 固定的默认档。
-        CardWidth = Momoka.Infrastructure.CardSize.PosterWidth;
 
         Heading = request.IsSearch ? LibraryRequest.SearchTitle(request.SearchTerm!) : request.Title;
         SearchText = request.SearchTerm ?? "";

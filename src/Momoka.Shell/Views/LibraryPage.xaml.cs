@@ -906,7 +906,7 @@ public sealed partial class LibraryPage : Page, IShellContent, IConnectedPosterP
         var clip = (RectangleGeometry)LibraryLoadingPosters.Clip;
         if (clip.Rect != bounds) clip.Rect = bounds;
         var width = ViewModel.CellWidth;
-        var height = LibraryCardMetrics.Height(ViewModel.View, ViewModel.CardBuildWidth, ViewModel.Section, ViewModel.IndexKind);
+        var height = LibraryCardMetrics.Height(ViewModel.View, ViewModel.CardWidth, ViewModel.Section, ViewModel.IndexKind);
         var columnPitch = width + CardLayout.MinColumnSpacing;
         var artWidth = Math.Max(1, width - 2 * artInset);
         var template = (DataTemplate)Resources["LibraryLoadingPosterTemplate"];

@@ -22,7 +22,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// be six pixels short of the card it was sizing. Same arithmetic as
     /// <see cref="CardShelf.RowHeight"/>, for the same reason.
     /// </summary>
-    public double RowHeight => LibraryCardMetrics.Height(View, CardBuildWidth, Section, IndexKind)
+    public double RowHeight => LibraryCardMetrics.Height(View, CardWidth, Section, IndexKind)
         + (IndexKind == LibraryIndexKind.None ? Momoka.Infrastructure.CardSize.Chrome : LibraryIndexCards.TextHeight)
         + NoteHeight
         + (IsCardFrameView ? LibraryCardMetrics.CardFrameChrome : 0);
@@ -38,7 +38,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// Read by 海报 and 缩略图 only. 列表 lays out with a <c>StackLayout</c> — a row spans the page, and
     /// nothing but the page's own width can say how wide that is — so neither measurement reaches it.
     /// </remarks>
-    public double CellWidth => CardBuildWidth;
+    public double CellWidth => CardWidth;
 
     /// <summary>The <c>SortBy</c> value currently in effect.</summary>
     internal string SortKey { get; private set; }
@@ -115,15 +115,6 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// <summary>Whether this grid draws a 16:9 still rather than a poster.</summary>
     internal bool ViewIsWide => View is LibraryView.Thumb or LibraryView.ThumbCard or LibraryView.Logo
         or LibraryView.List or LibraryView.Table;
-
-    /// <summary>
-    /// 当前窗口给卡片的实际宽度。图像大小只作目标，列数、格宽和行高使用同一份计算；
-    /// 量到窗口宽度后原地更新卡片几何，图片刷新单独防抖。
-    /// </summary>
-    internal int CardBuildWidth => _gridFit.Cell;
-
-    /// <summary>原生布局与现有诊断共用的格宽，不再把图像大小档位当作布局最小宽。</summary>
-    internal int CardMinWidth => CardBuildWidth;
 
     /// <summary>图像大小那一档给的目标宽度；窄窗可以略小，避免少排一列后封面骤大。</summary>
     private int MinimumCardWidth => LibraryCardMetrics.Width(View, CardSize, Section, IndexKind);

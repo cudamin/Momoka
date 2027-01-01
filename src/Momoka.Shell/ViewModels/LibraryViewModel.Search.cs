@@ -206,6 +206,7 @@ public sealed partial class LibraryViewModel
     /// <summary>卡片格宽或行高变了，组里那一排的版面要按同一档重排。</summary>
     private void UpdateSearchGroupMetrics()
     {
+        if (_request?.IsSearch != true) return;
         var posterHeight = RowHeight;
         foreach (var group in _searchGroupBuckets)
         {

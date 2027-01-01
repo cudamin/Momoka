@@ -153,12 +153,12 @@ public sealed partial class LibraryViewModel : PageViewModel
                 subtitle: LibraryUpcoming.Subtitle(item), title: LibraryUpcoming.Title(item),
                 artwork: LibraryUpcoming.Artwork(item), indicators: false, upcoming: true)
             : IndexKind != LibraryIndexKind.None
-            ? new(item, _images!, CardBuildWidth, CardBuildWide,
+            ? new(item, _images!, CardWidth, CardBuildWide,
                 subtitle: "", indicators: false, imageTypes: CardImageTypes,
                 title: item.Name,
                 containArtwork: LibraryIndexCards.ContainArtwork(IndexKind),
                 aspect: LibraryIndexCards.Aspect(IndexKind))
-            : new(item, _images!, CardBuildWidth,
+            : new(item, _images!, CardWidth,
                 // 搜索结果的单集按 16:9 剧照摆（用户令 2026-11-01），其余照这一面墙的宽窄。
                 CardBuildWide || (_request?.IsSearch == true && item.Type == EmbyItemType.Episode),
                 subtitle: CardLine(item),
@@ -350,7 +350,6 @@ public sealed partial class LibraryViewModel : PageViewModel
         ShowEmptyNotice = Cards.Count == 0;
         RefreshUpcomingState();
         UpdateUpcomingDays();
-        UpdateSearchGroupMetrics();
         IsReady = true;
         _restoredFromCache = true;
         RowsArrived();
@@ -503,7 +502,6 @@ public sealed partial class LibraryViewModel : PageViewModel
         EmptyNotice = UiText.Translate("这里没有内容");
         ShowEmptyNotice = Cards.Count == 0;
         UpdateUpcomingDays();
-        UpdateSearchGroupMetrics();
         // RowsArrived 会写快照并通知页面补页；这里不再重复写一次。
         RowsArrived();
     }

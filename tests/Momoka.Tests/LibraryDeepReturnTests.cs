@@ -56,6 +56,113 @@ internal static class LibraryDeepReturnTests
             }
             return Task.CompletedTask;
         });
+        Case("媒体库缩放：卡片、网格和重挂通知期间读到同一个宽度，换档只通知一次", () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            using var vm = (IDisposable)fixture.CreateLibraryView();
+            var cards = (IList)shell.Get<object>(vm, "Cards");
+            var card = shell.Invoke(vm, "NewCard", fixture.Source("a").Bind(Movie(0)))!;
+            cards.Add(card);
+            var sizes = new List<(int Card, double Cell)>();
+            var changes = new List<string>();
+            ((System.ComponentModel.INotifyPropertyChanged)card).PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == "CardWidth") ReadSize();
+            };
+            ((System.ComponentModel.INotifyPropertyChanged)vm).PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName is "CardWidth" or "CellWidth" or "RowHeight")
+                {
+                    changes.Add(args.PropertyName);
+                    ReadSize();
+                }
+            };
+            void ReadSize() => sizes.Add((shell.Get<int>(vm, "CardWidth"), shell.Get<double>(vm, "CellWidth")));
+
+            Assert.True((bool)shell.Invoke(vm, "ResizeGrid", 635d)!);
+            Assert.True(sizes.Count == 4, "一次卡片宽度和三次页面尺寸通知");
+            Assert.True(sizes.All(size => size.Card == size.Cell), string.Join(", ", sizes));
+            Assert.False((bool)shell.Invoke(vm, "ResizeGrid", 635d)!);
+            Assert.Equal(4, sizes.Count);
+            changes.Clear();
+            var display = shell.Get<LibraryDisplay>(vm, "Display");
+            display.CardSize = LibraryCardSize.ExtraLarge;
+            shell.Invoke(vm, "ApplyDisplay", display, false, false);
+            foreach (var property in new[] { "CardWidth", "CellWidth", "RowHeight" })
+                Assert.Equal(1, changes.Count(name => name == property), property);
+            sizes.Clear();
+            fixture.Reattach(vm, searchTerm: "匿名");
+            Assert.True(sizes.Count > 0);
+            Assert.True(sizes.All(size => size.Card == size.Cell), string.Join(", ", sizes));
+            Assert.Equal(0, fixture.RequestCount);
+            return Task.CompletedTask;
+        });
+        Case("媒体库缩放：首张卡通知中再次缩放，旧尺寸不能覆盖剩余卡片", () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            using var vm = (IDisposable)fixture.CreateLibraryView();
+            var cards = (IList)shell.Get<object>(vm, "Cards");
+            for (var index = 0; index < 12; index++)
+                cards.Add(shell.Invoke(vm, "NewCard", fixture.Source("a").Bind(Movie(index)))!);
+
+            var nested = false;
+            ((System.ComponentModel.INotifyPropertyChanged)cards[0]!).PropertyChanged += (_, args) =>
+            {
+                if (nested || args.PropertyName != "CardWidth") return;
+                nested = true;
+                Assert.True((bool)shell.Invoke(vm, "ResizeGrid", 120d)!);
+            };
+            Assert.True((bool)shell.Invoke(vm, "ResizeGrid", 635d)!);
+            Assert.True(nested);
+            AssertWallFit(vm, 120, 1);
+            Assert.True(Cards(vm).All(card => shell.Get<double>(card, "CardWidth") == 120));
+            Assert.False((bool)shell.Invoke(vm, "ResizeGrid", 120d)!);
+            Assert.Equal(0, fixture.RequestCount);
+            return Task.CompletedTask;
+        });
+        Case("媒体库缩放：全局收藏不刷新搜索组，切入搜索后每种卡片立即使用当前尺寸", () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            using var vm = (IDisposable)fixture.CreateSearchView("词");
+            var cards = (IList)shell.Get<object>(vm, "Cards");
+            var groups = (IList)shell.Get<object>(vm, "SearchGroups");
+            void Fill()
+            {
+                foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Episode })
+                {
+                    var item = fixture.Source("a").Bind(new EmbyItem { Id = type, Name = "匿名", Type = type });
+                    cards.Add(shell.Invoke(vm, "NewCard", item)!);
+                }
+                Assert.Equal(2, groups.Count);
+            }
+            Fill();
+            object[] original = [.. groups.Cast<object>()];
+            var changes = 0;
+            foreach (var group in original)
+                ((System.ComponentModel.INotifyPropertyChanged)group).PropertyChanged += (_, _) => changes++;
+
+            cards.Clear();
+            fixture.Reattach(vm, favorites: true);
+            changes = 0;
+            shell.Invoke(vm, "ResizeGrid", 635d);
+            Assert.Equal(0, changes, "全局收藏没有搜索行，无需触发布局");
+            fixture.Reattach(vm, searchTerm: "新词");
+            Fill();
+            Assert.True(groups.Cast<object>().SequenceEqual(original, ReferenceEqualityComparer.Instance));
+            foreach (var width in new[] { 635d, 1198d, 120d })
+            {
+                shell.Invoke(vm, "ResizeGrid", width);
+                foreach (var group in original)
+                {
+                    var card = ((IList)shell.Get<object>(group, "Cards"))[0]!;
+                    Assert.Equal(shell.Get<int>(vm, "CardWidth"), shell.Get<int>(group, "CardWidth"));
+                    Assert.Equal(shell.Get<double>(card, "PosterHeight") + Momoka.Infrastructure.CardSize.Chrome,
+                        shell.Get<double>(group, "RowHeight"));
+                }
+            }
+            Assert.Equal(0, fixture.RequestCount);
+            return Task.CompletedTask;
+        });
         Case("媒体库缩放：从两侧经过换行边界时保持列数，拖远后正常换列", () =>
         {
             using var fixture = new Fixture(shell, 40);
