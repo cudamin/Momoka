@@ -57,6 +57,8 @@ def property_value(node: ET.Element, name: str):
 
 
 def check(root: Path) -> tuple[list[str], dict[str, list[str]]]:
+    # Match resolved dictionary paths even when TEMP uses a Windows short name.
+    root = root.resolve()
     failures: list[str] = []
     cache: dict[Path, ET.Element | None] = {}
 
@@ -183,7 +185,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args()
-    failures, scopes = check(args.root.resolve())
+    failures, scopes = check(args.root)
     for family, members in scopes.items():
         print(f"前端复核范围 [{family}]：{'、'.join(members)}")
     for failure in failures:
