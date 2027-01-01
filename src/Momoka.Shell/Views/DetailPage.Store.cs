@@ -18,7 +18,7 @@ public sealed partial class DetailPage
     private readonly StoreBackdropStyle.Tint _storeTint = new();
     private readonly StoreAmbientBrush _storeAmbientBrush = new();
     private readonly StoreBackdropStyle.Wash _storeArtWash = new();
-    private readonly StoreBackdropStyle.ShadeDark _storeShadeDark = new();
+    private readonly StoreBackdropStyle.Shade _storeShade = new();
 
     private void PaintStoreBackdrop()
     {
@@ -28,21 +28,9 @@ public sealed partial class DetailPage
         // 环境底跟剧照背景同进同退：缺图、高对比度、退出商店模式都不单独留一块色。
         StoreAmbient.Visibility = StoreBackdrop.Visibility;
         UpdateOverviewWidth();
-        // 左上角那道淡墨也一样：压在装饰背景上，背景不在时它没有东西可压。
+        _storeShade.Apply(StoreShadeAcross, StoreShadeDown, ThemeHost.Current.IsDark,
+            ViewModel.StoreWindowWidth, ViewModel.StorePreviewMargin.Right, ViewModel.StoreBackdropWidth);
         StoreShade.Visibility = StoreBackdrop.Visibility;
-        // 2026-11-27 用户令「把详情页背景图左侧改成深色的，浅色主题时候保持浅色」：横向那道按主题取 ——
-        // 深色保留阅读底，剧照两端按相同曲线渐隐，浅色使用温和的对称淡墨；竖向那道两档同一支。
-        // 换主题走的是 OnThemeChanged → ApplyAppearance → SettleShowcase 这一条，所以这里每次重画都重取。
-        // 深色的几何与 LayoutStoreTrailer 同一套坐标：页宽取窗口宽，剧照左沿 = 页宽 − 右沿空隙 − 视口宽。
-        StoreShadeAcross.Background = StoreBackdropStyle.Shade.Across;
-        if (ThemeHost.Current.IsDark)
-        {
-            var shadePage = ViewModel.WindowWidth > 0 ? ViewModel.WindowWidth : ViewModel.PageWidth;
-            StoreShadeAcross.Background = _storeShadeDark.Resolve(shadePage,
-                Math.Max(0, shadePage - ViewModel.StorePreviewMargin.Right - ViewModel.StoreBackdropWidth),
-                ViewModel.StoreBackdropWidth);
-        }
-        StoreShadeDown.Background = StoreBackdropStyle.Shade.Down;
         StoreBackdropSides.Background = _storeAmbientBrush.Resolve(ViewModel.BackdropPixels,
             StoreAmbient.Visibility == Visibility.Visible, ThemeHost.Current);
         // 艺术图那一档没有剧照可铺，顶部换成封面取色的纯色底（2026-11-17 用户令「要纯色，铺满左上角和
@@ -133,11 +121,7 @@ public sealed partial class DetailPage
                 }
             }
 
-            // 2026-11-17 卡片与窗口间距那条规则：内容列不再收进 1840 居中，而是铺满窗口，由视图模型的
-            // 头／尾／纸面留白把整列内容按「1500 之后 170、2250 以上随窗口等比」收窄。装饰带继续铺满窗口，
-            // 列已经不窄了，bleed 因此是 0；这一支保留原来的形状，装饰层的四条边距仍从同一处写。
-            // 2026-11-24 起整列再叠一道 1860 的卡片上限（与主页轮播同一个常量），超过的宽度平分到两侧。
-            StoreScrollContent.MaxWidth = double.PositiveInfinity;
+            // 头尾留白和卡片上限只收窄内容，装饰层直接随整列铺满窗口。
             StoreScrollContent.HorizontalAlignment = store ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
             var columnWidth = Body.ActualWidth;
             if (Body.ActualWidth > 0)
@@ -147,17 +131,6 @@ public sealed partial class DetailPage
                 // 窗口真实宽另存一份：右侧剧照／预告与窗口右边缘之间的空隙仍按窗口宽算。
                 ViewModel.WindowWidth = Body.ActualWidth;
             }
-            // 2026-11-16 用户令「渐变要填满左右两边」：商店档的装饰带（环境底与淡墨）跟着整扇窗口走。
-            // 2026-11-17 内容列改成铺满窗口之后不再需要负边距越过它（这一项是 0），但装饰层仍共用这一句。
-            // 2026-11-17 用户令「加大背景图和右边窗口边缘之间的间距，跟随窗口不断变宽」：视口右沿收在窗口边上
-            // 那道随窗口加宽的空隙里，视频底下那块局部色也跟着装饰带一起铺满窗口，右边不再短一截。
-            var bleed = store && Body.ActualWidth > columnWidth ? (Body.ActualWidth - columnWidth) / 2 : 0;
-            var bleedMargin = new Thickness(-bleed, 0, -bleed, 0);
-            StoreAmbient.Margin = bleedMargin;
-            StoreShade.Margin = bleedMargin;
-            // 艺术图那一档的纯色底也铺到窗口两侧：用户令「铺满左上角和右上角」。
-            StoreArtWash.Margin = bleedMargin;
-            StoreTrailerFoundation.Margin = bleedMargin;
             StoreHeroDetails.Visibility = store ? Visibility.Visible : Visibility.Collapsed;
             StoreHeroDetails.Spacing = store ? 14 : 8;
             // 2026-11-16 用户令「位置不够时不要裁切，直接压在背景图上」：片名栏撑到保底宽度时，

@@ -149,8 +149,8 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Contains("public double StoreAmbientHeight => StoreBackdropHeight;", viewModel);
 
             var storeCode = Source("Views/MoviePilotSubscriptionPage.Store.cs");
-            Assert.Contains("StoreAmbient.Margin = bleedMargin;", storeCode);
-            Assert.Contains("StoreTrailerFoundation.Margin = bleedMargin;", storeCode);
+            Assert.DoesNotContain("StoreAmbient.Margin =", storeCode);
+            Assert.DoesNotContain("StoreTrailerFoundation.Margin =", storeCode);
 
             var trailer = Source("Views/MoviePilotSubscriptionPage.Trailer.cs");
             Assert.Contains("StoreTrailerHost.Margin = MediaViewModel.StorePreviewMargin;", trailer);
@@ -297,7 +297,7 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Equal("SubscriptionSummaryFactTemplate", (string?)page.Descendants()
                 .Single(element => (string?)element.Attribute(X + "Key") == "SubscriptionSummaryFactTemplate").Attribute(X + "Key"));
 
-            // 商店档与媒体详情共用横向画刷，XAML 保留竖向初值；层仍夹在装饰背景与预告片之间。
+            // 商店档与媒体详情共用两支画刷；层仍夹在装饰背景与预告片之间。
             var shade = Named("StoreShade");
             Assert.True(shade.Attribute("Height") is null);
             Assert.Equal("Stretch", (string?)shade.Attribute("VerticalAlignment"));
@@ -310,28 +310,17 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.True(before.Contains("StoreBackdrop") && before.Contains("StoreAmbient"), "淡墨层没有压在装饰背景之上");
             Assert.True(shade.ElementsAfterSelf().Any(element => (string?)element.Attribute(X + "Name") == "StoreTrailerHost"),
                 "淡墨层盖到了预告片上");
-            var brushes = shade.Descendants().Where(element => element.Name.LocalName == "LinearGradientBrush").ToArray();
-            Assert.Equal(1, brushes.Length);
             Assert.False(Named("StoreShadeAcross").HasElements);
-            Assert.Equal("0.5,0", (string?)brushes[0].Attribute("StartPoint"));
-            Assert.Equal("0.5,1", (string?)brushes[0].Attribute("EndPoint"));
-            foreach (var brush in brushes)
-            {
-                var stops = brush.Elements().Where(element => element.Name.LocalName == "GradientStop").ToArray();
-                Assert.True(stops.Length >= 3 && stops[^1].Attribute("Color")?.Value == "#000C0E11",
-                    "渐变末端没有收成透明");
-                Assert.True(stops.All(stop => stop.Attribute("Color")!.Value.EndsWith("0C0E11", StringComparison.Ordinal)),
-                    "渐变没有用 #0C0E11 那一族墨色");
-            }
-
+            Assert.False(Named("StoreShadeDown").HasElements);
             var store = Source("Views/MoviePilotSubscriptionPage.Store.cs");
-            Assert.Contains("StoreShadeAcross.Background = StoreBackdropStyle.Shade.Across;", store);
+            Assert.Contains("_storeShade.Apply(StoreShadeAcross, StoreShadeDown, ThemeHost.Current.IsDark,", store);
             Assert.Contains("StoreShade.Visibility = storeShown ? Visibility.Visible : Visibility.Collapsed;", store);
-            // 2026-11-17 卡片与窗口间距那条规则（master）把内容列改成铺满窗口，订阅页的装饰带与窗口同宽，
-            // bleed 因此是 0；淡墨与环境底仍从同一处写边距（本批新增 StoreShade 的接线）。
-            Assert.Contains("var bleed = 0d;", store);
-            Assert.Contains("StoreAmbient.Margin = bleedMargin;", store);
-            Assert.Contains("StoreShade.Margin = bleedMargin;", store);
+            foreach (var id in new[] { "StoreAmbient", "StoreShade", "StoreTrailerFoundation" })
+            {
+                Assert.Null(Named(id).Attribute("Margin"));
+                Assert.Equal("Stretch", (string?)Named(id).Attribute("HorizontalAlignment"));
+                Assert.DoesNotContain(id + ".Margin =", store);
+            }
             var model = Source("ViewModels/MoviePilotSubscriptionsViewModel.cs");
             Assert.Contains("MoviePilotSubscriptionFacts.Summary(Selected?.Subscription, SubscribedSeasons,", model);
             Assert.Contains("Deleted ? _lastLibraryBadge : LibraryBadge, Deleted, UiText.Translate)", model);

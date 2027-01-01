@@ -12,6 +12,7 @@
     <Compile Include="../../src/Momoka.Shell/Views/StoreYouTubePreview.cs" Link="Production/StoreYouTubePreview.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/StoreTrailerDocument.cs" Link="Production/StoreTrailerDocument.cs" />
     <Compile Include="../../src/Momoka.Shell/Media/StoreAmbientPixels.cs" Link="Production/StoreAmbientPixels.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/StoreBackdropStyle.cs" Link="Production/StoreBackdropStyle.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/StoreBackdropBlend.cs" Link="Production/StoreBackdropBlend.cs" />
     <Compile Include="../../src/Momoka.Shell/JourneyProbeFrames.cs" Link="Production/JourneyProbeFrames.cs" />
     <Compile Include="../../src/Momoka.Shell/StoreDetailProbeEvidence.cs" Link="Production/StoreDetailProbeEvidence.cs" />

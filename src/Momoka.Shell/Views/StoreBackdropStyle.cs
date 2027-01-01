@@ -46,8 +46,10 @@ internal static class StoreBackdropStyle
     // v2.9.3 / 14a4a1a2b8ddc527dc4a7d5f7e743d7c2bc97db7：原生页面内亚克力，平台负责回退。
     internal static void ApplyAcrylic(Border surface, Border bottom, Color color, Color pageColor)
     {
-        bottom.Background = Gradient(pageColor, new Point(0.5, 0), new Point(0.5, 1),
-            [(0, 0), (0.35, 0.2), (0.7, 0.7), (1, 1)]);
+        // 下沿最后一档就是窗口色。剧照单独换色或布局重算时沿用这一页自己的渐变。
+        if (bottom.Background is not LinearGradientBrush { GradientStops.Count: 4 } edge
+            || edge.GradientStops[3].Color != pageColor)
+            bottom.Background = Gradient(pageColor, vertical: true, [(0, 0), (0.35, 0.2), (0.7, 0.7), (1, 1)]);
         if (surface.Background is AcrylicBrush existing && existing.TintColor == color) return;
         surface.Background = new AcrylicBrush
         {
@@ -93,14 +95,9 @@ internal static class StoreBackdropStyle
 
             var color = ArtworkShade.Sample(pixels.Pixels, pixels.Width, pixels.Height, theme.Colors.Window);
             if (!theme.IsDark) color = theme.Colors.Window.Mix(color, 0.35);
-            var brush = new LinearGradientBrush { StartPoint = new Point(0.5, 0), EndPoint = new Point(0.5, 1) };
-            // 2026-11-17 用户令「过度要平滑啊，上面从浓到淡」：从顶部的实色一路匀到透明，中间用几档
-            // 递减的 alpha 把曲线拉平，不再是一大段实色之后突然收掉。
-            brush.GradientStops.Add(new GradientStop { Offset = 0, Color = ThemeHost.ToColor(color) });
-            brush.GradientStops.Add(new GradientStop { Offset = 0.25, Color = ThemeHost.ToColor(color.WithAlpha(215)) });
-            brush.GradientStops.Add(new GradientStop { Offset = 0.5, Color = ThemeHost.ToColor(color.WithAlpha(155)) });
-            brush.GradientStops.Add(new GradientStop { Offset = 0.75, Color = ThemeHost.ToColor(color.WithAlpha(75)) });
-            brush.GradientStops.Add(new GradientStop { Offset = 1, Color = ThemeHost.ToColor(color.WithAlpha(0)) });
+            // 从封面色按五档平滑退到透明，首档保留原图缺失时主题回退色的透明度。
+            var brush = Gradient(ThemeHost.ToColor(color), vertical: true,
+                [(0, color.A / 255d), (0.25, 215 / 255d), (0.5, 155 / 255d), (0.75, 75 / 255d), (1, 0)]);
             _pixels = pixels;
             _window = theme.Colors.Window;
             _dark = theme.IsDark;
@@ -108,10 +105,13 @@ internal static class StoreBackdropStyle
         }
     }
 
-    private static LinearGradientBrush Gradient(Color color, Point start, Point end,
-        (double Offset, double Opacity)[] stops)
+    private static LinearGradientBrush Gradient(Color color, bool vertical, ReadOnlySpan<(double Offset, double Opacity)> stops)
     {
-        var brush = new LinearGradientBrush { StartPoint = start, EndPoint = end };
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = vertical ? new Point(0.5, 0) : new Point(0, 0.5),
+            EndPoint = vertical ? new Point(0.5, 1) : new Point(1, 0.5)
+        };
         foreach (var (offset, opacity) in stops)
             brush.GradientStops.Add(new GradientStop
             {
@@ -122,64 +122,31 @@ internal static class StoreBackdropStyle
     }
 
     /// <summary>
-    /// 淡墨画刷：色标换算成固定 #0C0E11 的透明度档，横向（左 → 右）或竖向（上 → 下）。方向必须跟色标
-    /// 那一道一致 —— 横向那组色标搭成竖向起止点，画出来就是另一道渐变。
+    /// 两页共用固定的横向浅色与竖向淡墨。深色阅读底的位置随剧照移动，每页只保留最近一组几何。
     /// </summary>
-    private static LinearGradientBrush ShadeBrush((double Position, double Alpha)[] stops, bool vertical)
-    {
-        var ink = StoreBackdropBlend.ShadeInk;
-        var brush = new LinearGradientBrush
-        {
-            StartPoint = vertical ? new Point(0.5, 0) : new Point(0, 0.5),
-            EndPoint = vertical ? new Point(0.5, 1) : new Point(1, 0.5)
-        };
-        foreach (var (position, alpha) in stops)
-            brush.GradientStops.Add(new GradientStop
-            {
-                Offset = position,
-                Color = ThemeHost.ToColor(ink.WithAlpha((byte)Math.Round(255 * alpha)))
-            });
-        return brush;
-    }
-
-    /// <summary>
-    /// 左上角淡墨（<c>StoreShade</c>）不随几何变的那两支画刷，色标只在 <see cref="StoreBackdropBlend"/> 一处：
-    /// 浅色主题的横向那道与两档同一支的竖向那道。都是静态的 —— 颜色与曲线不随页面、像素或色板变，
-    /// 两页共用；横向由页面重画时按有效主题设置，XAML 仅保留与这里同值的竖向初值（测试核对）。
-    /// 深色主题的横向那道随剧照位置变，见 <see cref="ShadeDark"/>。
-    /// </summary>
-    internal static class Shade
-    {
-        private static Brush? _across, _down;
-
-        /// <summary>浅色主题横向的对称淡墨。</summary>
-        internal static Brush Across => _across ??= ShadeBrush(StoreBackdropBlend.ShadeAcross, vertical: false);
-
-        /// <summary>竖向那道（压顶上，两档同一支）。</summary>
-        internal static Brush Down => _down ??= ShadeBrush(StoreBackdropBlend.ShadeDown, vertical: true);
-    }
-
-    /// <summary>
-    /// 深色主题横向那道（2026-11-27 用户令「把详情页背景图左侧改成深色的，浅色主题时候保持浅色」）：
-    /// 色标按左列宽与剧照宽度换算成整页的比例停点（<see cref="StoreBackdropBlend.ShadeDarkStops"/>），
-    /// 几何变了才重搭，拖窗口时同宽不重建；页宽没量到时不画。
-    /// </summary>
-    internal sealed class ShadeDark
+    internal sealed class Shade
     {
         private static readonly SolidColorBrush Empty = new(Microsoft.UI.Colors.Transparent);
+        private static readonly Color Ink = ThemeHost.ToColor(StoreBackdropBlend.ShadeInk);
+        private static readonly Brush Light = Gradient(Ink, vertical: false, StoreBackdropBlend.ShadeAcross);
+        private static readonly Brush Down = Gradient(Ink, vertical: true, StoreBackdropBlend.ShadeDown);
         private (double Page, double Left, double Picture) _geometry;
         private Brush? _brush;
 
-        internal void Clear() => _brush = null;
+        internal void Apply(Border across, Border down, bool dark, double pageWidth, double rightMargin, double pictureWidth)
+        {
+            across.Background = dark ? Resolve(pageWidth, Math.Max(0, pageWidth - rightMargin - pictureWidth), pictureWidth) : Light;
+            down.Background = Down;
+        }
 
-        internal Brush Resolve(double pageWidth, double leftColumn, double pictureWidth)
+        private Brush Resolve(double pageWidth, double leftColumn, double pictureWidth)
         {
             var geometry = (pageWidth, leftColumn, pictureWidth);
             if (_brush is not null && _geometry == geometry) return _brush;
             var stops = StoreBackdropBlend.ShadeDarkStops(pageWidth, leftColumn, pictureWidth);
             _geometry = geometry;
             if (stops.Length == 0) return _brush = Empty;
-            return _brush = ShadeBrush(stops, vertical: false);
+            return _brush = Gradient(Ink, vertical: false, stops);
         }
     }
 }

@@ -171,15 +171,7 @@
         <Border x:Name="StoreShadeAcross" />
         <Border x:Name="StoreShadeDown" VerticalAlignment="Top"
                 Height="{x:Bind MediaViewModel.StoreAmbientHeight, Mode=OneWay}"
-                MinHeight="{x:Bind MediaViewModel.Viewport, Mode=OneWay}">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                    <GradientStop Offset="0" Color="#300C0E11" />
-                    <GradientStop Offset="0.35" Color="#100C0E11" />
-                    <GradientStop Offset="1" Color="#000C0E11" />
-                </LinearGradientBrush>
-            </Border.Background>
-        </Border>
+                MinHeight="{x:Bind MediaViewModel.Viewport, Mode=OneWay}" />
     </Grid>
     <Grid x:Name="StoreTrailerHost" HorizontalAlignment="Right" VerticalAlignment="Top"
           IsHitTestVisible="False" Visibility="Collapsed">
