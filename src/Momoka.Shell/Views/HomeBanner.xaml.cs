@@ -8,7 +8,6 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
-using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Localization;
 using Momoka.Theming;
@@ -102,7 +101,6 @@ public sealed partial class HomeBanner : UserControl
     private bool _focusWithin;
     private bool _active;
 
-    private UiSettings? _appearanceSettings;
     private int _appearanceLifetime;
 
     private List<BannerSlide> _slides = [];
@@ -537,7 +535,6 @@ public sealed partial class HomeBanner : UserControl
         {
             // 扩边模式变了，台上那张的图可能刚被放掉：先按空图/已缓存图重画一次，预取再按新模式补上。
             Show(_index, animate: false);
-            Prefetch();
         }
 
         PaintFadeInk();
@@ -626,56 +623,33 @@ public sealed partial class HomeBanner : UserControl
         Unloaded += OnUnloaded;
     }
 
-    /// <summary>外观只重画圆点墨与两支图片画刷，翻页动画继续独占图片层的 Opacity。</summary>
-    internal void ApplyAppearance(UiSettings ui)
+    /// <summary>轮播只依赖当前主题与系统效果。图片画刷沿用原图，翻页动画独占图片层的 Opacity。</summary>
+    private void ApplyAppearance()
     {
-        _appearanceSettings = ui;
         var contrast = _colorAccessibility.HighContrast;
         _lastColorContrast = contrast;
         _lastColorEffects = _uiSettings.AdvancedEffectsEnabled;
         PaintPointerGlowInk();
         _pointerGlow.SetEnabled(_active && !contrast && _lastColorEffects);
         SyncPageDots();
-        // 轮播那两张图本来就按满不透明铺着（详情页那道浓度滑块不归这里管），2026-11-07 起更彻底：
-        // 设置里只剩详情页的亚克力参数，首页这两层不再跟着任何浓度走。
-        Brush(LayerA).Opacity = 1;
-        Brush(LayerB).Opacity = 1;
-        // 全图高斯仅供详情沉浸布局；首页保留原图及左侧扩边过渡。
-        foreach (var slide in _slides) slide.SetGaussianBackdrop(false);
-        PaintBackdropShade();
+        // 首页只在整宽版式扩边，三层阅读渐变沿用 XAML 的默认可见性。
         // 高对比度开关会改变左侧渐变取色（那一档一律用固定深墨），换主题时当场重画。
         PaintFadeInk();
     }
 
-    internal bool GaussianBackdropApplied => Current?.GaussianBackdropApplied == true;
-    internal bool GaussianBackdropReady => Current?.GaussianBackdropReady == true;
-
-    private void PaintBackdropShade()
-    {
-        var shading = GaussianBackdropApplied ? Visibility.Collapsed : Visibility.Visible;
-        Top.Visibility = shading;
-        Fade.Visibility = shading;
-        RightShade.Visibility = shading;
-    }
-
-    private void OnAppearanceChanged(UiSettings ui)
+    private void OnAppearanceThemeChanged(UiTheme theme)
     {
         if (!_active) return;
         if (DispatcherQueue.HasThreadAccess)
         {
-            ApplyAppearance(ui);
+            ApplyAppearance();
             return;
         }
         var lifetime = _appearanceLifetime;
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (_active && lifetime == _appearanceLifetime) ApplyAppearance(ui);
+            if (_active && lifetime == _appearanceLifetime) ApplyAppearance();
         });
-    }
-
-    private void OnAppearanceThemeChanged(Momoka.Theming.UiTheme theme)
-    {
-        if (_active && _appearanceSettings is { } ui) OnAppearanceChanged(ui);
     }
 
     /// <summary>按下播放键的那张幻灯片。</summary>
@@ -771,7 +745,6 @@ public sealed partial class HomeBanner : UserControl
         Unwatch();
 
         _slides = next;
-        foreach (var slide in _slides) slide.SetGaussianBackdrop(false);
         // 新建的幻灯片默认按整宽版式带左侧扩边；商店版式要原图，先在这里把模式定下来再发起解码。
         foreach (var slide in _slides) slide.SetLeftExtension(_layout != CarouselLayout.Store);
         Visibility = _slides.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -933,8 +906,6 @@ public sealed partial class HomeBanner : UserControl
     /// </summary>
     private void Paint(BitmapImage? picture)
     {
-        PaintBackdropShade();
-
         // 台上没有图 = 「这一张还在取」：整条带底下扫一道光。这一句要摆在下面那个「同一张就不动」之前 ——
         // 开场第一趟传进来的正是 null，而那一刻台上的也是 null，提前返回的话这道光永远等不到人点亮。
         PictureShimmer.IsActive = picture is null;
@@ -1548,7 +1519,7 @@ public sealed partial class HomeBanner : UserControl
         if (e.PropertyName == nameof(BannerSlide.Picture))
         {
             Paint(slide.Picture);
-            // 图到了，像素也就在了，左侧渐变的颜色此刻才算得出来。
+            // 图与代表色同时就绪。
             PaintFadeInk();
         }
         else if (e.PropertyName == nameof(BannerSlide.Logo)) PaintLogo(slide);
@@ -1730,12 +1701,9 @@ public sealed partial class HomeBanner : UserControl
             _timer.Tick -= OnTick;
             _timer.Tick += OnTick;
         }
-        _pointerGlow.SetEnabled(!_colorAccessibility.HighContrast && _uiSettings.AdvancedEffectsEnabled);
-        ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
-        ShellPrefs.AppearanceChanged += OnAppearanceChanged;
         ThemeHost.Changed -= OnAppearanceThemeChanged;
         ThemeHost.Changed += OnAppearanceThemeChanged;
-        if (_appearanceSettings is { } appearance) ApplyAppearance(appearance);
+        ApplyAppearance();
         _colorSystemTimer ??= DispatcherQueue.CreateTimer();
         _colorSystemTimer.Interval = TimeSpan.FromSeconds(1);
         _colorSystemTimer.Tick -= OnColorSystemTick;
@@ -1779,7 +1747,6 @@ public sealed partial class HomeBanner : UserControl
             _colorSystemTimer.Tick -= OnColorSystemTick;
         }
         _appearanceLifetime++;
-        ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
         _focusWithin = false;
         ThemeHost.Changed -= OnAppearanceThemeChanged;
         if (_timer is not null)
@@ -1833,8 +1800,8 @@ public sealed partial class HomeBanner : UserControl
     private void OnColorSystemTick(DispatcherQueueTimer sender, object args)
     {
         _pointerGlow.SetEnabled(_active && !_colorAccessibility.HighContrast && _uiSettings.AdvancedEffectsEnabled);
-        if (_active && _appearanceSettings is { } ui && (_lastColorContrast != _colorAccessibility.HighContrast
-            || _lastColorEffects != _uiSettings.AdvancedEffectsEnabled)) ApplyAppearance(ui);
+        if (_active && (_lastColorContrast != _colorAccessibility.HighContrast
+            || _lastColorEffects != _uiSettings.AdvancedEffectsEnabled)) ApplyAppearance();
     }
 
     private bool CanAnimate => _active && XamlRoot is not null && _bannerViewport.IsVisible && _motion.AnimationsEnabled;

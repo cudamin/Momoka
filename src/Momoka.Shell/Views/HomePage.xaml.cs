@@ -1405,7 +1405,6 @@ public sealed partial class HomePage : Page, IShellContent, IConnectedPosterPage
         // 没有设置，它等的是这句话。
         Banner.ApplyDwell(settings.Settings.Ui.CarouselSeconds);
         Banner.ApplyLayout(settings.Settings.Ui.CarouselLayout);
-        Banner.ApplyAppearance(settings.Settings.Ui);
         SyncCarouselLayout();
         NavigationTiming.Mark("attach-end");
 

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
@@ -24,7 +23,7 @@ namespace Momoka.Shell.Media;
 internal static class BannerBackdropCache
 {
     /// <summary>
-    /// 默认十张 16:9 背景各约 4.7 MB（1280 宽、扩边后 1472 宽、720 高），缓存按原像素和渲染结果的实际成本淘汰。
+    /// 默认十张 16:9 背景各约 4.7 MB（1280 宽、扩边后 1472 宽、720 高），渲染前按原像素、完成后按位图成本淘汰。
     /// 张数上限虽然可调到十五，但十五张同时解码本来就不在屏上；超出预算的会从最久没看的那张开始走。
     /// </summary>
     public const long BudgetBytes = 48L * 1024 * 1024;
@@ -35,11 +34,11 @@ internal static class BannerBackdropCache
     /// </summary>
     private const string Rule = "carousel-backdrop-v5";
 
-    private sealed record Entry(HeroPictureLoader.HeroPixels? Pixels, BitmapImage? Original, BitmapImage? Gaussian)
-    {
-        public long Cost => (Pixels?.Pixels.LongLength ?? 0) + (Original is null ? 0 : ImageCost(Original))
-            + (Gaussian is null ? 0 : ImageCost(Gaussian));
-    }
+    // 原像素只在成品尚未就绪时有用。保留失败重试的解码结果，成功后整项换成位图和左侧渐变色。
+    internal abstract record Entry(long Cost);
+    internal sealed record DecodedPixels(HeroPictureLoader.HeroPixels Pixels) : Entry(Pixels.Pixels.LongLength);
+    internal sealed record Rendered(BitmapImage Picture, CarouselInk Ambient) : Entry(ImageCost(Picture));
+
     private static readonly BudgetCache<string, Entry> Decoded = new(BudgetBytes, entry => entry.Cost);
     public static long Generation { get; private set; }
 
@@ -66,44 +65,16 @@ internal static class BannerBackdropCache
             ? CarouselBackdrop.LeftExtensionShare.ToString("0.###", CultureInfo.InvariantCulture)
             : "none");
 
-    public static bool TryGet(string key, [MaybeNullWhen(false)] out BitmapImage bitmap) => TryGet(key, false, out bitmap);
+    internal static Entry? Find(string? key) =>
+        key is not null && Decoded.TryGet(key, out var entry) ? entry : null;
 
-    public static bool TryGet(string key, bool gaussian, [MaybeNullWhen(false)] out BitmapImage bitmap)
+    // 同键的成品优先。旧请求可以完成自己的展示，不能复活已清除的缓存或替换新一代的成品。
+    internal static Rendered? Remember(string key, Entry entry, long generation)
     {
-        if (Decoded.TryGet(key, out var entry) && (gaussian ? entry.Gaussian : entry.Original) is { } image)
-        {
-            bitmap = image;
-            return true;
-        }
-        bitmap = null;
-        return false;
-    }
-
-    public static bool TryGetPixels(string key, [MaybeNullWhen(false)] out HeroPictureLoader.HeroPixels pixels)
-    {
-        if (Decoded.TryGet(key, out var entry) && entry.Pixels is { } source)
-        {
-            pixels = source;
-            return true;
-        }
-        pixels = null;
-        return false;
-    }
-
-    public static void RememberPixels(string key, HeroPictureLoader.HeroPixels pixels, long? generation = null)
-    {
-        if (generation is { } expected && expected != Generation) return;
-        var entry = Decoded.TryGet(key, out var kept) ? kept : new Entry(null, null, null);
-        Decoded.Set(key, entry with { Pixels = pixels });
-    }
-
-    public static void Remember(string key, BitmapImage bitmap) => Remember(key, bitmap, false);
-
-    public static void Remember(string key, BitmapImage bitmap, bool gaussian, long? generation = null)
-    {
-        if (generation is { } expected && expected != Generation) return;
-        var entry = Decoded.TryGet(key, out var kept) ? kept : new Entry(null, null, null);
-        Decoded.Set(key, gaussian ? entry with { Gaussian = bitmap } : entry with { Original = bitmap });
+        if (generation != Generation) return null;
+        if (Find(key) is Rendered ready) return ready;
+        Decoded.Set(key, entry);
+        return null;
     }
 
     /// <summary>设置里「清除图片缓存」也要忘掉这些，否则屏上还会从内存里画出来。</summary>

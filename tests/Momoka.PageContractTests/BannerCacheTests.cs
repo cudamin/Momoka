@@ -20,6 +20,7 @@ internal static partial class BannerCacheTests
     public static void Register()
     {
         RegisterExtensionOwnership();
+        RegisterCarouselRendering();
         Test("轮播夹具：释放后移走本次磁盘缓存目录", () =>
         {
             var fixture = new BannerFixture();
@@ -190,101 +191,143 @@ internal static partial class BannerCacheTests
             await fixture.Slide("tag-one").EnsureAsync();
             await fixture.Slide("tag-two").EnsureAsync();
 
-            const long expected = 1280L * 720 * 4 * 2 + 6; // 两份原料字节也计入预算。
+            const long expected = 1280L * 720 * 4 * 2; // 成品替换原像素，两个阶段从不重复占用。
             Assert.Equal(expected, BannerBackdropCache.Bytes);
         });
-        Case("轮播高斯：模式切换只重渲染，原像素与两档缓存不发HTTP", async () =>
+        Case("轮播渲染：两种有效版式往返分别命中成品，不再解码或请求", async () =>
+        {
+            var http = new RecoveryHttp();
+            using var fixture = new BannerFixture(http);
+            BannerPictureLoader.IdentifyExtension = true;
+            var slide = fixture.Slide("banner-tag");
+            await slide.EnsureAsync();
+            var wide = slide.Picture;
+            slide.SetLeftExtension(false);
+            await slide.EnsureAsync();
+            var store = slide.Picture;
+            Assert.Equal("recovered|original", store!.FixtureImage);
+            Assert.Equal("recovered|extended", wide!.FixtureImage);
+            for (var i = 0; i < 3; i++)
+            {
+                slide.SetLeftExtension(true);
+                Assert.True(ReferenceEquals(wide, slide.Picture));
+                slide.SetLeftExtension(false);
+                Assert.True(ReferenceEquals(store, slide.Picture));
+                await slide.EnsureAsync();
+            }
+            Assert.Equal((1, 2, 2), (http.Requests, BannerPictureLoader.Decodes, BannerPictureLoader.Renders));
+        });
+
+        Case("轮播渲染：切到暖图或释放后，旧版式的迟到渲染不回填", async () =>
         {
             using var fixture = new BannerFixture();
             fixture.Seed("banner-tag", "same-picture");
             var slide = fixture.Slide("banner-tag");
             await slide.EnsureAsync();
             var original = slide.Picture;
-            slide.SetGaussianBackdrop(true);
-            for (var retry = 0; retry < 100 && !slide.GaussianBackdropReady; retry++) await Task.Delay(1);
-            Assert.True(slide.GaussianBackdropApplied);
-            Assert.Equal("same-picture|gaussian", slide.Picture!.FixtureImage);
-            Assert.Equal(1, BannerPictureLoader.Decodes);
-            slide.SetGaussianBackdrop(false);
-            Assert.True(ReferenceEquals(original, slide.Picture));
-            Assert.False(slide.GaussianBackdropApplied);
-            Assert.Equal(1, BannerPictureLoader.Decodes);
+            foreach (var release in new[] { false, true })
+            {
+                slide.SetLeftExtension(false);
+                var held = BannerPictureLoader.HoldRender = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                var rendering = BannerPictureLoader.Rendering = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                var load = slide.EnsureAsync();
+                try
+                {
+                    await rendering.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                    if (release) slide.Release();
+                    else slide.SetLeftExtension(true);
+                }
+                finally
+                {
+                    held.TrySetResult(true);
+                    await load;
+                }
+                Assert.True(ReferenceEquals(release ? null : original, slide.Picture));
+                Assert.False(BannerBackdropCache.Find(Key(slide, false)) is BannerBackdropCache.Rendered);
+            }
         });
-        Case("轮播高斯：旧模式迟到与Release不回填", async () =>
+
+        Case("轮播渲染：在途原料也按字节计费，清除后旧图只上屏不回填", async () =>
         {
             using var fixture = new BannerFixture();
             fixture.Seed("banner-tag", "same-picture");
             var slide = fixture.Slide("banner-tag");
-            await slide.EnsureAsync();
-            var original = slide.Picture;
-            var hold = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            BannerPictureLoader.HoldRender = hold;
-            slide.SetGaussianBackdrop(true);
-            slide.SetGaussianBackdrop(false);
-            hold.TrySetResult(true);
-            await Task.Delay(20);
-            Assert.True(ReferenceEquals(original, slide.Picture));
-            Assert.False(slide.GaussianBackdropApplied);
-            BannerPictureLoader.HoldRender = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            var secondHold = BannerPictureLoader.HoldRender;
-            slide.SetGaussianBackdrop(true);
-            slide.Release();
-            secondHold.TrySetResult(true);
-            await Task.Delay(20);
-            Assert.Null(slide.Picture);
-        });
-        Case("轮播高斯：清缓存中的旧渲染不会重新填充缓存", async () =>
-        {
-            using var fixture = new BannerFixture();
-            fixture.Seed("banner-tag", "same-picture");
-            var slide = fixture.Slide("banner-tag");
-            await slide.EnsureAsync();
-            var hold = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            BannerPictureLoader.HoldRender = hold;
-            slide.SetGaussianBackdrop(true);
-            BannerBackdropCache.Clear();
-            hold.TrySetResult(true);
-            for (var retry = 0; retry < 100 && !slide.GaussianBackdropReady; retry++) await Task.Delay(1);
-            Assert.True(slide.GaussianBackdropApplied);
+            var held = BannerPictureLoader.HoldRender = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var rendering = BannerPictureLoader.Rendering = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var load = slide.EnsureAsync();
+            try
+            {
+                await rendering.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                Assert.Equal(12L, BannerBackdropCache.Bytes);
+                Assert.True(BannerBackdropCache.Find(Key(slide, true)) is BannerBackdropCache.DecodedPixels);
+                BannerBackdropCache.Clear();
+            }
+            finally
+            {
+                held.TrySetResult(true);
+                await load;
+            }
+            Assert.Equal("same-picture", slide.Picture!.FixtureImage);
             Assert.Equal(0L, BannerBackdropCache.Bytes);
         });
-        Case("轮播高斯：暖缓存首次打开就遵循高斯偏好，不沿用构造中的原图", async () =>
+
+        Case("轮播渲染：暖构造首次切版式时原图和代表色随成品一起切换", async () =>
         {
             using var fixture = new BannerFixture();
             fixture.Seed("banner-tag", "same-picture");
+            BannerPictureLoader.UseFullSizePixels = true;
             var first = fixture.Slide("banner-tag");
             await first.EnsureAsync();
+            var wide = first.Picture;
+            first.SetLeftExtension(false);
+            await first.EnsureAsync();
             var returned = fixture.Slide("banner-tag");
-            Assert.NotNull(returned.Picture);
-            returned.SetGaussianBackdrop(true);
+            Assert.True(ReferenceEquals(wide, returned.Picture));
+            returned.SetLeftExtension(false);
+            Assert.True(ReferenceEquals(first.Picture, returned.Picture));
+            Assert.False(returned.Ambient.IsNone);
+            Assert.Equal(first.Ambient, returned.Ambient);
             await returned.EnsureAsync();
-            Assert.True(returned.GaussianBackdropApplied);
-            Assert.Equal("same-picture|gaussian", returned.Picture!.FixtureImage);
-            Assert.Equal(1, BannerPictureLoader.Decodes);
+            Assert.Equal(2, BannerPictureLoader.Decodes);
+            Assert.Equal(2, BannerPictureLoader.Renders);
         });
-        Case("轮播高斯：冷图处理时切模式不把有效后继当缺图删除", async () =>
+
+        Case("轮播渲染：冷图处理时切版式不把有效后继当缺图删除", async () =>
         {
             using var fixture = new BannerFixture();
             fixture.Seed("banner-tag", "same-picture");
             var slide = fixture.Slide("banner-tag");
-            var original = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var gaussian = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            BannerPictureLoader.HoldByMode = enabled => enabled ? gaussian.Task : original.Task;
+            BannerPictureLoader.IdentifyExtension = true;
             var missing = 0;
             slide.PictureUnavailable += (_, _) => { missing++; slide.Release(); };
-            var load = slide.EnsureAsync();
-            for (var retry = 0; retry < 100 && BannerPictureLoader.Renders == 0; retry++) await Task.Delay(1);
-            slide.SetGaussianBackdrop(true);
-            original.TrySetResult(true);
-            await Task.Delay(20);
-            Assert.Equal(0, missing, "原模式取消不代表高斯后继图片缺失");
-            gaussian.TrySetResult(true);
-            await load;
-            for (var retry = 0; retry < 100 && !slide.GaussianBackdropReady; retry++) await Task.Delay(1);
-            Assert.True(slide.GaussianBackdropApplied);
-            Assert.Equal("same-picture|gaussian", slide.Picture!.FixtureImage);
+            var previous = BannerPictureLoader.HoldRender = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var rendering = BannerPictureLoader.Rendering = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var original = slide.EnsureAsync();
+            var next = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            try
+            {
+                await rendering.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                slide.SetLeftExtension(false);
+                BannerPictureLoader.HoldRender = next;
+                var started = BannerPictureLoader.Rendering = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                var current = slide.EnsureAsync();
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                previous.TrySetResult(true);
+                await original;
+                Assert.Equal(0, missing);
+                Assert.Null(slide.Picture);
+                next.TrySetResult(true);
+                await current;
+                Assert.Equal(0, missing);
+                Assert.Equal("same-picture|original", slide.Picture!.FixtureImage);
+            }
+            finally
+            {
+                previous.TrySetResult(true);
+                next.TrySetResult(true);
+            }
         });
-        Case("轮播高斯：真实图片处理失败仍报告缺图", async () =>
+        Case("轮播渲染：真实图片处理失败仍报告缺图", async () =>
         {
             using var fixture = new BannerFixture();
             fixture.Seed("banner-tag", "same-picture");
