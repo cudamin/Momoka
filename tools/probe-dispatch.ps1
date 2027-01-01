@@ -75,8 +75,8 @@ function Read-ProbeSecondaryResult($Pair, $Ticket, $Process, [string]$LogRoot, [
     $child = Get-FreshProbeDirectory $LogRoot $Before $Pair.secondaryPid $Pair.secondaryExit $nameHash
     $marker = Get-Content -LiteralPath (Join-Path $child 'logs/probe-secondary.json') -Encoding UTF8 -Raw | ConvertFrom-Json
     if ($marker.isSecondary -isnot [bool] -or -not $marker.isSecondary -or $marker.primaryPid -ne $Pair.primaryPid -or
-        $marker.secondaryPid -ne $Pair.secondaryPid -or (Get-ScreenLine $main) -notmatch
-        ('^主窗口开在第 [1-9][0-9]* 块屏幕（共 [1-9][0-9]* 块，主屏），.*，显示器 ' + $Pair.primaryDisplay + '$')) {
+        $marker.secondaryPid -ne $Pair.secondaryPid -or
+        -not (Test-ProbeScreenRequest (Get-ScreenLine $main) -Role '主屏' -Display $Pair.primaryDisplay)) {
         throw '主屏位置或副屏身份不匹配。'
     }
     return @{ processId = $Pair.secondaryPid; exitCode = $Pair.secondaryExit; busy = $false; sharedCount = $Ticket.Ids.Count
@@ -148,15 +148,14 @@ function Wait-ProbeDispatch($Process, $Queue, [string]$Carrier, $Plan, [string]$
 
 function Write-ProbeSecondary($Run, [string[]]$Selected) {
     $side = $Run.Side
-    $evidence = Read-ProbeEvidence $Run.Directory $Selected
-    $line = Get-ScreenLine $Run.Directory
+    $evidence = Read-ProbeEvidence $Run.Directory $Selected -Request '副屏（仅渲染图）' -Role '非主屏' -Display $side.secondaryDisplay
     $issues = @()
-    if ($line -notmatch ('^主窗口开在第 [1-9][0-9]* 块屏幕（共 [1-9][0-9]* 块，非主屏），.*，显示器 ' + $side.secondaryDisplay + '$')) {
+    if (-not $evidence.ScreenMatches) {
         $issues += '副屏窗口实际位置不匹配'
     }
     if ($Run.ExitCode -ne 0) { $issues += '副屏进程非零退出' }
     $archive = New-Archive 'secondary'
-    Write-ProbeEvidence $evidence $archive '副屏（仅渲染图）' $line
+    Write-ProbeEvidence $evidence $archive
     $checks = $evidence.Checks
     $failed = @($evidence.Failed | ForEach-Object { $_.Name })
     if (-not (Test-SecondaryPictures $Run.Directory $Selected)) { $issues += '副屏截图类型或数量不符' }
@@ -165,7 +164,7 @@ function Write-ProbeSecondary($Run, [string[]]$Selected) {
         verdict = if ($issues.Count -or $failed.Count) { 'fail' } else { 'pass' }
         total = $checks.Count; failed = $failed.Count; failedNames = $failed; issues = $issues; sections = $Selected
         primaryPid = $side.primaryPid; secondaryPid = $side.processId; secondaryExit = $Run.ExitCode
-        primaryDisplay = $side.primaryDisplay; secondaryDisplay = $side.secondaryDisplay; screenActual = $line
+        primaryDisplay = $side.primaryDisplay; secondaryDisplay = $side.secondaryDisplay; screenActual = $evidence.ScreenActual
         overlapMs = $side.overlapMs; executionMs = $side.executionMs; queueWaitMs = $Run.Queue.QueueWaitMs
         sharedCount = $side.sharedCount; ticket = $side.ticket
         buildSha256 = $Run.BuildSha256; executable = $Run.Executable; sourceDirectory = $Run.Directory

@@ -16,6 +16,8 @@ internal static partial class Program
     {
         RegisterMusicTransitions();
         RegisterConnectedPreferences();
+        RegisterPosterReturn();
+        LibraryPosterTransitionTests.Register();
         MoviePilotPosterTransitionTests.Register();
         PosterContinuityEvidenceTests.Register();
         Test("仅可见当前视频海报准备，音乐缺图与过期身份走普通导航", () =>

@@ -57,6 +57,23 @@ namespace Microsoft.UI.Xaml
     }
 }
 
+namespace Microsoft.UI.Xaml.Media
+{
+    // Brush allocation is the platform boundary; the choice and its lazy ownership are production code.
+    public sealed class SolidColorBrush(Momoka.Theming.ThemeColor color)
+    {
+        public Momoka.Theming.ThemeColor Color { get; } = color;
+    }
+}
+
+namespace Momoka.Shell
+{
+    internal static class ThemeHost
+    {
+        internal static Momoka.Theming.ThemeColor ToColor(Momoka.Theming.ThemeColor color) => color;
+    }
+}
+
 namespace Momoka.Shell.ViewModels
 {
     public sealed partial class SettingsViewModel

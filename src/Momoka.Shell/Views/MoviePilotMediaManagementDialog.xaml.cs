@@ -24,6 +24,7 @@ public sealed partial class MoviePilotMediaManagementDialog : ContentDialog
     private bool _submitting;
     private int _revoked;
     private bool _updatingSelection;
+    private int? _selectedCount;
     private readonly bool _closeAfterSuccess;
     private readonly CancellationToken _ownerLifetime;
     private readonly Func<string, CancellationToken, Task<byte[]>> _fetchImage;
@@ -124,6 +125,7 @@ public sealed partial class MoviePilotMediaManagementDialog : ContentDialog
         plan = plan.SelectRecords(selectedIds);
         var deferral = args.GetDeferral();
         _submitting = true;
+        LibraryMotion.Stop(CountText);
         IsPrimaryButtonEnabled = false;
         Activity.Visibility = Visibility.Visible;
         CloseButtonText = "";
@@ -235,6 +237,8 @@ public sealed partial class MoviePilotMediaManagementDialog : ContentDialog
         if (_submitting || _plan is not { Claimed: false } plan) return;
         var count = Records.Count(row => row.Media.Selected);
         CountText.Text = $"共 {Records.Count} 条记录 · 已选 {count} 条";
+        if (_selectedCount is { } previous) LibraryMotion.Count(CountText, previous, count);
+        _selectedCount = count;
         SelectAllRecords.IsChecked = count == Records.Count ? true : count == 0 ? false : null;
         PrimaryButtonText = plan.Smart ? $"智能整理（{count}）" : $"删除所选（{count}）";
         IsPrimaryButtonEnabled = count > 0 && Owns();

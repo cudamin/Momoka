@@ -15,7 +15,7 @@ Read a new part from byte zero. If it is shorter than the saved offset or the pr
 | 弹幕自动匹配失败 | Use the [danmaku skill](../../momoka-danmaku/SKILL.md) and the `danmaku` entries from [PlayerViewModel.Danmaku](../../../../src/Momoka.Shell/ViewModels/PlayerViewModel.Danmaku.cs). Check media eligibility, source (弹弹play or danmu_api), title/season/episode evidence, ambiguity, timeout, and the manual search result. Reproduce with the relevant anonymous matching fixture. |
 | 预告片加载失败 | Read the `预告` entries for the observed stage and safe error code. Use [the trailer verification entry](../../../../docs/开发与验证.md#详情页预告片2026-11-10) to check media-library replies, YouTube login, page load, playback, timeouts, and fallback. Compare the user's visible result and distinguish missing trailers and cancellation from failed requests or playback. |
 
-Apply the log review rule in [发布状态与销账](../../../../docs/rules/发布与依赖.md#发布状态与销账). Search [PROGRESS.md](../../../../PROGRESS.md) (current month; earlier months in the [monthly archives](../../../../docs/archive/progress/)) and the [pending-delivery ledger](../../../../docs/待交付批次.md) by operation, failing stage, and cause. Group repeated entries when the evidence points to the same cause.
+Apply the log review rule in [发布状态](../../../../docs/rules/发布与依赖.md#发布状态). Search [PROGRESS.md](../../../../PROGRESS.md) (current month; earlier months in the [monthly archives](../../../../docs/archive/progress/)) by operation, failing stage, and cause. Group repeated entries when the evidence points to the same cause.
 
 Use the original fix record for old-build occurrences after confirming the candidate includes the fix. Reopen a fixed issue when it reproduces on the candidate. Confirm that previously recorded no-match, ambiguity, environment, or upstream explanations still fit this run. Investigate new causes, changed triggers, and changed impact. Decide independently which findings warrant a fix based on the current build, reproduction evidence, and user impact. Make those fixes directly within the authorized scope and rerun the affected checks.
 
@@ -27,7 +27,7 @@ After candidate acceptance, take the worktree's [publish lock](../../../../tools
 
 On restart, read the receipt, confirm the intended revision and reports, reacquire the same lock and compare the actual directories to the recorded file lists and hashes.
 
-- If the official directory matches the verified candidate, the switch succeeded. Check the shortcut, correct it if needed, read back the target and working directory, and finish outstanding ledger or packaging steps.
+- If the official directory matches the verified candidate, the switch succeeded. Check the shortcut, correct it if needed, read back the target and working directory, and finish any remaining packaging steps.
 - If the candidate still matches and the official directory is the recorded previous official version, run `promote-publish.ps1` normally. The same applies when the official directory was absent before the switch and is still absent.
 - If the official directory is missing but the receipt records an old version, identify one new backup by comparing the before-and-after names and matching its entire contents to the old version. Under the lock, confirm both paths are directly inside this worktree's `artifacts/publish`, check them with `Assert-PlainPath` and check occupancy with `Assert-PublishProcessesStopped`. Then restore that backup to the official path and resume the normal switch with the verified candidate.
 - For a conflicting directory or an unidentifiable backup, preserve the files and record the exact conflict. If only the candidate is missing or damaged, keep the previous official version in place and rebuild and verify a fresh candidate for the intended source. For an older run without a receipt, use equivalent existing acceptance evidence or repeat the missing verification on a fresh candidate.
@@ -47,11 +47,11 @@ Verify the local package contents and available corresponding source and build m
 
 ## GitHub channel and title
 
-Apply the channel through GitHub metadata: `--prerelease --latest=false` for a Pre-release, `--prerelease=false --latest` for the requested stable release. In both channels the title is exactly `Momoka <version>` and the tag is `v<version>`. Note the existing Latest tag before publishing; after a Pre-release confirm it is unchanged, after a stable release confirm it resolves to the new tag. Channel policy and authorization are owned by [发布状态与销账](../../../../docs/rules/发布与依赖.md#发布状态与销账).
+Apply the channel through GitHub metadata: `--prerelease --latest=false` for a Pre-release, `--prerelease=false --latest` for the requested stable release. In both channels the title is exactly `Momoka <version>` and the tag is `v<version>`. Note the existing Latest tag before publishing; after a Pre-release confirm it is unchanged, after a stable release confirm it resolves to the new tag. Channel policy and authorization are owned by [发布状态](../../../../docs/rules/发布与依赖.md#发布状态).
 
 ## Store package only
 
-Use the requested version and [the applicable verification level](../../../../docs/rules/验证与交付.md#四道闸门与日常交付). Follow the [isolated Store-only command](../../../../docs/开发与验证.md#单独生成商店包) to package the verified directory and check the MSIX against the table above. Give the user the absolute MSIX path and SHA-256 for upload. Invoke the GitHub, shortcut, installer, and ledger steps only if the request or the applicable verification level calls for them.
+Use the requested version and [the applicable verification level](../../../../docs/rules/验证与交付.md#四道闸门与日常交付). Follow the [isolated Store-only command](../../../../docs/开发与验证.md#单独生成商店包) to package the verified directory and check the MSIX against the table above. Give the user the absolute MSIX path and SHA-256 for upload. Invoke the GitHub, shortcut, and installer steps only if the request or the applicable verification level calls for them.
 
 ## Write GitHub release notes
 

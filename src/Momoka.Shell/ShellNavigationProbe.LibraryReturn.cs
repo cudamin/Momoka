@@ -532,6 +532,10 @@ internal sealed partial class ShellNavigationProbe
                 Sample("early");
                 if (viaDisplay)
                 {
+                    // 页面就绪早于返回后的图片重读。等匿名 HTTP 真正到达后再检查暂缓，保留原超时。
+                    await UntilAsync(() => held.Task.IsCompleted
+                        && returnedRepeater.TryGetElement(target) is ItemContainer
+                        && after.ViewModel.Cards[target].ImagePending);
                     var delayed = returnedRepeater.TryGetElement(target) as ItemContainer;
                     var pending = held.Task.IsCompleted && delayed is not null && after.ViewModel.Cards[target].ImagePending;
                     controls.Add(new { stage = "原卡海报暂缓", requested = held.Task.IsCompleted, pending });

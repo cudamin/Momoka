@@ -38,12 +38,15 @@ Jellyfin 规格只登记一个安全方案：`Authorization` 头，值为 `Media
 
 Emby 有客户端在用、规格未登记的缺口；Jellyfin 反过来：12.0 明确说未列在 OpenAPI 的端点不应使用。旧 `/Users/{userId}/…` 形状仍可能回答（有第三方客户端在用），但那是未记录别名，服务器升级可以不告而别。优先用文档化路由；没有文档化路由时，记下实测的服务器版本，别悄悄依赖别名。`/Library/SelectableMediaFolders` 就是“能回答但本仓未验证”的例子。
 
+手动选择播放码率时使用 `PlaybackInfo` 协商当前版本，转码清单和分片仍用当前来源的认证头。参考[接口清单](references/endpoints.md)，原画实测与转码离线验证分开记录。
+
 ## 版本与证据
 
 服务器根 `GET /openapi.json`；`GET /System/Info/Public` 匿名返回 `ProductName`、`Version`、`Id`，是“这是不是 Jellyfin、哪一版”的便宜入口（`ProductName` 与 `"Jellyfin"` 忽略大小写比较）。本技能依据的 12.2.0 快照 294 条路径，sha256 `bd31bb194443d1c57616fa0a8521e099b17d096b92794e471c0e0725c50949c8`，与官方 `jellyfin-openapi-stable.json` 逐字节相同；**这是观测不是常量**。12.0 用 Swashbuckle v10 重生成文档并移除路由；对 pre-12 服务器，§3 的表格会反过来。快照、官方发行说明原文与旧路由清单见 [端点映射](references/endpoints.md#version-drift-and-what-it-costs)。
 
 ## 保留的旧版例外
 
+- **电影库预告片**：按固定 Web 10.10.7 的 `movietrailers.js`，通过用户条目列表查询 `IncludeItemTypes=Trailer`、`Recursive=true`，不带当前电影库的 `ParentId`，也不发 Emby 的近 180 天限制。不要改用 `/Trailers`；空列表沿用网页端的 Trailer channel 提示，真实 HTTP 错误仍可重试。固定来源和版本边界见[预告片列表](references/endpoints.md#movie-library-trailers-2026-12-31)。
 - **媒体段**：排查跳过按钮先读[媒体段协议与版本边界](references/endpoints.md#skip-markers-media-segments-1010)，不要按 Emby 的章节标记找。
 - **花絮**：10.10.7 控制器已暴露顶层 `Items/{itemId}/SpecialFeatures?UserId=`，Users 别名已废弃；用这条已核对的路由、裸 DTO 数组和 Web 的 `SpecialFeatureCount > 0` 前提。证据与覆盖边界见 [端点注记](references/endpoints.md#extras-route-exception-2026-11-11)。
 - **字幕版本目标**：文件源的 `Id` 就是该版本条目的 GUID；搜索/下载用 `Items/{versionItemId}/RemoteSearch/Subtitles/…`，删除用 `Videos/{versionItemId}/Subtitles/{index}`。这些控制器没有 `MediaSourceId` 查询参数，别用父条目路由加查询去代替。本地上传 `POST Videos/{versionItemId}/Subtitles` 需要明确的 `EnableSubtitleManagement` 授权；204 只表示收到，索引可能滞后，未知响应保持只读。详见 [字幕版本目标](references/endpoints.md#subtitle-version-targets-2026-11-07)。

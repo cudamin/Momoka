@@ -13,24 +13,68 @@ internal static class Program
 {
     private static int Main()
     {
-        Test("点标题框只导航一次并备好关联动画", () =>
+        Test("播放与资源搜索占用键盘时停用浏览快捷键，回到内容区恢复", () =>
         {
-            TitleSearchTransition.Prepared = 0;
             var shell = new ShellPage();
-            shell.FocusTitle();
-            Assert.Equal(1, shell.Navigations);
-            Assert.Equal(1, TitleSearchTransition.Prepared);
-            shell.FocusTitle();
-            Assert.Equal(1, shell.Navigations);
+            Assert.True(shell.BrowsingShortcutsEnabled);
+            shell.Player.Visibility = Visibility.Visible;
+            Assert.False(shell.BrowsingShortcutsEnabled);
+            shell.Player.Visibility = Visibility.Collapsed;
+            shell.MoviePilotSearch = new(true);
+            Assert.False(shell.BrowsingShortcutsEnabled);
+            shell.MoviePilotSearch = new(false);
+            Assert.True(shell.BrowsingShortcutsEnabled);
+            shell._session = null;
+            Assert.False(shell.BrowsingShortcutsEnabled);
         });
-        Test("搜索页输入框与来源栏常驻，页头恢复40DIP安全区", () =>
+        Test("音乐页允许速查，收起后仍要等内容区恢复，播放窗口始终优先", () =>
+        {
+            var shell = new ShellPage { _musicPageOpen = true };
+            shell.Chrome.Visibility = shell.ContentHost.Visibility = Visibility.Collapsed;
+            Assert.True(shell.BrowsingShortcutsEnabled);
+            shell.Player.Visibility = Visibility.Visible;
+            Assert.False(shell.BrowsingShortcutsEnabled);
+            shell.Player.Visibility = Visibility.Collapsed;
+            shell._musicPageOpen = false;
+            Assert.False(shell.BrowsingShortcutsEnabled);
+            shell.Chrome.Visibility = shell.ContentHost.Visibility = Visibility.Visible;
+            Assert.True(shell.BrowsingShortcutsEnabled);
+        });
+        foreach (var tab in new[] { false, true })
+            Test((tab ? "Tab 到访" : "主动激活") + "先准备标题框动画再导航，再次激活保留搜索页和输入", () =>
+            {
+                TitleSearchTransition.Prepared = 0;
+                var shell = new ShellPage();
+                shell.ReceiveTitleFocus(tab: false);
+                Assert.Equal(0, shell.Navigations);
+                Assert.Equal(0, TitleSearchTransition.Prepared);
+                if (tab) shell.ReceiveTitleFocus(tab: true);
+                else shell.FocusTitle();
+                Assert.Equal(1, shell.Navigations);
+                Assert.Equal(1, shell.PreparedAtNavigation);
+                var page = shell.Page!;
+                Assert.True(page.SearchState.IsSearch);
+                page.SearchSource = 2;
+                page.SearchInput.Text = "星旅";
+                shell.FocusTitle();
+                Assert.Equal(1, shell.Navigations);
+                Assert.Equal(1, TitleSearchTransition.Prepared);
+                Assert.Equal(page, shell.Page);
+                Assert.Equal(2, page.SearchSource);
+                Assert.Equal("星旅", page.SearchInput.Text);
+            });
+        Test("搜索页保留页内输入框，关闭 MoviePilot 时来源行和间距一起收起", () =>
         {
             var page = new LibraryPage();
-            page.ViewModel.MoviePilotTabsVisibility = Visibility.Visible;
-            page.Apply(search: true);
-            Assert.Equal(Visibility.Visible, page.SearchEntry.Visibility);
-            Assert.Equal(0d, page.SearchForm.RowSpacing);
-            Assert.Equal(8d, page.SourceTabs.Margin.Top);
+            foreach (var visible in new[] { true, false, true })
+            {
+                page.ViewModel.MoviePilotTabsVisibility = visible ? Visibility.Visible : Visibility.Collapsed;
+                page.Apply(search: true);
+                Assert.Equal(Visibility.Visible, page.SearchEntry.Visibility);
+                Assert.Equal(0d, page.SearchForm.RowSpacing);
+                Assert.Equal(page.ViewModel.MoviePilotTabsVisibility, page.SourceTabs.Visibility);
+                Assert.Equal(visible ? 8d : 0d, page.SourceTabs.Margin.Top);
+            }
             Assert.Equal(40d, page.PageRoot.Margin.Top);
             Assert.Equal(48d, page.PageRoot.Margin.Top + page.ResourceSearchHost.Margin.Top);
             Assert.Equal(0d, page.PageRoot.Margin.Right + page.ResourceSearchHost.Margin.Right);
@@ -84,6 +128,35 @@ internal static class Program
                 Assert.True(page.Toolbar.CenterRows);
             }
         });
+        Test("播放列表等无分区库的工具栏在宽窄窗口逐行居中，离开库页恢复对齐", () =>
+        {
+            var root = Root();
+            var pageXaml = XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Views/LibraryPage.xaml"));
+            var filterChips = pageXaml.Descendants().Single(node => node.Attributes()
+                .Any(attribute => attribute.Name.LocalName == "Name" && attribute.Value == "LibraryFilterChips"));
+            var chipRows = filterChips.Descendants().Single(node => node.Name.LocalName == "WrapRow");
+            Assert.Equal("True", chipRows.Attribute("CenterRows")?.Value);
+            Assert.True(File.ReadAllText(Path.Combine(root, "docs/前端一致性.md"))
+                .Contains("有无分区栏均将数量、操作和筛选标签逐行居中", StringComparison.Ordinal));
+            foreach (var kind in Enum.GetValues<MediaServerKind>().Where(kind => kind != MediaServerKind.FnMusic))
+            {
+                var page = new LibraryPage();
+                page.ViewModel.SourceServerKind = kind;
+                page.ViewModel.IsLibraryDetailPage = true;
+                foreach (var width in new[] { 1200d, 360d, 760d })
+                {
+                    page.HeaderLayout.ActualWidth = width;
+                    page.Apply();
+                    Assert.Equal(HorizontalAlignment.Center, page.ToolbarSurface.HorizontalAlignment, kind.ToString());
+                    Assert.True(page.Toolbar.CenterRows);
+                    Assert.True(page.LibraryFilterChips.CenterRows);
+                    Assert.Equal(width, page.ToolbarSurface.MaxWidth);
+                }
+                page.ViewModel.IsLibraryDetailPage = false;
+                page.Apply(search: true);
+                Assert.Equal(HorizontalAlignment.Right, page.ToolbarSurface.HorizontalAlignment);
+            }
+        });
         Test("非分区媒体库详情页（如Emby家庭视频）同样收起标题且不残留20DIP行距", () =>
         {
             var page = new LibraryPage();
@@ -115,7 +188,55 @@ internal static class Program
                 Assert.Equal(20d, page.EmbyContent.Margin.Top);
             }
         });
-        Test("收藏与预告恢复原有4DIP外层行距", () =>
+        Test("侧栏收藏只留标题栏，工具栏逐行居中并与库页同距，离开后恢复普通页头", () =>
+        {
+            var page = new LibraryPage();
+            foreach (var width in new[] { 1200d, 360d, 760d })
+            {
+                page.HeaderLayout.ActualWidth = width;
+                page.Apply(favorites: true);
+                Assert.Equal(Visibility.Collapsed, page.LibraryTitle.Visibility);
+                Assert.Equal(HorizontalAlignment.Center, page.ToolbarSurface.HorizontalAlignment);
+                Assert.True(page.Toolbar.CenterRows);
+                Assert.Equal(width, page.ToolbarSurface.MaxWidth);
+                Assert.Equal(0d, page.PageRoot.RowSpacing);
+                Assert.Equal(0d, page.HeaderGrid.RowSpacing);
+                Assert.Equal(0d, page.HeaderLayout.RowSpacing);
+                Assert.Equal(32d, page.PageRoot.Margin.Top + page.ToolbarSurface.Margin.Top);
+                Assert.Equal(20d, page.EmbyContent.Margin.Top);
+                page.Apply();
+                Assert.Equal(Visibility.Visible, page.LibraryTitle.Visibility);
+                Assert.Equal(HorizontalAlignment.Left, page.ToolbarSurface.HorizontalAlignment);
+                Assert.False(page.Toolbar.CenterRows);
+                Assert.Equal(0d, page.ToolbarSurface.Margin.Top);
+            }
+        });
+        Test("宽窄窗口下侧栏收藏与搜索页往返时分别恢复顶距和工具栏对齐", () =>
+        {
+            var page = new LibraryPage();
+            foreach (var width in new[] { 1200d, 360d, 760d })
+            {
+                page.HeaderLayout.ActualWidth = width;
+                page.Apply(favorites: true);
+                Assert.Equal(20d, page.PageRoot.Margin.Top);
+                Assert.Equal(HorizontalAlignment.Center, page.ToolbarSurface.HorizontalAlignment);
+                Assert.True(page.Toolbar.CenterRows);
+
+                page.Apply(search: true);
+                Assert.Equal(40d, page.PageRoot.Margin.Top);
+                Assert.Equal(Math.Min(900d, width), page.SearchSurface.Width);
+                Assert.Equal(HorizontalAlignment.Right, page.ToolbarSurface.HorizontalAlignment);
+                Assert.False(page.Toolbar.CenterRows);
+                Assert.Equal(0d, page.ToolbarSurface.Margin.Top);
+
+                page.Apply(favorites: true);
+                Assert.Equal(20d, page.PageRoot.Margin.Top);
+                Assert.Equal(12d, page.ToolbarSurface.Margin.Top);
+                Assert.Equal(HorizontalAlignment.Center, page.ToolbarSurface.HorizontalAlignment);
+                Assert.True(page.Toolbar.CenterRows);
+            }
+        });
+        Test("库内收藏分区与预告保留原有4DIP外层行距", () =>
         {
             foreach (var upcoming in new[] { false, true })
             {
@@ -191,7 +312,7 @@ internal static class Program
             Assert.Equal(-page.PageRoot.Margin.Right, page.EmbyContent.Margin.Right);
             Assert.Equal(Visibility.Collapsed, page.LibraryTitle.Visibility);
             Assert.Equal(900d, page.SearchSurface.Width);
-            // 五个来源平分这一条；上限从四个时的 480 提到 600，单格宽度不变。
+            Assert.Equal(900d, page.SearchEntry.Width);
             Assert.Equal(600d, page.SourceTabs.Width);
         });
         Test("搜索分类与输入框共用中心线，切回普通库不侵占滚动条车道", () =>
@@ -222,7 +343,7 @@ internal static class Program
                 page.HeaderLayout.ActualWidth = width;
                 page.Apply(search: true);
                 Assert.Equal("star-42", page.SearchInput.Text);
-                Assert.Equal(page.SearchSource is 2 or 3 ? Visibility.Visible : Visibility.Collapsed, page.SearchSitePicker.Visibility);
+                Assert.Equal(Visibility.Collapsed, page.SearchSitePicker.Visibility);
                 return page.SearchInput.PlaceholderText;
             }
             foreach (var (source, hint) in new[] { (0, "搜索媒体库"), (1, "搜索可订阅的影视"), (2, "搜索资源"), (3, "输入片名"), (4, "搜索番剧") })
@@ -230,7 +351,7 @@ internal static class Program
                 page.SearchSource = source;
                 var wide = Hint(900);
                 Assert.Equal(hint, Hint(296));
-                var boundary = source is 2 or 3 ? 706 : 520;
+                const int boundary = 520;
                 Assert.Equal(hint, Hint(boundary - 1));
                 Assert.Equal(wide, Hint(boundary));
                 Assert.Equal(wide, Hint(boundary + 1));
@@ -260,6 +381,8 @@ internal static class Program
                         var expected = lang == UiLanguages.English ? "Libraries|Subscribe|Releases|Subtitles|AniBT"
                             : width < 520 ? "媒体库|MP 订阅|MP 资源|MP 字幕|AniBT" : "媒体库|MoviePilot 订阅|MoviePilot 资源|MoviePilot 字幕|AniBT";
                         Assert.Equal(expected, string.Join('|', labels.Select(label => label.Text)));
+                        Assert.Equal(Math.Min(900d, width), page.SearchEntry.Width);
+                        Assert.Equal(Math.Min(600d, width), page.SourceTabs.Width);
                         Assert.True(Math.Abs(items.Sum(item => item.Width) + 14 - page.SourceTabs.Width) < 0.01);
                         for (var i = 0; i < labels.Length; i++)
                         {
@@ -268,7 +391,7 @@ internal static class Program
                                 Assert.True(SearchHeaderText.Placeholder(i, true, width).All(char.IsAscii));
                         }
                         Assert.Equal(3, page.SearchSource);
-                        Assert.Equal(Visibility.Visible, page.SearchSitePicker.Visibility);
+                        Assert.Equal(Visibility.Collapsed, page.SearchSitePicker.Visibility);
                     }
                 }
             }

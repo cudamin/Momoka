@@ -9,13 +9,42 @@ public sealed partial class MoviePilotSitePicker : UserControl
     private MoviePilotSitePickerViewModel _viewModel = new();
     private string _label = "搜索站点";
     private Task<ContentDialogResult>? _opening;
+    private int _visit;
+    private bool _confirming;
+
+    // 同一次提交只允许一个调用者消费确认。换页、换源或切换连接时废弃尚未返回的选择。
+    internal async Task<bool> ConfirmSearchAsync()
+    {
+        if (_confirming || _opening is { IsCompleted: false }) return false;
+        var visit = _visit;
+        var owner = ViewModel;
+        if (!owner.IsCurrentConnection) return false;
+        _confirming = true;
+        try
+        {
+            if (owner.DirectSearchWithDefaultSites)
+            {
+                owner.RefreshSelection();
+                return owner.IsCurrentConnection; // 搜索视图模型负责校验站点目录、提示失败及重试。
+            }
+            else
+            {
+                SearchOnConfirm = true;
+                if (await OpenAsync() != ContentDialogResult.Primary) return false;
+            }
+            return visit == _visit && ReferenceEquals(owner, ViewModel) && owner.IsCurrentConnection && owner.HasSelection;
+        }
+        catch (InvalidOperationException error)
+        {
+            Momoka.Diagnostics.Log.Warn("moviepilot", "站点选择暂不可用", error);
+            return false;
+        }
+        finally { _confirming = false; }
+    }
 
     public bool SearchOnConfirm { get; set; }
 
-    /// <summary>
-    /// 搜索页的站点入口：确认键仍是「完成」，另在它左边给一颗「立即搜索」（用户令 2026-11-22）。
-    /// 只在那一个宿主上打开；设置页那份站点表不设它。
-    /// </summary>
+    /// <summary>独立站点表的旧双按钮模式。搜索提交只使用 SearchOnConfirm。</summary>
     public bool SearchNow { get; set; }
 
     public event EventHandler? SearchRequested;
@@ -24,7 +53,7 @@ public sealed partial class MoviePilotSitePicker : UserControl
     public MoviePilotSitePicker() => InitializeComponent();
 
     /// <summary>
-    /// 这一颗选择器用的视图模型。搜索框里那几处由页面/窗口在 <c>Attach</c> 里交进来；设置页那张卡是
+    /// 这一颗选择器用的视图模型。搜索时的弹窗宿主由页面/窗口在 <c>Attach</c> 里交进来；设置页那张卡是
     /// 模板里的控件，只能靠 <c>x:Bind</c> 把行的这一份写进来，所以它得是可设的。
     /// </summary>
     public MoviePilotSitePickerViewModel ViewModel
@@ -40,7 +69,7 @@ public sealed partial class MoviePilotSitePicker : UserControl
     }
 
     /// <summary>
-    /// 左边那行字。默认是搜索框里的「搜索站点」；设置页那一条要说清它管的是默认值，所以写「默认搜索站点」。
+    /// 左边那行字。默认是「搜索站点」；设置页那一条要说清它管的是默认值，所以写「默认搜索站点」。
     /// 属性直接落到控件上而不是走绑定：它只在建模板时写一次，包一层依赖属性换不来什么。
     /// </summary>
     public string Label
@@ -82,7 +111,8 @@ public sealed partial class MoviePilotSitePicker : UserControl
             var searched = searchOnConfirm ? result == ContentDialogResult.Primary : searchNow && dialog.Searched;
             if (searched && ReferenceEquals(owner, ViewModel) && dialog.ViewModel.IsDraftOwnerCurrent)
                 SearchRequested?.Invoke(this, EventArgs.Empty);
-            return result;
+            return result == ContentDialogResult.Primary && !dialog.ViewModel.IsDraftOwnerCurrent
+                ? ContentDialogResult.None : result;
         }
         finally
         {
@@ -91,13 +121,9 @@ public sealed partial class MoviePilotSitePicker : UserControl
         }
     }
 
-    internal void SetCompact(double maxWidth = 180)
+    internal void ClosePopup()
     {
-        SiteLabel.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
-        ChooseSites.MaxWidth = maxWidth;
-        // 搜索框里不给这颗下拉留外圈：只让文字和箭头占位，右边仍留 2 给清除键。
-        ChooseSites.Padding = new Microsoft.UI.Xaml.Thickness(2, 0, 2, 0);
+        _visit++;
+        CurrentDialog?.Hide();
     }
-
-    internal void ClosePopup() => CurrentDialog?.Hide();
 }

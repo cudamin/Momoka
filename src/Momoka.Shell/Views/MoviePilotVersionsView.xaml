@@ -12,18 +12,13 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <Grid x:Name="VersionsLayout" Padding="16" Background="Transparent" RowDefinitions="Auto,Auto,*">
-        <!--
-          搜索框照搜索页那一条做：同样的胶囊与放大镜，站点入口住在框里、放大镜左边（见 MoviePilotVersionsView.
-          PlaceSearchSites）。应用内搜索弹窗没有来源栏，所以框下不再单起一行站点；框上那行「搜索 MoviePilot 资源」
-          也去掉了 —— 窗口标题已经说着这是哪一页，框里的占位文字说着能搜什么（2026-10-30 用户令）。
-        -->
+        <!-- 站点表由搜索提交打开。内嵌时整个输入区让给搜索页。 -->
         <Grid x:Name="SearchEntry" Margin="0,0,0,12">
             <AutoSuggestBox x:Uid="MoviePilotVersionsView_SearchInput" x:Name="SearchInput" Style="{StaticResource EgSearchBoxStyle}"
                 VerticalAlignment="Center" VerticalContentAlignment="Center"
                 TextBoxStyle="{StaticResource EgSearchTextBoxStyle}"
                 PlaceholderText="输入关键字（如：剧名 S01 E01）" QueryIcon="Find" QuerySubmitted="OnSearch" />
-            <!-- 先做框的兄弟，等模板建出来再搬进框里（PlaceSearchSites）；搬之前藏着，免得压在输入文字上。 -->
-            <local:MoviePilotSitePicker x:Name="SearchSitePicker" VerticalAlignment="Center" Visibility="Collapsed" />
+            <local:MoviePilotSitePicker x:Name="SearchSitePicker" SearchOnConfirm="True" Visibility="Collapsed" />
         </Grid>
         <InfoBar Grid.Row="1" Margin="0,0,0,12" IsClosable="True" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}"
             Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}" Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"

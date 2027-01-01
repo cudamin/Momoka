@@ -1018,7 +1018,7 @@
         <Setter Property="CornerRadius" Value="{StaticResource EgSmallSurfaceCornerRadius}" />
         <Setter Property="Padding" Value="{StaticResource EgMenuPadding}" />
     </Style>
-    <!-- 默认行的内距由三种行样式共用。笔、鼠标和键盘触发 NarrowPadding 时由原生模板选取紧凑档。 -->
+    <!-- 默认行的内距由各行样式共用。笔、鼠标和键盘触发 NarrowPadding 时由原生模板选取紧凑档。 -->
     <Thickness x:Key="EgPanelMenuRowPadding">9,3,9,4</Thickness>
     <Style x:Key="EgPanelMenuItemStyle" TargetType="MenuFlyoutItem" BasedOn="{StaticResource DefaultMenuFlyoutItemStyle}">
         <Setter Property="Padding" Value="{StaticResource EgPanelMenuRowPadding}" />
@@ -1465,12 +1465,13 @@
         <Setter Property="MinWidth" Value="0" />
     </Style>
     <Style x:Key="EgSearchLeadingTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource AutoSuggestBoxTextBoxStyle}">
-        <Setter Property="Padding" Value="32,6,8,6" />
+        <Setter Property="Padding" Value="32,0,8,0" />
         <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
     </Style>
     <Style x:Key="EgSearchBoxStyle" TargetType="AutoSuggestBox" BasedOn="{StaticResource DefaultAutoSuggestBoxStyle}">
         <Setter Property="MinHeight" Value="{StaticResource EgSearchMinHeight}" />
         <Setter Property="MinWidth" Value="0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
         <Setter Property="TextBoxStyle" Value="{StaticResource EgSearchLeadingTextBoxStyle}" />
     </Style>

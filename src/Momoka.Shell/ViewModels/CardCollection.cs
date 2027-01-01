@@ -33,6 +33,14 @@ public sealed class CardCollection : IList<CardItem>, IList, IReadOnlyList<CardI
     bool ICollection.IsSynchronized => false;
     object ICollection.SyncRoot => this;
 
+    // 菜单只需要播放顺序，不应为尚未滚到的集创建整排海报。
+    internal IReadOnlyList<EmbyItem>? PlaybackTail(CardItem card)
+    {
+        var index = IndexOf(card);
+        return index < 0 ? null : _slots.Skip(index).Select(slot => slot.Card?.Item ?? slot.Item)
+            .Where(item => item.Source?.Key == card.Scope?.Key).ToArray();
+    }
+
     internal int MaterializedCount => _slots.Count(slot => slot.Card is not null);
 
     // Cleanup alone uses this view. The public enumerators must still enumerate all logical items.

@@ -188,11 +188,7 @@ public sealed partial class DetailViewModel : PageViewModel
             FooterImage = null;
             FooterPick = null;
 
-            // 裁切模糊的原料和档位跟着这一批图一起作废：在路上的重糊回来时生代号对不上，自己会扔。
-            _heroPixels = null;
-            _heroBlurRadius = -1;
-            _heroBlurGeneration++;
-            _heroRendering = false;
+            BackdropPixels = null;
 
             _art?.Cancel();
             _art?.Dispose();

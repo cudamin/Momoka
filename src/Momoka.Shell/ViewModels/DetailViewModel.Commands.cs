@@ -21,7 +21,7 @@ public sealed partial class DetailViewModel : PageViewModel
 
     /// <summary>
     /// 从头开始. 2026-11-14 起它不再是一颗单独的键（用户令「把从头开始按钮折叠进更多按钮」）：
-    /// 有断点时详情页的「更多」菜单把它摆到「继续播放」下面，动作仍是这一支。
+    /// 详情页「更多」只保留这一条起播入口，使用当前所选媒体源和音轨。
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanPlay))]
     private Task RestartAsync() => StartAsync(fromStart: true);

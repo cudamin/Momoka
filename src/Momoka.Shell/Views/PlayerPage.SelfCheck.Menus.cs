@@ -201,7 +201,7 @@ public sealed partial class PlayerPage
     }
 
     /// <summary>
-    /// Opens all five control-bar pickers the way a click on each would, and reports what they built.
+    /// Checks the five menu builders used here without an active playback session.
     /// <para>
     /// Every one of them is filled by its <c>Opening</c> handler rather than declared in XAML, so until
     /// something opens them they are five empty <c>MenuFlyout</c>s that cannot fail. A missing resource
@@ -212,8 +212,8 @@ public sealed partial class PlayerPage
     /// Nothing is playing, so what is being proved is the empty case of each: 单集 has no episode list,
     /// 版本 has no item to have versions of, the two track pickers have no tracks, and 更多 reads settings
     /// rather than the file and should also be full. An empty picker that builds a 「没有可选的…」 row is a
-    /// pass; one that builds nothing at all is not. 倍速 used to be the sixth — 2026-09-25 起它是轮盘，
-    /// 由 <see cref="ProbeSpeedWheel"/> 单独看着。
+    /// pass; one that builds nothing at all is not. 倍速轮盘由 <see cref="ProbeSpeedWheel"/> 单独验证，
+    /// 键盘倍速菜单由快捷键探针在模拟播放时验证。
     /// </para>
     /// </summary>
     internal (bool Ok, string Detail) ProbeControlMenus()

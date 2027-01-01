@@ -56,6 +56,8 @@ Plex 用已确认服务器/代理基址下的 `/:/websockets/notifications`；�
 
 ## 媒体映射与操作面
 
+- 手动选码率使用 PMS 的 `transcoderVideo` 或 `transcoderVideoQualities`，仅重新封装和多 Part 版本隐藏。保留原始 Media 数组序号。`video/:/transcode/universal/start.m3u8` 带 `mediaIndex`、`partIndex=0`、`maxVideoBitrate`（kbps）和单独的会话标识，结束用同会话 `stop`。核对 `plexinc/plex-for-kodi` 的 `97191f248a20`（`plexplayer.py`、`plexserver.py`）和 `iwalton3/plex-mpv-shim` 的 `22696d876a43`（`media.py`）。仅有离线转码证据。
+
 - 媒体与流的 `bitrate` 是 Plex 的 kbps；适配层保持整数解析，用宽中间值换算成 bit/s，超出共享整型表示就返回 `null`。不要为了补偿 Plex 改共享显示单位。
 - 剧/季已看状态用有效的整数 `leafCount` 与 `viewedLeafCount`；空、缺失或矛盾计数不构成全看状态；`UnplayedItemCount` 只在计数有效时提供。电影/单集仍用 `viewCount`。
 - **详情请求带 `includeChapters=1&includeMarkers=1`**（`GetMetadataAsync`）；不点名服务器就不发。`Chapter` 折成 `EmbyItem.Chapters`（`startTimeOffset` 是毫秒，只有名字和起点，没有章节图）；`Marker` 的 `type=intro|credits` 折成 `EmbyItem.SkipMarkers`（两端都有，`commercial` 丢掉）。一部片可能有先后两条 `credits`（片中彩蛋前、片尾名单前），两条都留，播到哪条按哪条跳。Plex 的 JSON 由 XML 折成：重复元素是数组，单条可能是对象，读章节与 marker 两种都要认。缺章节与标记时，跳过的服务端一半为空，播放器按 mpv 章节兜底。

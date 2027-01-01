@@ -309,6 +309,8 @@ namespace Momoka.Shell.Views
         private void SyncControlColumnWidth() { }
         private void QueueSettingsEntrance() { }
         private void StopSettingsEntrance() { }
+        internal bool PendingSearchForContract { get; set; }
+        private void CancelSearchNavigation() => PendingSearchForContract = false;
         private void DetachSettingsContentMotion() { }
         private void StopSettingsContentMotion() { }
         internal Task RefreshForFixture() => RefreshServerAdministrationAsync();

@@ -58,22 +58,64 @@ internal static class MoviePilotPopularTests
                 var document = File.ReadAllText(Path.Combine(root, relative));
                 foreach (var contract in new[] { "UseConnectedPoster", "首载正文和封面均为空",
                     "本次详情停留一直保留来源位图", "不取图、不解码、不替换", "保持来源解码尺寸", "封面更新需重新进入详情",
-                    "本次未运行探针、Doctor 或 prove", "未实屏确认视觉根因与效果", "第 339 条仍开放" })
+                    "本次未运行探针、Doctor 或 prove", "未实屏确认视觉根因与效果" })
                     Assert.Contains(contract, document);
             }
-            foreach (var relative in new[] { "PROGRESS.md", "docs/待交付批次.md" })
-            {
-                var document = File.ReadAllText(Path.Combine(root, relative));
-                foreach (var boundary in new[] { "电影订阅封面落位闪烁修复（用户手验待回传）",
-                    "同地址关联封面保留同一位图", "同地址原地换图需重新进入详情",
-                    "本次未运行探针、Doctor 或 prove", "第 339 条仍开放" })
-                    Assert.Contains(boundary, document);
-            }
+            var archive = Path.Combine(root, "docs/archive/progress/PROGRESS-2026-12.md");
+            var progress = File.ReadAllText(File.Exists(archive) ? archive : Path.Combine(root, "PROGRESS.md"));
+            var record = progress.Split("\n# ", StringSplitOptions.None).Single(section =>
+                section.StartsWith("2026-12-30 电影订阅封面落位闪烁修复（用户手验待回传）", StringComparison.Ordinal));
+            foreach (var boundary in new[] { "同地址关联封面保留同一位图", "同地址原地换图需重新进入详情",
+                "本次未运行探针、Doctor 或 prove", "这些结果不代替原生动画与实屏验收" })
+                Assert.Contains(boundary, record);
             var roles = File.ReadAllText(Path.Combine(root, "docs/前端一致性.md"));
             Assert.Contains("本次详情停留一直保留来源位图", roles);
             Assert.Contains("普通入口和背景图仍正常加载", roles);
             var page = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/Views/MoviePilotSubscriptionPage.xaml.cs"));
             Assert.Contains("MediaViewModel.HasConnectedPoster || MediaViewModel.Detail is null", page);
+        });
+
+        Test("热门订阅风格：列表打开后定位勾选行，只有点击才提交筛选", () =>
+        {
+            var view = XDocument.Load(Path.Combine(FindRoot(), "src/Momoka.Shell/Views/MoviePilotSubscriptionPopularView.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var menu = view.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "GenreMenu");
+            var list = menu.Elements().Single(element => (string?)element.Attribute(x + "Name") == "GenreList");
+            Assert.Equal("OnGenreMenuOpened", (string?)menu.Attribute("Opened"));
+            var itemsPanel = list.Descendants().SingleOrDefault(element => element.Name.LocalName == "ItemsPanelTemplate");
+            Assert.Equal("StackPanel", itemsPanel?.Elements().Single().Name.LocalName);
+            Assert.Equal("None", (string?)list.Attribute("SelectionMode"));
+            Assert.Equal("OnChoiceClick", (string?)list.Attribute("ItemClick"));
+        });
+
+        Test("热门订阅风格探针：勾选行可见后才取证，两次重开都保留截图", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(FindRoot(), "src/Momoka.Shell/ShellNavigationProbe.SubscriptionPopular.cs"));
+            var ready = probe.IndexOf("await UntilAsync(CurrentChoiceVisible)", StringComparison.Ordinal);
+            var capture = probe.LastIndexOf("await SaveProbeScreenAsync(screenshot, OpenMenuPopup())", StringComparison.Ordinal);
+            var verify = probe.IndexOf("Require(CurrentChoiceVisible()", StringComparison.Ordinal);
+            Assert.True(ready >= 0 && ready < capture && capture < verify, "先等实际状态，截图后复查");
+            Assert.Contains("mp-popular-series-reopened-screen.png", probe);
+            Assert.Contains("mp-popular-series-selected-screen.png", probe);
+            Assert.Contains("row.FocusState != FocusState.Unfocused", probe);
+            Assert.Contains("first.Focus(FocusState.Keyboard)", probe);
+            Assert.Contains("first.FocusState != FocusState.Unfocused", probe);
+            Assert.Contains("Bounds(last, list).Top >= list.ActualHeight", probe);
+            Assert.DoesNotContain("list.ScrollIntoView(selected", probe);
+        });
+
+        Test("热门订阅风格：重开只定位本轮菜单，晚到的焦点请求不影响下一轮", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(FindRoot(), "src/Momoka.Shell/Views/MoviePilotSubscriptionPopularView.xaml.cs"));
+            var opened = source.IndexOf("private void OnGenreMenuOpened(", StringComparison.Ordinal);
+            var queued = source.IndexOf("DispatcherQueue.TryEnqueue(", opened, StringComparison.Ordinal);
+            Assert.True(queued > opened, "应等弹层完成初次焦点交接再定位");
+            var body = source[queued..];
+            var focus = body.IndexOf("row.Focus(", StringComparison.Ordinal);
+            Assert.True(focus > 0, "打开后勾选行应得到焦点");
+            Assert.Contains("GenreMenu.IsOpen", body[..focus]);
+            Assert.Contains("ReferenceEquals(GenreList.ItemsSource, choices)", body[..focus]);
+            Assert.Contains("disableAnimation: true", body);
         });
 
         Test("热门订阅封面：保留流光与普通打开，不准备详情关联票据", () =>
@@ -273,6 +315,11 @@ internal static class MoviePilotPopularTests
             var flush = source.IndexOf("await imageWrites.FlushAsync();", StringComparison.Ordinal);
             Assert.True(queue >= 0 && marker > queue && scenarios > marker && flush > scenarios && check > flush,
                 "两入口八态之前只生成一次匿名图，全部场景退出之后才能刷新截图队列");
+            var passes = source[scenarios..flush].Split("foreach (var home in new[] { false, true })");
+            Assert.Equal(3, passes.Length, "先连续采集两个入口，再运行其余六个场景，避免中间堆积整窗截图");
+            Assert.Equal(1, passes[1].Split("await CheckAsync(").Length - 1);
+            Assert.Contains("await CheckAsync(home, UiAnimationLevel.Full, hasPoster: true);", passes[1]);
+            Assert.Equal(3, passes[2].Split("await CheckAsync(").Length - 1);
             Assert.Equal(1, source.Split("CoverMarkedImageAsync(260, 375)").Length - 1);
             Assert.Equal(1, source.Split("imageWrites.FlushAsync()").Length - 1);
             var scenes = source[check..];

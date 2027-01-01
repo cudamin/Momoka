@@ -11,5 +11,7 @@
     <Compile Include="../../src/Momoka.Shell/ViewModels/PlayerViewModel.InputRecovery.cs" Link="Production/PlayerViewModel.InputRecovery.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/PlayerPage.InputRecovery.cs" Link="Production/PlayerPage.InputRecovery.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/PlayerPage.Press.cs" Link="Production/PlayerPage.Press.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/PlayerPage.MenuInput.cs" Link="Production/PlayerPage.MenuInput.cs" />
+    <Compile Include="../../src/Momoka.Shell/ViewModels/PlayerViewModel.Timeline.cs" Link="Production/PlayerViewModel.Timeline.cs" />
   </ItemGroup>
 </Project>

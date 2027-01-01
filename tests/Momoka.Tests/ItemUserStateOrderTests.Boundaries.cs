@@ -31,7 +31,12 @@ namespace Microsoft.UI.Xaml
             ["EgPanelSubMenuItemStyle"] = new()
         };
     }
-    public class FrameworkElement
+    public class DependencyObject
+    {
+        internal DependencyObject? ParentForFixture { get; set; }
+        internal List<DependencyObject> ChildrenForFixture { get; } = [];
+    }
+    public class FrameworkElement : DependencyObject
     {
         public object? DataContext { get; set; }
         public FixtureDispatcherQueue DispatcherQueue { get; } = new();
@@ -53,6 +58,12 @@ namespace Microsoft.UI.Xaml
 namespace Microsoft.UI.Xaml.Media
 {
     public enum Stretch { None, Fill, Uniform, UniformToFill }
+    public static class VisualTreeHelper
+    {
+        public static DependencyObject? GetParent(DependencyObject node) => node.ParentForFixture;
+        public static int GetChildrenCount(DependencyObject node) => node.ChildrenForFixture.Count;
+        public static DependencyObject GetChild(DependencyObject node, int index) => node.ChildrenForFixture[index];
+    }
 }
 
 namespace Microsoft.UI.Xaml.Media.Imaging
@@ -92,7 +103,9 @@ namespace Microsoft.UI.Xaml.Automation
 {
     public static class AutomationProperties
     {
-        public static void SetAutomationId(object element, string id) { }
+        public static void SetAutomationId(MenuFlyoutItemBase item, string id) => item.AutomationId = id;
+        public static string GetAutomationId(MenuFlyoutItemBase item) => item.AutomationId;
+        public static void SetItemStatus(MenuFlyoutItem item, string status) => item.ItemStatus = status;
     }
 }
 
@@ -106,9 +119,12 @@ namespace Microsoft.UI.Xaml.Controls
     public sealed class FontIcon
     {
         public string Glyph { get; set; } = "";
+        public double FontSize { get; set; }
+        public double Opacity { get; set; } = 1;
     }
     public class MenuFlyoutItemBase
     {
+        internal string AutomationId { get; set; } = "";
         public Style? Style { get; set; }
         public bool IsEnabled { get; set; } = true;
         // WinUI metadata is null-oblivious here; mirror that signature for verbatim MenuRead.
@@ -116,8 +132,9 @@ namespace Microsoft.UI.Xaml.Controls
         public object Tag { get; set; } = null!;
     }
     public sealed class MenuFlyoutSeparator : MenuFlyoutItemBase;
-    public sealed class MenuFlyoutItem : MenuFlyoutItemBase
+    public class MenuFlyoutItem : MenuFlyoutItemBase
     {
+        internal string? ItemStatus { get; set; }
         public string Text { get; set; } = "";
         public FontIcon? Icon { get; set; }
         public event EventHandler<RoutedEventArgs>? Click;
@@ -230,6 +247,7 @@ namespace Momoka.Shell.Views
         // 这几份只验卡片命令的夹具不复制那条收集／对话框／扫描链路，真被调到就是越界。
         private static Task PlayLibraryAsync(EmbySessionScope scope, IShellActions shell, CardItem card, bool shuffle) => throw Unrelated();
         private static Task ScanLibraryFilesAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
+        private static Task ConvertLibraryAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card) => throw Unrelated();
 
         // Emby 对齐那一批（ItemCommands.Emby.cs / ItemCommands.MediaInfo.cs）的执行层也不在夹具里：
         // 真被调到就是越界；它们自己的流程由专门的 Emby 流程夹具覆盖。

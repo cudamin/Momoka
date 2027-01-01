@@ -81,6 +81,19 @@ internal static class UiLanguageTests
             {
                 UiText.Language = UiLanguages.English;
                 Assert.Equal("Interface language", UiText.Translate("界面语言"));
+                Assert.Equal("Convert", UiText.Translate("转换…").TrimEnd('…'));
+                Assert.Equal("Convert…", UiText.Translate("转换…"));
+                Assert.Equal("Transcoding", UiText.Translate("转码"));
+                Assert.Equal("Select bitrate", UiText.Translate("选择码率"));
+                Assert.Equal("Original quality", UiText.Translate("原画直放"));
+                Assert.Equal("This version cannot be transcoded. Playback continues at the current bitrate.",
+                    UiText.Translate("当前版本不支持转码，已保留当前播放。"));
+                Assert.Equal("The server denied transcoding. Check your playback permissions.",
+                    UiText.Translate("服务器拒绝转码，请检查播放权限。"));
+                Assert.Equal("The bitrate change timed out. Check your connection and try again.",
+                    UiText.Translate("切换码率超时，请检查网络后重试。"));
+                Assert.Equal("Playback continues at the current bitrate. Try again or select another bitrate.",
+                    UiText.Translate("无法切换码率，已保留当前播放。请重试或选择其他码率。"));
                 Assert.Equal("Pure black comments use a white outline. Other colors use a black outline.",
                     UiText.Translate("纯黑弹幕使用白边，其余颜色使用黑边。"));
                 Assert.Equal("English", UiText.Translate("English"));
@@ -91,6 +104,8 @@ internal static class UiLanguageTests
                 Assert.Equal("Unknown 7", UiText.Format("Unknown {0}", 7));
                 UiText.Language = UiLanguages.Chinese;
                 Assert.Equal("界面语言", UiText.Translate("界面语言"));
+                Assert.Equal("选择码率", UiText.Translate("选择码率"));
+                Assert.Equal("原画直放", UiText.Translate("原画直放"));
             }
             finally { UiText.Language = original; }
         });
@@ -219,6 +234,20 @@ internal static class UiLanguageTests
                 Assert.Equal("季", UiText.Translate("季"));
                 Assert.Equal("移出 2 个文件？", UiText.Format("移出 {0} 个文件？", 2));
                 Assert.Equal("已移出 2 个文件。操作失败：测试信息", UiText.Format("{0}。操作失败：{1}", UiText.Format("已移出 {0} 个文件", 2), "测试信息"));
+            }
+            finally { UiText.Language = original; }
+        });
+        Test("界面语言：服务器转换栏目与媒体转换操作分别使用名词和动词", () =>
+        {
+            var original = UiText.Language;
+            try
+            {
+                UiText.Language = UiLanguages.English;
+                Assert.Equal("Conversions", UiText.Translate("转换"));
+                Assert.Equal("Convert…", UiText.Translate("转换…"));
+                UiText.Language = UiLanguages.Chinese;
+                Assert.Equal("转换", UiText.Translate("转换"));
+                Assert.Equal("转换…", UiText.Translate("转换…"));
             }
             finally { UiText.Language = original; }
         });

@@ -89,6 +89,7 @@ internal sealed partial class ShellNavigationProbe
     {
         var transport = new ClientFeaturesServer();
         using var fixture = await CreateFixture(transport).SelectDefaultAsync();
+        fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
         await ConnectMoviePilotAsync(fixture);
         var shell = new ShellPage();
         var services = new MoviePilotSubtitleProbeServices(fixture.Services, shell);
@@ -161,17 +162,13 @@ internal sealed partial class ShellNavigationProbe
             var subtitleInput = Get<AutoSuggestBox>(subtitleDialog, "SubtitleSearchInput");
             var subtitlePicker = Get<MoviePilotSitePicker>(subtitleDialog, "SubtitleSitePicker");
             var subtitleQuery = Descendants(subtitleInput).OfType<Button>().Single(button => button.Name == "QueryButton");
-            // 204：字幕搜索框的模板在弹层打开前不存在，站点入口要等框露出来再搬进模板，不能留在框下面另起一行。
-            Require(ReferenceEquals(subtitlePicker.Parent, VisualTreeHelper.GetParent(subtitleQuery)),
-                "字幕搜索弹层的站点入口没有搬进搜索框模板");
-            Require(subtitlePicker.Visibility == Visibility.Visible && subtitlePicker.ActualWidth > 0,
-                "字幕搜索弹层的站点入口没有显示");
+            Require(subtitlePicker.Visibility == Visibility.Collapsed && subtitlePicker.CurrentDialog is null,
+                "直接搜索字幕时仍出现站点入口或弹窗");
             var subtitleInputBox = Box(subtitleInput);
-            var subtitlePickerBox = Box(subtitlePicker);
             var subtitleQueryBox = Box(subtitleQuery);
-            Require(subtitlePickerBox.Left >= subtitleInputBox.Left - 0.5 && subtitlePickerBox.Right <= subtitleQueryBox.Left + 0.5
-                && subtitlePickerBox.Bottom <= subtitleInputBox.Bottom + 0.5,
-                $"字幕搜索弹层的站点入口不在输入框内：picker={subtitlePickerBox}, query={subtitleQueryBox}, input={subtitleInputBox}");
+            Require(subtitleQueryBox.Width == 64 && subtitleQuery.IsTabStop && subtitleQueryBox.Right <= subtitleInputBox.Right + 0.5
+                && subtitleQueryBox.Bottom <= subtitleInputBox.Bottom + 0.5,
+                $"字幕搜索按钮尺寸或位置不对：query={subtitleQueryBox}, input={subtitleInputBox}");
             var subtitleClear = Descendants(subtitleInput).OfType<Button>().SingleOrDefault(button => button.Name == "DeleteButton")
                 ?? throw new InvalidOperationException("字幕搜索框没有原生清空按钮");
             subtitleInput.Text = "第二部";
@@ -180,13 +177,16 @@ internal sealed partial class ShellNavigationProbe
             ((IInvokeProvider)new ButtonAutomationPeer(subtitleClear).GetPattern(PatternInterface.Invoke)).Invoke();
             await LayoutAsync(subtitleDialog);
             Require(string.IsNullOrEmpty(subtitleInput.Text) && subtitleDialog.IsOpen
-                && ReferenceEquals(subtitlePicker.Parent, VisualTreeHelper.GetParent(subtitleQuery)) && subtitlePicker.Visibility == Visibility.Visible,
-                "清空字幕搜索框把文字、弹层或输入框里的站点入口一起弄丢了");
+                && subtitlePicker.CurrentDialog is null && subtitlePicker.Visibility == Visibility.Collapsed,
+                "清空字幕搜索框改变了弹层或选站状态");
             _root.Children.Add(anchor);
 
             await CloseSubtitleDialogAsync();
             Require(ReferenceEquals(shell.Pages.Content, page), "关闭字幕弹窗后底层页面改变");
+            fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = false;
             await InvokeDetailSubtitleMenuAsync(movie, navigate: false);
+            await RetrySubtitleSearchAsync(1);
+            fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
             await UntilAsync(() => shell.SearchDialog is { IsOpen: true, Subtitles: { } subtitles }
                 && subtitles.ViewModel.Subtitles.SingleOrDefault()?.Title == "字幕示例.zh.srt");
             Require(transport.SubtitleReads == 2 && transport.Downloads == 0 && ReferenceEquals(shell.Pages.Content, page),
@@ -219,7 +219,9 @@ internal sealed partial class ShellNavigationProbe
             Require(transport.Downloads == 0, "连续点击搜索字幕不应下载");
 
             await CloseSubtitleDialogAsync();
+            fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = false;
             var candidatePage = await InvokeDetailSubtitleMenuAsync(episode);
+            await RetrySubtitleSearchAsync(3);
             await UntilAsync(() => shell.SearchDialog is { IsOpen: true, Subtitles: { } subtitles }
                 && subtitles.ViewModel.MediaResults.Count > 0);
             var panel = shell.SearchDialog!.Subtitles;
@@ -284,6 +286,23 @@ internal sealed partial class ShellNavigationProbe
             InvokeSubscriptionButton(Get<Button>(dialog, "SearchDialogClose"));
             await UntilAsync(() => !dialog.IsOpen);
             Require(transport.Downloads == 0, "关闭字幕弹窗提交了下载");
+        }
+
+        async Task RetrySubtitleSearchAsync(int previousReads)
+        {
+            var dialog = shell.SearchDialog ?? throw new InvalidOperationException("字幕搜索弹窗未创建");
+            var picker = Get<MoviePilotSitePicker>(dialog, "SubtitleSitePicker");
+            await UntilAsync(() => picker.CurrentDialog is { IsLoaded: true, IsPrimaryButtonEnabled: true });
+            InvokeSubscriptionButton(Get<Button>(picker.CurrentDialog!, "CloseSiteDialog"));
+            await UntilAsync(() => picker.CurrentDialog is null);
+            await LayoutAsync(dialog);
+            Require(dialog.IsOpen && transport.SubtitleReads == previousReads && dialog.Subtitles.ViewModel.MediaResults.Count == 0,
+                "取消初次选站仍搜索了字幕或候选作品");
+            var input = Get<AutoSuggestBox>(dialog, "SubtitleSearchInput");
+            InvokeSubscriptionButton(Descendants(input).OfType<Button>().Single(button => button.Name == "QueryButton"));
+            await UntilAsync(() => picker.CurrentDialog is { IsLoaded: true, IsPrimaryButtonEnabled: true });
+            ClickDialogPrimary(picker.CurrentDialog!);
+            await UntilAsync(() => picker.CurrentDialog is null);
         }
 
         async Task<DetailPage> InvokeDetailSubtitleMenuAsync(EmbyItem item, bool navigate = true)
@@ -358,7 +377,7 @@ internal sealed partial class ShellNavigationProbe
                 if (path.Contains("/download/", StringComparison.Ordinal)) Downloads++;
                 throw new InvalidOperationException("本轮匿名服务器禁止未声明写入");
             }
-            if (SubtitleResultCount > 1 && path == "/api/v1/site/")
+            if (path == "/api/v1/site/")
                 return Json(new[] { new { id = 1, name = "匿名站", is_active = true }, new { id = 2, name = "备用站", is_active = true } });
             if (SubtitleResultCount > 1 && path.EndsWith("/download/paths", StringComparison.Ordinal))
             {

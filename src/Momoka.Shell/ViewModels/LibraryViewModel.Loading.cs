@@ -228,25 +228,28 @@ public sealed partial class LibraryViewModel : PageViewModel
     }
 
     /// <summary>
-    /// 照这一页该有的排数把货架造出来。已经是对的就不重建 —— 每次刷新都 <c>Clear</c> 再 <c>Add</c>，屏上那几排
-    /// 会被拆掉重装一遍，滚到一半的位置也会回开头。换库、换分类时排数或标题变了才重造。
+    /// 按本次返回的内容填充推荐货架，空的继续观看不占标题、卡片或排间距。
+    /// 排数和标题未变时保留货架实例；电影的排表由调用方合并固定货架与服务器推荐。
     /// </summary>
-    /// <param name="rows">
-    /// 这一页此刻的排表。电影库要等服务器那几组推荐回来才齐全，所以它由调用方给，不在这里现问
-    /// <see cref="LibraryRecommended.Rows"/>。
-    /// </param>
-    private void EnsureRecommendedShelves(IReadOnlyList<RecommendedRow> rows)
+    private void FillRecommendedShelves(IReadOnlyList<RecommendedRow> rows, IReadOnlyList<IReadOnlyList<EmbyItem>> items)
     {
         if (_images is not { } images || _request is null) return;
 
-        if (RecommendedShelves.Count == rows.Count
-            && RecommendedShelves.Select(shelf => shelf.Title).SequenceEqual(rows.Select(row => row.Title), StringComparer.Ordinal))
-            return;
-
-        RecommendedShelves.Clear();
-        foreach (var row in rows)
-            RecommendedShelves.Add(new CardShelf(
-                row.Title, images, row.Wide ? Momoka.Infrastructure.CardSize.HomeWideWidth : Momoka.Infrastructure.CardSize.PosterWidth, row.Wide));
+        var visible = rows.Select((row, index) => (Row: row, Items: items[index]))
+            .Where(entry => entry.Row.Shelf != RecommendedShelf.ContinueWatching || entry.Items.Count > 0).ToArray();
+        if (RecommendedShelves.Count != visible.Length
+            || !RecommendedShelves.Select(shelf => shelf.Title).SequenceEqual(visible.Select(entry => entry.Row.Title), StringComparer.Ordinal))
+        {
+            RecommendedShelves.Clear();
+            foreach (var (row, _) in visible)
+                RecommendedShelves.Add(new CardShelf(
+                    row.Title, images, row.Wide ? Momoka.Infrastructure.CardSize.HomeWideWidth : Momoka.Infrastructure.CardSize.PosterWidth, row.Wide)
+                {
+                    HomeKey = row.Shelf == RecommendedShelf.ContinueWatching ? HomeLayout.Resume : ""
+                });
+        }
+        for (var index = 0; index < visible.Length; index++)
+            RecommendedShelves[index].Fill(visible[index].Items, LibraryRecommended.Subtitle);
     }
 
     /// <summary>
@@ -290,19 +293,15 @@ public sealed partial class LibraryViewModel : PageViewModel
                 var allItems = fixedItems.Select(items => (IReadOnlyList<EmbyItem>)items)
                     .Concat(dynamicRows.Select(row => row.Items))
                     .ToArray();
-                EnsureRecommendedShelves(allRows);
-                for (var index = 0; index < allRows.Length && index < RecommendedShelves.Count; index++)
-                    RecommendedShelves[index].Fill(allItems[index], LibraryRecommended.Subtitle);
+                FillRecommendedShelves(allRows, allItems);
             }
             else
             {
-                EnsureRecommendedShelves(Caps.RecommendedRows(request.CollectionType));
                 var rows = Caps.RecommendedRows(request.CollectionType);
                 var items = await Task.WhenAll(rows.Select(row => ReadRecommendedAsync(row, request, token))).ConfigureAwait(true);
                 if (!QueryCurrent(queryToken) || !IsCurrent(token)) return;
 
-                for (var index = 0; index < rows.Count && index < RecommendedShelves.Count; index++)
-                    RecommendedShelves[index].Fill(items[index], LibraryRecommended.Subtitle);
+                FillRecommendedShelves(rows, items);
             }
 
             _total = RecommendedShelves.Sum(shelf => shelf.Cards.Count);

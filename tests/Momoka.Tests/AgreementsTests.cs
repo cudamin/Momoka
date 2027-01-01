@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -83,6 +84,23 @@ internal static class AgreementsTests
             Assert.True(missing.Count == 0,
                 $"少了 {missing.Count} 个句柄，改名也算少：{Show(missing)}。它们没有任何编译器盯着，改名的代价是 " +
                 $"winapp ui 与 UIA 脚本从此找不到这个控件；确认是有意替换之后再更新基线。");
+        });
+
+        Test("约定：订阅背景复用后退役旧遮罩句柄，保留商店背景和主表面", () =>
+        {
+            var root = RepositoryRoot();
+            var document = XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Views/MoviePilotSubscriptionPage.xaml"));
+            var names = document.Descendants().Attributes()
+                .Where(attribute => attribute.Name.LocalName == "Name")
+                .Select(attribute => attribute.Value).ToHashSet(StringComparer.Ordinal);
+            var baseline = File.ReadAllText(Path.Combine(root, BaselineRelativePath));
+            foreach (var name in new[] { "BackdropFadeBrush", "DetailBackdropFade", "DetailBackdropScrim" })
+            {
+                Assert.False(names.Contains(name));
+                Assert.DoesNotContain("handle  Views/MoviePilotSubscriptionPage.xaml  " + name + "\n", baseline.Replace("\r\n", "\n", StringComparison.Ordinal));
+            }
+            foreach (var name in new[] { "StoreBackdrop", "StoreBackdropContent", "StoreBackdropMask", "BodySheet", "DetailPosterSurface" })
+                Assert.True(names.Contains(name), name);
         });
 
         Test("约定：懒创建的面板保留原 UIA 句柄", () =>

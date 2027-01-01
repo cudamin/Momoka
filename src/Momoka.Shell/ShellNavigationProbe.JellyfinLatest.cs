@@ -47,7 +47,9 @@ internal sealed partial class ShellNavigationProbe
                 page = NavigateLibrary(frame, fixture.LibraryRoot($"匿名 Jellyfin {version} 剧集", "jf-shows", "tvshows"));
                 await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
                 await SelectTabAsync(page, LibrarySection.Recommended);
-                await UntilAsync(() => page.ViewModel.RecommendedShelves.Count == 3 && !page.ViewModel.Busy);
+                await UntilAsync(() => page.ViewModel.RecommendedShelves.Count == 2 && !page.ViewModel.Busy);
+                Require(string.Join(',', page.ViewModel.RecommendedShelves.Select(row => row.Title)) == "最新剧集,接下来看",
+                    "没有继续观看内容时没有隐藏空栏或其余货架顺序不符");
                 var shelf = page.ViewModel.RecommendedShelves.Single(row => row.Title == "最新剧集");
                 Require(string.Join(',', shelf.Cards.Select(card => card.Item.Id)) == "episode-1,episode-2",
                     "最新剧集把同剧两集折成了父剧卡");

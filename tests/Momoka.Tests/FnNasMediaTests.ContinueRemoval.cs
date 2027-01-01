@@ -21,10 +21,10 @@ internal static partial class FnNasMediaTests
             Assert.True(record.IsFnNasResumeRecord);
             Assert.Equal("episode", record.Id);
             Assert.Equal("series", record.SeriesId);
-            Assert.Equal(ItemCommand.RemoveContinueWatching, ItemMenu.For(record, fnNas: true)
+            Assert.Equal(ItemCommand.RemoveContinueWatching, ItemMenu.For(record, fnNas: true, allowResumeRemoval: true)
                 .Single(row => row.Label == "从继续观看移除").Command);
             var plain = FnNasMediaAdapter.Item(JsonNode.Parse("""{"guid":"episode","type":"Episode","ts":12}""")!.AsObject());
-            Assert.False(ItemMenu.For(plain, fnNas: true).Any(row => row.Command == ItemCommand.RemoveContinueWatching));
+            Assert.False(ItemMenu.For(plain, fnNas: true, allowResumeRemoval: true).Any(row => row.Command == ItemCommand.RemoveContinueWatching));
             Assert.False(ItemMenu.For(record, fnNas: true, allowResumeRemoval: false).Any(row => row.Command == ItemCommand.RemoveContinueWatching));
             Assert.True(ItemMenu.Supports(ItemCommand.RemoveContinueWatching, jellyfin: false, fnNas: true));
             foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin, MediaServerKind.Plex })

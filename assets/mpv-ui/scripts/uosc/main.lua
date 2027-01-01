@@ -238,7 +238,7 @@ defaults = {
 	--     只会让人点错；要看 mpv 的剪辑版本，≡ 菜单的「工具 → 剪辑版本」还在）。
 	-- 播放列表/目录导航、打开文件、单曲循环（宿主裁定连播归宿主）、流画质（外部脚本）不设。
 	controls =
-	'<video,audio>momoka-ui-prev,<video,audio>momoka-ui-next,button:momoka-stats,<has_danmaku>momoka-ui-danmaku,<has_danmaku>momoka-ui-danmaku-toggle,<has_chapter>chapters,<has_episodes>momoka-ui-episodes,<has_many_versions>momoka-ui-versions,space,<has_many_chapters>chapter-prev?上一章节,<video,audio>speed,<has_many_chapters>chapter-next?下一章节,space,<video,audio>subtitles,audio,gap:1,fullscreen',
+	'<video,audio>momoka-ui-prev,<video,audio>momoka-ui-next,button:momoka-stats,<has_danmaku>momoka-ui-danmaku,<has_danmaku>momoka-ui-danmaku-toggle,<has_chapter>chapters,<has_episodes>momoka-ui-episodes,<has_many_versions>momoka-ui-versions,space,<has_many_chapters>chapter-prev?上一章节,<video,audio>speed,<has_many_chapters>chapter-next?下一章节,space,<has_bitrates>momoka-ui-bitrates,<video,audio>subtitles,audio,gap:1,fullscreen',
 	controls_size = 32,
 	controls_margin = 8,
 	controls_spacing = 2,
@@ -712,6 +712,7 @@ state = {
 	-- （uosc 自己问不出 Emby 的媒体源表）。默认 false＝那颗「版本」按钮先不画：宿主在装载握手那一刻
 	-- 就会把真答案送过来（它能早答，是因为「播哪一条、这条有几版」在 mpv 起来之前就已经在它手上了）。
 	has_many_versions = false,
+	has_bitrates = false,
 	-- MOMOKA[episode-count] — 正在放的是不是单集，由宿主的 momoka-episode-count 消息写进来
 	-- （mpv 只看见一条文件，分不出电影与剧）。默认 false＝那颗「选集」按钮先不画：宿主在装载握手那一刻
 	-- 就会把真答案送过来。默认不画的另一面是「播电影时它不在屏上」（2026-09-26 用户令）。
@@ -1232,6 +1233,18 @@ bind_command('momoka-ui-episodes', function() momoka_notify('momoka-episodes', '
 -- MOMOKA[version] — 版本菜单向宿主要数据（momoka-versions → 宿主 open-menu 推回这一条目的媒体源）。
 -- 与上面三条同一个形状：绑定叫 momoka-ui-…，消息叫 momoka-…，两套名字不许同名。
 bind_command('momoka-ui-versions', function() momoka_notify('momoka-versions', '') end)
+-- MOMOKA[bitrate] 2026-12-30：只有宿主确认当前文件可转码才显示，切换文件或撤权即收起。
+bind_command('momoka-ui-bitrates', function()
+	if state.has_bitrates then momoka_notify('momoka-bitrates', 'open') end
+end)
+local function set_bitrates_available(value)
+	local available = value == 'yes'
+	if not available and Menu:is_open('bitrates') then Menu:close() end
+	if state.has_bitrates == available then return end
+	set_state('has_bitrates', available)
+	Elements:trigger('dispositions')
+end
+mp.register_script_message('momoka-bitrate-available', set_bitrates_available)
 -- MOMOKA[picture-menu] — 右键点画面呼出的「画面菜单」向宿主要数据（momoka-picture-menu → 宿主把
 -- PlayerMenuCatalog 那张树 open-menu 推回，与集成模式右键同一份）。右键/菜单键的绑定由宿主起播后经
 -- keybind 补上（config=no 之下 input.conf 不读、uosc 默认不绑键，见 MpvUi.MenuKeys）。同一个形状：绑定叫
@@ -1307,6 +1320,7 @@ mp.add_key_binding(nil, 'momoka-ui-danmaku', function()
 	if state.has_danmaku then mp.commandv('script-message', 'momoka-danmaku-menu', 'open') end
 end)
 mp.register_event('start-file', function()
+	set_bitrates_available('no')
 	state.danmaku_shown = false
 	if state.has_danmaku then set_state('has_danmaku', false); Elements:trigger('dispositions') end
 	update_danmaku_toggle()

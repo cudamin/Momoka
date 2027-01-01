@@ -12,6 +12,10 @@ class WindowsHdrSpecTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.text = SPEC.read_text(encoding="utf-8")
+        archive = DOCS / "archive/progress/PROGRESS-2026-12.md"
+        source = archive if archive.is_file() else DOCS.parent / "PROGRESS.md"
+        records = source.read_text(encoding="utf-8").split("\n## ")
+        cls.record, = (record for record in records if record.startswith("2026-12-15 Windows HDR 适配"))
 
     def test_document_map_points_to_task(self):
         index = (DOCS / "架构总览.md").read_text(encoding="utf-8")
@@ -54,8 +58,7 @@ class WindowsHdrSpecTests(unittest.TestCase):
         self.assertIn("实屏输出、Windows HDR 开启时的表现、独占管线和外部 mpv 均未验证", baseline)
 
     def test_branch_evidence_tracks_the_bounds_of_each_measurement(self):
-        progress = (DOCS.parent / "PROGRESS.md").read_text(encoding="utf-8")
-        record = progress.split("Windows HDR 适配（批次 ", 1)[1].split("\n## ", 1)[0]
+        record = self.record
         for evidence in ("red.log", "comparison.json", "模拟显示信息", "写入 0 次", "未验证实机开启 HDR"):
             self.assertIn(evidence, record)
         self.assertRegex(record, r"artifacts/hdr/standalone-\d+\.txt")
@@ -63,36 +66,26 @@ class WindowsHdrSpecTests(unittest.TestCase):
         self.assertIn("已选择开启，当前未生效", record)
         self.assertIn("模拟屏幕", record)
         self.assertRegex(record, r"artifacts/probes/\d{8}-\d{6}-settings-playback/summary\.json")
-        ledger = (DOCS / "待交付批次.md").read_text(encoding="utf-8")
-        batch = ledger.split(". Windows HDR 适配（", 1)[1].split("\n### ", 1)[0]
-        self.assertIn("Windows-HDR适配任务书.md#验收矩阵", batch)
-        self.assertIn("已选择开启，当前未生效", batch)
-        self.assertIn("已开启 HDR 的实屏信号", batch)
+        self.assertIn(SPEC.name, record)
+        self.assertIn("未验证实际 HDR 信号和切换恢复", record)
         structure = (DOCS / "源码结构.md").read_text(encoding="utf-8")
         self.assertIn("SettingsViewModel.Hdr.cs", structure)
 
-    def test_hdr_merge_has_a_distinct_batch_and_keeps_the_playback_checks(self):
-        ledger = (DOCS / "待交付批次.md").read_text(encoding="utf-8")
-        number = re.search(r"^### (\d+)\. Windows HDR 适配（", ledger, re.M).group(1)
-        self.assertEqual(len(re.findall(rf"^### {number}\. ", ledger, re.M)), 1)
-        progress = (DOCS.parent / "PROGRESS.md").read_text(encoding="utf-8")
-        self.assertIn(f"Windows HDR 适配（批次 {number}）", progress)
+    def test_hdr_merge_keeps_the_playback_checks(self):
+        self.assertIn("已合入本地 master，未推送、未发布", self.record)
         probe = (DOCS.parent / "src/Momoka.Shell/ShellNavigationProbe.cs").read_text(encoding="utf-8")
         for action in ("PlayerHdrPlaybackAsync", "PlayerSkipAsync"):
             self.assertEqual(len(re.findall(rf"CaseAsync\([^\n]+, {action}, \d+, section: ShellProbeSections\.Playback\)", probe)), 1)
 
     def test_window_recheck_separates_real_playback_from_unverified_hdr_signal(self):
-        progress = (DOCS.parent / "PROGRESS.md").read_text(encoding="utf-8")
-        batch = progress.split("Windows HDR 适配（批次 ", 1)[1].split("\n## ", 1)[0]
-        recheck = batch.split("日实窗复测。", 1)[1]
+        recheck = self.record.split("日实窗复测。", 1)[1]
         self.assertRegex(recheck, r"artifacts/hdr/supplement/pq-\d+\.txt")
         for phrase in ("两轮自动断言", "系统写入 0 次", "未测逐帧流畅度", "从主屏移至副屏再返回",
                        "独占自定义配置实播", "外部 mpv 仅验证规划", "未验证已生效的 HDR 信号"):
             self.assertIn(phrase, recheck)
-        ledger = (DOCS / "待交付批次.md").read_text(encoding="utf-8")
-        entry = ledger.split(". Windows HDR 适配（", 1)[1].split("\n### ", 1)[0]
-        self.assertIn("独占跨屏往返和自定义配置实播", entry)
-        self.assertIn("两屏实际均为 SDR", entry)
+        self.assertIn("两屏实际均为 SDR", recheck)
+        self.assertIn("artifacts/hdr/traverse/move1.log", recheck)
+        self.assertIn("artifacts/hdr/traverse/custom1.log", recheck)
 
     def test_system_switch_has_no_write_and_restoration_cases(self):
         matrix = self.text.split("### 验收矩阵\n")[1].split("\n### ")[0]

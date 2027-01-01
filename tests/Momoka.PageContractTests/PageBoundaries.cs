@@ -102,6 +102,10 @@ namespace Momoka.Shell.Views
 {
     internal sealed class MoviePilotSubscriptionHistoryView : Microsoft.UI.Xaml.FrameworkElement
     {
+        public MoviePilotSubscriptionHistoryView ViewModel => this;
+        public bool Busy { get; set; }
+        public int Reloads { get; private set; }
+        public Task ReloadAsync() { Reloads++; return Task.CompletedTask; }
         public Microsoft.UI.Xaml.Visibility Visibility { get; set; } = Microsoft.UI.Xaml.Visibility.Collapsed;
         public int Attaches { get; private set; }
         public int Detaches { get; private set; }
@@ -190,6 +194,10 @@ namespace Momoka.Shell.Views
 
     internal sealed class MoviePilotPopularViewModel
     {
+        public bool Loading { get; set; }
+        public bool LoadingMore { get; set; }
+        public int Retries { get; private set; }
+        public void Retry() => Retries++;
         public int Prepares { get; private set; }
         public int Releases { get; private set; }
         public string? Type { get; private set; }
@@ -279,6 +287,8 @@ namespace Momoka.Shell.Views
         internal bool ContractHistoryCanChooseType => History.CanChooseType;
         internal int ContractPopularMoreLoads => Popular.ViewModel.MoreLoads;
         internal SubscriptionLibraryTab ContractTab => _tab;
+        internal MoviePilotPopularViewModel ContractPopular => Popular.ViewModel;
+        internal MoviePilotSubscriptionHistoryView ContractHistory => History;
         internal Microsoft.UI.Xaml.Visibility ContractTabEmptyVisibility => TabEmptyVisibility();
         internal Microsoft.UI.Xaml.Visibility ContractTabLoadingVisibility => TabLoadingVisibility();
         internal void ContractClickTab(string tab)

@@ -926,6 +926,7 @@ internal static class Program
         SurfaceCleanupTests.Register();
         ShelfFocusTests.Register();
         ViewDebounceTests.Register();
+        PlayerChromeStripTests.Register();
         CardPreviewMotionTests.Register();
         BannerPointerGlowTests.Register();
         SidebarMotionTests.Register();
@@ -940,6 +941,8 @@ internal static class Program
         DecorativeMotionTests.Register();
         PosterPressTests.Register();
         LibraryMotionTests.Register();
+        ChevronMotionTests.Register();
+        SettingsSearchMarkerTests.Register();
         PageTabMotionTests.Register();
 
         var result = Run();

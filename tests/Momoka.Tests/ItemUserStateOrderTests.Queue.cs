@@ -1,6 +1,8 @@
 #if ITEM_USER_STATE_ORDER_FIXTURE
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Shell.Views;
+using Momoka.Emby;
+using Momoka.Media;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -9,6 +11,84 @@ internal static partial class ItemUserStateOrderTests
 {
     private static void RegisterQueueMenu()
     {
+        RegisterMenuVisibility();
+        Case("详情更多：从头开始与预告片同组，队列重排不引入连播或空组，关闭后不再重建", async () =>
+        {
+            await using var f = new ItemUserStateFixture();
+            var menu = ItemCommands.Show(f.Session, f.Shell, f.Owner, f.Card, position: null,
+                self: true, restart: () => { }, trailer: () => { });
+            try
+            {
+                foreach (var pending in new[] { false, true, false })
+                {
+                    f.Shell.HasPendingVideoQueue = pending;
+                    f.Shell.QueueChangedForFixture();
+                    Assert.True(menu.Items[0] is MenuFlyoutItem { Text: "从头开始" });
+                    Assert.True(menu.Items[1] is MenuFlyoutItem { Text: "预告片" });
+                    Assert.True(menu.Items[2] is MenuFlyoutSeparator);
+                    Assert.False(menu.Items.OfType<MenuFlyoutItem>().Any(row => row.Text == "连播"));
+                    Assert.Equal(pending, menu.Items[^1] is MenuFlyoutSubItem { Text: "本次播放队列" });
+                    Assert.False(menu.Items[^1] is MenuFlyoutSeparator);
+                    for (var i = 1; i < menu.Items.Count; i++)
+                        Assert.False(menu.Items[i - 1] is MenuFlyoutSeparator && menu.Items[i] is MenuFlyoutSeparator);
+                }
+                Assert.Equal(0, f.Handler.Count);
+            }
+            finally { menu.Hide(); }
+            var first = menu.Items[0];
+            f.Shell.QueueChangedForFixture();
+            Assert.True(ReferenceEquals(first, menu.Items[0]), "关闭后的菜单必须释放队列重建订阅");
+        });
+        Case("Jellyfin 真实卡片菜单：从这里播放后依次追加、下一项，队列失效后收起", async () =>
+        {
+            await using var f = new ItemUserStateFixture(kind: MediaServerKind.Jellyfin);
+            f.Shell.QueueAvailable = true;
+            var menu = ItemCommands.Show(f.Session, f.Shell, f.Owner, f.Card, position: null);
+            try
+            {
+                var rows = menu.Items.OfType<MenuFlyoutItem>().ToList();
+                var fromHere = rows.Single(row => row.Tag is ItemCommand.PlayAllFromHere);
+                var tail = rows.Single(row => row.Tag is ItemCommand.AppendToQueue);
+                var next = rows.Single(row => row.Tag is ItemCommand.PlayNext);
+                Assert.Equal(rows.IndexOf(fromHere) + 1, rows.IndexOf(tail));
+                Assert.Equal(rows.IndexOf(tail) + 1, rows.IndexOf(next));
+                tail.ClickForFixture();
+                next.ClickForFixture();
+                f.Shell.QueueAvailable = false;
+                f.Shell.QueueChangedForFixture();
+                await ItemUserStateContext.UntilAsync(() => !menu.Items.OfType<MenuFlyoutItem>()
+                    .Any(row => row.Tag is ItemCommand.AppendToQueue or ItemCommand.PlayNext), "队列项未收起");
+                next.ClickForFixture();
+                Assert.Equal(2, f.Shell.Queued.Count);
+                Assert.False(f.Shell.Queued[0].Next);
+                Assert.True(f.Shell.Queued[1].Next);
+                Assert.Equal(0, f.Handler.Count);
+            }
+            finally { menu.Hide(); }
+        });
+        Case("飞牛人物更多：权限撤回后空菜单收起，恢复后重新打开", async () =>
+        {
+            await using var f = new ItemUserStateFixture(type: EmbyItemType.Person, kind: MediaServerKind.FnNas);
+            f.Shell.Permissions = new(IsAdministrator: true);
+            var menu = ItemCommands.Show(f.Session, f.Shell, f.Owner, f.Card, position: null, self: true);
+            Assert.True(menu.OpenForFixture);
+            Assert.True(menu.Items.OfType<MenuFlyoutItem>().Any(row => row.Tag is ItemCommand.EditMetadata));
+            f.Shell.Permissions = new(IsAdministrator: false);
+            typeof(EmbySession).GetMethod("NotifyPermissionsChanged", System.Reflection.BindingFlags.Instance
+                | System.Reflection.BindingFlags.NonPublic)!.Invoke(f.Session, [f.Scope]);
+            await ItemUserStateContext.UntilAsync(() => !menu.OpenForFixture, "权限撤回后空菜单没有关闭");
+            Assert.Equal(0, menu.Items.Count, "关闭空菜单时必须清除旧管理员行");
+            Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, f.Card.MoreVisibility);
+            var hidden = ItemCommands.Show(f.Session, f.Shell, f.Owner, f.Card, position: null, self: true);
+            Assert.False(hidden.OpenForFixture);
+            Assert.Equal(0, hidden.Items.Count);
+            f.Shell.Permissions = new(IsAdministrator: true);
+            var restored = ItemCommands.Show(f.Session, f.Shell, f.Owner, f.Card, position: null, self: true);
+            Assert.True(restored.OpenForFixture);
+            Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, f.Card.MoreVisibility);
+            Assert.True(restored.Items.OfType<MenuFlyoutItem>().Any(row => row.Tag is ItemCommand.EditMetadata));
+            restored.Hide();
+        });
         Case("batch5 actual card menu hides unavailable queue and wires next/tail separately", async () =>
         {
             await using var f = new ItemUserStateFixture();

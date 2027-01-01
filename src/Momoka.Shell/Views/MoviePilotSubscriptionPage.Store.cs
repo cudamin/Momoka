@@ -15,7 +15,7 @@ public sealed partial class MoviePilotSubscriptionPage
         // 在中等宽度下图高已独立于简介行数。进入图底渐隐带后逐步放开行宽上限。
         var limit = StoreBackdropStyle.OverviewWidth(HeroOverviewText, StoreAmbient);
         // 取图时环境底尚未排版。按同一坐标原点和预定图高算渐隐带，避免图到后简介突然少一行。
-        if (MediaViewModel.Plain && !_accessibility.HighContrast && HeroOverviewText.IsLoaded && HeroOverviewText.ActualHeight > 0
+        if (!_accessibility.HighContrast && HeroOverviewText.IsLoaded && HeroOverviewText.ActualHeight > 0
             && (MediaViewModel.BackdropPending || (MediaViewModel.Backdrop is not null && StoreAmbient.ActualHeight == 0))
             && DetailHero.OverviewBelowBackdrop(HeroOverviewText.TransformToVisual(StoreScrollContent).TransformPoint(default).Y,
                 HeroOverviewText.LineHeight, MediaViewModel.StoreAmbientHeight))
@@ -32,7 +32,7 @@ public sealed partial class MoviePilotSubscriptionPage
         StoreScrollContent.MaxWidth = double.PositiveInfinity;
         StoreScrollContent.HorizontalAlignment = HorizontalAlignment.Stretch;
         StoreScrollContent.Width = double.NaN;
-        var storeShown = MediaViewModel.Plain && MediaViewModel.Backdrop is not null && !_accessibility.HighContrast;
+        var storeShown = MediaViewModel.Backdrop is not null && !_accessibility.HighContrast;
         // 预告片盖满视口时只收起剧照，环境底继续垫在视频下面；起播淡入还没盖满时剧照仍留在底下。
         StoreBackdrop.Visibility = storeShown && !TrailerCoversBackdrop ? Visibility.Visible : Visibility.Collapsed;
         // 左上角那道淡墨跟着装饰背景同进同退（复刻媒体详情页商店档，2026-11-17）：背景不在时它没有东西可压。
@@ -75,8 +75,8 @@ public sealed partial class MoviePilotSubscriptionPage
         StoreBackdropAcrylic.Opacity = 0.76 * (1 - transition * transition);
         StoreBackdropAcrylic.Width = StoreBackdrop.Width;
         StoreBackdropAcrylic.Height = StoreBackdrop.Height;
-        StoreBackdropAcrylic.Visibility = MediaViewModel.Plain && width is > 0 and < DetailHero.StoreWideFloor
-            && MediaViewModel.Backdrop is not null && !_accessibility.HighContrast ? Visibility.Visible : Visibility.Collapsed;
+        StoreBackdropAcrylic.Visibility = storeShown && width is > 0 and < DetailHero.StoreWideFloor
+            ? Visibility.Visible : Visibility.Collapsed;
         // 右侧剧照／预告在宽版式里带圆角，窄窗铺满整幅时保持直角（同媒体详情页）。
         var previewCorner = MediaViewModel.StoreWide
             ? (CornerRadius)Application.Current.Resources["EgCardCornerRadius"] : default(CornerRadius);
