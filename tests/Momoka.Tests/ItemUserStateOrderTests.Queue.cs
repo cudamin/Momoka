@@ -39,6 +39,46 @@ internal static partial class ItemUserStateOrderTests
             f.Shell.QueueChangedForFixture();
             Assert.True(ReferenceEquals(first, menu.Items[0]), "关闭后的菜单必须释放队列重建订阅");
         });
+        Case("详情菜单四种重排保留从头开始和预告的按钮身份、图标与关闭保护", async () =>
+        {
+            await using var f = new ItemUserStateFixture();
+            f.Card.Item.Genres.Add("动画");
+            var restarts = 0;
+            var previews = 0;
+            var menu = ItemCommands.Show(f.Session, f.Shell, f.Owner, f.Card, null,
+                self: true, restart: () => restarts++, trailer: () => previews++);
+            var stale = new List<MenuFlyoutItem>();
+            for (var step = 0; step < 4; step++)
+            {
+                if (step == 1)
+                {
+                    f.Shell.MoviePilotEnabled = true;
+                    f.Shell.MoviePilotChangedForFixture();
+                    Assert.True(menu.Items.Any(row => row.Tag is ItemCommand.MoviePilotVersions));
+                }
+                if (step == 2) Notify(f, "NotifyPermissionsChanged", f.Scope);
+                if (step == 3)
+                {
+                    f.Shell.HasPendingVideoQueue = true;
+                    f.Shell.QueueChangedForFixture();
+                    Assert.True(menu.Items[^1] is MenuFlyoutSubItem { Text: "本次播放队列" });
+                }
+                var restart = (MenuFlyoutItem)menu.Items[0];
+                var trailer = (MenuFlyoutItem)menu.Items[1];
+                Assert.Equal(("从头开始", "DetailRestartMenuItem", "\uE892"), (restart.Text, restart.AutomationId, restart.Icon!.Glyph));
+                Assert.Equal(("预告片", "DetailTrailerMenuItem", "\uE786"), (trailer.Text, trailer.AutomationId, trailer.Icon!.Glyph));
+                Assert.True(restart.Tag is null && trailer.Tag is null);
+                restart.ClickForFixture();
+                trailer.ClickForFixture();
+                Assert.Equal((step + 1, step + 1), (restarts, previews));
+                stale.Add(restart);
+                stale.Add(trailer);
+            }
+            menu.Hide();
+            foreach (var row in stale) row.ClickForFixture();
+            Assert.Equal((4, 4), (restarts, previews));
+            Assert.Equal(0, f.Handler.Count);
+        });
         Case("Jellyfin 真实卡片菜单：从这里播放后依次追加、下一项，队列失效后收起", async () =>
         {
             await using var f = new ItemUserStateFixture(kind: MediaServerKind.Jellyfin);

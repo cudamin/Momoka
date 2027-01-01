@@ -23,12 +23,18 @@ internal static class DetailMenuTests
         Test("详情更多：初开、可用性、权限和队列重建都保留从头开始与预告片", () =>
         {
             var commands = Source("Views/ItemCommands.cs");
-            var callers = commands.Split('\n').Where(line =>
-                line.Contains("var menu = Build(", StringComparison.Ordinal)
-                || line.Contains("var rows = Rows(", StringComparison.Ordinal)
-                || line.Contains("Apply(menu, Rows(", StringComparison.Ordinal)).ToArray();
-            Assert.True(callers.Length >= 5, "初开、Build、可用性、权限与队列重建路径未全部找到");
-            foreach (var caller in callers) Assert.Contains("self, restart, trailer", caller);
+            Assert.Contains("var menu = Build(session, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer", commands);
+            Assert.Contains("var rows = Rows(shell, owner, card, siblings, changed, removed, watched, canContinue, select, self, restart, trailer", commands);
+            Assert.Contains("CurrentRows() => Rows(shell, owner, card, siblings, changed, removed, watched,", commands);
+            Assert.Contains("CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible,", commands);
+            Assert.Contains("var rows = CurrentRows();", commands);
+            Assert.Contains("if (source.Key == card.Scope?.Key) QueueChanged(sender, EventArgs.Empty);", commands);
+            Assert.Contains("if (CanContinue()) Apply(menu, CurrentRows());", commands);
+            foreach (var eventName in new[] { "MoviePilotAvailabilityChanged", "PermissionsChanged", "VideoQueueChanged" })
+            {
+                Assert.Equal(2, commands.Split(eventName + " +=").Length);
+                Assert.Equal(2, commands.Split(eventName + " -=").Length);
+            }
         });
 
         Test("详情更多：探针从真实按钮打开，不改写偏好，集列表标题无连播占位", () =>

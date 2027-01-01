@@ -199,14 +199,10 @@ internal static partial class ItemCommands
         var menu = Build(session, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible);
         if (presenterStyle is not null) menu.MenuFlyoutPresenterStyle = presenterStyle;
         if (menu.Items.Count == 0) return menu;
-        menu.Closed += (_, _) =>
-        {
-            Interlocked.Exchange(ref invalidated, 1);
-            closed = true;
-            if (pendingResume is not { } item) return;
-            pendingResume = null;
-            resumeRemoved?.Invoke(item);
-        };
+        string? animeIdentity = null;
+        List<MenuFlyoutItemBase> CurrentRows() => Rows(shell, owner, card, siblings, changed, removed, watched,
+            CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible,
+            animeIdentity is not null && animeIdentity == card.Item.IdentityKey);
 
         // 季、集的 Genres 常留在所属剧集上，菜单打开后只补查这一份元数据。
         // 不把父级类型塞回 EmbyItem，且关菜单、换账号或断线后不再插入迟到的行。
@@ -220,22 +216,17 @@ internal static partial class ItemCommands
                 !Momoka.AniBt.AniBtEligibility.Supports(card.Item) || Momoka.AniBt.AniBtEligibility.HasGenre(card.Item)) return;
             var lifetime = genreLifetime = new CancellationTokenSource();
             var original = card.Item;
+            var identity = original.IdentityKey;
             try
             {
                 if (!CanContinue()) return;
                 var eligible = await scope.ExecuteAsync((client, token) =>
                     Momoka.AniBt.AniBtEligibility.ResolveAsync(client, original, token), lifetime.Token);
-                if (!CanContinue() || !eligible || lifetime.IsCancellationRequested || !scope.IsAvailable || !card.IsCurrent || card.Item.IdentityKey != original.IdentityKey || !shell.MoviePilotEnabled || !shell.AniBtEnabled) return;
-                var plan = ItemMenu.For(original, scope.Connection.Capabilities, moviePilotEnabled: true, animeGenre: true,
-                    aniBtScrapeAvailable: scope.IsCurrent,
-                    moviePilotManagementAvailable: shell.MoviePilotMediaManagementEnabled,
-                    moviePilotSmartAvailable: shell.MoviePilotSmartReorganizeEnabled,
-                    permissions: shell.MenuPermissionsFor(scope), aniBtEnabled: shell.AniBtEnabled,
-                    allowResumeRemoval: card.AllowResumeRemoval, collectionMembership: card.CollectionMembership,
-                    listContext: playFromHere?.Invoke(card) is { Count: > 0 },
-                    canQueue: card.IsCurrent && shell.CanQueueVideo(card.Item),
-                    serverVersion: scope.Connection.ServerVersion,
-                    plexMenu: shell.PlexMenuFor(scope));
+                if (!CanContinue() || !eligible || lifetime.IsCancellationRequested || !scope.IsAvailable
+                    || card.Item.IdentityKey != identity || !shell.MoviePilotEnabled || !shell.AniBtEnabled) return;
+                // 补读结果只属于当前菜单。权限或队列重排仍用这份类型，不能把它误判为搜索能力丢失。
+                animeIdentity = identity;
+                var plan = DisplayPlan(shell, card, self, playFromHere?.Invoke(card) is { Count: > 0 }, false, animeGenre: true);
                 var versions = menu.Items.OfType<MenuFlyoutItem>().FirstOrDefault(row => row.Tag is ItemCommand.MoviePilotVersions);
                 if (versions is not null)
                     menu.Items[menu.Items.IndexOf(versions)] =
@@ -252,8 +243,6 @@ internal static partial class ItemCommands
             catch (OperationCanceledException) { }
             catch (Exception error) { Log.Info("anibt", $"无法核对动画类型：{Failure.Describe(error)}"); }
         }
-        menu.Closed += (_, _) => { genreLifetime?.Cancel(); genreLifetime?.Dispose(); };
-        menu.Opened += (_, _) => ResolveGenre();
 
         // MoviePilot 的可用性和媒体管理能力是两趟异步探测，开机后要几秒才回来，「更多」很可能在那之前就打开了。
         // 能力增加时原地重排、把迟到的行补上；只有 MP 入口要失去（掉线、失权）才收起整张菜单 —— 那几行点下去
@@ -261,7 +250,10 @@ internal static partial class ItemCommands
         // 服务器权限探测迟到而收起的那几条也不该连累整张菜单。
         void AvailabilityChanged(object? sender, EventArgs args)
         {
-            var rows = Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible);
+            if (!CanContinue()) return;
+            WatchSource();
+            if (!CanContinue()) return;
+            var rows = CurrentRows();
             var before = MoviePilotCommands(menu.Items);
             var after = MoviePilotCommands(rows);
             if (before.SetEquals(after)) return;
@@ -274,61 +266,59 @@ internal static partial class ItemCommands
             Apply(menu, rows);
             ResolveGenre();
         }
-        menu.Opened += (_, _) =>
-        {
-            shell.MoviePilotAvailabilityChanged += AvailabilityChanged;
-            AvailabilityChanged(null, EventArgs.Empty);
-        };
-        menu.Closed += (_, _) => shell.MoviePilotAvailabilityChanged -= AvailabilityChanged;
         void PermissionsChanged(object? sender, EmbySessionScope source)
         {
-            if (source.Key != card.Scope?.Key) return;
-            owner.DispatcherQueue.TryEnqueue(() =>
-            {
-                if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible));
-            });
+            if (source.Key == card.Scope?.Key) QueueChanged(sender, EventArgs.Empty);
         }
-        menu.Opened += (_, _) => session.PermissionsChanged += PermissionsChanged;
-        menu.Closed += (_, _) => session.PermissionsChanged -= PermissionsChanged;
         void QueueChanged(object? sender, EventArgs args) => owner.DispatcherQueue.TryEnqueue(() =>
         {
-            if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible));
+            if (CanContinue()) Apply(menu, CurrentRows());
         });
-        menu.Opened += (_, _) => shell.VideoQueueChanged += QueueChanged;
-        menu.Closed += (_, _) => shell.VideoQueueChanged -= QueueChanged;
 
-        // AniBT identification still belongs to the default management source, unlike independent searches.
-        // Keep an open menu from advertising a now-inapplicable action; reopening recomputes the rows.
-        if (shell.MoviePilotEnabled && shell.AniBtEnabled && card.Scope is { IsAvailable: true } menuScope
-            && Momoka.AniBt.AniBtEligibility.Supports(card.Item)
-            && ItemMenu.Supports(ItemCommand.AniBtScrape, menuScope.Connection.Capabilities))
+        // 识别绑定管理来源，独立搜索不受此限。连接晚到时也要在补出入口前开始监听。
+        var currentAtBuild = card.Scope?.IsCurrent;
+        var watchingSource = false;
+        void WatchSource()
         {
-            var currentAtBuild = menuScope.IsCurrent;
-            var open = false;
-            void SourcesChanged(object? sender, EventArgs args)
-            {
-                // Latch ownership loss at the notification, not after a queued A -> B -> A round trip.
-                if (!menuScope.IsAvailable || menuScope.IsCurrent != currentAtBuild)
-                    Interlocked.Exchange(ref invalidated, 1);
-                owner.DispatcherQueue.TryEnqueue(() =>
-                {
-                    if (open && !CanContinue()) menu.Hide();
-                });
-            }
-            menu.Opened += (_, _) =>
-            {
-                // An earlier Opened handler may already have closed this one-use menu on disconnect.
-                if (!CanContinue()) return;
-                open = true;
-                session.SourcesChanged += SourcesChanged;
-                SourcesChanged(null, EventArgs.Empty);
-            };
-            menu.Closed += (_, _) =>
-            {
-                open = false;
-                session.SourcesChanged -= SourcesChanged;
-            };
+            if (watchingSource || !shell.MoviePilotEnabled || !shell.AniBtEnabled
+                || card.Scope is not { } scope || !Momoka.AniBt.AniBtEligibility.Supports(card.Item)
+                || !ItemMenu.Supports(ItemCommand.AniBtScrape, scope.Connection.Capabilities)) return;
+            watchingSource = true;
+            session.SourcesChanged += SourcesChanged;
+            SourcesChanged(null, EventArgs.Empty);
         }
+        void SourcesChanged(object? sender, EventArgs args)
+        {
+            // 在通知当下锁住失效状态，切走又切回也不能让排队中的旧命令恢复。
+            if (card.Scope is { IsAvailable: true } scope && scope.IsCurrent == currentAtBuild) return;
+            if (Interlocked.Exchange(ref invalidated, 1) == 0)
+                owner.DispatcherQueue.TryEnqueue(() => { if (!closed) menu.Hide(); });
+        }
+        menu.Opened += (_, _) =>
+        {
+            if (!CanContinue()) return;
+            shell.MoviePilotAvailabilityChanged += AvailabilityChanged;
+            session.PermissionsChanged += PermissionsChanged;
+            shell.VideoQueueChanged += QueueChanged;
+            // 核对可用性可能同步关闭菜单，之后不能再挂事件或启动请求。
+            AvailabilityChanged(null, EventArgs.Empty);
+            if (CanContinue()) ResolveGenre();
+        };
+        menu.Closed += (_, _) =>
+        {
+            if (closed) return;
+            Interlocked.Exchange(ref invalidated, 1);
+            closed = true;
+            shell.MoviePilotAvailabilityChanged -= AvailabilityChanged;
+            session.PermissionsChanged -= PermissionsChanged;
+            shell.VideoQueueChanged -= QueueChanged;
+            if (watchingSource) session.SourcesChanged -= SourcesChanged;
+            genreLifetime?.Cancel();
+            genreLifetime?.Dispose();
+            if (pendingResume is not { } item) return;
+            pendingResume = null;
+            resumeRemoved?.Invoke(item);
+        };
 
         if (position is { } point) menu.ShowAt(owner, new FlyoutShowOptions { Position = point });
         else if (showAtAnchor is not null) showAtAnchor(menu, owner);
@@ -381,12 +371,12 @@ internal static partial class ItemCommands
             && (row.Command != ItemCommand.RemoveFromLibrary || shell.FnNasRemovalAvailable));
 
     private static IReadOnlyList<ItemMenuEntry> DisplayPlan(IShellActions shell, CardItem card,
-        bool self, bool listContext, bool canSelect)
+        bool self, bool listContext, bool canSelect, bool animeGenre = false)
     {
         var scope = card.Scope;
         var capabilities = scope?.Connection.Capabilities ?? ServerCapabilitiesProfile.Default;
         var plan = ItemMenu.For(card.Item, capabilities,
-            moviePilotEnabled: shell.MoviePilotEnabled, aniBtScrapeAvailable: scope?.IsCurrent == true,
+            moviePilotEnabled: shell.MoviePilotEnabled, animeGenre: animeGenre, aniBtScrapeAvailable: scope?.IsCurrent == true,
             moviePilotManagementAvailable: shell.MoviePilotMediaManagementEnabled,
             moviePilotSmartAvailable: shell.MoviePilotSmartReorganizeEnabled,
             permissions: scope is null ? default : shell.MenuPermissionsFor(scope),
@@ -417,12 +407,13 @@ internal static partial class ItemCommands
         Action? trailer = null,
         Action<CardItem>? resumeRemoved = null,
         Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
-        IReadOnlyList<CardItem>? visible = null)
+        IReadOnlyList<CardItem>? visible = null,
+        bool animeGenre = false)
     {
         var rows = new List<MenuFlyoutItemBase>(16);
         var fromHere = playFromHere?.Invoke(card);
         var canSelect = select?.Invoke(card) is not null;
-        var display = DisplayPlan(shell, card, self, fromHere is { Count: > 0 }, canSelect);
+        var display = DisplayPlan(shell, card, self, fromHere is { Count: > 0 }, canSelect, animeGenre);
 
         // 详情页的播放操作保留用户选择的版本、音轨和字幕。
         if (restart is not null)
