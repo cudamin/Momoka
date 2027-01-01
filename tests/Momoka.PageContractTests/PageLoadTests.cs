@@ -16,6 +16,10 @@ internal static class PageLoadTests
             var doc = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
             Assert.Contains("先交接当前请求，再同步取消旧请求", doc);
             Assert.Contains("LoadGeneration.cs", doc);
+            Assert.Contains("队列保留当时的分页记录与来源", doc);
+            var page = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "MusicLibraryPage.xaml.cs"));
+            Assert.Contains("var queue = ViewModel.CaptureQueue()", page);
+            Assert.Contains("shell.PlayMusicAsync(card.Item, queue.Displayed, queue.Load)", page);
             var music = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ViewModels", "MusicLibraryViewModel.cs"));
             Assert.DoesNotContain("LoadGeneration", music);
             Assert.Contains("EndLoad(token)", music);

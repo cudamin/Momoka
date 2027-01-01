@@ -5,7 +5,6 @@ using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Music;
 using Momoka.Shell.Localization;
-using Momoka.Shell.Views;
 using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
@@ -15,11 +14,7 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
     private EmbySessionScope? _scope;
     private EmbyImageStore? _images;
     private LibraryRequest? _request;
-    private bool _active;
-    private int _offset;
-    private string _loadedSearch = "";
-    private MusicSection _loadedSection;
-    private bool _insideAlbum;
+    private MusicPage? _next;
     private string _playingKey = "";
 
     public ObservableCollection<CardItem> Rows { get; } = [];
@@ -28,7 +23,7 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TrackViewVisibility), nameof(WallVisibility))]
     public partial MusicSection Section { get; set; }
-    [ObservableProperty] public partial bool MoreAvailable { get; set; }
+    public bool MoreAvailable => _next.HasValue;
     [ObservableProperty] public partial string CountLabel { get; set; } = "";
     [ObservableProperty] public partial Visibility TabsVisibility { get; set; }
     [ObservableProperty] public partial Visibility EmptyVisibility { get; set; } = Visibility.Collapsed;
@@ -50,20 +45,32 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
 
     internal void Attach(LibraryRequest request, EmbySession session, EmbyImageStore images)
     {
+        // Frame 复用页面时，首帧等候期间也不能显示上一来源的行或继续翻它的页。
+        if (_request is not null) Release();
+        if (Rows.Count > 0) Rows.Clear();
+        CountLabel = "";
+        ColumnHeaderVisibility = EmptyVisibility = Visibility.Collapsed;
         _request = request;
         _scope = request.Source ?? session.Capture();
         _images = images;
-        _active = true;
         Busy = false;
         IsReady = false;
-        _insideAlbum = request.MusicContainerType == EmbyItemType.MusicAlbum;
         Title = request.Title;
         Search = request.SearchTerm ?? "";
         Section = MusicSection.Tracks;
-        TabsVisibility = request.MusicContainerType is null ? Visibility.Visible : Visibility.Collapsed;
-        FavoriteTabVisibility = _scope.Connection.Capabilities.UsesSectionCatalog ? Visibility.Collapsed : Visibility.Visible;
-        SearchVisibility = (_scope.Connection.Capabilities.UsesMusicCatalog || _scope.Connection.Capabilities.UsesSectionCatalog) && request.MusicContainerType is not null
-            ? Visibility.Collapsed : Visibility.Visible;
+        var capabilities = _scope.Capabilities;
+        TabsVisibility = Show(request.MusicContainerType is null);
+        FavoriteTabVisibility = Show(!capabilities.UsesSectionCatalog);
+        UpdateSearch(capabilities, request);
+    }
+
+    private bool UpdateSearch(ServerCapabilitiesProfile capabilities, LibraryRequest request)
+    {
+        var excluded = capabilities.UsesMusicCatalog && Section == MusicSection.Favorites
+            || capabilities.UsesSectionCatalog && Section == MusicSection.Playlists;
+        var container = request.MusicContainerType is not null && (capabilities.UsesMusicCatalog || capabilities.UsesSectionCatalog);
+        SearchVisibility = Show(!container && !excluded);
+        return !excluded;
     }
 
     /// <summary>
@@ -77,103 +84,93 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
             row.IsPlaying = _playingKey.Length > 0 && row.Item.IdentityKey == _playingKey;
     }
 
-    public override Task ReloadAsync() => LoadAsync(reset: true, Search);
-    internal Task LoadMoreAsync() => MoreAvailable ? LoadAsync(reset: false, _loadedSearch) : Task.CompletedTask;
+    public override Task ReloadAsync() => LoadAsync();
+    internal Task LoadMoreAsync() => _next is { } page && !Busy ? LoadAsync(more: page) : Task.CompletedTask;
+    internal Task<bool> SelectAsync(MusicSection section) => LoadAsync(section);
 
-    internal Func<CancellationToken, Task<IReadOnlyList<EmbyItem>>> CaptureQueueLoader()
+    // 列表和独立队列沿同一条件翻页。即使返回非歌曲，偏移也按服务实际返回的条目数前进。
+    private readonly record struct MusicPage(MusicSection Section, string Search, int Offset = 0)
+    {
+        public Task<ItemsResult> ReadAsync(EmbySessionScope scope, LibraryRequest request, CancellationToken token)
+        {
+            var query = MusicCatalog.Query(request.MusicRootId ?? request.ParentId,
+                request.MusicContainerType is null ? null : request.ParentId,
+                request.MusicContainerType, Section, Offset, Search);
+            return scope.ExecuteAsync((client, cancellation) => client.GetItemsAsync(query, cancellation), token);
+        }
+
+        public MusicPage? Next(ItemsResult page)
+        {
+            var offset = Offset + page.Items.Count;
+            return page.Items.Count > 0 && offset < page.TotalRecordCount ? this with { Offset = offset } : null;
+        }
+    }
+
+    internal (IReadOnlyList<EmbyItem> Displayed, Func<CancellationToken, Task<IReadOnlyList<EmbyItem>>> Load) CaptureQueue()
     {
         var scope = _scope ?? throw new InvalidOperationException("音乐来源尚未连接");
         var request = _request ?? throw new InvalidOperationException("音乐页面已离开");
-        var section = _loadedSection;
-        var search = _loadedSearch;
-        // 点歌时固定已显示的曲目和服务端偏移，离开页面后由播放队列独立补读剩余页。
+        // 点歌只拍一次快照。离开页面后队列补读不能再看页面的搜索框、行或分区。
         var displayed = Tracks;
-        var loaded = _offset;
-        var more = MoreAvailable;
-        return async token =>
+        var next = _next;
+        return (displayed, async token =>
         {
             scope.ThrowIfUnavailable();
             token.ThrowIfCancellationRequested();
-            if (!more) return displayed;
+            if (next is null) return displayed;
             var items = new List<EmbyItem>(displayed);
-            var offset = loaded;
-            while (true)
+            var cursor = next;
+            while (cursor is { } page)
             {
-                var query = MusicCatalog.Query(request.MusicRootId ?? request.ParentId,
-                    request.MusicContainerType is null ? null : request.ParentId,
-                    request.MusicContainerType, section, offset, search);
-                var page = await scope.ExecuteAsync((client, cancellation) => client.GetItemsAsync(query, cancellation), token);
+                var result = await page.ReadAsync(scope, request, token);
                 scope.ThrowIfUnavailable();
                 token.ThrowIfCancellationRequested();
-                foreach (var item in page.Items.Where(item => MusicCatalog.IsAudio(item.Type))) { scope.Bind(item); items.Add(item); }
-                offset += page.Items.Count;
-                if (page.Items.Count == 0 || offset >= page.TotalRecordCount) break;
+                items.AddRange(result.Items.Where(item => MusicCatalog.IsAudio(item.Type)));
+                cursor = page.Next(result);
             }
             return items;
-        };
-    }
-
-    internal Task<bool> SelectAsync(MusicSection section)
-    {
-        Section = section;
-        if (_scope?.Connection.Capabilities.UsesMusicCatalog == true)
-        {
-            SearchVisibility = section == MusicSection.Favorites || _request?.MusicContainerType is not null
-                ? Visibility.Collapsed : Visibility.Visible;
-            if (section == MusicSection.Favorites) Search = "";
-        }
-        if (_scope?.Connection.Capabilities.UsesSectionCatalog == true)
-        {
-            SearchVisibility = section == MusicSection.Playlists || _request?.MusicContainerType is not null
-                ? Visibility.Collapsed : Visibility.Visible;
-            if (section == MusicSection.Playlists) Search = "";
-        }
-        return LoadAsync(reset: true, Search);
+        });
     }
 
     // 只有本次请求真正交付的初始内容才能触发分区入场。切回同名分区时，前一次请求也已经过期。
-    private async Task<bool> LoadAsync(bool reset, string search)
+    private async Task<bool> LoadAsync(MusicSection? selected = null, MusicPage? more = null)
     {
-        if (!_active || _scope is not { IsAvailable: true } scope || _request is not { } request || _images is null) return false;
-        if (!reset && Busy) return false;
+        if (_scope is not { IsAvailable: true } scope || _request is not { } request || _images is null) return false;
         var token = BeginLoad();
         if (!Live()) return false;
-        if (reset)
+        if (selected is { } section)
         {
-            foreach (var row in Rows) row.AbandonPoster();
-            Rows.Clear();
-            _offset = 0;
-            CountLabel = "";
-            MoreAvailable = false;
-            ColumnHeaderVisibility = Visibility.Collapsed;
-            EmptyVisibility = Visibility.Collapsed;
+            Section = section;
+            if (!Live()) return false;
+            if (!UpdateSearch(scope.Capabilities, request) && Live()) Search = "";
         }
-        var section = reset ? Section : _loadedSection;
-        var query = MusicCatalog.Query(request.MusicRootId ?? request.ParentId,
-            request.MusicContainerType is null ? null : request.ParentId,
-            request.MusicContainerType, section, _offset, search);
+        var page = more ?? new MusicPage(Section, Search);
+        if (more is null)
+        {
+            if (!Live()) return false;
+            foreach (var row in Rows)
+            {
+                row.AbandonPoster();
+                if (token.IsCancellationRequested) return false;
+            }
+            Rows.Clear();
+            UpdatePaging(null);
+        }
+        if (!Live()) return false;
         try
         {
-            var result = await scope.ExecuteAsync((client, cancellation) => client.GetItemsAsync(query, cancellation), token);
+            var result = await page.ReadAsync(scope, request, token);
             if (!Live()) return false;
-            _loadedSearch = query.SearchTerm ?? "";
-            _loadedSection = section;
-            _offset += result.Items.Count;
-            var wall = MusicCatalog.UsesCoverWall(section);
+            var wall = MusicCatalog.UsesCoverWall(page.Section);
+            var album = request.MusicContainerType == EmbyItemType.MusicAlbum;
             foreach (var item in result.Items)
             {
-                scope.Bind(item);
-                Rows.Add(wall
-                    ? new CardItem(item, _images, MusicCatalog.WallTileWidth, aspect: 1,
-                        subtitle: MusicCatalog.WallSubtitle(item), indicators: false)
-                    : new CardItem(item, _images, MusicCatalog.TrackArtWidth, aspect: 1,
-                        subtitle: MusicCatalog.RowSubtitle(item, _insideAlbum), indicators: false)
-                    { IsPlaying = _playingKey.Length > 0 && item.IdentityKey == _playingKey });
+                Rows.Add(new CardItem(item, _images, wall ? MusicCatalog.WallTileWidth : MusicCatalog.TrackArtWidth, aspect: 1,
+                    subtitle: wall ? MusicCatalog.WallSubtitle(item) : MusicCatalog.RowSubtitle(item, album), indicators: false)
+                { IsPlaying = !wall && _playingKey.Length > 0 && item.IdentityKey == _playingKey });
+                if (token.IsCancellationRequested) return false;
             }
-            MoreAvailable = result.Items.Count > 0 && _offset < result.TotalRecordCount;
-            CountLabel = MusicCatalog.CountLabel(_loadedSection, result.TotalRecordCount);
-            ColumnHeaderVisibility = Show(!wall && Rows.Count > 0);
-            EmptyVisibility = Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdatePaging(page.Next(result), result.TotalRecordCount);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested || !scope.IsAvailable) { return false; }
         catch (Exception error)
@@ -185,15 +182,30 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
         {
             if (Live()) EndLoad(token);
         }
-
         return Live();
 
-        bool Live() => _active && IsCurrent(token) && ReferenceEquals(_scope, scope) && scope.IsAvailable;
+        bool Live() => IsCurrent(token) && ReferenceEquals(_request, request) && ReferenceEquals(_scope, scope) && scope.IsAvailable;
+
+        void UpdatePaging(MusicPage? next, int? total = null)
+        {
+            if (Live()) SetNext(next);
+            if (Live()) CountLabel = total is int count ? MusicCatalog.CountLabel(Section, count) : "";
+            if (Live()) ColumnHeaderVisibility = Show(Rows.Count > 0 && !MusicCatalog.UsesCoverWall(Section));
+            if (Live()) EmptyVisibility = Show(total.HasValue && Rows.Count == 0);
+        }
+    }
+
+    private void SetNext(MusicPage? page)
+    {
+        var wasAvailable = MoreAvailable;
+        _next = page;
+        if (wasAvailable != MoreAvailable) OnPropertyChanged(nameof(MoreAvailable));
     }
 
     internal void Release()
     {
-        _active = false;
+        _request = null;
+        SetNext(null);
         Cancel();
         foreach (var row in Rows) row.AbandonPoster();
     }
