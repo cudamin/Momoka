@@ -196,13 +196,21 @@ internal static partial class ItemCommands
             else pendingResume = item;
         }
         Action<CardItem>? refreshResume = resumeRemoved is null ? null : ResumeChanged;
-        var menu = Build(session, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible);
+        string? animeIdentity = null;
+        bool IsAnime() => animeIdentity is not null && animeIdentity == card.Item.IdentityKey;
+        MenuFlyout Rebuild(MenuFlyout? target = null) => Build(session, shell, owner, card, siblings, changed, removed, watched,
+            CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible, target, IsAnime());
+        var menu = Rebuild();
         if (presenterStyle is not null) menu.MenuFlyoutPresenterStyle = presenterStyle;
         if (menu.Items.Count == 0) return menu;
-        string? animeIdentity = null;
-        List<MenuFlyoutItemBase> CurrentRows() => Rows(shell, owner, card, siblings, changed, removed, watched,
-            CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible,
-            animeIdentity is not null && animeIdentity == card.Item.IdentityKey);
+
+        IReadOnlyList<ItemMenuEntry> MoviePilotRows()
+        {
+            var source = card.Scope?.Connection.Capabilities ?? ServerCapabilitiesProfile.Default;
+            return ItemMenu.MoviePilotBlock(card.Item, shell.MoviePilotEnabled, IsAnime(),
+                source.UsesNativeLayout, source.UsesSectionCatalog, card.Scope?.IsCurrent == true,
+                shell.MoviePilotMediaManagementEnabled, shell.MoviePilotSmartReorganizeEnabled, shell.AniBtEnabled);
+        }
 
         // 季、集的 Genres 常留在所属剧集上，菜单打开后只补查这一份元数据。
         // 不把父级类型塞回 EmbyItem，且关菜单、换账号或断线后不再插入迟到的行。
@@ -226,7 +234,7 @@ internal static partial class ItemCommands
                     || card.Item.IdentityKey != identity || !shell.MoviePilotEnabled || !shell.AniBtEnabled) return;
                 // 补读结果只属于当前菜单。权限或队列重排仍用这份类型，不能把它误判为搜索能力丢失。
                 animeIdentity = identity;
-                var plan = DisplayPlan(shell, card, self, playFromHere?.Invoke(card) is { Count: > 0 }, false, animeGenre: true);
+                var plan = MoviePilotRows();
                 var versions = menu.Items.OfType<MenuFlyoutItem>().FirstOrDefault(row => row.Tag is ItemCommand.MoviePilotVersions);
                 if (versions is not null)
                     menu.Items[menu.Items.IndexOf(versions)] =
@@ -253,9 +261,15 @@ internal static partial class ItemCommands
             if (!CanContinue()) return;
             WatchSource();
             if (!CanContinue()) return;
-            var rows = CurrentRows();
+            // 核对实际显示的父、子命令。只有增加入口才需要再次向页面取列表、多选和构造控件。
             var before = MoviePilotCommands(menu.Items);
-            var after = MoviePilotCommands(rows);
+            var after = new HashSet<ItemCommand>();
+            foreach (var row in MoviePilotRows())
+            {
+                after.Add(row.Command!.Value);
+                if (row.Children is not { } children) continue;
+                foreach (var child in children) after.Add(child.Command!.Value);
+            }
             if (before.SetEquals(after)) return;
             if (!before.IsSubsetOf(after))
             {
@@ -263,7 +277,7 @@ internal static partial class ItemCommands
                 menu.Hide();
                 return;
             }
-            Apply(menu, rows);
+            Rebuild(menu);
             ResolveGenre();
         }
         void PermissionsChanged(object? sender, EmbySessionScope source)
@@ -272,7 +286,7 @@ internal static partial class ItemCommands
         }
         void QueueChanged(object? sender, EventArgs args) => owner.DispatcherQueue.TryEnqueue(() =>
         {
-            if (CanContinue()) Apply(menu, CurrentRows());
+            if (CanContinue()) Rebuild(menu);
         });
 
         // 识别绑定管理来源，独立搜索不受此限。连接晚到时也要在补出入口前开始监听。
@@ -329,7 +343,8 @@ internal static partial class ItemCommands
     }
 
     /// <summary>
-    /// 把 <see cref="ItemMenu.For"/> 排好的那几行搭成一张真菜单。
+    /// 把 <see cref="ItemMenu.For"/> 排好的那几行搭成一张真菜单。打开和能力迟到重排共用同一份排版，
+    /// 后者只换已有菜单的行。
     /// <para>
     /// 单独一支而不是并进 <see cref="Show"/>，是为了自检够得着：搭出来的行数、每行的字、每行带的那条命令
     /// （放在 <c>Tag</c> 上）都能读回来对账，而不用真把一张浮层弹到屏幕上 —— 弹出来会挡住自检接着要走的几步。
@@ -352,68 +367,27 @@ internal static partial class ItemCommands
         Action? trailer = null,
         Action<CardItem>? resumeRemoved = null,
         Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
-        IReadOnlyList<CardItem>? visible = null)
+        IReadOnlyList<CardItem>? visible = null,
+        MenuFlyout? target = null,
+        bool animeGenre = false)
     {
-        var menu = new MenuFlyout
+        var menu = target ?? new MenuFlyout
         {
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
             MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["EgPanelMenuPresenterStyle"]
         };
-        var rows = Rows(shell, owner, card, siblings, changed, removed, watched, canContinue, select, self, restart, trailer, resumeRemoved, playFromHere, visible);
-        Apply(menu, rows);
-        return menu;
-    }
-
-    internal static bool HasCommands(IShellActions shell, CardItem card, bool self = false,
-        bool restart = false, bool trailer = false, bool listContext = false, bool canSelect = false) =>
-        restart || trailer || shell.HasPendingVideoQueue ||
-        DisplayPlan(shell, card, self, listContext, canSelect).Any(row => !row.IsRule
-            && (row.Command != ItemCommand.RemoveFromLibrary || shell.FnNasRemovalAvailable));
-
-    private static IReadOnlyList<ItemMenuEntry> DisplayPlan(IShellActions shell, CardItem card,
-        bool self, bool listContext, bool canSelect, bool animeGenre = false)
-    {
-        var scope = card.Scope;
-        var capabilities = scope?.Connection.Capabilities ?? ServerCapabilitiesProfile.Default;
-        var plan = ItemMenu.For(card.Item, capabilities,
-            moviePilotEnabled: shell.MoviePilotEnabled, animeGenre: animeGenre, aniBtScrapeAvailable: scope?.IsCurrent == true,
-            moviePilotManagementAvailable: shell.MoviePilotMediaManagementEnabled,
-            moviePilotSmartAvailable: shell.MoviePilotSmartReorganizeEnabled,
-            permissions: scope is null ? default : shell.MenuPermissionsFor(scope),
-            aniBtEnabled: shell.AniBtEnabled, allowResumeRemoval: card.AllowResumeRemoval,
-            collectionMembership: card.CollectionMembership, listContext: listContext,
-            canQueue: card.IsCurrent && shell.CanQueueVideo(card.Item),
-            serverVersion: scope?.Connection.ServerVersion,
-            plexMenu: scope is null ? null : shell.PlexMenuFor(scope), canSelect: canSelect);
-        return ItemMenu.ForDisplay(plan, card.Item, detail: self, source: capabilities.Kind);
-    }
-
-    /// <summary>
-    /// 照当前的 MoviePilot 可用性和账号能力排出菜单的几行。单独一支是为了让打开菜单和「能力迟到」两条路
-    /// 用同一份排版：那条路只换行、不换规矩。
-    /// </summary>
-    private static List<MenuFlyoutItemBase> Rows(
-        IShellActions shell,
-        FrameworkElement owner,
-        CardItem card,
-        IReadOnlyList<EmbyItem>? siblings,
-        Action? changed,
-        Action<CardItem>? removed,
-        Action<CardItem>? watched,
-        Func<bool>? canContinue,
-        Func<CardItem, Action?>? select,
-        bool self = false,
-        Action? restart = null,
-        Action? trailer = null,
-        Action<CardItem>? resumeRemoved = null,
-        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
-        IReadOnlyList<CardItem>? visible = null,
-        bool animeGenre = false)
-    {
         var rows = new List<MenuFlyoutItemBase>(16);
         var fromHere = playFromHere?.Invoke(card);
         var canSelect = select?.Invoke(card) is not null;
         var display = DisplayPlan(shell, card, self, fromHere is { Count: > 0 }, canSelect, animeGenre);
+
+        Action<ItemCommand> invoke = selected =>
+        {
+            if (canContinue?.Invoke() == false) return;
+            Action? refresh = resumeRemoved is not null && selected is (ItemCommand.HideFromResume or ItemCommand.RemoveContinueWatching)
+                ? () => resumeRemoved(card) : changed;
+            Invoke(selected, shell, owner, card, siblings, refresh, removed, watched, playFromHere, visible);
+        };
 
         // 详情页的播放操作保留用户选择的版本、音轨和字幕。
         if (restart is not null)
@@ -441,18 +415,37 @@ internal static partial class ItemCommands
                 continue;
             }
 
-            rows.Add(BuildEntry(row, selected =>
-            {
-                if (canContinue?.Invoke() == false) return;
-                Action? refresh = resumeRemoved is not null && selected is (ItemCommand.HideFromResume or ItemCommand.RemoveContinueWatching)
-                    ? () => resumeRemoved(card) : changed;
-                Invoke(selected, shell, owner, card, siblings, refresh, removed, watched, playFromHere, visible);
-            }));
+            rows.Add(BuildEntry(row, invoke));
         }
 
         AddQueueRows(rows, shell, canContinue);
         card.SetMenuAvailability(rows.Count > 0);
-        return rows;
+        Apply(menu, rows);
+        return menu;
+    }
+
+    internal static bool HasCommands(IShellActions shell, CardItem card, bool self = false,
+        bool restart = false, bool trailer = false, bool listContext = false, bool canSelect = false) =>
+        restart || trailer || shell.HasPendingVideoQueue ||
+        DisplayPlan(shell, card, self, listContext, canSelect).Any(row => !row.IsRule
+            && (row.Command != ItemCommand.RemoveFromLibrary || shell.FnNasRemovalAvailable));
+
+    private static IReadOnlyList<ItemMenuEntry> DisplayPlan(IShellActions shell, CardItem card,
+        bool self, bool listContext, bool canSelect, bool animeGenre = false)
+    {
+        var scope = card.Scope;
+        var capabilities = scope?.Connection.Capabilities ?? ServerCapabilitiesProfile.Default;
+        var plan = ItemMenu.For(card.Item, capabilities,
+            moviePilotEnabled: shell.MoviePilotEnabled, animeGenre: animeGenre, aniBtScrapeAvailable: scope?.IsCurrent == true,
+            moviePilotManagementAvailable: shell.MoviePilotMediaManagementEnabled,
+            moviePilotSmartAvailable: shell.MoviePilotSmartReorganizeEnabled,
+            permissions: scope is null ? default : shell.MenuPermissionsFor(scope),
+            aniBtEnabled: shell.AniBtEnabled, allowResumeRemoval: card.AllowResumeRemoval,
+            collectionMembership: card.CollectionMembership, listContext: listContext,
+            canQueue: card.IsCurrent && shell.CanQueueVideo(card.Item),
+            serverVersion: scope?.Connection.ServerVersion,
+            plexMenu: scope is null ? null : shell.PlexMenuFor(scope), canSelect: canSelect);
+        return ItemMenu.ForDisplay(plan, card.Item, detail: self, source: capabilities.Kind);
     }
 
     /// <summary>
@@ -557,7 +550,7 @@ internal static partial class ItemCommands
         if (!ItemMenu.Allows(command, shell.MenuPermissionsFor(scope), scope.Connection.Capabilities, card.Item,
                 plexMenu: shell.PlexMenuFor(scope))) return;
         if (!ItemMenu.Supports(command, scope.Connection.Capabilities)) return;
-        if ((ItemMenu.IsMoviePilot(command) || command is ItemCommand.AniBtScrape or ItemCommand.AniBtVersions) && !shell.MoviePilotEnabled) return;
+        if (IsMoviePilotRow(command) && !shell.MoviePilotEnabled) return;
         if (command is (ItemCommand.AniBtScrape or ItemCommand.AniBtVersions) && !shell.AniBtEnabled) return;
         if (command is ItemCommand.MoviePilotDeleteRecord or ItemCommand.MoviePilotDeleteSource or ItemCommand.MoviePilotDeleteDestination
             or ItemCommand.MoviePilotDeleteAll or ItemCommand.MoviePilotSmartReorganize && !shell.MoviePilotMediaManagementEnabled) return;

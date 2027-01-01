@@ -23,13 +23,15 @@ internal static class DetailMenuTests
         Test("详情更多：初开、可用性、权限和队列重建都保留从头开始与预告片", () =>
         {
             var commands = Source("Views/ItemCommands.cs");
-            Assert.Contains("var menu = Build(session, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer", commands);
-            Assert.Contains("var rows = Rows(shell, owner, card, siblings, changed, removed, watched, canContinue, select, self, restart, trailer", commands);
-            Assert.Contains("CurrentRows() => Rows(shell, owner, card, siblings, changed, removed, watched,", commands);
-            Assert.Contains("CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible,", commands);
-            Assert.Contains("var rows = CurrentRows();", commands);
+            Assert.Contains("MenuFlyout Rebuild(MenuFlyout? target = null) => Build(session, shell, owner, card, siblings, changed, removed, watched,", commands);
+            Assert.Contains("CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible, target, IsAnime());", commands);
+            Assert.Contains("var menu = Rebuild();", commands);
+            Assert.Contains("var menu = target ?? new MenuFlyout", commands);
+            Assert.Contains("Apply(menu, rows);", commands);
+            Assert.Equal(2, commands.Split("Rebuild(menu);").Length - 1);
             Assert.Contains("if (source.Key == card.Scope?.Key) QueueChanged(sender, EventArgs.Empty);", commands);
-            Assert.Contains("if (CanContinue()) Apply(menu, CurrentRows());", commands);
+            Assert.Contains("if (CanContinue()) Rebuild(menu);", commands);
+            Assert.Contains("Rebuild(menu);\n            ResolveGenre();", commands.ReplaceLineEndings("\n"));
             foreach (var eventName in new[] { "MoviePilotAvailabilityChanged", "PermissionsChanged", "VideoQueueChanged" })
             {
                 Assert.Equal(2, commands.Split(eventName + " +=").Length);

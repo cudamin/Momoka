@@ -220,6 +220,73 @@ internal static class Program
             Assert.True(f.HasScrape(f.Build()));
             return Task.CompletedTask;
         });
+        Case("连接能力未变无需再取播放列表和多选，队列与权限变化仍重读", async () =>
+        {
+            using var f = new EntryFixture(_root, knownAnime: true);
+            var lists = 0;
+            var selections = 0;
+            var menu = ItemCommands.Show(f.Session, f.Actions, f.Owner, f.Card, null,
+                playFromHere: card => { lists++; return [card.Item]; },
+                select: _ => { selections++; return () => { }; });
+            var original = menu.Items.ToArray();
+            f.Actions.SetMoviePilot(true);
+            f.Actions.SetAniBt(true);
+            Assert.True(menu.Items.SequenceEqual(original));
+            Assert.Equal((1, 1), (lists, selections));
+            f.Actions.QueueChanged();
+            f.Session.NotifyPermissionsChanged(f.B);
+            await SynchronizationContextIdle();
+            Assert.Equal((2, 2), (lists, selections));
+            f.Session.NotifyPermissionsChanged(f.A);
+            await SynchronizationContextIdle();
+            Assert.Equal((3, 3), (lists, selections));
+            Assert.True(menu.OpenForFixture);
+            menu.Hide();
+            Assert.Equal(0, f.Transport.Reads + f.Transport.Writes + f.Transport.Unexpected);
+        });
+        Case("整理子项单独增减时原地补全或关闭，失效项不可调用", () =>
+        {
+            using var f = new EntryFixture(_root, knownAnime: true);
+            var menu = f.Show();
+            Assert.False(menu.Items.Any(item => item.Tag is ItemCommand.MoviePilotMediaManagement));
+            f.Actions.SetManagement(true, false);
+            Assert.True(menu.OpenForFixture);
+            Assert.Equal(4, menu.Items.OfType<MenuFlyoutSubItem>()
+                .Single(item => item.Tag is ItemCommand.MoviePilotMediaManagement).Items.Count);
+            Assert.False(EntryFixture.Reorganize(menu).Items.Any(item => item.Tag is ItemCommand.MoviePilotSmartReorganize));
+            f.Actions.SetManagement(true, true);
+            var group = EntryFixture.Reorganize(menu);
+            Assert.True(group.Items.Any(item => item.Tag is ItemCommand.MoviePilotSmartReorganize));
+            f.Actions.SetManagement(true, true);
+            Assert.True(menu.OpenForFixture && ReferenceEquals(group, EntryFixture.Reorganize(menu)));
+            f.Actions.SetManagement(true, false);
+            Assert.False(menu.OpenForFixture);
+            EntryFixture.ClickSearch(menu, ItemCommand.AniBtVersions);
+            Assert.Equal(0, f.Actions.AniBtSearches);
+            Assert.Equal(0, f.Transport.Reads + f.Transport.Writes + f.Transport.Unexpected);
+            return Task.CompletedTask;
+        });
+        Case("动画补读只更新分组，不重新读取播放列表和多选", async () =>
+        {
+            using var f = new EntryFixture(_root, knownAnime: false);
+            var lists = 0;
+            var selections = 0;
+            var menu = ItemCommands.Show(f.Session, f.Actions, f.Owner, f.Card, null,
+                playFromHere: card => { lists++; return [card.Item]; },
+                select: _ => { selections++; return () => { }; });
+            await f.Transport.Started.Task;
+            var group = EntryFixture.Reorganize(menu);
+            f.Transport.Release();
+            await SynchronizationContextIdle();
+            f.Actions.SetMoviePilot(true);
+            Assert.True(menu.OpenForFixture && ReferenceEquals(group, EntryFixture.Reorganize(menu)));
+            EntryFixture.ClickSearch(menu, ItemCommand.AniBtVersions);
+            Assert.Equal(1, f.Actions.AniBtSearches);
+            Assert.Equal((1, 1), (lists, selections));
+            Assert.Equal(1, f.Transport.Reads);
+            Assert.Equal(0, f.Transport.Writes + f.Transport.Unexpected);
+            menu.Hide();
+        });
         Case("菜单中 AniBT 开启原地补回子项且 MoviePilot 操作保持", () =>
         {
             using var f = new EntryFixture(_root);
