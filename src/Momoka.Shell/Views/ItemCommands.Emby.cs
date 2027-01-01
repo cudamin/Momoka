@@ -90,14 +90,10 @@ internal static partial class ItemCommands
     /// 当前列表里从 <paramref name="card"/> 起往后（含它自己）的条目；卡片不在列表里返回 null。
     /// 顺序就是屏上顺序，排序/筛选/字母前缀都不用复刻（网页端普通网格同样是取当前已加载的卡片）。
     /// </summary>
-    internal static IReadOnlyList<EmbyItem>? PlayFromHere(IEnumerable<CardItem> cards, CardItem card)
+    internal static IEnumerable<EmbyItem>? PlayFromHere(IReadOnlyList<CardItem> cards, CardItem card)
     {
-        var rows = cards.ToList();
-        var index = rows.FindIndex(row => ReferenceEquals(row, card));
-        if (index < 0)
-            index = rows.FindIndex(row => ReferenceEquals(row.Item, card.Item)
-                || row.Item.IdentityKey == card.Item.IdentityKey);
+        var index = CardIndex(cards, card);
         if (index < 0) return null;
-        return rows.Skip(index).Where(row => row.Scope?.Key == card.Scope?.Key).Select(row => row.Item).ToArray();
+        return cards.Skip(index).Where(row => card.SameSource(row.Scope)).Select(row => row.Item);
     }
 }

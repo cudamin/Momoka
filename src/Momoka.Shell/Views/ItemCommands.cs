@@ -54,7 +54,7 @@ internal static partial class ItemCommands
         Style? presenterStyle = null,
         Func<CardItem, Action?>? select = null,
         Action<CardItem>? resumeRemoved = null,
-        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+        Func<CardItem, IEnumerable<EmbyItem>?>? playFromHere = null,
         IReadOnlyList<CardItem>? visible = null)
     {
         if (session is null || shell is null || sender is not FrameworkElement owner) return;
@@ -85,7 +85,7 @@ internal static partial class ItemCommands
         Style? presenterStyle = null,
         Func<CardItem, Action?>? select = null,
         Action<CardItem>? resumeRemoved = null,
-        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+        Func<CardItem, IEnumerable<EmbyItem>?>? playFromHere = null,
         IReadOnlyList<CardItem>? visible = null)
     {
         if (session is null || shell is null) return;
@@ -177,7 +177,7 @@ internal static partial class ItemCommands
         Action? restart = null,
         Action? trailer = null,
         Action<CardItem>? resumeRemoved = null,
-        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+        Func<CardItem, IEnumerable<EmbyItem>?>? playFromHere = null,
         IReadOnlyList<CardItem>? visible = null,
         Action<MenuFlyout, FrameworkElement>? showAtAnchor = null)
     {
@@ -366,7 +366,7 @@ internal static partial class ItemCommands
         Action? restart = null,
         Action? trailer = null,
         Action<CardItem>? resumeRemoved = null,
-        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+        Func<CardItem, IEnumerable<EmbyItem>?>? playFromHere = null,
         IReadOnlyList<CardItem>? visible = null,
         MenuFlyout? target = null,
         bool animeGenre = false)
@@ -377,9 +377,9 @@ internal static partial class ItemCommands
             MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["EgPanelMenuPresenterStyle"]
         };
         var rows = new List<MenuFlyoutItemBase>(16);
-        var fromHere = playFromHere?.Invoke(card);
+        var fromHere = playFromHere?.Invoke(card)?.Any() == true;
         var canSelect = select?.Invoke(card) is not null;
-        var display = DisplayPlan(shell, card, self, fromHere is { Count: > 0 }, canSelect, animeGenre);
+        var display = DisplayPlan(shell, card, self, fromHere, canSelect, animeGenre);
 
         Action<ItemCommand> invoke = selected =>
         {
@@ -531,6 +531,16 @@ internal static partial class ItemCommands
         Action<CardItem>? watched = null) =>
         Invoke(command, shell, owner, card, siblings, changed, removed, watched, playFromHere: null, visible: null);
 
+    private static int CardIndex(IReadOnlyList<CardItem> cards, CardItem card)
+    {
+        for (var index = 0; index < cards.Count; index++)
+            if (ReferenceEquals(cards[index], card)) return index;
+        var identity = card.Item.IdentityKey;
+        for (var index = 0; index < cards.Count; index++)
+            if (cards[index].Item.IdentityKey == identity) return index;
+        return -1;
+    }
+
     /// <summary>
     /// 按下一行之后做什么。一处 switch 而不是把动作塞进 <see cref="ItemMenu"/>：那一头是「有哪几条」，这一头
     /// 才有服务器、外壳和对话框。每一条命令在这里都必须有着落 —— 漏一条的下场是点下去什么都不发生。
@@ -544,7 +554,7 @@ internal static partial class ItemCommands
         Action? changed,
         Action<CardItem>? removed,
         Action<CardItem>? watched,
-        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+        Func<CardItem, IEnumerable<EmbyItem>?>? playFromHere = null,
         IReadOnlyList<CardItem>? visible = null)
     {
         if (card.Scope is not { IsAvailable: true } scope) return;
@@ -579,10 +589,12 @@ internal static partial class ItemCommands
             // 「从这里开始播放」：Jellyfin 从点击卡向后展开当前可见卡片成队列（见 ItemCommands.Jellyfin.cs）；
             // Emby 用页面递进来的同页条目清单（见 ItemCommands.Emby.cs）。两边由 Supports 分派，互不越界。
             case ItemCommand.PlayAllFromHere:
+                // 只在点击时冻结列表，展开容器期间不再读取页面。Jellyfin 仅在没有货架时回退网格。
+                var shelf = playFromHere?.Invoke(card)?.ToArray();
                 if (scope.Connection.ServerKind == MediaServerKind.Jellyfin)
-                    _ = PlayAllFromHereAsync(scope, shell, card, visible, playFromHere?.Invoke(card));
+                    _ = PlayAllFromHereAsync(scope, shell, card, visible, shelf);
                 else
-                    _ = PlayFromHereAsync(scope, shell, card, playFromHere?.Invoke(card));
+                    _ = PlayFromHereAsync(scope, shell, card, shelf);
                 break;
 
             // Jellyfin 网页端「全部下载」：剧/季（10.10.x 起）与合集（12.x 起）整容器逐项下载。

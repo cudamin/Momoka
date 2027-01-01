@@ -36,6 +36,25 @@ internal static class EmbyCardMenuTests
         return TestHarness.Run();
     }
 
+    private sealed class ObservedCards(CardItem[] rows, Action observeTail) : IReadOnlyList<CardItem>
+    {
+        public int Count => rows.Length;
+        public CardItem this[int index]
+        {
+            get
+            {
+                if (index > 0) observeTail();
+                return rows[index];
+            }
+        }
+        public void Swap() => (rows[1], rows[2]) = (rows[2], rows[1]);
+        public IEnumerator<CardItem> GetEnumerator()
+        {
+            for (var i = 0; i < Count; i++) yield return this[i];
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     private static void Case(string name, Action run) =>
         Test(name, () => EmbyCardMenuContext.Run(() => { run(); return Task.CompletedTask; }));
 
@@ -288,6 +307,60 @@ internal static class EmbyCardMenuTests
             Assert.Equal("m2,m3", string.Join(",", tail!.Select(item => item.Id)));
             Assert.Null(ItemCommands.PlayFromHere(cards, scope.Card(scope.Item("m-outside"))));
             Assert.Null(ItemCommands.PlayFromHere(Array.Empty<CardItem>(), cards[0]));
+        });
+
+        Case("Emby 列表上下文：重复身份优先点击的卡片，旧卡回退首个同身份并按账号过滤", () =>
+        {
+            using var f = new EmbyCardMenuFixture();
+            var first = f.Card(f.Item("same"));
+            var clicked = f.Card(f.Item("same"));
+            var between = f.Card(f.Item("between"));
+            var end = f.Card(f.Session.Capture().Bind(new EmbyItem { Id = "end", Type = EmbyItemType.Movie }));
+            Assert.False(ReferenceEquals(clicked.Scope, end.Scope));
+            Assert.Equal(clicked.Scope!.Key, end.Scope!.Key);
+            f.SwitchDefault();
+            var other = f.Card(f.Session.Capture().Bind(new EmbyItem { Id = "other", Type = EmbyItemType.Movie }));
+            Assert.False(other.Scope?.Key == clicked.Scope?.Key);
+            CardItem[] cards = [first, between, clicked, other, end];
+            Assert.True(ItemCommands.PlayFromHere(cards, clicked)!.SequenceEqual([clicked.Item, end.Item]));
+            Assert.True(ItemCommands.PlayFromHere(cards, f.Card(f.Item("same")))!
+                .SequenceEqual([first.Item, between.Item, clicked.Item, end.Item]));
+            Assert.True(ItemCommands.PlayFromHere(cards, other)!.SequenceEqual([other.Item]));
+            Assert.Equal(0, f.Handler.Count);
+        });
+
+        Case("Emby 列表上下文：打开菜单不读点击卡之后的条目，点击才读取当前顺序", () =>
+        {
+            using var f = new EmbyCardMenuFixture();
+            var first = f.Card(f.Item("first"));
+            var second = f.Card(f.Item("second"));
+            var third = f.Card(f.Item("third"));
+            var reads = 0;
+            var cards = new ObservedCards([first, second, third], () => reads++);
+            var menu = f.RightClick(f.Poster(first), playFromHere: c => ItemCommands.PlayFromHere(cards, c));
+            Assert.Equal(0, reads);
+            cards.Swap();
+            Click(menu, ItemCommand.PlayAllFromHere);
+            Assert.Equal("first,third,second", string.Join(",", f.Shell.Played.Single().Episodes!.Select(item => item.Id)));
+            Assert.True(reads > 0);
+            Assert.Equal(0, f.Handler.Count);
+        });
+
+        Case("Emby 列表上下文：等候剧集时换序仍交接点击时的清单", async () =>
+        {
+            await using var f = new EmbyCardMenuFixture();
+            var first = f.Card(f.Item("first"));
+            var series = f.Card(f.Item("series", EmbyItemType.Series, configure: item => item.IsFolder = true));
+            var last = f.Card(f.Item("last"));
+            var cards = new List<CardItem> { first, series, last };
+            var menu = f.RightClick(f.Poster(first), playFromHere: c => ItemCommands.PlayFromHere(cards, c));
+            Click(menu, ItemCommand.PlayAllFromHere);
+            Assert.Equal(1, f.Handler.Count);
+            cards.Clear();
+            f.Handler.At(0).Json("""{"Items":[{"Id":"ep","Type":"Episode","MediaType":"Video"}],"TotalRecordCount":1}""");
+            await EmbyCardMenuContext.UntilAsync(() => f.Shell.Played.Count == 1, "展开后未交接点击时的队列");
+            Assert.Equal("first,ep,last", string.Join(",", f.Shell.Played.Single().Episodes!.Select(item => item.Id)));
+            Assert.Equal(1, f.Handler.Count);
         });
 
         Case("Emby 封面：菜单关闭后旧行点击不再执行", () =>

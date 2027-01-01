@@ -34,11 +34,11 @@ public sealed class CardCollection : IList<CardItem>, IList, IReadOnlyList<CardI
     object ICollection.SyncRoot => this;
 
     // 菜单只需要播放顺序，不应为尚未滚到的集创建整排海报。
-    internal IReadOnlyList<EmbyItem>? PlaybackTail(CardItem card)
+    internal IEnumerable<EmbyItem>? PlaybackTail(CardItem card)
     {
         var index = IndexOf(card);
         return index < 0 ? null : _slots.Skip(index).Select(slot => slot.Card?.Item ?? slot.Item)
-            .Where(item => item.Source?.Key == card.Scope?.Key).ToArray();
+            .Where(item => card.SameSource(item.Source));
     }
 
     internal int MaterializedCount => _slots.Count(slot => slot.Card is not null);

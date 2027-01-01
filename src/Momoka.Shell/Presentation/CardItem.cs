@@ -427,6 +427,9 @@ public sealed partial class CardItem : INotifyPropertyChanged
 
     internal EmbySessionScope? Scope { get; }
 
+    // 列表按账号分组。实际起播前仍由收集器核对同一在线身份，不能拿来源键当授权。
+    internal bool SameSource(EmbySessionScope? source) => ReferenceEquals(source?.UserStateOwner, Scope?.UserStateOwner) || source?.Key == Scope?.Key;
+
     internal bool IsCurrent => Scope?.IsAvailable == true;
     internal bool IsNavigation => _navigate is not null;
     internal bool IsSubscriptionLibrary => IsNavigation && _item.Type == EmbyItemType.CollectionFolder
