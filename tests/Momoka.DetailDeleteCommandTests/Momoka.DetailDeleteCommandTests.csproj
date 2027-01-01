@@ -67,6 +67,7 @@
             between(fnnas, "    private static Task FnNasRemoveContinueAsync(", "\n    private static Task FnNasRefreshAsync(") +
             between(fnnas, "    private static Task FnNasRestartAsync(", "\n    private static Task FnNasScanLibraryAsync(") +
             between(fnnas, "    private static Task FnNasDeleteAsync(", "\n}") +
+            between(commands, "    private static bool IsMoviePilotRow(", "    private static MenuFlyoutItemBase BuildEntry(") +
             between(commands, "    private static void Invoke(", "            // 媒体库卡片上的播放要先把这个库展开成一列视频") +
             between(commands, "            case ItemCommand.RemoveContinueWatching:", "            case ItemCommand.AddToCollection:") +
             between(commands, "            case ItemCommand.ManageVersions:", "            case ItemCommand.FnNasMatch:") +
