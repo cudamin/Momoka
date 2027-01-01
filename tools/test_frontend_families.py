@@ -144,18 +144,25 @@ class FrontendFamiliesTests(unittest.TestCase):
                             for failure in self.check()))
 
     def test_local_dictionary_outside_theme_folder_is_checked(self):
+        # A different spelling of the same root reproduces the Windows short TEMP path
+        # without requiring 8.3 aliases or permission to create directory links.
+        alias = self.root / "src" / ".."
+        self.assertEqual(self.root.resolve(), alias.resolve())
         path = self.view("MoviePilotSubscriptionPoster")
         tree = ET.parse(path)
         resources = ET.SubElement(tree.getroot(), f"{{{guard.UI}}}UserControl.Resources")
         ET.SubElement(resources, f"{{{guard.UI}}}ResourceDictionary", Source="ms-appx:///Resources/Local.xaml")
         tree.write(path, encoding="utf-8")
         local = self.root / "src/Momoka.Shell/Resources/Local.xaml"
-        self.assertTrue(any("缺少" in failure and "Resources/Local.xaml" in failure for failure in self.check()))
+        failures, _ = guard.check(alias)
+        self.assertIn("缺少前端家族文件：src/Momoka.Shell/Resources/Local.xaml", failures)
         local.parent.mkdir()
         dictionary = ET.Element(f"{{{guard.UI}}}ResourceDictionary")
         ET.SubElement(dictionary, f"{{{guard.UI}}}Style", {guard.KEY: "EgFrameStyle"})
         ET.ElementTree(dictionary).write(local, encoding="utf-8")
-        self.assertTrue(any("遮蔽" in failure and "EgFrameStyle" in failure for failure in self.check()))
+        failures, _ = guard.check(alias)
+        self.assertTrue(any("遮蔽" in failure and "EgFrameStyle" in failure
+                            and failure.endswith("src/Momoka.Shell/Resources/Local.xaml") for failure in failures))
 
     def test_existing_content_differences_are_allowed(self):
         self.mutate("MoviePilotSubscriptionPage", "MediaTitle", "MaxLines", "3")
