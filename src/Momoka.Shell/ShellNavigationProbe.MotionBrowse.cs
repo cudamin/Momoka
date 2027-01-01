@@ -139,9 +139,16 @@ internal sealed partial class ShellNavigationProbe
                     done.TrySetResult(true);
                     await WritePerformanceEvidenceAsync("motion-browse-timeout.json", new
                     {
-                        pass, intervals, offsets, feedback, farthest, peakContainers = peak,
+                        pass,
+                        intervals,
+                        offsets,
+                        feedback,
+                        farthest,
+                        peakContainers = peak,
                         elapsedMs = started == 0 ? 0 : Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-                        scroll.VerticalOffset, state = scroll.State.ToString(), host = ProbeHostState(scroll)
+                        scroll.VerticalOffset,
+                        state = scroll.State.ToString(),
+                        host = ProbeHostState(scroll)
                     });
                     throw new TimeoutException($"千片库第 {pass} 轮仅采到 {intervals.Count}/240 个帧间隔，偏移 {scroll.VerticalOffset:0.0}，状态 {scroll.State}；{ProbeHostState(scroll)}", error);
                 }
