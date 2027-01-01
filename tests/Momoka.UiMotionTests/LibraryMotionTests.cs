@@ -288,6 +288,10 @@ internal static class LibraryMotionTests
             Assert.Equal(TimeSpan.FromMilliseconds(level == UiAnimationLevel.Full ? 190 : 100), track.Duration.TimeSpan);
             var late = board.CapturePostedCompletion();
             Storyboard.Advance(36);
+            var drift = (TranslateTransform)next.RenderTransform!;
+            var position = poster ? drift.X : drift.Y;
+            Assert.True(position > 0 && position < (poster ? 190 : 110), "续播邻卡在完整和精简档都应有补位中帧");
+            Assert.Equal(level == UiAnimationLevel.Full, HomeMotion.DecorativeAnimationsEnabled);
             HomeMotion.ApplyPreference(level, !gpu);
             Assert.True(ReferenceEquals(board, Storyboard.Active.Single()));
             if (gpu) next.SetValue(poster ? PosterCard.CardProperty : EpisodeRow.CardProperty, new CardItem());
