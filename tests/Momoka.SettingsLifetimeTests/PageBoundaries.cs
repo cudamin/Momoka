@@ -61,7 +61,7 @@ namespace Microsoft.UI.Xaml.Controls
 {
     public class Page : Microsoft.UI.Xaml.FrameworkElement
     {
-        public object? Content { get; set; }
+        public object Content { get; set; } = null!;
         public Microsoft.UI.Xaml.Navigation.NavigationCacheMode NavigationCacheMode { get; set; }
         protected virtual void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs args) { }
         protected virtual void OnNavigatedFrom(Microsoft.UI.Xaml.Navigation.NavigationEventArgs args) { }
@@ -226,7 +226,7 @@ namespace Momoka.Shell.ViewModels
         public const string FnNasSettingsCategory = "设置";
         public const string FnNasTasksCategory = "任务计划";
         public bool CanOpenServerCategory(string category) => (bool)Runtime.Invoke(Inner, "CanOpenServerCategory", category)!;
-        public bool OpensFnNasPage(string category) => (bool)Runtime.Invoke(Inner, "OpensFnNasPage", category)!;
+        public MediaServerKind SelectedServerKind => Runtime.Get<MediaServerKind>(Inner, "SelectedServerKind");
         public string? ServerRoute(string category) => (string?)Runtime.Invoke(Inner, "ServerRoute", category);
         public SettingsCategoryEntry? EntryFor(string category) => Runtime.Invoke(Inner, "EntryFor", category) is { } entry ? new(entry) : null;
         public Task RefreshServerAdministrationAsync() => (Task)Runtime.Invoke(Inner, "RefreshServerAdministrationAsync")!;
@@ -260,15 +260,24 @@ namespace Momoka.Shell.ViewModels
         public Task ReloadAsync() => throw new InvalidOperationException("禁止整页/native Reload");
     }
 
-    public sealed class FnNasPreferencesViewModel
+    public abstract class FnNasSessionViewModel
+    {
+        public abstract bool IsCurrentSession { get; }
+        public abstract string? SourceKey { get; }
+        public abstract void Attach(EmbySession session, string? sourceKey);
+        public abstract Task ReloadAsync();
+        public abstract void Cancel();
+    }
+
+    public sealed class FnNasPreferencesViewModel : FnNasSessionViewModel
     {
         internal object Inner { get; } = ShellRuntime.Current.New("FnNasPreferencesViewModel");
-        public bool IsCurrentSession => ShellRuntime.Current.Get<bool>(Inner, "IsCurrentSession");
-        public string? SourceKey => ShellRuntime.Current.Get<string?>(Inner, "SourceKey");
+        public override bool IsCurrentSession => ShellRuntime.Current.Get<bool>(Inner, "IsCurrentSession");
+        public override string? SourceKey => ShellRuntime.Current.Get<string?>(Inner, "SourceKey");
         public Task? LastRead { get; private set; }
-        public void Attach(EmbySession session, string? sourceKey) => ShellRuntime.Current.Invoke(Inner, "Attach", session, sourceKey);
-        public Task ReloadAsync() => LastRead = (Task)ShellRuntime.Current.Invoke(Inner, "ReloadAsync")!;
-        public void Cancel() => ShellRuntime.Current.Invoke(Inner, "Cancel");
+        public override void Attach(EmbySession session, string? sourceKey) => ShellRuntime.Current.Invoke(Inner, "Attach", session, sourceKey);
+        public override Task ReloadAsync() => LastRead = (Task)ShellRuntime.Current.Invoke(Inner, "ReloadAsync")!;
+        public override void Cancel() => ShellRuntime.Current.Invoke(Inner, "Cancel");
     }
 }
 
@@ -344,7 +353,7 @@ namespace Momoka.Shell.Views
     public sealed partial class FnNasPreferencesPage
     {
         private Microsoft.UI.Xaml.FrameworkElement PageLayout { get; } = new();
-        private void InitializeComponent() { }
+        private void InitializeComponent() => Content = PageLayout;
     }
 
     // Untouched sibling UI pages cannot execute here. The selected native preferences page above is real.
@@ -362,9 +371,9 @@ namespace Momoka.Shell.Views
     // Capture the navigation target without starting a library read or edit.
     internal sealed class FnNasLibrariesPage : Microsoft.UI.Xaml.Controls.Page
     {
-        internal FnNasLibrariesRequest? Request { get; private set; }
+        internal FnNasPageRequest? Request { get; private set; }
         protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs args) =>
-            Request = (FnNasLibrariesRequest)args.Parameter!;
+            Request = (FnNasPageRequest)args.Parameter!;
     }
     internal sealed class FnNasUsersPage : RejectedPage { }
     internal sealed class FnNasSettingsPage : RejectedPage { }
@@ -377,13 +386,5 @@ namespace Momoka.Shell.Views
     internal sealed record ServerRequest(IServiceProvider Services);
     internal sealed record DiagnosticsRequest(IServiceProvider Services);
     internal sealed record NotificationsRequest(IServiceProvider Services, string? SourceKey);
-    internal sealed record FnNasPasswordRequest(IServiceProvider Services, string? SourceKey);
-    internal sealed record FnNasLibrariesRequest(IServiceProvider Services, string? SourceKey)
-    {
-        public string? LibraryId { get; init; }
-    }
-    internal sealed record FnNasUsersRequest(IServiceProvider Services, string? SourceKey);
-    internal sealed record FnNasSettingsRequest(IServiceProvider Services, string? SourceKey);
-    internal sealed record FnNasTasksRequest(IServiceProvider Services, string? SourceKey);
     internal sealed record DashboardRequest(IServiceProvider Services, string Route, bool Immersive, string? SourceKey);
 }

@@ -75,7 +75,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             ResizeProbeClient(1280, 900);
-            frame.Navigate(typeof(FnNasLibrariesPage), new FnNasLibrariesRequest(fixture.Services, fixture.Session.Capture().Key));
+            frame.Navigate(typeof(FnNasLibrariesPage), new FnNasPageRequest(typeof(FnNasLibrariesPage), fixture.Services, fixture.Session.Capture().Key));
             var page = (FnNasLibrariesPage)frame.Content;
             await UntilAsync(() => page.ViewModel.CanUse && page.ViewModel.Libraries.Count == 1);
             await LayoutAsync(page);

@@ -22,6 +22,7 @@
     <Compile Include="..\..\src\Momoka.Core\Emby\EmbyApiException.cs" Link="Production\EmbyApiException.cs" />
     <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
     <Compile Include="..\Momoka.SubtitleDialogTests\UiQueue.cs" Link="UiQueue.cs" />
+    <EmbeddedResource Include="..\..\src\Momoka.Shell\Views\FnNasSessionPage.cs" LogicalName="Production.FnNasSessionPage.cs" />
     <EmbeddedResource Include="..\..\src\Momoka.Shell\Views\FnNasPasswordPage.xaml" LogicalName="Production.FnNasPasswordPage.xaml" />
     <EmbeddedResource Include="..\..\src\Momoka.Shell\Views\FnNasPreferencesPage.xaml" LogicalName="Production.FnNasPreferencesPage.xaml" />
     <EmbeddedResource Include="..\..\src\Momoka.Shell\Views\FnNasPasswordPage.xaml.cs" LogicalName="Production.FnNasPasswordPage.xaml.cs" />

@@ -754,12 +754,25 @@ public sealed partial class SettingsPage : Page, IShellContent
         return true;
     }
 
+    // 飞牛原生页与 Emby、Jellyfin 控制台有同名菜单，先按选中来源的能力分流。
+    internal Type? NativeSettingsPage(string category) =>
+        !ServerCapabilitiesProfile.For(ViewModel.SelectedServerKind).UsesNativeLayout ? null : category switch
+        {
+            SettingsViewModel.FnNasPasswordCategory => typeof(FnNasPasswordPage),
+            SettingsViewModel.FnNasPreferencesCategory => typeof(FnNasPreferencesPage),
+            SettingsViewModel.FnNasLibrariesCategory => typeof(FnNasLibrariesPage),
+            SettingsViewModel.FnNasUsersCategory => typeof(FnNasUsersPage),
+            SettingsViewModel.FnNasSettingsCategory => typeof(FnNasSettingsPage),
+            SettingsViewModel.FnNasTasksCategory => typeof(FnNasTasksPage),
+            _ => null
+        };
+
     /// <summary>
     /// Keeps <c>HostedFrame</c> in step with the selected category: 服务器, 诊断, 通知, 飞牛的帐号两页
     /// 与服务器管理四页，以及 Emby／Jellyfin 的网页控制台页。（飞牛四页 2026-10-16 退役，2026-10-19
     /// 随飞牛设置目录一起接回；这次是原生页。）
     /// <para>
-    /// 飞牛的原生页先问选中项属于哪一种产品（<see cref="SettingsViewModel.OpensFnNasPage"/>）：
+    /// 飞牛的原生页先问选中项属于哪一种产品（<see cref="NativeSettingsPage"/>）：
     /// 多服务器分组里 Emby／Jellyfin 的「媒体库」「用户」与飞牛同名，只看页名会把它们带进飞牛的原生页。
     /// </para>
     /// <para>
@@ -791,8 +804,6 @@ public sealed partial class SettingsPage : Page, IShellContent
         var services = _request.Services;
         var category = ViewModel.SelectedEntry?.Label ?? ViewModel.SelectedCategory;
         var sourceKey = ViewModel.SelectedSourceKey;
-        // Emby／Jellyfin 的目录里也有「媒体库」「用户」：飞牛的原生页只认飞牛那一组，其余同名项走网页控制台。
-        var fnNas = ViewModel.OpensFnNasPage(category);
 
         Type page;
         object parameter;
@@ -812,36 +823,12 @@ public sealed partial class SettingsPage : Page, IShellContent
             page = typeof(NotificationsPage);
             parameter = new NotificationsRequest(services, sourceKey);
         }
-        else if (fnNas && category == SettingsViewModel.FnNasPasswordCategory)
+        else if (NativeSettingsPage(category) is { } nativePage)
         {
-            page = typeof(FnNasPasswordPage);
-            parameter = new FnNasPasswordRequest(services, sourceKey);
-        }
-        else if (fnNas && category == SettingsViewModel.FnNasPreferencesCategory)
-        {
-            page = typeof(FnNasPreferencesPage);
-            parameter = new FnNasPreferencesRequest(services, sourceKey);
-        }
-        else if (fnNas && category == SettingsViewModel.FnNasLibrariesCategory)
-        {
-            page = typeof(FnNasLibrariesPage);
-            parameter = new FnNasLibrariesRequest(services, sourceKey) { LibraryId = _pendingLibraryId };
-            _pendingLibraryId = null;
-        }
-        else if (fnNas && category == SettingsViewModel.FnNasUsersCategory)
-        {
-            page = typeof(FnNasUsersPage);
-            parameter = new FnNasUsersRequest(services, sourceKey);
-        }
-        else if (fnNas && category == SettingsViewModel.FnNasSettingsCategory)
-        {
-            page = typeof(FnNasSettingsPage);
-            parameter = new FnNasSettingsRequest(services, sourceKey);
-        }
-        else if (fnNas && category == SettingsViewModel.FnNasTasksCategory)
-        {
-            page = typeof(FnNasTasksPage);
-            parameter = new FnNasTasksRequest(services, sourceKey);
+            page = nativePage;
+            var library = page == typeof(FnNasLibrariesPage);
+            parameter = new FnNasPageRequest(page, services, sourceKey, library ? _pendingLibraryId : null);
+            if (library) _pendingLibraryId = null;
         }
         else if (ViewModel.ServerRoute(ViewModel.SelectedCategory) is { } route)
         {

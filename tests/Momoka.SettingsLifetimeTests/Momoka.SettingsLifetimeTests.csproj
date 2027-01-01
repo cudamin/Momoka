@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\FnNasSessionPage.cs" Link="Production\FnNasSessionPage.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\FnNasPreferencesPage.xaml.cs" Link="Production\FnNasPreferencesPage.xaml.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\IShellContent.cs" Link="Production\IShellContent.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\ISessionScopedPage.cs" Link="Production\ISessionScopedPage.cs" />

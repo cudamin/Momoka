@@ -353,7 +353,7 @@ internal sealed partial class ShellNavigationProbe
                     typeof(SettingsPage).GetMethod("ShowHosted", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(settings, null);
                 await UntilAsync(() => settings.CurrentPage is FnNasLibrariesPage page && page.ViewModel.Editing && page.ViewModel.LibraryName == "飞牛剧集");
                 var settingsPage = (FnNasLibrariesPage)settings.CurrentPage;
-                var navigation = (FnNasLibrariesRequest)settingsPage.NavigationRequest!;
+                var navigation = (FnNasPageRequest)settingsPage.NavigationRequest!;
                 Require(navigation.LibraryId == "library-2", "库设置直达没有把库标识交给媒体库页");
                 await LayoutAsync(settings);
                 await SaveProbeScreenAsync("fnnas-menu-library-settings-screen.png");
