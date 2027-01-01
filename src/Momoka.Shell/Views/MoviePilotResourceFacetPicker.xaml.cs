@@ -20,13 +20,13 @@ public sealed partial class MoviePilotResourceFacetPicker : UserControl
     {
         Facet = new MoviePilotResourceFacet("", "", "", () => { });
         InitializeComponent();
-        FacetChoices.Loaded += OnChoicesLoaded;
+        ChoicesFlyout.Opened += OnChoicesOpened;
     }
 
-    private static void OnChoicesLoaded(object sender, RoutedEventArgs args)
+    private void OnChoicesOpened(object? sender, object args)
     {
-        // 弹层卸载会还原基础字号。重开复用的模板时，逐项补齐没有重新登记的文字，避免同一列混用两种字号。
-        if (sender is not ItemsControl { ItemsPanelRoot: { } panel }) return;
+        // 弹层卸载会还原基础字号。等复用的弹出树完成打开后，再逐项登记文字，避免列表先 Loaded 时漏掉模板。
+        if (FacetChoices.ItemsPanelRoot is not { } panel) return;
         foreach (var container in panel.Children)
             if (container.FindDescendantOrSelf<ToggleButton>()?.Content is Grid content
                 && content.Children.OfType<TextBlock>().FirstOrDefault() is { } label)

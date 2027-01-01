@@ -706,6 +706,9 @@ internal sealed partial class ShellNavigationProbe
                 await DismissAsync();
                 await ExpandAsync();
                 await InspectAsync("reopen", true);
+                await DismissAsync();
+                await ExpandAsync();
+                await InspectAsync("reopen-again", true);
                 Toggle(Choices(panel)[0]);
                 await UntilAsync(() => vm.ActiveChoices.Count == 0 && vm.Rows.Count == sourceCount && picker.Facet.Selected.Count == 0);
                 await InspectAsync("clear", false);
@@ -756,7 +759,7 @@ internal sealed partial class ShellNavigationProbe
                     var boxes = buttons.Select(item => Bounds(item, _root)).ToArray();
                     // 选中后左侧结果计数会变宽。重开时允许跟随入口，打开期间始终比较同一屏幕点。
                     var opener = Bounds(drop, _root);
-                    var reanchored = stage == "reopen" && !anchor.Equals(opener);
+                    var reanchored = stage.StartsWith("reopen", StringComparison.Ordinal) && !anchor.Equals(opener);
                     var issues = new List<string>();
                     if (reanchored && (bounds.Right < opener.Left || bounds.Left > opener.Right
                         || Math.Abs(bounds.Width - origin.Width) > 1 || Math.Abs(bounds.Height - origin.Height) > 1
