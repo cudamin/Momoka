@@ -10,6 +10,41 @@ internal static partial class DetailActionReadinessTests
     private static void RegisterShapeTests(Assembly assembly, string root)
     {
         RegisterCornerLimitTests(assembly, root);
+        Test("详情：旧染色设置不改变商店剧照、首卡让位和播放目标，也不重读图片", () =>
+        {
+            foreach (var shape in Enum.GetValues<Shape>())
+            {
+                using var f = new Fixture(assembly, root, shape);
+                foreach (var item in f.Transport.Catalog.Values) item.BackdropImageTags.Add("anonymous");
+                Await(f.Load());
+                var requests = f.Transport.TotalRequests;
+                var target = f.Get("PlayTarget");
+                var shelf = f.Get("EpisodeShelf");
+                var width = f.Vm.GetType().GetProperty("PageWidth")!;
+                var refresh = f.Vm.GetType().GetMethod("RefreshAppearance", Members)!;
+                foreach (var size in new[] { 1440d, 760, 360, 820, 1280, 1440 })
+                {
+                    width.SetValue(f.Vm, size);
+                    var before = Layout();
+                    foreach (var tint in new[] { 45d, 0, 100, 45 })
+                    {
+                        f.Ui.BackdropTintOpacity = tint;
+                        f.Ui.BackdropTintLuminosityOpacity = tint;
+                        refresh.Invoke(f.Vm, null);
+                        Assert.Equal(before, Layout(), $"{shape} {size} {tint}");
+                        Assert.Equal(tint, f.Ui.BackdropTintOpacity);
+                        Assert.Equal(tint, f.Ui.BackdropTintLuminosityOpacity);
+                        Assert.True(ReferenceEquals(target, f.Get("PlayTarget")));
+                        Assert.True(ReferenceEquals(shelf, f.Get("EpisodeShelf")));
+                        Assert.Equal(requests, f.Transport.TotalRequests);
+                    }
+                }
+
+                object Layout() => (f.Get("StoreBackdropWidth"), f.Get("StoreBackdropHeight"), f.Get("StoreArtSelected"),
+                    f.Get("StoreBackdropVisibility"), f.Get("StoreAmbientHeight"), f.Get("TailMinHeight"),
+                    f.Get("BodyMinHeight"), f.Get("HeroHeight"), f.Get("HeroImage"));
+            }
+        });
         Test("详情尾部：尺寸由控件直接排版，留白不依赖封面下沿、尾部尺寸和高度回写", () =>
         {
             using var f = new Fixture(assembly, root, Shape.Episode);
@@ -135,7 +170,7 @@ internal static partial class DetailActionReadinessTests
             var room = f.Vm.GetType().GetProperty("StoreDetailsRoom", Members)!;
             room.SetValue(f.Vm, 350d);
             Assert.Equal("StoreDetailsRoom,HeroContent,HeroRoom,HeroLayoutHeight,StoreBackdropHeight,StoreAmbientHeight,"
-                + "HeroHeight,StoreAmbientHeight,StoreArtWashHeight,BodyMinHeight,ScrimHeight,PictureHeight,TailMinHeight",
+                + "HeroHeight,StoreAmbientHeight,StoreArtWashHeight,BodyMinHeight,ScrimHeight,TailMinHeight",
                 string.Join(",", notices));
             notices.Clear();
             room.SetValue(f.Vm, 350d);
@@ -230,12 +265,12 @@ internal static partial class DetailActionReadinessTests
                 Assert.Equal("Collapsed", f.Get("HeroCardVisibility")!.ToString());
                 Assert.Equal(180d, (double)f.Get("StillWidth")!);
                 Assert.Equal(270d, (double)f.Get("StillHeight")!);
-                Assert.False((bool)f.Get("BackdropShown")!);
+                Assert.Null(f.Vm.GetType().GetProperty("BackdropShown", Members));
                 Assert.Equal("Collapsed", f.Get("StoreBackdropVisibility")!.ToString(), "无图时不得留下背景层");
                 Assert.Equal("Collapsed", f.Get("StoreCornerArtVisibility")!.ToString(), "没选艺术图／没有艺术图时那一角收着");
                 Assert.Equal("Collapsed", f.Get("CornerVisibility")!.ToString());
                 Assert.Equal(0d, (double)f.Get("TailMinHeight")!);
-                Assert.Equal(0d, (double)f.Get("PaperMinHeight")!);
+                Assert.Null(f.Vm.GetType().GetProperty("PaperMinHeight", Members));
                 foreach (var name in new[] { "StoreBackdropVisibility", "StoreCornerArtVisibility", "StoreBackdropHeight", "StoreTextWidth", "StoreHeroWidth", "CornerVisibility", "HeroContent" })
                     Assert.True(notices.Contains(name), "外观刷新缺少通知：" + name);
                 foreach (var width in new[] { 360d, 760d, 921d, 921.6d, 922d, 1023d, 1024d, 1025d, 1072d, 1200d, 2400d, 760d })
@@ -516,12 +551,12 @@ internal static partial class DetailActionReadinessTests
                     Set("Viewport", height);
                     Refresh();
                     Assert.True((bool)f.Get("StoreMode")!, "详情页固定商店版式");
-                    Assert.False((bool)f.Get("BackdropShown")!, "整屏背景层已随沉浸模式退役");
+                    Assert.Null(f.Vm.GetType().GetProperty("BackdropShown", Members));
                     Assert.False((bool)f.Get("IsCompact")!);
                 }
                 Set("PageWidth", 760d);
                 Assert.False((bool)f.Get("IsCompact")!);
-                Assert.False((bool)f.Get("BackdropShown")!);
+                Assert.Null(f.Vm.GetType().GetProperty("BackdropShown", Members));
                 Assert.True((bool)f.Get("HeroCardShown")!);
             }
         });
@@ -544,7 +579,7 @@ internal static partial class DetailActionReadinessTests
                 ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
                 Assert.True((bool)f.Get("StoreMode")!);
                 Refresh();
-                Assert.False((bool)f.Get("BackdropShown")!);
+                Assert.Null(f.Vm.GetType().GetProperty("BackdropShown", Members));
                 Assert.True((bool)f.Get("HeroCardShown")!);
                 Assert.Equal("Top", f.Get("HeroContentAlignment")!.ToString());
                 Assert.Equal(0d, (double)f.Get("TailMinHeight")!);
@@ -553,7 +588,7 @@ internal static partial class DetailActionReadinessTests
                 Assert.False(notices.Contains("TailMargin"), "不应再通知已经固定的尾部外边距");
                 Assert.True(ReferenceEquals(target, f.Get("PlayTarget")), "外观刷新改变播放目标");
                 Set("PageWidth", 760d);
-                Assert.False((bool)f.Get("BackdropShown")!);
+                Assert.Null(f.Vm.GetType().GetProperty("BackdropShown", Members));
                 Assert.True((bool)f.Get("HeroCardShown")!, "商店版式窄窗继续使用卡面");
                 Assert.False((bool)f.Get("IsCompact")!);
                 Set("PageWidth", 1200d);
@@ -633,7 +668,7 @@ internal static partial class DetailActionReadinessTests
             var subline = f.Get("Subline");
             var shelf = f.Get("EpisodeShelf");
             Assert.True((bool)f.Get("StoreMode")!);
-            Assert.False((bool)f.Get("BackdropShown")!);
+            Assert.Null(f.Vm.GetType().GetProperty("BackdropShown", Members));
             Assert.True((bool)f.Get("HeroCardShown")!);
             Assert.True((bool)f.Get("ShowShelfLines")!);
             Assert.Equal(180d, (double)f.Get("StillWidth")!);
@@ -651,7 +686,7 @@ internal static partial class DetailActionReadinessTests
             Set("PageWidth", 760d);
             Assert.True((bool)f.Get("IsCompact")!, "单集窄窗应切换紧凑版式");
             Assert.False((bool)f.Get("HeroCardShown")!);
-            Assert.False((bool)f.Get("BackdropShown")!, "商店版式不启用整屏背景层");
+            Assert.Null(f.Vm.GetType().GetProperty("BackdropShown", Members));
             Assert.Equal(180d, (double)f.Get("StillWidth")!);
             foreach (var width in new[] { 820d, 819d, 1200d }) Set("PageWidth", width);
             Assert.True((bool)f.Get("HeroCardShown")!);
@@ -668,7 +703,7 @@ internal static partial class DetailActionReadinessTests
             f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, 1200d);
             f.Vm.GetType().GetMethod("RefreshAppearance", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(f.Vm, null);
             Assert.True((bool)f.Get("StoreMode")!);
-            Assert.False((bool)f.Get("BackdropShown")!);
+            Assert.Null(f.Vm.GetType().GetProperty("BackdropShown", Members));
             Assert.True((bool)f.Get("HeroCardShown")!);
             Assert.Equal("Collapsed", f.Get("StoreBackdropVisibility")!.ToString());
             Assert.Equal("Collapsed", f.Get("StoreCornerArtVisibility")!.ToString());
@@ -682,10 +717,10 @@ internal static partial class DetailActionReadinessTests
                 using var f = new Fixture(assembly, root, shape);
                 Await(f.Load());
                 f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, 1200d);
-                f.Vm.GetType().GetProperty("HeroArt")!.SetValue(f.Vm, true);
+                Assert.Null(f.Vm.GetType().GetProperty("HeroArt", Members));
                 f.Vm.GetType().GetMethod("RefreshAppearance", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(f.Vm, null);
                 Assert.True((bool)f.Get("StoreMode")!);
-                Assert.False((bool)f.Get("BackdropShown")!);
+                Assert.Null(f.Vm.GetType().GetProperty("BackdropShown", Members));
                 Assert.True((bool)f.Get("HeroCardShown")!);
             });
         Test("商店详情顶部留白：宽版式 StoreHeroTop，窄档与左右留白同值", () =>

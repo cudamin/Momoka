@@ -748,15 +748,13 @@ internal static class Program
             foreach (var image in images) image.Load();
             page.CornerArt.Load();
             page.StoreArt.Load();
-            page.BackdropPicture.Load();
             page.StoreBackdropPicture.Load();
             page.Watch();
             page.Watch();
             foreach (var image in images) image.Source = new BitmapImage();
-            page.BackdropImageBrush.ImageSource = new BitmapImage();
             page.CornerArt.Source = new BitmapImage();
             Assert.Equal(0, page.CornerArt.PropertySubscriptions);
-            Assert.Equal(0, page.BackdropImageBrush.PropertySubscriptions);
+            Assert.Equal(1, page.StoreBackdropImageBrush.PropertySubscriptions);
             page.StoreArtImageBrush.ImageSource = new BitmapImage();
             Assert.Equal(0d, page.StoreArt.Opacity);
             page.StoreBackdropImageBrush.ImageSource = new BitmapImage();
@@ -768,7 +766,7 @@ internal static class Program
             Assert.Equal(1d, page.StoreArt.Opacity);
             Assert.Equal(0, page.StoreArtImageBrush.PropertySubscriptions);
             Assert.Equal(0, HomeMotion.Subscriptions);
-            Assert.Equal(0, page.BackdropImageBrush.PropertySubscriptions);
+            Assert.Equal(1d, page.StoreBackdropPicture.Opacity);
             Assert.Equal(0, page.StoreBackdropImageBrush.PropertySubscriptions);
             foreach (var image in images)
             {

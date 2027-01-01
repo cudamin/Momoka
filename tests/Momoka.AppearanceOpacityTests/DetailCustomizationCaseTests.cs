@@ -6,6 +6,22 @@ internal static class DetailCustomizationCaseTests
 {
     internal static void Run(Action<string, Action> check)
     {
+        check("详情旧染色设置不能换图、多发请求或挪动头部", () =>
+        {
+            var image = new object();
+            if (!DetailCustomizationProbeCases.SamePicture(image, image, 3, 3, 426, 426.25))
+                throw new InvalidOperationException("同图同请求数的有效读数被拒绝");
+            foreach (var accepted in new[]
+            {
+                DetailCustomizationProbeCases.SamePicture(null, null, 3, 3, 426, 426),
+                DetailCustomizationProbeCases.SamePicture(image, new object(), 3, 3, 426, 426),
+                DetailCustomizationProbeCases.SamePicture(image, image, 3, 4, 426, 426),
+                DetailCustomizationProbeCases.SamePicture(image, image, 0, 0, 426, 426),
+                DetailCustomizationProbeCases.SamePicture(image, image, 3, 3, 426, 426.5),
+                DetailCustomizationProbeCases.SamePicture(image, image, 3, 3, double.NaN, 426)
+            })
+                if (accepted) throw new InvalidOperationException("错图、请求变化或失效高度没有被拦截");
+        });
         check("详情自定义分区完整保留三类型并仅电影执行公共尾部", () =>
         {
             var expected = new[] { EmbyItemType.Series, EmbyItemType.Episode, EmbyItemType.Movie };

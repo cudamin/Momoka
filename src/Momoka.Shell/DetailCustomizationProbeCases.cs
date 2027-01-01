@@ -25,6 +25,11 @@ internal static class DetailCustomizationProbeCases
 
     internal static bool IncludesShared(string type) => type == EmbyItemType.Movie;
 
+    internal static bool SamePicture(object? before, object? after, int readsBefore, int readsAfter,
+        double heightBefore, double heightAfter) =>
+        before is not null && ReferenceEquals(before, after) && readsBefore > 0 && readsBefore == readsAfter
+        && heightBefore > 0 && heightAfter > 0 && Math.Abs(heightBefore - heightAfter) < 0.5;
+
     // 商店窄窗的操作按钮仍在封面旁。只有单集的布局标记会越过紧凑断点，旧框另验实际控件。
     internal static bool MatchesStoreLayout(string type, double width, bool compact, bool heroCardShown)
     {

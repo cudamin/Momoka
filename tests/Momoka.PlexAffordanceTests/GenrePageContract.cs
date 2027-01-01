@@ -21,7 +21,7 @@ internal sealed class ReflectedDetail(object value) : INotifyPropertyChanged
     public Action? CaptureGenreNavigation(string genre) => (Action?)ShellAssembly.Invoke(Value, nameof(CaptureGenreNavigation), genre);
     public string ItemType => ShellAssembly.Get<string>(Value, nameof(ItemType));
     public string Subline => ShellAssembly.Get<string>(Value, nameof(Subline));
-    public bool BackdropShown => ShellAssembly.Get<bool>(Value, nameof(BackdropShown));
+    public bool StoreMode => ShellAssembly.Get<bool>(Value, nameof(StoreMode));
     public bool HeroCardShown => ShellAssembly.Get<bool>(Value, nameof(HeroCardShown));
 
     /// <summary>只给提取过来的通知处理认这个名字用；这一份夹具不读其他信息。</summary>
@@ -41,10 +41,7 @@ internal sealed partial class GenrePageContract : IDisposable
 {
     public ReflectedDetail ViewModel { get; }
     public InlineText GenreLine { get; } = new();
-    private double _paperCover;
-    private int _paintPhase;
-    private bool _washedInk;
-    public bool PaintStateReset => _paperCover == -1 && _paintPhase == -1 && !_washedInk;
+    internal int TailUpdates { get; private set; }
     public int VisualTransitionAttaches { get; private set; }
     public EmbyItem? TransitionItem { get; private set; }
     public GenrePageContract(object vm)
@@ -74,8 +71,7 @@ internal sealed partial class GenrePageContract : IDisposable
         _ => throw new AssertionException("未知内联元素")
     }));
     // Only unrelated visual painting is a boundary. The actual genre handler still runs above.
-    private void PaintScrim() { }
-    private void PaintWash(bool force) { }
+    private void ApplyTailBackground() => TailUpdates++;
     private void PlaceEpisodes() { }
     private void PaintOtherInfo() { }
     private void RefreshMoreVisibility() { }

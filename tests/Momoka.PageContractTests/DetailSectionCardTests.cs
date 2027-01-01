@@ -97,8 +97,11 @@ internal static class DetailSectionCardTests
             Assert.DoesNotContain("EnableImmersive", source);
             Assert.DoesNotContain("BackdropFadeAsync", source);
             Assert.DoesNotContain("Showcase", source);
-            Assert.Contains("Require(!page.ViewModel.BackdropShown", source);
-            Assert.Contains("Get<Border>(page, \"BackdropFade\").Visibility == Visibility.Collapsed", source);
+            Assert.Contains("Require(!Descendants(page).OfType<FrameworkElement>().Any", source);
+            Assert.Contains("or \"BackdropFade\" or \"BackdropEdgeFade\" or \"BackdropShade\" or \"TitleWash\"", source);
+            Assert.Contains("!NativePanelContrast && !page.StoreTrailer.CoversBackdrop", source);
+            Assert.Contains("store.ActualHeight - page.ViewModel.StoreBackdropHeight", source);
+            Assert.Contains("store.ActualWidth - page.ViewModel.StoreBackdropWidth", source);
         });
         Test("商店详情卡：生产切换保留分区和内容身份、显隐及原模式留白", () =>
         {

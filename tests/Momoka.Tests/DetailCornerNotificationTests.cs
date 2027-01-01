@@ -68,11 +68,13 @@ internal static partial class DetailActionReadinessTests
             SetCornerValue(f, "FullWindowWidth", 1600d);
             var width = (double)f.Get("CornerMaxWidth")!;
             var height = (double)f.Get("CornerMaxHeight")!;
-            foreach (var art in new[] { true, false })
+            Assert.Null(f.Vm.GetType().GetProperty("HeroArt", Members));
+            foreach (var tint in new[] { 0, 100, 45 })
             {
-                SetCornerValue(f, "HeroArt", art);
-                Assert.False((bool)f.Get("BackdropShown")!);
-                CheckCornerValues(f, width, height, "背景 " + art);
+                f.Ui.BackdropTintOpacity = tint;
+                f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
+                Assert.Null(f.Vm.GetType().GetProperty("BackdropShown", Members));
+                CheckCornerValues(f, width, height, "背景 " + tint);
             }
             CheckCornerChange(f, () => f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null), "外观刷新");
         });

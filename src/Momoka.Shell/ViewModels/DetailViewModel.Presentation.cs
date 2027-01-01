@@ -202,75 +202,16 @@ public sealed partial class DetailViewModel : PageViewModel
 
     public Visibility VideoLineVisibility => Show(VideoShown && !HeroCard);
 
-    /// <summary>
-    /// Whether there is a picture yet, rather than a flag set beside the assignment. The two used to be
-    /// a <c>_hasHeroImage</c> and an <c>Image.Source</c> that a later edit could put out of step; here
-    /// there is one value and the question is asked of it.
-    /// </summary>
-    public Visibility HeroVisibility => Show(HeroImage is not null);
-
-    /// <summary>
-    /// 固定在背景里那一层画不画 —— 「当前任务的背景要用亚克力遮罩，固定在背景中……占满标题栏」里那一层
-    /// （<c>DetailPage.xaml</c> 的 <c>Backdrop</c>）。
-    /// <para>
-    /// 判据是 <see cref="BackdropShown"/>（服务器上有这张图），不是 <see cref="HeroVisibility"/>「位图解出来
-    /// 了没有」：层先站好，压住标题栏那行字的罩子就先在了，图到了只是这一层里多一张画面。反过来就是「点击
-    /// 主页封面后窗口会闪一下」—— 先按没有图布一遍、图到了再布第二遍。
-    /// </para>
-    /// </summary>
-    public Visibility HeroArtVisibility => Show(BackdropShown);
-
-    /// <summary>
-    /// 上面那一层的反面：背景不画的时候（这一条目没有图，或者集页正走宽版式），头图那一格自己当底的那一层
-    /// （一层底色加顶上一道罩子）。有图的时候这两样都在那张固定的图上，这一层就得让开，否则一块不透明的底色
-    /// 会把图盖掉。
-    /// <para>
-    /// 2026-09-12 起集页的宽版式不在这一档里：那一页那一段合成了一块面板（见 <see cref="HeroCard"/>），底色、
-    /// 圆角和外圈由面板自己画。两层都画的话面板的圆角先被糊掉，左右那两条 28 的留白也会被填成底色。集页的
-    /// 紧凑版式仍然在（没有板，也没有图的那一档就是它自己当底）。
-    /// </para>
-    /// </summary>
+    /// <summary>标题区透明占位沿用紧凑布局的显隐。</summary>
     public Visibility HeroPlainVisibility => Show(!HeroCard);
 
-    /// <summary>
-    /// 集页整段上方那一块面板显不显 —— 「把集页面上方框的组件框起来」（2026-09-12）。
-    /// <para>
-    /// 板是一整块、分两截画（见 <c>DetailPage.xaml</c> 的 <c>HeroCardTop</c> 和 <c>HeroCardBottom</c>）：上截贴在
-    /// 头图那一格里（海报、片名、六颗键、右上角那张艺术图都站在这块板上），下截是尾部那一格（音轨字幕和剧情
-    /// 说明）。两截的左右留白和下沿完全对上，四个角只有外侧那两个圆 —— 屏上是一条通栏的板。
-    /// </para>
-    /// <para>
-    /// 只有宽版式有它：紧凑版式是单列，整页就没有「上方那一段」可框，而那一档每一块本来就自带面板 —— 多套
-    /// 一层只是又一条边框。<see cref="HeroInset"/> 和 <see cref="TailInset"/> 都跟着它走（板边上要留出 20），
-    /// 所以这三个属性是一组：宽窄一变、页面种类一变，三个一起重算。
-    /// </para>
-    /// <para>
-    /// 判据不是「有没有剧照」：有剧照的那几页整段压在照片上，一块不透明的板会把照片盖掉；集页的宽版式是唯一
-    /// 「没有剧照、又整段挤在第一屏里」的那一档。（集页的紧凑版式 2026-10-13 起铺背景图，也不在这一档里 ——
-    /// 单列版式本来就没有「上方那一段」可框。）
-    /// </para>
-    /// <para>
-    /// 同日他还要去掉过一次（「去掉集页面最上面的框」），去完又要回来（「框加回去」）—— 同一个下午来回两趟，
-    /// 落地的是有板的这一版。要撤的话，去的不是这一句，是 <c>DetailPage.xaml</c> 里那两块 Border、这两句
-    /// 显隐和 <c>DetailPage.PaintScrim</c> 的分档，四样一起。
-    /// </para>
-    /// </summary>
+    /// <summary>商店版式的可见卡片从正文开始。</summary>
     public Visibility HeroCardVisibility => Visibility.Collapsed;
 
-    /// <summary>
-    /// <see cref="HeroCardVisibility"/> 的布尔那一份 —— 视图在代码里要问它两句：尾部那一块的底色（有板时透明、
-    /// 由板自己画，没板时接住头图末色），以及那四块内层小面板各自的框。判据只写在这儿一处。
-    /// </summary>
+    /// <summary>描述文件选项与视频信息的位置，独立于装饰层。</summary>
     public bool HeroCardShown => HeroCard;
 
-    /// <summary>
-    /// 无背景图时保留带子下沿的渐深罩子；有图时整块头部改由同一支半透明黑色画刷承接标题栏与尾部。
-    /// <para>
-    /// 集页那块板上不画（<see cref="HeroCard"/>，只可能是宽版式）：那一页的宽版式不铺背景图，没有照片可压；
-    /// 留着它只会把板的下半截压暗，板底和自己那几块小面板的底边对不上。板上的底由板自己给。集页的紧凑版式
-    /// 铺图，走的是有图那一档（<c>DetailPage.PaintScrim</c> 把带子的底接成尾部那一支）。
-    /// </para>
-    /// </summary>
+    /// <summary>保持头部下沿的输入区域，内容本身透明。</summary>
     public Visibility ScrimVisibility => Show(!HeroCard);
 
     /// <summary>沉浸模式退役（2026-12-21），原非商店紧凑动作块不再出现。</summary>

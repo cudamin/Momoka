@@ -341,24 +341,48 @@ internal static class AcrylicControlsTests
                 Source("Views/PlayerPage.Danmaku.cs"));
             Assert.False(ReferenceEquals(menu, danmaku));
         });
-        Test("详情背景：阅读遮罩保持单层，底部独立收向主题底色", () =>
+        Test("详情实际剧照：右上裁切，窄窗亚克力与画面同高同宽，遮罩覆盖两者且不接输入", () =>
         {
             var page = Read("Views/DetailPage.xaml");
-            var backdrop = Named(page, "Backdrop");
-            var picture = Named(page, "BackdropPicture");
-            var fade = Named(page, "BackdropFade");
-            Assert.Equal(backdrop, fade.Parent);
-            Assert.False(page.Descendants().Any(element => (string?)element.Attribute(X + "Name") == "BackdropShade"));
-            Assert.Equal((string?)picture.Attribute("Height"), (string?)fade.Attribute("Height"));
-            Assert.Equal("Top", (string?)fade.Attribute("VerticalAlignment"));
-            Assert.Equal("False", (string?)fade.Attribute("IsHitTestVisible"));
-            Assert.Null(fade.Attribute("Opacity"));
-            Assert.True(backdrop.Elements().ToList().IndexOf(fade) > backdrop.Elements().ToList().IndexOf(picture));
-            var code = Source("Views/DetailPage.Backdrop.cs");
-            // 2026-11-07 起背景固定亚克力：图上那层是三参数画笔，高对比度才退回实色。
-            Assert.Contains("new AcrylicBrush", code);
-            Assert.Contains("TintLuminosityOpacity", code);
-            Assert.Contains("BackdropEdgeFade", code);
+            var backdrop = Named(page, "StoreBackdrop");
+            var content = Named(page, "StoreBackdropContent");
+            var picture = Named(page, "StoreBackdropPicture");
+            var brush = Named(page, "StoreBackdropImageBrush");
+            var material = Named(page, "StoreBackdropAcrylic");
+            var mask = Named(page, "StoreBackdropMask");
+            Assert.Equal("False", (string?)backdrop.Attribute("IsHitTestVisible"));
+            Assert.Equal("False", (string?)material.Attribute("IsHitTestVisible"));
+            Assert.Equal(backdrop, content.Parent);
+            Assert.Equal(backdrop, mask.Parent);
+            Assert.Equal(content, picture.Parent);
+            Assert.Equal(content, material.Parent);
+            Assert.True(content.Elements().ToList().IndexOf(material) > content.Elements().ToList().IndexOf(picture));
+            Assert.True(backdrop.Elements().ToList().IndexOf(mask) > backdrop.Elements().ToList().IndexOf(content));
+            Assert.Equal(picture, brush.Parent!.Parent);
+            Assert.Equal("{x:Bind ViewModel.HeroImage, Mode=OneWay}", (string?)brush.Attribute("ImageSource"));
+            Assert.Equal("UniformToFill", (string?)brush.Attribute("Stretch"));
+            Assert.Equal("Right", (string?)brush.Attribute("AlignmentX"));
+            Assert.Equal("Top", (string?)brush.Attribute("AlignmentY"));
+            foreach (var dimension in new[] { "Width", "Height" })
+            {
+                Assert.Equal($"{{x:Bind ViewModel.StoreBackdrop{dimension}, Mode=OneWay}}", (string?)backdrop.Attribute(dimension));
+                Assert.Equal((string?)backdrop.Attribute(dimension), (string?)material.Attribute(dimension));
+            }
+        });
+        Test("详情背景：整页遮罩与标题栏渐变已退役，窄窗亚克力只作用于剧照，保留高对比度回退", () =>
+        {
+            var page = Read("Views/DetailPage.xaml");
+            foreach (var name in new[] { "Backdrop", "BackdropPicture", "BackdropFade", "BackdropShade", "BackdropEdgeFade", "TitleWash" })
+                Assert.False(page.Descendants().Any(element => (string?)element.Attribute(X + "Name") == name), name);
+            var scrim = Named(page, "HeroScrim");
+            Assert.Equal("0", (string?)scrim.Attribute("Opacity"));
+            Assert.Equal("Transparent", (string?)scrim.Attribute("Background"));
+            Assert.False(scrim.Elements().Any());
+            var code = Source("Views/DetailPage.Store.cs");
+            Assert.Contains("StoreBackdrop.Visibility = _actionAccessibility.HighContrast", code);
+            Assert.Contains("ViewModel.PageWidth is > 0 and < DetailHero.StoreWideFloor", code);
+            Assert.Contains("ViewModel.HeroImage is not null && !_actionAccessibility.HighContrast", code);
+            Assert.Contains("StoreBackdropStyle.ApplyAcrylic(StoreBackdropAcrylicFill, StoreBackdropAcrylicBottom,", code);
         });
         Test("详情接缝：图片底部渐变不移动纸面和正文布局", () =>
         {
@@ -368,10 +392,11 @@ internal static class AcrylicControlsTests
             Assert.Equal(body.Parent, paper.Parent);
             Assert.Null(body.Attribute("Background"));
             Assert.Null(paper.Attribute("Margin"));
-            var edge = Named(page, "BackdropEdgeFade");
-            Assert.Equal(Named(page, "BackdropPicture").Parent, edge.Parent);
-            Assert.Equal("False", (string?)edge.Attribute("IsHitTestVisible"));
-            Assert.True(edge.Descendants(Xaml + "LinearGradientBrush").Any());
+            Assert.Null(body.Attribute("MinHeight"));
+            Assert.Equal("{x:Bind ViewModel.BodyMinHeight, Mode=OneWay}", (string?)Named(page, "BodyRegion").Attribute("MinHeight"));
+            var tail = Named(page, "HeroTail");
+            Assert.Null(tail.Attribute("SizeChanged"));
+            Assert.Equal("{x:Bind ViewModel.TailMinHeight, Mode=OneWay}", (string?)tail.Attribute("MinHeight"));
             Assert.False(page.Descendants().Any(element =>
                 (string?)element.Attribute(X + "Name") is "BodyEdgeFade" or "BackdropSeam"));
             var code = Source("Views/DetailPage.xaml.cs");

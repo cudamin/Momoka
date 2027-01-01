@@ -192,9 +192,6 @@ public sealed partial class DetailViewModel : PageViewModel
                     return decoded;
                 }, token).ConfigureAwait(true);
             if (source is null || !Attached || !Fresh(art, page)) return;
-
-            // 先用解码后的真实比例排图，再算可见下沿；初次加载不能沿用16:9兜底。
-            HeroHeightRatio = source.Height / (double)source.Width;
             token.ThrowIfCancellationRequested();
             scope.ThrowIfNotAvailable();
             if (!Attached || !Fresh(art, page)) return;
@@ -214,8 +211,6 @@ public sealed partial class DetailViewModel : PageViewModel
                     cache!.RememberPicture(selectedTicket, source, 0, rendered);
             }
             if (rendered is null || !Attached || !Fresh(art, page)) return;
-            if (rendered.PixelWidth > 0 && rendered.PixelHeight > 0)
-                HeroHeightRatio = rendered.PixelHeight / (double)rendered.PixelWidth;
             HeroImage = rendered;
             NavigationTiming.Mark("hero-image-assign", 1);
         }

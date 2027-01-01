@@ -122,7 +122,7 @@ internal sealed partial class ShellNavigationProbe
                         });
                         var view = page.ViewModel;
                         var compact = item.Type == EmbyItemType.Episode && width < DetailHero.CompactFloor;
-                        Require(view.StoreMode && !view.BackdropShown && view.IsCompact == compact && view.HeroCardShown == !compact,
+                        Require(view.StoreMode && view.IsCompact == compact && view.HeroCardShown == !compact,
                             $"{item.Type} {width}：商店版式宽窄或背景/卡面不符合固定档位");
                         if (item.Type == EmbyItemType.Episode) RequireEpisodeSubject(page, item);
                         RequireResponsiveBindings(page);
@@ -175,7 +175,7 @@ internal sealed partial class ShellNavigationProbe
                             finally { hero.Margin = inset; }
                         }
                         readings.Add($"{item.Type} {width}：模式={(compact && item.Type == EmbyItemType.Episode ? "单集窄窗紧凑" : "商店宽版式")}，"
-                            + $"带高={view.HeroHeight:0.##}、背景高={view.PictureHeight:0.##}、"
+                            + $"带高={view.HeroHeight:0.##}、商店剧照高={view.StoreBackdropHeight:0.##}、"
                             + $"尾部间距={view.TailSpacing:0.##}、正文间距={view.SheetSpacing:0.##}"
                             + (compact ? "" : $"，{HeroGapReading(page)}"));
                         await SaveProbeScreenAsync($"detail-responsive-{item.Type}-{width}.png");
@@ -217,10 +217,7 @@ internal sealed partial class ShellNavigationProbe
         Require(Math.Abs(band.ActualHeight - view.HeroHeight) < 1.5,
             $"头部带高没有按实际排版更新：带 {band.ActualHeight:0.##} 对视图模型 {view.HeroHeight:0.##}"
                 + $"（页宽 {view.PageWidth:0.##}、那一叠 {view.HeroContent:0.##}、紧凑 {view.IsCompact}）");
-        Require((Get<Grid>(page, "Backdrop").Visibility == Visibility.Visible) == view.BackdropShown, "背景整层显隐没有同步绑定");
-        if (view.BackdropShown)
-            Require(Math.Abs(Get<Border>(page, "BackdropPicture").ActualHeight - view.PictureHeight) < 1.5,
-                "实际背景盒高度没有同步绑定");
+        RequireDetailBackdropFade(page);
         Require(Get<StackPanel>(page, "ColumnPickers").Visibility == view.ColumnPickersVisibility
             && Get<StackPanel>(page, "PickerPanel").Visibility == view.PickersVisibility, "宽窄文件选项容器没有同步显隐");
     }
@@ -233,7 +230,7 @@ internal sealed partial class ShellNavigationProbe
             await ResizeResponsiveAsync(page, 1080, height);
             await LayoutAsync(page);
             // 2026-12-21 沉浸模式退役：宽窗恒为商店版式，高度变化不切换显示模式。
-            Require(page.ViewModel.StoreMode && !page.ViewModel.IsCompact && !page.ViewModel.BackdropShown,
+            Require(page.ViewModel.StoreMode && !page.ViewModel.IsCompact,
                 "改变宽窗高度切换了商店版式");
             RequireResponsiveBindings(page);
             RequireDetailBackdropFade(page);
@@ -260,7 +257,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             var view = page.ViewModel;
             var oldEpisodeCompact = view.ItemType == EmbyItemType.Episode && width < DetailHero.CompactFloor;
-            Require(!view.BackdropShown && view.StoreMode
+            Require(view.StoreMode
                 && view.IsCompact == oldEpisodeCompact && view.HeroCardShown == !oldEpisodeCompact,
                 "商店版式下电影剧季不带紧凑档，单集保持宽窄布局，卡面随紧凑档收起且不铺整页背景");
             var cover = Get<Border>(page, "PosterStill");

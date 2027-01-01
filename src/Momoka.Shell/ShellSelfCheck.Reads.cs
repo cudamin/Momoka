@@ -396,7 +396,7 @@ internal static partial class ShellSelfCheck
         var (sealOk, seal) = page.BodySeal();
         var (fitOk, fit) = page.PickerFit();
         var (glassOk, glass) = page.PickerGlass();
-        var (washOk, wash) = page.WashRead(shell.TrailBase);
+        var (washOk, wash) = page.WashRead(shell.TitleStripNow, shell.TrailBase);
         var (stillOk, still) = page.StillShape();
         var (footerOk, footer) = page.FooterRead();
 

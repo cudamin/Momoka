@@ -1,6 +1,7 @@
 # Momoka 约定基线 —— 见 docs/rules/架构与代码规范.md「分层与代码风格」，比对逻辑在 tests/Momoka.Tests/AgreementsTests.cs。
 # 这是「今天有几处」的快照，不是目标值。方向各不一样：font-size/color 只减不增、bind 只许减、
 # handle 只许增、switch/analyzer 一字不差。要改它，先读那条规则，再逐行确认。
+# 2027-01-01 媒体详情删除整页背景的五个非交互句柄。保留实际剧照、封面、正文、标题区命中层和操作句柄。
 # 2026-12-31 背景复用已删除订阅页旧遮罩的 BackdropFadeBrush、DetailBackdropFade、DetailBackdropScrim。
 # 三个非交互句柄随旧表面退役，保留 StoreBackdrop 家族、BodySheet 和 DetailPosterSurface，由 AgreementsTests 逐项守卫。
 # 2026-11-03：LibraryPage 的 MoviePilotPanel / MoviePilotResources / AniBtPanel / FilterPane / SettingsPane 改为首次
@@ -141,9 +142,6 @@ handle  Views/DashboardPage.xaml  PageLayout
 handle  Views/DashboardPage.xaml  Readout
 handle  Views/DashboardPage.xaml  Web
 handle  Views/DetailPage.xaml  AudioPicker
-handle  Views/DetailPage.xaml  Backdrop
-handle  Views/DetailPage.xaml  BackdropImageBrush
-handle  Views/DetailPage.xaml  BackdropPicture
 handle  Views/DetailPage.xaml  Body
 handle  Views/DetailPage.xaml  BodyRegion
 handle  Views/DetailPage.xaml  BodySheet
@@ -181,7 +179,6 @@ handle  Views/DetailPage.xaml  HeroContent
 handle  Views/DetailPage.xaml  HeroFacts
 handle  Views/DetailPage.xaml  HeroLayout
 handle  Views/DetailPage.xaml  HeroScrim
-handle  Views/DetailPage.xaml  HeroScrimBrush
 handle  Views/DetailPage.xaml  HeroStack
 handle  Views/DetailPage.xaml  HeroTail
 handle  Views/DetailPage.xaml  InfoPanel
@@ -204,7 +201,6 @@ handle  Views/DetailPage.xaml  TailContent
 handle  Views/DetailPage.xaml  TitleButton
 handle  Views/DetailPage.xaml  TitlePlate
 handle  Views/DetailPage.xaml  TitleText
-handle  Views/DetailPage.xaml  TitleWash
 handle  Views/DetailPage.xaml  WideProgress
 handle  Views/DetailPage.xaml  WideResumeProgress
 handle  Views/DiagnosticsPage.xaml  DiagnosticsCategoryPicker

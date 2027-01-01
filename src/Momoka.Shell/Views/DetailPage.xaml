@@ -2,15 +2,8 @@
 <!--
   一个条目的详情页：电影、剧、季、单集共用这一页。
 
-  背景画在固定的窗口大小容器里，那张图画在一个跟宽走的高度的盒子上（PictureHeight）：宽的窗口上跟视口
-  一样高、UniformToFill 铺满；窄下来之后跟页宽走，整张图等比缩小。页面窄过 819.2（CompactFloor）换紧凑
-  版式：单列、不再缩放，播放和操作排到画面底下的暗区里（CompactBlock）。
-
-  文字用 EgOnScrim 两个刷子，它们不随主题走 —— 头图上永远压着深色遮罩，浅色主题的深色字会看不见。
-
-  以前这一页有条规矩：「可见性只在 LayoutPage() 里赋值，任何地方都不读回 Visibility」。那条规矩现在
-  不需要了 —— 这里没有一处赋值，每一行的显隐都绑在 DetailViewModel 上一个由它所依赖的值算出来的属性，
-  而算出来的值不用等页面显示就能读，测试里也能读。
+  剧照、环境色、艺术图和预告位于 StoreScrollContent 内，随正文一起滚动。
+  卡片和标题栏共享外壳画布。单集在窄窗把文件选项移至尾部，封面与操作区仍然保留。
 -->
 <Page
     x:Class="Momoka.Shell.Views.DetailPage"
@@ -263,68 +256,11 @@
         <Border x:Name="BackdropThemeSource" Width="0" Height="0" IsHitTestVisible="False"
                 Background="{ThemeResource EgWindowBrush}" />
 
-        <!-- ============ 固定在背景里的那张剧照 ============ -->
-        <!-- 「当前任务的背景要用亚克力遮罩，固定在背景中，而不是往下翻页就消失了，而且要跟主页一样，占满标题栏」
-             —— 三句话对着三处。往下翻页它不动：这一层在滚动视图外面，图放在里面就只能跟着里面那一叠一起走（况且
-             ScrollView 会把自己的内容裁掉）。压暗：站在图上的那几行字靠的是这一层里的两道罩子。占满标题栏：负的
-             上边距把这一层顶到窗口的上沿，见 DetailPage.LiftBackdrop。
-             不写高 —— 背景容器铺满整页，图片按比例覆盖容器，窗口变窄或变高也不在上下留空。往下滚看不见它，不是因为
-             它走了，而是因为正文那张纸不透明，压着它过去（「滑到下面不用显示背景了，五颜六色的太丑了」，见下面
-             BodySheet）。
-             整层跟着「服务器上有没有这张图」开合，不是跟着「位图解出来了没有」（见 HeroArtVisibility）：层先站好，
-             罩子就先压住了标题栏那行字，图到了只是这一层里多一张画面。
-             这一层自己不调不透明度：设置里那一行管的是「压在图上那层处理有多强」（遮罩浓度／模糊程度），
-             落到下面那道阅读遮罩和尾部洗色上（见 DetailPage.PaintBackdropFade），图本身永远画满 ——
-             0 档是「一点都不遮、图原样清晰」，不是「图没了」。 -->
-        <Grid x:Name="Backdrop" Visibility="{x:Bind ViewModel.HeroArtVisibility, Mode=OneWay}">
-
-            <!-- 盒子的高由 PictureHeight 给（Core 那一支纯函数），顶对齐：宽的窗口上它跟视口一样高，照旧铺满
-                 第一屏；窄到「页宽 × 图的高宽比」够不着视口之后盒高就跟着页宽走 —— 「窗口收窄时背景图要等比例
-                 缩放」，整张图等比缩小、一像素不裁，盒子底下多出来的那段露出层底，交给压暗的尾部（站在正文那
-                 一叠里的 HeroTail，同宽模式下它底下透着的是这张图）。UniformToFill 在跟图同形的盒子里画的就是
-                 完整一张；从前的「越窄裁得越狠」是盒子永远跟视口一样高、按高撑满的错，不是拉伸方式的错。
-                 解码宽度见 DetailViewModel.HeroDecodeWidth。
-                 这张图自己不压暗也不调透明度：屏幕上有多暗由它上面那道阅读遮罩给。 -->
-            <Border
-                x:Name="BackdropPicture"
-                Height="{x:Bind ViewModel.PictureHeight, Mode=OneWay}"
-                VerticalAlignment="Top"
-                Visibility="{x:Bind ViewModel.HeroVisibility, Mode=OneWay}">
-                <Border.Background>
-                    <ImageBrush
-                        x:Name="BackdropImageBrush"
-                        ImageSource="{x:Bind ViewModel.HeroImage, Mode=OneWay}"
-                        AlignmentX="Center"
-                        AlignmentY="Top"
-                        Stretch="UniformToFill" />
-                </Border.Background>
-            </Border>
-
-            <!-- 剧/季/电影的固定阅读遮罩，沉浸高斯同样保留，滚动内容不重复叠暗。 -->
-            <Border x:Name="BackdropFade" Height="{x:Bind ViewModel.PictureHeight, Mode=OneWay}"
-                    VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />
-            <!-- 阅读遮罩之上只在图片最后20%收边，末色精确接主题底色。 -->
-            <Border x:Name="BackdropEdgeFade" Height="{x:Bind ViewModel.PictureHeight, Mode=OneWay}"
-                    VerticalAlignment="Top" IsHitTestVisible="False">
-                <Border.Background>
-                    <LinearGradientBrush x:Name="BackdropEdgeBrush" StartPoint="0.5,0" EndPoint="0.5,1" />
-                </Border.Background>
-            </Border>
-
-            <!-- 标题栏和面包屑直接接片名区域的半透明黑底，不再叠一层独立的顶部渐变。
-                 LiftBackdrop 量出这一条的实际高度；PaintWash 在图上复用 HeroBand / HeroTail 的画刷，
-                 正文滚上来时再按纸面位置接色。不接指针，保留标题栏拖动。 -->
-            <Border x:Name="TitleWash" IsHitTestVisible="False" VerticalAlignment="Top" />
-        </Grid>
-
         <!-- ScrollView, not ScrollViewer: its HorizontalScrollBarVisibility is a
              ScrollingScrollBarVisibility (Auto/Visible/Hidden), which has no Disabled member — saying
              "never sideways" is HorizontalScrollMode plus a vertical ContentOrientation, and the
              latter is what actually constrains the content to the viewport width.
-             SizeChanged 量的是这个滚动视图自己的高，也就是「这一页看得见的那一段」：头图不再跟着它走，可是底下
-             那一段的三个下限全按它算（见 BodyRegion 那一段）—— 尾部吃掉第一屏剩下的高度、纸自己至少一整屏，
-             短页面靠这两个数才盖得住背后的图，而纸的上沿也才不会随窗口大小浮到剧照上。
-             ViewChanged 是另一件事：滚到哪儿决定标题栏那一条洗到多浓（见上面的 TitleWash）。 -->
+             SizeChanged 同步视口和内容宽度。ViewChanged 跟踪预告和悬浮标题。 -->
         <ScrollView
             x:Name="Body"
             ContentOrientation="Vertical"
@@ -486,15 +422,7 @@
             <StackPanel>
 
                 <!-- ============ 头部 ============ -->
-                <!-- 这一格自己不画图了，它是那张固定剧照上的一段位置 —— 「让背景图填满页面，别只显示一个框」：
-                     图在上面那一层（Backdrop），这里量的是「让开多高」，让海报、片名、六颗键站在图上。
-                     高由内容定，不跟窗口走（见 DetailHero.ArtHeight）—— 跟窗口走的那一版把这几样东西压到窗口
-                     下沿，上面留出大半屏没有一个字的画面，就是「图一页面怎么改的一大片空白，改回去」说的那处。
-                     不描框、不留圆角：有图的时候这一格是透明的，一根发丝线画在透明的一格上就是画在图上的一道
-                     线，一个圆角剪不动它下面那张铺满的图。这一块和正文之间也不用画那道线 —— 正文是一张不透明的
-                     纸，纸的上沿自己就是交代（见 BodySheet）。
-                     罩子写死成 #0C0E11 那一家（同主页大图）：它压的是一张照片，不是主题色；况且 HighContrast
-                     那本词典里只有画刷没有颜色键，渐变里写 ThemeResource 的颜色键会在运行时抛。 -->
+                <!-- 头部按封面、片名栏与操作的实际高度排版，不随视口拉高。 -->
                 <Grid
                     x:Name="HeroBand"
                     Height="{x:Bind ViewModel.HeroHeight, Mode=OneWay}">
@@ -544,19 +472,12 @@
                         Margin="{x:Bind ViewModel.HeroCardTopMargin, Mode=OneWay}"
                         Visibility="{x:Bind ViewModel.HeroCardVisibility, Mode=OneWay}" />
 
-                    <!-- 有背景图时 HeroBand 整块复用 HeroTail 的半透明黑底，与 TitleWash 连成一片（PaintScrim）。
-                         下面的旧渐变只留给无背景图、又没有集页面板的版式。
-                         停点取 DetailHero.ScrimStops，高度随带子收缩。末档仍取半透明的 ScrimCeiling，
-                         让图上的标题、说明可读，同时保留背景画面；不能改成满黑把整张图压死。 -->
+                    <!-- 保留原来的命中区域。没有可见的头部渐变，不再创建和更新渐变停点。 -->
                     <Border
                         x:Name="HeroScrim"
                         Height="{x:Bind ViewModel.ScrimHeight, Mode=OneWay}"
-                        VerticalAlignment="Bottom"
-                        Visibility="{x:Bind ViewModel.ScrimVisibility, Mode=OneWay}">
-                        <Border.Background>
-                            <LinearGradientBrush x:Name="HeroScrimBrush" StartPoint="0.5,0" EndPoint="0.5,1" />
-                        </Border.Background>
-                    </Border>
+                        VerticalAlignment="Bottom" Background="Transparent" Opacity="0"
+                        Visibility="{x:Bind ViewModel.ScrimVisibility, Mode=OneWay}" />
 
                     <!-- 两栏加一角：海报那一栏、字那一栏（徽标顶在片名头上，见 TitlePlate）、右上角那一栏
                          （CornerArt，电影、剧、集三页仅在沉浸模式画 —— 「给集页面右上角添加艺术图」，2026-11-08
@@ -1379,22 +1300,8 @@
                 </Grid>
 
                 <!-- ============ 头图尾部与正文 ============ -->
-                <!-- 用户在音轨和剧情说明下面标出的那条线，是头图深色尾部与主题正文纸面的分界。原来 BodySheet
-                     紧接 HeroBand，于是这条线横在两个下拉框上面；现在 BodyRegion 分成两行：HeroTail 接住头图
-                     罩子的末色 #0C0E11，BodySheet 从剧情说明之后才开始。
-
-                     富余的高度给上面那一行，不给下面那一行 —— 「下方的媒体信息等，要往下滑才能看到」加上
-                     「拉大或拉小窗口会导致背景图被遮挡」：纸不透明，它的上沿一落进第一屏就是一块盖在剧照上的
-                     板子，而从前它落在哪儿只由内容定（带子 460 加音轨和剧情说明的实高），于是同一个条目在不同
-                     窗口上盖掉的量完全不同。两个下限现在直接写在两行上（DetailHero.TailHeight 和 PaperHeight）：
-                     尾部至少补满视口减掉带子那么多，纸自己至少一整屏。撑这件事有一条线（DetailHero.PaperLineFor，
-                     跟着显示器走）—— 「窗口大于1600*900后开始显示下方的黑边，小于1600*900时海报占满整个窗口」：
-                     视口不到那条线就一直撑到屏幕的下沿，过了线富余的高度交给纸往上走，纸带着下一节的内容一像素
-                     一像素地回来，剧情说明底下那段透着画面的暗区最长是「线减带子减内容高」。
-                     BodyRegion 这个下限留给没有剧照的那一档
-                     —— 那一档不撑尾部（背后没有图可露，撑起来只是一段空黑），照旧由星号行把富余高度交给纸。
-                     BodySeal 读的还是 BodySheet 本身，确认真正的纸面不透明、没有在左右和底下漏图，而且它的上沿
-                     落在该落的地方。 -->
+                <!-- 尾部取可见文件选项和剧照要求的高度下限两者中的较大值。
+                     正文用星号行接住短页面余下的空间，纸面透明，随外壳画布换色。 -->
                 <Grid
                     x:Name="BodyRegion"
                     MinHeight="{x:Bind ViewModel.BodyMinHeight, Mode=OneWay}"
@@ -1421,24 +1328,9 @@
                         Margin="{x:Bind ViewModel.HeroCardBottomMargin, Mode=OneWay}"
                         Visibility="{x:Bind ViewModel.HeroCardVisibility, Mode=OneWay}" />
 
-                    <!-- 这一段不是又一张卡片：它是头图下沿那块压暗了的画面接着往下延。底色必须和 HeroScrim 的
-                         最后一个停点一模一样（七成二的黑，见 DetailHero.ScrimCeiling），才能让原来那条分界消失 ——
-                         所以它也在 PaintScrim 里由同一张表画上，这儿不写颜色：两处各写一个 #B8 就是又一份会分叉的
-                         数。同时那张固定的剧照在这一段背后仍然透着，「太黑了都看不清背景」说的就是上一版这里写
-                         满黑、把画面压死的那副样子。
-                         alpha 小于 1 不影响标题栏那一条：它洗的是同一个 alpha 的同一个色，压在同一张不动的剧照上，
-                         所以视口上沿那一行两边照旧一样深（见 ApplyWash 的第 2、3 档）。
-                         **集页那块板上这一段不画底**（PaintScrim 按 HeroCardShown 分档）：板自己那张底从上面
-                         接下来，再压一层近乎同色的黑只是白费；这一段那时是透明的，露出来的正是 HeroCardBottom。
-                         下限（MinHeight）把第一屏剩下的高度吃在这一行，最多吃到纸面那条线减带子那么多
-                         （DetailHero.PaperLineFor，线跟着显示器走），再多就归下面那张纸，见上面 BodyRegion 那一段：
-                         里面这一叠是顶对齐的，所以撑高它只是在剧情说明底下多出一段同色的画面 —— 音轨、剧情说明和
-                         那道明暗分界一个像素都不动，而第一屏下半截仍然透着剧照。
-                         SizeChanged 用来在简介展开、下拉显隐或窗口换宽之后重算真正纸面到标题栏的距离。 -->
                     <StackPanel
                         x:Name="HeroTail"
-                        MinHeight="{x:Bind ViewModel.TailMinHeight, Mode=OneWay}"
-                        SizeChanged="OnHeroTailSizeChanged">
+                        MinHeight="{x:Bind ViewModel.TailMinHeight, Mode=OneWay}">
                     <!-- 这里从前也包着一层 Viewbox（同 HeroLayout 那层的来历）：缩放恒为 1 之后它只余变换
                          祖先一件事，紧凑版式的文件选项下拉也在它下面，一并拆掉（2026-09-12）。
                          简介进入商店头部后，尾部按当前可见的文件选项自然测量。 -->
@@ -1719,8 +1611,7 @@
                              外圈和底色同 PickerPanel：都不画（「移除音频和剧情说明那两个栏的框」）。
                              这是压在图上的最后一块：用户画的那条红线就在它的下沿，往下才换成主题的纸色。所以它的
                              位置是自检要读的一个数（BodySeal：纸的上沿必须紧跟在这一块底下，只隔尾部那 8 的余量），
-                             它有没有框也在那儿读（Rings）。展开简介、下拉显隐、窗口换宽都会挪动这条线，挪完由
-                             OnHeroTailSizeChanged 重画标题栏那一条。 -->
+                             它有没有框也在那儿读（Rings）。 -->
                         <StackPanel
                             x:Name="OverviewPanel"
                             Style="{StaticResource EgBodyPanelStyle}"
@@ -1799,15 +1690,6 @@
                     </StackPanel>
 
                     <!-- ============ 真正的正文纸面 ============ -->
-                    <!-- 从用户标出的红线开始才换回主题自己的纸色。后续单集、媒体信息、剧季、相似和演职人员仍
-                         使用原来的板块样式；这次只去掉上面音轨选择和剧情说明两块的外圈。
-                         下限是一整屏（DetailHero.PaperHeight）：第一屏整个归了头图和尾部，这张纸从第二屏起，而
-                         滚到底的那一屏只能有纸 —— 纸的内容凑不满一屏的条目（没有单集、相似也寥寥的电影）少了这个
-                         下限，滚到底时屏幕上沿会漏出一截压暗的剧照。没有剧照的那一档给 0，那一页照旧由
-                         BodyRegion 的下限把富余高度交给这一行。
-                         这里的 Background 只是第一帧和设计时的值：构造函数里会换成 DetailPage 自己持有的那支
-                         画刷（DetailPage.Showcase.cs），沉浸档要把它淡成尾部那道半透明黑，全局的 EgWindowBrush
-                         不能改。几个面板的内边距同理（BodyPanelPadding）。 -->
                     <!-- 正文左右留白相等（2026-11-08 用户令「右边空位的太多了，左边加宽一点点，然后两边对齐」）：
                          这一层从前只让右边 20（EgScrollBarLane），左 0 右 20 —— 屏上就是左边几乎贴边、右边空出
                          一条，卡片看着偏左。现在把那条车道对半分：左右各 10。20 是滚动条自己的 12 加 2 与 6 的
@@ -1818,7 +1700,6 @@
                         x:Name="BodySheet"
                         Grid.Row="1"
                         Margin="10,0,10,0"
-                        MinHeight="{x:Bind ViewModel.PaperMinHeight, Mode=OneWay}"
                         Padding="{x:Bind ViewModel.SheetPadding, Mode=OneWay}"
                         Spacing="{x:Bind ViewModel.SheetSpacing, Mode=OneWay}">
                         <!-- 单集：季页一行一集的竖置列表，剧页和集页一条横向翻页带 ——「只有季页的集使用竖置

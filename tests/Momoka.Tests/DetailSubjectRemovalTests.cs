@@ -430,7 +430,8 @@ internal static class DetailSubjectRemovalTests
         {
             Vm.GetType().GetProperty("PageWidth", Members)!.SetValue(Vm, width);
             Vm.GetType().GetProperty("Viewport", Members)!.SetValue(Vm, viewport);
-            Vm.GetType().GetProperty("HeroHeightRatio", Members)!.SetValue(Vm, 9d / 16);
+            Assert.Equal(DetailHero.StoreBackdropWidth(width), (double)Get("StoreBackdropWidth")!);
+            Assert.Equal(DetailHero.StoreBackdropHeight(width, (double)Get("HeroHeight")!), (double)Get("StoreBackdropHeight")!);
         }
 
         // 2026-11-07 起「背景强度」由亚克力的两项染色浓度表达：都拖到 0 时那层材料什么都不盖。

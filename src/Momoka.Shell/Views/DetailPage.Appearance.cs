@@ -145,8 +145,6 @@ public sealed partial class DetailPage
                 brushes.Apply(contrast ? 100 : ViewModel.ControlBackgroundOpacity, tint: tint);
         }
         ViewModel.RefreshAppearance();
-        PaintScrim();
-        // 模式与背景强度直接应用终值，窄窗仍使用自己的排版。
         SettleShowcase();
     }
 
@@ -224,21 +222,6 @@ public sealed partial class DetailPage
     private static Color ResourceColor(string key) => Application.Current.Resources[key] is SolidColorBrush brush
         ? brush.Color
         : Microsoft.UI.Colors.White;
-
-    private ThemeColor ReadingBackground(FrameworkElement node)
-    {
-        var fallback = ThemeHost.Current.Colors.Window;
-        if (!ViewModel.BackdropShown) return fallback;
-        var sample = BackdropInk.Sample(node, BackdropPicture, ViewModel.BackdropPixels, true, fallback);
-        var overlay = ShellPrefs.AppearanceColor(true, ViewModel.AppearanceSettings);
-        // 画了亚克力那一层的地方，字压在材料上：挡住多少就用 Coverage 估多少；没画那一层（窄窗、集页卡面）
-        // 压的还是那道实色罩子。系统关掉透明效果时材质回退成不透明实色，这里也按满不透明算。
-        var alpha = UsesBackdropFade
-            ? AppearanceOpacity.Coverage(ViewModel.BackdropTintOpacity, ViewModel.BackdropTintLuminosityOpacity)
-            : AppearanceOpacity.ReadingVeil;
-        if (UsesBackdropFade && !_actionUiSettings.AdvancedEffectsEnabled) alpha = 1;
-        return sample.Mix(overlay, alpha);
-    }
 
     private void PaintReadingColors()
     {

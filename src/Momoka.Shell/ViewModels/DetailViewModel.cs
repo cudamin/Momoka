@@ -320,7 +320,7 @@ public sealed partial class DetailViewModel : PageViewModel
     public partial string? VideoLine { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HeroVisibility), nameof(StoreBackdropVisibility), nameof(TailMinHeight))]
+    [NotifyPropertyChangedFor(nameof(StoreBackdropVisibility), nameof(TailMinHeight))]
     public partial ImageSource? HeroImage { get; set; }
 
     [ObservableProperty]
@@ -391,16 +391,16 @@ public sealed partial class DetailViewModel : PageViewModel
 
     /// <summary>
     /// 这一页看得见的那一段有多宽，由视图在每次改尺寸时量给（<c>DetailPage.OnBodySizeChanged</c>）。它自己不上屏，
-    /// 是两件事的自变量：紧凑版式换不换（<see cref="IsCompact"/>）、以及背景那一张画多高（<see cref="PictureHeight"/>）。
+    /// 用来切换紧凑版式和安排头部剧照、卡片及文件选项。
     /// <para>
     /// 量的是页面而不是窗口：将来哪一侧再长出占据宽度的东西，挤的也是页面这一头。
     /// </para>
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCompact),
-        nameof(HeroLayoutWidth), nameof(BackdropShown), nameof(HeroLayoutHeight), nameof(HeroHeight),
+        nameof(HeroLayoutWidth), nameof(HeroLayoutHeight), nameof(HeroHeight),
         nameof(StoreAmbientHeight), nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight),
-        nameof(PaperMinHeight), nameof(PictureHeight), nameof(HeroArtVisibility), nameof(HeroPlainVisibility),
+        nameof(HeroPlainVisibility),
         nameof(HeroCardVisibility), nameof(HeroCardShown), nameof(ScrimVisibility), nameof(StillVisibility))]
     [NotifyPropertyChangedFor(nameof(CoverPlayVisibility))]
     [NotifyPropertyChangedFor(nameof(CoverShadeVisibility), nameof(CompactVisibility),
@@ -808,19 +808,15 @@ public sealed partial class DetailViewModel : PageViewModel
         AnnounceEpisodeLayout();
 
         // 带子的高也跟着页面的种类走（集页按里面那一叠实测给，见 HeroHeight），那一带集摆在图上还是纸上同理。
-        // 同样是「条目的事」而不是「谁的值变了」：从一部电影翻到一集时 HeroArt 和视口都可能一个字没改，
-        // 那两处的通知一次都不会来。
         AnnounceHeroHeights();
-        AnnounceLayout(nameof(TailMinHeight), nameof(PaperMinHeight));
+        OnPropertyChanged(nameof(TailMinHeight));
         // 单集详情应用时即使宽度没变，也要从首载留白切换到正式间距。
         AnnounceLayout(nameof(HeroContent), nameof(TailSpacing), nameof(TailPanelPadding));
         AnnounceSheetLayout();
-        AnnounceLayout(nameof(PictureHeight), nameof(HeroInset), nameof(TailInset),
+        AnnounceLayout(nameof(HeroInset), nameof(TailInset),
             nameof(HeroCardTopMargin), nameof(HeroCardBottomMargin),
             nameof(OverviewPanelPadding), nameof(CardTailGapHeight), nameof(HeroRoom));
 
-        // 集页那块面板、以及它替掉的两层（头图的底色和带子下沿的罩子），三句判据里都有一句是「这一页是不是
-        // 集页」，所以和上面那五个同宗：从一集翻到一部电影时 HeroArt 和视口可能一个字没改。
         AnnounceHeroSurfaces();
 
         // 片名那一栏里的那排键和那一条断点进度（ColumnActions/WideProgress）如今只按宽窄收放

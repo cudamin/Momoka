@@ -44,7 +44,6 @@ namespace Momoka.Shell.ViewModels
         public bool StillPending { get; private set; }
         public BitmapImage? CornerImage { get; private set; }
         public ArtworkRef? FooterPick { get; private set; }
-        public double HeroHeightRatio { get; private set; }
         public string Title => _detail?.Name ?? "";
         internal bool ActionsReady => _actionsReady;
         public void Reactivate() => _active = true;

@@ -50,15 +50,24 @@ internal static class GaussianBackdropTests
                 scratch.Delete();
             }
         });
-        Test("背景亚克力：高斯模糊与颜色遮罩两档退役，背景固定走亚克力", () =>
+        Test("背景亚克力：只保留商店窄窗的剧照材质，详情没有整页高斯模糊和颜色遮罩", () =>
         {
             var root = Root();
             foreach (var key in new[] { "UseGaussianBackdrop", "UseAcrylicBackdrop", "BackdropOpacity" })
                 Assert.True(typeof(UiSettings).GetProperty(key) is null, "设置里仍然留着已退役的键：" + key);
-            var page = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/Views/DetailPage.Backdrop.cs"));
-            Assert.Contains("AcrylicBrush", page);
+            var directory = Path.Combine(root, "src/Momoka.Shell/Views");
+            var page = string.Join("\n", Directory.GetFiles(directory, "DetailPage.*.cs").Select(File.ReadAllText));
+            Assert.Contains("StoreBackdropStyle.ApplyAcrylic(StoreBackdropAcrylicFill, StoreBackdropAcrylicBottom,", page);
+            Assert.Contains("ViewModel.PageWidth is > 0 and < DetailHero.StoreWideFloor", page);
+            Assert.DoesNotContain("PaintBackdropFade(", page);
+            var store = File.ReadAllText(Path.Combine(directory, "StoreBackdropStyle.cs"));
+            Assert.Contains("surface.Background = new AcrylicBrush", store);
+            Assert.Contains("TintOpacity = 0.5", store);
+            Assert.Contains("TintLuminosityOpacity = 0.65", store);
             Assert.False(page.Contains("SolidColorBrush(ReadingShadeColor)", StringComparison.Ordinal));
             var model = TestHarness.ViewModelSource(root, "DetailViewModel.cs");
+            Assert.DoesNotContain("BackdropTintOpacity", model);
+            Assert.DoesNotContain("BackdropTintLuminosityOpacity", model);
             Assert.False(model.Contains("UseGaussianBackdrop", StringComparison.Ordinal));
             Assert.False(model.Contains("GaussianBackdrop.SigmaFor", StringComparison.Ordinal));
             // 首页轮播那套高斯扩边仍在，删的只是详情页那一支。

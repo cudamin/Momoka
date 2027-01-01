@@ -184,6 +184,6 @@ public sealed partial class DetailViewModel
     {
         AnnounceLayout(nameof(HeroContent), nameof(HeroRoom), nameof(HeroLayoutHeight), nameof(HeroHeight),
             nameof(StoreAmbientHeight), nameof(StoreArtWashHeight), nameof(BodyMinHeight), nameof(ScrimHeight),
-            nameof(PictureHeight), nameof(TailMinHeight));
+            nameof(TailMinHeight));
     }
 }

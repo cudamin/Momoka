@@ -247,7 +247,7 @@ internal sealed partial class ShellNavigationProbe
                             {
                                 openPicker.IsDropDownOpen = true;
                                 await LayoutAsync(openPicker);
-                                var background = (ThemeColor)Call(detail, "ReadingBackground", openPicker)!;
+                                var background = ThemeHost.Current.Colors.Window;
                                 var foregroundFill = (AcrylicBrush)openPicker.Resources["ComboBoxBackground"];
                                 Require(openPicker.Foreground is SolidColorBrush defaultInk
                                     && defaultInk.Color == DefaultDetailForeground(theme.IsDark ? "EgDetailActionTextBrush" : "EgTextBrush"),

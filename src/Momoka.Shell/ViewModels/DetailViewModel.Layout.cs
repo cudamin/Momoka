@@ -27,22 +27,6 @@ public sealed partial class DetailViewModel : PageViewModel
 
     internal double ControlBackgroundOpacity => _settings?.Settings.Ui.ControlBackgroundOpacity ?? UiSettings.DefaultControlBackgroundOpacity;
 
-    /// <summary>背景亚克力的 TintOpacity（0–1）。背景固定走亚克力，两档浓度不再有别的入口。</summary>
-    internal double BackdropTintOpacity => AppearanceOpacity.Tint(
-        _settings?.Settings.Ui.BackdropTintOpacity ?? UiSettings.DefaultBackdropTintOpacity,
-        UiSettings.DefaultBackdropTintOpacity);
-
-    /// <summary>背景亚克力的 TintLuminosityOpacity（0–1）。</summary>
-    internal double BackdropTintLuminosityOpacity => AppearanceOpacity.Tint(
-        _settings?.Settings.Ui.BackdropTintLuminosityOpacity ?? UiSettings.DefaultBackdropTintLuminosityOpacity,
-        UiSettings.DefaultBackdropTintLuminosityOpacity);
-
-    /// <summary>
-    /// 这层材料挡住了画面多少（0–1）：两项浓度都拖到 0 就是「什么都不盖」，图按原样清晰显示。
-    /// 只用于「要不要为背景跑裁切模糊」与字色估算，不声称复刻平台的像素合成。
-    /// </summary>
-    internal double BackdropCoverage => AppearanceOpacity.Coverage(BackdropTintOpacity, BackdropTintLuminosityOpacity);
-
     private void AnnounceCoverLayout() => AnnounceLayout(nameof(IsCompact), nameof(StillVisibility),
         nameof(CoverPlayVisibility), nameof(CoverShadeVisibility), nameof(CompactVisibility));
 
@@ -81,7 +65,7 @@ public sealed partial class DetailViewModel : PageViewModel
         AnnounceHeroHeights();
         AnnounceLayout(nameof(ColumnVideoVisibility),
             nameof(VideoLineVisibility), nameof(ColumnPickersVisibility));
-        AnnounceLayout(nameof(PaperMinHeight), nameof(TailMinHeight), nameof(PictureHeight),
+        AnnounceLayout(nameof(TailMinHeight),
             nameof(TailSpacing), nameof(TailPanelPadding), nameof(OverviewPanelPadding));
         AnnounceSheetLayout();
     }
@@ -109,21 +93,6 @@ public sealed partial class DetailViewModel : PageViewModel
     /// （<see cref="DetailHero.ShowsStill"/>）。0 是「还没量」（第一次布局之前）。
     /// </summary>
     public double HeroLayoutWidth => Math.Max(PageWidth, 0);
-
-    /// <summary>
-    /// 背景那张位图的高 ÷ 宽（16:9 是 0.5625），图解出来时跟着 <see cref="HeroImage"/> 一起换。它喂两个地方：
-    /// 紧凑版式的带高（<see cref="DetailHero.CompactHeight"/>）和背景那一张的盒高
-    /// （<see cref="DetailHero.PictureHeight"/>）—— 「窗口收窄时背景图要等比例缩放」要的就是图自己的形状。
-    /// <para>
-    /// 图还没解出来的时候按 16:9 兜底：背景那几张全是横图，第一帧按它布、真图到了再修正，跟别的版面数同一套
-    /// 「先按估值布一遍」的道理。
-    /// </para>
-    /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HeroLayoutHeight), nameof(HeroHeight), nameof(StoreAmbientHeight),
-        nameof(ScrimHeight), nameof(PictureHeight), nameof(TailMinHeight), nameof(PaperMinHeight),
-        nameof(StoreBackdropHeight), nameof(StoreBackdropWidth))]
-    public partial double HeroHeightRatio { get; set; } = 9d / 16;
 
     /// <summary>当前剧照的原始像素用于两侧补色和文字取色，换图时作废。</summary>
     internal HeroPictureLoader.HeroPixels? BackdropPixels { get; private set; }
@@ -167,7 +136,7 @@ public sealed partial class DetailViewModel : PageViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HeroContent), nameof(HeroRoom), nameof(HeroColumnHeight),
         nameof(HeroLayoutHeight), nameof(HeroHeight), nameof(StoreAmbientHeight), nameof(ScrimHeight),
-        nameof(BodyMinHeight), nameof(TailMinHeight), nameof(PictureHeight),
+        nameof(BodyMinHeight), nameof(TailMinHeight),
         nameof(StoreArtHeight), nameof(StoreArtWidth), nameof(StoreArtWashHeight))]
     public partial double StillHeight { get; set; }
 
@@ -185,47 +154,12 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HeroContent), nameof(HeroRoom), nameof(HeroLayoutHeight), nameof(HeroHeight),
-        nameof(StoreAmbientHeight), nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight), nameof(PictureHeight))]
+        nameof(StoreAmbientHeight), nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight))]
     public partial double CornerHeight { get; set; }
 
-    /// <summary>
-    /// 这一页要不要按「背后铺着一张图」那一档布 —— 服务器上有没有那张图（<see cref="ItemArtwork.Hero"/> 问标签
-    /// 表的结果），加上集页这次的模式：沉浸宽窗铺图，简洁宽窗合成卡面，紧凑版式沿用背景图。
-    /// 判据只写一份，在
-    /// <see cref="SpreadsBackdrop"/>。
-    /// <para>
-    /// 分成两个值是为了「点击主页封面后窗口会闪一下，然后才会进入页面」。版面按有没有这张图分档
-    /// （背景层、尾部、纸面下限，<see cref="DetailHero.Height"/>）；拿解好的位图当判据，那一下就是先按
-    /// 没有图布一遍、图到了再翻一遍，屏上看着就是闪一下。列表接口回来的条目已经带着标签，所以这句话在
-    /// <see cref="Attach"/> 那一刻就答得出：第一帧的版面就是最后的版面，之后到的只是画面本身。
-    /// </para>
-    /// <para>
-    /// 「哪套版式」那一半是唯一会在同一页上翻的一次，翻的时机在 <see cref="OnPageWidthChanged"/> 里
-    /// （<see cref="SyncBackdrop"/>）；跨过紧凑断点那一帧的版面跟着翻，和整套版式换掉是同一拍。
-    /// </para>
-    /// </summary>
+    /// <summary>视口只决定正文最小高度。剧照与尾部按页宽和头部实高排版。</summary>
     [ObservableProperty]
-    public partial bool HeroArt { get; set; }
-
-    /// <summary>沉浸/纸面档退役后整屏背景层不再出现；商店版式的顶部画面走 StoreBackdrop*。</summary>
-    public bool BackdropShown => false;
-
-    /// <summary>
-    /// 这一页看得见的那一段有多高，由视图在每次改尺寸时量给（<c>DetailPage.OnBodySizeChanged</c>）。它自己
-    /// 不上屏，是底下那三个下限（<see cref="BodyMinHeight"/>、<see cref="TailMinHeight"/>、
-    /// <see cref="PaperMinHeight"/>）共同的那个自变量：视口高只有布好的版面知道，而拿它算什么归这里。
-    /// <para>
-    /// 头上那一格不看它 —— 三种页面的带高都由内容给（见 <see cref="HeroHeight"/>）。跟着视口走过的两版，一版
-    /// 把片名和那排键压到窗口下沿（「图一页面怎么改的一大片空白」），一版在高窗口上把带子撑到 460 而那一叠只有
-    /// 两百来高（「集拉大窗口后会导致左上角空空的」）—— 同一个错的两种长相。
-    /// </para>
-    /// <para>
-    /// 反过来，<em>纸的上沿</em>必须跟着它走：不跟的那一版在不同窗口上盖掉的剧照完全不一样（「拉大或拉小窗口
-    /// 会导致背景图被遮挡」），见 <see cref="DetailHero.TailHeight"/>。
-    /// </para>
-    /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BodyMinHeight), nameof(PaperMinHeight), nameof(PictureHeight))]
+    [NotifyPropertyChangedFor(nameof(BodyMinHeight))]
     public partial double Viewport { get; set; }
 
     /// <summary>
@@ -239,7 +173,7 @@ public sealed partial class DetailViewModel : PageViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HeroContent), nameof(HeroRoom), nameof(HeroLayoutHeight), nameof(HeroHeight),
         nameof(StoreAmbientHeight), nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight),
-        nameof(PictureHeight), nameof(StoreArtWashHeight))]
+        nameof(StoreArtWashHeight))]
     public partial double StackRoom { get; set; }
 
     internal bool StoreHeaderStacked => StoreMode && DetailHero.StackStoreHeader(PageWidth, ColumnSpacing);
@@ -404,24 +338,6 @@ public sealed partial class DetailViewModel : PageViewModel
         FitCorner();
     }
 
-    /// <summary>
-    /// 背景那一张这次画多高 —— <see cref="DetailHero.PictureHeight"/>：宽窗铺满视口，窄窗整张等比缩，带子是
-    /// 它的下限。画在 <c>DetailPage</c> 标记里那个跟宽走的盒子（<c>BackdropPicture</c>）上，层本身照旧铺满
-    /// 整个视口 —— 盒子底下多出来的那段交给压暗的尾部。
-    /// <para>
-    /// <b>沉浸版式（<see cref="Showcase"/>）里它一律铺到窗口下沿。</b>那一档正文不再有纸面接着，背景要从片名一直
-    /// 透到页尾；按页宽给高的话，比 16:9 更竖的窗口上画面只占第一屏上面那一条，下方组件就压在一片页底色上
-    /// （2026-10-31 在竖屏上实拍到的黑带）。盒子仍然铺满整页、UniformToFill 照旧裁中间那一段 —— 反正这一层
-    /// 是压暗过的模糊背景，裁掉的不是任何要读的东西。
-    /// </para>
-    /// <para>
-    /// 加 <see cref="HeaderLift"/> 是因为背景那一层被顶上去越过标题栏了（<c>DetailPage.LiftBackdrop</c> 给它
-    /// 一个负的上边距）：盒子从窗口上沿起画，视口高只到标题栏下面那一线，差的那一截就是窗口下沿的一条黑边
-    /// （2026-10-31 实拍：底下 48 像素是页底色）。
-    /// </para>
-    /// </summary>
-    public double PictureHeight => DetailHero.PictureHeight(PageWidth, HeroHeightRatio, Viewport, HeroHeight);
-
     /// <summary>窄窗也保留封面。等图时先占位，避免图片到达时正文横移，失败后释放占位。</summary>
     public Visibility StillVisibility => Show(StillImage is not null || StillPending);
 
@@ -558,62 +474,13 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </summary>
     public double ScrimHeight => DetailHero.ScrimSpan(HeroHeight);
 
-    /// <summary>
-    /// 正文那张纸的下限 —— 见 <see cref="DetailHero.BodyHeight"/>：内容短的页面上把看得见的那一段补满，
-    /// 「滑到下面不用显示背景」靠的是这张纸真的盖住了背后那张图。有剧照的那一档富余高度改由
-    /// <see cref="TailMinHeight"/> 吃掉，这一支管的是没有剧照的那一档。
-    /// </summary>
+    /// <summary>内容短的页面上，正文至少填满视口扣除头部后的剩余空间。</summary>
     public double BodyMinHeight => DetailHero.BodyHeight(Viewport, HeroHeight);
 
-    /// <summary>
-    /// 纸面上沿的线，视口坐标 —— 阈值窗口的高（<see cref="DetailHero.PaperLineFor"/>，跟着显示器走：4K 屏
-    /// 1080、2K 屏 900、1080p 屏 768）减掉标题栏加面包屑那截，由页面量好送进来（<c>DetailPage.SyncPaperLine</c>）。
-    /// 0 是「还没送到」：那一档不撑尾部（<see cref="DetailHero.TailHeight"/> 的约定），纸面回到由内容定的位置。
-    /// <para>
-    /// 换显示器、换主题（面包屑那截的高跟着字号走）、窗口换尺寸都会让这个数变，所以由视图在那几处显式重写，
-    /// 而不是算出来的属性。
-    /// </para>
-    /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TailMinHeight))]
-    public partial double PaperLine { get; set; }
-
-    /// <summary>
-    /// 标题栏加面包屑让出来的那一截有多高，由页面量好送进来（<c>DetailPage.LiftBackdrop</c>，和
-    /// <see cref="PaperLine"/> 同一处量的同一个数）。0 是「还没量到」。它只喂一件事：背景画面盒站在窗口的
-    /// 上沿，它的下沿折进滚动内容的坐标要减掉这一截 —— 见 <see cref="TailMinHeight"/>。
-    /// </summary>
-    [ObservableProperty]
-    public partial double HeaderLift { get; set; }
-
-    /// <summary>
-    /// 头图底下那段压暗的尾部的下限 —— 见 <see cref="DetailHero.TailHeight"/>：尾部先补满第一屏减掉带子那么多，
-    /// 于是正文那张纸从第一屏的下沿起，「拉大或拉小窗口」都不会把那道不透明的边提到剧照上。撑到纸面那条线
-    /// （<see cref="PaperLine"/>，窗口高过阈值）就不再撑，富余的高度归纸 —— 不然剧情说明底下那段空画面会跟着
-    /// 窗口一起长（「下面越改空位越大」）。过了那条线之后纸就跟着窗口一像素一像素地露出来，中间没有台阶
-    /// （「拉大窗口之后下面突然冒出一大截」）。
-    /// <para>
-    /// 还有第三道上限：背景那一张的下沿。尾部是「压暗的画面」，等比画面条底下已经没有画面，撑过去就是一段
-    /// 空位 —— 纸面和货架被压到老下面去，中间空着一大块（他 2026-09-12 指着的那张截图）。撑到画面下沿为止，
-    /// 底下的空当交给正文的内容自动补上。坐标系要折一次：画面盒顶在窗口的上沿（<c>DetailPage.LiftBackdrop</c>），
-    /// 它的下沿折进滚动内容的坐标得减掉标题栏加面包屑那一截（<see cref="HeaderLift"/>）—— 从前直接拿
-    /// <see cref="PictureHeight"/> 当下沿，尾部永远多撑出一截标题栏高的空黑，那截空黑加纸面上的留白正是
-    /// 「黑色渐变下方不要留太大的空位」框住的那一块（2026-09-13）。
-    /// </para>
-    /// </summary>
+    /// <summary>有剧照时让首卡避开画面下沿，预告控件已经在画面内。</summary>
     public double TailMinHeight => StoreBackdropVisibility == Visibility.Visible
         ? DetailHero.StoreTailHeight(StoreBackdropHeight, HeroHeight, DetailHero.StorePreviewGap)
         : 0;
-
-    /// <summary>
-    /// 正文那张纸自己的下限 —— 见 <see cref="DetailHero.PaperHeight"/>：滚到底的那一屏只能有纸。
-    /// <para>
-    /// 只跟着 <see cref="Viewport"/> 和 <see cref="HeroArt"/> 走，所以不进 <see cref="AnnounceShape"/>：那两个
-    /// 都是 observable 的，值真变了就会自己喊一声。<see cref="TailMinHeight"/> 不同 —— 它还看带高，而带高跟着
-    /// 页面的种类走。
-    /// </para>
-    /// </summary>
-    public double PaperMinHeight => DetailHero.PaperHeight(Viewport, BackdropShown);
 
     /// <summary>
     /// The file 播放 would start: the item itself for a film, the next unwatched episode for a show.
@@ -629,7 +496,7 @@ public sealed partial class DetailViewModel : PageViewModel
     // 有断点没断点翻了宽版式进度那一行（WideProgressShown），其余三页的带高跟着给它留房 ——
     // 带高一变，站在带高上的这一串都得重喊一遍（同 PageWidth 的名单）。
     [NotifyPropertyChangedFor(nameof(HeroLayoutHeight), nameof(HeroHeight), nameof(StoreAmbientHeight),
-        nameof(PictureHeight), nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight))]
+        nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight))]
     [NotifyCanExecuteChangedFor(nameof(PlayCommand))]
     [NotifyCanExecuteChangedFor(nameof(RestartCommand))]
     public partial EmbyItem? PlayTarget { get; set; }

@@ -1,5 +1,4 @@
-using Momoka.Emby;
-using Momoka.Shell.ViewModels;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 
@@ -12,9 +11,6 @@ public sealed partial class DetailPage
     /// <summary>正文那张纸的底色（商店版式恒透明，透出的是外壳那块窗口画布）。</summary>
     private readonly SolidColorBrush _sheetBrush = new();
 
-    /// <summary>商店模式：电影、剧、季、单集四类详情页都走商店版式。</summary>
-    private bool PlainMode => ViewModel.ItemType is EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season or EmbyItemType.Episode;
-
     private void ApplyPlainSurfaces()
     {
         // 商店顶部直接在渐隐剧照上排海报、标题与操作，不再用整块卡面覆盖背景。
@@ -23,7 +19,6 @@ public sealed partial class DetailPage
         HeroCardBottom.Background = null;
         PlainHeroSurface.Background = null;
         PlainHeroSurface.Opacity = 0;
-        HeroScrim.Opacity = 0;
         foreach (var panel in BodyPanels)
         {
             DetailSectionCard.Apply(panel, true, panel == InfoPanel ? new Thickness(24) : ViewModel.BodyPanelPadding);
@@ -69,7 +64,7 @@ public sealed partial class DetailPage
     private void SettleShowcase()
     {
         PaintStoreBackdrop();
-        PaintScrim();
+        ApplyTailBackground();
         _sheetBrush.Color = Microsoft.UI.Colors.Transparent;
         ApplyPlainSurfaces();
         foreach (var strip in BodyStrips) strip.OnScrim = false;
@@ -83,6 +78,6 @@ public sealed partial class DetailPage
         // （见 DetailPage.LayoutHeroColumn）。
         LayoutHeroColumn();
 
-        PaintWash(force: true);
+        _actions?.SetTitleStrip(TitleStrip.PagePainted);
     }
 }

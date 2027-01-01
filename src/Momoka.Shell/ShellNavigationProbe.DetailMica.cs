@@ -156,9 +156,16 @@ internal sealed partial class ShellNavigationProbe
                         RequireSharedDetailContentLayer(page);
                         Require(ThemeHost.TransparencyEnabled && host.Background is SolidColorBrush { Color.A: 0x99 }, "外壳画布不是那层 60% 的窗口色");
                         Require(Get<Border>(page, "BodyPaper").Background is SolidColorBrush { Color.A: 0 }, "正文实色挡住了窗口画布");
-                        Require(!page.ViewModel.BackdropShown && Get<StackPanel>(page, "HeroTail").Background is null, "简洁详情仍铺图或黑色尾部");
+                        RequireDetailBackdropFade(page);
+                        Require(Get<StackPanel>(page, "HeroTail").Background is null, "简洁详情仍有黑色尾部");
                         RequireStoreBackdrop(page);
                         Require(shell.TrailBase is null && shell.TitleStripNow == TitleStrip.PagePainted, "面包屑实色挡住了窗口画布");
+                        var title = page.WashRead(shell.TitleStripNow, shell.TrailBase);
+                        Require(title.Ok && !page.WashRead(TitleStrip.OnScrim, null).Ok
+                            && !page.WashRead(TitleStrip.PagePainted, new SolidColorBrush(Microsoft.UI.Colors.Black)).Ok,
+                            $"标题栏检查没有区分错误字色或底色，{title.Detail}");
+                        var fill = page.HeroFill();
+                        Require(fill.Ok, fill.Detail);
                         Require(Get<Border>(page, "PlainHeroSurface").Opacity == 0
                             && Get<Border>(page, "HeroScrim").Opacity == 0, "旧顶部渐变挡住了窗口画布");
                         var paper = (SolidColorBrush)Get<Border>(page, "BodyPaper").Background;
@@ -217,6 +224,7 @@ internal sealed partial class ShellNavigationProbe
                 try
                 {
                     store.Visibility = Visibility.Collapsed;
+                    Require(!page.HeroFill().Ok, "自检没有拒绝错藏的剧照");
                     var rejected = false;
                     try { RequireStoreBackdrop(page); }
                     catch (InvalidOperationException) { rejected = true; }

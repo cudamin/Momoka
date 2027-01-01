@@ -86,6 +86,23 @@ internal static class AgreementsTests
                 $"winapp ui 与 UIA 脚本从此找不到这个控件；确认是有意替换之后再更新基线。");
         });
 
+        Test("约定：详情整页装饰退役，商店剧照、封面、正文和标题区仍可定位", () =>
+        {
+            var root = RepositoryRoot();
+            var document = XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Views/DetailPage.xaml"));
+            var names = document.Descendants().Attributes().Where(attribute => attribute.Name.LocalName == "Name")
+                .Select(attribute => attribute.Value).ToHashSet(StringComparer.Ordinal);
+            var baseline = File.ReadAllLines(Path.Combine(root, BaselineRelativePath));
+            foreach (var name in new[] { "Backdrop", "BackdropPicture", "BackdropImageBrush", "HeroScrimBrush", "TitleWash" })
+            {
+                Assert.False(names.Contains(name), name);
+                Assert.False(baseline.Contains("handle  Views/DetailPage.xaml  " + name), name);
+            }
+            foreach (var name in new[] { "StoreBackdrop", "StoreBackdropPicture", "StoreBackdropImageBrush", "StoreBackdropMask",
+                "StoreAmbient", "StoreArt", "PosterStill", "BodySheet", "HeroScrim", "ColumnPlayButton", "StickyPlayButton" })
+                Assert.True(names.Contains(name), name);
+        });
+
         Test("约定：订阅背景复用后退役旧遮罩句柄，保留商店背景和主表面", () =>
         {
             var root = RepositoryRoot();

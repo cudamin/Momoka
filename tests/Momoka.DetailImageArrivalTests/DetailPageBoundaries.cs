@@ -15,8 +15,6 @@ public sealed partial class DetailPage
     public XamlRoot? XamlRoot { get; set; }
     public void UpdateLayout() { }
 
-    public ImageBrush BackdropImageBrush { get; } = new();
-    public FrameworkElement BackdropPicture { get; } = new();
     public Image PosterImage { get; } = new();
     public Border PosterSurface { get; } = new();
     public Image TitlePlate { get; } = new();
