@@ -12,6 +12,10 @@ updates:
       windows-app-sdk:
         patterns:
           - "Microsoft.WindowsAppSDK.*"
+      # Animations and Segmented share WinUI dependencies. Review them together; MVVM is independent.
+      winui-toolkit:
+        patterns:
+          - "CommunityToolkit.WinUI.*"
     ignore:
       # Kept on the 10.0 line of the net10.0 runtime by choice (11.0 builds here too); the major moves
       # with a net11.0 retarget, not on its own. Patch releases still come through.
