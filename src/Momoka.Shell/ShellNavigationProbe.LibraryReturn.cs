@@ -31,7 +31,7 @@ internal sealed partial class ShellNavigationProbe
             ResizeProbeClient(760, 900);
             Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, episode)), "单集详情导航失败");
             var page = (DetailPage)frame.Content;
-            page.AttachWindow(_window!);
+            page.SettleShowcase();
             await UntilAsync(() => page.IsReady && page.ViewModel.IsCompact);
             await LayoutAsync(page);
             var value = Get<TextBlock>(page, "CompactAudioText");

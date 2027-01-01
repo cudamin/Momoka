@@ -40,7 +40,7 @@ namespace Momoka.Shell.ViewModels
         private (int Width, int Height)? _stillPixels;
         public (int Width, int Height)? RefittedPixels { get; private set; }
         public EmbyItem? CurrentItem => _detail;
-        private void RefitArtwork() => RefittedPixels = _stillPixels;
+        private void FitStill() => RefittedPixels = _stillPixels;
         public bool StillPending { get; private set; }
         public BitmapImage? CornerImage { get; private set; }
         public ArtworkRef? FooterPick { get; private set; }

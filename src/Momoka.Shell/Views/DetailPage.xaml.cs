@@ -56,9 +56,6 @@ public sealed partial class DetailPage : Page, IShellContent
     /// <summary>其他信息那一行里的数据库链接交给它开 —— 和设置页、订阅页那几个外链同一个去处。</summary>
     private ISystemLauncher? _launcher;
 
-    /// <summary>随窗口和显示器变化重算角图上限。离开可视树时解除订阅。</summary>
-    private Windowing.HostWindow? _window;
-
     /// <summary>
     /// 刚打开的那张「更多」菜单。行是现搭的，留一份实例给自检读回（预告片与从头开始这两行只有这一页会递），
     /// 关闭时清掉并核对是不是还指着自己 —— 免得一张早关掉的菜单把后来那张的引用抹了。
@@ -76,9 +73,6 @@ public sealed partial class DetailPage : Page, IShellContent
         InitializeComponent();
         StoreTrailer = CreateStoreTrailer();
         NavigationTiming.Mark("init-end");
-        var cardCorners = (CornerRadius)Application.Current.Resources["EgCardCornerRadius"];
-        HeroCardTop.CornerRadius = new CornerRadius(cardCorners.TopLeft, cardCorners.TopRight, 0, 0);
-        HeroCardBottom.CornerRadius = new CornerRadius(0, 0, cardCorners.BottomRight, cardCorners.BottomLeft);
         WatchArtworkArrival();
         PrepareAppearance();
         ApplyTailBackground();
@@ -97,19 +91,10 @@ public sealed partial class DetailPage : Page, IShellContent
         ViewModel.PropertyChanged += OnTrailerStateChanged;
         ViewModel.StateConfirmed += OnStateConfirmed;
 
-        // 那一栏撑满封面之后，多出来的那一截走各行之间的间距（LayoutHeroColumn）。文字变短、宽度变大时
-        // 那一栏自己的高不一定变（停在 MinHeight 上），SizeChanged 不会来，所以跟着每一次布局再排一次 ——
-        // 里面的换算是幂等的，算出来还是同一个数就不再写。
-        HeroStack.LayoutUpdated += (_, _) => LayoutHeroColumn();
-
         // 集带左沿换了一张卡：把季锚点（和牌子上的季名）跟着带子走。页面这一份控件与页同寿，不用退订。
         EpisodeStrip.LeadingChanged += OnEpisodeStripLeadingChanged;
 
-        // 上树之后把背景那一层顶到窗口的上沿一次。第一次量得到「这一页坐在工作区的哪儿」就是这时候 ——
-        // 构造的时候页面还不在树上，量出来的是 0。
-        // 换主题也要重画标题栏那一条上的洗：洗的是正文那张纸的颜色，而 ThemeHost 换主题改的是那支画刷自己的
-        // 颜色 —— 停点上的颜色是画那一刻抄下来的，不跟着改。挂在 Loaded 上而不是构造里：这一页的实例会被复用，
-        // 挂在构造里的话第二次上树时那份订阅已经在 Unloaded 里解掉了。先减再加，重复上树也只挂一支。
+        // Frame 可能重用页面。每次加载重连主题监听，避免离页后重复订阅。
         Loaded += (_, _) =>
         {
             WatchArtworkArrival();
@@ -130,11 +115,6 @@ public sealed partial class DetailPage : Page, IShellContent
             ThemeHost.Changed -= OnThemeChanged;
             StopAppearance();
             HideCoverHover();
-            if (_window is not null)
-            {
-                _window.GeometryChanged -= SyncCornerScale;
-                _window = null;
-            }
             ViewModel.Dispose();
         };
     }
@@ -142,7 +122,6 @@ public sealed partial class DetailPage : Page, IShellContent
     /// <summary>主题变化后重画商店卡片并恢复标题栏字色。</summary>
     private void OnThemeChanged(UiTheme theme)
     {
-        RefreshShowcaseBrushes();
         if (_appearanceObserved) ApplyAppearance();
         _actions?.SetTitleStrip(TitleStrip.PagePainted);
     }
@@ -227,7 +206,7 @@ public sealed partial class DetailPage : Page, IShellContent
         var actions = Box(ViewModel.StoreMode ? StoreActionBlock : ColumnActions);
         var tail = Box(HeroTail);
 
-        var room = ViewModel.IsCompact ? ViewModel.HeroRoom : Math.Max(ViewModel.HeroRoom, DetailHero.EpisodeFloor);
+        var room = ViewModel.IsCompact ? ViewModel.HeroHeight : Math.Max(ViewModel.HeroHeight, DetailHero.EpisodeFloor);
         var roomy = hero.Height + tail.Height <= page.Height + 0.5;
 
         // 商店宽窄都使用日期下方的操作区，测当前父级，避免把搬空的原行当作按钮。
@@ -681,13 +660,9 @@ public sealed partial class DetailPage : Page, IShellContent
             .TransformBounds(new Rect(0, 0, Body.ActualWidth, Body.ActualHeight));
         var window = XamlRoot.Size;
 
-        // 分界要贴在那一段最后一块的下沿上，而最后一块是哪一块跟着页面走：集页上剧情说明底下还接着同季那一带集
-        // （「把集页面的剧情说明和集列表位置调换」），别的页面上剧情说明就是最后一块。问的是那一段现在真正的
-        // 末尾，所以两种页面共用这一句 —— 写死读剧情说明的那一版会在集页上把这一条判成「分界没贴住」。
-        // CardTailGap 不算一块：它不是内容，是集页那块板底部给两个圆角留的一截板面（2026-11-02），下面按
-        // 「板面」把它加在该有的高里。
+        // 尾部按最后一个可见子项的实测下沿核对。
         var last = HeroTail.Children.OfType<FrameworkElement>()
-            .LastOrDefault(child => child.Visibility == Visibility.Visible && !ReferenceEquals(child, CardTailGap));
+            .LastOrDefault(child => child.Visibility == Visibility.Visible);
         var end = last is null
             ? tail.Bottom
             : last.TransformToVisual(root)
@@ -698,13 +673,10 @@ public sealed partial class DetailPage : Page, IShellContent
         var transparent = BodyPaper.Background is SolidColorBrush { Color.A: 0 };
         var moved = Math.Abs(box.Top - tail.Bottom) < 0.5;
 
-        // 尾部该多高：内容和「这一次该补多少」两者取大（见 DetailHero.TailHeight）。内容那一头按最后一块的
-        // 下沿加上尾部自己的下留白算 —— 那就是不撑的时候这一段的高。集页宽版式提拉的量可以大过尾部自己那点
-        // 内容（说明很短、封面很高时），那一块被负边距推到尾部上沿以上：竖排面板对这样的一格按 0 记账，下一块
-        // 接着排在同一个位置上，所以这里也取 0，再加上板底那一格。
+        // 尾部应恰好容纳内容及下边距，且不低于剧照要求的下限。
         var content = last is null
             ? HeroTail.ActualHeight
-            : Math.Max(0, end - tail.Top) + HeroTail.Padding.Bottom + CardTailGap.ActualHeight;
+            : Math.Max(0, end - tail.Top) + HeroTail.Padding.Bottom;
         var want = Math.Max(content, ViewModel.TailMinHeight);
         var snug = Math.Abs(HeroTail.ActualHeight - want) < 0.5;
 
@@ -1221,32 +1193,6 @@ public sealed partial class DetailPage : Page, IShellContent
         return cards;
     }
 
-    /// <summary>在外壳导航和后退重建页面时连接窗口几何变化。</summary>
-    internal void AttachWindow(Windowing.HostWindow window)
-    {
-        if (ReferenceEquals(_window, window)) return;
-
-        if (_window is not null)
-        {
-            _window.GeometryChanged -= SyncCornerScale;
-        }
-
-        _window = window;
-        window.GeometryChanged += SyncCornerScale;
-
-        SettleShowcase();
-        SyncCornerScale();
-    }
-
-    private void SyncCornerScale()
-    {
-        if (_window is not { } window || XamlRoot is not { RasterizationScale: > 0 } root) return;
-
-        var maximumWidth = window.WorkArea().Width / root.RasterizationScale;
-        var windowWidth = window.IsMaximized ? maximumWidth : window.ClientSize.Width / root.RasterizationScale;
-        ViewModel.SetCornerViewport(windowWidth, maximumWidth);
-    }
-
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
@@ -1582,15 +1528,15 @@ public sealed partial class DetailPage : Page, IShellContent
 
     /// <summary>
     /// 带子里那一栏（徽标、片名、副标题、读数、那行视频）有多高 —— 片名折成两行、窗口换窄都会变。集页那一格
-    /// 的高由它给，见 <see cref="DetailViewModel.HeroRoom"/>。
+    /// 的高由它给，见 <see cref="DetailViewModel.HeroHeight"/>。
     /// <para>
-    /// 这一栏靠上站（<see cref="DetailViewModel.HeroContentAlignment"/>），而且不是拉伸的那种，所以它的
+    /// 这一栏靠上站，而且不是拉伸的那种，所以它的
     /// <c>ActualHeight</c> 就是它自己要的高，不是这一格给它的高 —— 拉伸的那种量出来永远等于带子，带高也就永远
     /// 等于当前值，一个自己咬着自己的数。
     /// </para>
     /// <para>
     /// 只报量出来的这一个数。「海报也算进去」「那一排键也算进去」和「加上这一格上下那两道留白」都搬去了视图模型
-    /// （<see cref="DetailViewModel.HeroRoom"/>）：海报按图自己的形状收窄之后它的高会变，而那一下这一栏一个
+    /// （<see cref="DetailViewModel.HeroHeight"/>）：海报按图自己的形状收窄之后它的高会变，而那一下这一栏一个
     /// 像素没动、这个回调也就不会来 —— 算在这儿的那一版于是留着一格比内容高出一截的带子。那排键 2026-09-13
     /// 搬回这一栏（尾上的最后一个孩子），它的高重新算在这一个数里。
     /// </para>
@@ -1652,7 +1598,6 @@ public sealed partial class DetailPage : Page, IShellContent
         if (fullWidth > 0) ViewModel.FullWindowWidth = fullWidth;
 
         SettleShowcase();
-        SyncCornerScale();
 
         // 这一趟布局把字挪了位置，采样点跟着换；当场先按量到的位置画一遍，再把同一次重画排到布局收尾之后 ——
         // 头图那一格的高经常在下一拍才定下来，只画这一次会留下一帧按旧位置算出来的字色。

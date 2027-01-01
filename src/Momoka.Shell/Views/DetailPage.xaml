@@ -233,22 +233,7 @@
     </Page.Resources>
 
     <Grid>
-        <!-- 商店模式（卡面排版）的底就是外壳那块窗口画布 —— Mica Base 加一层 60% 窗口色，全树只在
-             ShellPage.ContentHost 画一次（2026-11-12 用户令「把媒体详情页的简洁模式也改成跟主页一样的」）。
-             这一页因此不再挂自己的局部材质：从前这里是一块铺满整页的 SystemBackdropElement（Mica Alt），它把外壳
-             那层画布整个盖掉，同一档设置在主页是「Base + 60% 画布」、在详情页却是「Alt 原样」，两页的底对不上。
-             页面上还在的只有卡面与信息面板那层半透明层色（下面的 MicaLayerSource），它们压在画布上读。 -->
-        <Border x:Name="MicaLayerSource" Width="0" Height="0" IsHitTestVisible="False"
-                Background="{ThemeResource LayerOnMicaBaseAltFillColorDefaultBrush}" />
-        <!-- 顶部内容卡共享窗口云母，采用系统内容层色；不复用项目中已改作不透明浮层的 LayerFillColorDefaultBrush。 -->
-        <Border x:Name="HeroContentLayerSource" Width="0" Height="0" IsHitTestVisible="False"
-                Background="{ThemeResource EgDetailContentLayerBrush}" />
-        <!-- 零尺寸资源接收器：系统主题替换卡片画刷时，同步用于沉浸动画的私有副本。
-             2026-11-28 用户令「媒体详情页和订阅详情页的卡片也要改成一样的」：这里接官方那两档白的卡片层
-             （EgCardFillBrush），不再接 65% 染色的卡片亚克力 —— 亚克力只模糊窗口内的 XAML 内容、采不到
-             底材，压在那张纸上就等于一块实心板。 -->
-        <Border x:Name="CardMaterialSource" Width="0" Height="0" IsHitTestVisible="False"
-                Background="{ThemeResource EgCardFillBrush}" />
+        <!-- 背景只用外壳窗口画布。所有正文卡片从同一个资源接收器取色。 -->
         <!-- 简洁档的卡面就是设置页那支官方卡片层（CardBackgroundFillColorDefault 的 5% 白）：半透明，
              底色随背后的剧照/画布走，跟设置卡同一个材质；不再接 EgSurfaceBrush（那是页面面色，不是卡片色）。 -->
         <Border x:Name="StoreCardMaterialSource" Width="0" Height="0" IsHitTestVisible="False"
@@ -427,50 +412,11 @@
                     x:Name="HeroBand"
                     Height="{x:Bind ViewModel.HeroHeight, Mode=OneWay}">
 
-                    <!-- 没有剧照的条目上（DetailHero.PlainHeight 那一档）这一格自己当底：一层底色，加顶上那道
-                         罩子垫着右上角那张艺术图 —— 一张亮画压在浅色主题的面上分不出边沿（片名头上那枚徽标不靠
-                         这一道，它站在底下那道渐深的罩子里）。有图的时候这两样都由 Backdrop 那一层管，这一层必须
-                         整个让开：一块不透明的底色会把那张图盖掉，而两道顶罩叠起来会在这一格的上沿接出一道横线。 -->
-                    <Border x:Name="PlainHeroSurface"
-                        Background="{ThemeResource EgSurfaceBrush}"
-                        Visibility="{x:Bind ViewModel.HeroPlainVisibility, Mode=OneWay}">
-                        <Border Height="190" VerticalAlignment="Top">
-                            <Border.Background>
-                                <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                                    <GradientStop Color="#8C0C0E11" Offset="0" />
-                                    <GradientStop Color="#000C0E11" Offset="1" />
-                                </LinearGradientBrush>
-                            </Border.Background>
-                        </Border>
+                    <!-- 保留顶部原来的 190 DIP 命中范围，避免遮挡范围随内容高度变化。 -->
+                    <Border x:Name="PlainHeroSurface" Opacity="0"
+                            Visibility="{x:Bind ViewModel.ScrimVisibility, Mode=OneWay}">
+                        <Border Height="190" VerticalAlignment="Top" Background="Transparent" />
                     </Border>
-
-                    <!-- 集页整段上方那一块面板的上半截 —— 「把集页面上方框的组件框起来」（2026-09-12）。
-                         上截画在头图那一格里（海报、片名、六颗键、右上角那张艺术图都在这块板上），下半截画在
-                         尾部那一格（BodyRegion 里的 HeroCardBottom），两块的左右留白和下沿完全对上，屏上是
-                         一条通栏的板。外围只有四个角在外侧：这里圆上边两个，那边圆下边两个。
-
-                         普通布局底色取 EgSurfaceBrush、不是 EgSurfaceAltBrush：板上那四块内层（音轨、剧情说明、集带、
-                         紧凑版式那块）自带 EgSurfaceAltBrush 的底，比板亮一档才读得出是板里的板 —— 这两级正是
-                         页面上已有的那两级（纸上那几块板也是这么叠在纸面上的）。
-
-                         左右 38 = 正文纸面那层左右各让的 10（BodySheet.Margin）加它自己的内边距 28，所以板的
-                         外沿和纸上那几块板的外沿落在同一条竖线上（2026-11-08 之前是 28，纸面只让右边 20 的那
-                         一版）；2026-11-17 起再叠加整列内容的收窄量（ViewModel.HeroCardTopMargin／
-                         HeroCardBottomMargin），窗口宽过 1500 时跟着正文卡片一起向内。顶上那 8 是这一格上沿
-                         和面包屑之间的一截空气，往下留给内容的是 HeroInset 顶上那 28（板边到字之间因此是 20）。
-
-                         有剧照的那三页这一块整个收着（HeroCardVisibility 只对集页成立）—— 那三页整段压在照片
-                         上，一块不透明的板会把照片盖掉。收着的时候它一个像素都不占，那些页面的版面一个数没动。
-
-                         2026-09-12 当天他先要这块板、看完又要去掉（「去掉集页面最上面的框」），去掉了半天又
-                         要了回来（「框加回去」）—— 三句话都在同一天，板是最终的样子。 -->
-                    <Border
-                        x:Name="HeroCardTop"
-                        Background="{ThemeResource EgSurfaceBrush}"
-                        BorderBrush="{ThemeResource EgCardStrokeBrush}"
-                        BorderThickness="{StaticResource EgCardBorderThickness}"
-                        Margin="{x:Bind ViewModel.HeroCardTopMargin, Mode=OneWay}"
-                        Visibility="{x:Bind ViewModel.HeroCardVisibility, Mode=OneWay}" />
 
                     <!-- 保留原来的命中区域。没有可见的头部渐变，不再创建和更新渐变停点。 -->
                     <Border
@@ -479,12 +425,6 @@
                         VerticalAlignment="Bottom" Background="Transparent" Opacity="0"
                         Visibility="{x:Bind ViewModel.ScrimVisibility, Mode=OneWay}" />
 
-                    <!-- 两栏加一角：海报那一栏、字那一栏（徽标顶在片名头上，见 TitlePlate）、右上角那一栏
-                         （CornerArt，电影、剧、集三页仅在沉浸模式画 —— 「给集页面右上角添加艺术图」，2026-11-08
-                         起沉浸档也画；季页没有艺术图可画，那一栏收成 0 宽，片名那一栏照旧把地方全占回来）。
-                         左右 60 而不是页面那 28：这一块是压在底色上的内容，边沿本就该留得比页面多（同主页大图
-                         上那块字，理由写在 HomeBanner.xaml）。底下留 64 —— 图铺满一屏之后这一叠东西就站在窗口
-                         的下沿上，贴着边读着像被截了一截。 -->
                     <!-- 两段图上内容共用逻辑宽度；遮罩留在外层，滚动洗色仍按屏幕坐标计算。 -->
                     <!-- 这里从前包着一层 Viewbox（等比缩小 1024～1280 那一段的遗物）：桌面版式不再整体缩小
                          之后内容宽就是页宽、缩放恒为 1，那层壳只剩坏处 —— 它是变换祖先，而 ComboBox 的下拉
@@ -492,26 +432,23 @@
                     <Grid
                         x:Name="HeroLayout"
                         Width="{x:Bind ViewModel.HeroLayoutWidth, Mode=OneWay}"
-                        Height="{x:Bind ViewModel.HeroLayoutHeight, Mode=OneWay}">
+                        Height="{x:Bind ViewModel.HeroHeight, Mode=OneWay}">
                     <Grid
                         x:Name="HeroContent"
                         SizeChanged="OnStoreHeroSizeChanged"
                         ColumnSpacing="{x:Bind ViewModel.ColumnSpacing, Mode=OneWay}"
                         Margin="{x:Bind ViewModel.HeroInset, Mode=OneWay}"
-                        VerticalAlignment="{x:Bind ViewModel.HeroContentAlignment, Mode=OneWay}"
+                        VerticalAlignment="Top"
                         ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto">
                         <!-- 侧栏展开后内容区可窄至 320，极窄时封面、标题与操作、简介各占一行。 -->
-                        <!-- 一行三栏：封面、字那一栏（那排键 2026-09-13 起是它的最后一个孩子，「排列在封面
-                             右边」—— 带子底下那一行退役，带高从此由这一叠内容加两道留白给）、右上角那张
-                             艺术图。
+                        <!-- 保留末尾空列的间距，标题与预览位置不随装饰图加载变化。
                              <b>这一行是 Auto，不许是 *。</b>这一格的高写在 HeroLayout 上（常态 352，那一叠
                              长过海报时按实测长；窗口窄下来时跟随封面和文本重排），* 行会把
                              「带高减掉别的」当作可用高度分给这一叠 —— 而那一叠里
                              的下拉是全页唯一一个「给多高就认多高」的孩子（ComboBox 的模板按可用高度收自己的期望
                              高度），于是音频那个下拉被压成半截、量出来的 StackRoom 又是压小了的数，带高跟着
                              收紧，闭环钉死在挤压态（2026-09-12 实拍 1100 宽上音频下拉只剩半条）。Auto 行无约束
-                             测量，内容多高就是多高；带子里的富余由 HeroContent 自己的对齐去站 ——
-                             靠上（集页）还是靠下（其余页面，HeroContentAlignment）。 -->
+                             测量，内容多高就是多高。封面与片名都靠上对齐。 -->
 
                         <!-- 四种页面同一张 2:3 海报 —— 集页上这张也换成了剧页面的那张封面（2026-09-12
                              「集页面的封面改用剧页面的封面」，取图改在 StillAsync）：从前集页摆的是本集自己的
@@ -536,14 +473,14 @@
                              VerticalAlignment 从按钮挪到这一层，版面一个像素不动。 -->
                         <StackPanel x:Name="StoreCoverColumn" Orientation="Vertical" Spacing="8"
                             MinWidth="{x:Bind local:DetailPage.StoreCoverColumnWidth(ViewModel.StoreMode), Mode=OneWay}"
-                            VerticalAlignment="{x:Bind ViewModel.CoverAlignment, Mode=OneWay}">
+                            VerticalAlignment="Top">
                         <Grid
                             x:Name="CoverSlot"
                             Background="Transparent"
                             Visibility="{x:Bind ViewModel.StillVisibility, Mode=OneWay}"
                             PointerEntered="OnCoverPointerEntered"
                             PointerExited="OnCoverPointerExited"
-                            VerticalAlignment="{x:Bind ViewModel.CoverAlignment, Mode=OneWay}">
+                            VerticalAlignment="Top">
                             <Button
                                 x:Name="CoverButton"
                                 x:Uid="DetailPage_CoverButton"
@@ -672,9 +609,8 @@
                             x:Name="HeroStack"
                             Grid.Column="1"
                             MaxWidth="{x:Bind ViewModel.StoreTextWidth, Mode=OneWay}"
-                            MinHeight="{x:Bind ViewModel.HeroColumnHeight, Mode=OneWay}"
                             SizeChanged="OnHeroStackSizeChanged"
-                            VerticalAlignment="{x:Bind ViewModel.HeroContentAlignment, Mode=OneWay}"
+                            VerticalAlignment="Top"
                             Spacing="10">
                             <!-- 「喜剧之王上面的那个电影太突兀了，删掉或者移动到别的地方」—— 这一栏原来的第一
                                  行是一行眉字（电影／剧集／单集），和标题裹在一个间距 2 的小壳里算一组。眉字删了，
@@ -1204,40 +1140,6 @@
                         <StackPanel x:Name="StoreHeroDetails" Grid.Row="1" Grid.ColumnSpan="2"
                                     Margin="0,16,0,0" Spacing="8" Visibility="Collapsed"
                                     SizeChanged="OnStoreHeroSizeChanged" />
-
-                        <!--
-                          右上角那张艺术图 —— 「给集页面右上角添加艺术图」（2026-09-12）。艺术图是横的、上面没有字，
-                          所以它当得起「角上摆一张画」这件事；哪一张归这儿由 ItemArtwork.Corner 定：这一集自己的，
-                          没有就借剧集那一层的 —— 一集自己几乎不会有这张图，而服务器也不下发 ParentArt，剧集那个
-                          条目是取图那一遍自己去要的。背景图铺在背后、艺术图钉在角上，两样各画一处；只有头图那一串
-                          退到艺术图本身时（既没有背景图、也没有缩略图的条目）同一张画才会在屏上出现两次 —— 那一档
-                          它本来就是这一页的画面，角上这张是它的缩印本。紧凑版式铺图的那一档这一角收着，没有这一说。
-
-                          电影、剧、集三页显示，两种模式一样（2026-11-08「沉浸模式下在右上角显示艺术图」）；其他页面
-                          或空间不足时这一格收起，Auto 那一栏收成 0 宽 —— 片名那一栏照旧把地方全占回来。摆一栏而不是
-                          压在字那一栏的右上角：占一栏，字就真的让开，长片名折行也压不到这张画底下。
-
-                          Uniform 配默认 360×202.5 的上限，窗口超过 1280 后逐步放大至 540×303.75，仍是一格 16:9。
-                          两个数都在 Core 里
-                          （DetailHero.CornerWidth／CornerHeight），解码宽度跟着它走，见
-                          DetailViewModel.CornerDecodeWidth。带子的高要看这一张：它比那一叠字键还高的时候
-                          带子跟着长（DetailViewModel.CornerHeight → HeroRoom），不然就是一截画压在底下的
-                          音轨那一行上。
-
-                          读屏跳过它（AccessibilityView=Raw）：这是装饰，页面上每一句话都另有出处。
-                        -->
-                        <Image
-                            x:Name="CornerArt"
-                            Grid.Column="2"
-                            AutomationProperties.AccessibilityView="Raw"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Top"
-                            MaxHeight="{x:Bind ViewModel.CornerMaxHeight, Mode=OneWay}"
-                            MaxWidth="{x:Bind ViewModel.CornerMaxWidth, Mode=OneWay}"
-                            Source="{x:Bind ViewModel.CornerImage, Mode=OneWay}"
-                            Stretch="Uniform"
-                            Visibility="{x:Bind ViewModel.CornerVisibility, Mode=OneWay}" />
-
                     </Grid>
                     </Grid>
                 </Grid>
@@ -1252,24 +1154,6 @@
 
                     <!-- 渐变末端贴住正文上沿并向上延伸5%，不改变纸面和内容的位置。 -->
                     <Border x:Name="BodyPaper" Grid.Row="1" IsHitTestVisible="False" />
-
-                    <!-- 集页整段上方那一块面板的下半截（上半截是头图那一格里的 HeroCardTop）。两块的左右留白
-                         完全一样（各 38，2026-11-08 起跟着正文纸面那道 10 一起右移），下沿就贴在尾部这一格的
-                         底上 —— 板底到正文纸面之间不再留缝：纸面和页底色是同一支画刷，留一段也看不出来。
-                         圆角只有下边那两个，上边那两个在 HeroCardTop 上。
-                         板自己不给内边距，最后那一块（剧情说明）和板底之间那 20 是 TailInset 给的（那一个数还管着
-                         内容本身的左右，见 DetailViewModel.TailInset）—— 板只画一张底，摆内容的是里面那一叠。
-                         这一格里没有第四块：集带在正文纸上（「集的框要和上面分开」），纸面上沿正好贴着板底。
-                         不接指针：它是画在内容底下的背景层，菜单和悬浮都该照旧穿到内容上。
-                         有剧照的那三页这一块也收着，同 HeroCardTop。 -->
-                    <Border
-                        x:Name="HeroCardBottom"
-                        Background="{ThemeResource EgSurfaceBrush}"
-                        BorderBrush="{ThemeResource EgCardStrokeBrush}"
-                        BorderThickness="{StaticResource EgCardBorderThickness}"
-                        IsHitTestVisible="False"
-                        Margin="{x:Bind ViewModel.HeroCardBottomMargin, Mode=OneWay}"
-                        Visibility="{x:Bind ViewModel.HeroCardVisibility, Mode=OneWay}" />
 
                     <StackPanel
                         x:Name="HeroTail"
@@ -1418,7 +1302,7 @@
                             Background="Transparent"
                             BorderThickness="0"
                             CornerRadius="{StaticResource EgBleedCornerRadius}"
-                            Padding="{x:Bind ViewModel.OverviewPanelPadding, Mode=OneWay}"
+                            Padding="0,2,0,0"
                             Spacing="0"
                             Visibility="{x:Bind ViewModel.OverviewVisibility, Mode=OneWay}">
                             <!-- Gallery TextBlock/Expander samples at 6de91feccadfbb0a796b71caedead5a2284f730e
@@ -1477,16 +1361,6 @@
                             </Grid>
                         </StackPanel>
                     </StackPanel>
-
-                    <!-- 板底最后那一格 —— 专门给 <c>HeroCardBottom</c> 那两个 16 的圆角撑出一点板面。
-                         TailContent 被负的上边距提上去以后（2026-11-02 那一令），尾部自己的高跟着收，收得多时
-                         这一格只剩零，板底就在屏上画成了一块直角（1280 实拍看出来的那处回归）。留 16（= 圆角
-                         半径），圆角照旧画得出来；字到板底是说明自己那 8 加这一格的 16，仍是「留点空位」。
-                         不是集页那块板时高是 0，别的页面一像素都不占。判据见 DetailViewModel.CardTailGapHeight。 -->
-                    <Border
-                        x:Name="CardTailGap"
-                        Height="{x:Bind ViewModel.CardTailGapHeight, Mode=OneWay}"
-                        IsHitTestVisible="False" />
                     </StackPanel>
 
                     <!-- ============ 真正的正文纸面 ============ -->
@@ -1501,19 +1375,12 @@
                         Grid.Row="1"
                         Margin="10,0,10,0"
                         Padding="{x:Bind ViewModel.SheetPadding, Mode=OneWay}"
-                        Spacing="{x:Bind ViewModel.SheetSpacing, Mode=OneWay}">
+                        Spacing="10">
                         <!-- 单集：季页一行一集的竖置列表，剧页和集页一条横向翻页带 ——「只有季页的集使用竖置
                              列表列表就好，另外两个页面使用竖置翻页」。两种形状共用上面这一个标题和季切换（切换
                              季替换的就是下面这批集），也共用同一个 EpisodeShelf；露哪一个由 DetailViewModel 按
                              页面自己的类型算（ItemDetail.EpisodesAsList），视图这边不判断类型 —— 四种页面共用
                              这一份 markup，上一次把判断写在这儿，给季页改的列表就连剧页和集页一起改掉了。
-
-                             <b>这一带从前只有剧页和季页摆在纸上，集页那一档压在头图底下那段画面里</b>（「音频
-                             字幕和集数的位置调换」，搬家由 DetailPage.PlaceEpisodes 在运行时换父级做）。2026-09-12
-                             集页整段上方合成了一块大面板（HeroCardTop／HeroCardBottom）之后，再压在那一格里就是
-                             「板里套板」—— 他一句「集的框要和上面分开」把它摁回纸上：四种页面同一层、同一套墨、
-                             同一圈框（那一圈正是他要的「剧页面那种样式」）。搬家的机制连同它买过的两个 bug 一并
-                             作废，见 DetailPage.PlaceEpisodes 上那段旧账。
 
                              季页读的是「这一季有哪些集」，所以一行一集：左边 16:9 剧照，右边「1. 集名」、
                              「日期 · 时长」和两行简介，正在打开的那一集左缘一条 accent 竖条。剧页和集页上这批集
@@ -1543,7 +1410,7 @@
                             <Border x:Name="EpisodePanelHeader">
                                 <local:ShelfHead
                                 x:Name="EpisodeHead"
-                                ShowLines="{x:Bind ViewModel.ShowShelfLines, Mode=OneWay}"
+                                ShowLines="True"
                                 Title="{x:Bind ViewModel.EpisodeShelf.Title, Mode=OneWay}" />
                             </Border>
                             <StackPanel x:Name="EpisodePanelContent">
@@ -1606,7 +1473,7 @@
                             <Border x:Name="InfoPanelHeader">
                                 <local:ShelfHead x:Uid="DetailPage_InfoHead"
                                 x:Name="InfoHead"
-                                ShowLines="{x:Bind ViewModel.ShowShelfLines, Mode=OneWay}"
+                                ShowLines="True"
                                 Title="其他信息" />
                             </Border>
                             <StackPanel x:Name="InfoPanelContent">
@@ -1650,7 +1517,7 @@
 
                             <Border x:Name="SeasonPanelHeader">
                                 <local:ShelfHead
-                                ShowLines="{x:Bind ViewModel.ShowShelfLines, Mode=OneWay}"
+                                ShowLines="True"
                                 Title="{x:Bind ViewModel.SeasonShelf.Title, Mode=OneWay}" />
                             </Border>
                             <StackPanel x:Name="SeasonPanelContent">
@@ -1675,7 +1542,7 @@
 
                             <Border x:Name="CastPanelHeader">
                                 <local:ShelfHead
-                                ShowLines="{x:Bind ViewModel.ShowShelfLines, Mode=OneWay}"
+                                ShowLines="True"
                                 Title="{x:Bind ViewModel.CastShelf.Title, Mode=OneWay}" />
                             </Border>
                             <StackPanel x:Name="CastPanelContent">
@@ -1698,7 +1565,7 @@
 
                             <Border x:Name="SimilarPanelHeader">
                                 <local:ShelfHead
-                                ShowLines="{x:Bind ViewModel.ShowShelfLines, Mode=OneWay}"
+                                ShowLines="True"
                                 Title="{x:Bind ViewModel.SimilarShelf.Title, Mode=OneWay}" />
                             </Border>
                             <StackPanel x:Name="SimilarPanelContent">

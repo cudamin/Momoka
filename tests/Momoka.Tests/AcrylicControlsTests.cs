@@ -846,8 +846,10 @@ internal static class AcrylicControlsTests
             Assert.Equal(slot, play.Parent, "播放键必须是封面按钮的兄弟：电影、剧两页的封面按钮命令停用、整颗不可命中");
             Assert.Equal("OnCoverPointerEntered", (string?)slot.Attribute("PointerEntered"));
             Assert.Equal("OnCoverPointerExited", (string?)slot.Attribute("PointerExited"));
-            Assert.Equal("{x:Bind ViewModel.CoverAlignment, Mode=OneWay}", (string?)slot.Attribute("VerticalAlignment"),
-                "对齐从封面按钮挪到槽位，集页居中、其余页靠顶仍要靠同一条判据");
+            Assert.Equal("Top", (string?)slot.Attribute("VerticalAlignment"));
+            foreach (var name in new[] { "StoreCoverColumn", "HeroContent", "HeroStack" })
+                Assert.Equal("Top", (string?)Named(page, name).Attribute("VerticalAlignment"), name);
+            Assert.Null(Named(page, "HeroStack").Attribute("MinHeight"));
             Assert.Equal("{x:Bind ViewModel.CoverPlayVisibility, Mode=OneWay}", (string?)play.Attribute("Visibility"));
             Assert.Equal("{x:Bind ViewModel.PlayCommand}", (string?)play.Attribute("Command"));
             Assert.Equal("{StaticResource EgOverlayPlayButtonStyle}", (string?)play.Attribute("Style"));

@@ -29,7 +29,7 @@ internal sealed partial class ShellNavigationProbe
                 ResizeProbeClient(size.Width, size.Height);
                 frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, item));
                 var page = (DetailPage)frame.Content;
-                page.AttachWindow(_window!);
+                page.SettleShowcase();
                 await UntilAsync(() => page.IsReady && page.ViewModel.InfoRows.Count == 10 && page.ViewModel.HeroImage is not null);
                 await LayoutAsync(page);
                 var body = Get<ScrollView>(page, "Body");

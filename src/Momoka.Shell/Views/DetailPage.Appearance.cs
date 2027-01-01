@@ -113,21 +113,15 @@ public sealed partial class DetailPage
     private void ApplyAppearance()
     {
         var contrast = _actionAccessibility.HighContrast;
-        var tint = contrast ? _actionUiSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background)
-            : ThemeHost.ToColor(ShellPrefs.AppearanceColor(false, ViewModel.AppearanceSettings));
+        var tint = contrast ? _actionUiSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background) : default;
         // 2026-12-21 沉浸模式退役：按钮与闭合选择框只剩两档 —— 常规走商店固定面色（主播放键强调面），
         // 高对比度仍走系统实色（2026-11-28 用户令「这些按钮改成其他材质」的固定叠层只服务已退役的沉浸档）。
-        var simple = !contrast;
         PaintActionActiveInk();
         foreach (var brushes in _controlBackgrounds)
         {
-            if (simple)
-            {
-                if (IsStorePlay(brushes)) brushes.ApplyAccentSurface();
-                else brushes.ApplyFixedSurface();
-            }
-            else
-                brushes.Apply(contrast ? 100 : ViewModel.ControlBackgroundOpacity, tint: tint);
+            if (contrast) brushes.Apply(100, tint: tint);
+            else if (IsStorePlay(brushes)) brushes.ApplyAccentSurface();
+            else brushes.ApplyFixedSurface();
         }
         ViewModel.RefreshAppearance();
         SettleShowcase();

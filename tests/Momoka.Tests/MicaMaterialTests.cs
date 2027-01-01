@@ -309,10 +309,18 @@ internal static class MicaMaterialTests
             var page = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "DetailPage.xaml"));
             Assert.False(page.Descendants().Any(element => element.Name.LocalName == "SystemBackdropElement"),
                 "顶部内容卡又创建了独立系统材质，没有共享窗口基底");
-            Assert.Equal("{ThemeResource EgDetailContentLayerBrush}",
-                Named(page, "HeroContentLayerSource").Attribute("Background")?.Value);
-            foreach (var name in new[] { "HeroCardTop", "HeroCardBottom" })
-                Assert.False(Named(page, name).Elements().Any(), "卡片背景仍有多余的子材质层");
+            Assert.Equal("{ThemeResource EgCardFillBrush}", Named(page, "StoreCardMaterialSource").Attribute("Background")?.Value);
+            foreach (var name in new[] { "HeroCardTop", "HeroCardBottom", "CardTailGap", "HeroContentLayerSource", "MicaLayerSource" })
+                Assert.False(page.Descendants().Any(item => item.Attributes().Any(attr => attr.Name.LocalName == "Name" && attr.Value == name)), name);
+            foreach (var name in new[] { "HeroBand", "HeroLayout", "HeroContent", "BodyRegion" })
+                Assert.Null(Named(page, name).Attribute("Background"));
+            foreach (var name in new[] { "HeroBand", "HeroLayout" })
+                Assert.Equal("{x:Bind ViewModel.HeroHeight, Mode=OneWay}", Named(page, name).Attribute("Height")?.Value);
+            var plain = Named(page, "PlainHeroSurface");
+            Assert.Equal("0", plain.Attribute("Opacity")?.Value);
+            Assert.Equal("{x:Bind ViewModel.ScrimVisibility, Mode=OneWay}", plain.Attribute("Visibility")?.Value);
+            Assert.Equal("190", plain.Elements().Single().Attribute("Height")?.Value);
+            Assert.Equal("Transparent", plain.Elements().Single().Attribute("Background")?.Value);
 
             var dictionaries = Dictionaries(Palette());
             foreach (var key in new[] { "Dark", "Light" })
@@ -336,7 +344,10 @@ internal static class MicaMaterialTests
             Assert.Equal("{x:Bind ViewModel.CornerImage, Mode=OneWay}",
                 storeArt.Descendants(presentation + "ImageBrush").Single().Attribute("ImageSource")?.Value);
 
-            foreach (var name in new[] { "TitlePlate", "CornerArt", "FooterBanner" })
+            Assert.Equal("Uniform", storeArt.Descendants(presentation + "ImageBrush").Single().Attribute("Stretch")?.Value);
+            Assert.Equal("False", storeArt.Attribute("IsHitTestVisible")?.Value);
+            Assert.Equal("{x:Bind ViewModel.StoreCornerArtVisibility, Mode=OneWay}", storeArt.Attribute("Visibility")?.Value);
+            foreach (var name in new[] { "TitlePlate", "FooterBanner" })
             {
                 var image = Named(page, name);
                 Assert.Equal(presentation + "Image", image.Name);

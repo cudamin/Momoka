@@ -69,10 +69,11 @@ internal sealed partial class ShellNavigationProbe
                     {
                         await ResizeResponsiveAsync(page, width, 900);
                         await LayoutAsync(page);
-                        var hero = Get<Border>(page, "HeroCardTop");
-                        Require(hero.Visibility == page.ViewModel.HeroCardVisibility, "宽窄切换后集页面板绑定失效");
+                        var hero = Get<Border>(page, "HeroScrim");
+                        Require(hero.Visibility == page.ViewModel.ScrimVisibility, "宽窄切换后头部命中区域显隐失效");
                         var episode = scenario == "corrected";
-                        Require(hero.Visibility == Visibility.Collapsed
+                        Require(page.FindName("HeroCardTop") is null && page.FindName("HeroCardBottom") is null
+                            && (hero.Visibility == Visibility.Visible) == (episode && width < DetailHero.CompactFloor)
                             && page.ViewModel.IsCompact == (episode && width < DetailHero.CompactFloor)
                             && page.ViewModel.CurrentItem?.Type == seed.Type,
                             $"{scenario} 目标宽 {width}，实际 {page.ViewModel.PageWidth}，条目类型或紧凑版式错误");

@@ -50,6 +50,11 @@ internal static partial class DetailActionReadinessTests
                 using var f = new Fixture(assembly, root, shape);
                 foreach (var item in f.Transport.Catalog.Values) item.BackdropImageTags.Add("anonymous");
                 Await(f.Load());
+                // ReloadAsync 等到详情就返回。等首批图片也完成，再区分首载请求和外观刷新引发的请求。
+                Until(() => f.Get("StillPending") is false, shape + " 首批图片未收尾");
+                var starts = f.Vm.GetType().GetField("_artStarts", Members)!;
+                var initialLoads = (int)starts.GetValue(f.Vm)!;
+                Assert.True(initialLoads > 0);
                 var requests = f.Transport.TotalRequests;
                 var target = f.Get("PlayTarget");
                 var shelf = f.Get("EpisodeShelf");
@@ -69,6 +74,8 @@ internal static partial class DetailActionReadinessTests
                         Assert.Equal(tint, f.Ui.BackdropTintLuminosityOpacity);
                         Assert.True(ReferenceEquals(target, f.Get("PlayTarget")));
                         Assert.True(ReferenceEquals(shelf, f.Get("EpisodeShelf")));
+                        Assert.Equal(initialLoads, (int)starts.GetValue(f.Vm)!);
+                        Assert.False((bool)f.Get("StillPending")!);
                         Assert.Equal(requests, f.Transport.TotalRequests);
                     }
                 }
@@ -202,8 +209,8 @@ internal static partial class DetailActionReadinessTests
             notices.Clear();
             var room = f.Vm.GetType().GetProperty("StoreDetailsRoom", Members)!;
             room.SetValue(f.Vm, 350d);
-            Assert.Equal("StoreDetailsRoom,HeroContent,HeroRoom,HeroLayoutHeight,StoreBackdropHeight,StoreAmbientHeight,"
-                + "HeroHeight,StoreAmbientHeight,StoreArtWashHeight,BodyMinHeight,ScrimHeight,TailMinHeight",
+            Assert.Equal("StoreDetailsRoom,HeroContent,StoreBackdropHeight,StoreAmbientHeight,"
+                + "HeroHeight,StoreArtWashHeight,BodyMinHeight,ScrimHeight,TailMinHeight",
                 string.Join(",", notices));
             notices.Clear();
             room.SetValue(f.Vm, 350d);
@@ -224,7 +231,9 @@ internal static partial class DetailActionReadinessTests
                     property.SetValue(f.Vm, width);
                     var direct = notices.SkipWhile(value => value != name).ToList();
                     Assert.Equal(name == "FullWindowWidth" ? 0 : 1, direct.Count(value => value == "StorePreviewMargin"), name);
-                    Assert.True(direct.TakeLast(2).SequenceEqual(new[] { "CornerMaxWidth", "CornerMaxHeight" }), name);
+                    Assert.Equal(1, direct.Count(value => value == "StoreArtMargin"), name);
+                    foreach (var height in new[] { "StoreAmbientHeight", "StoreBackdropHeight" })
+                        Assert.Equal(name == "FullWindowWidth" ? 0 : 1, direct.Count(value => value == height), name);
                     notices.Clear();
                     property.SetValue(f.Vm, width);
                     Assert.Equal(0, notices.Count, name);
@@ -249,7 +258,8 @@ internal static partial class DetailActionReadinessTests
                 var received = string.Join(",", notices);
                 Assert.Contains("IsCompact,StillVisibility,CoverPlayVisibility,CoverShadeVisibility", received);
                 Assert.Contains("StoreBackdropVisibility,StoreCornerArtVisibility,StoreArtHeight,StoreArtWidth,StoreArtMargin,StoreArtWashHeight", received);
-                Assert.Contains("HeroCardVisibility,HeroCardShown,HeroPlainVisibility,ScrimVisibility,HeroContentAlignment,CoverAlignment", received);
+                Assert.Contains("HeroCardShown,ScrimVisibility", received);
+                Assert.False(notices.Any(name => name is "HeroCardVisibility" or "HeroPlainVisibility" or "HeroColumnHeight"));
             }
         });
         Test("商店操作块：四类页面宽窄常驻并使用已看文字列", () =>
@@ -295,16 +305,16 @@ internal static partial class DetailActionReadinessTests
                 ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
                 f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
                 Assert.True((bool)f.Get("StoreMode")!);
-                Assert.Equal("Collapsed", f.Get("HeroCardVisibility")!.ToString());
+                Assert.Null(f.Vm.GetType().GetProperty("HeroCardVisibility", Members));
                 Assert.Equal(180d, (double)f.Get("StillWidth")!);
                 Assert.Equal(270d, (double)f.Get("StillHeight")!);
                 Assert.Null(f.Vm.GetType().GetProperty("BackdropShown", Members));
                 Assert.Equal("Collapsed", f.Get("StoreBackdropVisibility")!.ToString(), "无图时不得留下背景层");
                 Assert.Equal("Collapsed", f.Get("StoreCornerArtVisibility")!.ToString(), "没选艺术图／没有艺术图时那一角收着");
-                Assert.Equal("Collapsed", f.Get("CornerVisibility")!.ToString());
+                Assert.Null(f.Vm.GetType().GetProperty("CornerVisibility", Members));
                 Assert.Equal(0d, (double)f.Get("TailMinHeight")!);
                 Assert.Null(f.Vm.GetType().GetProperty("PaperMinHeight", Members));
-                foreach (var name in new[] { "StoreBackdropVisibility", "StoreCornerArtVisibility", "StoreBackdropHeight", "StoreTextWidth", "StoreHeroWidth", "CornerVisibility", "HeroContent" })
+                foreach (var name in new[] { "StoreBackdropVisibility", "StoreCornerArtVisibility", "StoreBackdropHeight", "StoreTextWidth", "StoreHeroWidth", "StoreArtMargin", "HeroContent" })
                     Assert.True(notices.Contains(name), "外观刷新缺少通知：" + name);
                 foreach (var width in new[] { 360d, 760d, 921d, 921.6d, 922d, 1023d, 1024d, 1025d, 1072d, 1200d, 2400d, 760d })
                 {
@@ -615,9 +625,9 @@ internal static partial class DetailActionReadinessTests
                 Refresh();
                 Assert.Null(f.Vm.GetType().GetProperty("BackdropShown", Members));
                 Assert.True((bool)f.Get("HeroCardShown")!);
-                Assert.Equal("Top", f.Get("HeroContentAlignment")!.ToString());
+                Assert.Equal("Collapsed", f.Get("ScrimVisibility")!.ToString());
                 Assert.Equal(0d, (double)f.Get("TailMinHeight")!);
-                foreach (var name in new[] { "HeroCardShown", "HeroCardVisibility", "HeroInset", "TailInset", "TailSpacing", "TailPanelPadding", "HeroLayoutHeight", "SheetPadding", "ColumnVideoVisibility", "ColumnPickersVisibility" })
+                foreach (var name in new[] { "HeroCardShown", "ScrimVisibility", "HeroInset", "TailInset", "TailSpacing", "TailPanelPadding", "HeroHeight", "SheetPadding", "ColumnVideoVisibility", "ColumnPickersVisibility" })
                     Assert.True(notices.Contains(name), "同页外观刷新没有通知：" + name);
                 Assert.False(notices.Contains("TailMargin"), "不应再通知已经固定的尾部外边距");
                 Assert.True(ReferenceEquals(target, f.Get("PlayTarget")), "外观刷新改变播放目标");
@@ -638,7 +648,7 @@ internal static partial class DetailActionReadinessTests
                 Await(f.Load());
                 f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, 1200d);
                 f.Vm.GetType().GetField("_stillPixels", Members)!.SetValue(f.Vm, (400, 600));
-                f.Vm.GetType().GetMethod("RefitArtwork", Members)!.Invoke(f.Vm, null);
+                f.Vm.GetType().GetMethod("FitStill", Members)!.Invoke(f.Vm, null);
                 Assert.Equal(180d, (double)f.Get("StillWidth")!);
                 Assert.Equal(270d, (double)f.Get("StillHeight")!);
             }
@@ -665,7 +675,7 @@ internal static partial class DetailActionReadinessTests
                     Assert.Equal(270d, (double)f.Get("StillHeight")!);
                     Assert.Equal("Visible", f.Get("StoreCoverActionsVisibility")!.ToString());
                     Assert.False(notices.Any(name => name is "CompactVisibility" or "ColumnActionsVisibility" or "WideProgressVisibility"));
-                    foreach (var name in new[] { "IsCompact", "StillVisibility", "StoreCoverActionsVisibility", "CornerVisibility", "ColumnPickersVisibility", "PickersVisibility" })
+                    foreach (var name in new[] { "IsCompact", "StillVisibility", "StoreCoverActionsVisibility", "StoreCornerArtVisibility", "ColumnPickersVisibility", "PickersVisibility" })
                         Assert.True(notices.Contains(name), "外观刷新缺少通知：" + name);
                 }
             }
@@ -677,7 +687,7 @@ internal static partial class DetailActionReadinessTests
             f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, 760d);
             Await(f.Load());
             f.Vm.GetType().GetField("_stillPixels", Members)!.SetValue(f.Vm, (400, 600));
-            f.Vm.GetType().GetMethod("RefitArtwork", Members)!.Invoke(f.Vm, null);
+            f.Vm.GetType().GetMethod("FitStill", Members)!.Invoke(f.Vm, null);
             var notices = new List<string>();
             ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
             f.Seed.Type = EmbyItemType.Episode;
@@ -704,12 +714,11 @@ internal static partial class DetailActionReadinessTests
             Assert.True((bool)f.Get("StoreMode")!);
             Assert.Null(f.Vm.GetType().GetProperty("BackdropShown", Members));
             Assert.True((bool)f.Get("HeroCardShown")!);
-            Assert.True((bool)f.Get("ShowShelfLines")!);
+            Assert.Null(f.Vm.GetType().GetProperty("ShowShelfLines", Members));
             Assert.Equal(180d, (double)f.Get("StillWidth")!);
             Assert.Equal(270d, (double)f.Get("StillHeight")!);
-            Assert.Equal("Top", f.Get("CoverAlignment")!.ToString());
-            Assert.Equal("Top", f.Get("HeroContentAlignment")!.ToString());
-            Assert.Equal("Collapsed", f.Get("CornerVisibility")!.ToString());
+            foreach (var fixedLayout in new[] { "CoverAlignment", "HeroContentAlignment", "CornerVisibility", "CardTailGapHeight" })
+                Assert.Null(f.Vm.GetType().GetProperty(fixedLayout, Members));
             var notices = new List<string>();
             ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
             Refresh();

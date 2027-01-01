@@ -94,13 +94,14 @@ internal static class AgreementsTests
                 .Where(attribute => attribute.Name.LocalName is "Name" or "AutomationProperties.AutomationId")
                 .Select(attribute => attribute.Value).ToHashSet(StringComparer.Ordinal);
             var baseline = File.ReadAllLines(Path.Combine(root, BaselineRelativePath));
-            foreach (var name in new[] { "CompactBlock", "CompactFavoriteButton", "CompactMoreButton", "CompactPlayButton",
+            foreach (var name in new[] { "HeroCardTop", "HeroCardBottom", "CornerArt", "CompactBlock", "CompactFavoriteButton", "CompactMoreButton", "CompactPlayButton",
                 "CompactResumeProgress", "CompactWatchedButton", "WideProgress", "WideResumeProgress" })
             {
                 Assert.False(names.Contains(name), name);
                 Assert.False(baseline.Contains("handle  Views/DetailPage.xaml  " + name), name);
             }
-            foreach (var name in new[] { "ColumnPlayButton", "ColumnWatchedButton", "ColumnFavoriteButton", "ColumnMoreButton",
+            foreach (var name in new[] { "StoreArt", "StoreArtImageBrush", "StoreBackdrop", "HeroBand", "HeroTail",
+                "ColumnPlayButton", "ColumnWatchedButton", "ColumnFavoriteButton", "ColumnMoreButton",
                 "SourcePicker", "AudioPicker", "SubtitlePicker", "ColumnSourcePicker", "ColumnAudioPicker", "ColumnSubtitlePicker",
                 "ColumnResumeGlyph", "StickyResumeGlyph", "DetailStickyPlayButton" })
                 Assert.True(names.Contains(name), name);

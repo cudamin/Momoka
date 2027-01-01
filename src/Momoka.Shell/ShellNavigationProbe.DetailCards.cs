@@ -73,7 +73,7 @@ internal sealed partial class ShellNavigationProbe
             if (_window!.IsMaximized) _window.ToggleMaximize();
             Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, series)), "详情导航失败");
             var page = (DetailPage)frame.Content;
-            page.AttachWindow(_window);
+            page.SettleShowcase();
             await UntilAsync(() => page.IsReady && page.ViewModel.StillImage is not null && Get<bool>(page, "_appearanceObserved"));
             var names = new[] { "EpisodePanel", "InfoPanel", "SeasonPanel", "CastPanel", "SimilarPanel" };
             var titleTipChecked = false;

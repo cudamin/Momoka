@@ -197,7 +197,7 @@ internal sealed partial class ShellNavigationProbe
                 () => shell.Pages.Content is DetailPage { IsReady: true });
             var detail = (DetailPage)shell.Pages.Content;
             Require(detail.ViewModel.CurrentItem?.Id == KeyboardJourneyProbeServer.MovieId && actions.Plays == 0, "结果Enter未进详情或触发播放");
-            detail.AttachWindow(_window);
+            detail.SettleShowcase();
             var settingsItem = Get<NavigationViewItem>(shell, "SidebarSettings");
             await LayoutAsync(shell);
             Require(settingsItem is

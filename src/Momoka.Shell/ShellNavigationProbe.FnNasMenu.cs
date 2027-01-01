@@ -412,7 +412,7 @@ internal sealed partial class ShellNavigationProbe
             var detail = (DetailPage)frame.Content;
             try
             {
-                detail.AttachWindow(_window!);
+                detail.SettleShowcase();
                 await UntilAsync(() => detail.IsReady && !detail.ViewModel.Busy);
                 await LayoutAsync(detail);
                 Require(!detail.ViewModel.NoticeOpen && detail.ViewModel.RestartVisibility == Visibility.Collapsed

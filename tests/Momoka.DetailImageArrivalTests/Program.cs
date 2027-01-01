@@ -746,14 +746,13 @@ internal static class Program
             var page = new DetailPage();
             var images = new[] { page.PosterImage, page.TitlePlate, page.FooterBanner };
             foreach (var image in images) image.Load();
-            page.CornerArt.Load();
             page.StoreArt.Load();
             page.StoreBackdropPicture.Load();
             page.Watch();
             page.Watch();
             foreach (var image in images) image.Source = new BitmapImage();
-            page.CornerArt.Source = new BitmapImage();
-            Assert.Equal(0, page.CornerArt.PropertySubscriptions);
+            Assert.Equal(1, page.StoreArtImageBrush.PropertySubscriptions);
+            Assert.Equal(0, page.StoreArt.PropertySubscriptions);
             Assert.Equal(1, page.StoreBackdropImageBrush.PropertySubscriptions);
             page.StoreArtImageBrush.ImageSource = new BitmapImage();
             Assert.Equal(0d, page.StoreArt.Opacity);

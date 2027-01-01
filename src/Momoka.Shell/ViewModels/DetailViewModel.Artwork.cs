@@ -287,7 +287,7 @@ public sealed partial class DetailViewModel : PageViewModel
     private void ShowStill(BitmapSource picture)
     {
         _stillPixels = (picture.PixelWidth, picture.PixelHeight);
-        RefitArtwork();
+        FitStill();
         StillImage = picture;
     }
 
@@ -312,22 +312,10 @@ public sealed partial class DetailViewModel : PageViewModel
         return true;
     }
 
-    /// <summary>
-    /// 右上角那张艺术图到了：连它该画多大一起换上 —— 「放大集页面右侧的艺术图」（2026-09-12）。
-    /// <para>
-    /// 和剧照那一张同一套写法（<see cref="ShowStill"/>），只是量出来的高喂的是带子
-    /// （<see cref="CornerHeight"/> → <see cref="HeroRoom"/>）：这一格顶对齐摆在这一格里，带子矮过它就是这张画
-    /// 压在底下的音轨那一行上。180 那一档不用管这件事 —— 它比那一叠字键矮，压不着。
-    /// </para>
-    /// <para>
-    /// 位图的尺寸不成话（没解出来、或者报的是 0）时那个高留在 0：这一格照旧按 <c>Uniform</c> 缩在上限盒子里，
-    /// 带子不因此长高，而不是拿一个量错的数去撑开版面。
-    /// </para>
-    /// </summary>
+    /// <summary>先记录原图宽高比，再通知商店装饰层更新宽度和图源。</summary>
     private void ShowCorner(BitmapImage picture)
     {
         _cornerPixels = (picture.PixelWidth, picture.PixelHeight);
-        FitCorner();
         CornerImage = picture;
     }
 

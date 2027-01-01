@@ -260,7 +260,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, item)), "自定义详情导航失败");
                 var page = (DetailPage)frame.Content;
-                page.AttachWindow(_window);
+                page.SettleShowcase();
                 await UntilAsync(() => page.IsReady && page.ViewModel.HeroImage is not null);
                 await LayoutAsync(page);
                 var readingNames = new[] { "ScoreText", "CriticScoreText", "HeroFacts", "Overview", "DetailVideoText", "GenreLine" };
@@ -507,7 +507,7 @@ internal sealed partial class ShellNavigationProbe
         var view = page.ViewModel;
         var stage = $"{expected.Type}/{page.ActualWidth:0.##}";
         Require(view.CurrentItem is { } current && current.Id == expected.Id && current.Type == expected.Type
-            && view.StoreMode && view.HeroCardVisibility == Visibility.Collapsed
+            && view.StoreMode && page.FindName("HeroCardTop") is null && page.FindName("HeroCardBottom") is null
             && DetailCustomizationProbeCases.MatchesStoreLayout(expected.Type, page.ActualWidth, view.IsCompact, view.HeroCardShown),
             $"{stage} 详情主体或商店版式异常，页面 {view.ItemType}，紧凑 {view.IsCompact}，卡面布局 {view.HeroCardShown}");
         RequireSharedDetailContentLayer(page);

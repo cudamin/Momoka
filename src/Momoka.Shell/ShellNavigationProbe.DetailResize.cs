@@ -66,7 +66,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, item));
                     var page = (DetailPage)frame.Content;
-                    page.AttachWindow(_window!);
+                    page.SettleShowcase();
                     var tail = Get<StackPanel>(page, "TailContent");
                     var overview = Get<StackPanel>(page, "OverviewPanel");
                     var pickers = Get<StackPanel>(page, "PickerPanel");

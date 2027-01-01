@@ -118,7 +118,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, scope.Bind(subject))),
                         "状态回执探针无法打开详情页");
                     detail = (DetailPage)frame.Content;
-                    detail.AttachWindow(_window!);
+                    detail.SettleShowcase();
                     // 匿名详情可在 Navigate 返回前就读完。等模板挂树并量到当前宽度后才能从可视树定位按钮。
                     await LayoutAsync(detail);
                     await UntilAsync(() => detail.IsLoaded && detail.IsReady && !detail.ViewModel.Busy

@@ -92,7 +92,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(Math.Abs(tail.Spacing - page.ViewModel.TailSpacing) < 0.01
                             && Same(pickers.Padding, page.ViewModel.TailPanelPadding)
                             && Same(sheet.Padding, page.ViewModel.SheetPadding)
-                            && Math.Abs(sheet.Spacing - page.ViewModel.SheetSpacing) < 0.01,
+                            && Math.Abs(sheet.Spacing - 10) < 0.01,
                         $"{type} {width} 尾部那条窄带的紧凑度没绑上：尾部 {tail.Spacing:0.##}、面板 {pickers.Padding}、"
                             + $"纸面 {sheet.Padding}／{sheet.Spacing:0.##}");
                     StoreDetailTailProbeEvidence.RequireSpacing(tail.Spacing, pickers.Padding.Top, pickers.Padding.Bottom);

@@ -181,12 +181,6 @@ public sealed partial class DetailViewModel : PageViewModel
 
     public Visibility VideoLineVisibility => Show(VideoShown && !HeroCard);
 
-    /// <summary>标题区透明占位沿用紧凑布局的显隐。</summary>
-    public Visibility HeroPlainVisibility => Show(!HeroCard);
-
-    /// <summary>商店版式的可见卡片从正文开始。</summary>
-    public Visibility HeroCardVisibility => Visibility.Collapsed;
-
     /// <summary>描述文件选项与视频信息的位置，独立于装饰层。</summary>
     public bool HeroCardShown => HeroCard;
 
@@ -205,15 +199,6 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </para>
     /// </summary>
     public Visibility PlateVisibility => Show(PlateImage is not null);
-
-    /// <summary>
-    /// 右上角那张艺术图画不画 —— 电影、剧、集三页仅在沉浸模式画（2026-11-08「沉浸模式下在右上角显示艺术图」，
-    /// 从前沉浸档整页站在背景图上，这一角跟着收掉）；没有图、紧凑版式或题栏空间不足时收起。
-    /// </summary>
-    public Visibility CornerVisibility => Visibility.Collapsed;
-
-    /// <summary>沉浸模式下右上角那张艺术图随模式退役（2026-12-21）；商店版式另有 StoreCornerArtVisibility。</summary>
-    private bool CornerShown => false;
 
     /// <summary>
     /// 页面最底下那张横幅画不画。两句话：图解出来了没有，以及这一页是不是那三种页面之一 —— 用户点的名是「电影

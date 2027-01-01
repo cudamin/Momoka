@@ -69,8 +69,6 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </summary>
     private const int CornerDecodeWidth = (int)(DetailHero.CornerWidth * DetailHero.CornerScaleLimit);
 
-    private double _cornerScale = 1;
-
     /// <summary>
     /// 页尾那张横幅（<see cref="ItemArtwork.Footer"/>）的解码宽度，同它画出来的那个上限（760）。横幅图上写着片名，
     /// 所以它是这一页上唯一一处「字」由位图承担、又画得很大的地方 —— 解窄了糊的是片名本身。
@@ -193,16 +191,6 @@ public sealed partial class DetailViewModel : PageViewModel
     {
         StillWidth = PosterStillWidth;
         StillHeight = PosterStillHeight;
-
-        PropertyChanged += (_, args) =>
-        {
-            // 标题、封面和操作晚到都会改变顶部实测高度，窄窗背景与亚克力一起跟随。
-            if (args.PropertyName == nameof(HeroHeight))
-            {
-                OnPropertyChanged(nameof(StoreBackdropHeight));
-                OnPropertyChanged(nameof(StoreAmbientHeight));
-            }
-        };
 
         // Four rows whose visibility is a count. [NotifyPropertyChangedFor] cannot watch a collection's
         // Count — it hangs off a property's setter, and these collections are never re-assigned — so the
@@ -360,17 +348,10 @@ public sealed partial class DetailViewModel : PageViewModel
     /// <summary>
     /// 右上角那张艺术图 —— 「给集页面右上角添加艺术图」（2026-09-12）。哪一张归这儿是
     /// <see cref="ItemArtwork.Corner"/> 的事（这一集自己的，没有就借剧集那一层的）；这里只存解出来的那张。
-    /// 电影、剧、集三页仅在沉浸模式显示（见 <see cref="CornerVisibility"/>），没有艺术图时收起。
-    /// <para>
-    /// 图到没到也算进带高（<see cref="HeroContent"/> 按 <c>CornerShown</c> 分档）：<see cref="ShowCorner"/> 先
-    /// 排尺寸再换图，所以这一句把带高那几支一并喊上 —— 否则「尺寸没变、只是图来了」的那一次，带子会留在没有
-    /// 这一角的那一档上。
-    /// </para>
+    /// 商店版式的画幅取原图比例，显隐还要看剧照与窗口宽度。
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CornerVisibility), nameof(StoreCornerArtVisibility), nameof(StoreArtWidth),
-        nameof(HeroContent), nameof(HeroRoom), nameof(HeroLayoutHeight), nameof(HeroHeight),
-        nameof(StoreAmbientHeight))]
+    [NotifyPropertyChangedFor(nameof(StoreCornerArtVisibility), nameof(StoreArtWidth))]
     public partial ImageSource? CornerImage { get; set; }
 
     /// <summary>
@@ -398,23 +379,17 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCompact),
-        nameof(HeroLayoutWidth), nameof(HeroLayoutHeight), nameof(HeroHeight),
-        nameof(StoreAmbientHeight), nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight),
-        nameof(HeroPlainVisibility),
-        nameof(HeroCardVisibility), nameof(HeroCardShown), nameof(ScrimVisibility), nameof(StillVisibility))]
+        nameof(HeroLayoutWidth), nameof(StoreBackdropHeight), nameof(StoreAmbientHeight), nameof(HeroHeight),
+        nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight),
+        nameof(HeroCardShown), nameof(ScrimVisibility), nameof(StillVisibility))]
     [NotifyPropertyChangedFor(nameof(CoverPlayVisibility))]
     [NotifyPropertyChangedFor(nameof(CoverShadeVisibility),
-        nameof(StoreCoverActionsVisibility), nameof(CornerVisibility), nameof(HeroInset), nameof(TailInset),
-        nameof(TailSpacing), nameof(TailPanelPadding), nameof(OverviewPanelPadding), nameof(SheetPadding),
-        nameof(SheetSpacing), nameof(BodyPanelPadding), nameof(ShowShelfLines), nameof(ColumnPickersVisibility),
+        nameof(StoreCoverActionsVisibility), nameof(HeroInset), nameof(TailInset),
+        nameof(TailSpacing), nameof(TailPanelPadding), nameof(SheetPadding), nameof(ColumnPickersVisibility),
         nameof(PickersVisibility), nameof(VideoLineVisibility), nameof(ColumnVideoVisibility),
-        nameof(HeroContentAlignment),
-        nameof(CardTailGapHeight), nameof(StoreBackdropHeight), nameof(StoreAmbientHeight),
         nameof(StoreTextWidth), nameof(StoreHeroWidth), nameof(StoreBackdropWidth),
         nameof(StoreCornerArtVisibility), nameof(StoreArtMargin), nameof(StoreArtWashHeight))]
     [NotifyPropertyChangedFor(nameof(StorePreviewMargin))]
-    [NotifyPropertyChangedFor(nameof(HeroCardTopMargin), nameof(HeroCardBottomMargin), nameof(CornerMaxWidth),
-        nameof(CornerMaxHeight))]
     public partial double PageWidth { get; set; }
 
     /// <summary>
@@ -427,9 +402,7 @@ public sealed partial class DetailViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(StoreBackdropWidth), nameof(StoreBackdropHeight), nameof(StoreAmbientHeight))]
     [NotifyPropertyChangedFor(nameof(StorePreviewMargin))]
     [NotifyPropertyChangedFor(nameof(ContentGutterWidth), nameof(HeroInset), nameof(TailInset),
-        nameof(SheetPadding), nameof(HeroCardTopMargin), nameof(HeroCardBottomMargin), nameof(StoreContentWidth),
-        nameof(StoreTextWidth), nameof(StoreHeroWidth), nameof(StoreArtMargin), nameof(CornerMaxWidth),
-        nameof(CornerMaxHeight))]
+        nameof(SheetPadding), nameof(StoreContentWidth), nameof(StoreTextWidth), nameof(StoreHeroWidth), nameof(StoreArtMargin))]
     public partial double WindowWidth { get; set; }
 
     /// <summary>
@@ -438,9 +411,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ContentGutterWidth), nameof(HeroInset), nameof(TailInset),
-        nameof(SheetPadding), nameof(HeroCardTopMargin), nameof(HeroCardBottomMargin), nameof(StoreContentWidth),
-        nameof(StoreTextWidth), nameof(StoreHeroWidth), nameof(StoreArtMargin), nameof(CornerMaxWidth),
-        nameof(CornerMaxHeight))]
+        nameof(SheetPadding), nameof(StoreContentWidth), nameof(StoreTextWidth), nameof(StoreHeroWidth), nameof(StoreArtMargin))]
     public partial double FullWindowWidth { get; set; }
 
     /// <summary>
@@ -749,7 +720,7 @@ public sealed partial class DetailViewModel : PageViewModel
         // 这一格先按上限盒摆（集页那一格 260×375，见 FitStill）；图到手再按它自己的形状收窄。
         _stillPixels = null;
         _cornerPixels = null;
-        RefitArtwork();
+        FitStill();
 
         // 四张图现在就开始取 —— 它们是最慢的一样，而卡片手上的标签和详情接口给的是同一批。
         _art?.Cancel();
@@ -799,7 +770,7 @@ public sealed partial class DetailViewModel : PageViewModel
         _announcedShapeType = null;
         var lifetime = _lifetime;
         RefreshCardLayout();
-        RefitArtwork();
+        FitStill();
         AnnounceCoverLayout();
 
         // 单集 changes shape with the kind of page this is, and that is a fact about the item rather than
@@ -812,10 +783,7 @@ public sealed partial class DetailViewModel : PageViewModel
         OnPropertyChanged(nameof(TailMinHeight));
         // 单集详情应用时即使宽度没变，也要从首载留白切换到正式间距。
         AnnounceLayout(nameof(HeroContent), nameof(TailSpacing), nameof(TailPanelPadding));
-        AnnounceSheetLayout();
-        AnnounceLayout(nameof(HeroInset), nameof(TailInset),
-            nameof(HeroCardTopMargin), nameof(HeroCardBottomMargin),
-            nameof(OverviewPanelPadding), nameof(CardTailGapHeight), nameof(HeroRoom));
+        AnnounceLayout(nameof(SheetPadding), nameof(HeroInset), nameof(TailInset));
 
         AnnounceHeroSurfaces();
 
@@ -829,9 +797,6 @@ public sealed partial class DetailViewModel : PageViewModel
         // 页尾那张横幅只摆在三种页面上（电影、剧、集，见 FooterVisibility），也就是跟着页面的种类走。图本身可能
         // 还是上一个条目那张，那边的通知一次不会来。
         OnPropertyChanged(nameof(FooterVisibility));
-
-        // 右上角那张艺术图只摆在集页上（见 CornerVisibility），同一句话对它也成立。
-        OnPropertyChanged(nameof(CornerVisibility));
 
         // 头两行的那两格也读「这一页是不是季页」（见 SublineVisibility：季页的季名和类型行同时画出来）。
         // 从别的页面翻到季、或者从季翻走时，Subline 和 SublineGenres 可能一个字都没改 —— 那两处的通知

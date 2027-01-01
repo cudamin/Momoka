@@ -181,8 +181,8 @@ public sealed partial class DetailViewModel
 
     private void NotifyStoreRoom()
     {
-        AnnounceLayout(nameof(HeroContent), nameof(HeroRoom), nameof(HeroLayoutHeight), nameof(HeroHeight),
-            nameof(StoreAmbientHeight), nameof(StoreArtWashHeight), nameof(BodyMinHeight), nameof(ScrimHeight),
+        AnnounceLayout(nameof(HeroContent), nameof(StoreBackdropHeight), nameof(StoreAmbientHeight),
+            nameof(HeroHeight), nameof(StoreArtWashHeight), nameof(BodyMinHeight), nameof(ScrimHeight),
             nameof(TailMinHeight));
     }
 }

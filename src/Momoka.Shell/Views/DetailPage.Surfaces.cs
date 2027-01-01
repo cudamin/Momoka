@@ -8,20 +8,11 @@ namespace Momoka.Shell.Views;
 /// </summary>
 public sealed partial class DetailPage
 {
-    /// <summary>正文那张纸的底色（商店版式恒透明，透出的是外壳那块窗口画布）。</summary>
-    private readonly SolidColorBrush _sheetBrush = new();
-
     private void ApplyPlainSurfaces()
     {
-        // 商店顶部直接在渐隐剧照上排海报、标题与操作，不再用整块卡面覆盖背景。
-        // 内部 HeroCard 判断仍负责旧的文件选项与简介排版，视觉框单独收起。
-        HeroCardTop.Background = null;
-        HeroCardBottom.Background = null;
-        PlainHeroSurface.Background = null;
-        PlainHeroSurface.Opacity = 0;
         foreach (var panel in BodyPanels)
         {
-            DetailSectionCard.Apply(panel, true, panel == InfoPanel ? new Thickness(24) : ViewModel.BodyPanelPadding);
+            DetailSectionCard.Apply(panel, true, default);
             panel.Background = StoreCardMaterialSource.Background;
             panel.BorderThickness = default;
         }
@@ -44,28 +35,17 @@ public sealed partial class DetailPage
         _storeBackdropFade = new StoreBackdropFade(StoreBackdropContent, StoreBackdrop, StoreBackdropMask);
         _storeAmbientFade = new StoreBackdropFade(StoreAmbientContent, StoreAmbient, StoreAmbientMask,
             StoreBackdropFadeShape.AmbientSymmetric);
-        _sheetBrush.Color = Microsoft.UI.Colors.Transparent;
-        BodyPaper.Background = _sheetBrush;
-        BodySheet.Background = null;
+        BodyPaper.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 
         // 展示卡面跟随外壳资源换色：换主题、高对比度都重铺一遍面板底。
         StoreCardMaterialSource.RegisterPropertyChangedCallback(Border.BackgroundProperty, (_, _) => ApplyPlainSurfaces());
-        MicaLayerSource.RegisterPropertyChangedCallback(Border.BackgroundProperty, (_, _) => ApplyPlainSurfaces());
-        HeroContentLayerSource.RegisterPropertyChangedCallback(Border.BackgroundProperty, (_, _) => ApplyPlainSurfaces());
-    }
-
-    /// <summary>换了主题：商店版式的纸面保持透明。</summary>
-    private void RefreshShowcaseBrushes()
-    {
-        _sheetBrush.Color = Microsoft.UI.Colors.Transparent;
     }
 
     /// <summary>首次显示和尺寸变化后统一应用卡面及尾部留白。</summary>
-    private void SettleShowcase()
+    internal void SettleShowcase()
     {
         PaintStoreBackdrop();
         ApplyTailBackground();
-        _sheetBrush.Color = Microsoft.UI.Colors.Transparent;
         ApplyPlainSurfaces();
         foreach (var strip in BodyStrips) strip.OnScrim = false;
 

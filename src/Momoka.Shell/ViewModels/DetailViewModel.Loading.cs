@@ -173,18 +173,11 @@ public sealed partial class DetailViewModel : PageViewModel
             _cornerPixels = null;
             _stillColorPixels = null;
             OnPropertyChanged(nameof(StillColorPixels));
-            RefitArtwork();
-        }
-
-        // 图一样就整批留着，连正在飞的那一趟一起（Fresh 比的是「要画的还是这批图」而不是「还是同一个对象」，
-        // 所以卡片那一份起的解码回来照样贴得上）。不一样才清空重取 —— 换季、翻页、或者服务器上换过图。
-        if (!keepArtwork)
-        {
+            FitStill();
             HeroImage = null;
             StillImage = null;
             PlateImage = null;
             CornerImage = null;
-            CornerHeight = 0;
             FooterImage = null;
             FooterPick = null;
 
