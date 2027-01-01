@@ -24,6 +24,8 @@ public sealed partial class MoviePilotService
     /// </summary>
     public event Action? SearchSitesChanged;
 
+    public bool DirectSearchWithDefaultSites => _settings.MoviePilot.DirectSearchWithDefaultSites;
+
     /// <summary>
     /// 这一类搜索该用哪些站点。<paramref name="mediaType"/> 自己存过一份就用它；没存过就退到「不限类型」
     /// 那一份 —— 设置页的「默认搜索站点」写的就是后者，所以电影、电视剧的分类搜索也照它起步。

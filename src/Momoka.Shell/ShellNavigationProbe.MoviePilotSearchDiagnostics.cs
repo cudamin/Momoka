@@ -12,6 +12,7 @@ internal sealed partial class ShellNavigationProbe
     {
         var server = new SearchDiagnosticsServer();
         using var fixture = await CreateFixture(server).SelectDefaultAsync();
+        fixture.Settings.MoviePilot.DirectSearchWithDefaultSites = true;
         var service = await ConnectMoviePilotAsync(fixture);
         var panel = new MoviePilotResourcePanel();
         var versions = new MoviePilotVersionsView();

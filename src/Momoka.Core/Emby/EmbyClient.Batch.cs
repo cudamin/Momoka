@@ -37,8 +37,8 @@ public sealed partial class EmbyClient
         } : null;
         cancellationToken.ThrowIfCancellationRequested();
         beforeWrite?.Invoke();
-        return await http.WritePlaylistForJsonAsync<EmbyPlaylistCreationResult>(HttpMethod.Post, url,
-            body, Context, cancellationToken, confirmed)
+        return await http.WriteForReceiptAsync<EmbyPlaylistCreationResult>(HttpMethod.Post, url,
+            body, Context, cancellationToken, confirmed, static () => new PlaylistWriteUncertainException())
             .ConfigureAwait(false) ?? new();
     }
 
@@ -84,6 +84,50 @@ public sealed partial class EmbyClient
         await http.WritePlaylistAsync(HttpMethod.Post, Url($"Playlists/{id}/Items"),
             new { Ids = ids, UserId = Connection.UserId, SkipDuplicates = skipDuplicates }, Context, cancellationToken, confirmed)
             .ConfigureAwait(false);
+    }
+
+    public Task<EmbyConversionOptions> GetConversionOptionsAsync(IReadOnlyList<string> itemIds, string? targetId,
+        CancellationToken cancellationToken)
+    {
+        var ids = ConversionIds(itemIds);
+        return http.GetJsonAsync<EmbyConversionOptions>(Url("Sync/Options", ("UserId", Connection.UserId),
+            ("ItemIds", ids), ("IncludeProviders", "ConvertSyncProvider"), ("TargetId", targetId)),
+            Context, cancellationToken);
+    }
+
+    /// <summary>成功响应头只确认服务器已接收任务，转换本身在后台完成。</summary>
+    public async Task<EmbyConversionJobReceipt> CreateConversionJobAsync(IReadOnlyList<string> itemIds,
+        EmbyConversionSelection selection, CancellationToken cancellationToken, Action? confirmed = null, Action? beforeWrite = null)
+    {
+        var ids = ConversionIds(itemIds);
+        if (string.IsNullOrWhiteSpace(selection.TargetId)) throw new ArgumentException("请选择转换目标", nameof(selection));
+        if (selection.Bitrate is <= 0 || selection.ItemLimit is <= 0)
+            throw new ArgumentException("转换码率和数量上限必须大于零", nameof(selection));
+        cancellationToken.ThrowIfCancellationRequested();
+        beforeWrite?.Invoke();
+        return await http.WriteForReceiptAsync<EmbyConversionJobReceipt>(HttpMethod.Post, Url("Sync/Jobs"), new
+        {
+            UserId = Connection.UserId,
+            ItemIds = ids,
+            selection.TargetId,
+            selection.Profile,
+            selection.Quality,
+            selection.Bitrate,
+            selection.Container,
+            selection.VideoCodec,
+            selection.AudioCodec,
+            selection.UnwatchedOnly,
+            selection.SyncNewContent,
+            selection.ItemLimit
+        }, Context, cancellationToken, confirmed, static () => new EmbyConversionWriteUncertainException()).ConfigureAwait(false) ?? new();
+    }
+
+    private string ConversionIds(IReadOnlyList<string> itemIds)
+    {
+        RequireEmby("媒体转换");
+        if (Connection.CanConvertMedia != true) throw new UnauthorizedAccessException("当前账号没有媒体转换权限。");
+        if (itemIds.Count == 0) throw new ArgumentException("请选择媒体条目", nameof(itemIds));
+        return string.Join(',', itemIds.Select(CollectionId));
     }
 
     /// <summary>Scans the selected folder's files using the same Default refresh as Emby Web.</summary>

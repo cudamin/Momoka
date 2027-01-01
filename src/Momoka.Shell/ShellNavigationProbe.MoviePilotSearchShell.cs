@@ -47,32 +47,43 @@ internal sealed partial class ShellNavigationProbe
                 && shell.CurrentTag == bottomTag && shell.Pages.BackStack.SequenceEqual(backStack)
                 && shell.Pages.ForwardStack.SequenceEqual(forwardStack), "搜索弹层改变了底页或前进后退历史");
 
-            shell.SearchMoviePilotVersions("测试资源");
+            shell.SearchMoviePilotVersions("测试资源", episode: 2);
             var searchDialog = shell.SearchDialog;
             var view = searchDialog.View;
-            await UntilAsync(() => searchDialog.IsOpen && view.ViewModel.IsReady && !view.ViewModel.Busy);
-            // 模板应用后，站点入口才会搬进搜索框。
+            var picker = Get<MoviePilotSitePicker>(view, "SearchSitePicker");
+            await UntilAsync(() => picker.CurrentDialog is { IsLoaded: true, IsPrimaryButtonEnabled: true } sites
+                && sites.ViewModel.Sites.Count == 3);
+            Require(!fixture.Settings.MoviePilot.DirectSearchWithDefaultSites && searchDialog.IsOpen
+                && !server.Paths.Any(path => path.Contains("search/title", StringComparison.Ordinal)), "首次搜索未等待选站确认");
+            var initial = picker.CurrentDialog!;
+            Require(initial.PrimaryButtonText == "搜索", "版本选站弹窗没有搜索按钮");
+            await SaveProbeScreenAsync("mp-versions-confirm-sites-screen.png", PopupContaining(initial));
+            Press(Get<Button>(initial, "CloseSiteDialog"));
+            await UntilAsync(() => picker.CurrentDialog is null);
             await LayoutAsync(view);
             _window.Activate();
             RequireSameWindow();
             RequireBottomPage();
 
             var input = Get<AutoSuggestBox>(view, "SearchInput");
-            var picker = Get<MoviePilotSitePicker>(view, "SearchSitePicker");
             var query = Descendants(input).OfType<Button>().Single(button => button.Name == "QueryButton");
+            Require(searchDialog.IsOpen && input.Text == "测试资源" && !view.ViewModel.Busy
+                && !server.Paths.Any(path => path.Contains("search/title", StringComparison.Ordinal)), "取消选站后仍然查询或丢失关键词");
+            Press(query);
+            await ConfirmVersionSitesAsync();
+            await UntilAsync(() => view.ViewModel.IsReady && !view.ViewModel.Busy);
+            Require(server.Paths.Count(path => path.Contains("search/title?keyword=", StringComparison.Ordinal)) == 1
+                && view.ViewModel.Browser.SelectedEpisode == "E02", "重新确认站点后关键词查询次数不正确或丢失目标集");
 
             // 页面上那两行字去了（用户 2026-10-30：「移除…搜索框下方…搜索站点」）。
             Require(!Descendants(view).OfType<TextBlock>().Any(text => text.Text == "搜索 MoviePilot 资源"),
                 "搜索框上方仍有「搜索 MoviePilot 资源」那行标题");
             Require(input.Header is null or "", "搜索框仍带着 Header 标题");
-            // 框与搜索页同高、同一档圆角，不改变框内站点的空间。
+            // 框与搜索页同高、同一档圆角。
             Require(Math.Abs(input.MinHeight - 36) < 0.5 && input.CornerRadius == new CornerRadius(10),
                 $"搜索框未使用最小高度 36、圆角 10 的共享样式：{input.MinHeight} / {input.CornerRadius}");
             RequireSearchRadius(input);
-            // 站点入口住在框的模板里、放大镜左边 —— 不是框下另起一行。
-            Require(ReferenceEquals(picker.Parent, VisualTreeHelper.GetParent(query)),
-                "站点入口没有和搜索按钮同住在搜索框模板里");
-            Require(picker.Visibility == Visibility.Visible, "搜索弹层里的站点入口没有显示");
+            Require(picker.Visibility == Visibility.Collapsed, "版本搜索中仍出现独立站点入口");
 
             foreach (var width in new[] { 900, 640, 480 })
             {
@@ -83,19 +94,12 @@ internal sealed partial class ShellNavigationProbe
                 await Task.Delay(120);
 
                 var inputBox = Box(view, input);
-                var pickerBox = Box(view, picker);
                 var queryBox = Box(view, query);
                 Require(inputBox.Width > 200 && inputBox.Height >= 35,
                     $"{width} 宽时搜索框量出来的尺寸不对：{inputBox}");
-                Require(pickerBox.Left >= inputBox.Left && pickerBox.Right <= queryBox.Left
-                    && queryBox.Right <= inputBox.Right && pickerBox.Bottom <= inputBox.Bottom + 1
-                    && pickerBox.Top >= inputBox.Top - 1 && queryBox.Top >= inputBox.Top - 1 && queryBox.Bottom <= inputBox.Bottom + 1
+                Require(queryBox.Right <= inputBox.Right + 1 && queryBox.Top >= inputBox.Top - 1 && queryBox.Bottom <= inputBox.Bottom + 1
                     && queryBox.Width == 64 && queryBox.Height == 32 && query.IsTabStop,
-                    $"{width} 宽时站点入口不在搜索框内、或压到了搜索按钮：picker={pickerBox}, query={queryBox}, input={inputBox}");
-                var layout = Get<Grid>(view, "VersionsLayout");
-                var formWidth = layout.ActualWidth - layout.Padding.Left - layout.Padding.Right;
-                Require(pickerBox.Width <= (formWidth < 520 ? 108 : 180) + 1,
-                    $"{width} 宽时站点入口超过了这一档的宽度上限：{pickerBox.Width}");
+                    $"{width} 宽时搜索按钮位置或尺寸错误：query={queryBox}, input={inputBox}");
                 RequireSameWindow();
                 RequireBottomPage();
 
@@ -110,6 +114,7 @@ internal sealed partial class ShellNavigationProbe
             server.PendingResource = pending;
             var pendingKeyword = Uri.EscapeDataString("关闭取消搜索");
             shell.SearchMoviePilotVersions("关闭取消搜索");
+            await ConfirmVersionSitesAsync();
             await UntilAsync(() => searchDialog.IsOpen && view.ViewModel.Busy
                 && server.Paths.Any(path => path.Contains("search/title?keyword=" + pendingKeyword, StringComparison.Ordinal)));
             var pendingToken = CurrentLoadToken(view.ViewModel);
@@ -122,8 +127,18 @@ internal sealed partial class ShellNavigationProbe
             Require(!searchDialog.IsOpen, "已取消搜索的迟到响应重新打开了弹层");
             RequireBottomPage();
 
+            async Task ConfirmVersionSitesAsync()
+            {
+                await UntilAsync(() => picker.CurrentDialog is { IsLoaded: true, IsPrimaryButtonEnabled: true } sites
+                    && sites.ViewModel.Sites.Count == 3);
+                ClickDialogPrimary(picker.CurrentDialog!);
+                await UntilAsync(() => picker.CurrentDialog is null);
+            }
+
             var page = CreateMoviePilotSettingsPage(fixture, service);
             await page.ViewModel.ReloadAsync();
+            // 夹具把设置页直接挂到主窗。给它独立的不透明底色，避免主页内容透过设置页。
+            page.Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["EgWindowBrush"];
             _root.Children.Add(page);
             try
             {
@@ -148,6 +163,13 @@ internal sealed partial class ShellNavigationProbe
                     "设置页站点入口前面的字不是「默认搜索站点」");
                 Require(Box(page, sites).Height > 0 && Box(page, sites).Width > 0, "设置页站点入口没有画出来");
                 Require(row.SearchSites.Summary == "默认站点", $"设置页站点入口的初始读数不是默认站点：{row.SearchSites.Summary}");
+                ToggleSwitch? DirectToggle() => Descendants(page).OfType<ToggleSwitch>()
+                    .SingleOrDefault(toggle => toggle.DataContext is SettingToggleRow { Label: "直接按默认站点搜索" });
+                var direct = DirectToggle() ?? throw new InvalidOperationException("设置页没有直接搜索开关");
+                Require(!direct.IsOn && AutomationProperties.GetName(direct) == "直接按默认站点搜索", "直接搜索默认打开或读屏名称有误");
+                await SaveProbeScreenAsync("settings-moviepilot-sites-default-screen.png");
+                ((IToggleProvider)new ToggleSwitchAutomationPeer(direct).GetPattern(PatternInterface.Toggle)).Toggle();
+                await UntilAsync(() => direct.IsOn && fixture.Settings.MoviePilot.DirectSearchWithDefaultSites);
 
                 // AniBT 下载卡：连接可用且开关打开时露出来，读得到假服务器的下载器与目录；
                 // 选完立刻落到服务连接的偏好里，留给 AniBT 下载确认框预选。
@@ -184,7 +206,7 @@ internal sealed partial class ShellNavigationProbe
                 draft.Sites.Single(site => site.Id == 2).Selected = true;
                 await UntilAsync(() => dialog.IsPrimaryButtonEnabled);
                 ClickDialogPrimary(dialog);
-                Require(await opening == ContentDialogResult.Primary, "设置页站点网格没有以确认关闭");
+                Require(await opening.WaitAsync(TimeSpan.FromSeconds(15)) == ContentDialogResult.Primary, "设置页站点网格没有以确认关闭");
                 await UntilAsync(() => service.SearchSitePreference().SiteIds.Contains(2));
                 Require(!service.SearchSitePreference().UseDefault, "设置页选了站点但存下来仍是默认站点");
                 await LayoutAsync(page);
@@ -195,6 +217,7 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => !row.SitesAvailable);
                 await LayoutAsync(page);
                 Require(sitesBlock.Visibility == Visibility.Collapsed, "断线后「默认搜索站点」仍显示");
+                Require(DirectToggle() is null && fixture.Settings.MoviePilot.DirectSearchWithDefaultSites, "断线后直接搜索开关仍可见或偏好丢失");
                 Require(Descendants(page).OfType<ToggleSwitch>().Any(toggle => toggle.Header as string == "启用"),
                     "断线后连「启用」开关也一起收起了");
                 await SaveProbeScreenAsync("settings-moviepilot-sites-offline-screen.png");
@@ -203,6 +226,7 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => row.SitesAvailable);
                 await LayoutAsync(page);
                 Require(sitesBlock.Visibility == Visibility.Visible, "连接恢复后「默认搜索站点」没有回来");
+                Require(DirectToggle()?.IsOn == true, "连接恢复后直接搜索开关丢失原值");
                 Require(!row.SearchSites.UseDefault && row.SearchSites.Selection?.Ids.Contains(2) == true,
                     "收起再恢复之后原来的站点选择丢了");
 
@@ -210,15 +234,16 @@ internal sealed partial class ShellNavigationProbe
                 page.Visibility = Visibility.Collapsed;
                 server.Paths.Clear();
                 shell.SearchMoviePilotVersions("设置页默认站点");
-                await UntilAsync(() => searchDialog.IsOpen && view.ViewModel.IsReady && !view.ViewModel.Busy);
+                await UntilAsync(() => searchDialog.IsOpen && view.ViewModel.IsReady && !view.ViewModel.Busy
+                    && server.Paths.Any(path => path.Contains("search/title?keyword=", StringComparison.Ordinal)));
                 await LayoutAsync(view);
                 Require(ReferenceEquals(shell.SearchDialog, searchDialog), "重开搜索没有复用原来的同窗弹层");
                 RequireSameWindow();
                 RequireBottomPage();
                 Require(server.Paths.Any(path => path.Contains("sites=2", StringComparison.Ordinal)),
                     "设置页选的默认站点没有进入关键词搜索请求");
-                Require(Get<MoviePilotSitePicker>(view, "SearchSitePicker").ViewModel.Summary == "站点乙",
-                    "搜索弹层里的站点入口没有显示设置页选的那一个");
+                Require(picker.CurrentDialog is null && picker.Visibility == Visibility.Collapsed && picker.ViewModel.Summary == "站点乙",
+                    "开启直接搜索后仍弹窗或未按设置的默认站点搜索");
                 await CloseSearchAsync();
                 RequireBottomPage();
             }

@@ -255,11 +255,55 @@
                             AutomationProperties.Name="{x:Bind DisplayLabel}"
                             AutomationProperties.HelpText="{x:Bind DisplayNote, Mode=OneWay}"
                             Grid.Column="1"
-                            DisplayMemberPath="DisplayLabel"
                             HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch"
                             ItemsSource="{x:Bind Choices, Mode=OneWay}"
                             SelectedItem="{x:Bind Selected, Mode=TwoWay}"
-                            VerticalAlignment="Center" />
+                            VerticalAlignment="Center">
+                            <ComboBox.ItemContainerStyle>
+                                <Style TargetType="ComboBoxItem" BasedOn="{StaticResource EgSelectionItemStyle}">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                </Style>
+                            </ComboBox.ItemContainerStyle>
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SettingChoice">
+                                    <Grid VerticalAlignment="Center">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="3*" MaxWidth="124" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border x:Name="PresetSwatch" Width="24" Height="24" Margin="0,0,8,0"
+                                            CornerRadius="{StaticResource EgPickerCornerRadius}" BorderThickness="1"
+                                            BorderBrush="{ThemeResource EgBorderStrongBrush}"
+                                            Background="{x:Bind SwatchBackground}" Visibility="{x:Bind SwatchVisibility}"
+                                            IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
+                                            <TextBlock x:Name="PresetSwatchText" Text="Aa" FontSize="{StaticResource EgCaptionFontSize}" FontWeight="SemiBold"
+                                                Foreground="{x:Bind SwatchForeground}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                AutomationProperties.AccessibilityView="Raw" />
+                                        </Border>
+                                        <TextBlock Grid.Column="1" Text="{x:Bind DisplayLabel}" VerticalAlignment="Center" />
+                                        <Grid x:Name="PresetPalette" Grid.Column="3" Height="16" Margin="0,0,4,0"
+                                            VerticalAlignment="Center" CornerRadius="{StaticResource EgSmallSurfaceCornerRadius}"
+                                            BorderBrush="{ThemeResource EgBorderStrongBrush}" BorderThickness="1"
+                                            Visibility="{x:Bind SwatchVisibility}" IsHitTestVisible="False"
+                                            AutomationProperties.AccessibilityView="Raw">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Background="{x:Bind SwatchBackground}" />
+                                            <Border Grid.Column="1" Background="{x:Bind SwatchSurface}" />
+                                            <Border Grid.Column="2" Background="{x:Bind SwatchText}" />
+                                            <Border Grid.Column="3" Background="{x:Bind SwatchForeground}" />
+                                        </Grid>
+                                    </Grid>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
                     </Grid>
                 </DataTemplate>
             </local:SettingRowTemplates.Choice>
@@ -617,8 +661,7 @@
                                 Visibility="{x:Bind ResultVisibility, Mode=OneWay}" />
 
                             <!--
-                              默认搜索站点（2026-10-30 用户令）。它和搜索框里那颗是同一份视图模型，写的也是同一份
-                              设置 —— 在这里选完，下一次搜索就照它走；在搜索框里改选，这一行也跟着变。
+                              默认搜索站点与下方的直接搜索开关共用连接状态。
                               没连上 MoviePilot 时整截收起：目录读不到，选择也存不进去（CLAUDE.md 的显隐规则），
                               上面的开关、地址和测试按钮照旧留着，连接恢复后这一截原样回来。
                             -->
@@ -626,7 +669,7 @@
                                 <local:MoviePilotSitePicker x:Uid="SettingsPage_DefaultSearchSites" x:Name="DefaultSearchSites" Label="默认搜索站点"
                                     ViewModel="{x:Bind SearchSites}" />
                                 <TextBlock x:Uid="SettingsPage_Localization11" Style="{StaticResource EgSettingNote}" TextWrapping="Wrap"
-                                    Text="搜索时默认使用的站点。在搜索框里改选也会记住，这一行跟着变。" Visibility="{x:Bind SupportingNotesVisibility, Mode=OneWay}" />
+                                    Text="搜索时默认使用的站点。选择「默认站点」可沿用 MoviePilot 的站点设置。" Visibility="{x:Bind SupportingNotesVisibility, Mode=OneWay}" />
                             </StackPanel>
                         </StackPanel>
                     </Grid>
@@ -1325,10 +1368,11 @@
                 IsOpen="{x:Bind ViewModel.HasUnsavedChanges, Mode=OneWay}"
                 Severity="Warning"
                 Title="设置尚未保存"
-                Message="修改仍在本次运行中生效，但关闭程序后可能丢失。请检查磁盘空间和目录权限后重试。"
+                Message="{x:Bind ViewModel.UnsavedMessage, Mode=OneWay}"
                 Visibility="{x:Bind ViewModel.UnsavedVisibility, Mode=OneWay}">
                 <InfoBar.ActionButton>
-                    <Button x:Uid="SettingsPage_RetrySaveSettingsButton" x:Name="RetrySaveSettingsButton" Content="重试保存" Command="{x:Bind ViewModel.RetrySaveCommand}" />
+                    <Button x:Uid="SettingsPage_RetrySaveSettingsButton" x:Name="RetrySaveSettingsButton" Content="重试保存"
+                        Visibility="{x:Bind ViewModel.RetrySaveVisibility, Mode=OneWay}" Command="{x:Bind ViewModel.RetrySaveCommand}" />
                 </InfoBar.ActionButton>
             </InfoBar>
         </StackPanel>
@@ -1354,6 +1398,8 @@
                         TextMemberPath="DisplayLabel"
                         UpdateTextOnSelect="False"
                         MaxSuggestionListHeight="420"
+                        GotFocus="OnSettingsSearchFocus"
+                        TextChanged="OnSettingsSearchChanged"
                         QuerySubmitted="OnSettingsSearchSubmitted">
                         <!-- Gallery v2.9.3 / 14a4a1a2b8ddc527dc4a7d5f7e743d7c2bc97db7:
                              WinUIGallery/MainWindow.xaml, controlsSearchBox.KeyboardAccelerators. -->
@@ -1439,7 +1485,7 @@
                                             <FontIcon Grid.Column="1"
                                                 FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                                 FontSize="{StaticResource EgCaptionFontSize}"
-                                                Glyph="{x:Bind ChevronGlyph, Mode=OneWay}"
+                                                Glyph="&#xE70D;" local:ChevronMotion.IsOpen="{x:Bind IsExpanded, Mode=OneWay}"
                                                 Foreground="{ThemeResource EgTextDimBrush}" />
                                         </Grid>
                                     </Button>
@@ -1636,6 +1682,13 @@
                                                     </ItemsControl.ItemsPanel>
                                                 </ItemsControl>
                                             </Border>
+                                            <!-- 搜索落点随所在分组滚动，不占行高，也不接管设置行的动画或焦点。 -->
+                                            <Canvas Height="0" IsHitTestVisible="False" IsTabStop="False"
+                                                automation:AutomationProperties.AccessibilityView="Raw">
+                                                <Border x:Name="SettingsSearchMark" Canvas.Left="12" Width="3" Height="24" CornerRadius="{StaticResource EgThinAccentCornerRadius}"
+                                                    Background="{ThemeResource EgAccentBrush}" Opacity="0" IsHitTestVisible="False" IsTabStop="False"
+                                                    automation:AutomationProperties.AccessibilityView="Raw" />
+                                            </Canvas>
                                             <!-- 零高，只在展开和收起期间承载裁切边缘的一小段圆角。 -->
                                             <Canvas x:Name="SettingsCardEdge" Height="0" IsHitTestVisible="False" IsTabStop="False"
                                                 automation:AutomationProperties.AccessibilityView="Raw" />

@@ -168,6 +168,10 @@ public sealed class MediaStream
     [JsonIgnore]
     public string? ProviderId { get; set; }
 
+    /// <summary>Plex 的 Index 是服务器流 ID。容器里的 ff-index 另存，不能用 ID 代替。</summary>
+    [JsonIgnore]
+    internal int? PlexFileIndex { get; set; }
+
     public int Index { get; set; }
 
     /// <summary>"Video", "Audio", "Subtitle", "EmbeddedImage".</summary>
@@ -570,6 +574,12 @@ public sealed class MediaSource
     public bool SupportsDirectPlay { get; set; }
 
     public bool SupportsDirectStream { get; set; }
+
+    public bool? SupportsTranscoding { get; set; }
+
+    // Plex 选版本使用服务器的 Media 数组下标，不能按过滤、排序后的菜单位置推算。
+    [JsonIgnore]
+    public int? PlexMediaIndex { get; set; }
 
     public int? DefaultAudioStreamIndex { get; set; }
 

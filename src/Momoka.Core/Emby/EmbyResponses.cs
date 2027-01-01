@@ -12,9 +12,10 @@ public sealed class ItemsResult
 }
 
 /// <summary>
-/// One row of <c>GET /Movies/Recommendations</c>. Jellyfin groups the films by why they were suggested
-/// (<c>SimilarToRecentlyPlayed</c>, <c>HasLikedActor</c>…) and supplies the name of the film the reason
-/// is based on; the web client turns those two fields into a section title.
+/// One row of <c>GET /Movies/Recommendations</c>. Emby and Jellyfin group films by why they were suggested
+/// (<c>SimilarToRecentlyPlayed</c>, <c>HasLikedActor</c>…) and supply the name of the film the reason
+/// is based on; the web client turns those two fields into a section title. Unused category identifiers
+/// remain unmapped so their wire format cannot block shelf loading.
 /// </summary>
 public sealed class MovieRecommendation
 {
@@ -23,8 +24,6 @@ public sealed class MovieRecommendation
     public string? RecommendationType { get; set; }
 
     public string? BaselineItemName { get; set; }
-
-    public string? CategoryId { get; set; }
 }
 
 public sealed class EmbyUser
@@ -50,9 +49,12 @@ public sealed class EmbyUserPolicy
     /// 未知按可用处理，真没权限由服务器拒绝。
     /// </summary>
     public bool? EnableContentDownloading { get; set; }
+    public bool? EnableVideoPlaybackTranscoding { get; set; }
 
     /// <summary>用户策略里的「允许删除媒体」。菜单据此收起删除入口。</summary>
     public bool? EnableContentDeletion { get; set; }
+
+    public bool? EnableMediaConversion { get; set; }
 
     /// <summary>用户策略里的「允许下载字幕」。</summary>
     public bool? EnableSubtitleDownloading { get; set; }
@@ -73,9 +75,11 @@ public sealed class EmbyUserPolicy
         {
             IsAdministrator = permissions.IsAdministrator,
             CanDownload = permissions.CanDownload,
+            CanTranscodeVideo = EnableVideoPlaybackTranscoding,
             CanDeleteContent = permissions.CanDeleteContent,
             CanManageSubtitles = permissions.CanManageSubtitles,
             CanManageCollections = permissions.CanManageCollections,
+            CanConvertMedia = permissions.CanConvertMedia,
             CanUploadSubtitles = permissions.CanUploadSubtitles
         };
     }
@@ -91,7 +95,8 @@ public sealed class EmbyUserPolicy
         kind == MediaServerKind.FnMusic ? false : kind == MediaServerKind.Jellyfin
             ? (IsAdministrator || EnableCollectionManagement == true ? true : EnableCollectionManagement)
             : IsAdministrator,
-        kind == MediaServerKind.Jellyfin ? EnableSubtitleManagement : false);
+        kind == MediaServerKind.Jellyfin ? EnableSubtitleManagement : false,
+        kind == MediaServerKind.Emby ? EnableMediaConversion : false);
 }
 
 public sealed class AuthenticationResult
@@ -205,9 +210,12 @@ public sealed record EmbyConnection(
     /// </para>
     /// </summary>
     public bool? CanDownload { get; init; }
+    public bool? CanTranscodeVideo { get; init; }
 
     /// <summary>账号能不能删媒体（用户策略里的 <c>EnableContentDeletion</c>）；null 表示还没问到。</summary>
     public bool? CanDeleteContent { get; init; }
+
+    public bool? CanConvertMedia { get; init; }
 
     /// <summary>
     /// 账号能不能管理/下载字幕（<c>EnableSubtitleDownloading</c> 或 <c>EnableSubtitleManagement</c>）。

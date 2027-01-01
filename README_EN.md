@@ -29,6 +29,7 @@ Connect **Emby, Jellyfin, and fnOS Media** in one clean app, with optional **Mov
 
 - **True Native Windows UI:** Built with WinUI 3 and .NET 10 instead of an Electron or web wrapper—fast startup, crisp high-DPI rendering, smooth animations, and multiple dark/light themes.
 - **Built-in `libmpv` Powerhouse:** Play embedded inside the main window, switch to a dedicated player window with `uosc` controls, or launch your own external `mpv`.
+- **Playback bitrate**　Start with the original file. When the server supports transcoding for the current video, use the button immediately left of Subtitles to choose a lower bitrate or return to the original. Emby, Jellyfin, FN TV and Plex transcoding have offline coverage. Live server verification is pending.
 - **Enthusiast Playback Upgrades:** Ships with Anime4K, ArtCNN, CfL, and ravu GPU shaders; optionally enables **SVP frame interpolation**, **danmaku** (DanDanPlay / `danmu_api`), subtitle filtering, and **real-time subtitle translation**.
 - **All-in-One Self-Hosted Workflow:** Browse Emby, Jellyfin, and fnOS Media (video & music) in one place, and optionally pair with **MoviePilot** and **AniBT** to search, subscribe, confirm downloads, and track organization jobs.
 - **Private & Open Source:** Zero telemetry, zero ads, zero analytics. Credentials are encrypted locally with Windows DPAPI.

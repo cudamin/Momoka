@@ -109,7 +109,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(field.Focus(FocusState.Keyboard), key + " 无法获得焦点");
                     provider.Toggle();
                     await UntilAsync(() => field.IsChecked == true && choices.Visibility == Visibility.Visible);
-                    if (HomeMotion.AnimationsEnabled)
+                    if (HomeMotion.DecorativeAnimationsEnabled && !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
                     {
                         var turn = motion.Current ?? throw new InvalidOperationException(key + " 展开没有启动旋转");
                         var reveal = VisibilityReveal.CurrentBoard(choices) ?? throw new InvalidOperationException(key + " 展开没有启动面板入场");

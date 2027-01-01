@@ -26,7 +26,7 @@ internal static partial class ItemCommands
             queue.Add(pending);
         }
         if (queue.Count == 0) return;
-        rows.Add(new MenuFlyoutSeparator());
+        if (rows.Count > 0) rows.Add(new MenuFlyoutSeparator());
         rows.AddRange(queue);
 
         MenuFlyoutItem QueueEntry(string text, string id, string glyph, Action run)

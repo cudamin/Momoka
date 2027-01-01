@@ -11,12 +11,8 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.SeasonsVisibility, Mode=OneWay}">
-        <Grid ColumnSpacing="{x:Bind local:MoviePilotMediaSeasonsView.HeadingSpacing(ViewModel.Plain), Mode=OneWay}" Visibility="{x:Bind local:MoviePilotMediaSeasonsView.HeadingRowVisibility(ViewModel.Plain, ViewModel.GroupsVisibility), Mode=OneWay}">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-            <TextBlock x:Uid="MoviePilotMediaSeasonsView_SeasonsHeading" x:Name="SeasonsHeading" Visibility="{x:Bind local:MoviePilotMediaSeasonsView.HeadingVisibility(ViewModel.Plain), Mode=OneWay}" Text="季" Style="{StaticResource EgSectionTitleStyle}" VerticalAlignment="Center" />
-            <TextBlock x:Uid="MoviePilotMediaSeasonsView_EpisodeGroupsHeading" x:Name="EpisodeGroupsHeading" Grid.Column="1" Text="选择剧集组" Style="{StaticResource EgCaptionStyle}"
-                VerticalAlignment="Center" Visibility="{x:Bind ViewModel.GroupsVisibility, Mode=OneWay}" />
-        </Grid>
+        <TextBlock x:Uid="MoviePilotMediaSeasonsView_EpisodeGroupsHeading" x:Name="EpisodeGroupsHeading" Text="选择剧集组" Style="{StaticResource EgCaptionStyle}"
+            VerticalAlignment="Center" Visibility="{x:Bind ViewModel.GroupsVisibility, Mode=OneWay}" />
         <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.GroupsVisibility, Mode=OneWay}">
             <ItemsRepeater x:Name="EpisodeGroups" ItemsSource="{x:Bind ViewModel.Groups, Mode=OneWay}"
                 MaxWidth="408" HorizontalAlignment="Left">

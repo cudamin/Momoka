@@ -167,14 +167,17 @@ internal sealed partial class ShellNavigationProbe
     private static void RequireSeasonHeadings(MoviePilotSubscriptionPage page)
     {
         var seasons = Get<MoviePilotMediaSeasonsView>(page, "MediaSeasons");
-        var heading = Get<TextBlock>(seasons, "SeasonsHeading");
         var groups = Get<TextBlock>(seasons, "EpisodeGroupsHeading");
-        Require(groups.Visibility == page.MediaViewModel.GroupsVisibility, "剧集组标题没有跟随组选项隐藏或恢复");
+        Require(!Descendants(seasons).OfType<TextBlock>().Any(text => text is { Visibility: Visibility.Visible, Text: "季" or "季与剧集" }),
+            "选季控件中重复显示了卡片标题");
+        Require(groups.Visibility == page.MediaViewModel.GroupsVisibility
+            && Get<ItemsRepeater>(seasons, "EpisodeGroups").Parent is StackPanel options && groups.Visibility == options.Visibility,
+            "剧集组标题没有跟随组选项隐藏或恢复");
         if (groups.Visibility != Visibility.Visible) return;
         // 商店版式在卡片标题显示「季」，内部只有「选择剧集组」，不能为隐藏的旧标题保留左边距。
         var header = Get<Border>(page, "SeasonPanelHeader");
         var position = groups.TransformToVisual(seasons).TransformPoint(default);
-        Require(heading.Visibility == Visibility.Collapsed && header is { Visibility: Visibility.Visible, ActualHeight: > 0 }
+        Require(groups is { Text: "选择剧集组", ActualHeight: > 0 } && header is { Visibility: Visibility.Visible, ActualHeight: > 0 }
             && Get<ShelfHead>(page, "SeasonHead").Title == "季与剧集" && Math.Abs(position.X) <= 1
             && Bounds(groups, page).Top >= Bounds(header, page).Bottom - 1,
             "季标题缺失、重复或与下方剧集组标题重叠，或剧集组标题未左对齐");
@@ -210,6 +213,41 @@ internal sealed partial class ShellNavigationProbe
         await SaveProbeScreenAsync($"mp-company-wrap-{page.ActualWidth:0}-screen.png");
     }
 
+    // 直接量正文里实际显示的剧照。宽窄往返、换主题和滚动时都不能多出一层整页背景。
+    private static void RequireSubscriptionPicture(MoviePilotSubscriptionPage page)
+    {
+        var content = Get<Grid>(page, "DetailContent");
+        var scroll = Get<ScrollViewer>(page, "DetailScroll");
+        Require(content.Children.Where(child => child.Visibility == Visibility.Visible).SequenceEqual([scroll]),
+            "订阅内容除滚动层以外还显示了独立背景");
+        var photo = Get<Grid>(page, "StoreBackdrop");
+        var canvas = Get<Grid>(page, "StoreScrollContent");
+        Require(canvas.Children.Contains(photo) && photo.Visibility == Visibility.Visible
+            && Math.Abs(photo.ActualHeight - page.MediaViewModel.StoreBackdropHeight) <= 1
+            && Math.Abs(photo.ActualWidth - page.MediaViewModel.StoreBackdropWidth) <= 1,
+            "商店剧照没有留在正文或实际尺寸与当前窗口不符");
+        StoreDetailProbeEvidence.RequireMask(ReadStoreMask(page, "StoreBackdropMask"));
+        StoreDetailProbeEvidence.RequireAmbientMask(ReadStoreMask(page, "StoreAmbientMask"));
+        var acrylic = Get<Grid>(page, "StoreBackdropAcrylic");
+        Require(acrylic.Visibility == (page.MediaViewModel.StoreWide ? Visibility.Collapsed : Visibility.Visible),
+            "订阅剧照阅读遮罩与宽窄版式不符");
+        var fill = Get<Border>(page, "StoreBackdropAcrylicFill");
+        var color = ThemeHost.ToColor(ThemeHost.Current.Colors.Window);
+        Require(fill.Background is AcrylicBrush { TintOpacity: 0.5, TintLuminosityOpacity: 0.65 } glass
+            && glass.TintColor == glass.FallbackColor && glass.TintColor.A == byte.MaxValue,
+            "商店剧照没有保留自己的染色和实色回退");
+        var fade = (LinearGradientBrush)Get<Border>(page, "StoreBackdropAcrylicBottom").Background;
+        var stops = fade.GradientStops;
+        // 合成层会将小数位置存为单精度。颜色按通道逐字节核对，位置容忍一次浮点往返。
+        double[] offsets = [0, 0.35, 0.7, 1];
+        byte[] alpha = [0, 51, 178, 255];
+        var samples = string.Join(", ", stops.Select(stop => $"{stop.Offset:R}={stop.Color}"));
+        Require(stops.Count == offsets.Length && stops.Select((stop, i) =>
+            Math.Abs(stop.Offset - offsets[i]) < 0.000001 && stop.Color.A == alpha[i]
+            && stop.Color.R == color.R && stop.Color.G == color.G && stop.Color.B == color.B).All(correct => correct),
+            $"订阅剧照下沿没有从透明接到窗口色 {color}，实际 {samples}");
+    }
+
     private async Task CheckSubscriptionAppearanceAsync(MoviePilotSubscriptionPage page, UiSettings ui)
     {
         var original = (ui.BackdropColor, ui.BackdropTintOpacity, ui.BackdropTintLuminosityOpacity,
@@ -227,13 +265,8 @@ internal sealed partial class ShellNavigationProbe
             ui.ControlTintLuminosityOpacity = 59;
             ShellPrefs.ApplyAppearance(ui);
             await LayoutAsync(page);
-            var scrim = Get<Border>(page, "DetailBackdropScrim");
             var contrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
-            Require(contrast || scrim.Background is AcrylicBrush { AlwaysUseFallback: false, Opacity: 1 } glass
-                && glass.TintColor.R == 0x12 && glass.TintColor.G == 0x34 && glass.TintColor.B == 0x56
-                && Math.Abs(glass.TintOpacity - 0.37) < 0.000001
-                && Math.Abs((glass.TintLuminosityOpacity ?? -1) - 0.61) < 0.000001,
-                "MP 背景亚克力没有即时采用三项外观设置");
+            if (!contrast) RequireSubscriptionPicture(page);
             var buttons = Descendants(Get<Grid>(page, "HeroCommands")).OfType<Button>().ToArray();
             void CheckButtons()
             {
@@ -259,20 +292,24 @@ internal sealed partial class ShellNavigationProbe
             }
             CheckButtons();
             var buttonFill = Get<Button>(page, "MoreActions").Resources["ButtonBackground"];
-            var backdropFill = scrim.Background;
+            var storeFill = Get<Border>(page, "StoreBackdropAcrylicFill").Background;
             var scroll = Get<ScrollViewer>(page, "DetailScroll");
             var offset = scroll.VerticalOffset;
             scroll.ChangeView(null, 80, null, true);
             await LayoutAsync(page);
-            Require(ReferenceEquals(buttonFill, Get<Button>(page, "MoreActions").Resources["ButtonBackground"])
-                && ReferenceEquals(backdropFill, scrim.Background), "滚动刷新前景时重建或重置了按钮／背景材质");
+            Require(ReferenceEquals(storeFill, Get<Border>(page, "StoreBackdropAcrylicFill").Background),
+                "滚动时重建了商店剧照遮罩");
+            Require(ReferenceEquals(buttonFill, Get<Button>(page, "MoreActions").Resources["ButtonBackground"]),
+                "滚动刷新前景时重建了按钮材质");
             scroll.ChangeView(null, offset, null, true);
             await LayoutAsync(page);
             ui.ControlBackgroundOpacity = 47;
             ShellPrefs.ApplyAppearance(ui);
             await LayoutAsync(page);
             CheckButtons();
-            Require(contrast || scrim.Background is AcrylicBrush, "调按钮底色改变了背景图亚克力");
+            if (!contrast) RequireSubscriptionPicture(page);
+            Require(ReferenceEquals(storeFill, Get<Border>(page, "StoreBackdropAcrylicFill").Background),
+                "调按钮底色改变了商店剧照的亚克力");
         }
         finally
         {
@@ -643,8 +680,6 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
 
             var sheet = Get<StackPanel>(page, "BodySheet");
-            var backdrop = Get<Grid>(page, "DetailBackdropRoot");
-            var fade = Get<Border>(page, "DetailBackdropFade");
             var hero = Get<StackPanel>(page, "HeroSection");
             var panel = Get<StackPanel>(page, "PeoplePanel");
             var facts = Get<Border>(page, "HeroFacts");
@@ -660,9 +695,8 @@ internal sealed partial class ShellNavigationProbe
             media.Tagline = originalTagline;
             await LayoutAsync(page);
 
-            Require(media.Plain && media.WideLayout,
-                $"宽版式下没有进入商店档：宽版式 {media.WideLayout}、简洁 {media.Plain}");
-            Require(backdrop.Visibility == Visibility.Collapsed, "商店档仍铺着整页背景图");
+            Require(media.WideLayout, "宽窗下订阅详情没有并排显示资料卡");
+            RequireSubscriptionPicture(page);
             Require(Get<Grid>(page, "StoreBackdrop").Visibility == Visibility.Visible
                 && Get<Grid>(page, "StoreBackdrop").Height is > 0 and <= 520,
                 "MP 商店模式缺少顶部渐隐背景");
@@ -686,7 +720,6 @@ internal sealed partial class ShellNavigationProbe
             Require(!((Grid)page.Content).Children.OfType<SystemBackdropElement>().Any(),
                 "简洁模式又给页面挂了局部材质");
             RequireStoreDetailCards(page, ["SeasonPanel", "PeoplePanel", "RecommendationsPanel", "SimilarPanel"]);
-            Require(fade.Visibility == Visibility.Collapsed, "商店档图下沿的渐变仍画着");
             await CheckSubscriptionAppearanceAsync(page, settings.Ui);
             Require(hero.MinHeight <= 0.5, "商店档的头部仍按背景图让开第一屏");
             RequireFixedSurface(Get<WrapRow>(page, "DetailActions").Children.OfType<Button>(), restHidden: true);
@@ -707,6 +740,7 @@ internal sealed partial class ShellNavigationProbe
                 ResizeProbeClient(width, 1000);
                 await UntilAsync(() => Math.Abs(page.ActualWidth - width) <= 2);
                 await LayoutAsync(page);
+                RequireSubscriptionPicture(page);
                 RequireSubscriptionBodyLayout(page, media.WideLayout);
                 await SaveProbeScreenAsync($"mp-subscription-breakpoint-{width}-screen.png");
             }
@@ -715,8 +749,7 @@ internal sealed partial class ShellNavigationProbe
             ResizeProbeClient(760, 1000);
             await UntilAsync(() => !media.WideLayout);
             await LayoutAsync(page);
-            Require(media.Plain && backdrop.Visibility == Visibility.Collapsed,
-                "商店档窄窗又铺回了整页背景图");
+            RequireSubscriptionPicture(page);
             Require(Get<Grid>(page, "StoreBackdrop").Visibility == Visibility.Visible,
                 "MP 商店模式窄窗丢失顶部背景");
             RequireSubscriptionBodyLayout(page, false);
@@ -725,6 +758,7 @@ internal sealed partial class ShellNavigationProbe
                 ThemeHost.Apply(theme.Id);
                 await LayoutAsync(page);
                 Require(sheet.Background is SolidColorBrush { Color.A: 0 }, "窄窗换主题后正文挡住了窗口画布");
+                RequireSubscriptionPicture(page);
                 await SaveProbeScreenAsync($"mp-subscription-mica-{theme.Id}-760-screen.png");
             }
             await SaveProbeScreenAsync("mp-subscription-mode-plain-760.png");
@@ -733,9 +767,11 @@ internal sealed partial class ShellNavigationProbe
             ResizeProbeClient(1260, 1000);
             await UntilAsync(() => media.WideLayout);
             await LayoutAsync(page);
-            Require(backdrop.Visibility == Visibility.Collapsed && media.Plain,
-                "拉宽后商店档又铺回了整页背景图");
             RequireSubscriptionBodyLayout(page, true);
+            RequireSubscriptionPicture(page);
+            var edge = (LinearGradientBrush)Get<Border>(page, "StoreBackdropAcrylicBottom").Background;
+            readings.Add("剧照下沿 " + string.Join(", ", edge.GradientStops.Select(stop => $"{stop.Offset:R}={stop.Color}")));
+            Require(server.Writes.Count == 0, "订阅详情换主题或缩放触发写入");
             await SaveProbeScreenAsync("mp-subscription-mode-plain-wide.png");
             // 翻到长货架末尾再缩窗，第 0 项已虚拟化；翻页必须采用现存卡片的新尺寸。
             for (var index = media.Recommendations.Count; index < 20; index++)

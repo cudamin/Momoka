@@ -133,7 +133,7 @@ public sealed partial class CardPreview : UserControl
             DetachLibraryCoverCard();
             StopArtworkFade();
             _pendingArtwork = null;
-            PreviewImage.Source = card.Poster;
+            PreviewImage.Source = card.Poster ?? card.LibraryCoverTile;
             _card = card;
             card.PropertyChanged += OnLibraryCoverCardChanged;
         }
@@ -324,8 +324,7 @@ public sealed partial class CardPreview : UserControl
         if (!UsesLibraryPresentation) LogoImage.Source = logo;
     }
 
-    private bool UsesLibraryPresentation => _card is { } card
-        && (card.HomeLibraryCoverPreset is not null || card.IsSubscriptionLibrary);
+    private bool UsesLibraryPresentation => _card?.UsesLibraryPresentation == true;
 
     private void DetachLibraryCoverCard()
     {
@@ -335,14 +334,14 @@ public sealed partial class CardPreview : UserControl
     private void OnLibraryCoverCardChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (!ReferenceEquals(sender, _card)) return;
-        if (args.PropertyName == nameof(CardItem.Poster) && !UsesLibraryPresentation)
+        if (args.PropertyName == nameof(CardItem.Poster) && !UsesLibraryPresentation && PreviewLibraryCoverHost.Content is null)
         {
             // 关闭覆盖后原封面可能才到；已显示宽图时仍保留现有预览。
             if (PreviewImage.Source is null) PreviewImage.Source = _card?.Poster;
             return;
         }
         if (args.PropertyName is nameof(CardItem.HomeLibraryCoverPreset) or nameof(CardItem.HomeLibraryCoverImages)
-            or nameof(CardItem.Poster) or nameof(CardItem.LibraryTile0)) UpdateLibraryCover();
+            or nameof(CardItem.Poster) or nameof(CardItem.LibraryCoverTile)) UpdateLibraryCover();
     }
 
     private void OnPreviewLibraryCoverThemeChanged(FrameworkElement sender, object args) => UpdateLibraryCover();
@@ -356,7 +355,7 @@ public sealed partial class CardPreview : UserControl
         // 覆盖开关和图片可在面板展开后变化；旧宽图、淡入和预告不能盖回预设封面。
         StopArtworkFade();
         _pendingArtwork = null;
-        PreviewImage.Source = card.HomeLibraryCoverPreset is null ? card.Poster : null;
+        PreviewImage.Source = card.HomeLibraryCoverPreset is null ? card.Poster ?? card.LibraryCoverTile : null;
         if (!UsesLibraryPresentation) return;
         LogoImage.Source = null;
         LogoSlot.Visibility = Visibility.Collapsed;

@@ -14,6 +14,7 @@ using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Services;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Platform;
 using Momoka.Shell.Services;
 using Momoka.Shell.ViewModels;
@@ -1213,10 +1214,7 @@ public sealed partial class DetailPage : Page, IShellContent
         if (command == ItemCommand.ViewMissingEpisodes && item.Type is not (EmbyItemType.Series or EmbyItemType.Season)) return false;
         if (command == ItemCommand.Identify && !ItemIdentify.Supports(item)) return false;
 
-        var card = new CardItem(item, images, CardSize.PosterWidth)
-        {
-            AllowResumeRemoval = command != ItemCommand.ChangeCover
-        };
+        var card = new CardItem(item, images, CardSize.PosterWidth);
         ItemCommands.Run(command, session, actions, this, card,
             siblings: ViewModel.Episodes, changed: ViewModel.Reload);
         return true;
@@ -1628,6 +1626,9 @@ public sealed partial class DetailPage : Page, IShellContent
         // Native Frame navigation callbacks do not inherit AsyncLocal; capture this Frame's gate
         // after Attach resets the prior visit and before Reload starts artwork.
         ViewModel.UseImagePresentation(BrowsePresentation.WaitForImagesAsync(this));
+        ItemMenuAvailability.Attach(this, _session, _actions,
+            listContext: card => ItemCommands.PlayFromHere(ViewModel, card) is { Count: > 0 },
+            header: RefreshMoreVisibility);
 
         // 标题栏那几处的字得跟着这一页有没有背景图翻墨色 —— 图现在画进标题栏了（见 LiftBackdrop），黑字压在
         // 一张亮剧照上读不出来。订阅是为了「图是后到的」那一路；这一句显式的调用是为了「页面被复用」那一路：
@@ -1657,6 +1658,7 @@ public sealed partial class DetailPage : Page, IShellContent
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs args)
     {
+        ItemMenuAvailability.RefreshHeader(this);
         if (args.PropertyName == nameof(DetailViewModel.BackdropShown))
         {
             PaintScrim();
@@ -1822,6 +1824,8 @@ public sealed partial class DetailPage : Page, IShellContent
 
     public void Release()
     {
+        ItemMenuAvailability.Detach(this);
+        _moreCard = null;
         GlyphPulse.Stop(ColumnWatchedGlyphs);
         GlyphPulse.Stop(ColumnFavoriteGlyphs);
         GlyphPulse.Stop(CompactWatchedGlyphs);
@@ -2082,10 +2086,6 @@ public sealed partial class DetailPage : Page, IShellContent
         SettleShowcase();
         SyncCornerScale();
 
-        // 宽高都变了，裁切模糊的档位跟着重算（DetailViewModel.UpdateHeroBlur）：换档它自己会用缓存的像素
-        // 重糊，不换什么都不发生。
-        ViewModel.UpdateHeroBlur();
-
         // 同一件事的另一头：这个滚动视图变高变矮，正是因为它上面那行面包屑出现或收起，也就是背景那一层该往上
         // 顶多少变了的那一刻。见 LiftBackdrop。
         LiftBackdrop();
@@ -2270,9 +2270,8 @@ public sealed partial class DetailPage : Page, IShellContent
     /// 那一头去。
     /// </para>
     /// <para>
-    /// 2026-11-14 用户令「把从头开始按钮折叠进更多按钮」：有断点时在「继续播放」下面多一行「从头开始」，
-    /// 动作仍是这一页的 <see cref="ViewModels.DetailViewModel.RestartCommand"/> —— 起点、媒体源、音轨和字幕
-    /// 都取这一页当前的选择。没有断点时不递这一行，菜单和从前一样。
+    /// 「从头开始」排在播放组首位，动作仍是这一页的 <see cref="ViewModels.DetailViewModel.RestartCommand"/> —— 起点、媒体源、音轨和字幕
+    /// 都取这一页当前的选择。
     /// </para>
     /// <para>
     /// 2026-11-19 用户令「把沉浸模式中的预告片按钮收进更多按钮中」：同一套做法，操作排上那颗「预告片」不再
@@ -2281,6 +2280,20 @@ public sealed partial class DetailPage : Page, IShellContent
     /// 模式时（<see cref="ViewModels.DetailViewModel.TrailerButtonVisibility"/> 收起）连这一行也不出现。
     /// </para>
     /// </summary>
+    private CardItem? _moreCard;
+
+    private void RefreshMoreVisibility()
+    {
+        var item = ViewModel.CurrentItem;
+        if (item is not null && _images is { } images && !ReferenceEquals(_moreCard?.Item, item))
+            _moreCard = new CardItem(item, images, CardSize.PosterWidth);
+        var available = item is not null && _actions is { } actions && _moreCard is { IsCurrent: true } card
+            && ItemCommands.HasCommands(actions, card, self: true,
+                restart: ViewModel.RestartVisibility == Visibility.Visible,
+                trailer: ViewModel.TrailerButtonVisibility == Visibility.Visible);
+        ColumnMoreButton.Visibility = CompactMoreButton.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void OnMoreClicked(object sender, RoutedEventArgs e)
     {
         if (sender is not Button anchor) return;
@@ -2303,13 +2316,13 @@ public sealed partial class DetailPage : Page, IShellContent
             changed: ViewModel.CaptureReload(),
             removed: ViewModel.CaptureRemoval(),
             presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"],
+            self: true,
             restart: ViewModel.RestartVisibility == Visibility.Visible
                 ? () => ViewModel.RestartCommand.Execute(null) : null,
             // 点「预告片」这一行时先把这一张收掉，再在「更多」那颗键上开预告片自己的菜单；排到下一拍是为了
             // 不在一张浮层正在收的时候去开另一张。真正能不能开仍由 ShowTrailersAsync 自己核对。
             trailer: ViewModel.TrailerButtonVisibility == Visibility.Visible
-                ? () => DispatcherQueue.TryEnqueue(() => _ = ShowTrailersAsync(anchor)) : null,
-            playFromHere: c => ItemCommands.PlayFromHere(ViewModel, c));
+                ? () => DispatcherQueue.TryEnqueue(() => _ = ShowTrailersAsync(anchor)) : null);
         _moreMenu = menu;
         menu.Closed += (_, _) =>
         {

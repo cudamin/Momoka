@@ -27,6 +27,7 @@ internal sealed partial class ShellNavigationProbe
         var poster = await FixtureImageAsync(400, 600);
         var writes = new List<string>();
         var notify = new List<string>();
+        var administrator = true;
         var movie = new JsonObject
         {
             ["guid"] = "menu-movie",
@@ -35,6 +36,14 @@ internal sealed partial class ShellNavigationProbe
             ["duration"] = 120,
             ["poster"] = "/poster/menu.webp",
             ["trim_id"] = "trim-1"
+        };
+        var series = new JsonObject
+        {
+            ["guid"] = "menu-series",
+            ["title"] = "离线剧集",
+            ["type"] = "TV",
+            ["poster"] = "/poster/series.webp",
+            ["trim_id"] = "trim-series"
         };
         var library = new JsonObject
         {
@@ -63,7 +72,12 @@ internal sealed partial class ShellNavigationProbe
                 return FnNasEnvelope(new JsonObject { ["library"] = 1, ["library-2"] = 1, ["total"] = 2 });
             if (path.EndsWith("/api/v1/play/list", StringComparison.Ordinal)) return FnNasEnvelope(Array.Empty<object>());
             if (path.EndsWith("/api/v1/item/list", StringComparison.Ordinal))
-                return FnNasEnvelope(new JsonObject { ["total"] = 1, ["list"] = new JsonArray(movie.DeepClone()) });
+                return FnNasEnvelope(new JsonObject { ["total"] = 2, ["list"] = new JsonArray(movie.DeepClone(), series.DeepClone()) });
+            if (path.EndsWith("/api/v1/item/menu-series", StringComparison.Ordinal)) return FnNasEnvelope(series.DeepClone());
+            if (path.EndsWith("/api/v1/season/list/menu-series", StringComparison.Ordinal))
+                return FnNasEnvelope(Array.Empty<object>());
+            if (path.EndsWith("/api/v1/person/list/menu-series", StringComparison.Ordinal))
+                return FnNasEnvelope(new { total = 0, list = Array.Empty<object>() });
             if (path.EndsWith("/api/v1/media/itemfile/season-1", StringComparison.Ordinal))
                 return FnNasEnvelope(new[]
                 {
@@ -140,7 +154,7 @@ internal sealed partial class ShellNavigationProbe
             throw new InvalidOperationException("未登记的匿名飞牛菜单路径：" + path);
         };
         await fixture.SelectAsync(host: "fn-menu.invalid", kind: MediaServerKind.FnNas);
-        fixture.Actions.MenuPermissions = _ => new(IsAdministrator: true, CanDeleteContent: true);
+        fixture.Actions.MenuPermissions = _ => new(IsAdministrator: administrator, CanDeleteContent: administrator);
         fixture.Actions.CaptureNotify = (message, _) => notify.Add(message);
 
         var libraries = await SourceLibraries.LoadAsync(fixture.Session, CancellationToken.None);
@@ -161,7 +175,11 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(home);
             new ButtonAutomationPeer(Get<Button>(card, "MoreButton")).Invoke();
             await UntilAsync(() => MenuItems().Length > 0);
+            RequireStreamlinedItemMenu(MenuItems(), card.Card!.Item);
             var menuCommands = MenuItems().Select(row => row.Tag).OfType<ItemCommand>().ToArray();
+            var groups = RequireItemMenuGroups(Descendants(OpenMenuPopup().Child).OfType<MenuFlyoutItemBase>());
+            Require(groups.Contains("管理版本 手动匹配影片 解除匹配影片 │ 刷新元数据 编辑元数据 │", StringComparison.Ordinal),
+                "飞牛电影管理分组有误：" + groups);
             Require(menuCommands.Contains(ItemCommand.ManageVersions) && menuCommands.Contains(ItemCommand.FnNasMatch)
                 && menuCommands.Contains(ItemCommand.FnNasUnmatch) && menuCommands.Contains(ItemCommand.RefreshMetadata)
                 && menuCommands.Contains(ItemCommand.EditMetadata) && menuCommands.Contains(ItemCommand.Delete),
@@ -175,6 +193,7 @@ internal sealed partial class ShellNavigationProbe
             libraryCard.EnsureActionLayer();
             new ButtonAutomationPeer(Get<Button>(libraryCard, "MoreButton")).Invoke();
             await UntilAsync(() => MenuItems().Length > 0);
+            RequireStreamlinedItemMenu(MenuItems(), libraryCard.Card!.Item);
             var libraryCommands = MenuItems().Select(row => row.Tag).OfType<ItemCommand>().ToArray();
             Require(libraryCommands.Contains(ItemCommand.FnNasLibraryFiles) && libraryCommands.Contains(ItemCommand.FnNasLibrarySettings),
                 "飞牛库卡更多菜单缺库文件视图/库设置：" + string.Join(",", libraryCommands));
@@ -303,6 +322,8 @@ internal sealed partial class ShellNavigationProbe
             filesDialog.Hide();
             await filesShow;
 
+            await CheckEmptyMenuAvailabilityAsync(home);
+
             // 库设置直达：真实设置页承载飞牛媒体库页，ShowHosted 把待打开的库标识交给媒体库页，
             // 列表读完后自动进入该库的编辑表单（与 ShellPage.ShowSettings 的宿主链路一致）。
             home.Release();
@@ -358,6 +379,74 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Remove(frame);
             ResizeInspect(1420, 980);
         }
+        await CheckPersonMenuAvailabilityAsync();
+
+        async Task CheckEmptyMenuAvailabilityAsync(HomePage home)
+        {
+            var seriesPoster = Descendants(home).OfType<PosterCard>().First(value => value.Card?.Item.Id == "menu-series");
+            seriesPoster.EnsureActionLayer();
+            await LayoutAsync(home);
+            var more = Get<Button>(seriesPoster, "MoreButton");
+            SetAdministrator(false);
+            await UntilAsync(() => more.Visibility == Visibility.Collapsed);
+            Require(seriesPoster.Card!.MoreVisibility == Visibility.Collapsed, "普通飞牛剧卡空菜单未收起更多入口");
+            await SaveProbeScreenAsync("fnnas-menu-series-empty-screen.png");
+            SetAdministrator(true);
+            await UntilAsync(() => more.Visibility == Visibility.Visible);
+            new ButtonAutomationPeer(more).Invoke();
+            await UntilAsync(() => MenuItems().Any(row => row.Tag is ItemCommand.RefreshMetadata));
+            SetAdministrator(false);
+            await UntilAsync(() => OpenMenuPopups().Length == 0 && more.Visibility == Visibility.Collapsed);
+            SetAdministrator(true);
+            await UntilAsync(() => more.Visibility == Visibility.Visible);
+            new ButtonAutomationPeer(more).Invoke();
+            await UntilAsync(() => MenuItems().Any(row => row.Tag is ItemCommand.EditMetadata));
+            await SaveProbeScreenAsync("fnnas-menu-series-restored-screen.png", OpenMenuPopups());
+            CloseMenus();
+            await UntilAsync(() => OpenMenuPopups().Length == 0);
+
+            SetAdministrator(false);
+            var seed = seriesPoster.Card.Item;
+            home.Release();
+            Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, seed)), "飞牛空菜单详情导航失败");
+            var detail = (DetailPage)frame.Content;
+            try
+            {
+                detail.AttachWindow(_window!);
+                await UntilAsync(() => detail.IsReady && !detail.ViewModel.Busy);
+                await LayoutAsync(detail);
+                Require(!detail.ViewModel.NoticeOpen && detail.ViewModel.RestartVisibility == Visibility.Collapsed
+                    && detail.ViewModel.TrailerButtonVisibility == Visibility.Collapsed, "飞牛空菜单详情夹具未处于无独有播放行的正常状态");
+                var column = Get<Button>(detail, "ColumnMoreButton");
+                var compact = Get<Button>(detail, "CompactMoreButton");
+                Require(column.Visibility == Visibility.Collapsed && compact.Visibility == Visibility.Collapsed, "飞牛详情空菜单仍保留更多入口");
+                await SaveProbeScreenAsync("fnnas-menu-detail-empty-screen.png");
+                SetAdministrator(true);
+                await UntilAsync(() => column.Visibility == Visibility.Visible && compact.Visibility == Visibility.Visible);
+                await LayoutAsync(detail);
+                var anchor = column.ActualWidth > 0 ? column : compact;
+                new ButtonAutomationPeer(anchor).Invoke();
+                await UntilAsync(() => MenuItems().Any(row => row.Tag is ItemCommand.EditMetadata));
+                SetAdministrator(false);
+                await UntilAsync(() => OpenMenuPopups().Length == 0 && column.Visibility == Visibility.Collapsed
+                    && compact.Visibility == Visibility.Collapsed);
+                SetAdministrator(true);
+                await UntilAsync(() => column.Visibility == Visibility.Visible && compact.Visibility == Visibility.Visible);
+                new ButtonAutomationPeer(anchor).Invoke();
+                await UntilAsync(() => MenuItems().Any(row => row.Tag is ItemCommand.RefreshMetadata));
+                await SaveProbeScreenAsync("fnnas-menu-detail-restored-screen.png", OpenMenuPopups());
+                CloseMenus();
+                await UntilAsync(() => OpenMenuPopups().Length == 0);
+            }
+            finally { detail.Release(); }
+        }
+
+        void SetAdministrator(bool value)
+        {
+            administrator = value;
+            typeof(EmbySession).GetMethod("NotifyPermissionsChanged", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(fixture.Session, [fixture.Session.Capture()]);
+        }
 
         MenuFlyoutItem[] MenuItems() => VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
             .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutItem>().ToArray();
@@ -368,6 +457,66 @@ internal sealed partial class ShellNavigationProbe
         }
         IEnumerable<ContentDialog> OpenDialogs() => VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
             .SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>();
+    }
+
+    private async Task CheckPersonMenuAvailabilityAsync()
+    {
+        // 飞牛人物卡进入作品库，PersonPage 的正常来源是 Emby/Jellyfin。这里用 Jellyfin 验证人物页头。
+        using var fixture = CreateFixture();
+        var person = new EmbyItem { Id = "menu-person", Name = "匿名人物", Type = EmbyItemType.Person };
+        fixture.Transport.Reply = (request, token) =>
+        {
+            token.ThrowIfCancellationRequested();
+            Require(request.Method == HttpMethod.Get && request.RequestUri!.Host == "person-menu.invalid", "人物空菜单夹具只允许匿名只读请求");
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/System/Info/Public", StringComparison.Ordinal))
+                return Task.FromResult(Json(new { ProductName = "Jellyfin", ServerName = "匿名人物库", Version = "10.10.7", Id = "person-menu" }));
+            if (path.EndsWith("/Users/Me", StringComparison.Ordinal) || path.EndsWith("/Users/user", StringComparison.Ordinal))
+                return Task.FromResult(Json(new { Id = "user", Name = "user", Policy = new { IsAdministrator = false } }));
+            if (path.EndsWith("/Items/menu-person", StringComparison.Ordinal)) return Task.FromResult(Json(person));
+            if (path.EndsWith("/Items", StringComparison.Ordinal))
+                return Task.FromResult(Json(new { Items = Array.Empty<EmbyItem>(), TotalRecordCount = 0 }));
+            return Task.FromResult(FakeTransport.Standard(request));
+        };
+        await fixture.SelectAsync("person-menu.invalid", kind: MediaServerKind.Jellyfin);
+        var administrator = false;
+        fixture.Actions.MenuPermissions = _ => new(IsAdministrator: administrator);
+        var frame = AddProbeFrame();
+        PersonPage? page = null;
+        try
+        {
+            Require(frame.Navigate(typeof(PersonPage), PersonRequest.For(fixture.Services, fixture.Session.Capture().Bind(person))), "人物空菜单页面导航失败");
+            page = (PersonPage)frame.Content;
+            await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
+            await LayoutAsync(page);
+            var more = Get<Button>(page, "MoreButton");
+            Require(!page.ViewModel.NoticeOpen && more.Visibility == Visibility.Collapsed, "普通人物页空菜单仍保留更多入口或加载失败");
+            await SaveProbeScreenAsync("person-menu-empty-screen.png");
+            foreach (var enabled in new[] { true, false, true })
+            {
+                administrator = enabled;
+                typeof(EmbySession).GetMethod("NotifyPermissionsChanged", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(fixture.Session, [fixture.Session.Capture()]);
+                await UntilAsync(() => more.Visibility == (enabled ? Visibility.Visible : Visibility.Collapsed));
+                if (!enabled)
+                {
+                    await UntilAsync(() => OpenMenuPopups().Length == 0);
+                    continue;
+                }
+                new ButtonAutomationPeer(more).Invoke();
+                await UntilAsync(() => Descendants(OpenMenuPopup().Child).OfType<MenuFlyoutItem>()
+                    .Any(row => row.Tag is ItemCommand.EditMetadata));
+            }
+            await SaveProbeScreenAsync("person-menu-restored-screen.png", OpenMenuPopups());
+            Require(fixture.Actions.Plays == 0, "人物空菜单探针意外播放");
+        }
+        finally
+        {
+            foreach (var popup in OpenMenuPopups()) popup.IsOpen = false;
+            page?.Release();
+            frame.Content = null;
+            _root.Children.Remove(frame);
+        }
     }
 
     // 模拟移出成功后改号失败。仅服务回调是替身，编辑、标记、确认和重试都经过真实控件。

@@ -206,6 +206,7 @@ internal sealed partial class ShellNavigationProbe
                         pulses.HoldFirst = animated;
                         if (field == "Favorite") state.IsFavorite = target;
                         else state.Played = target;
+                        subject.UserData = state;
                         if (outcome == "timeout") gate.SetCanceled(); // 原账号仍在线，HTTP 截止时间与身份撤销不同。
                         else gate.SetResult(outcome == "denied" ? new(HttpStatusCode.Forbidden) : Json(state));
                         if (animated)
@@ -218,7 +219,7 @@ internal sealed partial class ShellNavigationProbe
                             {
                                 board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(GlyphPulse.HalfMilliseconds));
                                 await UntilAsync(() => glyphs.RenderTransform is ScaleTransform scale && scale.ScaleX > 1.1);
-                                Require(Value() == target, stem + " 回弹没有跟随确认后的图标");
+                                Require(Value() == target, $"{stem} 回弹没有跟随确认后的图标（当前 {Value()}，应为 {target}，末个 {glyphs.Children[^1].Visibility}，名称 {AutomationProperties.GetName(button)}，模型 {detail?.ViewModel.Watched}/{detail?.ViewModel.WatchedVisibility}，当前 {detail?.CurrentItem?.IsWatched}/{detail?.CurrentItem?.UserStateReadRevision}，样本 {subject.UserData?.Played}）");
                                 if (outcome == "on") await SaveReturnFrameAsync(frame, $"confirmed-{surface}-{field}-peak.png");
                                 if (outcome == "interrupt")
                                 {

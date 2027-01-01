@@ -30,8 +30,9 @@ public static class EmbyClientPlexExtensions
     private static PlexMediaAdapter Media(EmbyClient client)
     {
         if (!client.Connection.IsPlex) throw new NotSupportedException("当前连接不是 Plex");
-        return client.BackendSession is PlexBackendSession session
-            ? session.Media : throw new NotSupportedException("当前会话不支持 Plex 媒体库目录");
+        // 专属目录入口与通用列表共用同一连接的目录缓存和刷新代次。
+        return client.BackendSession as PlexMediaAdapter
+            ?? throw new NotSupportedException("当前会话不支持 Plex 媒体库目录");
     }
 
     public static Task<PlexLibraryCatalog> GetPlexLibraryCatalogAsync(this EmbyClient client, string section, CancellationToken ct, bool refresh = false) =>

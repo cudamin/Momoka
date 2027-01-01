@@ -7,7 +7,7 @@ namespace Momoka.Playback;
 /// <summary>Only the primary selections belong in Emby reports; local sidecars and unknown mappings have no server index.</summary>
 internal sealed class PlaybackTrackState
 {
-    private readonly IReadOnlyList<(int Index, bool Audio)> _internal;
+    private readonly IReadOnlyList<(int Index, int? FileIndex, bool Audio)> _internal;
     private readonly IReadOnlyList<(int Index, Uri File)> _external;
     private readonly object _gate = new();
     private (int? Audio, int? Subtitle) _selection;
@@ -23,7 +23,7 @@ internal sealed class PlaybackTrackState
         _source = source;
         _request = request;
         _internal = [.. source.MediaStreams.Where(stream => !stream.IsExternal && (stream.IsAudio || stream.IsSubtitle))
-            .Select(stream => (stream.Index, stream.IsAudio))];
+            .Select(stream => (stream.Index, source.PlexMediaIndex.HasValue ? stream.PlexFileIndex : stream.Index, stream.IsAudio))];
         _external = [.. MpvTrackMap.Build(source).ExternalSubtitleIndexes.Zip(request.ExternalSubtitles,
             (index, file) => (index, file))];
         // 飞牛外挂须等 mpv 确认实际主轨，预选的文件可能已经被删除。
@@ -76,7 +76,12 @@ internal sealed class PlaybackTrackState
         // 独占窗口可直接关字幕。原轨仍在却从主轨变成未选中，不能被迟到的下载结果重新打开。
         if (_request.SubtitleLoad is not null && _selection.Subtitle == _request.SubtitleStreamIndex
             && subtitle == -1 && tracks.Any(track => track.IsSubtitle && IsTarget(track))) _finished = true;
-        _selection = (Resolve(tracks.Where(track => track.IsAudio).ToArray(), audio: true), subtitle);
+        if (_request.Transcode is { } media)
+        {
+            _selection = (_request.AudioStreamIndex, media.EmbeddedSubtitle && subtitle is null or -1
+                ? _request.SubtitleStreamIndex : subtitle);
+        }
+        else _selection = (Resolve(tracks.Where(track => track.IsAudio).ToArray(), audio: true), subtitle);
     }
 
     internal void FinishSubtitleSelection()
@@ -156,6 +161,13 @@ internal sealed class PlaybackTrackState
             return matches.Length == 1 ? matches[0].Index : null;
         }
         if (chosen.FfmpegIndex is not { } index) return null;
-        return _internal.Count(entry => entry.Audio == audio && entry.Index == index) == 1 ? index : null;
+        int? match = null;
+        foreach (var entry in _internal)
+        {
+            if (entry.Audio != audio || entry.FileIndex != index) continue;
+            if (match.HasValue) return null;
+            match = entry.Index;
+        }
+        return match;
     }
 }

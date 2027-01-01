@@ -14,10 +14,14 @@ public static partial class ItemMenu
     {
         if (plexMenu is null)
             return Join(Selection(canSelect), Opening(item, false, self, libraryPlayback: false, shuffle: false),
-                UserState(item, true, favorites: false), moviePilot, Navigation(item));
+                self ? [] : PlexUserState(item, null), moviePilot, Navigation(item));
 
-        return Join(Selection(canSelect), PlexOpening(item, plexMenu, self), PlexUserState(item, plexMenu),
-            PlexOrganising(item, plexMenu), moviePilot, PlexMetadata(item, plexMenu), Navigation(item));
+        // Plex Web 海报的 Add to 接在播放操作后面。观看、刷新和信息共用下一组。
+        var actions = PlexOpening(item, plexMenu, self);
+        actions.AddRange(PlexOrganising(item, plexMenu));
+        var info = self ? new List<ItemMenuEntry>() : PlexUserState(item, plexMenu);
+        info.AddRange(PlexMetadata(item, plexMenu));
+        return Join(Selection(canSelect), actions, info, moviePilot, Navigation(item));
     }
 
     private static List<ItemMenuEntry> PlexOpening(EmbyItem item, PlexMenuCapabilities plexMenu, bool self)
@@ -50,12 +54,12 @@ public static partial class ItemMenu
         return [new(ItemCommand.Open, "打开")];
     }
 
-    private static List<ItemMenuEntry> PlexUserState(EmbyItem item, PlexMenuCapabilities plexMenu)
+    private static List<ItemMenuEntry> PlexUserState(EmbyItem item, PlexMenuCapabilities? plexMenu)
     {
-        var rows = new List<ItemMenuEntry>(2);
-        if (plexMenu.CanMarkPlayed && PlexCanMarkPlayed(item))
+        var rows = new List<ItemMenuEntry>(4);
+        if (plexMenu?.CanMarkPlayed != false && PlexCanMarkPlayed(item))
             rows.Add(new(ItemCommand.MarkPlayed, "标记为已观看"));
-        if (plexMenu.CanMarkUnplayed && PlexCanMarkUnplayed(item))
+        if (plexMenu?.CanMarkUnplayed != false && PlexCanMarkUnplayed(item))
             rows.Add(new(ItemCommand.MarkUnplayed, "标记为未观看"));
         return rows;
     }
@@ -73,10 +77,10 @@ public static partial class ItemMenu
     private static List<ItemMenuEntry> PlexMetadata(EmbyItem item, PlexMenuCapabilities plexMenu)
     {
         var rows = new List<ItemMenuEntry>(3);
-        if (plexMenu.LibraryProvider && PlexCanShowMediaInfo(item))
-            rows.Add(new(ItemCommand.MediaInfo, "媒体信息"));
         if (plexMenu.CanRefreshMetadata && PlexCanRefreshMetadata(item))
             rows.Add(new(ItemCommand.RefreshMetadata, "刷新元数据"));
+        if (plexMenu.LibraryProvider && PlexCanShowMediaInfo(item))
+            rows.Add(new(ItemCommand.MediaInfo, "媒体信息"));
         if (plexMenu.CanScanLibrary && PlexCanScanLibrary(item))
             rows.Add(new(ItemCommand.ScanLibraryFiles, "扫描媒体库文件"));
         return rows;
@@ -91,6 +95,8 @@ public static partial class ItemMenu
         if (IsMoviePilot(command) && command != ItemCommand.MoviePilotReorganize || command == ItemCommand.AniBtVersions)
             return true;
         if (command is ItemCommand.Details or ItemCommand.Open or ItemCommand.OpenSeries) return true;
+        if (command == ItemCommand.PlayFromBeginning)
+            return (item is null || item.IsPlayable) && (plexMenu is null || plexMenu.CanPlayAll);
         if (plexMenu is null)
             return command is ItemCommand.Play or ItemCommand.MarkPlayed or ItemCommand.MarkUnplayed;
 
@@ -123,14 +129,15 @@ public static partial class ItemMenu
 
     private static bool PlexCanMarkPlayed(EmbyItem item) => item.Type switch
     {
-        EmbyItemType.Movie or EmbyItemType.Episode => item.UserData?.Played != true || item.HasResumePosition,
-        EmbyItemType.Series or EmbyItemType.Season => item.UserData?.UnplayedItemCount is > 0,
+        // Web 只看 viewOffset；进度条的首尾阈值和总时长不参与两条标记的判定。
+        EmbyItemType.Movie or EmbyItemType.Episode => !item.IsWatched || item.ResumeTicks > 0,
+        EmbyItemType.Series or EmbyItemType.Season => PlexViewedCount(item) is not null && item.UserData?.UnplayedItemCount is > 0,
         _ => false
     };
 
     private static bool PlexCanMarkUnplayed(EmbyItem item) => item.Type switch
     {
-        EmbyItemType.Movie or EmbyItemType.Episode => item.UserData?.Played == true || item.HasResumePosition,
+        EmbyItemType.Movie or EmbyItemType.Episode => item.IsWatched || item.ResumeTicks > 0,
         EmbyItemType.Series or EmbyItemType.Season => PlexViewedCount(item) is > 0,
         _ => false
     };

@@ -291,11 +291,12 @@ internal static partial class ItemUserStateOrderTests
             Assert.Equal(0, f.Shell.FavoriteRefreshes.Count);
         });
 
+        // Emby 菜单只显示当前方向。首个请求点真实菜单，确认前的反向并发从命令入口送入。
         Case("R-016：同字段已看→未看逆序，旧已看不得复活状态或触发撤格补报", async () =>
         {
             await using var f = new ItemUserStateFixture();
             f.Menu(ItemCommand.MarkPlayed);
-            f.Menu(ItemCommand.MarkUnplayed);
+            ItemCommands.Run(ItemCommand.MarkUnplayed, f.Session, f.Shell, f.Owner, f.Card);
             var latest = State(position: 0, percentage: 0, playCount: 0, unplayed: 4);
             await f.ReplyAsync(f.Handler.At(1), latest);
             await f.ReplyAsync(f.Handler.At(0), State(played: true, position: 0, percentage: 100, unplayed: 0));
@@ -377,7 +378,7 @@ internal static partial class ItemUserStateOrderTests
             {
                 await using var f = new ItemUserStateFixture();
                 f.Menu(ItemCommand.MarkPlayed);
-                f.Menu(ItemCommand.MarkUnplayed);
+                ItemCommands.Run(ItemCommand.MarkUnplayed, f.Session, f.Shell, f.Owner, f.Card);
                 await f.ReplyAsync(f.Handler.At(1), null, noContent);
                 await f.ReplyAsync(f.Handler.At(0), State(played: true, position: 0, percentage: 100));
                 Assert.False(f.Card.Watched);
@@ -416,7 +417,7 @@ internal static partial class ItemUserStateOrderTests
             {
                 await using var f = new ItemUserStateFixture();
                 f.Menu(ItemCommand.MarkPlayed);
-                f.Menu(ItemCommand.MarkUnplayed);
+                ItemCommands.Run(ItemCommand.MarkUnplayed, f.Session, f.Shell, f.Owner, f.Card);
                 if (failureFirst) { await f.FailAsync(f.Handler.At(1)); await f.ReplyAsync(f.Handler.At(0), State(played: true)); }
                 else { await f.ReplyAsync(f.Handler.At(0), State(played: true)); await f.FailAsync(f.Handler.At(1)); }
                 Assert.True(f.Card.Watched);
@@ -434,7 +435,7 @@ internal static partial class ItemUserStateOrderTests
         {
             await using var f = new ItemUserStateFixture();
             f.Menu(ItemCommand.MarkPlayed);
-            f.Menu(ItemCommand.MarkUnplayed);
+            ItemCommands.Run(ItemCommand.MarkUnplayed, f.Session, f.Shell, f.Owner, f.Card);
             await f.ReplyAsync(f.Handler.At(0), State(played: true));
             Assert.True(f.Card.Watched);
             await f.ReplyAsync(f.Handler.At(1), State(position: 0, percentage: 0));
@@ -448,7 +449,7 @@ internal static partial class ItemUserStateOrderTests
             await using var f = new ItemUserStateFixture();
             f.Menu(ItemCommand.MarkPlayed);
             f.Hover(CardAction.Favorite);
-            f.Menu(ItemCommand.MarkUnplayed);
+            ItemCommands.Run(ItemCommand.MarkUnplayed, f.Session, f.Shell, f.Owner, f.Card);
             await f.ReplyAsync(f.Handler.At(2), State(position: 0, percentage: 0));
             await f.ReplyAsync(f.Handler.At(1), State(played: true, favorite: true));
             await f.ReplyAsync(f.Handler.At(0), State(played: true, favorite: false));

@@ -16,6 +16,114 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private static async Task RequireChevronAsync(Button button, bool open, int arc = 180)
+    {
+        var icon = Descendants(button).OfType<FontIcon>().Single(item => item.Visibility == Visibility.Visible
+            && item.Glyph == (arc == 90 ? "\uE76C" : "\uE70D"));
+        await UntilAsync(() => ChevronMotion.GetIsOpen(icon) == open && ChevronMotion.CurrentBoard(icon) is null);
+        var angle = (icon.RenderTransform as RotateTransform)?.Angle;
+        Require(ChevronMotion.GetIsOpen(icon) == open && angle == (open ? arc : 0),
+            $"{button.Name} 开合箭头与实际状态不一致，展开={open}，角度={angle}");
+    }
+
+    // 在真实排序按钮上取生产时钟的中间帧，再在同一帧关菜单，验证折返、禁动画和焦点。
+    private async Task CheckSortChevronAsync(Button button, FontIcon icon)
+    {
+        using var preference = new ProbeMotionScope();
+        HomeMotion.ApplyPreference(true);
+        var menu = button.Flyout;
+        Require(button.Focus(FocusState.Keyboard) && !menu.IsOpen, "排序菜单必须从键盘焦点、关闭状态开始");
+        var animate = HomeMotion.DecorativeAnimationsEnabled && !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+        // 弹层建模板可能超过箭头的整段时长，在生产开合事件之后立即冻结，随后等首帧。
+        void PauseTurn(object? sender, object args) => ChevronMotion.CurrentBoard(icon)?.Pause();
+        if (animate) menu.Opening += PauseTurn;
+        try
+        {
+            InvokeButton(button);
+            await UntilAsync(() => menu.IsOpen && OpenMenuPopups().Length > 0);
+            Require(ChevronMotion.GetIsOpen(icon),
+                $"排序菜单已开，箭头没有跟随，附加属性={ChevronMotion.GetFollowFlyout(icon)}，加载={icon.IsLoaded}，变换={icon.RenderTransform?.GetType().Name}");
+        }
+        finally { menu.Opening -= PauseTurn; }
+        if (animate)
+        {
+            var turn = ChevronMotion.CurrentBoard(icon) ?? throw new InvalidOperationException(
+                $"排序菜单未启动箭头旋转，变换={icon.RenderTransform?.GetType().Name}，局部值={icon.ReadLocalValue(UIElement.RenderTransformProperty)?.GetType().Name}，尺寸={icon.ActualWidth}，加载={icon.IsLoaded}");
+            var rotation = (RotateTransform)icon.RenderTransform;
+            var samples = new List<double>();
+            foreach (var ms in new[] { 0, 36, 90 })
+            {
+                turn.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ms));
+                await Task.Delay(60);
+                samples.Add(rotation.Angle);
+                await SaveProbeScreenAsync($"sort-chevron-{ms:000}-screen.png", OpenMenuPopups());
+            }
+            Require(Math.Abs(samples[0]) < 0.1 && samples[1] > 0 && samples[1] < samples[2] && samples[2] < 180,
+                "排序箭头中间帧不连续：" + string.Join(",", samples));
+            menu.Closed += PauseTurn;
+            try
+            {
+                menu.Hide();
+                await UntilAsync(() => !menu.IsOpen && !ChevronMotion.GetIsOpen(icon));
+            }
+            finally { menu.Closed -= PauseTurn; }
+            var reverse = ChevronMotion.CurrentBoard(icon) ?? throw new InvalidOperationException("关闭排序菜单未折返");
+            reverse.SeekAlignedToLastTick(TimeSpan.Zero);
+            await Task.Delay(45);
+            Require(Math.Abs(samples[^1] - rotation.Angle) < 0.1, "排序菜单反向跳回了起点");
+            await WritePerformanceEvidenceAsync("sort-chevron.json", new { samples, reverse = rotation.Angle });
+        }
+        else menu.Hide();
+        HomeMotion.ApplyPreference(false);
+        await UntilAsync(() => !menu.IsOpen && OpenMenuPopups().Length == 0);
+        await RequireChevronAsync(button, false);
+        Require(ReferenceEquals(FocusManager.GetFocusedElement(button.XamlRoot), button), "关闭菜单后焦点未归还排序按钮");
+        InvokeButton(button);
+        await UntilAsync(() => menu.IsOpen && ChevronMotion.GetIsOpen(icon) && OpenMenuPopups().Length > 0);
+        Require(ChevronMotion.CurrentBoard(icon) is null, "关闭动画后重新打开排序菜单仍有动效");
+        await RequireChevronAsync(button, true);
+        menu.Hide();
+        await UntilAsync(() => !menu.IsOpen && OpenMenuPopups().Length == 0);
+        await RequireChevronAsync(button, false);
+    }
+
+    private async Task CheckSelectionCountAsync(TextBlock count, Action select, bool increasing, string screen,
+        params Popup[] popups)
+    {
+        using var preference = new ProbeMotionScope();
+        HomeMotion.ApplyPreference(true);
+        var before = count.Text;
+        Require(count.IsLoaded && count.ActualHeight > 0 && LibraryMotion.CurrentBoard(count) is null,
+            $"{count.Name} 尚未显示或初次显示已播放计数");
+        select();
+        await UntilAsync(() => count.Text != before);
+        if (!HomeMotion.DecorativeAnimationsEnabled || new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+        {
+            Require(LibraryMotion.CurrentBoard(count) is null, $"{count.Name} 未尊重系统动画偏好");
+            return;
+        }
+        var board = LibraryMotion.CurrentBoard(count) ?? throw new InvalidOperationException($"{count.Name} 计数变化没有反馈");
+        board.Pause();
+        try
+        {
+            var movement = (CompositeTransform)count.RenderTransform;
+            board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(15));
+            await Task.Delay(45);
+            var first = movement.TranslateY;
+            await SaveProbeScreenAsync(screen, popups);
+            board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(70));
+            await Task.Delay(45);
+            var second = movement.TranslateY;
+            Require((increasing ? first > 0 : first < 0) && Math.Abs(second) < Math.Abs(first),
+                $"{count.Name} 计数方向或回位异常，{first} 到 {second}");
+            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "library-motion.txt"),
+                $"{count.Name} 15ms={first:0.###} 70ms={second:0.###} 增加={increasing}\n");
+        }
+        finally { board.Resume(); }
+        await UntilAsync(() => LibraryMotion.CurrentBoard(count) is null);
+        Require(count.RenderTransform is not CompositeTransform, $"{count.Name} 计数未复位");
+    }
+
     // 保留实际控件触发的轨道，两个方向分别检查。旧观察器第一次通知就会销毁常规轨道。
     private static void CheckGpuSwitchDuringMotion(string name, Func<bool> current)
     {

@@ -164,7 +164,7 @@ public static class InlineSwitch
             new("http-header-fields", ""),
             new("http-proxy", ""),
             new("force-media-title", next.Title),
-            new("pause", "no"),
+            new("pause", next.StartPaused ? "yes" : "no"),
         ];
     }
 

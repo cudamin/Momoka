@@ -47,22 +47,22 @@ public sealed partial class PlayerPage
             TitleBox.Margin.Top + TitleBox.Height - FileGroupBox.Height, 0, 0);
     }
 
-    private Flyout? _danmakuFlyout;
-
     private void OnDanmakuToggleClick(object sender, RoutedEventArgs e)
     {
         if (!Attached || !ViewModel.DanmakuAvailable) return;
         ViewModel.ToggleDanmaku();
     }
 
-    private bool TransportActive(Button button) => Attached && (ReferenceEquals(button, TransportStatsButton)
-        ? ViewModel.StatsVisible : ReferenceEquals(button, DanmakuToggleButton) && ViewModel.DanmakuShown);
+    private bool TransportActive(Button button) => Attached && (ReferenceEquals(button, FullscreenButton)
+        ? _window?.Fullscreen == true
+        : ReferenceEquals(button, TransportStatsButton)
+            ? ViewModel.StatsVisible : ReferenceEquals(button, DanmakuToggleButton) && ViewModel.DanmakuShown);
 
-    // 统计与弹幕开启时沿用悬停底色和图标色；文字模板跟随按钮前景，图标沿模板状态换色。
+    // 统计、弹幕与全屏开启时沿用悬停底色和图标色；最大化不点亮全屏键。
     private void RefreshTransportToggles()
     {
         if (!Attached) return;
-        foreach (var button in new[] { TransportStatsButton, DanmakuToggleButton })
+        foreach (var button in new[] { TransportStatsButton, DanmakuToggleButton, FullscreenButton })
         {
             if (TransportActive(button))
             {
@@ -76,7 +76,9 @@ public sealed partial class PlayerPage
             }
         }
     }
-    private void OnDanmakuClick(object sender, RoutedEventArgs e)
+    private void OnDanmakuClick(object sender, RoutedEventArgs e) => OpenDanmakuPanel();
+
+    private void OpenDanmakuPanel()
     {
         if (!Attached || !ViewModel.DanmakuAvailable) return;
         CloseDanmakuPanel();
@@ -101,30 +103,7 @@ public sealed partial class PlayerPage
             // 与详情「更多」菜单共用同一份轻透系统亚克力；presenter 的实色回退经 DetailMenuSurface.Backdrop 同指这一份。
             SystemBackdrop = (SystemBackdrop)Resources["PlayerMenuBackdrop"],
         };
-        _danmakuFlyout = flyout;
-        flyout.Opened += (_, _) =>
-        {
-            if (ReferenceEquals(_danmakuFlyout, flyout)) Hold(true, ChromeHold.Menu);
-        };
-        flyout.Closed += (_, _) => OnDanmakuFlyoutClosed(flyout, panel);
+        WireDanmakuMenu(flyout, panel);
         flyout.ShowAt(DanmakuButton);
-    }
-
-    private void OnDanmakuFlyoutClosed(Flyout flyout, DanmakuPanel panel)
-    {
-        // Hide 的 Closed 可以晚于下一次打开；旧浮层不能关掉新面板或取消新搜索。
-        if (!ReferenceEquals(_danmakuFlyout, flyout)) return;
-        _danmakuFlyout = null;
-        panel.Close();
-        Hold(false, ChromeHold.Menu);
-    }
-
-    private void CloseDanmakuPanel()
-    {
-        var flyout = _danmakuFlyout;
-        _danmakuFlyout = null;
-        if (flyout?.Content is DanmakuPanel panel) panel.Close();
-        flyout?.Hide();
-        if (flyout is not null) Hold(false, ChromeHold.Menu);
     }
 }

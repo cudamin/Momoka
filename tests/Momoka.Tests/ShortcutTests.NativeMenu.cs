@@ -11,6 +11,7 @@ internal static partial class ShortcutTests
 {
     private static void RegisterNativeMenu()
     {
+        RegisterSelectionMenus();
         Test("播放辅助信息快捷键：两项默认独立，不占用原有播放信息和统计键", () =>
         {
             var bindings = Empty();

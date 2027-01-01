@@ -11,6 +11,13 @@ internal sealed record PosterContinuityDecision(string Outcome, string Reason, i
 /// <summary>检查同一实屏标记的有效采样；通过只表示这些采样未观测缺图，不代表穷尽 DWM 呈现帧。</summary>
 internal static class ConnectedPosterContinuity
 {
+    internal static string? SelectRoundTrip(string? requested, bool captureScreen)
+    {
+        if (!captureScreen || string.IsNullOrEmpty(requested)) return null;
+        return requested is "home-0" or "home-1" or "home-2" or "library-0" or "library-1" or "library-2"
+            ? requested : throw new ArgumentException("封面采屏案例须为 home-0 至 home-2 或 library-0 至 library-2", nameof(requested));
+    }
+
     internal static bool RequireAnimationEnabled(bool full, bool hasPoster, bool animationEnabled)
     {
         if (full && hasPoster && !animationEnabled)
@@ -104,6 +111,34 @@ internal static class ConnectedPosterContinuity
             return Result("unverified", "source-or-target-boundary-not-observed");
         if (intermediate == 0) return Result("unverified", "intermediate-position-not-observed");
         return Result("passed", "sampled-marker-continuous");
+    }
+
+    // Direct 和等进度的自定义前进没有重力弧。投影到两端连线检出反向、越界，再查最后一跳。
+    internal static PosterContinuityDecision EvaluateDirect(IReadOnlyList<PosterContinuityFrame> frames,
+        PosterContinuityBounds source, PosterContinuityBounds target, double invokeAtMs, double settledAtMs, int tolerance = 4)
+    {
+        var result = Evaluate(frames, source, target, invokeAtMs, settledAtMs, positionTolerance: tolerance);
+        if (result.Outcome != "passed") return result;
+        var dx = target.Left - (double)source.Left;
+        var dy = target.Top - (double)source.Top;
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        if (length <= 2 * tolerance) return result with { Outcome = "unverified", Reason = "short-projected-travel" };
+        var furthest = 0d;
+        var near = false;
+        foreach (var frame in frames)
+        {
+            var x = frame.Left - (double)source.Left;
+            var y = frame.Top - (double)source.Top;
+            var along = (x * dx + y * dy) / length;
+            if (along > length + tolerance || Math.Abs(x * dy - y * dx) / length > 2 * tolerance)
+                return result with { Outcome = "failed", Reason = "landing-overshoot" };
+            if (along < furthest - tolerance) return result with { Outcome = "failed", Reason = "landing-reversed" };
+            if (!near && Near(Bounds(frame), target, tolerance) && length - furthest > Math.Max(3 * tolerance, length / 4))
+                return result with { Outcome = "failed", Reason = "landing-jump" };
+            near |= Near(Bounds(frame), target, tolerance);
+            furthest = Math.Max(furthest, along);
+        }
+        return result;
     }
 
     private static PosterContinuityBounds Bounds(PosterContinuityFrame frame) =>

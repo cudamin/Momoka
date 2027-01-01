@@ -160,6 +160,7 @@ internal sealed partial class ShellNavigationProbe
                     () => shell.Pages.Content is LibraryPage search && search.SearchState.IsSearch);
             }
             var searchPage = (LibraryPage)shell.Pages.Content;
+            var titleSearch = Get<AutoSuggestBox>(shell, "TitleSearchBox");
             var searchInput = Get<AutoSuggestBox>(searchPage, "SearchInput");
             if (resumeFromResult)
             {
@@ -175,9 +176,9 @@ internal sealed partial class ShellNavigationProbe
                         && searchPage.ViewModel.SearchText == KeyboardJourneyProbeServer.Keyword);
             }
             Require(ExpectedResult(searchPage), "搜索没有保留唯一影片和目标来源");
-            ResizeProbeClient(760, 760);
             HomeMotion.ApplyPreference(false);
-            await LayoutAsync(searchPage);
+            await LayoutAtClientSizeAsync(shell, 760, 760);
+            await UntilAsync(() => titleSearch.Visibility == Visibility.Collapsed && searchInput.Text == KeyboardJourneyProbeServer.Keyword);
             var result = Descendants(searchPage).OfType<Button>().FirstOrDefault(button => button.Content is PosterCard { Card.Item.Id: KeyboardJourneyProbeServer.MovieId });
             Control resultTarget;
             if (result is null)
@@ -318,7 +319,9 @@ internal sealed partial class ShellNavigationProbe
             await Stage("back-ready", "press Alt+Left to return to search", _window.Handle, back,
                 () => shell.Pages.Content is LibraryPage restored && restored.SearchState.IsSearch && restored.ViewModel.IsReady);
             var restoredSearch = (LibraryPage)shell.Pages.Content;
-            KeyboardJourneyProbeRules.RequireFinal(Get<AutoSuggestBox>(restoredSearch, "SearchInput").Text,
+            var restoredInput = Get<AutoSuggestBox>(restoredSearch, "SearchInput");
+            await UntilAsync(() => titleSearch.Visibility == Visibility.Collapsed && restoredInput.Text == KeyboardJourneyProbeServer.Keyword);
+            KeyboardJourneyProbeRules.RequireFinal(restoredInput.Text,
                 ExpectedResult(restoredSearch),
                 actions.Plays, server.AuthenticationPosts, server.RejectedWrites);
             await SaveProbeScreenAsync("keyboard-journey-return-760-screen.png");

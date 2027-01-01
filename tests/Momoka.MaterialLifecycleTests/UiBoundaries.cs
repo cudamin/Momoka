@@ -295,6 +295,7 @@ namespace Microsoft.UI.Xaml.Media
             change(_configurations[target]);
             OnDefaultSystemBackdropConfigurationChanged(target, root);
         }
+        public void ChangeWithoutTarget(XamlRoot root) => OnDefaultSystemBackdropConfigurationChanged(null!, root);
         protected virtual void OnTargetConnected(ICompositionSupportsSystemBackdrop target, XamlRoot root)
         {
             Momoka.Tests.MaterialFaults.Hit("framework.Connect");

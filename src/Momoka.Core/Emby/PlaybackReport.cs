@@ -42,7 +42,7 @@ public sealed class PlaybackReport
 
     public bool CanSeek { get; init; } = true;
 
-    /// <summary>Always DirectStream: this client hands the original file to mpv.</summary>
+    /// <summary>原始文件为 DirectStream，服务端生成的 HLS 为 Transcode。</summary>
     public string PlayMethod { get; init; } = "DirectStream";
 
     public int? AudioStreamIndex { get; init; }

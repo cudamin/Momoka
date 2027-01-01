@@ -374,7 +374,7 @@ internal sealed partial class ShellNavigationProbe
         // 下方三段（演职员／相关推荐／相似作品）这一轮换了版式，夹具给它们内容 —— 默认那三条 tmdb 接口回的是
         // 空数组，三段都收着，屏上什么都量不到。
         server.Related = true;
-        var (_, service) = SubscriptionService(server);
+        var (searchSettings, service) = SubscriptionService(server);
         var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First(item => item.IsSeries);
         using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Transport.Reply = (request, _) => Task.FromResult(request.RequestUri!.AbsolutePath.Contains("/Episodes", StringComparison.Ordinal)
@@ -757,8 +757,8 @@ internal sealed partial class ShellNavigationProbe
                     var hasCardSurface = panel.Background is Microsoft.UI.Xaml.Media.SolidColorBrush { Color.A: > 0 }
                         or Microsoft.UI.Xaml.Media.AcrylicBrush { FallbackColor.A: > 0 };
                     Require(hasCardSurface
-                            && (!media.Plain || ReferenceEquals(panel.Style, Application.Current.Resources["EgStoreDetailCardStyle"])),
-                        $"{name} 那一段没有板底（两档都是当前主题卡片层）");
+                            && ReferenceEquals(panel.Style, Application.Current.Resources["EgStoreDetailCardStyle"]),
+                        $"{name} 那一段没有使用当前主题的商店卡面");
                     Require(Descendants(strip).OfType<ScrollViewer>().Count() == 0 && Descendants(strip).OfType<ScrollView>().Any(),
                         $"{name} 里还有内层 ScrollViewer —— 指针停在带上时它会吃掉整页的竖向滚轮");
                     Require(strip.Visibility == Visibility.Visible && ReferenceEquals(strip.ItemsSource, cards),
@@ -820,8 +820,33 @@ internal sealed partial class ShellNavigationProbe
             Require(searchButton is not null, "页面上找不到第 1 集那一颗集搜索键（要找「" + firstEpisode + "」）：" + string.Join("、",
                 Descendants(page).OfType<Button>().Where(button => button.Name == "SearchSubscriptionEpisode")
                     .Select(button => AutomationProperties.GetName(button) + (button.IsEnabled ? "" : "（不可用）"))));
+            var episodePicker = Get<MoviePilotSitePicker>(page, "SearchSitePicker");
+            foreach (var confirm in new[] { false, true })
+            {
+                InvokeSubscriptionButton(searchButton!);
+                await UntilAsync(() => episodePicker.CurrentDialog is { IsLoaded: true, IsPrimaryButtonEnabled: true } current
+                    && current.ViewModel.Sites.Count == 2);
+                var dialog = episodePicker.CurrentDialog!;
+                await LayoutAsync(dialog);
+                Require(searched.Count == 0 && dialog.ViewModel.UseDefault, "集搜索未确认就跳转或沿用了已取消的选择");
+                Toggle(Descendants(dialog).OfType<ToggleButton>().Single(button => button.Tag is MoviePilotSearchSiteRow { Id: 2 }));
+                await UntilAsync(() => dialog.ViewModel.Selection?.Ids.SequenceEqual([2]) == true);
+                if (confirm) ClickDialogPrimary(dialog);
+                else
+                {
+                    await SaveProbeScreenAsync("mp-subscription-episode-sites-screen.png", PopupContaining(dialog));
+                    InvokeSubscriptionButton(Get<Button>(dialog, "CloseSiteDialog"));
+                }
+                await UntilAsync(() => episodePicker.CurrentDialog is null);
+                await LayoutAsync(page);
+                if (!confirm) Require(searched.Count == 0 && service.SearchSitePreference().UseDefault, "集搜索取消后跳转或写入站点");
+            }
+            Require(searched.SequenceEqual(["漫长的旅途 S01 E01"]) && service.SearchSitePreference().SiteIds.SequenceEqual([2]),
+                "集搜索确认后关键词、站点或跳转次数不正确");
+            searchSettings.MoviePilot.DirectSearchWithDefaultSites = true;
             InvokeSubscriptionButton(searchButton!);
-            Require(searched.Count == 1 && searched[0] == "漫长的旅途 S01 E01", "集搜索按钮没有送出正确的关键词：" + string.Join("、", searched));
+            Require(episodePicker.CurrentDialog is null && searched.SequenceEqual(["漫长的旅途 S01 E01", "漫长的旅途 S01 E01"]),
+                "集搜索开启直搜后仍弹窗或没有按原季集跳转一次");
             var filter = Descendants(page).OfType<ComboBox>().First(combo => combo.Name == "EpisodeFilter");
             filter.SelectedIndex = 1;
             Require(vm.Episodes.Count == 1, "已入库筛选没有驱动视图模型");
@@ -1386,6 +1411,7 @@ internal sealed partial class ShellNavigationProbe
         internal byte[] Poster { get; set; } = [];
         internal string? PopularPosterUrl { get; set; }
         internal int PopularReads { get; private set; }
+        internal (string? Type, string? Sort, string? Genre, string? Rating) PopularQuery { get; private set; }
         internal Dictionary<string, byte[]> ImageReplies { get; } = [];
         internal bool SubscriberAvatars { get; set; }
         internal TaskCompletionSource<HttpResponseMessage>? PendingList { get; set; }
@@ -1448,8 +1474,10 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("dashboard/system", StringComparison.Ordinal)) return Json(new { version = "fixture" });
             if (path == "/api/v1/subscribe/popular" && PopularPosterUrl is { } posterUrl)
             {
+                PopularQuery = (Query(request, "stype"), Query(request, "sort_type"), Query(request, "genre_id"), Query(request, "min_rating"));
                 PopularReads++;
-                return Json(new[] { new { title = "热门电影夹具", type = "电影", media_source = "themoviedb", media_id = "42", poster_path = posterUrl } });
+                var type = PopularQuery.Type == "电视剧" ? "电视剧" : "电影";
+                return Json(new[] { new { title = $"热门{type}夹具", type, media_source = "themoviedb", media_id = "42", poster_path = posterUrl } });
             }
             if (request.Method == HttpMethod.Get && path.StartsWith("/api/v1/subscribe/history/", StringComparison.Ordinal))
             {

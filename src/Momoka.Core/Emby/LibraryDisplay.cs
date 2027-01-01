@@ -87,9 +87,10 @@ public sealed class LibraryDisplay
     public LibraryView? FnNasPosterView { get; set; }
 
     /// <summary>
-    /// 「将项目分组到合集中」—— 发 <c>GroupItemsIntoCollections</c>。网页端默认开着。
+    /// 「将项目分组到合集中」—— 发 <c>GroupItemsIntoCollections</c>。
+    /// Emby Web 26.0.60 的 listcontroller.getViewSettings 仅在已保存 true 时开启，缺省关闭。
     /// </summary>
-    public bool GroupIntoCollections { get; set; } = true;
+    public bool GroupIntoCollections { get; set; }
 
     /// <summary>这一面墙上每张卡片底下要显示哪些字段。</summary>
     public List<LibraryField> Fields { get; set; } = [.. LibraryDisplayCatalog.DefaultFields];
@@ -229,9 +230,6 @@ public static class LibraryDisplayCatalog
 
     public static LibraryDisplay DefaultFor(LibrarySection section, LibraryIndexKind index = LibraryIndexKind.None) => new()
     {
-        // 索引页没有「合集」这回事：它列的是类型名与台名，不是条目。合集页列的就是合集本身，也没有再分组。
-        GroupIntoCollections = index == LibraryIndexKind.None
-            && section is not (LibrarySection.Episodes or LibrarySection.Folders or LibrarySection.Collections),
         Fields = index != LibraryIndexKind.None ? [LibraryField.Title]
             : section == LibrarySection.Episodes ? [LibraryField.Title]
             : [.. DefaultFields]

@@ -31,9 +31,6 @@ internal sealed partial class DetailViewModel : PageViewModel
     private const string Category = "ui";
     private bool _active;
     private bool _actionsReady;
-    // The extracted Cancel path also drops image diagnostics/cache tickets; this fixture has no images.
-    internal object? _heroTiming;
-    internal object? _heroCacheTicket;
     private Task _imagePresentation = Task.CompletedTask;
     internal Task FixtureImagePresentation
     {
@@ -62,8 +59,6 @@ internal sealed partial class DetailViewModel : PageViewModel
     private long _lifetime;
     private readonly CancellationTokenSource? _versionLoad = null;
     private readonly CancellationTokenSource? _art = null;
-    // This movie-only boundary has no image reblur work; keep the real Cancel path's optional call.
-    private readonly CancellationTokenSource? _blurCancel = null;
     private readonly IShellActions? _actions = null;
     private readonly IReadOnlyList<MediaVersion> _versions = [];
     internal EmbyItem? PlayTarget { get; private set; }

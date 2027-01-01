@@ -10,6 +10,34 @@ internal static partial class SettingsTests
 {
     private static void RegisterAnimationPreferences()
     {
+        Test("UI 动画硬件加速：新装及升级默认关，旧 GPU 值不决定新开关，坏值只在普通启动时忽略", () =>
+        {
+            Assert.False(SettingsMigration.NewDefaults().Ui.UiAnimationHardwareAcceleration);
+            using var temp = new FixtureDirectory();
+            var paths = new AppPaths(temp.FullName);
+            var store = new SettingsStore(paths, Protector);
+            foreach (var legacy in new[] { "true", "false" })
+            {
+                var fields = "{\"AnimationLevel\":2,\"GpuAnimationsEnabled\":" + legacy;
+                File.WriteAllText(paths.SettingsFile, AnimationDocument(fields + "}"));
+                var old = store.LoadStrict();
+                Assert.False(old.Ui.UiAnimationHardwareAcceleration);
+                store.Save(old);
+                Assert.DoesNotContain("UiAnimationHardwareAcceleration", File.ReadAllText(paths.SettingsFile));
+                foreach (var invalid in new[] { "null", "1", "\"true\"", "[]", "{}" })
+                {
+                    var text = AnimationDocument(fields + ",\"uiAnimationHardwareAcceleration\":" + invalid + "}");
+                    File.WriteAllText(paths.SettingsFile, text);
+                    Assert.Throws<JsonException>(() => store.LoadStrict());
+                    Assert.Throws<JsonException>(() => store.ReadBackup(paths.SettingsFile));
+                    var startup = store.Load();
+                    AssertAnimation(startup, UiAnimationLevel.Full, legacy == "true");
+                    Assert.False(startup.Ui.UiAnimationHardwareAcceleration);
+                    Assert.Equal(text, File.ReadAllText(paths.SettingsFile));
+                }
+            }
+        });
+
         Test("界面动画：新装和旧设置仅沿用原开关，保存、备份及恢复不补写未选择的字段", () =>
         {
             foreach (var (json, level) in new (string?, UiAnimationLevel)[]

@@ -32,7 +32,7 @@ internal sealed class DeleteFixture : IDisposable
     public int Changed { get; private set; }
     public int Removed { get; private set; }
     public Momoka.Shell.Services.FnNasLibraryRemovalService RemovalService { get; } = new(new RemovedMedia());
-    public DeleteFixture(MediaServerKind kind = MediaServerKind.FnNas, int sourceCount = 1)
+    public DeleteFixture(MediaServerKind kind = MediaServerKind.FnNas, int sourceCount = 1, bool resume = false)
     {
         DialogPlan.Current = Dialogs;
         Transport = new DeleteTransport(kind);
@@ -57,18 +57,18 @@ internal sealed class DeleteFixture : IDisposable
         Actions = (DetailActionsProxy)DispatchProxy.Create(Program.Runtime.Type("Momoka.Shell.Presentation.IShellActions"), typeof(DetailActionsProxy));
         Vm = Program.Runtime.New("Momoka.Shell.ViewModels.DetailViewModel");
         Bridge = new DetailVmBridge(Vm, Images);
-        Attach("item", sourceCount);
+        Attach("item", sourceCount, resume);
         Assert.Equal(0, Transport.Requests.Count, "Attach/Apply不得登录或网络备援");
         Assert.Equal(0, _secrets.Calls);
     }
-    public void Attach(string id, int sourceCount = 1)
+    public void Attach(string id, int sourceCount = 1, bool resume = false)
     {
         var item = NewItem(id, sourceCount);
         var request = Program.Runtime.New("Momoka.Shell.Presentation.DetailRequest");
         request.GetType().GetProperty("Item")!.SetValue(request, item);
         ShellRuntime.Invoke(Vm, "Attach", request, Actions, _settings, Session, Images);
         ShellRuntime.Invoke(Vm, "Apply", item);
-        Card = new CardItem(item, Images, 170);
+        Card = new CardItem(item, Images, 170) { AllowResumeRemoval = resume };
         Assert.NotNull(Get("PlayTarget"));
         Context.Drain();
     }
@@ -101,9 +101,12 @@ internal sealed class DeleteFixture : IDisposable
     public Task Command(string name, Action? changed, Action<CardItem>? removed)
     {
         var method = typeof(ItemCommands).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic)!;
-        var args = method.GetParameters().Length == 5
-            ? new object?[] { Scope, new CommandActions(Actions, RemovalService), Owner, Card, changed }
-            : new object?[] { Scope, new CommandActions(Actions, RemovalService), Owner, Card, changed, removed };
+        var args = method.GetParameters().Length switch
+        {
+            3 => new object?[] { Scope, new CommandActions(Actions, RemovalService), Card },
+            5 => new object?[] { Scope, new CommandActions(Actions, RemovalService), Owner, Card, changed },
+            _ => new object?[] { Scope, new CommandActions(Actions, RemovalService), Owner, Card, changed, removed }
+        };
         try { return (Task)method.Invoke(null, args)!; }
         catch (TargetInvocationException error) when (error.InnerException is not null)
         {
@@ -161,6 +164,14 @@ internal sealed class DeleteFixture : IDisposable
     {
         ((Dictionary<string, EmbySessionScope>)typeof(EmbySession).GetField("_sources", Members)!.GetValue(Session)!).Remove(Scope.Key);
     }
+    public EmbySessionScope SwitchDefaultSource()
+    {
+        SelectForeignCopy();
+        var sources = (Dictionary<string, EmbySessionScope>)typeof(EmbySession).GetField("_sources", Members)!.GetValue(Session)!;
+        var other = sources.Values.Single(source => source.Key != Scope.Key);
+        typeof(EmbySession).GetField("_current", Members)!.SetValue(Session, other);
+        return other;
+    }
     public void Dispose()
     {
         ((IDisposable)Vm).Dispose();
@@ -199,6 +210,8 @@ public class DetailActionsProxy : DispatchProxy
     public List<(string Message, string Severity)> Notices { get; } = [];
     public int Refreshes { get; set; }
     public int Plays { get; set; }
+    public bool AllowRestartPlayback { get; set; }
+    public List<(EmbyItem Item, Momoka.Playback.PlaybackChoice Choice)> RestartPlays { get; } = [];
     protected override object? Invoke(MethodInfo? method, object?[]? args)
     {
         switch (method?.Name)
@@ -227,7 +240,12 @@ internal sealed class CommandActions(DetailActionsProxy proxy, Momoka.Shell.Serv
     private static Exception Reject() => new AssertionException("禁止无关shell动作");
     public void OpenItem(EmbyItem item) => throw Reject();
     public Task PlayAsync(EmbyItem item, EmbyItem? parent = null, Momoka.Playback.PlaybackChoice? choice = null,
-        IReadOnlyList<EmbyItem>? episodes = null) => throw Reject();
+        IReadOnlyList<EmbyItem>? episodes = null)
+    {
+        if (!proxy.AllowRestartPlayback || choice is not { ExactStart: true, StartTicks: 0 }) throw Reject();
+        proxy.RestartPlays.Add((item, choice));
+        return Task.CompletedTask;
+    }
     public void ReportMarkedWatched(EmbyItem item) => throw Reject();
     public bool TryOpenLibrary(string id, EmbySessionScope? source = null) => throw Reject();
     public void OpenGenre(string genre, EmbySessionScope? source = null) => throw Reject();
@@ -260,6 +278,12 @@ internal sealed class DeleteTransport(MediaServerKind kind) : HttpMessageHandler
     public TaskCompletionSource ContinueEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _continueRelease = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public void ReleaseContinue() => _continueRelease.TrySetResult();
+    public int RestartWrites { get; private set; }
+    public HttpStatusCode RestartStatus { get; set; } = HttpStatusCode.OK;
+    public bool HoldRestart { get; set; }
+    public TaskCompletionSource RestartEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _restartRelease = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public void ReleaseRestart() => _restartRelease.TrySetResult();
     public HttpStatusCode FilesStatus { get; set; } = HttpStatusCode.OK;
     public HttpStatusCode ResetStatus { get; set; } = HttpStatusCode.OK;
     public int ResetWrites { get; private set; }
@@ -288,6 +312,17 @@ internal sealed class DeleteTransport(MediaServerKind kind) : HttpMessageHandler
             ContinueEntered.TrySetResult();
             if (HoldContinue) await _continueRelease.Task.ConfigureAwait(false);
             return Response(ContinueStatus, """{"code":0,"data":null}""");
+        }
+        if (fnnas && request.Method == HttpMethod.Post && uri.AbsolutePath == "/v/api/v1/play/record")
+        {
+            RestartWrites++;
+            using var json = JsonDocument.Parse(body);
+            Assert.Equal("item", json.RootElement.GetProperty("item_guid").GetString());
+            Assert.Equal("version-1", json.RootElement.GetProperty("media_guid").GetString());
+            Assert.Equal(0, json.RootElement.GetProperty("ts").GetInt32());
+            RestartEntered.TrySetResult();
+            if (HoldRestart) await _restartRelease.Task.ConfigureAwait(false);
+            return Response(RestartStatus, """{"code":0,"data":null}""");
         }
         var prefix = kind == MediaServerKind.Emby ? "/emby/" : "/";
         if (!fnnas && uri.AbsolutePath == prefix + "Collections/set/Items" + (kind == MediaServerKind.Emby ? "/Delete" : ""))

@@ -149,13 +149,6 @@
   <data name="DetailPage_WatchedOff.Text" xml:space="preserve">
     <value>未看</value>
   </data>
-  <!-- 连播：三排键（宽版式两排、紧凑版式那一排）那颗开关的字。开的是设置里「自动播放下一集」那一档。 -->
-  <data name="DetailPage_ContinuePlay.Text" xml:space="preserve">
-    <value>连播</value>
-  </data>
-  <data name="DetailPage_ContinuePlay.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>一集放完自动接下一集（同设置里的「自动播放下一集」）</value>
-  </data>
   <data name="DiagnosticsPage_ButtonA3.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>清除筛选</value>
   </data>
@@ -424,6 +417,12 @@
   </data>
   <data name="PlayerPage_SpeedButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>播放速度</value>
+  </data>
+  <data name="PlayerPage_BitrateButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>选择码率</value>
+  </data>
+  <data name="PlayerPage_BitrateButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>选择码率</value>
   </data>
   <data name="PlayerPage_SubtitleButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>字幕</value>
@@ -1287,18 +1286,6 @@
   </data>
   <data name="DetailPage_StoreTrailerClose.Label" xml:space="preserve">
     <value>关闭预告</value>
-  </data>
-  <data name="DetailPage_Localization1.Text" xml:space="preserve">
-    <value>连播</value>
-  </data>
-  <data name="DetailPage_StoreContinueSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>连播</value>
-  </data>
-  <data name="DetailPage_StoreContinueSwitch.OffContent" xml:space="preserve">
-    <value>关</value>
-  </data>
-  <data name="DetailPage_StoreContinueSwitch.OnContent" xml:space="preserve">
-    <value>开</value>
   </data>
   <data name="DetailPage_ButtonA1.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>标记已看 / 未看</value>
@@ -2344,9 +2331,6 @@
   <data name="MoviePilotMediaManagementDialog_RecordList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>整理记录与文件操作结果</value>
   </data>
-  <data name="MoviePilotMediaSeasonsView_SeasonsHeading.Text" xml:space="preserve">
-    <value>季</value>
-  </data>
   <data name="MoviePilotMediaSeasonsView_EpisodeGroupsHeading.Text" xml:space="preserve">
     <value>选择剧集组</value>
   </data>
@@ -3154,10 +3138,16 @@
   <data name="MoviePilotSubscriptionPosterWallView_SeriesHead.Title" xml:space="preserve">
     <value>电视剧</value>
   </data>
-  <data name="MoviePilotSubscriptionPopularView_SortLabel.Text" xml:space="preserve">
+  <data name="MoviePilotSubscriptionPopularView_SortButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>排序</value>
   </data>
-  <data name="MoviePilotSubscriptionPopularView_GenreLabel.Text" xml:space="preserve">
+  <data name="MoviePilotSubscriptionPopularView_SortButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>排序</value>
+  </data>
+  <data name="MoviePilotSubscriptionPopularView_GenreButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>风格</value>
+  </data>
+  <data name="MoviePilotSubscriptionPopularView_GenreButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>风格</value>
   </data>
   <data name="MoviePilotSubscriptionPopularView_RatingLabel.Text" xml:space="preserve">
@@ -3734,7 +3724,7 @@
     <value>默认搜索站点</value>
   </data>
   <data name="SettingsPage_Localization11.Text" xml:space="preserve">
-    <value>搜索时默认使用的站点。在搜索框里改选也会记住，这一行跟着变。</value>
+    <value>搜索时默认使用的站点。选择「默认站点」可沿用 MoviePilot 的站点设置。</value>
   </data>
   <data name="SettingsPage_HomeLibraryEntriesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>媒体库入口</value>
@@ -3756,9 +3746,6 @@
   </data>
   <data name="SettingsPage_UnsavedSettingsNotice.Title" xml:space="preserve">
     <value>设置尚未保存</value>
-  </data>
-  <data name="SettingsPage_UnsavedSettingsNotice.Message" xml:space="preserve">
-    <value>修改仍在本次运行中生效，但关闭程序后可能丢失。请检查磁盘空间和目录权限后重试。</value>
   </data>
   <data name="SettingsPage_RetrySaveSettingsButton.Content" xml:space="preserve">
     <value>重试保存</value>

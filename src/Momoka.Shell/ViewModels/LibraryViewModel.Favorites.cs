@@ -43,6 +43,7 @@ public sealed partial class LibraryViewModel
         if (key is not null && _favoriteAccounts.All(source => source.Key != key)) return false;
         if (string.Equals(request.FavoriteAccountKey, key, StringComparison.Ordinal)) return false;
 
+        ResultsReset?.Invoke();
         request.FavoriteAccountKey = key;
         request.ScrollOffset = 0;
         request.LoadedCount = 0;

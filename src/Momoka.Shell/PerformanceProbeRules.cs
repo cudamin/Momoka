@@ -1,3 +1,4 @@
+using System.Globalization;
 using Momoka.Configuration;
 using Momoka.Shell.Views;
 
@@ -6,6 +7,13 @@ namespace Momoka.Shell;
 /// <summary>Pure failure predicates shared by the actual WinUI performance probe and offline controls.</summary>
 internal static class PerformanceProbeRules
 {
+    internal static int StartDelayMilliseconds(string? requested)
+    {
+        if (requested is null) return 0;
+        return int.TryParse(requested, NumberStyles.None, CultureInfo.InvariantCulture, out var delay) && delay <= 30000
+            ? delay : throw new ArgumentException("MOMOKA_PROBE_START_DELAY_MS 仅允许 0 至 30000 的整数", nameof(requested));
+    }
+
     // 先扣除初始两侧留白，保留字母栏等固定占位。取整后的客户区宽度决定实际使用的留白档位。
     internal static int WallClientWidth(int wall, double initialClient, double initialWall, Func<double, double> inset)
     {
@@ -35,8 +43,8 @@ internal static class PerformanceProbeRules
         _ => throw new ArgumentException("MOMOKA_PROBE_LIFETIME 只允许 48，须独立选中 performance-lifetime 且无动效覆盖")
     };
 
-    // 只接受探针命令约定的值。先完成两项解析，失败不得留下半套对照条件。
-    internal static void ApplyMotionOverrides(UiSettings ui, string? motion, string? gpu)
+    // 只接受探针命令约定的值。先完成所有解析，失败不得留下半套对照条件。
+    internal static void ApplyMotionOverrides(UiSettings ui, string? motion, string? gpu, string? hardware = null)
     {
         var level = motion switch
         {
@@ -53,6 +61,14 @@ internal static class PerformanceProbeRules
             "1" => true,
             _ => throw new ArgumentException("MOMOKA_PROBE_GPU 仅允许 0 或 1")
         };
+        var requested = hardware switch
+        {
+            null => (bool?)null,
+            "0" => false,
+            "1" => true,
+            _ => throw new ArgumentException("MOMOKA_PROBE_UI_HARDWARE 仅允许 0 或 1")
+        };
+        if (requested.HasValue) ui.UiAnimationHardwareAcceleration = requested.Value;
         if (level.HasValue) ui.AnimationLevel = level.Value;
         if (accelerated.HasValue) ui.GpuAnimationsEnabled = accelerated.Value;
     }

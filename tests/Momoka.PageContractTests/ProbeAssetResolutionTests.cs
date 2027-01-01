@@ -59,6 +59,7 @@ internal static class ProbeAssetResolutionTests
         {
             var design = Read("docs/前端一致性.md");
             Assert.Contains("日历与全局收藏在标题栏显示本地化入口名", design);
+            Assert.Contains("侧栏收藏只在标题栏显示「收藏」，数量、账号筛选和操作按钮逐行居中", design);
             Assert.Contains("保留每天五项预览", design);
             var calendar = Read("docs/MoviePilot订阅.md");
             Assert.Contains("固定六周", calendar);

@@ -1902,6 +1902,17 @@ internal static class PlaybackTests
             Assert.DoesNotContain("token-abc", request.MediaUrl.AbsoluteUri);
         });
 
+        Test("计划：开启服务器后台转换权限仍以原文件播放", () =>
+        {
+            var (planner, _) = Planner();
+            var request = planner.Plan(Ticket(), Connection() with { CanConvertMedia = true });
+            Assert.Contains("Static=true", request.MediaUrl.Query);
+            Assert.DoesNotContain("Sync/", request.MediaUrl.AbsoluteUri);
+            Assert.DoesNotContain("Bitrate", request.MediaUrl.Query);
+            Assert.DoesNotContain("Codec", request.MediaUrl.Query);
+            Assert.Contains("MediaSourceId=", request.MediaUrl.Query);
+        });
+
         Test("计划：轨道索引换成 mpv 编号，外挂字幕换成 URL", () =>
         {
             var (planner, _) = Planner();

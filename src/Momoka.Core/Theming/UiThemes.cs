@@ -1,6 +1,6 @@
 namespace Momoka.Theming;
 
-/// <summary>深浅两套默认色与兼容旧配置、命令行取证的历史目录。设置页只展示三种颜色模式。</summary>
+/// <summary>深浅两套默认色与兼容旧配置、命令行取证的历史目录。设置页的成对预设由 AppearancePresets 提供。</summary>
 public static class UiThemes
 {
     /// <summary>设置文件里认不出来的 id 一律回落到这一套。</summary>
@@ -24,7 +24,7 @@ public static class UiThemes
         window: "#F1F3F6", surface: "#FFFFFF", surfaceAlt: "#E8EBEF", text: "#15181D", accent: "#2E7D32");
 
     /// <summary>
-    /// 兼容目录以默认深色开头。旧配置迁移后在设置页作为个性化颜色编辑。
+    /// 兼容目录以默认深色开头。旧配置迁移后在设置页作为自定义颜色编辑，不混入新的成对预设目录。
     /// </summary>
     public static IReadOnlyList<UiTheme> All { get; } =
     [
@@ -52,7 +52,7 @@ public static class UiThemes
     /// <summary>目录中的系统项以深色预览；运行时与测试分别解析深浅两种有效配色。</summary>
     public static UiTheme System(bool dark) => dark ? SystemDark : SystemLight;
 
-    /// <summary>下拉框和自检都从这里取默认那套，不各自写一遍 id。</summary>
+    /// <summary>成对预设的默认深色与自检共用这一套，不各自写一遍 id。</summary>
     public static UiTheme Default => Resolve(DefaultId);
 
     /// <summary>id 对不上就给默认那套 —— 手改过的设置文件、降级回来的旧版本都会走到这里。</summary>
@@ -74,7 +74,7 @@ public static class UiThemes
         };
 
     /// <summary>
-    /// 把「色板 + 选择模式」合成这一次真正要画的那一套。
+    /// 为旧色板调用者合成「色板 + 选择模式」。当前外观预设与微调由 AppearancePalette 解析。
     /// <para>
     /// 深色用选中的色板（色板本身是跟随系统时用系统深色档）；浅色一律用系统浅色配色；
     /// 跟随系统在 Windows 深色档用选中的色板、浅色档用系统浅色配色。强调色一族跟着选中的色板走，

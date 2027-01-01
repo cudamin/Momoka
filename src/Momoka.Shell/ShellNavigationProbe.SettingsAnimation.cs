@@ -21,6 +21,7 @@ internal sealed partial class ShellNavigationProbe
         var language = UiText.Language;
         var original = HomeMotion.PreferenceLevel;
         var originalGpu = HomeMotion.GpuPreferenceEnabled;
+        var originalHardware = HomeMotion.HardwareAccelerationRequested;
         try
         {
             if (Environment.GetEnvironmentVariable("MOMOKA_PROBE_REOPEN") is { Length: > 0 } prior)
@@ -56,7 +57,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             UiLanguage.Initialize(language);
-            HomeMotion.ApplyPreference(original, originalGpu);
+            HomeMotion.ApplyPreference(original, originalGpu, originalHardware);
         }
     }
 
@@ -67,7 +68,7 @@ internal sealed partial class ShellNavigationProbe
         return ((Delegate?)field.GetValue(null))?.GetInvocationList().Count(item => ReferenceEquals(item.Target, target)) ?? 0;
     }
 
-    // 仅在匿名夹具中准备旧存档输入。用户能操作的入口只有档位下拉。
+    // 旧兼容值仅在匿名夹具中预置，新偏好必须由真实控件切换。
     private static void SeedAnimationCompatibility(Fixture fixture, bool gpu)
     {
         var ui = fixture.Settings.Ui;
@@ -88,7 +89,7 @@ internal sealed partial class ShellNavigationProbe
         var shellChanges = 0;
         var preferenceChanges = 0;
         var stage = "装机";
-        HomeMotion.ApplyPreference(ui.AnimationLevel, ui.GpuAnimationsEnabled);
+        ShellPrefs.ApplyMotion(ui);
         ShellPrefs.Changed += ShellChanged;
         HomeMotion.PreferenceChanged += PreferenceChanged;
         try
@@ -96,21 +97,37 @@ internal sealed partial class ShellNavigationProbe
             await LayoutSettingsAsync(page, "界面");
             var initial = await ShowAnimationControlsAsync(page);
             Require(ui.AnimationLevel == UiAnimationLevel.Full && !ui.GpuAnimationsEnabled
-                && initial.Combo.SelectedItem is SettingChoice { Label: "完整" } && !HasGpuEntry(initial),
+                && initial.Combo.SelectedItem is SettingChoice { Label: "完整" } && !HasLegacyGpuEntry(initial),
                 "匿名新安装的动画档位或控件不符");
-            foreach (var gpu in new[] { true, false })
-            {
-                stage = "匿名旧存档预置";
-                var count = preferenceChanges;
-                SeedAnimationCompatibility(fixture, gpu);
-                Require(preferenceChanges == count + 1, "兼容字段通知次数异常");
-                await ChangeAsync(UiAnimationLevel.Reduced, gpu);
-                await ChangeAsync(UiAnimationLevel.Off, gpu);
-                await ReenterAsync(gpu);
-                await ChangeAsync(UiAnimationLevel.Full, gpu);
-            }
-            Require(snapshots.Count == 6 && snapshots.Select(s => s.Ui).Distinct().Count() == 6
-                && preferenceChanges == 8 && shellChanges == 0 && fixture.Actions.Plays == 0, "动画组合缺失或触发了全局刷新、播放");
+            Require(AccelerationControl(initial) is { IsOn: false } && !ui.UiAnimationHardwareAcceleration
+                && !HomeMotion.HardwareAccelerationRequested, "新开关必须默认关闭");
+            foreach (var acceleration in new[] { true, false })
+                foreach (var gpu in new[] { true, false })
+                {
+                    stage = "匿名旧存档预置";
+                    var count = preferenceChanges;
+                    SeedAnimationCompatibility(fixture, gpu);
+                    Require(preferenceChanges == count + 1, "兼容字段通知次数异常");
+                    stage = "独立加速开关";
+                    var current = await ShowAnimationControlsAsync(page);
+                    var toggle = AccelerationControl(current) ?? throw new InvalidOperationException("加速开关未实现");
+                    Require(toggle.IsOn == ui.UiAnimationHardwareAcceleration && toggle.Focus(FocusState.Keyboard),
+                        "修改兼容值时加速偏好改变或失焦");
+                    if (toggle.IsOn != acceleration)
+                        toggle.IsOn = acceleration;
+                    var disk = new SettingsStore(paths, PassthroughSecretProtector.Instance).LoadStrict().Ui;
+                    Require(toggle.IsOn == acceleration && ui.UiAnimationHardwareAcceleration == acceleration
+                        && HomeMotion.HardwareAccelerationRequested == acceleration
+                        && disk.UiAnimationHardwareAcceleration == acceleration && disk.GpuAnimationsEnabled == gpu && ui.GpuAnimationsEnabled == gpu
+                        && preferenceChanges == count + 1 && shellChanges == 0 && !fixture.SettingsService.HasUnsavedChanges,
+                        "加速开关写盘、独立通知或兼容值异常");
+                    await ChangeAsync(UiAnimationLevel.Reduced, gpu, acceleration);
+                    await ChangeAsync(UiAnimationLevel.Off, gpu, acceleration);
+                    await ReenterAsync(gpu);
+                    await ChangeAsync(UiAnimationLevel.Full, gpu, acceleration);
+                }
+            Require(snapshots.Count == 12 && snapshots.Select(s => s.Ui).Distinct().Count() == 12
+                && preferenceChanges == 16 && shellChanges == 0 && fixture.Actions.Plays == 0, "动画组合缺失或触发了全局刷新、播放");
             var run = new DirectoryInfo(_options.Paths.Root).Name;
             await WritePerformanceEvidenceAsync(RestartFile, new AnimationRestart(RestartMarker, RestartBuild, run,
                 Environment.ProcessId, [.. snapshots]));
@@ -147,9 +164,9 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<List<FrameworkElement>>(page, "_enteringSections").Count == 0, "关闭动画后重进仍启动分组入场");
         }
 
-        async Task ChangeAsync(UiAnimationLevel level, bool gpu)
+        async Task ChangeAsync(UiAnimationLevel level, bool gpu, bool acceleration)
         {
-            stage = $"{level}-gpu{(gpu ? 1 : 0)}";
+            stage = $"{level}-gpu{(gpu ? 1 : 0)}-hardware{(acceleration ? 1 : 0)}";
             var controls = await ShowAnimationControlsAsync(page);
             var changes = preferenceChanges;
             Require(ui.AnimationLevel != level && ui.GpuAnimationsEnabled == gpu, "只允许操作档位下拉");
@@ -164,7 +181,9 @@ internal sealed partial class ShellNavigationProbe
             Require(shellChanges == 0 && preferenceChanges - changes == 1,
                 $"{stage} 通知错误：全局 {shellChanges}、动效 {preferenceChanges - changes}");
             var persisted = new SettingsStore(paths, PassthroughSecretProtector.Instance).LoadStrict().Ui;
-            Require(persisted.AnimationLevel == level && persisted.GpuAnimationsEnabled == gpu, stage + " 写盘后严格读回不一致");
+            Require(persisted.AnimationLevel == level && persisted.GpuAnimationsEnabled == gpu
+                && persisted.UiAnimationHardwareAcceleration == acceleration
+                && HomeMotion.HardwareAccelerationRequested == acceleration, stage + " 写盘后严格读回不一致");
             await LayoutSettingsAsync(page);
             var current = ReadAnimationControls(page);
             Require(ReferenceEquals(controls.Combo, current.Combo) && ReferenceEquals(controls.Section, current.Section),
@@ -180,7 +199,8 @@ internal sealed partial class ShellNavigationProbe
                 systemAllowed = HomeMotion.SystemAnimationsEnabled,
                 preferenceChanges,
                 shellChanges,
-                gpuVisible = HasGpuEntry(current),
+                gpuVisible = AccelerationControl(current) is not null,
+                accelerationRequested = HomeMotion.HardwareAccelerationRequested,
                 alignmentY = current.Alignment.TransformToVisual(current.Rows).TransformPoint(default).Y,
                 rowsHeight = current.Rows.ActualHeight,
                 file
@@ -189,8 +209,9 @@ internal sealed partial class ShellNavigationProbe
             using var stored = JsonDocument.Parse(await File.ReadAllTextAsync(paths.SettingsFile));
             var values = stored.RootElement.GetProperty("Ui");
             var snapshotValues = new AnimationValues((UiAnimationLevel)values.GetProperty(nameof(UiSettings.AnimationLevel)).GetInt32(),
-                values.GetProperty(nameof(UiSettings.GpuAnimationsEnabled)).GetBoolean(), values.GetProperty(nameof(UiSettings.AnimationsEnabled)).GetBoolean());
-            Require(snapshotValues == new AnimationValues(level, gpu, level != UiAnimationLevel.Off), "存档新旧动画字段不一致");
+                values.GetProperty(nameof(UiSettings.GpuAnimationsEnabled)).GetBoolean(), values.GetProperty(nameof(UiSettings.AnimationsEnabled)).GetBoolean(),
+                values.TryGetProperty(nameof(UiSettings.UiAnimationHardwareAcceleration), out var hardware) && hardware.GetBoolean());
+            Require(snapshotValues == new AnimationValues(level, gpu, level != UiAnimationLevel.Off, acceleration), "存档新旧动画字段不一致");
             snapshots.Add(new(stored.RootElement.GetProperty("SchemaVersion").GetInt32(), snapshotValues));
         }
     }
@@ -370,7 +391,7 @@ internal sealed partial class ShellNavigationProbe
             stage = $"{from} → {to}，兼容字段 {gpu}";
             var before = await ShowAnimationControlsAsync(page);
             var count = changes;
-            Require(ui.AnimationLevel == from && ui.GpuAnimationsEnabled == gpu && !HasGpuEntry(before), stage + " 起始档位不符");
+            Require(ui.AnimationLevel == from && ui.GpuAnimationsEnabled == gpu && !HasLegacyGpuEntry(before), stage + " 起始档位不符");
             var (rows, motion, start) = await StartDependentRowAsync(page);
             var surface = (Border)VisualTreeHelper.GetParent(rows);
             Storyboard? observedBoard = null;
@@ -456,14 +477,15 @@ internal sealed partial class ShellNavigationProbe
                 using var fixture = CreateFixture();
                 using var moviePilot = new MoviePilotClient(new RejectNetwork());
                 var paths = fixture.Services.GetRequiredService<AppPaths>();
-                // 只将已校验的整数、枚举和两个布尔值重新序列化到新夹具，普通启动读取走正式 SettingsStore。
+                // 只将已校验的整数、枚举和三个布尔值重新序列化到新夹具，普通启动读取走正式 SettingsStore。
                 await File.WriteAllTextAsync(paths.SettingsFile, JsonSerializer.Serialize(snapshot));
                 var store = new SettingsStore(paths, PassthroughSecretProtector.Instance);
                 var ui = store.Load().Ui;
-                Require(ui.AnimationLevel == expected.AnimationLevel && ui.GpuAnimationsEnabled == expected.GpuAnimationsEnabled,
-                    "新进程普通读取没有恢复两项偏好");
+                Require(ui.AnimationLevel == expected.AnimationLevel && ui.GpuAnimationsEnabled == expected.GpuAnimationsEnabled
+                    && ui.UiAnimationHardwareAcceleration == expected.UiAnimationHardwareAcceleration,
+                    "新进程普通读取没有恢复动画偏好");
                 fixture.Settings.Ui = ui;
-                HomeMotion.ApplyPreference(ui.AnimationLevel, ui.GpuAnimationsEnabled);
+                ShellPrefs.ApplyMotion(ui);
                 var page = await LoadProbeSettingsAsync(fixture, moviePilot, paths);
                 using var mount = MountProbePage(page);
                 BeginSettingsFixtureVisit(page);
@@ -471,7 +493,7 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutSettingsAsync(page, "界面");
                 var current = await ShowAnimationControlsAsync(page);
                 await VerifyAnimationControlsAsync(page, current, expected.AnimationLevel, expected.GpuAnimationsEnabled);
-                var frame = $"motion-preferences-reopen-{ui.AnimationLevel}-gpu{(ui.GpuAnimationsEnabled ? 1 : 0)}-screen.png";
+                var frame = $"motion-preferences-reopen-{ui.AnimationLevel}-gpu{(ui.GpuAnimationsEnabled ? 1 : 0)}-hardware{(ui.UiAnimationHardwareAcceleration ? 1 : 0)}-screen.png";
                 backdrop = await CaptureAnimationRowsAsync(page, current, frame, backdrop);
                 Require(fixture.Actions.Plays == 0 && !fixture.SettingsService.HasUnsavedChanges, "重启触发播放或改写偏好未保存");
                 var category = Get<ComboBox>(page, "CompactCategoryNavigation").Header?.ToString();
@@ -482,7 +504,8 @@ internal sealed partial class ShellNavigationProbe
                     frame,
                     category,
                     gpuSource = "anonymous-snapshot",
-                    gpuVisible = HasGpuEntry(current),
+                    gpuVisible = AccelerationControl(current) is not null,
+                    accelerationRequested = HomeMotion.HardwareAccelerationRequested,
                     levelName = new ComboBoxAutomationPeer(current.Combo).GetName()
                 });
                 Require(category == "Settings category", "重启后的原生设置分类没有使用英文资源");
@@ -564,12 +587,14 @@ internal sealed partial class ShellNavigationProbe
         return new(section, rows, combo, alignment);
     }
 
-    private static bool HasGpuEntry(AnimationControls controls) =>
-        controls.Section.Rows.Any(row => row.Label.Contains("GPU", StringComparison.OrdinalIgnoreCase))
+    private static bool HasLegacyGpuEntry(AnimationControls controls) =>
+        controls.Section.Rows.Any(row => row.Label == "GPU 动画加速")
         || Descendants(controls.Rows).OfType<ToggleSwitch>().Any(toggle =>
-            AutomationProperties.GetName(toggle)?.Contains("GPU", StringComparison.OrdinalIgnoreCase) == true
-            || AutomationProperties.GetHelpText(toggle)?.Contains("GPU", StringComparison.OrdinalIgnoreCase) == true)
-        || Descendants(controls.Rows).OfType<TextBlock>().Any(text => text.Text?.Contains("GPU", StringComparison.OrdinalIgnoreCase) == true);
+            AutomationProperties.GetName(toggle) is "GPU 动画加速" or "GPU acceleration for animations");
+
+    private static ToggleSwitch? AccelerationControl(AnimationControls controls) =>
+        Descendants(controls.Rows).OfType<ToggleSwitch>().SingleOrDefault(toggle => toggle.IsLoaded
+            && AutomationProperties.GetName(toggle) is "UI 动画 GPU 硬件加速" or "GPU hardware acceleration for UI animations");
 
     private static async Task<AnimationControls> ShowAnimationControlsAsync(SettingsPage page)
     {
@@ -644,8 +669,19 @@ internal sealed partial class ShellNavigationProbe
             && texts.Contains(levelNote) && combo.Items.OfType<SettingChoice>().Select(choice => choice.DisplayLabel).SequenceEqual(labels)
             && combo.SelectedItem is SettingChoice current && current.DisplayLabel == labels[(int)level],
             "动画下拉的标签、说明、顺序或选中项与实际档位不符");
-        Require(!HasGpuEntry(controls) && HomeMotion.GpuPreferenceEnabled == gpu, "出现闲置的动画选项或旧偏好改变");
-        string[] order = ["UI 动画", "封面文字对齐"];
+        Require(!HasLegacyGpuEntry(controls) && HomeMotion.GpuPreferenceEnabled == gpu, "出现闲置的动画选项或旧偏好改变");
+        var acceleration = AccelerationControl(controls);
+        Require((acceleration is not null) == (level == UiAnimationLevel.Full), "完整档的加速开关显隐不符");
+        if (acceleration is not null)
+        {
+            var peer = new ToggleSwitchAutomationPeer(acceleration);
+            var help = english ? "Use the GPU for supported animated posters. Falls back automatically and does not affect video playback."
+                : "让 GPU 处理支持的动态海报。不支持时自动使用常规方式，不影响视频播放。";
+            Require(peer.GetName() == (english ? "GPU hardware acceleration for UI animations" : "UI 动画 GPU 硬件加速")
+                && peer.GetHelpText() == help && texts.Contains(help) && acceleration.IsOn == HomeMotion.HardwareAccelerationRequested,
+                "硬件加速开关的无障碍名称、说明或状态不符");
+        }
+        string[] order = acceleration is null ? ["UI 动画", "封面文字对齐"] : ["UI 动画", "UI 动画 GPU 硬件加速", "封面文字对齐"];
         Require(section.Rows.Take(order.Length).Select(row => row.Label).SequenceEqual(order), "偏好行未按相邻顺序排列");
         var containers = section.Rows.Take(order.Length).Select(row => (FrameworkElement)rows.ContainerFromItem(row)).ToArray();
         foreach (var (first, second) in containers.Zip(containers.Skip(1)))
@@ -654,7 +690,7 @@ internal sealed partial class ShellNavigationProbe
             Require(Math.Abs(gap) <= 1 && first.ActualHeight > 0 && second.ActualHeight > 0,
                 $"偏好行有空洞或重叠，间隔 {gap} DIP");
         }
-        Control[] stops = [combo, alignment];
+        Control[] stops = acceleration is null ? [combo, alignment] : [combo, acceleration, alignment];
         // WinUI 桌面端仅从当前 XamlRoot 的公开根元素支持 Next / Previous，页面本身只是子树。
         var navigation = new FindNextElementOptions { SearchRoot = page.XamlRoot.Content };
         Require(combo.Focus(FocusState.Keyboard) && ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), combo),

@@ -12,6 +12,7 @@ using Microsoft.UI.Xaml;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
+using Momoka.Media;
 using Momoka.Services;
 using Momoka.Shell.Views;
 
@@ -268,6 +269,7 @@ internal sealed class AffordanceTransport : HttpMessageHandler
 
 public class PlexActionsProxy : DispatchProxy
 {
+    public PlexMenuCapabilities? MenuCapabilities { get; set; }
     public List<string> Messages { get; } = [];
     public List<string> Severities { get; } = [];
     public List<EmbyItem> FavoriteRefreshes { get; } = [];
@@ -279,8 +281,7 @@ public class PlexActionsProxy : DispatchProxy
         switch (targetMethod?.Name)
         {
             case "MenuPermissionsFor": return new ItemMenuPermissions();
-            // 菜单入口的能力查询：Plex 夹具不提供 Plex 专属清单（走通用分支），也不排队列。
-            case "PlexMenuFor": return null;
+            case "PlexMenuFor": return args![0] is EmbySessionScope source && source.Connection.IsPlex ? MenuCapabilities : null;
             case "CanQueueVideo": return false;
             case "get_FnNasRemovalAvailable": return false;
             case "Notify": Messages.Add((string)args![0]!); Severities.Add(args[1]!.ToString()!); return null;
@@ -288,6 +289,8 @@ public class PlexActionsProxy : DispatchProxy
             case "ReportMarkedWatched": WatchedReports.Add((EmbyItem)args![0]!); return null;
             case "OpenGenre": Navigation.Add(((string)args![0]!, (EmbySessionScope?)args[1])); return null;
             case "OpenItem": ItemsNavigation.Add((EmbyItem)args![0]!); return null;
+            case "get_AniBtEnabled":
+            case "get_HasPendingVideoQueue":
             case "get_MoviePilotEnabled":
             case "get_MoviePilotMediaManagementEnabled":
             case "get_MoviePilotSmartReorganizeEnabled": return false;

@@ -29,8 +29,9 @@ internal static class MoviePilotCalendarViewModelTests
             Assert.Equal(new DateOnly(2027, 1, 1), model.Month);
             model.SelectDate(new DateOnly(2027, 1, 20));
             Assert.Equal(new DateOnly(2027, 1, 20), model.SelectedDate);
-            model.Today();
             var today = DateOnly.FromDateTime(DateTime.Today);
+            if (model.Month == new DateOnly(today.Year, today.Month, 1)) model.MoveMonth(1);
+            model.Today();
             Assert.Equal(today, model.SelectedDate);
             Assert.Equal(new DateOnly(today.Year, today.Month, 1), model.Month);
             Assert.True(fixture.Transport.CalendarReads >= 4);

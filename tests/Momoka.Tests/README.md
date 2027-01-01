@@ -16,7 +16,7 @@ if ($LASTEXITCODE -ne 0) { throw '测试编译失败，停止' }
 & "$HOME/.dotnet/dotnet.exe" run --project ./tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-build --no-restore -- page-scroll-chrome-fixture
 ```
 
-入口覆盖主滚动视口右沿、内部内容安全带、原生滚动条资源与主页／设置布局契约，并运行既有材质控件检查。源码几何检查不证明背景像素、原生拖动、主题或 DPI 的实际效果；运行验收仍按待交付台账执行。
+入口覆盖主滚动视口右沿、内部内容安全带、原生滚动条资源与主页／设置布局契约，并运行既有材质控件检查。背景像素、原生拖动、主题或 DPI 的实际效果须按[验证与交付](../../docs/rules/验证与交付.md)另行实测。
 
 
 ## AniBT 整理回执专项（R-038）

@@ -459,7 +459,7 @@ public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceList
         ClearResourcePages();
         Browser.SetResults([]);
         Subtitles.Clear();
-        EmptyNotice = UiText.Translate("选择搜索站点后，点击“搜索资源”开始");
+        EmptyNotice = UiText.Translate("点击“搜索资源”开始");
         ShowEmptyNotice = true;
     }
 

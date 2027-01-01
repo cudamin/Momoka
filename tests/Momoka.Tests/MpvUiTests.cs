@@ -539,8 +539,13 @@ internal static class MpvUiTests
             // 那一项之后的按钮整排丢掉（Controls:init_options 的 break）。
             Assert.True(main.Contains("<has_chapter>chapters,<has_episodes>momoka-ui-episodes,<has_many_versions>momoka-ui-versions,space,"),
                 "左下那一组的尾巴（章节、选集、版本）丢了或次序不对");
-            Assert.True(main.Contains(",space,<video,audio>subtitles,audio,gap:1,fullscreen'"),
-                "右下那一组（字幕、音频、空一个按钮宽、全屏）丢了或次序不对");
+            Assert.True(main.Contains(",space,<has_bitrates>momoka-ui-bitrates,<video,audio>subtitles,audio,gap:1,fullscreen'"),
+                "码率应按能力显示，紧挨字幕左侧");
+            Assert.True(controls.Contains("script-binding uosc/momoka-ui-bitrates?选择码率"));
+            Assert.True(VideoWindowContract.Parse(["momoka-bitrates", "open"]) is not null);
+            Assert.True(VideoWindowContract.Parse(["momoka-bitrates", ""]) is null);
+            Assert.True(VideoWindowContract.Parse(["momoka-bitrate-index", "1"]) is null);
+            Assert.True(VideoWindowContract.Parse(["momoka-bitrate-index", "1:2", "extra"]) is null);
             Assert.True(controls.Contains("['momoka-ui-versions']"), "版本按钮的快捷项简写丢了");
 
             // 「画面菜单」那颗**控制条按钮**撤下了（2026-09-27 用户令），但**功能没删**：右键点画面仍是

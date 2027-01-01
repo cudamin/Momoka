@@ -570,11 +570,28 @@ public sealed partial class SettingsViewModel : PageViewModel
     private AppSettings Settings => _settings!.Settings;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(UnsavedVisibility))]
+    [NotifyPropertyChangedFor(nameof(UnsavedVisibility), nameof(RetrySaveVisibility))]
     [NotifyCanExecuteChangedFor(nameof(RetrySaveCommand))]
     public partial bool HasUnsavedChanges { get; set; }
 
     public Visibility UnsavedVisibility => Show(HasUnsavedChanges);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UnsavedMessage), nameof(RetrySaveVisibility))]
+    [NotifyCanExecuteChangedFor(nameof(RetrySaveCommand))]
+    private partial SettingsSavePause SavePause { get; set; }
+
+    internal static string? SavePauseMessage(SettingsSavePause reason) => reason switch
+    {
+        SettingsSavePause.LegacyProtection => UiText.Translate("无法加密旧版账号凭据，已保留原设置，本次暂停保存。请检查 Windows 用户环境后重启 Momoka。"),
+        SettingsSavePause.OriginalUnavailable => UiText.Translate("无法读取或保留原设置，本次暂停保存。请检查文件占用和权限后重启 Momoka。"),
+        _ => null
+    };
+
+    public string UnsavedMessage => SavePauseMessage(SavePause)
+        ?? UiText.Translate("修改仍在本次运行中生效，但关闭程序后可能丢失。请检查磁盘空间和目录权限后重试。");
+    private bool CanRetrySave => HasUnsavedChanges && SavePause == SettingsSavePause.None;
+    public Visibility RetrySaveVisibility => Show(CanRetrySave);
 
     /// <summary>
     /// 缓存页重入时只对齐共享服务的保存结果；别的页面也可能保存成功或失败。
@@ -582,13 +599,16 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// </summary>
     internal void SyncSaveState()
     {
-        if (_settings is { } settings) HasUnsavedChanges = settings.HasUnsavedChanges;
+        if (_settings is not { } settings) return;
+        SavePause = settings.SavePause;
+        HasUnsavedChanges = settings.HasUnsavedChanges;
     }
 
     private void Save()
     {
         if (_settings is null) return;
-        HasUnsavedChanges = !_settings.TrySave();
+        _settings.TrySave();
+        SyncSaveState();
     }
 
     private void SaveDeferred()
@@ -605,13 +625,15 @@ public sealed partial class SettingsViewModel : PageViewModel
         var saved = await settings.FlushAsync().ConfigureAwait(true);
         if (_disposed || !_active || !ReferenceEquals(_settings, settings)) return;
         SyncSaveState();
-        if (!saved && settings.HasUnsavedChanges)
+        if (!saved && CanRetrySave)
             Notify(null, UiText.Translate("设置保存失败，修改仍在本次运行中生效；请重试保存。"), InfoBarSeverity.Error);
     }
 
-    [RelayCommand(CanExecute = nameof(HasUnsavedChanges))]
+    [RelayCommand(CanExecute = nameof(CanRetrySave))]
     private void RetrySave()
     {
+        SyncSaveState();
+        if (!CanRetrySave || _settings is null) return;
         Save();
         if (!HasUnsavedChanges) Notify(null, UiText.Translate("设置已保存。"), InfoBarSeverity.Success);
     }
@@ -734,7 +756,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             return;
         }
 
-        Notify(null, UiText.Translate(HasUnsavedChanges ? "偏好已在本次运行应用，但尚未保存；请重试保存。" : notice),
+        Notify(null, SavePauseMessage(SavePause) ?? UiText.Translate(HasUnsavedChanges ? "偏好已在本次运行应用，但尚未保存；请重试保存。" : notice),
             HasUnsavedChanges ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
     }
 
