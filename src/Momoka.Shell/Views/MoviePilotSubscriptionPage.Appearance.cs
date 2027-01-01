@@ -139,8 +139,6 @@ public sealed partial class MoviePilotSubscriptionPage
                 ? "EgTextOnAccentBrush" : "EgTextBrush"));
     }
 
-    private IEnumerable<StackPanel> BodyPanels => [PeoplePanel, RecommendationsPanel, SimilarPanel];
-
     private void PrepareShowcase()
     {
         StoreAmbient.SizeChanged += (_, _) => UpdateOverviewWidth();
@@ -151,10 +149,6 @@ public sealed partial class MoviePilotSubscriptionPage
         // 左右对称遮罩，左沿按右沿同一条曲线收到画布上，左上角才有一条从窗口底色升起来的渐变。
         _storeAmbientFade = new StoreBackdropFade(StoreAmbientContent, StoreAmbient, StoreAmbientMask,
             StoreBackdropFadeShape.AmbientSymmetric);
-        BodySheet.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-
-        // 展示卡面跟随外壳资源换色：换主题、高对比度都重铺一遍面板底。
-        StoreCardMaterialSource.RegisterPropertyChangedCallback(Border.BackgroundProperty, (_, _) => ApplyPlainMica());
     }
 
     private void WatchShowcaseTheme()
@@ -171,7 +165,6 @@ public sealed partial class MoviePilotSubscriptionPage
     {
         ApplyMaterialAppearance();
         SubscribeHeart.Foreground = SubscribeBrush(MediaViewModel.IsFullySubscribed, MediaViewModel.SeasonsVisibility);
-        ApplyPlainMica();
     }
 
     private static Color BrushColor(string key) => Application.Current is { } app
@@ -191,22 +184,5 @@ public sealed partial class MoviePilotSubscriptionPage
             CloseTrailerMenu();
             UpdateStoreTrailer();
         }
-    }
-
-    private void ApplyPlainMica()
-    {
-        // 2026-12-21 沉浸模式退役：正文面板固定用商店卡面底，不再有透明/卡面切换。
-        foreach (var panel in BodyPanels)
-        {
-            DetailSectionCard.Apply(panel, true, MediaViewModel.BodyPanelPadding);
-            panel.Background = StoreCardMaterialSource.Background;
-            panel.BorderThickness = default;
-        }
-        DetailSectionCard.Apply(SeasonPanel, true, MediaViewModel.BodyPanelPadding, 16);
-        SeasonPanelHeader.Visibility = Visibility.Visible;
-        SeasonPanel.Background = StoreCardMaterialSource.Background;
-        SeasonPanel.BorderThickness = default;
-        // 2026-11-28：简洁档的「其他信息」也用同一块官方实色卡片。
-        HeroFacts.Background = StoreCardMaterialSource.Background;
     }
 }

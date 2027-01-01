@@ -53,6 +53,10 @@ namespace Microsoft.UI.Xaml.Controls
     {
         public bool IsChecked { get; set; }
     }
+    public sealed class StackPanel : Microsoft.UI.Xaml.FrameworkElement
+    {
+        public Microsoft.UI.Xaml.Visibility Visibility { get; set; }
+    }
     public class ScrollViewer : Microsoft.UI.Xaml.FrameworkElement
     {
         public double VerticalOffset { get; set; }

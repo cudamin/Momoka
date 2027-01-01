@@ -160,7 +160,7 @@ internal static class ConnectedProbeSourceTests
             Assert.Equal("Auto,*,Auto", names["HeroContent"].Attribute("ColumnDefinitions")?.Value);
             Assert.Equal("0,2,0,0", names["OverviewPanel"].Attribute("Padding")?.Value);
             Assert.Equal("10", names["BodySheet"].Attribute("Spacing")?.Value);
-            Assert.Equal(5, layout.Descendants().Count(item => item.Attribute("ShowLines")?.Value == "True"));
+            Assert.Equal(5, layout.Descendants().Count(item => item.Attribute("StoreCard")?.Value == "True"));
             Assert.True(names.ContainsKey("StoreArt") && !names.ContainsKey("CornerArt"));
             var architecture = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
             Assert.Contains("右上角艺术图由 [StoreArt]", architecture);

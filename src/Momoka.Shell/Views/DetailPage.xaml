@@ -1153,7 +1153,7 @@
                     RowDefinitions="Auto,*">
 
                     <!-- 渐变末端贴住正文上沿并向上延伸5%，不改变纸面和内容的位置。 -->
-                    <Border x:Name="BodyPaper" Grid.Row="1" IsHitTestVisible="False" />
+                    <Border x:Name="BodyPaper" Grid.Row="1" Background="Transparent" IsHitTestVisible="False" />
 
                     <StackPanel
                         x:Name="HeroTail"
@@ -1391,7 +1391,8 @@
                              ItemsRepeater 自己回收，长季不会一次解码几十张图，收起来的那一种一张都不会解码。 -->
                         <StackPanel
                             x:Name="EpisodePanel"
-                            Style="{StaticResource EgBodyPanelStyle}"
+                            Style="{StaticResource EgStoreDetailCardStyle}"
+                            Background="{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.EpisodeVisibility, Mode=OneWay}">
                             <!-- 牌子右端那一格自 2026-11-02 起空着：用户令删掉集列表卡片右上角那颗季选择栏
                                  （牌子右端原来挂的就是它）。切季的能力没有跟着删 —— DetailViewModel.Seasons／
@@ -1407,13 +1408,13 @@
                                  换季本身改走「全部剧季」卡片进季页。切季的能力没有跟着删 ——
                                  DetailViewModel.Seasons／SelectedSeason 照旧，自检和探针还在驱动它。 -->
 
-                            <Border x:Name="EpisodePanelHeader">
+                            <Border x:Name="EpisodePanelHeader" Style="{StaticResource EgStoreDetailCardHeaderStyle}">
                                 <local:ShelfHead
                                 x:Name="EpisodeHead"
-                                ShowLines="True"
+                                StoreCard="True" VerticalAlignment="Center"
                                 Title="{x:Bind ViewModel.EpisodeShelf.Title, Mode=OneWay}" />
                             </Border>
-                            <StackPanel x:Name="EpisodePanelContent">
+                            <StackPanel x:Name="EpisodePanelContent" Style="{StaticResource EgStoreDetailCardContentStyle}">
                                 <ItemsRepeater
                                     x:Name="EpisodeList"
                                     local:VisibilityReveal.IsEnabled="True"
@@ -1455,28 +1456,21 @@
                              点得动（Hyperlink 是内联元素，绑不出来，见 DetailPage.PaintOtherInfo）。
 
                              2026-10-31 更早的用户令「删除媒体信息的折叠功能」：这张表是读的，不是要用户点开
-                             的，不再套 Expander。底色、边框和圆角沿用正文那几块板；标题走页面统一的
-                             ShelfHead（强调线 + 标题 + 通栏线），和「演职人员」那些牌子同一个样子。
-
-                             2026-10-31 用户反馈「这个标题为什么没其他卡片标题高」：标题本身已经是同一支
-                             20 号半粗（ShelfHead 的 EgSectionTitleStyle），看上去矮一截的是这一块的
-                             内边距 —— 原来取 16/10 是为了贴 Expander 的牌子，比别的正文板少一圈。
-                             改用 EgBodyPanelStyle 自带的 24 与同一档 10 的间距，标题那一行就和别的卡片
-                             一样高了。 -->
+                             的，不再套 Expander。标题与其他分区共用商店卡的标题样式和分隔线。
+                             2026-10-31 用户反馈标题高度不一致，保留和各卡相同的标题与正文内边距。 -->
                         <StackPanel
                             x:Name="InfoPanel"
                             local:VisibilityReveal.IsEnabled="True"
-                            Style="{StaticResource EgBodyPanelStyle}"
+                            Style="{StaticResource EgStoreDetailCardStyle}"
+                            Background="{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.InfoVisibility, Mode=OneWay}">
-                            <!-- 沉浸档同样收起强调条与通栏线：一块让开的板上不该只剩这一条线。 -->
-
-                            <Border x:Name="InfoPanelHeader">
+                            <Border x:Name="InfoPanelHeader" Style="{StaticResource EgStoreDetailCardHeaderStyle}">
                                 <local:ShelfHead x:Uid="DetailPage_InfoHead"
                                 x:Name="InfoHead"
-                                ShowLines="True"
+                                StoreCard="True" VerticalAlignment="Center"
                                 Title="其他信息" />
                             </Border>
-                            <StackPanel x:Name="InfoPanelContent">
+                            <StackPanel x:Name="InfoPanelContent" Style="{StaticResource EgStoreDetailCardContentStyle}">
                                 <TextBlock x:Uid="DetailPage_MediaInfoTitle"
                                     x:Name="MediaInfoTitle"
                                     Style="{StaticResource EgSubheadStyle}"
@@ -1512,15 +1506,16 @@
                         <StackPanel
                             x:Name="SeasonPanel"
                             local:VisibilityReveal.IsEnabled="True"
-                            Style="{StaticResource EgBodyPanelStyle}"
+                            Style="{StaticResource EgStoreDetailCardStyle}"
+                            Background="{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.SeasonShelfVisibility, Mode=OneWay}">
 
-                            <Border x:Name="SeasonPanelHeader">
+                            <Border x:Name="SeasonPanelHeader" Style="{StaticResource EgStoreDetailCardHeaderStyle}">
                                 <local:ShelfHead
-                                ShowLines="True"
+                                StoreCard="True" VerticalAlignment="Center"
                                 Title="{x:Bind ViewModel.SeasonShelf.Title, Mode=OneWay}" />
                             </Border>
-                            <StackPanel x:Name="SeasonPanelContent">
+                            <StackPanel x:Name="SeasonPanelContent" Style="{StaticResource EgStoreDetailCardContentStyle}">
                                 <local:ShelfStrip
                                     x:Name="SeasonRow"
                                     DragPaging="True"
@@ -1537,15 +1532,16 @@
                         <StackPanel
                             x:Name="CastPanel"
                             local:VisibilityReveal.IsEnabled="True"
-                            Style="{StaticResource EgBodyPanelStyle}"
+                            Style="{StaticResource EgStoreDetailCardStyle}"
+                            Background="{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.CastVisibility, Mode=OneWay}">
 
-                            <Border x:Name="CastPanelHeader">
+                            <Border x:Name="CastPanelHeader" Style="{StaticResource EgStoreDetailCardHeaderStyle}">
                                 <local:ShelfHead
-                                ShowLines="True"
+                                StoreCard="True" VerticalAlignment="Center"
                                 Title="{x:Bind ViewModel.CastShelf.Title, Mode=OneWay}" />
                             </Border>
-                            <StackPanel x:Name="CastPanelContent">
+                            <StackPanel x:Name="CastPanelContent" Style="{StaticResource EgStoreDetailCardContentStyle}">
                                 <local:ShelfStrip
                                     x:Name="CastRow"
                                     DragPaging="True"
@@ -1560,15 +1556,16 @@
                         <StackPanel
                             x:Name="SimilarPanel"
                             local:VisibilityReveal.IsEnabled="True"
-                            Style="{StaticResource EgBodyPanelStyle}"
+                            Style="{StaticResource EgStoreDetailCardStyle}"
+                            Background="{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.SimilarVisibility, Mode=OneWay}">
 
-                            <Border x:Name="SimilarPanelHeader">
+                            <Border x:Name="SimilarPanelHeader" Style="{StaticResource EgStoreDetailCardHeaderStyle}">
                                 <local:ShelfHead
-                                ShowLines="True"
+                                StoreCard="True" VerticalAlignment="Center"
                                 Title="{x:Bind ViewModel.SimilarShelf.Title, Mode=OneWay}" />
                             </Border>
-                            <StackPanel x:Name="SimilarPanelContent">
+                            <StackPanel x:Name="SimilarPanelContent" Style="{StaticResource EgStoreDetailCardContentStyle}">
                                 <local:ShelfStrip
                                     x:Name="SimilarRow"
                                     DragPaging="True"

@@ -138,6 +138,7 @@ internal sealed partial class ShellNavigationProbe
             if (_options.ProbeSections is { Count: 1 } cardOnly
                 && (cardOnly.Contains(ShellProbeSections.DetailCards) || cardOnly.Contains(ShellProbeSections.DetailLayout)))
             {
+                await CaseAsync("详情九张卡片的身份、样式和主题恢复", DetailCardLifetimeAsync, 60, section: ShellProbeSections.DetailCards);
                 await CaseAsync("商店媒体与订阅详情卡片、留白和恢复", StoreDetailCardsAsync, 90, section: ShellProbeSections.DetailCards, requiresPointer: true);
                 await CaseAsync("订阅详情剧情随图底和标语重排", SubscriptionOverviewWidthAsync, 30, section: ShellProbeSections.DetailCards);
                 await CaseAsync("商店详情左右下渐隐、右沿空隙、首卡避让与首字实屏", StoreDetailBackdropAsync, 90, section: ShellProbeSections.DetailCards);
@@ -567,6 +568,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("性能：真实诊断 UI 队列洪峰合并、拒绝与访问归属", PerformanceDiagnosticsAsync, 30, section: ShellProbeSections.Performance);
             await CaseAsync("资源：真实XAML封面解码预算、快速换片与队列响应", PerformanceCoverAsync, 30, section: ShellProbeSections.Performance);
             await CaseAsync("性能：真实设置滑块合并保存、失败重试与离页排空", PerformanceSettingsAsync, 30, section: ShellProbeSections.Performance);
+            await CaseAsync("详情九张卡片的身份、样式和主题恢复", DetailCardLifetimeAsync, 60, section: ShellProbeSections.DetailCards);
             await CaseAsync("商店媒体与订阅详情卡片、留白和恢复", StoreDetailCardsAsync, 90, section: ShellProbeSections.DetailCards, requiresPointer: true);
             await CaseAsync("订阅详情剧情随图底和标语重排", SubscriptionOverviewWidthAsync, 30, section: ShellProbeSections.DetailCards);
             await CaseAsync("商店详情左右下渐隐、右沿空隙、首卡避让与首字实屏", StoreDetailBackdropAsync, 90, section: ShellProbeSections.DetailCards);

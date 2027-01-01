@@ -12,7 +12,7 @@ public sealed partial class DetailPage
     private readonly Windows.UI.ViewManagement.AccessibilitySettings _actionAccessibility = new();
     private readonly Windows.UI.ViewManagement.UISettings _actionUiSettings = new();
     private readonly Dictionary<TextBlock, SolidColorBrush> _readingColors = [];
-    /// <summary>「其他信息」表里那两档墨（标签／值）；纸面档取主题的两支，沉浸档取压在图上那两支。</summary>
+    /// <summary>其他信息的标签与值使用不同主题色，高对比度统一使用系统前景。</summary>
     private readonly SolidColorBrush _infoLabelInk = new();
     private readonly SolidColorBrush _infoValueInk = new();
     private readonly List<FontIcon> _plainActionIcons = [];
@@ -28,7 +28,7 @@ public sealed partial class DetailPage
     {
         // 「已观看」图标颜色从 XAML 取初值；之后由 ApplyAppearance 在正常对比与高对比度之间换。
         _actionActiveInk = ((SolidColorBrush)Resources["EgActionActiveBrush"]).Color;
-        foreach (var strip in new[] { EpisodeStrip, SeasonRow, CastRow, SimilarRow })
+        foreach (var strip in BodyStrips)
             strip.ReadingChanged += QueueReadingColors;
         // 其他信息表里的行是回收着建的：新行建出来那一刻按当前那一套墨补一次（见 PaintInfoRowInk）。
         InfoTable.ElementPrepared += (_, args) => PaintInfoRowInk(args.Element);
@@ -154,17 +154,8 @@ public sealed partial class DetailPage
         QueueReadingColors();
     }
 
-    private void PaintBackdropReading()
-    {
-        // 2026-12-21 沉浸模式退役：「其他信息」卡片回到商店固定面色。
-        InfoPanel.Background = StoreCardMaterialSource.Background;
-        PaintInfoInk();
-        PaintReadingColors();
-    }
-
     /// <summary>
-    /// 沉浸档没有卡面垫着的「其他信息」：表里的标签和值、上面那行「媒体信息」小标题、底下那条其他信息
-    /// 都换成压在图上那套浅墨；纸面档回到主题自己的两支暗墨。
+    /// 标签和值共用页面的两支画刷。换主题时同时更新已经实现的行与后续回收的行。
     /// <para>
     /// 表里的行是回收着建的，所以两处都要：已经建出来的过一遍（<see cref="ItemsRepeater.TryGetElement"/>），
     /// 之后建出来的由 <see cref="ItemsRepeater.ElementPrepared"/> 接住（订阅在 <see cref="PrepareAppearance"/>）。
@@ -175,11 +166,10 @@ public sealed partial class DetailPage
         var forced = _actionAccessibility.HighContrast
             ? _actionUiSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
             : (Color?)null;
-        const bool scrim = false; // 沉浸档退役后「其他信息」只走主题墨色，高对比度仍让给系统前景。
-        _infoLabelInk.Color = forced ?? ResourceColor(scrim ? "EgOnScrimDimBrush" : "EgTextFaintBrush");
-        _infoValueInk.Color = forced ?? ResourceColor(scrim ? "EgOnScrimBrush" : "EgTextDimBrush");
+        _infoLabelInk.Color = forced ?? ResourceColor("EgTextFaintBrush");
+        _infoValueInk.Color = forced ?? ResourceColor("EgTextDimBrush");
 
-        if (scrim || forced is not null) MediaInfoTitle.Foreground = _infoValueInk;
+        if (forced is not null) MediaInfoTitle.Foreground = _infoValueInk;
         else MediaInfoTitle.ClearValue(TextBlock.ForegroundProperty);
 
         for (var index = 0; index < ViewModel.InfoRows.Count; index++)

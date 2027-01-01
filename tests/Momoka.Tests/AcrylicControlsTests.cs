@@ -175,22 +175,32 @@ internal static class AcrylicControlsTests
             Assert.Contains("EgOnScrimDataStyle", Source("Views/PosterCard.Caption.cs"));
             // 详情页：2026-12-21 沉浸模式退役，正文四条卡片带恒按纸面主题墨色渲染。
             var surfaces = Source("Views/DetailPage.Surfaces.cs");
+            var page = Read("Views/DetailPage.xaml");
             foreach (var strip in new[] { "EpisodeStrip", "SeasonRow", "CastRow", "SimilarRow" })
+            {
                 Assert.Contains(strip, surfaces);
-            Assert.Contains("strip.OnScrim = false;", surfaces);
+                Assert.Null(Named(page, strip).Attribute("OnScrim"));
+            }
+            Assert.Contains("new PropertyMetadata(false, OnScrimSwitched)", Source("Views/ShelfStrip.xaml.cs"));
+            Assert.DoesNotContain(".OnScrim =", surfaces);
             Assert.DoesNotContain("ViewModel.Showcase", surfaces);
         });
-        Test("详情沉浸：其他信息卡自带一块卡片底，表里的字仍是压图浅墨", () =>
+        Test("详情卡片：其他信息共用卡面与主题文字，高对比度由系统接管", () =>
         {
             var code = Source("Views/DetailPage.Appearance.cs");
             var surfaces = Source("Views/DetailPage.Surfaces.cs");
             // 2026-12-21 沉浸模式退役：其他信息卡固定走商店卡片层，正文面板也共用同一支商店卡面来源。
-            Assert.Contains("InfoPanel.Background = StoreCardMaterialSource.Background;", code);
-            Assert.Contains("panel.Background = StoreCardMaterialSource.Background;", surfaces);
+            Assert.Equal("{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}",
+                (string?)Named(Read("Views/DetailPage.xaml"), "InfoPanel").Attribute("Background"));
+            Assert.DoesNotContain("InfoPanel.Background =", code);
             Assert.DoesNotContain("_infoCardFill", surfaces);
             Assert.DoesNotContain("_panelFill", surfaces);
             // 卡面垫在底下，字照旧是压图那套浅墨；行是回收着建的，ElementPrepared 也要接住。
-            Assert.Contains("PaintInfoInk();", code);
+            Assert.Equal(2, surfaces.Split("PaintInfoInk();").Length);
+            Assert.Equal(2, surfaces.Split("PaintReadingColors();").Length);
+            Assert.Contains("forced ?? ResourceColor(\"EgTextFaintBrush\")", code);
+            Assert.Contains("forced ?? ResourceColor(\"EgTextDimBrush\")", code);
+            Assert.Contains("if (forced is not null) MediaInfoTitle.Foreground = _infoValueInk;", code);
             Assert.Contains("InfoTable.ElementPrepared += (_, args) => PaintInfoRowInk(args.Element);", code);
             Assert.Contains("EgOnScrimDimBrush", code);
             Assert.Contains("EgOnScrimBrush", code);
@@ -699,7 +709,12 @@ internal static class AcrylicControlsTests
             {
                 Assert.Equal("{ThemeResource EgCardFillBrush}",
                     (string?)Named(Read(view), "StoreCardMaterialSource").Attribute("Background"), view);
-                Assert.Contains("StoreCardMaterialSource.Background", Source(code), code);
+                var bound = Read(view).Descendants().Where(element =>
+                    element.Attribute("Background")?.Value == "{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}").ToList();
+                Assert.Equal(5, bound.Count, view);
+                if (view.Contains("MoviePilot", StringComparison.Ordinal))
+                    Assert.True(bound.Any(element => (string?)element.Attribute(X + "Name") == "HeroFacts"));
+                Assert.DoesNotContain("StoreCardMaterialSource.RegisterPropertyChangedCallback", Source(code));
             }
             var detail = Source("Views/DetailPage.Surfaces.cs");
             Assert.DoesNotContain("_panelFill", detail);

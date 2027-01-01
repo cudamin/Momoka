@@ -69,26 +69,9 @@ public sealed partial class ShelfHead : UserControl
         new PropertyMetadata(false, OnOfferChanged));
 
     /// <summary>
-    /// 标题前面那条短强调线和底下那条通栏线画不画。默认画；详情页最大化（沉浸版式）里都不画 ——
-    /// 2026-10-31 用户令「把线条去掉」：那一档纸面和面板都让开了，一条横贯整页的发丝线和标题前的一道色条
-    /// 压在模糊背景上就是没来由的线，参考图上那几行标题本来就是纯字。
-    /// <para>
-    /// 与 <see cref="OnScrim"/> 分开两支：那一支换的是颜色（压在图上用浅墨），这一支是「有没有」。
-    /// </para>
-    /// </summary>
-    public static readonly DependencyProperty ShowLinesProperty = DependencyProperty.Register(
-        nameof(ShowLines),
-        typeof(bool),
-        typeof(ShelfHead),
-        new PropertyMetadata(true, OnShowLinesChanged));
-
-    /// <summary>
     /// 标题底下那条通栏线画不画（2026-11-12 用户令「去掉主页媒体库标题下方的线条并收紧间距」）。默认画；
     /// 主页那几排不画 —— 商店那种样子是标题直接压在卡片上沿，一条横贯整页的发丝线在那儿只是一道多余的分隔。
-    /// <para>
-    /// 与 <see cref="ShowLines"/> 分开：那一支是「沉浸详情页一条线都不要」（强调线和通栏线一起收），
-    /// 这一支只收底下那条，标题前面那道短强调线照留 —— 用户点的是「标题下方的线条」。
-    /// </para>
+    /// 详情分区由 <see cref="StoreCard"/> 决定标题样式，同时收起强调线和通栏线。
     /// </summary>
     public static readonly DependencyProperty ShowRuleProperty = DependencyProperty.Register(
         nameof(ShowRule),
@@ -117,8 +100,8 @@ public sealed partial class ShelfHead : UserControl
 
     private void PaintLines()
     {
-        Accent.Visibility = ShowLines && !StoreCard ? Visibility.Visible : Visibility.Collapsed;
-        Rule.Visibility = ShowLines && ShowRule && !StoreCard ? Visibility.Visible : Visibility.Collapsed;
+        Accent.Visibility = !StoreCard ? Visibility.Visible : Visibility.Collapsed;
+        Rule.Visibility = ShowRule && !StoreCard ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>
@@ -199,24 +182,11 @@ public sealed partial class ShelfHead : UserControl
         set => SetValue(OnScrimProperty, value);
     }
 
-    /// <inheritdoc cref="ShowLinesProperty"/>
-    public bool ShowLines
-    {
-        get => (bool)GetValue(ShowLinesProperty);
-        set => SetValue(ShowLinesProperty, value);
-    }
-
     /// <inheritdoc cref="ShowRuleProperty"/>
     public bool ShowRule
     {
         get => (bool)GetValue(ShowRuleProperty);
         set => SetValue(ShowRuleProperty, value);
-    }
-
-    private static void OnShowLinesChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
-    {
-        var head = (ShelfHead)sender;
-        head.PaintLines();
     }
 
     private static void OnShowRuleChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)

@@ -1,7 +1,4 @@
 using System.Xml.Linq;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Momoka.Shell.Views;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -103,33 +100,43 @@ internal static class DetailSectionCardTests
             Assert.Contains("store.ActualHeight - page.ViewModel.StoreBackdropHeight", source);
             Assert.Contains("store.ActualWidth - page.ViewModel.StoreBackdropWidth", source);
         });
-        Test("商店详情卡：生产切换保留分区和内容身份、显隐及原模式留白", () =>
+        Test("九张卡片用真实页面检查缩放、换色、对象身份、主题替换与失败恢复", () =>
         {
-            foreach (var key in new[] { "EgStoreDetailCardStyle", "EgBodyPanelStyle", "EgStoreDetailCardHeaderStyle", "EgStoreDetailCardContentStyle" })
-                Application.Current.Resources[key] = new Style(key);
-            var head = new ShelfHead();
-            var header = new Border { Child = head };
-            var content = new StackPanel();
-            var item = new FrameworkElement();
-            content.Children.Add(item);
-            var panel = new StackPanel { Visibility = Visibility.Collapsed };
-            panel.Children.Add(header);
-            panel.Children.Add(content);
-            foreach (var store in new[] { true, false, true, false })
+            var root = Path.Combine(FindRoot(), "src", "Momoka.Shell");
+            var probe = File.ReadAllText(Path.Combine(root, "ShellNavigationProbe.DetailCards.cs"));
+            var suite = File.ReadAllText(Path.Combine(root, "ShellNavigationProbe.cs"));
+            Assert.Equal(2, suite.Split("DetailCardLifetimeAsync, 60, section: ShellProbeSections.DetailCards").Length - 1);
+            Assert.Equal(2, suite.Split("StoreDetailCardsAsync, 90, section: ShellProbeSections.DetailCards, requiresPointer: true").Length - 1);
+            Assert.Contains("await CheckAsync(page,", probe);
+            Assert.Contains("await CheckAsync(mp,", probe);
+            Assert.Contains("panels.SequenceEqual(names.Select", probe);
+            Assert.Contains("items.SequenceEqual(panels.SelectMany", probe);
+            Assert.Contains("contents.SequenceEqual(panels.SelectMany", probe);
+            Assert.Contains("info.Visible = visible;", probe);
+            Assert.Contains("ThemeHost.Apply(", probe);
+            Assert.Contains("source.Background = new SolidColorBrush", probe);
+            Assert.Contains("CheckFailure(owner, names);", probe);
+            Assert.Contains("panel.Background = null;", probe);
+            Assert.Contains("header.Padding = new Thickness(1);", probe);
+            Assert.Contains("Require(requests() == before", probe);
+            Assert.Contains("await SaveRenderAsync(owner,", probe);
+            Assert.False(File.Exists(Path.Combine(root, "Views", "DetailSectionCard.cs")));
+        });
+        Test("商店卡片不改变普通标题的默认线条和首页单独隐藏通栏线的约定", () =>
+        {
+            var views = Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views");
+            foreach (var file in new[] { "HomePage.xaml", "LibraryPage.xaml", "PersonPage.xaml",
+                "MoviePilotSubscriptionPosterWallView.xaml", "MoviePilotSubscriptionsView.xaml" })
             {
-                DetailSectionCard.Apply(panel, store, new Thickness(12), 16);
-                Assert.Equal(store ? "EgStoreDetailCardStyle" : "EgBodyPanelStyle", panel.Style!.Key);
-                Assert.Equal(store, head.StoreCard);
-                Assert.Equal(store ? VerticalAlignment.Center : VerticalAlignment.Stretch, head.VerticalAlignment);
-                Assert.Equal(store ? default : new Thickness(12), panel.Padding);
-                Assert.Equal(store ? 0d : 16d, panel.Spacing);
-                Assert.Equal(16d, content.Spacing);
-                Assert.Equal(store ? "EgStoreDetailCardHeaderStyle" : null, header.Style?.Key);
-                Assert.Equal(store ? "EgStoreDetailCardContentStyle" : null, content.Style?.Key);
-                Assert.Equal(Visibility.Collapsed, panel.Visibility);
-                Assert.True(ReferenceEquals(header, panel.Children[0]) && ReferenceEquals(content, panel.Children[1]));
-                Assert.True(ReferenceEquals(item, content.Children.Single()));
+                var heads = XDocument.Load(Path.Combine(views, file)).Descendants().Where(e => e.Name.LocalName == "ShelfHead").ToList();
+                Assert.True(heads.Count > 0 && heads.All(head => head.Attribute("StoreCard") is null), file);
+                if (file == "HomePage.xaml") Assert.Equal("False", heads.Single().Attribute("ShowRule")?.Value);
             }
+            var source = File.ReadAllText(Path.Combine(views, "ShelfHead.xaml.cs"));
+            Assert.Contains("new PropertyMetadata(false, OnStoreCardChanged)", source);
+            Assert.Contains("new PropertyMetadata(true, OnShowRuleChanged)", source);
+            Assert.Contains("ShowRule && !StoreCard", source);
+            Assert.DoesNotContain("ShowLinesProperty", source);
         });
         foreach (var page in new[] { ("DetailPage.xaml", new[] { "EpisodePanel", "InfoPanel", "SeasonPanel", "CastPanel", "SimilarPanel" }),
             ("MoviePilotSubscriptionPage.xaml", new[] { "SeasonPanel", "PeoplePanel", "RecommendationsPanel", "SimilarPanel" }) })
@@ -143,7 +150,19 @@ internal static class DetailSectionCardTests
                     Assert.True(HasCardStructure(panel), name);
                     Assert.True(panel.Attribute("Visibility") is not null);
                     Assert.True(panel.Attribute("Padding") is null && panel.Attribute("Spacing") is null,
-                        "模式切换留白只由生产帮助类写入，避免绑定后置覆盖");
+                        "外层留白只由卡片样式提供，避免写入后覆盖");
+                    Assert.Equal("{StaticResource EgStoreDetailCardStyle}", panel.Attribute("Style")?.Value);
+                    Assert.Equal("{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}", panel.Attribute("Background")?.Value);
+                    var header = panel.Elements().First();
+                    var content = panel.Elements().Last();
+                    var head = header.Elements().Single();
+                    Assert.Equal("{StaticResource EgStoreDetailCardHeaderStyle}", header.Attribute("Style")?.Value);
+                    Assert.Equal("{StaticResource EgStoreDetailCardContentStyle}", content.Attribute("Style")?.Value);
+                    Assert.Equal("True", head.Attribute("StoreCard")?.Value);
+                    Assert.Equal("Center", head.Attribute("VerticalAlignment")?.Value);
+                    Assert.Null(head.Attribute("ShowLines"));
+                    Assert.Equal(name == "SeasonPanel" && page.Item1 == "MoviePilotSubscriptionPage.xaml" ? "16" : null,
+                        content.Attribute("Spacing")?.Value);
                     var movedHead = new XElement(panel);
                     movedHead.Elements().First().Remove();
                     Assert.False(HasCardStructure(movedHead), "反例：标题移出可隐藏根必须被拒绝");
@@ -156,9 +175,18 @@ internal static class DetailSectionCardTests
             var styles = xml.Root!.Elements().Where(element => element.Name.LocalName == "Style" && element.Attribute(x + "Key") is not null)
                 .ToDictionary(element => (string)element.Attribute(x + "Key")!);
             Assert.Equal("{ThemeResource EgCardFillBrush}", Setter(styles["EgStoreDetailCardStyle"], "Background"));
+            foreach (var key in new[] { "BorderThickness", "Padding", "Spacing" })
+                Assert.Equal("0", Setter(styles["EgStoreDetailCardStyle"], key));
+            Assert.Equal("10", Setter(styles["EgStoreDetailCardContentStyle"], "Spacing"));
+            Assert.Equal("48", Setter(styles["EgStoreDetailCardHeaderStyle"], "MinHeight"));
+            Assert.Equal("24,10", Setter(styles["EgStoreDetailCardHeaderStyle"], "Padding"));
             Assert.Equal("0,0,0,1", Setter(styles["EgStoreDetailCardHeaderStyle"], "BorderThickness"));
             Assert.Equal("{ThemeResource DividerStrokeColorDefaultBrush}", Setter(styles["EgStoreDetailCardHeaderStyle"], "BorderBrush"));
             Assert.Equal("24", Setter(styles["EgStoreDetailCardContentStyle"], "Padding"));
+            var guide = File.ReadAllText(Path.Combine(FindRoot(), "docs", "前端一致性.md"));
+            Assert.Contains("九个分区直接引用共享样式", guide);
+            Assert.Contains("订阅季列表 Spacing 16", guide);
+            Assert.DoesNotContain("`DetailSectionCard`", guide);
         });
     }
 
