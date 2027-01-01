@@ -1,6 +1,4 @@
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Diagnostics;
 using Momoka.Playback;
 using Momoka.Shell.Interop;

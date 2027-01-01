@@ -1,6 +1,4 @@
 using System.Text.Json.Nodes;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Diagnostics;
 using Momoka.FnNas;
 using Momoka.Shell.Localization;

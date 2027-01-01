@@ -1,5 +1,3 @@
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Momoka.MoviePilot;
 using Momoka.Shell.Platform;
 using Momoka.Shell.ViewModels;

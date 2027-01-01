@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml;
 using Momoka.Shell.Presentation;
 using Momoka.Shell.ViewModels;
 

@@ -1,5 +1,3 @@
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Input;
 using Momoka.Emby;
 using Momoka.Shell.ViewModels;
 using Windows.System;
