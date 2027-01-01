@@ -71,14 +71,12 @@ internal sealed partial class ShellNavigationProbe
                     var overview = Get<StackPanel>(page, "OverviewPanel");
                     var pickers = Get<StackPanel>(page, "PickerPanel");
                     var changes = 0;
-                    page.ViewModel.PropertyChanged += (_, e) =>
+                    tail.SizeChanged += (_, e) =>
                     {
-                        if (e.PropertyName != nameof(ViewModels.DetailViewModel.TailIntrinsic)) return;
                         changes++;
                         if (changes < 180)
                             Log.Debug("详情缩放探针", $"{artwork} #{changes}: 宽 {page.ViewModel.PageWidth:0.###}，"
-                                + $"内容 {page.ViewModel.TailIntrinsic:0.#####}，收 {page.ViewModel.Squeeze:0.##}，"
-                                + $"尾 {tail.ActualHeight:0.#####}，垫 {tail.Padding.Top:0.#####}，"
+                                + $"尾 {e.NewSize.Height:0.#####}，垫 {tail.Padding.Top:0.#####}，"
                                 + $"距 {tail.Spacing:0.#####}，面板 {pickers.Padding.Top:0.#####}/{overview.Padding.Top:0.#####}");
                     };
                     await UntilAsync(() => page.IsReady);
@@ -175,29 +173,32 @@ internal sealed partial class ShellNavigationProbe
                     Require(measured == 130 && narrowSeen && wideSeen, $"{item.Type} {artwork} 连续缩放没有真正跨过宽窄断点");
                     await ResizeResponsiveAsync(page, 1280, 900);
                     await LayoutAsync(page);
-                    var settledChanges = changes;
+                    var settled = Measure();
                     for (var settle = 0; settle < 12; settle++)
                     {
                         await Task.Delay(16);
                         page.UpdateLayout();
+                        StoreDetailTailProbeEvidence.RequireStable(settled, Measure());
+                        StoreDetailTailProbeEvidence.RequireSpacing(tail.Spacing, pickers.Padding.Top, pickers.Padding.Bottom);
+                        Require(Same(tail.Margin, default) && overview.Padding.Top == 2,
+                            $"{item.Type} {artwork} 内容或留白在窗口停止后发生变化");
                     }
-                    Require(changes == settledChanges, $"{item.Type} {artwork} 窗口停止后内容高仍在反复更新");
-                    // 固定窗口下，内容高不能混入响应式父级留白的取整误差。
-                    var intrinsic = new[] { pickers, Get<StackPanel>(page, "CompactBlock"), overview }
+                    // 直接量可见子项，避开 WinUI 对父级内边距与实际高度分别取整带来的误差。
+                    StoreDetailTailProbeEvidence.Frame Measure() => new(changes, tail.ActualHeight,
+                        new[] { pickers, Get<StackPanel>(page, "CompactBlock"), overview }
                         .Where(panel => panel.Visibility == Visibility.Visible)
                         .Sum(panel =>
                         {
                             var children = panel.Children.Where(child => child.Visibility == Visibility.Visible).ToList();
                             return children.Sum(child => child.DesiredSize.Height)
                                 + Math.Max(0, children.Count - 1) * panel.Spacing;
-                        });
-                    Require(Math.Abs(page.ViewModel.TailIntrinsic - intrinsic) < 0.01,
-                        $"{item.Type} {artwork} 尾部内容混入留白取整误差：{page.ViewModel.TailIntrinsic:0.#####} 对 {intrinsic:0.#####}");
+                        }));
+                    RequireDisabledStoreTail(page);
                     Require(double.IsFinite(page.ViewModel.HeroHeight) && page.ViewModel.HeroHeight > 0,
                         $"{artwork} 缩放后头部尺寸无效");
                     Require(Math.Abs(tail.ActualWidth - page.ViewModel.PageWidth) < 1,
                         $"{artwork} 缩放后尾部宽度没有跟上视口");
-                    readings.Add($"{item.Type} {artwork}: {measured} 次窗口缩放后布局完成，缩放用时 {elapsed.ElapsedMilliseconds} ms，尾部内容更新 {changes} 次，"
+                    readings.Add($"{item.Type} {artwork}: {measured} 次窗口缩放后布局完成，缩放用时 {elapsed.ElapsedMilliseconds} ms，尾部实际尺寸更新 {changes} 次，"
                         + $"改窗 {windowTime.ElapsedMilliseconds}、同步布局 {layoutTime.ElapsedMilliseconds}、让出队列 {queueTime.ElapsedMilliseconds} 毫秒，等布局通知 {layoutWaits} 次；{buttons.Detail}");
                     File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-resize.txt"), readings);
                     if (artwork == "poster") await SaveProbeScreenAsync($"detail-resize-{item.Type}-1280.png");

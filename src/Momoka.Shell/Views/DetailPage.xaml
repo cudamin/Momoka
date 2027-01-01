@@ -584,7 +584,7 @@
                              右边」—— 带子底下那一行退役，带高从此由这一叠内容加两道留白给）、右上角那张
                              艺术图。
                              <b>这一行是 Auto，不许是 *。</b>这一格的高写在 HeroLayout 上（常态 352，那一叠
-                             长过海报时按实测长；窗口窄下来时两道留白按 Squeeze 收，带子收到 328），* 行会把
+                             长过海报时按实测长；窗口窄下来时跟随封面和文本重排），* 行会把
                              「带高减掉别的」当作可用高度分给这一叠 —— 而那一叠里
                              的下拉是全页唯一一个「给多高就认多高」的孩子（ComboBox 的模板按可用高度收自己的期望
                              高度），于是音频那个下拉被压成半截、量出来的 StackRoom 又是压小了的数，带高跟着
@@ -1441,18 +1441,11 @@
                         SizeChanged="OnHeroTailSizeChanged">
                     <!-- 这里从前也包着一层 Viewbox（同 HeroLayout 那层的来历）：缩放恒为 1 之后它只余变换
                          祖先一件事，紧凑版式的文件选项下拉也在它下面，一并拆掉（2026-09-12）。
-                         Margin 是集页宽版式那一道提拉（2026-11-02）：封面比片名那一叠高时，带子底下多出来的
-                         那一截原本全落在剧情说明头上；负的上边距把这一整段提上去，说明的第一行落在左侧封面
-                         实测的下沿那条线上（「不要固定间距，以封面下沿为准」），封面下沿不够低时才退回「剩余
-                         x 分钟」底下 32。提上来的那一段画在板的上半截前面（同一个画刷），尾部自己的高跟着
-                         少同样多 —— 板底和纸面跟着内容收（「自动剪裁下方空位」）。别的页面／紧凑版式是 0，
-                         一个像素不动。见 DetailViewModel.TailMargin。 -->
+                         简介进入商店头部后，尾部按当前可见的文件选项自然测量。 -->
                     <StackPanel
                         x:Name="TailContent"
                         Width="{x:Bind ViewModel.HeroLayoutWidth, Mode=OneWay}"
-                        Margin="{x:Bind ViewModel.TailMargin, Mode=OneWay}"
                         Padding="{x:Bind ViewModel.TailInset, Mode=OneWay}"
-                        SizeChanged="OnTailContentSizeChanged"
                         Spacing="{x:Bind ViewModel.TailSpacing, Mode=OneWay}">
 
                         <!-- 三个文件选项下拉刻意不撑满整行：撑满会读成表格的一行，而 Header 是前缀不是列标题。
@@ -1727,11 +1720,7 @@
                              这是压在图上的最后一块：用户画的那条红线就在它的下沿，往下才换成主题的纸色。所以它的
                              位置是自检要读的一个数（BodySeal：纸的上沿必须紧跟在这一块底下，只隔尾部那 8 的余量），
                              它有没有框也在那儿读（Rings）。展开简介、下拉显隐、窗口换宽都会挪动这条线，挪完由
-                             OnHeroTailSizeChanged 重画标题栏那一条。
-
-                             集页的宽版式上这一块被 TailContent 的负边距提上去（2026-11-02）：说明的第一行落在
-                             左侧封面实测的下沿那条线上；底下收成 8 —— 加上尾部最后那一格 CardTailGap 的 16，
-                             字到板底还是 24，而那 16 同时把板底那两个圆角撑了出来。「自动剪裁下方空位」。 -->
+                             OnHeroTailSizeChanged 重画标题栏那一条。 -->
                         <StackPanel
                             x:Name="OverviewPanel"
                             Style="{StaticResource EgBodyPanelStyle}"

@@ -7,6 +7,26 @@ internal static class StoreDetailTailProbeEvidenceTests
 {
     internal static void Register()
     {
+        Test("商店尾部探针：外框不动但内容变化、反复往返和失效读数都要拦截", () =>
+        {
+            var start = new StoreDetailTailProbeEvidence.Frame(6, 86, 36);
+            StoreDetailTailProbeEvidence.RequireStable(start, start);
+            StoreDetailTailProbeEvidence.RequireStable(start, start with { Content = 36.005 });
+            foreach (var broken in new[]
+            {
+                start with { Changes = 8 },
+                start with { Height = 87 },
+                start with { Content = 36.02 },
+                start with { Content = double.NaN },
+                start with { Height = double.PositiveInfinity }
+            }) Assert.Throws<InvalidOperationException>(() => StoreDetailTailProbeEvidence.RequireStable(start, broken));
+        });
+        Test("商店尾部探针：电影、剧和季拒绝误用紧凑间距、下边距错位或无效读数", () =>
+        {
+            StoreDetailTailProbeEvidence.RequireSpacing(12, 24, 24);
+            foreach (var (gap, top, bottom) in new[] { (8d, 24d, 24d), (12, 8, 24), (12, 24, 8), (12, 24, double.NaN) })
+                Assert.Throws<InvalidOperationException>(() => StoreDetailTailProbeEvidence.RequireSpacing(gap, top, bottom));
+        });
         Test("商店尾部探针：短内容、有预告、窄窗与内容更高的准确补高均通过", () =>
         {
             StoreDetailTailProbeEvidence.Require(Reading());

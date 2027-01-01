@@ -311,7 +311,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 用户令「去掉商店模式导演哪一行，把导演添加到演职人员列表里，排第一个」），沉浸模式照旧。
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DirectorsVisibility), nameof(OverviewVisibility), nameof(TailMargin))]
+    [NotifyPropertyChangedFor(nameof(DirectorsVisibility), nameof(OverviewVisibility))]
     public partial string? Directors { get; set; }
 
     [ObservableProperty]
@@ -326,7 +326,7 @@ public sealed partial class DetailViewModel : PageViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StillVisibility))]
     [NotifyPropertyChangedFor(nameof(CoverPlayVisibility))]
-    [NotifyPropertyChangedFor(nameof(CoverShadeVisibility), nameof(TailInset))]
+    [NotifyPropertyChangedFor(nameof(CoverShadeVisibility))]
     public partial ImageSource? StillImage { get; set; }
 
     /// <summary>
@@ -345,7 +345,7 @@ public sealed partial class DetailViewModel : PageViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StillVisibility))]
     [NotifyPropertyChangedFor(nameof(CoverPlayVisibility))]
-    [NotifyPropertyChangedFor(nameof(CoverShadeVisibility), nameof(TailInset))]
+    [NotifyPropertyChangedFor(nameof(CoverShadeVisibility))]
     public partial bool StillPending { get; set; }
 
     /// <summary>
@@ -370,7 +370,7 @@ public sealed partial class DetailViewModel : PageViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CornerVisibility), nameof(StoreCornerArtVisibility), nameof(StoreArtWidth),
         nameof(HeroContent), nameof(HeroRoom), nameof(HeroLayoutHeight), nameof(HeroHeight),
-        nameof(StoreAmbientHeight), nameof(Squeeze))]
+        nameof(StoreAmbientHeight))]
     public partial ImageSource? CornerImage { get; set; }
 
     /// <summary>
@@ -397,7 +397,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </para>
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsCompact), nameof(Narrow), nameof(Squeeze),
+    [NotifyPropertyChangedFor(nameof(IsCompact),
         nameof(HeroLayoutWidth), nameof(BackdropShown), nameof(HeroLayoutHeight), nameof(HeroHeight),
         nameof(StoreAmbientHeight), nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight),
         nameof(PaperMinHeight), nameof(PictureHeight), nameof(HeroArtVisibility), nameof(HeroPlainVisibility),
@@ -409,7 +409,7 @@ public sealed partial class DetailViewModel : PageViewModel
         nameof(SheetSpacing), nameof(BodyPanelPadding), nameof(ShowShelfLines), nameof(ColumnPickersVisibility),
         nameof(PickersVisibility), nameof(VideoLineVisibility), nameof(ColumnVideoVisibility),
         nameof(HeroContentAlignment), nameof(ColumnActionsVisibility), nameof(WideProgressVisibility),
-        nameof(TailMargin), nameof(CardTailGapHeight), nameof(StoreBackdropHeight), nameof(StoreAmbientHeight),
+        nameof(CardTailGapHeight), nameof(StoreBackdropHeight), nameof(StoreAmbientHeight),
         nameof(StoreTextWidth), nameof(StoreHeroWidth), nameof(StoreBackdropWidth),
         nameof(StoreCornerArtVisibility), nameof(StoreArtMargin), nameof(StoreArtWashHeight))]
     [NotifyPropertyChangedFor(nameof(StorePreviewMargin))]
@@ -812,13 +812,11 @@ public sealed partial class DetailViewModel : PageViewModel
         // 那两处的通知一次都不会来。
         AnnounceHeroHeights();
         AnnounceLayout(nameof(TailMinHeight), nameof(PaperMinHeight));
-        // 「这一页是不是电影/剧/季」也是沉浸版式（Showcase）和窄窗紧凑（Squeeze）的一句话；从一集翻到一部剧时
-        // HeroArt 和视口可能一个字没改，那两处的通知一次都不会来。TailMinHeight / PaperMinHeight 读它，一并重喊。
-        AnnounceLayout(nameof(Narrow), nameof(Squeeze), nameof(HeroContent),
-            nameof(TailSpacing), nameof(TailPanelPadding));
+        // 单集详情应用时即使宽度没变，也要从首载留白切换到正式间距。
+        AnnounceLayout(nameof(HeroContent), nameof(TailSpacing), nameof(TailPanelPadding));
         AnnounceSheetLayout();
         AnnounceLayout(nameof(PictureHeight), nameof(HeroInset), nameof(TailInset),
-            nameof(HeroCardTopMargin), nameof(HeroCardBottomMargin), nameof(TailMargin),
+            nameof(HeroCardTopMargin), nameof(HeroCardBottomMargin),
             nameof(OverviewPanelPadding), nameof(CardTailGapHeight), nameof(HeroRoom));
 
         // 集页那块面板、以及它替掉的两层（头图的底色和带子下沿的罩子），三句判据里都有一句是「这一页是不是

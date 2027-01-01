@@ -487,7 +487,7 @@ public sealed partial class DetailViewModel : PageViewModel
     // ---------------------------------------------------------------- 正文
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OverviewVisibility), nameof(TailMargin), nameof(ReadMoreVisibility))]
+    [NotifyPropertyChangedFor(nameof(OverviewVisibility), nameof(ReadMoreVisibility))]
     public partial string? Overview { get; set; }
 
     /// <summary>

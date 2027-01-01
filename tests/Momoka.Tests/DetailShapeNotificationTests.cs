@@ -10,6 +10,64 @@ internal static partial class DetailActionReadinessTests
     private static void RegisterShapeTests(Assembly assembly, string root)
     {
         RegisterCornerLimitTests(assembly, root);
+        Test("详情尾部：尺寸由控件直接排版，留白不依赖封面下沿、尾部尺寸和高度回写", () =>
+        {
+            using var f = new Fixture(assembly, root, Shape.Episode);
+            Await(f.Load());
+            var model = f.Vm.GetType();
+            foreach (var retired in new[] { "TailIntrinsic", "CoverBottom", "TailMargin" })
+                Assert.Null(model.GetProperty(retired, Members));
+            var notices = new List<string>();
+            ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, e) => notices.Add(e.PropertyName ?? "");
+            model.GetProperty("PageWidth")!.SetValue(f.Vm, 360d);
+            Assert.True(notices.Contains("TailSpacing") && notices.Contains("TailPanelPadding"));
+            notices.Clear();
+            model.GetProperty("Viewport")!.SetValue(f.Vm, 635d);
+            model.GetProperty("StackRoom")!.SetValue(f.Vm, 286d);
+            Assert.True(notices.Contains("BodyMinHeight") && notices.Contains("HeroHeight"));
+            foreach (var name in new[] { "TailSpacing", "TailPanelPadding", "TailInset", "HeroInset", "TailMargin" })
+                Assert.False(notices.Contains(name), name);
+        });
+        Test("详情尾部：四类条目在首载、连续缩放和恢复后只按当前宽度排版，不重读服务器", () =>
+        {
+            foreach (var shape in Enum.GetValues<Shape>())
+            {
+                using var f = new Fixture(assembly, root, shape);
+                var model = f.Vm.GetType();
+                var width = model.GetProperty("PageWidth")!;
+                var viewport = model.GetProperty("Viewport")!;
+                var stack = model.GetProperty("StackRoom")!;
+                var compactFloor = DetailHero.CompactFloor;
+                foreach (var loaded in new[] { false, true })
+                {
+                    if (loaded) Await(f.Load());
+                    var target = f.Get("PlayTarget");
+                    var requests = f.Transport.TotalRequests;
+                    foreach (var size in new[] { 0d, 1280, compactFloor, compactFloor - 1, 360, 1440, 1200, 1280 })
+                    {
+                        width.SetValue(f.Vm, size);
+                        var compact = shape == Shape.Episode && size > 0 && size < compactFloor;
+                        var ratio = !loaded && !compact && shape == Shape.Episode
+                            ? Math.Round(DetailHero.Narrow(size), 2) : 0;
+                        var spacing = compact ? 8 : 12 - 6 * ratio;
+                        var padding = compact ? 8 : 24 - 16 * ratio;
+                        foreach (var height in new[] { 450d, 2400, 450 })
+                        {
+                            viewport.SetValue(f.Vm, height);
+                            stack.SetValue(f.Vm, height / 3);
+                            Assert.Equal(compact, (bool)f.Get("IsCompact")!, $"{shape} {size} loaded={loaded}");
+                            Assert.Equal(spacing, (double)f.Get("TailSpacing")!);
+                            var panel = f.Get("TailPanelPadding")!;
+                            foreach (var side in new[] { "Top", "Bottom", "Left", "Right" })
+                                Assert.Equal(side is "Top" or "Bottom" ? padding : 24d,
+                                    (double)panel.GetType().GetProperty(side)!.GetValue(panel)!);
+                            Assert.True(ReferenceEquals(target, f.Get("PlayTarget")));
+                        }
+                    }
+                    Assert.Equal(requests, f.Transport.TotalRequests);
+                }
+            }
+        });
         Test("简洁详情：没有背景图时回退艺术图档，有图时等待解码且不改显式偏好", () =>
         {
             using var f = new Fixture(assembly, root, Shape.Movie);
@@ -490,8 +548,9 @@ internal static partial class DetailActionReadinessTests
                 Assert.True((bool)f.Get("HeroCardShown")!);
                 Assert.Equal("Top", f.Get("HeroContentAlignment")!.ToString());
                 Assert.Equal(0d, (double)f.Get("TailMinHeight")!);
-                foreach (var name in new[] { "HeroCardShown", "HeroCardVisibility", "HeroInset", "TailInset", "TailMargin", "HeroLayoutHeight", "SheetPadding", "ColumnVideoVisibility", "ColumnPickersVisibility" })
+                foreach (var name in new[] { "HeroCardShown", "HeroCardVisibility", "HeroInset", "TailInset", "TailSpacing", "TailPanelPadding", "HeroLayoutHeight", "SheetPadding", "ColumnVideoVisibility", "ColumnPickersVisibility" })
                     Assert.True(notices.Contains(name), "同页外观刷新没有通知：" + name);
+                Assert.False(notices.Contains("TailMargin"), "不应再通知已经固定的尾部外边距");
                 Assert.True(ReferenceEquals(target, f.Get("PlayTarget")), "外观刷新改变播放目标");
                 Set("PageWidth", 760d);
                 Assert.False((bool)f.Get("BackdropShown")!);

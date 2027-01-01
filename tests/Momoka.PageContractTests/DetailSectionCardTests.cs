@@ -53,7 +53,20 @@ internal static class DetailSectionCardTests
             Assert.Contains("view.PageWidth < DetailHero.StoreWideFloor", source);
             Assert.Contains("view.PageWidth >= DetailHero.StoreWideFloor", source);
             Assert.Contains("Math.Abs(actual.Left - inset) < 1 && Math.Abs(actual.Right - inset) < 1", source);
-            Assert.Contains("changes == settledChanges", source);
+            Assert.Contains("tail.SizeChanged +=", source);
+            Assert.Contains("Measure() => new(changes, tail.ActualHeight,", source);
+            Assert.Contains("children.Sum(child => child.DesiredSize.Height)", source);
+            Assert.Contains("StoreDetailTailProbeEvidence.RequireStable(settled, Measure())", source);
+            foreach (var probe in new[] { source, File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.DetailArtwork.cs")) })
+                Assert.Contains("StoreDetailTailProbeEvidence.RequireSpacing(tail.Spacing, pickers.Padding.Top, pickers.Padding.Bottom)", probe);
+            Assert.Contains("RequireDisabledStoreTail(page)", source);
+            var page = XDocument.Load(Path.Combine(shell, "Views/DetailPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var tail = page.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "TailContent");
+            Assert.Null(tail.Attribute("SizeChanged"));
+            Assert.Null(tail.Attribute("Margin"));
+            Assert.Equal("{x:Bind ViewModel.TailInset, Mode=OneWay}", tail.Attribute("Padding")!.Value);
+            Assert.Equal("{x:Bind ViewModel.TailSpacing, Mode=OneWay}", tail.Attribute("Spacing")!.Value);
             var resize = source.IndexOf("ResizeProbeClient(width, height, discardOldPixels: true);", StringComparison.Ordinal);
             var sync = source.IndexOf("_window.SynchronizeContentLayout();", StringComparison.Ordinal);
             var yield = source.IndexOf("if (step % 4 == 0", StringComparison.Ordinal);

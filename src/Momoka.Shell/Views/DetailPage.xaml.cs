@@ -1967,79 +1967,16 @@ public sealed partial class DetailPage : Page, IShellContent
     private void OnHeroStackSizeChanged(object sender, SizeChangedEventArgs e)
     {
         ViewModel.StackRoom = HeroStack.ActualHeight;
-        MeasureCoverBottom();
         // 商店档封面跟到主播放键下沿：这一栏的实测高变了，封面那一段的终点也可能变了（见 MeasureStoreCover）。
         MeasureStoreCover();
-        // 沉浸宽版式：多出来那一截摊到各行间距上、操作那排键仍贴封面下沿（见 DetailPage.LayoutHeroColumn）。
         LayoutHeroColumn();
         QueueReadingColors();
     }
 
     private void OnCoverSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        MeasureCoverBottom();
         LayoutHeroColumn();
         QueueReadingColors();
-    }
-
-    /// <summary>
-    /// 左侧封面的下沿量给视图模型 —— 尾部那次提拉拿它兜住「剧情说明第一行不高于封面最下方」（2026-11-02）。
-    /// <para>
-    /// 量的是 <c>PosterStill</c> 在带子坐标系里的下沿，不是「上留白加封面高」：那一格在行里靠垂直居中站
-    /// （按钮撑满整行，封面按自己的高居中），片名那一叠比封面高时封面会往下让半个差值 —— 算出来的下沿会比
-    /// 屏上的高一截。片名那一叠的高变了会走 <see cref="OnHeroStackSizeChanged"/>，封面自己的尺寸或显隐变了
-    /// 会走 <see cref="OnCoverSizeChanged"/>，两处都来这里重报一次。
-    /// </para>
-    /// </summary>
-    private void MeasureCoverBottom()
-    {
-        if (!ViewModel.HeroCardShown || PosterStill.Visibility != Visibility.Visible
-            || PosterStill.XamlRoot is null || PosterStill.ActualWidth <= 0 || PosterStill.ActualHeight <= 0)
-        {
-            ViewModel.CoverBottom = 0;
-            return;
-        }
-
-        var box = PosterStill.TransformToVisual(HeroBand)
-            .TransformBounds(new Rect(0, 0, PosterStill.ActualWidth, PosterStill.ActualHeight));
-        ViewModel.CoverBottom = box.Bottom;
-    }
-
-    /// <summary>
-    /// 尾部那一段（文件选项、操作那排键、剧情说明）的<em>内容</em>要占多高 —— 「剧情说明快掉出背景图了没有」
-    /// 的自变量，见 <see cref="DetailHero.Fit"/>。
-    /// <para>
-    /// 量 <c>TailContent</c> 而不是 <c>HeroTail</c>：后者带一个「补满第一屏」的下限（<c>TailMinHeight</c>），
-    /// 内容短的时候量出来的是视口，拿它去算「还差多少」永远算不出差。这一叠只是竖着排、不拉伸，ActualHeight
-    /// 就是它自己要的高。
-    /// </para>
-    /// <para>
-    /// 直接累加每块面板里面的内容期望高度与固定的内部间距，不读回响应式外边距或内边距。
-    /// WinUI 会把整段 ActualHeight 取整到物理像素，但 Padding 保留小数；拿整段高度反扣 Padding，
-    /// 取整误差仍随 Squeeze 改变，再回写留白就可能在两个值之间循环，拖边框时最终触发布局循环异常。
-    /// 子元素的 DesiredSize 已包含自己的 Margin，且竖向 StackPanel 按无限高度测量孩子，父级竖留白
-    /// 不会改变这些内容高度。电影、剧、季与集页共用这一条测量路径。
-    /// </para>
-    /// </summary>
-    private void OnTailContentSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var panels = new[] { PickerPanel, CompactBlock, OverviewPanel }
-            .Where(panel => panel.Visibility == Visibility.Visible)
-            .ToList();
-
-        var intrinsic = 0d;
-        foreach (var panel in panels)
-        {
-            var count = 0;
-            foreach (var child in panel.Children)
-            {
-                if (child.Visibility != Visibility.Visible) continue;
-                intrinsic += child.DesiredSize.Height;
-                count++;
-            }
-            intrinsic += Math.Max(0, count - 1) * panel.Spacing;
-        }
-        ViewModel.TailIntrinsic = intrinsic;
     }
 
     /// <summary>
