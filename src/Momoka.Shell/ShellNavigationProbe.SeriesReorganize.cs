@@ -56,19 +56,51 @@ internal sealed partial class ShellNavigationProbe
     private async Task CloseMoviePilotDialogAsync(ContentDialog? dialog, Task? showing)
     {
         if (showing is null) return;
-        if (!showing.IsCompleted && dialog is not null)
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var phases = new List<string>();
+        void Mark(string phase) => phases.Add($"{watch.ElapsedMilliseconds} ms {phase}");
+        void Closing(ContentDialog sender, ContentDialogClosingEventArgs args) => Mark($"closing cancel={args.Cancel} result={args.Result}");
+        void Closed(ContentDialog sender, ContentDialogClosedEventArgs args) => Mark($"closed result={args.Result}");
+        if (dialog is not null)
         {
-            // 提交中 Closing 会拒绝 Hide，等待匿名服务完成，不能绕过写保护。
-            await UntilAsync(() => showing.IsCompleted || (dialog switch
-            {
-                MoviePilotReorganizeDialog form => !Get<bool>(form, "_submitting"),
-                { Content: MoviePilotSubscriptionEditor editor } => !editor.ViewModel.Working,
-                _ => true
-            }));
-            if (!showing.IsCompleted) dialog.Hide();
+            dialog.Closing += Closing;
+            dialog.Closed += Closed;
         }
-        await showing.WaitAsync(MoviePilotDialogTimeout);
-        if (dialog is not null) await UntilAsync(() => !DialogsFor(_root.XamlRoot).Contains(dialog));
+        try
+        {
+            Mark($"start type={dialog?.GetType().Name} task={showing.Status} loaded={dialog?.IsLoaded}");
+            if (!showing.IsCompleted && dialog is not null)
+            {
+                // 提交中 Closing 会拒绝 Hide，等待匿名服务完成，不能绕过写保护。
+                await UntilAsync(() => showing.IsCompleted || (dialog switch
+                {
+                    MoviePilotReorganizeDialog form => !Get<bool>(form, "_submitting"),
+                    { Content: MoviePilotSubscriptionEditor editor } => !editor.ViewModel.Working,
+                    _ => true
+                }));
+                Mark("submission-settled");
+                if (!showing.IsCompleted) dialog.Hide();
+                Mark($"hide-returned task={showing.Status} loaded={dialog.IsLoaded}");
+            }
+            await showing.WaitAsync(MoviePilotDialogTimeout);
+            Mark("show-task-complete");
+            if (dialog is not null) await UntilAsync(() => !DialogsFor(_root.XamlRoot).Contains(dialog));
+            Mark("popup-removed");
+        }
+        catch (TimeoutException error)
+        {
+            throw new TimeoutException("MoviePilot 弹窗关闭超时：" + string.Join("；", phases), error);
+        }
+        finally
+        {
+            if (dialog is not null)
+            {
+                dialog.Closing -= Closing;
+                dialog.Closed -= Closed;
+            }
+            Mark($"finish task={showing.Status} loaded={dialog?.IsLoaded}");
+            File.AppendAllLines(Path.Combine(_options.Paths.LogDirectory, "mp-dialog-close.txt"), phases);
+        }
     }
 
     private async Task MoviePilotSeriesReorganizeAsync()

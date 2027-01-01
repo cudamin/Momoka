@@ -134,6 +134,17 @@ internal sealed partial class ShellNavigationProbe
                 // 每轮 240 个真实帧间隔只是如实记账，不在这里判帧率；整机被外部任务拖慢时单轮可到十几秒，
                 // 给 30 秒避免把环境卡顿记成超时，真正的卡死仍会超时并由外层时限兜底。
                 try { await done.Task.WaitAsync(TimeSpan.FromSeconds(30)); }
+                catch (TimeoutException error)
+                {
+                    done.TrySetResult(true);
+                    await WritePerformanceEvidenceAsync("motion-browse-timeout.json", new
+                    {
+                        pass, intervals, offsets, feedback, farthest, peakContainers = peak,
+                        elapsedMs = started == 0 ? 0 : Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+                        scroll.VerticalOffset, state = scroll.State.ToString(), host = ProbeHostState(scroll)
+                    });
+                    throw new TimeoutException($"千片库第 {pass} 轮仅采到 {intervals.Count}/240 个帧间隔，偏移 {scroll.VerticalOffset:0.0}，状态 {scroll.State}；{ProbeHostState(scroll)}", error);
+                }
                 finally
                 {
                     CompositionTarget.Rendering -= Render;
