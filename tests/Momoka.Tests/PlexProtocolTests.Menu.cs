@@ -548,8 +548,15 @@ internal static partial class PlexProtocolTests
         Test("Plex 播放队列：随机播放可复现且不修改原序列", () =>
         {
             var source = Enumerable.Range(1, 12).Select(index => new EmbyItem { Id = index.ToString(), Type = EmbyItemType.Episode }).ToArray();
+            Assert.Throws<ArgumentNullException>(() => PlexPlayQueue.Shuffle(source, null!));
+            Assert.Throws<ArgumentNullException>(() => PlexPlayQueue.Shuffle(null!, new Random(42)));
+            Assert.Equal(0, PlexPlayQueue.Shuffle([], new Random(42)).Count);
+            var duplicate = PlexPlayQueue.Shuffle([source[0], source[0], source[1]], new Random(42));
+            Assert.Equal(2, duplicate.Count(item => ReferenceEquals(item, source[0])));
+            Assert.Equal(1, duplicate.Count(item => ReferenceEquals(item, source[1])));
             var first = PlexPlayQueue.Shuffle(source, new Random(42));
             var second = PlexPlayQueue.Shuffle(source, new Random(42));
+            Assert.Equal("7,4,6,1,3,12,8,10,5,11,2,9", string.Join(',', first.Select(item => item.Id)));
             Assert.Equal(string.Join(',', first.Select(item => item.Id)), string.Join(',', second.Select(item => item.Id)));
             Assert.Equal(string.Join(',', source.Select(item => item.Id)), string.Join(',', Enumerable.Range(1, 12).Select(index => index.ToString())));
             Assert.Equal(string.Join(',', source.Select(item => item.Id).Order()), string.Join(',', first.Select(item => item.Id).Order()));

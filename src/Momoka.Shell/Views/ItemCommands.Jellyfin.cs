@@ -94,9 +94,8 @@ internal static partial class ItemCommands
             }
             if (!Current()) return;
 
-            var array = queue.ToArray();
-            start = Math.Clamp(start, 0, array.Length - 1);
-            await shell.PlayAsync(array[start], episodes: new UserPlaybackQueue(array) { CurrentIndex = start })
+            start = Math.Clamp(start, 0, queue.Count - 1);
+            await shell.PlayAsync(queue[start], episodes: new UserPlaybackQueue(queue) { CurrentIndex = start })
                 .ConfigureAwait(true);
         });
 

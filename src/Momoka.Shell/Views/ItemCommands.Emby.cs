@@ -54,9 +54,8 @@ internal static partial class ItemCommands
                 return;
             }
 
-            var queue = collected.ToArray();
-            await shell.PlayAsync(queue[0], choice: new PlaybackChoice(null, null, null, false, 0),
-                episodes: new UserPlaybackQueue(queue)).ConfigureAwait(true);
+            await shell.PlayAsync(collected[0], choice: new PlaybackChoice(null, null, null, false, 0),
+                episodes: new UserPlaybackQueue(collected)).ConfigureAwait(true);
         });
     }
 

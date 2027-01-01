@@ -393,6 +393,27 @@ namespace Momoka.Tests
                 actions.Completion!.TrySetResult();
                 await run;
             }));
+            Test("批量播放页面：随机和原顺序都只交接一份快照，保留原选择及显式起点", () => Run(async () =>
+            {
+                using var fixture = new Fixture();
+                var cards = Enumerable.Range(0, 64).Select(index => new CardItem(fixture.Item($"v-{index}"))).ToArray();
+                foreach (var shuffle in new[] { true, false })
+                {
+                    var actions = new BatchPlaybackActions();
+                    var page = new LibraryPage(cards, actions, default);
+                    await page.PlayForFixture(shuffle, fromBeginning: true);
+                    var result = actions.Plays.Single();
+                    var queue = (UserPlaybackQueue)result.Queue!;
+                    Assert.Equal(-1, queue.CurrentIndex);
+                    Assert.True(ReferenceEquals(result.Item, queue[0]));
+                    Assert.Equal(0L, result.Choice!.StartTicks);
+                    Assert.True(page.ViewModel.Cards.SequenceEqual(cards));
+                    Assert.Equal(cards.Length, queue.Count);
+                    Assert.True(queue.ToHashSet().SetEquals(cards.Select(card => card.Item)));
+                    if (!shuffle) Assert.True(queue.SequenceEqual(cards.Select(card => card.Item)));
+                }
+                Assert.Equal(0, fixture.Http.Requests.Count);
+            }));
             Test("批量播放页面：收集时拒绝重入并提供实际取消令牌", () => Run(async () =>
             {
                 using var fixture = new Fixture();

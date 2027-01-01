@@ -357,14 +357,18 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     // ---------------------------------------------------------------- 播放命令
 
-    /// <summary>CanExecute is read off the loaded rows: an empty grid or one of folders only offers
-    /// nothing to start, and a button that promises 播放全部 and plays nothing is worse than one that
-    /// stays grey until the first page lands.</summary>
+    /// <summary>
+    /// 播放全部从当前网格第一条可播媒体开始，尽量补齐未加载的页。网格为空或没有可播内容时禁用，
+    /// 文件夹钻取页则递归读取其内容。
+    /// </summary>
     [RelayCommand(CanExecute = nameof(HasPlayable))]
-    private Task PlayAll() => PlayAllAsync();
+    internal Task PlayAllAsync() => PlayGridAsync(shuffle: false);
 
+    /// <summary>
+    /// 随机播放与播放全部读取同一份列表，在本地打乱顺序，选集面板与实际接续使用相同顺序。
+    /// </summary>
     [RelayCommand(CanExecute = nameof(HasPlayable))]
-    private Task PlayRandom() => PlayRandomAsync();
+    internal Task PlayRandomAsync() => PlayGridAsync(shuffle: true);
 
     /// <summary>Called by the page after a page of rows lands, when the two commands' answer and the
     /// letter bar's rule both change. The collection itself is not watched: the page already has an

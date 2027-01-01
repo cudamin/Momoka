@@ -6,6 +6,7 @@ using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
+using Momoka.Playback;
 using Momoka.Services;
 
 namespace Momoka.Tests;
@@ -64,6 +65,49 @@ internal static class LibraryResumePagingTests
 
     private static void Register(ShellFixture shell)
     {
+        foreach (var shuffle in new[] { false, true })
+            Case($"普通库播放命令：补齐下一页、一次交接、选择中途加入拒绝起播，随机={shuffle}", async () =>
+            {
+                using var fixture = new Fixture(shell, Page + 5);
+                var rows = fixture.Transport.Rows["a"];
+                foreach (var item in rows) item.Type = EmbyItemType.Movie;
+                var vm = fixture.CreateLibraryView();
+                try
+                {
+                    var actions = (LibraryResumeActionsProxy)vm.GetType().GetField("_actions",
+                        BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(vm)!;
+                    var plays = new List<(EmbyItem Item, UserPlaybackQueue Queue)>();
+                    actions.Play = (item, queue) => plays.Add((item, queue));
+                    await (Task)shell.Invoke(vm, "LoadAsync", true)!;
+                    var original = CardObjects(vm).ToArray();
+                    var command = shell.Get<object>(vm, shuffle ? "PlayRandomCommand" : "PlayAllCommand");
+                    var button = (System.Windows.Input.ICommand)command;
+                    Assert.True(button.CanExecute(null));
+                    var gate = fixture.Transport.LibraryGate = new Gate(captureBefore: true);
+                    button.Execute(null);
+                    await gate.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    var pending = shell.Get<Task>(command, "ExecutionTask");
+                    Assert.False(button.CanExecute(null));
+                    shell.Set(vm, "SelectingItems", true);
+                    gate.Release.TrySetResult();
+                    await pending;
+                    Assert.Equal(0, plays.Count);
+                    shell.Set(vm, "SelectingItems", false);
+                    Assert.True(button.CanExecute(null));
+                    button.Execute(null);
+                    await shell.Get<Task>(command, "ExecutionTask");
+                    var (item, queue) = plays.Single();
+                    Assert.True(ReferenceEquals(queue[0], item));
+                    Assert.Equal(-1, queue.CurrentIndex);
+                    Assert.Equal(rows.Count, queue.Count);
+                    var expected = rows.Select(row => row.Id).ToArray();
+                    Assert.True(expected.Order().SequenceEqual(queue.Select(row => row.Id).Order()));
+                    if (!shuffle) Assert.True(expected.SequenceEqual(queue.Select(row => row.Id)));
+                    Assert.True(CardObjects(vm).SequenceEqual(original));
+                    Assert.True(fixture.Transport.LibraryReads.Select(read => read.Start).SequenceEqual([0, Page, Page]));
+                }
+                finally { ((IDisposable)vm).Dispose(); }
+            });
         Case("继续观看夹具释放后收回本轮图片目录", async () =>
         {
             string output;
@@ -1740,6 +1784,15 @@ internal static class LibraryResumePagingTests
 /// <summary>The actual VM receives the real action contract, but this fixture cannot navigate or play.</summary>
 public class LibraryResumeActionsProxy : DispatchProxy
 {
-    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+    internal Action<EmbyItem, UserPlaybackQueue>? Play { get; set; }
+
+    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+    {
+        if (Play is not null && targetMethod?.Name == "PlayAsync" && args is [EmbyItem item, null, null, UserPlaybackQueue queue])
+        {
+            Play(item, queue);
+            return Task.CompletedTask;
+        }
         throw new AssertionException("离线分页不允许外壳动作：" + targetMethod?.Name);
+    }
 }

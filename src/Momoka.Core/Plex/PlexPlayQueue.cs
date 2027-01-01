@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Momoka.Emby;
+using Momoka.Playback;
 
 namespace Momoka.Plex;
 
@@ -28,13 +29,7 @@ public static class PlexPlayQueue
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(random);
-        var result = items.ToArray();
-        for (var index = result.Length - 1; index > 0; index--)
-        {
-            var swap = random.Next(index + 1);
-            (result[index], result[swap]) = (result[swap], result[index]);
-        }
-        return result;
+        return UserPlaybackQueue.Shuffled(items, random);
     }
 
     private static async Task ExpandAsync(PlexClient client, PlexConnection connection, EmbyItem container,
