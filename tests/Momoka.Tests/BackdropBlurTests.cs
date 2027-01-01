@@ -23,6 +23,45 @@ internal static class BackdropBlurTests
             Assert.False(pixels.SequenceEqual(original));
         });
 
+        Test("模糊：逐像素核对横纵边沿、四通道、单行单列、过大半径和分趟舍入", () =>
+        {
+            var random = new Random(14360);
+            foreach (var width in new[] { 1, 2, 5, 13 })
+                foreach (var height in new[] { 1, 3, 10 })
+                    foreach (var radius in new[] { -2, 0, 1, 3, 6, 12, 18 })
+                    {
+                        var storage = new byte[width * height * 4 + 2];
+                        random.NextBytes(storage);
+                        var expected = (byte[])storage.Clone();
+                        var pixels = storage.AsSpan(1, storage.Length - 2);
+                        for (var pass = 0; radius > 0 && pass < 3; pass++)
+                        {
+                            Average(expected, width, height, radius, horizontal: true);
+                            Average(expected, width, height, radius, horizontal: false);
+                        }
+                        BackdropBlur.BoxBlur(pixels, width, height, radius);
+                        Assert.True(storage.SequenceEqual(expected), $"{width}×{height}，半径 {radius}");
+                    }
+
+            static void Average(byte[] target, int width, int height, int radius, bool horizontal)
+            {
+                var source = (byte[])target.Clone();
+                for (var y = 0; y < height; y++)
+                    for (var x = 0; x < width; x++)
+                        for (var channel = 0; channel < 4; channel++)
+                        {
+                            var sum = 0;
+                            for (var offset = -radius; offset <= radius; offset++)
+                            {
+                                var row = horizontal ? y : Math.Clamp(y + offset, 0, height - 1);
+                                var column = horizontal ? Math.Clamp(x + offset, 0, width - 1) : x;
+                                sum += source[1 + (row * width + column) * 4 + channel];
+                            }
+                            target[1 + (y * width + x) * 4 + channel] = (byte)Math.Round(sum / (2d * radius + 1));
+                        }
+            }
+        });
+
         Test("模糊：纯色图原样，尺寸不变", () =>
         {
             const int width = 24;
@@ -95,6 +134,10 @@ internal static class BackdropBlurTests
             Assert.True(before.AsSpan().SequenceEqual(pixels));
 
             Assert.Throws<ArgumentException>(() => BackdropBlur.BoxBlur(new byte[10], 8, 2, 1));
+            Assert.Throws<ArgumentException>(() => BackdropBlur.BoxBlur(new byte[10], 8, 2, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BackdropBlur.BoxBlur(pixels, 0, 2, 3));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BackdropBlur.BoxBlur(pixels, 8, -2, 3));
+            Assert.Throws<OverflowException>(() => BackdropBlur.BoxBlur(pixels, int.MaxValue, 1, 0));
         });
     }
 }

@@ -34,54 +34,31 @@ public static class BackdropBlur
 
         for (var pass = 0; pass < 3; pass++)
         {
-            BlurHorizontal(pixels, temp, width, height, radius);
-            BlurVertical(temp, pixels, width, height, radius);
+            for (var row = 0; row < pixels.Length; row += stride)
+                BlurLines(pixels.Slice(row, stride), temp.AsSpan(row, stride), width, 4, radius);
+            BlurLines(temp, pixels, height, stride, radius);
         }
     }
 
-    /// <summary>横向一趟：每行每通道一个滑窗，右进一个、左出一个，窗口里是 2r+1 个像素。</summary>
-    private static void BlurHorizontal(ReadOnlySpan<byte> source, Span<byte> target, int width, int height, int radius)
+    /// <summary>
+    /// 每个通道用一个 2r+1 的滑窗，前端进一个、后端出一个。
+    /// 横向在单行内跨一个 BGRA 像素，竖向在整张图里跨一行。
+    /// </summary>
+    private static void BlurLines(ReadOnlySpan<byte> source, Span<byte> target, int length, int step, int radius)
     {
-        var stride = width * 4;
         var window = radius * 2 + 1;
 
-        for (var y = 0; y < height; y++)
-        {
-            var row = y * stride;
-
-            for (var channel = 0; channel < 4; channel++)
-            {
-                var sum = 0;
-                for (var x = -radius; x <= radius; x++)
-                    sum += source[row + Math.Clamp(x, 0, width - 1) * 4 + channel];
-
-                for (var x = 0; x < width; x++)
-                {
-                    target[row + x * 4 + channel] = (byte)((sum + window / 2) / window);
-                    sum += source[row + Math.Min(width - 1, x + radius + 1) * 4 + channel]
-                        - source[row + Math.Max(0, x - radius) * 4 + channel];
-                }
-            }
-        }
-    }
-
-    /// <summary>竖向一趟：每个列通道一个滑窗，下一个、上一个，同横向那趟只是把步长换成一整行。</summary>
-    private static void BlurVertical(ReadOnlySpan<byte> source, Span<byte> target, int width, int height, int radius)
-    {
-        var stride = width * 4;
-        var window = radius * 2 + 1;
-
-        for (var i = 0; i < stride; i++)
+        for (var i = 0; i < step; i++)
         {
             var sum = 0;
-            for (var y = -radius; y <= radius; y++)
-                sum += source[Math.Clamp(y, 0, height - 1) * stride + i];
+            for (var position = -radius; position <= radius; position++)
+                sum += source[Math.Clamp(position, 0, length - 1) * step + i];
 
-            for (var y = 0; y < height; y++)
+            for (var position = 0; position < length; position++)
             {
-                target[y * stride + i] = (byte)((sum + window / 2) / window);
-                sum += source[Math.Min(height - 1, y + radius + 1) * stride + i]
-                    - source[Math.Max(0, y - radius) * stride + i];
+                target[position * step + i] = (byte)((sum + window / 2) / window);
+                sum += source[Math.Min(length - 1, position + radius + 1) * step + i]
+                    - source[Math.Max(0, position - radius) * step + i];
             }
         }
     }
