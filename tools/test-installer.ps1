@@ -16,7 +16,7 @@ $tools = Join-Path $fixture.repository 'tools'
 foreach ($file in @(Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter '*.ps1')) {
     Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $tools $file.Name)
 }
-foreach ($relative in @('installer/Momoka.iss','installer/Languages/ChineseSimplified.isl')) {
+foreach ($relative in @('worktree-directory-delete.psm1','installer/Momoka.iss','installer/Languages/ChineseSimplified.isl')) {
     $target = Join-Path $tools $relative
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $relative) -Destination $target
@@ -87,7 +87,7 @@ $depsFD = $depsSC | ConvertFrom-Json
 $active = '.NETCoreApp,Version=v10.0/win-x64'
 $depsFD.targets.$active.PSObject.Properties.Remove('R067.Offline.Native/1.0.0')
 $depsFD.libraries.PSObject.Properties.Remove('R067.Offline.Native/1.0.0')
-$depsFD.targets.$active.'Microsoft.WindowsAppSDK.Foundation/2.7.0'.PSObject.Properties.Remove('native')
+$depsFD.targets.$active.'Microsoft.WindowsAppSDK.Foundation/2.7.2'.PSObject.Properties.Remove('native')
 $depsFDText = $depsFD | ConvertTo-Json -Depth 16
 [IO.File]::WriteAllText((Join-Path $seedFD 'Momoka.deps.json'), $depsFDText, $utf8)
 foreach ($name in @('hostfxr.dll','Microsoft.WindowsAppRuntime.Bootstrap.dll')) { Remove-Item -LiteralPath (Join-Path $seedFD $name) }
