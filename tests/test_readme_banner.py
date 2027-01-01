@@ -12,7 +12,7 @@ class BannerTests(unittest.TestCase):
         header, separator, rest = text.partition('[English](README_EN.md)')
         self.assertIn('<img src="assets/readme/banner.jpg" alt="Momoka · Windows 媒体客户端" width="100%">', header)
         self.assertNotIn('# Momoka', header)
-        for word in ('飞牛影视', 'Emby', 'Jellyfin', 'MoviePilot'):
+        for word in ('飞牛影视', 'Emby', 'Jellyfin'):
             self.assertIn(word, header)
         self.assertTrue(separator)
         for token in (
@@ -23,6 +23,8 @@ class BannerTests(unittest.TestCase):
             'assets/readme/library.gif',
             '## 界面预览',
             '## 为什么选择 Momoka',
+            '可选接入 **MP**',
+            '[MP](https://github.com/jxxghp/MoviePilot)',
             '## 核心能力一览',
             '## 下载与运行',
             'winget install 9NQJL7K0H8X0',
@@ -63,6 +65,8 @@ class BannerTests(unittest.TestCase):
             'cudamin/Momoka/discussions',
             'img.shields.io/github/stars/cudamin/Momoka',
             '## 核心能力一览',
+            '可选接入 **MP**',
+            'jxxghp/MoviePilot',
         ):
             with self.assertRaises(AssertionError):
                 self.check_header(text.replace(word, 'missing'))
@@ -87,7 +91,10 @@ class BannerTests(unittest.TestCase):
         self.assertNotEqual(sha256(data[:-1]).hexdigest(), expected)
 
     def test_local_progress(self):
-        text = (ROOT / 'PROGRESS.md').read_text(encoding='utf-8')
+        archive = ROOT / 'docs/archive/progress/PROGRESS-2026-12.md'
+        _, heading, rest = archive.read_text(encoding='utf-8').partition('\n## 2026-12-15 GitHub 主页横幅')
+        self.assertTrue(heading)
+        text = rest.partition('\n## ')[0]
         for word in ('52847cc', 'codex/momoka-readme-banner', '本地主树现合入分支末次提交'):
             self.assertIn(word, text)
 
