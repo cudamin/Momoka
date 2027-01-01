@@ -28,6 +28,53 @@ namespace Momoka.Tests
                 Assert.Equal(0, fixture.Http.Requests.Count);
                 Assert.True(result.All(item => ReferenceEquals(item.Source!.UserStateOwner, fixture.Source.UserStateOwner)));
             }));
+            Test("批量播放：纯本地文件保留首项顺序，整组选中项只在开始和交接时核对", () => Run(async () =>
+            {
+                using var fixture = new Fixture();
+                var rows = Enumerable.Range(0, 256).Select(i => fixture.Item($"video-{i}")).ToArray();
+                var checks = 0;
+                var result = await Collect(fixture.Source, [.. rows, .. rows], () => { checks++; return true; });
+                Assert.True(result.SequenceEqual(rows));
+                Assert.Equal(2, checks);
+                Assert.Equal(0, fixture.Http.Requests.Count);
+                checks = 0;
+                var cancelled = await Collect(fixture.Source, rows, () => ++checks == 1);
+                Assert.Equal(0, cancelled.Count);
+                Assert.Equal(0, fixture.Http.Requests.Count);
+            }));
+            foreach (var change in new[] { "prior", "later", "owner", "display", "type" })
+                Test($"批量播放：分页中已选项 {change} 失效不交接半队列，不请求下页，恢复后可重试", () => Run(async () =>
+                {
+                    using var fixture = new Fixture();
+                    using var other = new Fixture();
+                    var first = fixture.Item("first");
+                    var last = fixture.Item("last");
+                    var selected = new[] { first, fixture.Item("series", EmbyItemType.Series), last };
+                    fixture.Http.Before = _ =>
+                    {
+                        switch (change)
+                        {
+                            case "prior": first.Id = "rebound"; break;
+                            case "later": last.Id = "rebound"; break;
+                            case "owner": other.Source.Bind(last); break;
+                            case "display": last.IsDisplayOnly = true; break;
+                            case "type": last.Type = EmbyItemType.Folder; break;
+                        }
+                    };
+                    fixture.Http.Read = request => request.Parameters["StartIndex"] == "0"
+                        ? Page(2, Episode("ep1", 1)) : Page(2, Episode("ep2", 2));
+                    Assert.Equal(0, (await Collect(fixture.Source, selected)).Count);
+                    Assert.Equal(1, fixture.Http.Requests.Count);
+                    Assert.Equal(0, other.Http.Requests.Count);
+                    first.Id = "first";
+                    last.Id = "last";
+                    last.IsDisplayOnly = false;
+                    last.Type = EmbyItemType.Movie;
+                    fixture.Source.Bind(last);
+                    fixture.Http.Before = null;
+                    EqualIds("first,ep1,ep2,last", await Collect(fixture.Source, selected));
+                    Assert.Equal(3, fixture.Http.Requests.Count);
+                }));
             Test("批量播放：选中子集后再选剧、父子只播放一次", () => Run(async () =>
             {
                 using var fixture = new Fixture();
@@ -65,6 +112,16 @@ namespace Momoka.Tests
                         && request.Parameters["Recursive"] == "true" && request.Parameters["Limit"] == "100"));
                     Assert.Equal("100", fixture.Http.Requests[1].Parameters["StartIndex"]);
                 }));
+            Test("批量播放：不可播占位计入翻页位置，纯占位页仍继续读", () => Run(async () =>
+            {
+                using var fixture = new Fixture();
+                fixture.Http.Read = request => request.Parameters["StartIndex"] == "0"
+                    ? Page(3, new EmbyItem { Id = "1", Type = EmbyItemType.Person }, new EmbyItem { Id = "2", Type = EmbyItemType.Audio })
+                    : Page(3, Movie("last"));
+                EqualIds("last", await Collect(fixture.Source, [fixture.Item("folder", EmbyItemType.Folder)]));
+                Assert.Equal(2, fixture.Http.Requests.Count);
+                Assert.Equal("2", fixture.Http.Requests[1].Parameters["StartIndex"]);
+            }));
             Test("批量播放：超过一页的剧全部收集后按播出时间排列", () => Run(async () =>
             {
                 using var fixture = new Fixture();
