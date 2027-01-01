@@ -1,3 +1,4 @@
+using CommunityToolkit.WinUI.Controls;
 using System.Net;
 using System.Reflection;
 using Microsoft.UI.Xaml;
@@ -267,7 +268,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task CheckTitleSourcesAsync(ShellPage shell, Fixture fixture)
     {
         var search = (LibraryPage)shell.Pages.Content;
-        var tabs = Get<SearchSourceTabs>(search, "SourceTabs");
+        var tabs = Get<Segmented>(search, "SourceTabs");
         var input = Get<AutoSuggestBox>(search, "SearchInput");
         RequireSearchSourceLayout(search, 0, enabled: false);
         // 只打开匿名设置的开关。没有服务地址时也应显示五个来源，并在选中时提示恢复。

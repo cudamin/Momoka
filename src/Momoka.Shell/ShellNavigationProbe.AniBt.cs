@@ -342,7 +342,7 @@ internal sealed partial class ShellNavigationProbe
             frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
             var page = (LibraryPage)frame.Content;
             await LayoutAsync(page);
-            var tabs = Get<SearchSourceTabs>(page, "SourceTabs");
+            var tabs = Get<Segmented>(page, "SourceTabs");
             RequireSearchSourceLayout(page, 0);
             var aniBtTab = (SegmentedItem)tabs.Items[4];
             Require(aniBtTab.Visibility == Visibility.Visible, "默认设置下 AniBT 搜索来源被隐藏");

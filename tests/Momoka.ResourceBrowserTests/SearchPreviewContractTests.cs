@@ -31,7 +31,7 @@ internal static class SearchPreviewContractTests
             Assert.Contains("CreateFixture(moviePilot, aniBt)", source);
             Assert.Contains("await ConnectMoviePilotAsync(fixture)", source);
             Assert.Contains("frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services))", source);
-            Assert.Contains("Get<SearchSourceTabs>(page, \"SourceTabs\").SelectedIndex = 2", source);
+            Assert.Contains("Get<Segmented>(page, \"SourceTabs\").SelectedIndex = 2", source);
             Assert.Contains("\"SearchInput\").Text = \"离线示例\"", source);
             Assert.Contains("await page.SubmitSearchAsync(\"离线示例\")", source);
         });

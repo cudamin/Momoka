@@ -969,7 +969,7 @@ internal static class AcrylicControlsTests
                 Setter(Resource(Read("Theme/Styles.xaml").Root!, "EgPageTabTrackStyle"), "Background"));
             Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}",
                 (string?)Named(page, "FnNasFilterPanel").Attribute("Background"));
-            Assert.Equal("SearchSourceTabs", Named(page, "SourceTabs").Name.LocalName);
+            Assert.Equal("Segmented", Named(page, "SourceTabs").Name.LocalName);
             Assert.Equal("{StaticResource EgSegmentedTabsStyle}", (string?)Named(page, "SourceTabs").Attribute("Style"));
             var style = Resource(Read("Theme/SegmentedTabs.xaml").Root!, "EgSegmentedTabsStyle");
             Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}", Setter(style, "Background"));

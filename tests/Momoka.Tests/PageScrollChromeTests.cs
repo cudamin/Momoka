@@ -205,7 +205,7 @@ internal static class PageScrollChromeTests
         Assert.Equal(form, entry.Parent);
         Assert.Equal("0", entry.Attribute("Grid.Row")?.Value ?? "0");
         Assert.Equal(entry, Named(library, "SearchInput").Parent);
-        Assert.Equal("SearchSourceTabs", tabs.Name.LocalName);
+        Assert.Equal("Segmented", tabs.Name.LocalName);
         Assert.Equal(form, tabs.Parent);
         Assert.Equal("1", tabs.Attribute("Grid.Row")?.Value);
     }

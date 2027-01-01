@@ -1,3 +1,4 @@
+using CommunityToolkit.WinUI.Controls;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -188,7 +189,7 @@ internal sealed partial class ShellNavigationProbe
                 search = search is null ? null : new
                 {
                     keyword = search.SearchState.Text,
-                    source = Get<SearchSourceTabs>(search, "SourceTabs").SelectedIndex,
+                    source = Get<Segmented>(search, "SourceTabs").SelectedIndex,
                     titles = panel?.ViewModel.Results.Select(result => result.Title).ToArray() ?? [],
                     resultCount = panel?.ViewModel.Results.Count ?? 0,
                     busy = panel?.ViewModel.Busy ?? false

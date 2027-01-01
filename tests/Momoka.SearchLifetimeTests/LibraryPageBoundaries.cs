@@ -25,7 +25,7 @@ namespace Momoka.Shell
 }
 namespace Momoka.Shell.Views
 {
-    internal sealed class SearchSourceTabs : Microsoft.UI.Xaml.FrameworkElement
+    internal sealed class Segmented : Microsoft.UI.Xaml.FrameworkElement
     {
         internal int SelectedIndex { get; set; }
     }
@@ -90,7 +90,7 @@ namespace Momoka.Shell.Views
         private PanelBoundary EnsureMoviePilotResources() => MoviePilotResources;
         private PanelBoundary EnsureMoviePilotSubtitles() => MoviePilotSubtitles;
         private PanelBoundary EnsureAniBtPanel() => AniBtPanel;
-        internal SearchSourceTabs SourceTabs { get; } = new();
+        internal Segmented SourceTabs { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement EmbyContent { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement ToolbarSurface { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement SettingsOverlay { get; } = new();

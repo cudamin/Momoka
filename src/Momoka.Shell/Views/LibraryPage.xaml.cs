@@ -1,12 +1,6 @@
+using CommunityToolkit.WinUI.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Navigation;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
@@ -1732,11 +1726,11 @@ public sealed partial class LibraryPage : Page, IShellContent, IConnectedPosterP
     }
 
     // 普通库不创建搜索专用的分段控件和模板。等五项构造完再接线，跳过初始 SelectionChanged。
-    private SearchSourceTabs EnsureSourceTabs()
+    private Segmented EnsureSourceTabs()
     {
         var tabs = SourceTabs;
         if (tabs is not null) return tabs;
-        tabs = FindName(nameof(SourceTabs)) as SearchSourceTabs;
+        tabs = FindName(nameof(SourceTabs)) as Segmented;
         if (tabs is null) throw new InvalidOperationException("搜索来源栏未能按需创建");
         tabs.SelectionChanged += OnSourceChanged;
 
@@ -1765,7 +1759,7 @@ public sealed partial class LibraryPage : Page, IShellContent, IConnectedPosterP
     }
 
     /// <summary>接上「来源标签落定」这一耳朵；每次导航重接一次，不叠监听。</summary>
-    private void WatchSourcePin(SearchSourceTabs tabs)
+    private void WatchSourcePin(Segmented tabs)
     {
         tabs.LayoutUpdated -= TrackSourcePin;
         tabs.LayoutUpdated += TrackSourcePin;

@@ -15,6 +15,24 @@ internal static class LibraryControlsUnifyTests
 
     public static void Register()
     {
+        Test("搜索、日历与资源结果直接使用 Toolkit 分段栏，共用原生横排与单选", () =>
+        {
+            XNamespace toolkit = "using:CommunityToolkit.WinUI.Controls";
+            var pages = new[] { "LibraryPage.xaml", "MoviePilotCalendarPage.xaml", "AniBtResourceBrowser.xaml" };
+            var tabs = pages.SelectMany(name => XDocument.Load(Path.Combine(Root(), "src/Momoka.Shell/Views", name))
+                .Descendants().Where(item => item.Attribute("Style")?.Value == "{StaticResource EgSegmentedTabsStyle}")).ToArray();
+            Assert.Equal(4, tabs.Length);
+            foreach (var tab in tabs)
+            {
+                Assert.Equal(toolkit + "Segmented", tab.Name);
+                Assert.Null(tab.Attribute("ItemsPanel"));
+                Assert.Null(tab.Attribute("Height"));
+            }
+            var guide = File.ReadAllText(Path.Combine(Root(), "docs/前端一致性.md"));
+            Assert.Contains("搜索、日历和 AniBT 共用 Toolkit 的 `Segmented`", guide);
+            Assert.DoesNotContain("SearchSourceTabs", guide);
+        });
+
         Test("文字切页与搜索来源同款，所有页面共用轨道、选项尺寸和选中颜色", () =>
         {
             var styles = Theme("Styles");
@@ -100,7 +118,7 @@ internal static class LibraryControlsUnifyTests
                 foreach (var element in XDocument.Load(path).Descendants())
                 {
                     var name = element.Attribute(Xaml + "Name")?.Value;
-                    if (element.Name.LocalName is "SearchSourceTabs" or "Segmented" && name != "SeasonModes")
+                    if (element.Name.LocalName == "Segmented" && name != "SeasonModes")
                     {
                         Assert.Equal("{StaticResource EgSegmentedTabsStyle}", element.Attribute("Style")?.Value, path);
                         Assert.Equal("{StaticResource EgSegmentedTabItemStyle}", element.Attribute("ItemContainerStyle")?.Value, path);

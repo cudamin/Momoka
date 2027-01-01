@@ -1,3 +1,4 @@
+using CommunityToolkit.WinUI.Controls;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -104,7 +105,7 @@ internal sealed partial class ShellNavigationProbe
         {
             await ConnectMoviePilotAsync(fixture);
             frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
-            Get<SearchSourceTabs>((LibraryPage)frame.Content, "SourceTabs").SelectedIndex = 2;
+            Get<Segmented>((LibraryPage)frame.Content, "SourceTabs").SelectedIndex = 2;
         });
         Add("InspectFile", "单集文件", () =>
         {

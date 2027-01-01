@@ -1,3 +1,4 @@
+using CommunityToolkit.WinUI.Controls;
 using Momoka.Configuration;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Presentation;
@@ -38,7 +39,7 @@ internal sealed partial class ShellNavigationProbe
                     frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
                     var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
                     await LayoutAtClientSizeAsync(page, 600, 560);
-                    Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex = 1;
+                    Get<Segmented>(page, "SourceTabs").SelectedIndex = 1;
                     await LayoutAsync(page);
                     await page.SubmitSearchAsync("星光旅程");
                     var subscriptions = page.MoviePilotPanel!;

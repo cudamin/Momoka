@@ -1,3 +1,4 @@
+using CommunityToolkit.WinUI.Controls;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
@@ -36,7 +37,7 @@ internal sealed partial class ShellNavigationProbe
         {
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAsync(page);
-            var tabs = Get<SearchSourceTabs>(page, "SourceTabs");
+            var tabs = Get<Segmented>(page, "SourceTabs");
             RequireSearchSourceLayout(page, 0);
             await SelectSearchSourceAsync(tabs, 1);
             await LayoutAsync(page);
