@@ -138,6 +138,7 @@ internal sealed partial class ShellNavigationProbe
             if (_options.ProbeSections is { Count: 1 } cardOnly
                 && (cardOnly.Contains(ShellProbeSections.DetailCards) || cardOnly.Contains(ShellProbeSections.DetailLayout)))
             {
+                await CaseAsync("详情九张卡片的身份、样式和主题恢复", DetailCardLifetimeAsync, 60, section: ShellProbeSections.DetailCards);
                 await CaseAsync("商店媒体与订阅详情卡片、留白和恢复", StoreDetailCardsAsync, 90, section: ShellProbeSections.DetailCards, requiresPointer: true);
                 await CaseAsync("订阅详情剧情随图底和标语重排", SubscriptionOverviewWidthAsync, 30, section: ShellProbeSections.DetailCards);
                 await CaseAsync("商店详情左右下渐隐、右沿空隙、首卡避让与首字实屏", StoreDetailBackdropAsync, 90, section: ShellProbeSections.DetailCards);
@@ -249,6 +250,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
             await CaseAsync("侧边栏媒体库预览封面按钮与宽窄布局", SidebarLibraryPreviewAsync, 30, section: ShellProbeSections.Shell);
             await CaseAsync("图标栏静止预览、晚图与播放键折返", SidebarPreviewPointerAsync, 45, section: ShellProbeSections.SidebarPointer, requiresPointer: true);
+            await CaseAsync("固定顶栏滚动、历史返回、弹窗避让与播放窗口交接", FixedHomeHeaderAsync, 60, section: ShellProbeSections.Shell);
             await CaseAsync("主页固定侧栏与标题栏、滚动焦点和原生三键", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell);
             await CaseAsync("启动时侧边栏模式已经开着", SidebarAtStartupAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("侧栏 MoviePilot 订阅入口、可用性显隐与订阅列表页", MoviePilotSidebarAsync, 45, section: TabSection(ShellProbeSections.MoviePilot));
@@ -502,6 +504,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("SVP 补帧显隐与偏好恢复（窄窗）", () => SettingsVideoAvailabilityAsync(760, svpOnly: true), 45, section: ShellProbeSections.Svp);
             await CaseAsync("非管理员账号隐藏服务器管理入口", SettingsAdministrationGateAsync, 45, section: ShellProbeSections.Settings);
             await CaseAsync("多服务器设置按服务器分组、默认收起与权限隐藏", MultiServerSettingsGroupsAsync, 45, section: ShellProbeSections.Settings);
+            await CaseAsync("飞牛六个原生设置页的读取、模板、错页拒绝和重入", FnNasSessionPagesAsync, 45, section: ShellProbeSections.Settings);
             await CaseAsync("飞牛非默认来源读取保存与改密离页确认", FnNasExplicitSourceAsync, 45, section: ShellProbeSections.Settings);
             await CaseAsync("服务器页聚合模式开关、在线账号与凭据保留", ServersPageSummaryAsync, 45, section: ShellProbeSections.Settings);
             await CaseAsync("Jellyfin 控制台只走外层路由并落到 Jellyfin Web 地址", JellyfinConsoleNavigationAsync, 45, section: ShellProbeSections.Settings);
@@ -566,6 +569,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("性能：真实诊断 UI 队列洪峰合并、拒绝与访问归属", PerformanceDiagnosticsAsync, 30, section: ShellProbeSections.Performance);
             await CaseAsync("资源：真实XAML封面解码预算、快速换片与队列响应", PerformanceCoverAsync, 30, section: ShellProbeSections.Performance);
             await CaseAsync("性能：真实设置滑块合并保存、失败重试与离页排空", PerformanceSettingsAsync, 30, section: ShellProbeSections.Performance);
+            await CaseAsync("详情九张卡片的身份、样式和主题恢复", DetailCardLifetimeAsync, 60, section: ShellProbeSections.DetailCards);
             await CaseAsync("商店媒体与订阅详情卡片、留白和恢复", StoreDetailCardsAsync, 90, section: ShellProbeSections.DetailCards, requiresPointer: true);
             await CaseAsync("订阅详情剧情随图底和标语重排", SubscriptionOverviewWidthAsync, 30, section: ShellProbeSections.DetailCards);
             await CaseAsync("商店详情左右下渐隐、右沿空隙、首卡避让与首字实屏", StoreDetailBackdropAsync, 90, section: ShellProbeSections.DetailCards);
@@ -1559,8 +1563,6 @@ internal sealed partial class ShellNavigationProbe
         }
         public Action<TitleStrip>? TitleStripChanged { get; set; }
         public void SetTitleStrip(TitleStrip strip) => TitleStripChanged?.Invoke(strip);
-        public Action? HomeHeaderChanged { get; set; }
-        public void RefreshHomeHeader() => HomeHeaderChanged?.Invoke();
         /// <summary>「更多」菜单的能力补齐探针要拨这几档：开机探测是异步的，菜单先开、能力后到。</summary>
         public bool MoviePilotEnabled { get; set; }
         public Func<EmbySessionScope, ItemMenuPermissions>? MenuPermissions { get; set; }

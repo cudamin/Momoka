@@ -57,7 +57,7 @@ internal sealed partial class ShellNavigationProbe
         {
             frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, item));
             page = (DetailPage)frame.Content;
-            page.AttachWindow(_window!);
+            page.SettleShowcase();
             await UntilAsync(() => page.IsReady && page.ViewModel.StillImage is not null);
             await ResizeResponsiveAsync(page, 1240, 800);
             await UntilAsync(() =>

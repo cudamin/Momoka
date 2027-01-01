@@ -27,8 +27,14 @@ public sealed record MoviePilotSubscription
     public int? DownloadedEpisodes => IsSeries && TotalEpisodes is > 0 && MissingDownloads is >= 0
         ? Math.Clamp(TotalEpisodes.Value - MissingDownloads.Value, 0, TotalEpisodes.Value)
         : null;
-    public string ProgressCount => DownloadedEpisodes is { } downloaded ? $"{downloaded} / {TotalEpisodes} 集" : "";
-    public string ProgressLabel => ProgressCount.Length > 0 ? "订阅进度 " + ProgressCount : "";
+    public string ProgressCount => FormatProgress(null);
+    public string ProgressLabel => ProgressCount is { Length: > 0 } count ? "订阅进度 " + count : "";
+    internal string FormatProgress(Func<string, string>? translate)
+    {
+        const string format = "{0} / {1} 集";
+        return DownloadedEpisodes is { } count
+            ? string.Format(CultureInfo.CurrentCulture, translate?.Invoke(format) ?? format, count, TotalEpisodes) : "";
+    }
 
     // MoviePilot's completed_episode follows the active wash mode. lack_episode only tracks downloads.
     public int? UpgradeCompletedEpisodes => IsSeries && BestVersion && TotalEpisodes is > 0 && CompletedEpisodes is >= 0
@@ -202,25 +208,28 @@ public static class MoviePilotSubscriptionFacts
     /// </para>
     /// </summary>
     public static IReadOnlyList<MoviePilotSubscriptionFact> Summary(
-        MoviePilotSubscription? subscription, int subscribedSeasons, string libraryBadge, bool deleted = false)
+        MoviePilotSubscription? subscription, int subscribedSeasons, string libraryBadge, bool deleted = false) =>
+        Summary(subscription, subscribedSeasons, libraryBadge, deleted, null);
+
+    internal static IReadOnlyList<MoviePilotSubscriptionFact> Summary(MoviePilotSubscription? subscription,
+        int subscribedSeasons, string libraryBadge, bool deleted, Func<string, string>? translate)
     {
-        var facts = new List<MoviePilotSubscriptionFact>();
-        if (subscription is null) return facts;
-        if (deleted)
+        if (subscription is null) return [];
+        string Text(string key) => translate?.Invoke(key) ?? key;
+        var facts = new List<MoviePilotSubscriptionFact>(5)
         {
-            Add(facts, "订阅状态", "已取消订阅");
-            Add(facts, "入库情况", libraryBadge);
-            Add(facts, "上次更新", MoviePilotSubscription.Stamp(subscription.LastUpdate));
-        }
-        else
+            new(Text("订阅状态"), Text(deleted ? "已取消订阅" : subscription.StateLabel))
+        };
+        if (!deleted)
         {
-            Add(facts, "订阅状态", subscription.StateLabel);
-            if (subscription.IsSeries && subscribedSeasons > 0) Add(facts, "订阅季数", $"{subscribedSeasons} 季");
-            Add(facts, "订阅进度", subscription.ProgressCount);
-            Add(facts, "入库情况", libraryBadge);
-            Add(facts, "上次更新", MoviePilotSubscription.Stamp(subscription.LastUpdate));
+            if (subscription.IsSeries && subscribedSeasons > 0)
+                Add(facts, Text("订阅季数"), subscribedSeasons == 1 ? Text("1 季")
+                    : string.Format(CultureInfo.CurrentCulture, Text("{0} 季"), subscribedSeasons));
+            Add(facts, Text("订阅进度"), subscription.FormatProgress(translate));
         }
-        if (facts.Count > 0) facts[^1] = facts[^1] with { Last = true };
+        Add(facts, Text("入库情况"), libraryBadge);
+        Add(facts, Text("上次更新"), MoviePilotSubscription.Stamp(subscription.LastUpdate));
+        facts[^1] = facts[^1] with { Last = true };
         return facts;
     }
 

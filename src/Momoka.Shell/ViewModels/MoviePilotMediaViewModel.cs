@@ -413,10 +413,6 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     public Thickness BodySheetPadding => new(SideInset, 8, SideInset, 8);
     public Thickness HeaderPadding => new(SideInset, Math.Min(PageInset, DetailHero.StoreHeroTop), SideInset, 0);
     public double BodySheetSpacing => 10;
-    public Thickness BodyPanelPadding => new(12);
-
-    /// <summary>商店版式货架标题前照旧画强调条（沉浸档退役后不再有收起它的那一档）。</summary>
-    public bool ShowShelfLines => true;
 
     [ObservableProperty] public partial string SubscribeLabel { get; private set; } = UiText.Translate("订阅");
     [ObservableProperty] public partial string SubscribeGlyph { get; private set; } = "\uEB51";

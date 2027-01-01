@@ -12,8 +12,7 @@ class BannerTests(unittest.TestCase):
         header, separator, rest = text.partition('[English](README_EN.md)')
         self.assertIn('<img src="assets/readme/banner.jpg" alt="Momoka · Windows 媒体客户端" width="100%">', header)
         self.assertNotIn('# Momoka', header)
-        for word in ('飞牛影视', 'Emby', 'Jellyfin'):
-            self.assertIn(word, header)
+        self.assertIn('一站式连接 **Emby · Jellyfin · 飞牛影视**。', header)
         self.assertTrue(separator)
         for token in (
             'https://github.com/cudamin/Momoka/releases',
@@ -24,6 +23,7 @@ class BannerTests(unittest.TestCase):
             '## 界面预览',
             '## 为什么选择 Momoka',
             '可选接入 **MP**',
+            '对接 MP 搜索资源、管理订阅、确认下载与查看整理任务/历史',
             '[MP](https://github.com/jxxghp/MoviePilot)',
             '## 核心能力一览',
             '## 下载与运行',
@@ -65,6 +65,8 @@ class BannerTests(unittest.TestCase):
             'cudamin/Momoka/discussions',
             'img.shields.io/github/stars/cudamin/Momoka',
             '## 核心能力一览',
+            '一站式连接',
+            '对接 MP',
             '可选接入 **MP**',
             'jxxghp/MoviePilot',
         ):
@@ -92,7 +94,7 @@ class BannerTests(unittest.TestCase):
 
     def test_local_progress(self):
         archive = ROOT / 'docs/archive/progress/PROGRESS-2026-12.md'
-        _, heading, rest = archive.read_text(encoding='utf-8').partition('\n## 2026-12-15 GitHub 主页横幅')
+        _, heading, rest = archive.read_text(encoding='utf-8').partition('\n## 2026-12-15 GitHub 主页横幅（已合并）\n')
         self.assertTrue(heading)
         text = rest.partition('\n## ')[0]
         for word in ('52847cc', 'codex/momoka-readme-banner', '本地主树现合入分支末次提交'):

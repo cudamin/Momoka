@@ -174,15 +174,14 @@ internal static partial class ShellSelfCheck
         _ => "外壳那一行按「页面自己的纸」那档画（商店轮播或没有轮播）",
     };
 
-    /// <summary>先按显示模式和轮播状态判标题档，再核对 HostWindow.PaintCaption 的系统按钮墨色。</summary>
+    /// <summary>主页固定用主题标题栏，核对实际标题档与系统按钮墨色。</summary>
     internal static (bool Ok, string Detail) ReadInk(ShellPage shell, HostWindow window)
     {
         if (window.TitleBarColours is not { Glyph: { } glyph }) return (false, "没有自定义标题栏可问颜色");
 
-        var onScrim = shell.Pages.Content is HomePage home && home.BannerImmersive && home.BannerShown;
-        var expectedStrip = onScrim ? TitleStrip.OnScrim : TitleStrip.Plain;
-        var expected = onScrim ? Windows.UI.Color.FromArgb(255, 243, 245, 248)
-            : ThemeHost.ToColor(ThemeHost.Current.Colors.Text);
+        const TitleStrip expectedStrip = TitleStrip.Plain;
+        var system = CaptionAppearance.ReadSystem();
+        var expected = system.HighContrast ? system.Foreground : ThemeHost.ToColor(ThemeHost.Current.Colors.Text);
         var matches = shell.TitleStripNow == expectedStrip
             && glyph.A == expected.A && glyph.R == expected.R && glyph.G == expected.G && glyph.B == expected.B;
         var shown = $"#{glyph.A:X2}{glyph.R:X2}{glyph.G:X2}{glyph.B:X2}";
@@ -396,7 +395,7 @@ internal static partial class ShellSelfCheck
         var (sealOk, seal) = page.BodySeal();
         var (fitOk, fit) = page.PickerFit();
         var (glassOk, glass) = page.PickerGlass();
-        var (washOk, wash) = page.WashRead(shell.TrailBase);
+        var (washOk, wash) = page.WashRead(shell.TitleStripNow, shell.TrailBase);
         var (stillOk, still) = page.StillShape();
         var (footerOk, footer) = page.FooterRead();
 

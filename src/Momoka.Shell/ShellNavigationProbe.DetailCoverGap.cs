@@ -56,7 +56,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => shell.ActiveContentReady);
             shell.OpenDetail(DetailRequest.For(fixture.Services, series));
             var page = (DetailPage)Get<Frame>(shell, "ContentFrame").Content;
-            page.AttachWindow(_window);
+            page.SettleShowcase();
             await UntilAsync(() => page.IsReady && page.ViewModel.StillImage is not null && page.ViewModel.PlateImage is not null
                 && page.ViewModel.CastVisibility == Visibility.Visible && page.ViewModel.SimilarVisibility == Visibility.Visible);
             shell.SetTitleStrip(TitleStrip.OnScrim);

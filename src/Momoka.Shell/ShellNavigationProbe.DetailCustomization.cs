@@ -235,7 +235,7 @@ internal sealed partial class ShellNavigationProbe
         var reads = 0;
         fixture.Transport.Reply = (request, _) =>
         {
-            reads++;
+            Interlocked.Increment(ref reads);
             var path = request.RequestUri!.AbsolutePath;
             if (path.Contains("/Images/", StringComparison.Ordinal))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(image) });
@@ -260,7 +260,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, item)), "自定义详情导航失败");
                 var page = (DetailPage)frame.Content;
-                page.AttachWindow(_window);
+                page.SettleShowcase();
                 await UntilAsync(() => page.IsReady && page.ViewModel.HeroImage is not null);
                 await LayoutAsync(page);
                 var readingNames = new[] { "ScoreText", "CriticScoreText", "HeroFacts", "Overview", "DetailVideoText", "GenreLine" };
@@ -283,7 +283,7 @@ internal sealed partial class ShellNavigationProbe
                         + string.Join("\n", readingNames.Select(name =>
                         {
                             var node = Get<TextBlock>(page, name);
-                            return $"{name}: actual={(node.Foreground as SolidColorBrush)?.Color}, background={Call(page, "ReadingBackground", node)}, {node.ActualWidth:0.###}x{node.ActualHeight:0.###}";
+                            return $"{name}: actual={(node.Foreground as SolidColorBrush)?.Color}, background={ThemeHost.Current.Colors.Window}, {node.ActualWidth:0.###}x{node.ActualHeight:0.###}";
                         })) + "\n");
                     throw;
                 }
@@ -391,39 +391,32 @@ internal sealed partial class ShellNavigationProbe
                 ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
                 await LayoutAsync(page);
                 RequireCustomizationLayout(page, item);
-                Require(page.ViewModel.StoreMode && !page.ViewModel.BackdropShown && page.ViewModel.HeroCardShown,
+                Require(page.ViewModel.StoreMode && page.ViewModel.HeroCardShown,
                     "宽窗详情没有停留在商店版式");
                 RequireDetailPanelMaterials(page, "背景染色前");
-                var masked = page.ViewModel.BackdropShown;
                 await CheckSimpleControlMaterialAsync(page, fixture.Settings.Ui);
                 ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
                 await LayoutAsync(page);
-                Require(page.ViewModel.StoreMode && !page.ViewModel.BackdropShown, "宽窗详情没有保持商店版式");
                 var band = Get<Grid>(page, "HeroBand");
                 var heroHeight = band.ActualHeight;
-                // 0 档是「这块材料什么都不盖」，不是「把图收走」：画面照旧站在那儿。
-                fixture.Settings.Ui.BackdropTintOpacity = 0;
-                fixture.Settings.Ui.BackdropTintLuminosityOpacity = 0;
-                ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
-                await LayoutAsync(page);
-                if (masked)
+                var previous = page.ViewModel.HeroImage;
+                var requestCount = Volatile.Read(ref reads);
+                foreach (var tint in new[] { 0, 100, 45 })
                 {
-                    RequireBackdropAcrylic(page, 0, 0);
+                    fixture.Settings.Ui.BackdropTintOpacity = tint;
+                    fixture.Settings.Ui.BackdropTintLuminosityOpacity = tint;
+                    ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
+                    await LayoutAsync(page);
+                    RequireDetailBackdropFade(page);
+                    Require(page.ViewModel.StoreMode && DetailCustomizationProbeCases.SamePicture(previous,
+                        page.ViewModel.HeroImage, requestCount, Volatile.Read(ref reads), heroHeight, band.ActualHeight),
+                        $"{item.Type} 旧染色设置 {tint} 改变了商店剧照、请求数或头部高度");
+                    if (tint != 45)
+                    {
+                        var level = tint == 0 ? "clear" : "solid";
+                        await SaveProbeScreenAsync($"detail-customization-{item.Type}-backdrop-{level}.png");
+                    }
                 }
-                Require(Math.Abs(band.ActualHeight - heroHeight) < 0.5, "改动染色参数改变了头图那一格的高");
-                await SaveProbeScreenAsync($"detail-customization-{item.Type}-backdrop-clear.png");
-                fixture.Settings.Ui.BackdropTintOpacity = 100;
-                fixture.Settings.Ui.BackdropTintLuminosityOpacity = 100;
-                ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
-                await LayoutAsync(page);
-                if (masked) RequireBackdropAcrylic(page, 1, 1);
-                await SaveProbeScreenAsync($"detail-customization-{item.Type}-backdrop-solid.png");
-                fixture.Settings.Ui.BackdropTintOpacity = 45;
-                fixture.Settings.Ui.BackdropTintLuminosityOpacity = 45;
-                ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
-                await LayoutAsync(page);
-                // 染色参数只重画材质，不重新请求图片：三条滑块来回拖也不该多走一次网络。
-                Require(reads > 0 && page.ViewModel.HeroImage is not null, "染色参数改动丢了背景图");
                 await ResizeResponsiveAsync(page, 1100, 1120);
                 await WaitDetailPageSizeAsync(page, 1100, "切换主题前");
                 ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
@@ -454,11 +447,10 @@ internal sealed partial class ShellNavigationProbe
                 RequireCustomizationLayout(page, item);
                 var compact = item.Type == EmbyItemType.Episode;
                 Require(page.ViewModel.StoreMode && page.ViewModel.IsCompact == compact
-                    && page.ViewModel.HeroCardShown == !compact && !page.ViewModel.BackdropShown,
+                    && page.ViewModel.HeroCardShown == !compact,
                     "商店窄窗仅单集应切到紧凑排版，且不能出现整页背景图");
                 RequireDetailActionMode(page);
-                Require(Get<Border>(page, "BackdropFade").Visibility == Visibility.Collapsed,
-                    "无整页背景图的窄窗仍画着背景图层");
+                RequireDetailBackdropFade(page);
                 readings.Add($"{item.Type}：{string.Join(',', expected.Select(card => card.Key))}，隐藏恢复同实例，背景染色0/45/100，窄窗紧凑={compact} 无整页背景");
             }
             if (DetailCustomizationProbeCases.IncludesShared(itemType))
@@ -515,14 +507,14 @@ internal sealed partial class ShellNavigationProbe
         var view = page.ViewModel;
         var stage = $"{expected.Type}/{page.ActualWidth:0.##}";
         Require(view.CurrentItem is { } current && current.Id == expected.Id && current.Type == expected.Type
-            && view.StoreMode && !view.BackdropShown && view.HeroCardVisibility == Visibility.Collapsed
+            && view.StoreMode && page.FindName("HeroCardTop") is null && page.FindName("HeroCardBottom") is null
             && DetailCustomizationProbeCases.MatchesStoreLayout(expected.Type, page.ActualWidth, view.IsCompact, view.HeroCardShown),
             $"{stage} 详情主体或商店版式异常，页面 {view.ItemType}，紧凑 {view.IsCompact}，卡面布局 {view.HeroCardShown}");
         RequireSharedDetailContentLayer(page);
         RequireDetailBackdropFade(page);
         var more = Get<Button>(page, "ColumnMoreButton");
         Require(ReferenceEquals(more.Parent, Get<Grid>(page, "StoreCoverActions")) && PanelVisible(more)
-            && more.IsEnabled && more.IsHitTestVisible && Get<StackPanel>(page, "CompactBlock").Visibility == Visibility.Collapsed,
+            && more.IsEnabled && more.IsHitTestVisible && page.FindName("CompactBlock") is null,
             $"{stage} 封面旁的更多按钮不可用或重复显示了紧凑操作区");
     }
 
@@ -601,28 +593,6 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    /// <summary>
-    /// 背景那层亚克力的三项参数是不是照设置落到了画笔上 —— 探针比的是画笔自己的读数，不另算一遍公式。
-    /// </summary>
-    private static void RequireBackdropAcrylic(DetailPage page, double tintOpacity, double luminosityOpacity)
-    {
-        var fade = Get<Border>(page, "BackdropFade");
-        var ink = ShellPrefs.AppearanceColor(true, page.ViewModel.AppearanceSettings);
-        var tint = ThemeHost.ToColor(ink);
-        tint.A = 255;
-        Require(fade.Background is AcrylicBrush acrylic
-            && fade.Visibility == Visibility.Visible
-            && acrylic.TintColor == tint
-            && acrylic.FallbackColor == tint
-            && Math.Abs(acrylic.TintOpacity - tintOpacity) < 0.001
-            && acrylic.TintLuminosityOpacity is { } luminosity
-            && Math.Abs(luminosity - luminosityOpacity) < 0.001
-            && acrylic.Opacity == 1
-            && !acrylic.AlwaysUseFallback,
-            $"背景亚克力三项参数不对：{fade.Background}、tint={tintOpacity:0.###}/{luminosityOpacity:0.###}、"
-            + $"可见={fade.Visibility}");
-    }
-
     private static Windows.UI.Color DefaultDetailForeground(string key = "EgOnScrimBrush") =>
         new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast
             ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
@@ -633,17 +603,6 @@ internal sealed partial class ShellNavigationProbe
         new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast
             ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
             : Windows.UI.Color.FromArgb(0xFF, 0x52, 0xB5, 0x4B);
-
-    /// <summary>
-    /// 屏上实际阅读遮罩的 alpha；有图详情读取整块背景遮罩，无图时尾部读数为 0。
-    /// </summary>
-    private static byte ScrimAlphaOf(DetailPage page)
-    {
-        var fade = Get<Border>(page, "BackdropFade");
-        if (fade.Visibility == Visibility.Visible && fade.Background is SolidColorBrush brush)
-            return brush.Color.A;
-        return Get<StackPanel>(page, "HeroTail").Background is SolidColorBrush tail ? tail.Color.A : (byte)0;
-    }
 
     private async Task<(byte[] Pixels, int Width, int Height)> ReadBackdropPixelsAsync(ImageSource picture)
     {
@@ -657,24 +616,6 @@ internal sealed partial class ShellNavigationProbe
             return ((await bitmap.GetPixelsAsync()).ToArray(), bitmap.PixelWidth, bitmap.PixelHeight);
         }
         finally { _root.Children.Remove(image); }
-    }
-
-    private static (double Variation, double Mean) PictureVariation(byte[] pixels, int width)
-    {
-        double variation = 0;
-        double total = 0;
-        var samples = 0;
-        for (var at = 0; at + 7 < pixels.Length; at += 4)
-        {
-            if (at / 4 % width == width - 1) continue;
-            for (var channel = 0; channel < 3; channel++)
-            {
-                total += pixels[at + channel];
-                variation += Math.Abs(pixels[at + channel] - pixels[at + 4 + channel]);
-                samples++;
-            }
-        }
-        return (variation / samples, total / samples);
     }
 
     /// <summary>
@@ -693,7 +634,7 @@ internal sealed partial class ShellNavigationProbe
             .ToArray();
         // 用户新要求的三颗图标键与闭合选择框同底色同圆角，主播放键走主题色面；其余操作与闭合选择框保持原固定面色。
         var coverControls = controls.Where(page.IsStoreCoverAction).ToArray();
-        var plays = controls.Where(control => !page.IsStoreCoverAction(control) && (control.Name is "ColumnPlayButton" or "CompactPlayButton")).ToArray();
+        var plays = controls.Where(control => !page.IsStoreCoverAction(control) && control.Name == "ColumnPlayButton").ToArray();
         var fixedControls = controls.Except(plays).Except(coverControls).ToArray();
         Require(fixedControls.Length > 0, "商店模式夹具没有操作按钮或选择框");
         RequireFixedSurface(fixedControls);

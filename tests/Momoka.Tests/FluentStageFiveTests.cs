@@ -38,6 +38,46 @@ internal static class FluentStageFiveTests
 
     internal static void Register()
     {
+        Test("飞牛六个设置页共用会话生命周期，保留各自强类型绑定、确认框和任务页只读加载", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var shared = File.ReadAllText(Path.Combine(views, "FnNasSessionPage.cs"));
+            Assert.Contains("[FnNasSessionPage](../src/Momoka.Shell/Views/FnNasSessionPage.cs)",
+                File.ReadAllText(Path.Combine(Root(), "docs", "架构总览.md")));
+            Assert.Contains("FnNasPreferencesPage.xaml.cs 和 FnNasSessionPage.cs",
+                File.ReadAllText(Path.Combine(Root(), "tests", "Momoka.SettingsLifetimeTests", "README.md")));
+            Assert.Contains("request.Page != GetType()", shared);
+            Assert.Contains("Unloaded += (_, _) => Release();", shared);
+            Assert.Contains("base.OnNavigatedFrom(e);", shared);
+            var cancel = shared.IndexOf("ViewModel.Cancel();", StringComparison.Ordinal);
+            Assert.True(cancel >= 0 && cancel < shared.IndexOf("CloseDialog();", StringComparison.Ordinal));
+            foreach (var file in FnNasPages)
+            {
+                var page = XDocument.Load(Path.Combine(views, file));
+                var code = File.ReadAllText(Path.Combine(views, file + ".cs"));
+                var name = Path.GetFileNameWithoutExtension(file);
+                Assert.Equal(XName.Get("FnNasSessionPage", "using:Momoka.Shell.Views"), page.Root!.Name);
+                Assert.Equal(Named(page, "PageLayout"), page.Root.Elements(Xaml + "Grid").Single());
+                Assert.Contains("class " + name + " : FnNasSessionPage", code);
+                Assert.Contains("override " + name[..^4] + "ViewModel ViewModel", code);
+                Assert.DoesNotContain("OnNavigatedFrom", code);
+                if (name is "FnNasLibrariesPage" or "FnNasSettingsPage" or "FnNasUsersPage")
+                {
+                    Assert.Contains(name[..^4] + "ConfirmDialog", code);
+                    Assert.Contains("ViewModel.UseConfirm(_dialogs.For(this))", code);
+                    Assert.Contains("override void CloseDialog()", code);
+                }
+                else Assert.DoesNotContain("FnNasAdminDialogs", code);
+            }
+            var library = File.ReadAllText(Path.Combine(views, "FnNasLibrariesPage.xaml.cs"));
+            Assert.Contains("!ReferenceEquals(request, NavigationRequest)", library);
+            Assert.Contains("FnNasRemovedFilesDialog recovery) recovery.Release()", library);
+            var native = File.ReadAllText(Path.Combine(views, "..", "ShellNavigationProbe.FnNasSettings.cs"));
+            Assert.Contains("typeof(FnNasTasksPage)", native);
+            Assert.Contains("!old.ViewModel.RefreshCommand.CanExecute(null)", native);
+            Assert.Contains("request.Method == HttpMethod.Post", native);
+            Assert.Contains("request.Method == HttpMethod.Get", native);
+        });
         Test("圆角收敛：设置分组卡、商店详情卡、筛选组、进度卡、字幕确认与按钮统一层级", () =>
         {
             var styles = Read("src/Momoka.Shell/Theme/Styles.xaml");

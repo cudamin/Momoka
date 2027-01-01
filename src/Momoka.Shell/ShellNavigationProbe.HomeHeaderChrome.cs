@@ -12,10 +12,8 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
-    private async Task HomeHeaderChromeAsync()
+    private static async Task<(EmbyItem[] Libraries, EmbyItem[] Movies)> PrepareHeaderAsync(Fixture fixture)
     {
-        var window = _window ?? throw new InvalidOperationException("主页标题栏探针缺少已创建的窗口");
-        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Session.TakeRestoredViews();
         fixture.Settings.Ui.ShowHomeBanner = true;
         fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.BelowCarousel;
@@ -33,13 +31,101 @@ internal sealed partial class ShellNavigationProbe
             Require(request.Method == HttpMethod.Get, "主页标题栏探针禁止服务器写入");
             return reply(request, token);
         };
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        fixture.Actions.TitleStripChanged = shell.SetTitleStrip;
-        fixture.Actions.HomeHeaderChanged = shell.RefreshHomeHeader;
-        // Lend the existing anonymous HWND only; AttachWindow would attach a real player service.
-        Field(shell, "_window", window);
-        _root.Children.Add(shell);
+        return (libraries, movies);
+    }
+
+    // 在同一个匿名窗口里走滚动、离页返回和播放标题栏交接。这里只切换窗口区域，不创建播放服务。
+    private async Task FixedHomeHeaderAsync()
+    {
+        var window = _window ?? throw new InvalidOperationException("没有探针窗口");
+        using var fixture = await CreateFixture().SelectDefaultAsync();
+        var (libraries, _) = await PrepareHeaderAsync(fixture);
+        var shell = AddSidebarShell(fixture, forwardTitleStrip: true);
+        var reads = new List<string>();
+        try
+        {
+            await LayoutAtClientSizeAsync(shell, 1240, 760);
+            await EnterSidebarAsync(shell);
+            var home = (HomePage)shell.Pages.Content;
+            var scroll = Get<ScrollView>(home, "Scroller");
+            await UntilAsync(() => !home.ViewModel.Busy && scroll.ScrollableHeight > 400 && home.BannerShown);
+            var title = Get<Grid>(shell, "AppTitleBar");
+            var account = Get<Grid>(shell, "AccountCluster");
+            var background = Get<Border>(shell, "TitleBarBackground");
+            var regions = Get<InputNonClientPointerSource>(window, "_nonClient");
+            foreach (var offset in new[] { 0, 240, 240, 236, 228, 0, 300 })
+            {
+                await ScrollProbeAsync(scroll, offset);
+                await LayoutAsync(shell);
+                Require(Math.Abs(scroll.VerticalOffset - offset) <= 1, "滚动未到位");
+                Read($"scroll-{offset}");
+            }
+            var ink = ShellSelfCheck.ReadInk(shell, window);
+            Require(ink.Ok, ink.Detail);
+            shell.SetTitleStrip(TitleStrip.PagePainted);
+            Require(!ShellSelfCheck.ReadInk(shell, window).Ok, "首页误报详情档没有被拒绝");
+            shell.SetTitleStrip(TitleStrip.Plain);
+            Require(ShellSelfCheck.ReadInk(shell, window).Ok, "标题墨色未恢复");
+            await SaveRenderAsync(shell, "home-header-fixed-render.png");
+            shell.OpenChild(LibraryRequest.For(fixture.Services, libraries[0]));
+            await UntilAsync(() => shell.ActiveContentReady && shell.Pages.Content is LibraryPage);
+            await LayoutAsync(shell);
+            Read("library");
+            Call(shell, "GoBack");
+            await UntilAsync(() => shell.ActiveContentReady && shell.Pages.Content is HomePage page && page.IsLoaded
+                && Get<double?>(page, "_restoredScroll") is null && Get<double?>(page, "_headerRestoreTarget") is null
+                && Math.Abs(Get<ScrollView>(page, "Scroller").VerticalOffset - 300) <= 1);
+            await LayoutAsync(shell);
+            Read("return");
+            var before = fixture.Transport.Requests.Count;
+            window.PlaybackTitleBar = true;
+            Require(!Has(NonClientRegionKind.Minimize) && !Has(NonClientRegionKind.Maximize) && !Has(NonClientRegionKind.Close)
+                && !Has(NonClientRegionKind.Caption) && Has(NonClientRegionKind.Passthrough), "播放标题栏没有完整接管输入");
+            Require(Windowing.HostWindow.BrowseTitleBarHeight(shell.XamlRoot) == 0, "播放仍为浏览标题栏留白");
+            window.PlaybackTitleBar = false;
+            await LayoutAsync(shell);
+            Read("restored");
+            Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),
+                "固定标题栏探针产生了播放或写入");
+            reads.Add($"handoff reads={fixture.Transport.Requests.Count - before}, plays={fixture.Actions.Plays}");
+
+            bool Has(NonClientRegionKind kind) => regions.GetRegionRects(kind).Any(rect => rect.Width > 0 && rect.Height > 0);
+
+            void Read(string stage)
+            {
+                var buttons = ShellSelfCheck.SystemButtons(window);
+                Require(buttons.Ok && !window.PlaybackTitleBar && Has(NonClientRegionKind.Caption) && Has(NonClientRegionKind.Passthrough),
+                    stage + " 标题栏拖动、控件命中或系统按钮失效，" + buttons.Detail);
+                Require(title.Visibility == Visibility.Visible && account.Visibility == Visibility.Visible
+                    && background.Visibility == Visibility.Visible && !background.IsHitTestVisible
+                    && Math.Abs(background.ActualHeight - 48) < 1 && Math.Abs(background.ActualWidth - shell.ActualWidth) < 1,
+                    stage + " 标题栏、账号或背景未按固定侧栏呈现");
+                Require(Windowing.HostWindow.BrowseTitleBarHeight(shell.XamlRoot) == 48, stage + " 弹窗未避开浏览标题栏");
+                reads.Add($"{stage} title={title.ActualHeight} background={background.ActualWidth}x{background.ActualHeight} {buttons.Detail}");
+            }
+        }
+        finally
+        {
+            HomeHeaderChromeProbeCleanup.Run(
+            [
+                () => File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "home-header-fixed.txt"), reads),
+                () => fixture.Actions.TitleStripChanged = null,
+                () => RemoveNavigatingSidebar(shell)
+            ],
+            [
+                () => window.PlaybackTitleBar = false,
+                () => window.SetTitleBarHoles(),
+                () => ResizeProbeClient(1420, 980)
+            ]);
+        }
+    }
+
+    private async Task HomeHeaderChromeAsync()
+    {
+        var window = _window ?? throw new InvalidOperationException("主页标题栏探针缺少已创建的窗口");
+        using var fixture = await CreateFixture().SelectDefaultAsync();
+        var (libraries, movies) = await PrepareHeaderAsync(fixture);
+        var shell = AddSidebarShell(fixture, forwardTitleStrip: true);
         var originalTheme = ThemeHost.Current;
         var snapshots = new List<object>();
         var layouts = new List<object>();
@@ -80,22 +166,22 @@ internal sealed partial class ShellNavigationProbe
                 var scroll = Get<ScrollView>(home, "Scroller");
                 await UntilAsync(() => scroll.ScrollableHeight > 400 && home.BannerShown);
                 await ScrollProbeAsync(scroll, 0);
-                Read("top", HomeHeaderMode.Top);
+                Read("top");
                 if (width == 1240) await SaveProbeScreenAsync("home-header-chrome-top-1240-screen.png");
                 // 商店侧栏始终保留标题栏和三键。滚动正文不能收走焦点或重放已退役的顶栏动画。
                 var headerButton = Get<Button>(shell, "NavToggleButton");
                 Require(headerButton.Focus(FocusState.Keyboard), "侧栏折叠按钮无法接收键盘焦点");
                 await ScrollProbeAsync(scroll, 240);
-                Read("down", HomeHeaderMode.Top);
+                Read("down");
                 HomeHeaderChromeProbeReadings.ScrollWithHeaderFocus(240, scroll.VerticalOffset,
                     ReferenceEquals(FocusManager.GetFocusedElement(shell.XamlRoot), headerButton));
                 if (width == 1240) await SaveProbeScreenAsync("home-header-chrome-down-1240-screen.png");
                 await Task.Delay(150);
-                Read("stopped", HomeHeaderMode.Top);
+                Read("stopped");
                 await ScrollProbeAsync(scroll, 236);
-                Read("reverse-jitter", HomeHeaderMode.Top);
+                Read("reverse-jitter");
                 await ScrollProbeAsync(scroll, 228);
-                Read("up", HomeHeaderMode.Top);
+                Read("up");
                 Require(Get<Border>(shell, "TitleBarBackground").Visibility == Visibility.Visible,
                     "上滚后侧栏同色的标题栏背景消失");
                 await SaveProbeScreenAsync($"home-header-chrome-up-{width}-screen.png");
@@ -112,7 +198,7 @@ internal sealed partial class ShellNavigationProbe
                 horizontal.ScrollTo(target, 0, new ScrollingScrollOptions(ScrollingAnimationMode.Disabled));
                 await UntilAsync(() => Math.Abs(horizontal.HorizontalOffset - target) < 1);
                 Require(Math.Abs(scroll.VerticalOffset - 228) <= 1, "横向货架改变了主页纵向位置");
-                Read("horizontal", HomeHeaderMode.Top);
+                Read("horizontal");
 
                 if (width == 1240)
                 {
@@ -120,7 +206,7 @@ internal sealed partial class ShellNavigationProbe
                     {
                         ThemeHost.Apply(theme);
                         await LayoutAsync(shell);
-                        Read("theme-" + theme.Id, HomeHeaderMode.Top);
+                        Read("theme-" + theme.Id);
                     }
                     ThemeHost.Apply(originalTheme);
                     await LayoutAsync(shell);
@@ -128,14 +214,14 @@ internal sealed partial class ShellNavigationProbe
                 }
                 // 2026-12-21 沉浸模式退役：不再有显示模式切换后回到顶部的那一段。
                 await ScrollProbeAsync(scroll, 300);
-                Read("before-leave", HomeHeaderMode.Top);
+                Read("before-leave");
                 ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
                 await LayoutAsync(shell);
-                Read("appearance-reapplied", HomeHeaderMode.Top);
+                Read("appearance-reapplied");
                 var preserved = scroll.VerticalOffset;
                 shell.OpenChild(LibraryRequest.For(fixture.Services, libraries[0]));
                 await UntilAsync(() => shell.ActiveContentReady && shell.Pages.Content is LibraryPage);
-                Read("other-page", HomeHeaderMode.Top);
+                Read("other-page");
                 Call(shell, "GoBack");
                 await UntilAsync(() => shell.Pages.Content is HomePage);
                 home = (HomePage)shell.Pages.Content;
@@ -155,16 +241,16 @@ internal sealed partial class ShellNavigationProbe
                 ObserveReturn(ReturnReading());
                 Require(HomeHeaderChromeProbeReadings.ReturnReady(ReturnReading()),
                     "正式返回主页的加载、布局或滚动恢复在读取前失效");
-                Read("history-return", HomeHeaderMode.Top);
+                Read("history-return");
                 Require(Math.Abs(scroll.VerticalOffset - preserved) <= 1, "正式返回主页没有恢复深处滚动位置");
                 await ScrollProbeAsync(scroll, 0);
-                Read("back-to-top", HomeHeaderMode.Top);
+                Read("back-to-top");
                 if (width == 760) await SaveProbeScreenAsync("home-header-chrome-top-760-screen.png");
 
                 HomeHeaderChromeReturnReading ReturnReading() => new(
                     ReferenceEquals(shell.Pages.Content, home), shell.ActiveContentReady, home.IsLoaded, scroll.IsLoaded,
                     scroll.ScrollPresenter?.IsLoaded == true, home.XamlRoot is not null,
-                    Get<double?>(home, "_restoredScroll") is not null, Get<bool>(home, "_restoringHeaderScroll"),
+                    Get<double?>(home, "_restoredScroll") is not null, Get<double?>(home, "_headerRestoreTarget") is not null,
                     width - Get<Grid>(shell, "SidebarHost").ActualWidth, home.ActualWidth, home.ActualHeight, scroll.ViewportHeight, scroll.ExtentHeight,
                     preserved, scroll.VerticalOffset);
 
@@ -180,11 +266,11 @@ internal sealed partial class ShellNavigationProbe
                     });
                 }
 
-                void Read(string stage, HomeHeaderMode expected)
+                void Read(string stage)
                 {
                     var current = shell.Pages.Content as HomePage;
                     ReadLayout(width, stage, current is not null);
-                    var background = Get<Border>(shell, "HomeHeaderBackground");
+                    var background = Get<Border>(shell, "TitleBarBackground");
                     var source = Get<InputNonClientPointerSource>(window, "_nonClient");
                     Require(Interop.Native.GetClientRect(window.Handle, out var client), "读取非客户区前无法确定窗口尺寸");
                     var scale = shell.XamlRoot.RasterizationScale;
@@ -194,7 +280,7 @@ internal sealed partial class ShellNavigationProbe
                         Get<Grid>(shell, "AccountCluster").Visibility == Visibility.Visible,
                         background.Visibility == Visibility.Visible, background.IsHitTestVisible,
                         background.ActualHeight, background.ActualWidth, shell.ActualWidth,
-                        window.BrowseTitleBarHidden, window.TitleBarMetrics.Height, window.TitleBarMetrics.RightInset,
+                        window.PlaybackTitleBar, window.TitleBarMetrics.Height, window.TitleBarMetrics.RightInset,
                         window.TitleBarHoles?.Count ?? 0, Regions(NonClientRegionKind.Passthrough).Length,
                         caption.Any(rect => rect.X == 0 && rect.Y == 0 && rect.Width >= client.Width && rect.Height >= 48 * scale - 1),
                         Regions(NonClientRegionKind.Minimize).Length > 0,
@@ -205,8 +291,7 @@ internal sealed partial class ShellNavigationProbe
                         width,
                         stage,
                         theme = ThemeHost.Current.Id,
-                        mode = (current?.HeaderMode ?? HomeHeaderMode.Top).ToString(),
-                        expectedMode = expected.ToString(),
+                        title = shell.TitleStripNow.ToString(),
                         offset = current is null ? (double?)null : Get<ScrollView>(current, "Scroller").VerticalOffset,
                         viewport = current is null ? (double?)null : Get<ScrollView>(current, "Scroller").ViewportHeight,
                         extent = current is null ? (double?)null : Get<ScrollView>(current, "Scroller").ExtentHeight,
@@ -214,9 +299,8 @@ internal sealed partial class ShellNavigationProbe
                         caption,
                         focus = (FocusManager.GetFocusedElement(shell.XamlRoot) as FrameworkElement)?.Name
                     });
-                    Require((current?.HeaderMode ?? HomeHeaderMode.Top) == expected,
-                        $"主页顶部档位错误：{stage} expected={expected} actual={current?.HeaderMode}");
-                    HomeHeaderChromeProbeReadings.State(expected, reading);
+                    Require(shell.TitleStripNow == TitleStrip.Plain, stage + " 固定标题栏没有使用普通标题墨色");
+                    HomeHeaderChromeProbeReadings.State(reading);
                     RectInt32[] Regions(NonClientRegionKind kind) => source.GetRegionRects(kind)
                         .Where(rect => rect.Width > 0 && rect.Height > 0).ToArray();
                 }
@@ -242,12 +326,10 @@ internal sealed partial class ShellNavigationProbe
                 () => Call(shell, "ReleaseContent"),
                 () => shell.SignInRoot.Detach(),
                 () => fixture.Actions.TitleStripChanged = null,
-                () => fixture.Actions.HomeHeaderChanged = null,
                 () => Field(shell, "_window", null),
                 () => _root.Children.Remove(shell)
             ],
             [
-                () => window.BrowseTitleBarHidden = false,
                 () => window.PlaybackTitleBar = false,
                 () => window.SetTitleBarHoles(),
                 () => ThemeHost.Apply(originalTheme),

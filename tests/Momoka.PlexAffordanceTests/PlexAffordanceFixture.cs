@@ -269,6 +269,8 @@ internal sealed class AffordanceTransport : HttpMessageHandler
 
 public class PlexActionsProxy : DispatchProxy
 {
+    internal List<TitleStrip> TitleChanges { get; } = [];
+    internal void SetTitleStrip(TitleStrip strip) => TitleChanges.Add(strip);
     public PlexMenuCapabilities? MenuCapabilities { get; set; }
     public List<string> Messages { get; } = [];
     public List<string> Severities { get; } = [];

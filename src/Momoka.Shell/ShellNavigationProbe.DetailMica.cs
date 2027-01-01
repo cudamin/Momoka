@@ -65,7 +65,7 @@ internal sealed partial class ShellNavigationProbe
                 var page = (DetailPage)Get<Frame>(shell, "ContentFrame").Content;
                 // Fixture DI uses a rejecting action sink; connect the real shell only for its title paint.
                 Field(page, "_actions", shell);
-                page.AttachWindow(_window);
+                page.SettleShowcase();
                 await UntilAsync(() => page.IsReady);
                 // 数据完成可能早于真实 Loaded；必须等页面接上外观观察，不能把构造期按钮刷当最终状态。
                 await UntilAsync(() => Get<bool>(page, "_appearanceObserved"));
@@ -102,23 +102,19 @@ internal sealed partial class ShellNavigationProbe
                     // 再把按钮材质那几项改到另一个极端，证明它一个字节都不读。
                     // 商店模式四颗操作键常驻片名下方；三颗图标与闭合选择框共用固定面色和小圆角，
                     // 主播放键走主题色面，其余仍使用固定面色的操作分开核对。
-                    var actions = new[] { Get<StackPanel>(page, "ColumnActions"), Get<StackPanel>(page, "CompactBlock") }
-                        .SelectMany(group => group.Children).OfType<WrapRow>()
-                        .SelectMany(row => row.Children)
-                        .Concat(Get<Grid>(page, "StoreCoverActions").Children)
-                        .Concat(Get<Grid>(page, "StorePlaySlot").Children)
-                        .OfType<Control>()
-                        .Where(control => control is Button or ToggleButton && control.Visibility == Visibility.Visible)
-                        .ToArray();
-                    // 用户新要求的三颗图标键与闭合选择框同底同圆角，其他按钮仍是固定面色。
-                    var coverActions = actions.Where(page.IsStoreCoverAction).ToArray();
-                    var plays = actions.Where(control => !page.IsStoreCoverAction(control) && (control.Name is "ColumnPlayButton" or "CompactPlayButton")).ToArray();
-                    var fixedActions = actions.Except(plays).Except(coverActions).ToArray();
+                    var play = Get<Button>(page, "ColumnPlayButton");
+                    var fixedActions = new[] { "ColumnSourcePicker", "ColumnAudioPicker", "ColumnSubtitlePicker",
+                        "SourcePicker", "AudioPicker", "SubtitlePicker" }
+                        .Select(name => Get<EgPicker>(page, name)).ToArray();
                     if (width == 1200)
                     {
-                        Require(fixedActions.Length > 0, "简洁详情没有找到操作按钮");
+                        Require(ReferenceEquals(play.Parent, Get<Grid>(page, "StorePlaySlot"))
+                            && (page.ViewModel.PlayTarget is null || PanelVisible(play)),
+                            "商店主播放键没有随目标出现");
+                        Require(page.ViewModel.ColumnPickersVisibility != Visibility.Visible || fixedActions.Any(PanelVisible),
+                            "商店文件选项没有实际可见的选择框");
                         RequireFixedSurface(fixedActions);
-                        RequireAccentSurface(plays);
+                        RequireAccentSurface([play]);
                         RequireStoreCoverActionAppearance(page);
                         var saved = (fixture.Settings.Ui.UseAcrylicControls, fixture.Settings.Ui.ControlTintOpacity,
                             fixture.Settings.Ui.ControlTintLuminosityOpacity, fixture.Settings.Ui.ControlBackgroundOpacity,
@@ -134,7 +130,7 @@ internal sealed partial class ShellNavigationProbe
                             HideProbeSidebar(shell);
                             await LayoutAsync(page);
                             RequireFixedSurface(fixedActions);
-                            RequireAccentSurface(plays);
+                            RequireAccentSurface([play]);
                             RequireStoreCoverActionAppearance(page);
                         }
                         finally
@@ -156,9 +152,16 @@ internal sealed partial class ShellNavigationProbe
                         RequireSharedDetailContentLayer(page);
                         Require(ThemeHost.TransparencyEnabled && host.Background is SolidColorBrush { Color.A: 0x99 }, "外壳画布不是那层 60% 的窗口色");
                         Require(Get<Border>(page, "BodyPaper").Background is SolidColorBrush { Color.A: 0 }, "正文实色挡住了窗口画布");
-                        Require(!page.ViewModel.BackdropShown && Get<StackPanel>(page, "HeroTail").Background is null, "简洁详情仍铺图或黑色尾部");
+                        RequireDetailBackdropFade(page);
+                        Require(Get<StackPanel>(page, "HeroTail").Background is null, "简洁详情仍有黑色尾部");
                         RequireStoreBackdrop(page);
                         Require(shell.TrailBase is null && shell.TitleStripNow == TitleStrip.PagePainted, "面包屑实色挡住了窗口画布");
+                        var title = page.WashRead(shell.TitleStripNow, shell.TrailBase);
+                        Require(title.Ok && !page.WashRead(TitleStrip.OnScrim, null).Ok
+                            && !page.WashRead(TitleStrip.PagePainted, new SolidColorBrush(Microsoft.UI.Colors.Black)).Ok,
+                            $"标题栏检查没有区分错误字色或底色，{title.Detail}");
+                        var fill = page.HeroFill();
+                        Require(fill.Ok, fill.Detail);
                         Require(Get<Border>(page, "PlainHeroSurface").Opacity == 0
                             && Get<Border>(page, "HeroScrim").Opacity == 0, "旧顶部渐变挡住了窗口画布");
                         var paper = (SolidColorBrush)Get<Border>(page, "BodyPaper").Background;
@@ -172,7 +175,7 @@ internal sealed partial class ShellNavigationProbe
                             Require(rejected, "画布检查没有拒绝旧实色正文");
                         }
                         finally { paper.Color = original; }
-                        var top = Get<Border>(page, "HeroCardTop");
+                        var top = Get<Grid>(page, "HeroBand");
                         var savedBackground = top.Background;
                         try
                         {
@@ -217,6 +220,7 @@ internal sealed partial class ShellNavigationProbe
                 try
                 {
                     store.Visibility = Visibility.Collapsed;
+                    Require(!page.HeroFill().Ok, "自检没有拒绝错藏的剧照");
                     var rejected = false;
                     try { RequireStoreBackdrop(page); }
                     catch (InvalidOperationException) { rejected = true; }
@@ -286,17 +290,22 @@ internal sealed partial class ShellNavigationProbe
     private static void RequireSharedDetailContentLayer(DetailPage page)
     {
         Require(!DetailHasLocalBackdrop(page), "详情页又创建了局部系统材质");
-        var corners = (CornerRadius)Application.Current.Resources["EgCardCornerRadius"];
-        Require(Get<Border>(page, "HeroCardTop").CornerRadius == new CornerRadius(corners.TopLeft, corners.TopRight, 0, 0)
-            && Get<Border>(page, "HeroCardBottom").CornerRadius == new CornerRadius(0, 0, corners.BottomRight, corners.BottomLeft),
-            "分段卡片没有跟随共享外圆角，或接缝出现了圆角");
-        foreach (var name in new[] { "HeroCardTop", "HeroCardBottom" })
-        {
-            var card = Get<Border>(page, name);
-            Require(card.Background is null && card.Visibility == Visibility.Collapsed,
-                "商店顶部仍用大卡片遮挡背景");
-            Require(card.Child is null, "顶部卡面仍叠了子材质层");
-        }
+        foreach (var name in new[] { "HeroBand", "HeroLayout", "HeroContent", "BodyRegion" })
+            Require(Get<Grid>(page, name).Background is null or SolidColorBrush { Color.A: 0 },
+                name + " 仍用不透明背景遮挡商店版式");
+        Require(page.FindName("HeroCardTop") is null && page.FindName("HeroCardBottom") is null
+            && page.FindName("CardTailGap") is null, "旧分段卡片或板底仍在可视树中");
+    }
+
+    private static void RequireStoreArtBinding(DetailPage page)
+    {
+        var view = page.ViewModel;
+        var art = Get<Border>(page, "StoreArt");
+        Require(page.FindName("CornerArt") is null && art.Visibility == view.StoreCornerArtVisibility
+            && !art.IsHitTestVisible && art.Background is ImageBrush { Stretch: Stretch.Uniform } image
+            && ReferenceEquals(image.ImageSource, view.CornerImage), "商店艺术图的图源、显隐或命中设置错误");
+        Require(Math.Abs(art.Width - view.StoreArtWidth) < 0.01 && Math.Abs(art.Height - view.StoreArtHeight) < 0.01
+            && Same(art.Margin, view.StoreArtMargin), "商店艺术图未跟随封面或窗口留白");
     }
 
     private static void RequireStoreBackdrop(DetailPage page)
@@ -310,8 +319,8 @@ internal sealed partial class ShellNavigationProbe
             "商店背景高度越界或遮挡输入");
         Require((Get<Grid>(page, "StoreBackdropAcrylic").Visibility == Visibility.Visible) == (view.PageWidth < DetailHero.StoreWideFloor),
             "商店亚克力未随窄窗显示");
-        Require(Get<Image>(page, "CornerArt").Visibility == Visibility.Collapsed,
-            "商店模式仍显示右上角艺术图");
+        RequireStoreArtBinding(page);
+        Require(Get<Border>(page, "StoreArt").Visibility == Visibility.Collapsed, "剧照与艺术图同时显示");
         Require(Get<StoreBackdropFade>(page, "_storeBackdropFade").IsActive,
             "商店背景没有启用透明渐隐");
         Require(Get<Border>(page, "StoreBackdropMask").Background is ImageBrush { ImageSource: Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap },

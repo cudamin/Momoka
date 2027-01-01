@@ -37,7 +37,7 @@ internal sealed partial class ShellNavigationProbe
             HomeMotion.ApplyPreference(true);
             frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, item));
             page = (DetailPage)frame.Content;
-            page.AttachWindow(_window!);
+            page.SettleShowcase();
             await UntilAsync(() => page.IsReady && page.ViewModel.StillImage is not null);
             foreach (var width in new[] { 1000, 760, 360 })
             {

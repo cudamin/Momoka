@@ -14,27 +14,6 @@ namespace Momoka.Shell.ViewModels;
 
 public sealed partial class DetailViewModel : PageViewModel
 {
-    /// <summary>紧凑版式进度条的位置 —— 断点占全片的比例乘满量，没有断点就是 0（那一行整个不画）。</summary>
-    public double ProgressValue => (PlayTarget?.ProgressFraction ?? 0) * 100;
-
-    /// <summary>进度条旁边「剩余 x 分钟」那一行 —— <see cref="ItemDetail.Remaining"/>，null 就不画。</summary>
-    public string? ResumeRemain => ItemDetail.Remaining(PlayTarget);
-
-    /// <summary>断点进度那一行画不画：有断点才有进度可言。</summary>
-    public Visibility ResumeVisibility => Show(PlayTarget?.HasResumePosition == true);
-
-    /// <summary>
-    /// 宽版式的断点进度（截图里的「剩余 5 分钟」）画不画 —— 就一份，站在片名那一栏的叠里那排键的底下
-    /// （<c>DetailPage</c> 标记里的 <c>WideProgress</c>）。其余三页 2026-09-12 起也有它（「宽窗口缺少播放
-    /// 进度条」），2026-09-13 那排键搬进这一叠之后屏上只剩这一份。
-    /// <para>
-    /// 带高那头不再单独留房：这一行在那一叠里，<see cref="StackRoom"/> 量得到，带高跟着实测走
-    /// （见 <see cref="HeroLayoutHeight"/>）—— 没有断点这一行收着，带高一个像素不动。紧凑版式里这一对
-    /// （条＋剩余时间）在画面底下那一块里，绑的是不带版式判据的 <see cref="ResumeVisibility"/>。
-    /// </para>
-    /// </summary>
-    public Visibility WideProgressVisibility => Visibility.Collapsed;
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WatchedVisibility), nameof(NotWatchedVisibility))]
     public partial bool Watched { get; set; }
@@ -202,87 +181,11 @@ public sealed partial class DetailViewModel : PageViewModel
 
     public Visibility VideoLineVisibility => Show(VideoShown && !HeroCard);
 
-    /// <summary>
-    /// Whether there is a picture yet, rather than a flag set beside the assignment. The two used to be
-    /// a <c>_hasHeroImage</c> and an <c>Image.Source</c> that a later edit could put out of step; here
-    /// there is one value and the question is asked of it.
-    /// </summary>
-    public Visibility HeroVisibility => Show(HeroImage is not null);
-
-    /// <summary>
-    /// 固定在背景里那一层画不画 —— 「当前任务的背景要用亚克力遮罩，固定在背景中……占满标题栏」里那一层
-    /// （<c>DetailPage.xaml</c> 的 <c>Backdrop</c>）。
-    /// <para>
-    /// 判据是 <see cref="BackdropShown"/>（服务器上有这张图），不是 <see cref="HeroVisibility"/>「位图解出来
-    /// 了没有」：层先站好，压住标题栏那行字的罩子就先在了，图到了只是这一层里多一张画面。反过来就是「点击
-    /// 主页封面后窗口会闪一下」—— 先按没有图布一遍、图到了再布第二遍。
-    /// </para>
-    /// </summary>
-    public Visibility HeroArtVisibility => Show(BackdropShown);
-
-    /// <summary>
-    /// 上面那一层的反面：背景不画的时候（这一条目没有图，或者集页正走宽版式），头图那一格自己当底的那一层
-    /// （一层底色加顶上一道罩子）。有图的时候这两样都在那张固定的图上，这一层就得让开，否则一块不透明的底色
-    /// 会把图盖掉。
-    /// <para>
-    /// 2026-09-12 起集页的宽版式不在这一档里：那一页那一段合成了一块面板（见 <see cref="HeroCard"/>），底色、
-    /// 圆角和外圈由面板自己画。两层都画的话面板的圆角先被糊掉，左右那两条 28 的留白也会被填成底色。集页的
-    /// 紧凑版式仍然在（没有板，也没有图的那一档就是它自己当底）。
-    /// </para>
-    /// </summary>
-    public Visibility HeroPlainVisibility => Show(!HeroCard);
-
-    /// <summary>
-    /// 集页整段上方那一块面板显不显 —— 「把集页面上方框的组件框起来」（2026-09-12）。
-    /// <para>
-    /// 板是一整块、分两截画（见 <c>DetailPage.xaml</c> 的 <c>HeroCardTop</c> 和 <c>HeroCardBottom</c>）：上截贴在
-    /// 头图那一格里（海报、片名、六颗键、右上角那张艺术图都站在这块板上），下截是尾部那一格（音轨字幕和剧情
-    /// 说明）。两截的左右留白和下沿完全对上，四个角只有外侧那两个圆 —— 屏上是一条通栏的板。
-    /// </para>
-    /// <para>
-    /// 只有宽版式有它：紧凑版式是单列，整页就没有「上方那一段」可框，而那一档每一块本来就自带面板 —— 多套
-    /// 一层只是又一条边框。<see cref="HeroInset"/> 和 <see cref="TailInset"/> 都跟着它走（板边上要留出 20），
-    /// 所以这三个属性是一组：宽窄一变、页面种类一变，三个一起重算。
-    /// </para>
-    /// <para>
-    /// 判据不是「有没有剧照」：有剧照的那几页整段压在照片上，一块不透明的板会把照片盖掉；集页的宽版式是唯一
-    /// 「没有剧照、又整段挤在第一屏里」的那一档。（集页的紧凑版式 2026-10-13 起铺背景图，也不在这一档里 ——
-    /// 单列版式本来就没有「上方那一段」可框。）
-    /// </para>
-    /// <para>
-    /// 同日他还要去掉过一次（「去掉集页面最上面的框」），去完又要回来（「框加回去」）—— 同一个下午来回两趟，
-    /// 落地的是有板的这一版。要撤的话，去的不是这一句，是 <c>DetailPage.xaml</c> 里那两块 Border、这两句
-    /// 显隐和 <c>DetailPage.PaintScrim</c> 的分档，四样一起。
-    /// </para>
-    /// </summary>
-    public Visibility HeroCardVisibility => Visibility.Collapsed;
-
-    /// <summary>
-    /// <see cref="HeroCardVisibility"/> 的布尔那一份 —— 视图在代码里要问它两句：尾部那一块的底色（有板时透明、
-    /// 由板自己画，没板时接住头图末色），以及那四块内层小面板各自的框。判据只写在这儿一处。
-    /// </summary>
+    /// <summary>描述文件选项与视频信息的位置，独立于装饰层。</summary>
     public bool HeroCardShown => HeroCard;
 
-    /// <summary>
-    /// 无背景图时保留带子下沿的渐深罩子；有图时整块头部改由同一支半透明黑色画刷承接标题栏与尾部。
-    /// <para>
-    /// 集页那块板上不画（<see cref="HeroCard"/>，只可能是宽版式）：那一页的宽版式不铺背景图，没有照片可压；
-    /// 留着它只会把板的下半截压暗，板底和自己那几块小面板的底边对不上。板上的底由板自己给。集页的紧凑版式
-    /// 铺图，走的是有图那一档（<c>DetailPage.PaintScrim</c> 把带子的底接成尾部那一支）。
-    /// </para>
-    /// </summary>
+    /// <summary>保持头部下沿的输入区域，内容本身透明。</summary>
     public Visibility ScrimVisibility => Show(!HeroCard);
-
-    /// <summary>沉浸模式退役（2026-12-21），原非商店紧凑动作块不再出现。</summary>
-    public Visibility CompactVisibility => Visibility.Collapsed;
-
-    /// <summary>
-    /// 片名那一叠里那排键（<c>DetailPage</c> 标记里的 <c>ColumnActions</c>）显不显 —— 宽版式上它是唯一
-    /// 的一份：2026-09-12 集页先把键搬进这一叠（独立一行要等封面行结束，文字和按键之间空出海报高出来的
-    /// 那一截），2026-09-13 电影、剧、季也搬了进来（「排列在封面右边」），带子底下那一行退役。紧凑版式里
-    /// 它收着，活交给画面底下那一块（<see cref="CompactVisibility"/>）。
-    /// </summary>
-    public Visibility ColumnActionsVisibility => Visibility.Visible;
 
     /// <summary>
     /// 剧名上方那一枚徽标画不画 —— 只问一句：图解出来了没有。
@@ -296,15 +199,6 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </para>
     /// </summary>
     public Visibility PlateVisibility => Show(PlateImage is not null);
-
-    /// <summary>
-    /// 右上角那张艺术图画不画 —— 电影、剧、集三页仅在沉浸模式画（2026-11-08「沉浸模式下在右上角显示艺术图」，
-    /// 从前沉浸档整页站在背景图上，这一角跟着收掉）；没有图、紧凑版式或题栏空间不足时收起。
-    /// </summary>
-    public Visibility CornerVisibility => Visibility.Collapsed;
-
-    /// <summary>沉浸模式下右上角那张艺术图随模式退役（2026-12-21）；商店版式另有 StoreCornerArtVisibility。</summary>
-    private bool CornerShown => false;
 
     /// <summary>
     /// 页面最底下那张横幅画不画。两句话：图解出来了没有，以及这一页是不是那三种页面之一 —— 用户点的名是「电影
@@ -487,7 +381,7 @@ public sealed partial class DetailViewModel : PageViewModel
     // ---------------------------------------------------------------- 正文
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OverviewVisibility), nameof(TailMargin), nameof(ReadMoreVisibility))]
+    [NotifyPropertyChangedFor(nameof(OverviewVisibility), nameof(ReadMoreVisibility))]
     public partial string? Overview { get; set; }
 
     /// <summary>

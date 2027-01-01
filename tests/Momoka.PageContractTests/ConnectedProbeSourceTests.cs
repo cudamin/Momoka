@@ -144,15 +144,39 @@ internal static class ConnectedProbeSourceTests
             Assert.True(performance < probe.IndexOf("PerformanceDeepLibraryReturnAsync, 90,", StringComparison.Ordinal));
             Assert.Equal(13, probe.Split("section: ShellProbeSections.Performance").Length - 1);
         });
+        Test("详情艺术图使用商店图层，重入从当前页面排版，保留第三列留白", () =>
+        {
+            var root = RepositoryRoot();
+            var views = Path.Combine(root, "src", "Momoka.Shell", "Views");
+            var shell = File.ReadAllText(Path.Combine(views, "ShellPage.xaml.cs"));
+            var page = File.ReadAllText(Path.Combine(views, "DetailPage.xaml.cs"));
+            var layout = XDocument.Load(Path.Combine(views, "DetailPage.xaml"));
+            var names = layout.Descendants().SelectMany(element => element.Attributes())
+                .Where(attr => attr.Name.LocalName == "Name").ToDictionary(attr => attr.Value, attr => attr.Parent!);
+            var scope = shell[shell.IndexOf("ContentFrame.Navigated +=", StringComparison.Ordinal)..];
+            Assert.Contains("if (ContentFrame.Content is DetailPage detail) detail.SettleShowcase();", scope);
+            Assert.DoesNotContain("GeometryChanged", page);
+            Assert.DoesNotContain("HostWindow", page);
+            Assert.Equal("Auto,*,Auto", names["HeroContent"].Attribute("ColumnDefinitions")?.Value);
+            Assert.Equal("0,2,0,0", names["OverviewPanel"].Attribute("Padding")?.Value);
+            Assert.Equal("10", names["BodySheet"].Attribute("Spacing")?.Value);
+            Assert.Equal(5, layout.Descendants().Count(item => item.Attribute("StoreCard")?.Value == "True"));
+            Assert.True(names.ContainsKey("StoreArt") && !names.ContainsKey("CornerArt"));
+            var architecture = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
+            Assert.Contains("右上角艺术图由 [StoreArt]", architecture);
+            Assert.Contains("头部与内层网格都绑定 `HeroHeight`", architecture);
+        });
         Test("详情类型更正后核对更多菜单、旧面板隐藏和单集紧凑断点", () =>
         {
             var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.DetailShape.cs"));
             var widths = probe.IndexOf("foreach (var width in new[] { 1280, 760 })", StringComparison.Ordinal);
             var resize = probe.IndexOf("await ResizeResponsiveAsync(page, width, 900);", StringComparison.Ordinal);
-            var binding = probe.IndexOf("hero.Visibility == page.ViewModel.HeroCardVisibility", StringComparison.Ordinal);
+            var binding = probe.IndexOf("hero.Visibility == page.ViewModel.ScrimVisibility", StringComparison.Ordinal);
             var breakpoint = probe.IndexOf("episode && width < DetailHero.CompactFloor", StringComparison.Ordinal);
             Assert.True(widths >= 0 && resize > widths && binding > resize && breakpoint > binding);
-            Assert.Contains("hero.Visibility == Visibility.Collapsed", probe);
+            Assert.Contains("hero.Visibility == Visibility.Visible", probe);
+            Assert.Contains("page.FindName(\"HeroCardTop\") is null", probe);
+            Assert.Contains("page.FindName(\"HeroCardBottom\") is null", probe);
             Assert.DoesNotContain("StoreContinueEntry", probe);
             Assert.Contains("await CheckDetailMenuAsync(page,", probe);
             Assert.Contains("detail-menu-{scenario}-{width}-screen.png", probe);

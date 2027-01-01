@@ -754,9 +754,14 @@ internal static class Program
                     Assert.Contains("request.Services.GetRequiredService<ISettingsService>()", code);
                     Assert.Contains("DispatcherQueue.TryEnqueue(() => action())", code);
                 }
-                else Assert.Contains("ViewModel.Attach(request.Services.GetRequiredService<EmbySession>(), request.SourceKey);", code);
-                Assert.Contains("ViewModel.Cancel();", code);
-                Assert.Contains("public string? SourceKey => ViewModel.SourceKey;", code);
+                else Assert.DoesNotContain("override void Attach(", code);
+                Assert.Equal("FnNasSessionPage", xaml.Root!.Name.LocalName);
+                Assert.Contains("class " + page + " : FnNasSessionPage", code);
+                var shared = Resource("FnNasSessionPage.cs");
+                Assert.Contains("ViewModel.Attach(request.Services.GetRequiredService<EmbySession>(), request.SourceKey);", shared);
+                Assert.Contains("ViewModel.Cancel();", shared);
+                Assert.Contains("public string? SourceKey => ViewModel.SourceKey;", shared);
+                Assert.Contains("request.Page != GetType()", shared);
                 return Task.CompletedTask;
             });
         }

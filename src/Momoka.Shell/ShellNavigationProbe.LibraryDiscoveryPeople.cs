@@ -32,7 +32,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, source.Bind(new EmbyItem
                     { Id = "101", Name = "星海旅人", Type = EmbyItemType.Movie }))), "Plex 人物详情导航失败");
                     var page = (DetailPage)frame.Content;
-                    page.AttachWindow(_window!);
+                    page.SettleShowcase();
                     await UntilAsync(() => page.IsReady && !page.ViewModel.Busy);
                     await LayoutAsync(page);
                     var cast = page.ViewModel.CastShelf;

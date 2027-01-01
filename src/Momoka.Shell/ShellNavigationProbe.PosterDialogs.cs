@@ -1617,7 +1617,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     await LayoutAtClientSizeAsync(_root, 1280, 1080);
                     var page = await NavigateDetailAsync(frame, fixture.Services, item);
-                    page.AttachWindow(_window!);
+                    page.SettleShowcase();
                     await CheckDetailMenuAcrylicAsync(page, fixture, tag, poster: true);
                     Require(fixture.Actions.Plays == 0, "展开详情菜单触发了播放");
                 });

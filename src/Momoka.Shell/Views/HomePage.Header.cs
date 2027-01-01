@@ -7,15 +7,12 @@ namespace Momoka.Shell.Views;
 
 public sealed partial class HomePage
 {
-    private readonly HomeHeaderScrollState _headerScroll = new();
-    private bool _restoringHeaderScroll;
     private int _headerRestoreCorrelation = -1;
     private double? _headerRestoreTarget;
     private double? _headerRestoreRequestedOffset;
     private bool _headerRestoreRequesting;
     private long _headerRestoreArmedAt;
     private DispatcherQueueTimer? _headerRestoreTimer;
-    internal HomeHeaderMode HeaderMode => _headerScroll.Mode;
 
     internal void FocusHeaderScroll()
     {
@@ -26,15 +23,9 @@ public sealed partial class HomePage
         finally { Scroller.IsTabStop = tabStop; }
     }
 
-    private void ResetHeaderScroll()
-    {
-        _headerScroll.Reset(BannerImmersive, Scroller.VerticalOffset);
-        PaintInk();
-    }
-
     // Gallery 6de91feccadfbb0a796b71caedead5a2284f730e:
     // Samples/ItemsView/ItemsViewPage.xaml.cs 的 ScrollView.ViewChanged 接线和 VerticalOffset 读取。
-    // 样例没有方向隐藏操作条；方向滞回由本页拥有，横向货架不参与。
+    // 首页固定显示标题栏。滚动只负责结束货架入场和完成历史位置恢复。
     private void OnHeaderViewChanged(ScrollView sender, object args)
     {
         if (_released) return;
@@ -44,22 +35,15 @@ public sealed partial class HomePage
             _shelfEntranceSuppressed = true;
             HomeMotion.StopEnter(ShelfRepeater);
         }
-        if (_restoringHeaderScroll) RestoreHeaderScroll();
-        var previous = HeaderMode;
-        if (_restoringHeaderScroll || _restoredScroll is not null)
-            _headerScroll.Reset(BannerImmersive, sender.VerticalOffset);
-        else
-            _headerScroll.Update(BannerImmersive, sender.VerticalOffset);
-        if (HeaderMode != previous) PaintInk();
+        if (_headerRestoreTarget.HasValue) RestoreHeaderScroll();
     }
 
     private void OnHeaderScrollCompleted(ScrollView sender, ScrollingScrollCompletedEventArgs args)
     {
-        if (_released || !_restoringHeaderScroll || args.CorrelationId != _headerRestoreCorrelation) return;
+        if (_released || _headerRestoreTarget is null || args.CorrelationId != _headerRestoreCorrelation) return;
         _headerRestoreCorrelation = -1;
         _headerRestoreRequestedOffset = null;
         RestoreHeaderScroll();
-        ResetHeaderScroll();
     }
 
     private void BeginHeaderScrollRestore(double offset)
@@ -67,7 +51,6 @@ public sealed partial class HomePage
         StopHeaderScrollRestore();
         if (!double.IsFinite(offset) || DispatcherQueue is not { } dispatcher) return;
         _headerRestoreTarget = Math.Max(0, offset);
-        _restoringHeaderScroll = true;
         _headerRestoreArmedAt = Environment.TickCount64;
         _headerRestoreTimer ??= dispatcher.CreateTimer();
         _headerRestoreTimer.IsRepeating = true;
@@ -125,12 +108,10 @@ public sealed partial class HomePage
         _headerRestoreTarget = null;
         _headerRestoreRequestedOffset = null;
         _headerRestoreCorrelation = -1;
-        _restoringHeaderScroll = false;
         _headerRestoreTimer?.Stop();
         if (_headerRestoreTimer is not null) _headerRestoreTimer.Tick -= OnHeaderRestoreTick;
         Scroller.RemoveHandler(PointerWheelChangedEvent, new PointerEventHandler(OnHeaderRestorePointer));
         Scroller.RemoveHandler(PointerPressedEvent, new PointerEventHandler(OnHeaderRestorePointer));
         Scroller.RemoveHandler(KeyDownEvent, new KeyEventHandler(OnHeaderRestoreKey));
-        if (!_released) ResetHeaderScroll();
     }
 }

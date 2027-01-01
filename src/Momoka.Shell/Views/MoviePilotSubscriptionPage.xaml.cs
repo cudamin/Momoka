@@ -313,7 +313,6 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         {
             _appearanceObserved = true;
             StartMaterialWatch();
-            ApplyPlainMica();
             ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
             ShellPrefs.AppearanceChanged += OnAppearanceChanged;
         };
@@ -353,12 +352,11 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         });
     }
 
-    /// <summary>设置变了：把当前外观设置写回并重铺卡面、材质与标题条（2026-12-21 起不再有显示模式开关）。</summary>
+    /// <summary>设置变了：按当前外观设置更新材质与标题条（2026-12-21 起不再有显示模式开关）。</summary>
     private void RefreshAppearance(UiSettings ui)
     {
         _appearanceSettings = ui;
         ApplyMaterialAppearance();
-        ApplyPlainMica();
         SyncTitleStrip();
     }
 
@@ -406,7 +404,6 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         ApplyBodyLayout(BodyRow.ActualWidth);
         _bodyLayoutWidth = BodyRow.ActualWidth > 0 ? BodyRow.ActualWidth : double.NaN;
         ApplyMaterialAppearance();
-        ApplyPlainMica();
         MoviePilotPosterTransition.Attach(this, request, media);
         SyncTitleStrip();
         if (request.Subscription is not null) _ = ViewModel.ReloadAsync();

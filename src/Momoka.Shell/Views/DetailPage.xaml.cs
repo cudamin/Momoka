@@ -57,36 +57,10 @@ public sealed partial class DetailPage : Page, IShellContent
     private ISystemLauncher? _launcher;
 
     /// <summary>
-    /// 外壳在窗口建好后递进来的那一个（<see cref="AttachWindow"/>）：纸面上沿那条线跟着显示器走
-    /// （<see cref="DetailHero.PaperLineFor"/>），而「这台显示器多大」只有它知道。每次导航都是新实例，
-    /// 离开可视树时解绑（见 Unloaded）—— 不解绑就是把旧窗口拴到下辈子。
-    /// </summary>
-    private Windowing.HostWindow? _window;
-
-    /// <summary>正文纸面从标题栏底边往上盖了多少，0..1；-1 是还没画过。</summary>
-    private double _paperCover = -1;
-
-    /// <summary>
     /// 刚打开的那张「更多」菜单。行是现搭的，留一份实例给自检读回（预告片与从头开始这两行只有这一页会递），
     /// 关闭时清掉并核对是不是还指着自己 —— 免得一张早关掉的菜单把后来那张的引用抹了。
     /// </summary>
     private MenuFlyout? _moreMenu;
-
-    /// <summary>标题栏当前画的是空、半透明黑底、纸面边界还是整张纸；给滚动时的 1/255 级去重用。</summary>
-    private int _paintPhase = -1;
-
-    /// <summary>标题栏那一条算不算已经由正文纸面接管 —— 回差的另一半，见 <see cref="DetailHero.WashedOver"/>。</summary>
-    private bool _washedInk;
-
-    /// <summary>
-    /// 正文纸面的上沿滚进标题栏时用的硬边渐变：上半仍是 HeroTail 的黑，下半已经是主题纸色。
-    /// 重用同一支画刷，避免滚动时每一帧分配。
-    /// </summary>
-    private readonly LinearGradientBrush _paperBrush = new()
-    {
-        StartPoint = new Point(0.5, 0),
-        EndPoint = new Point(0.5, 1)
-    };
 
     public DetailPage()
     {
@@ -99,15 +73,11 @@ public sealed partial class DetailPage : Page, IShellContent
         InitializeComponent();
         StoreTrailer = CreateStoreTrailer();
         NavigationTiming.Mark("init-end");
-        var cardCorners = (CornerRadius)Application.Current.Resources["EgCardCornerRadius"];
-        HeroCardTop.CornerRadius = new CornerRadius(cardCorners.TopLeft, cardCorners.TopRight, 0, 0);
-        HeroCardBottom.CornerRadius = new CornerRadius(0, 0, cardCorners.BottomRight, cardCorners.BottomLeft);
         WatchArtworkArrival();
         PrepareAppearance();
-        PaintScrim();
+        ApplyTailBackground();
         BackdropThemeSource.RegisterPropertyChangedCallback(Border.BackgroundProperty, (_, _) =>
         {
-            PaintBackdropFade();
             if (_appearanceObserved) ApplyAppearance();
         });
         PrepareShowcase();
@@ -121,23 +91,13 @@ public sealed partial class DetailPage : Page, IShellContent
         ViewModel.PropertyChanged += OnTrailerStateChanged;
         ViewModel.StateConfirmed += OnStateConfirmed;
 
-        // 那一栏撑满封面之后，多出来的那一截走各行之间的间距（LayoutHeroColumn）。文字变短、宽度变大时
-        // 那一栏自己的高不一定变（停在 MinHeight 上），SizeChanged 不会来，所以跟着每一次布局再排一次 ——
-        // 里面的换算是幂等的，算出来还是同一个数就不再写。
-        HeroStack.LayoutUpdated += (_, _) => LayoutHeroColumn();
-
         // 集带左沿换了一张卡：把季锚点（和牌子上的季名）跟着带子走。页面这一份控件与页同寿，不用退订。
         EpisodeStrip.LeadingChanged += OnEpisodeStripLeadingChanged;
 
-        // 上树之后把背景那一层顶到窗口的上沿一次。第一次量得到「这一页坐在工作区的哪儿」就是这时候 ——
-        // 构造的时候页面还不在树上，量出来的是 0。
-        // 换主题也要重画标题栏那一条上的洗：洗的是正文那张纸的颜色，而 ThemeHost 换主题改的是那支画刷自己的
-        // 颜色 —— 停点上的颜色是画那一刻抄下来的，不跟着改。挂在 Loaded 上而不是构造里：这一页的实例会被复用，
-        // 挂在构造里的话第二次上树时那份订阅已经在 Unloaded 里解掉了。先减再加，重复上树也只挂一支。
+        // Frame 可能重用页面。每次加载重连主题监听，避免离页后重复订阅。
         Loaded += (_, _) =>
         {
             WatchArtworkArrival();
-            LiftBackdrop();
             ThemeHost.Changed -= OnThemeChanged;
             ThemeHost.Changed += OnThemeChanged;
             WatchAppearance();
@@ -155,64 +115,24 @@ public sealed partial class DetailPage : Page, IShellContent
             ThemeHost.Changed -= OnThemeChanged;
             StopAppearance();
             HideCoverHover();
-            if (_window is not null)
-            {
-                _window.GeometryChanged -= OnWindowGeometryChanged;
-                _window = null;
-            }
             ViewModel.Dispose();
         };
     }
 
-    /// <summary>换了主题：正文那张纸换了颜色，标题栏那一条洗的就是那个颜色。见 <see cref="PaintWash"/>。</summary>
+    /// <summary>主题变化后重画商店卡片并恢复标题栏字色。</summary>
     private void OnThemeChanged(UiTheme theme)
     {
-        RefreshShowcaseBrushes();
-        PaintBackdropFade();
         if (_appearanceObserved) ApplyAppearance();
-        PaintWash(force: true);
+        _actions?.SetTitleStrip(TitleStrip.PagePainted);
     }
 
-    /// <summary>
-    /// 有背景图时压在图上的那层墨色 —— 窄窗与集页卡面不上亚克力那一层，压在图上的仍是这道实色罩子。
-    /// 尾部、头部那一格和阅读遮罩都取这一个色，接缝才不会有第二档。
-    /// </summary>
+    // 四类媒体详情的尾部透明，其余条目沿用原来的实色回退。
     private Color ScrimColor => Color.FromArgb(
         AppearanceOpacity.ScrimAlpha(DetailHero.ScrimCeiling, AppearanceOpacity.ReadingVeil),
         DetailHero.ScrimInk.R, DetailHero.ScrimInk.G, DetailHero.ScrimInk.B);
 
-    /// <summary>
-    /// 无图版式保留原渐变；普通三类详情把阅读遮罩放在固定背景，沉浸沿用滚动区的共享洗色。
-    /// </summary>
-    private void PaintScrim()
-    {
-        var ink = DetailHero.ScrimInk;
-
-        // 高不在这里设：它跟着带子走（集页那一格按里面那一叠实测给，比 460 矮），所以绑在 ViewModel.ScrimHeight
-        // 上。停点是比例，收窄不改它们，所以这五个仍然画一次就够。
-        // 这一支画刷只服务「没有剧照」那一档的版面渐变（ScrimVisibility）：那一档没有背景图，设置里那一行管不着
-        // 它，所以这里照原表画，不按强度缩 —— 缩到 0 就是把这个版面的底一起收走，字会浮在纸面上。
-        HeroScrimBrush.GradientStops.Clear();
-        foreach (var (along, alpha) in DetailHero.ScrimStops)
-            HeroScrimBrush.GradientStops.Add(new GradientStop
-            {
-                Offset = along,
-                Color = Color.FromArgb(alpha, ink.R, ink.G, ink.B)
-            });
-
-        // 尾部接的是罩子的末档 —— 同一个 alpha 同一个色，否则两块之间横着一道明暗接缝（自检里「尾部接住头图
-        // 末色」读的就是这个）。有背景图的几档里它跟设置里那一档走（ScrimColor）：0 档图不遮，这一层也不留一块
-        // 比纸面更深的底；100 档一路压到完全不透明。普通三页这一层透明，遮罩由背景层那道阅读遮罩画。
-        // 集页那块板上这一层不画（HeroCardShown）：那一段的底由 HeroCardBottom 给，再压一层近乎同色的黑白费，
-        // 而且它会把板涂回罩子的末色 —— 板上那几块小面板的底边就对不上了。
-        HeroTail.Background = ViewModel.HeroCardShown || PlainMode
-            ? null
-            : new SolidColorBrush(UsesBackdropFade ? Color.FromArgb(0, ink.R, ink.G, ink.B) : ScrimColor);
-
-        // 普通三页透明：下层已经完成遮罩与主题收边，避免末端被二次压黑。
-        HeroBand.Background = ViewModel.BackdropShown ? HeroTail.Background : null;
-        PaintBackdropFade();
-    }
+    private void ApplyTailBackground() =>
+        HeroTail.Background = ViewModel.HeroCardShown || ViewModel.StoreMode ? null : new SolidColorBrush(ScrimColor);
 
     internal DetailViewModel ViewModel { get; }
 
@@ -283,28 +203,15 @@ public sealed partial class DetailPage : Page, IShellContent
         var hero = Box(HeroBand);
         var page = Box(Body);
         var stack = Box(HeroStack);
-        // 那排键只有一份：片名那一栏的叠里（ColumnActions，跟文字一起流）。紧凑版式上它收着 —— 收着的
-        // 量出来是 0，好在 fits 的第二条在紧凑版式上本来就免读，钉不住也不碍事。
-        var actionsEl = (FrameworkElement)ColumnActions;
-        var actions = Box(actionsEl);
+        var actions = Box(ViewModel.StoreMode ? StoreActionBlock : ColumnActions);
         var tail = Box(HeroTail);
 
-        // 「这一格该多高」的两个出处：宽版式按内容量出来的那一叠（集页那一格的高就是它）；紧凑版式分两档 ——
-        // 有画面可铺的时候带子就是背景那条等比画面（DetailHero.CompactHeight —— 页宽乘图的高宽比），它比字键
-        // 那一叠高出来的部分是画面，不是空白，拿宽版式那笔账来比就是每一张窄页都「带子比内容高」；<em>没有
-        // 画面可铺</em>的时候带子就是那一叠的高（DetailHero.EpisodeHeight），于是它同样要判「不多留空」
-        // —— 集页在紧凑版式下永远没有画面可铺，而「窄窗口时候上方有大片空位」（2026-09-12）说的就是那一档
-        // 从前写死 412 的样子。
-        var strip = ViewModel.IsCompact && ViewModel.HeroArt;
-        var room = ViewModel.IsCompact ? ViewModel.HeroRoom : Math.Max(ViewModel.HeroRoom, DetailHero.EpisodeFloor);
+        var room = ViewModel.IsCompact ? ViewModel.HeroHeight : Math.Max(ViewModel.HeroHeight, DetailHero.EpisodeFloor);
         var roomy = hero.Height + tail.Height <= page.Height + 0.5;
 
-        // 一头一条，合起来是「带子正好那一叠那么高」：那一叠从这一格的上沿往下排、那排键在它底下那一行里，
-        // 所以收窄过头两头都读得出来；而带子不许比那一叠还高 —— 高出来那一截全落在那一叠底下，也就是
-        // 「左上角空空的」。两条都无条件判：带高跟窗口有多大没关系（见 DetailHero.EpisodeHeight）。
-        // 紧凑版式里那排键整个不画（它的活交给 CompactBlock），第二条随之免读 —— 量一个收着的元素没有读数。
-        var fits = stack.Top >= hero.Top - 0.5 && (ViewModel.IsCompact || actions.Bottom <= hero.Bottom + 0.5);
-        var snug = strip || hero.Height <= room + 0.5;
+        // 商店宽窄都使用日期下方的操作区，测当前父级，避免把搬空的原行当作按钮。
+        var fits = stack.Top >= hero.Top - 0.5 && actions.Bottom <= hero.Bottom + 0.5;
+        var snug = hero.Height <= room + 0.5;
         var read = new List<string>();
         var ok = fits && snug;
 
@@ -655,83 +562,24 @@ public sealed partial class DetailPage : Page, IShellContent
         }
     }
 
-    /// <summary>
-    /// 自检：背景容器通栏且固定，那张图画在跟宽走的盒子里（<c>BackdropPicture</c>），按 UniformToFill、
-    /// 顶部对齐、水平居中 —— 「背景图上下不要有黑边」加上「窗口收窄时背景图要等比例缩放」。
-    /// <para>
-    /// 盒高由 <see cref="DetailViewModel.PictureHeight"/> 给：宽的窗口上它被视口封顶，照旧铺满第一屏；窄下来
-    /// 之后等于「页宽 × 图的高宽比」，整张图等比缩小。层本身照旧铺满整窗（底下那段露出的是层底，交给压暗的
-    /// 尾部），所以「层顶到窗口上沿、层底到窗口下沿」两句照旧读在层上。
-    /// </para>
-    /// <para>
-    /// 值得读，是因为这几件事在截图里看得见、在别的任何读数里都看不出来，而它们各自都能悄悄失效：盒高绑丢了
-    /// （Height 退回 NaN 就是一格空图）、外边距归了零、头上那一格的高走了另一档、把背景那一层顶上去的那个负
-    /// 边距（<see cref="LiftBackdrop"/>）。往下滚以后看不见这张图是正文遮的，不是它走了 —— 那件事是另一条
-    /// 读数（<see cref="BodySeal"/>）。
-    /// </para>
-    /// <para>
-    /// 关键是这一条读在自检把页面滚到底之后（<c>ShellSelfCheck</c> 先 <see cref="ScrollToEnd"/>，再读详情）：
-    /// 那时背景层的上沿还量在窗口的 0 上，一句话答完两件事 —— 它没跟着滚走，而且它一直画进标题栏。跟着滚的
-    /// 那一版在这里会报一个很负的数。
-    /// </para>
-    /// <para>
-    /// 判据取 <see cref="DetailViewModel.BackdropShown"/>（服务器上有没有这张图）而不是解出来的位图：版面按前者分
-    /// 档，拿后者当判据会在一次解码失败上要求 412，而页面正按那一档往上布着。没有那张图的条目上背景层整个是收
-    /// 起的，量它的上沿没有意义，所以那一档只比带子那一格。
-    /// </para>
-    /// </summary>
+    /// <summary>自检按实际页宽和内容核对头部，并检查商店剧照的裁切、尺寸和输入穿透。</summary>
     internal (bool Ok, string Detail) HeroFill()
     {
-        var art = ViewModel.BackdropShown;
-
-        // 视图模型算出来的那个数，不是 DetailHero.Height 那两档：集页那一格按里面那一叠实测给、落在两档之下
-        // （见 DetailViewModel.HeroHeight），拿两档当判据的话那一页每次都会报「高该是 460」。
-        var want = ViewModel.HeroHeight;
         var wide = HeroBand.ActualWidth >= Body.ActualWidth - 0.5;
-        var tall = Math.Abs(HeroBand.ActualHeight - want) < 0.5;
-        var detail = $"头图 {HeroBand.ActualWidth:0}×{HeroBand.ActualHeight:0}、"
-            + $"页面 {Body.ActualWidth:0}×{Body.ActualHeight:0}";
-
-        if (!art || XamlRoot?.Content is not UIElement root)
-        {
-            return (wide && tall,
-                detail + (art ? "（还没上树，只比了带子那一格）" : "（没有剧照，退回带子那一档）")
-                    + (wide ? "" : "，没通到两边")
-                    + (tall ? "" : $"，高该是 {want:0}"));
-        }
-
-        // 量的是 Backdrop 容器而不是 ImageBrush 画出的图：图还在路上时这一层照样站着（见 HeroArtVisibility），
-        // 而这一条问的是「那一层和里面那个盒子在窗口的哪儿」。左沿不比 —— 页面左边是侧边栏那道竖线，图本来
-        // 就不该盖过去。
-        var box = Backdrop.TransformToVisual(root)
-            .TransformBounds(new Rect(0, 0, Backdrop.ActualWidth, Backdrop.ActualHeight));
-        var picture = BackdropPicture.TransformToVisual(root)
-            .TransformBounds(new Rect(0, 0, BackdropPicture.ActualWidth, BackdropPicture.ActualHeight));
-        var window = XamlRoot.Size;
-        var top = Math.Abs(box.Top) < 1.5;
-        var full = box.Bottom >= window.Height - 1.5;
-
-        // 容差 1.5 而不是半像素：绑定的数本身可以带小数（页宽 × 高宽比），而排出来的 ActualHeight 被布局取整到
-        // 物理整像素，非整数缩放下两边能差到大半个 DIP —— 这里的对手是「绑丢了」（差出半个视口那种），不是
-        // 半像素的取整零头。
-        var sized = Math.Abs(picture.Height - ViewModel.PictureHeight) < 1.5 && picture.Top < 1.5;
-        var strip = ViewModel.PictureHeight < window.Height - 1.5;
-
-        var topAligned = BackdropImageBrush.Stretch == Stretch.UniformToFill
-            && BackdropImageBrush.AlignmentX == AlignmentX.Center
-            && BackdropImageBrush.AlignmentY == AlignmentY.Top;
-
-        return (wide && tall && top && full && sized && topAligned,
-            detail + $"、背景层 {box.Left:0},{box.Top:0} 到 {box.Right:0},{box.Bottom:0}、"
-                + $"图盒 {picture.Width:0}×{picture.Height:0.##}（该 {ViewModel.PictureHeight:0.##}，上沿 {picture.Top:0.##}，"
-                + $"{(strip ? "等比画面条" : "铺满视口")}），"
-                + $"窗口 {window.Width:0}×{window.Height:0}，已滚到底）"
-                + (wide ? "" : "，没通到两边")
-                + (tall ? "" : $"，高该是 {want:0}")
-                + (top ? "" : "，背景层没顶到窗口上沿（跟着滚走了？）")
-                + (full ? "" : "，背景层没铺到窗口下沿")
-                + (sized ? "" : "，图盒的高度或上沿不是视图模型算的那个（绑丢了？）")
-                + (topAligned ? "，背景图铺满裁切、顶部对齐、上下不留边" : "，背景图不是铺满裁切加顶部对齐（上下会留黑边）"));
+        var tall = Math.Abs(HeroBand.ActualHeight - ViewModel.HeroHeight) < 0.5;
+        var shown = StoreBackdrop.Visibility == Visibility.Visible;
+        var expected = !_actionAccessibility.HighContrast && !StoreTrailer.CoversBackdrop
+            && ViewModel.StoreBackdropVisibility == Visibility.Visible;
+        var picture = !shown || (Math.Abs(StoreBackdrop.ActualWidth - ViewModel.StoreBackdropWidth) < 1.5
+            && Math.Abs(StoreBackdrop.ActualHeight - ViewModel.StoreBackdropHeight) < 1.5
+            && !StoreBackdrop.IsHitTestVisible
+            && StoreBackdropImageBrush.Stretch == Stretch.UniformToFill
+            && StoreBackdropImageBrush.AlignmentX == AlignmentX.Right
+            && StoreBackdropImageBrush.AlignmentY == AlignmentY.Top
+            && ReferenceEquals(StoreBackdropImageBrush.ImageSource, ViewModel.HeroImage));
+        return (wide && tall && shown == expected && picture,
+            $"头部 {HeroBand.ActualWidth:0}×{HeroBand.ActualHeight:0}，页面宽 {Body.ActualWidth:0}，"
+            + $"应高 {ViewModel.HeroHeight:0}，剧照可见 {shown}（应为 {expected}），几何与图源匹配 {picture}");
     }
 
     /// <summary>
@@ -799,35 +647,7 @@ public sealed partial class DetailPage : Page, IShellContent
             .TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
     }
 
-    /// <summary>
-    /// 自检：往下滚的时候背景图是不是真被盖住了 —— 「滑到下面不用显示背景了，五颜六色的太丑了」。
-    /// <para>
-    /// 背景那一层铺满整个窗口而且固定不动（见 <see cref="HeroFill"/>），所以「看不见它」全靠正文那张纸遮：
-    /// 这一条问的就是纸在最难的那个位置上有没有遮住 —— 页面拉到最底时，纸的四条边和这一页、和窗口下沿的关系。
-    /// 上一版正文是几块浮在图上的玻璃，故意在四周留 28 的缝漏图，这一条在那一版上三个数都是负的。
-    /// </para>
-    /// <para>
-    /// 底下那条是关键：纸只有内容那么高，而一部没有单集、相似又寥寥的电影可能填不满一屏，所以纸有个跟着视口
-    /// 走的下限（<see cref="DetailViewModel.PaperMinHeight"/>）。这一条读的是那个下限真的生效了，不是内容碰巧
-    /// 够长 —— 短页面上根本滚不动，纸的下沿就得自己站到窗口的下沿上。
-    /// </para>
-    /// <para>
-    /// 另外两条读的是纸的上沿 ——「下方的媒体信息等，要往下滑才能看到」加上「拉大或拉小窗口会导致背景图被遮挡」。
-    /// 那道边落在哪儿从前只由内容定，于是同一个条目在矮窗口上看不见它、拉高就有三百像素的纸浮在剧照上。现在
-    /// 富余高度归尾部（<see cref="DetailHero.TailHeight"/>），所以要读两句：纸的上沿在第一屏外面，而且尾部撑到的
-    /// 正是「内容和这一次该补的量两者取大」（封了顶就是那个顶）——多撑一分就是在剧情说明底下留一段没人要的空气，
-    /// 少撑一分那道边就回到剧照上。屏上这两件事只在某些窗口尺寸下看得出来，而自检只跑一个尺寸，所以读的是数。
-    /// </para>
-    /// <para>
-    /// 「在第一屏外面」那一句在纸面上沿过了线之后不问（<see cref="DetailHero.PaperLineFor"/>）：那一档纸本来就该
-    /// 露在第一屏里 —— 窗口高过阈值，纸带着下一节的内容从那条线起往上长（「窗口大于1600*900后开始显示下方的
-    /// 黑边，小于1600*900时海报占满整个窗口」）。过了线之后撑到多少仍旧由上一句（尾部撑得对不对）咬着，所以
-    /// 这一档不是没人看，只是换了一句问法。
-    /// </para>
-    /// <para>
-    /// 左右两条比的是这一页（<c>Body</c>）而不是窗口：页面左边是侧边栏，纸本来就不该盖过去。
-    /// </para>
-    /// </summary>
+    /// <summary>滚到底时核对正文四边、透明底色、尾部实高和与正文相邻的位置。</summary>
     internal (bool Ok, string Detail) BodySeal()
     {
         if (XamlRoot?.Content is not UIElement root) return (false, "页面还没上树");
@@ -840,13 +660,9 @@ public sealed partial class DetailPage : Page, IShellContent
             .TransformBounds(new Rect(0, 0, Body.ActualWidth, Body.ActualHeight));
         var window = XamlRoot.Size;
 
-        // 分界要贴在那一段最后一块的下沿上，而最后一块是哪一块跟着页面走：集页上剧情说明底下还接着同季那一带集
-        // （「把集页面的剧情说明和集列表位置调换」），别的页面上剧情说明就是最后一块。问的是那一段现在真正的
-        // 末尾，所以两种页面共用这一句 —— 写死读剧情说明的那一版会在集页上把这一条判成「分界没贴住」。
-        // CardTailGap 不算一块：它不是内容，是集页那块板底部给两个圆角留的一截板面（2026-11-02），下面按
-        // 「板面」把它加在该有的高里。
+        // 尾部按最后一个可见子项的实测下沿核对。
         var last = HeroTail.Children.OfType<FrameworkElement>()
-            .LastOrDefault(child => child.Visibility == Visibility.Visible && !ReferenceEquals(child, CardTailGap));
+            .LastOrDefault(child => child.Visibility == Visibility.Visible);
         var end = last is null
             ? tail.Bottom
             : last.TransformToVisual(root)
@@ -854,62 +670,31 @@ public sealed partial class DetailPage : Page, IShellContent
         var left = box.Left <= page.Left + 0.5;
         var right = box.Right >= page.Right - 0.5;
         var below = box.Bottom >= window.Height - 0.5;
-        // 2026-12-21 沉浸模式退役：原沉浸/纸面档的洗色问法一并移除，商店版式只问透明或满不透明。
-        var opaque = BodyPaper.Background is SolidColorBrush { Color.A: 0 }
-            || BodyPaper.Background is SolidColorBrush { Color.A: 255 };
+        var transparent = BodyPaper.Background is SolidColorBrush { Color.A: 0 };
         var moved = Math.Abs(box.Top - tail.Bottom) < 0.5;
 
-        // 尾部该多高：内容和「这一次该补多少」两者取大（见 DetailHero.TailHeight）。内容那一头按最后一块的
-        // 下沿加上尾部自己的下留白算 —— 那就是不撑的时候这一段的高。集页宽版式提拉的量可以大过尾部自己那点
-        // 内容（说明很短、封面很高时），那一块被负边距推到尾部上沿以上：竖排面板对这样的一格按 0 记账，下一块
-        // 接着排在同一个位置上，所以这里也取 0，再加上板底那一格。
+        // 尾部应恰好容纳内容及下边距，且不低于剧照要求的下限。
         var content = last is null
             ? HeroTail.ActualHeight
-            : Math.Max(0, end - tail.Top) + HeroTail.Padding.Bottom + CardTailGap.ActualHeight;
+            : Math.Max(0, end - tail.Top) + HeroTail.Padding.Bottom;
         var want = Math.Max(content, ViewModel.TailMinHeight);
         var snug = Math.Abs(HeroTail.ActualHeight - want) < 0.5;
 
-        // 纸的上沿不许落进第一屏。读的是内容坐标（带高加尾部实高）而不是屏上位置：这一条问的是「滚到顶时它在
-        // 哪儿」，而自检读到这里时页面已经滚到底了。两档不问：没有剧照的那一档不撑尾部，以及纸面上沿到了
-        // PaperLine 那条线之后的档 —— 那时候富余的高度归纸，纸本来就该露一条。封顶有这两个出处：纸面那条线
-        // （窗口高过阈值），和背景画面的下沿（等比画面条底下没有画面，尾部撑过去就是空位，见
-        // DetailHero.TailHeight）—— 哪一个顶住的都算「该露」。
-        var paperTop = PaperOffset();
-        // 两边都先取整再比：TailMinHeight 是 Core 那一支取整过的（DetailHero.TailHeight），直接拿小数去比，
-        // 「正好在画面下沿封顶」的那一档会差出半个像素 —— 页宽 × 高宽比一路带着小数，每一张有剧照的页面都
-        // 可能踩中。画面的下沿在内容坐标里是盒高减标题栏那一截（DetailViewModel.TailMinHeight），别拿盒高原样去比。
-        var pictureBottom = ViewModel.PictureHeight - ViewModel.HeaderLift;
-        var byLine = Math.Abs(ViewModel.TailMinHeight - Math.Round(Math.Max(0, ViewModel.PaperLine - ViewModel.HeroHeight))) < 0.5;
-        var byPicture = Math.Abs(ViewModel.TailMinHeight - Math.Round(Math.Max(0, pictureBottom - ViewModel.HeroHeight))) < 0.5;
-        var capped = byLine || byPicture;
-        var beyond = paperTop >= Body.ActualHeight - 0.5;
-        var folded = !ViewModel.HeroArt || capped || beyond;
-        var joined = ViewModel.HeroCardShown
+        var joined = ViewModel.StoreMode || ViewModel.HeroCardShown
             ? HeroTail.Background is null or SolidColorBrush { Color.A: 0 }
-            : HeroTail.Background is SolidColorBrush { Color: var tailColor }
-                && tailColor == (UsesBackdropFade
-                    ? Color.FromArgb(0, DetailHero.ScrimInk.R, DetailHero.ScrimInk.G, DetailHero.ScrimInk.B)
-                    : ScrimColor);
+            : HeroTail.Background is SolidColorBrush { Color: var tailColor } && tailColor == ScrimColor;
         // 音轨那一行和剧情说明都不带框 ——「移除音频和剧情说明那两个栏的框」（2026-09-12）。它们站在那块大板上，
         // 板本身就是一层，再给每一块描一圈发丝线就成了一层套一层；只剩集带那一圈（「剧页面那种样式」）。
         var bare = !Rings(PickerSet.Panel) && !Rings(OverviewPanel);
 
-        return (left && right && below && opaque && moved && snug && folded && joined && bare,
+        return (left && right && below && transparent && moved && snug && joined && bare,
             $"正文 {box.Left:0},{box.Top:0} 到 {box.Right:0},{box.Bottom:0}，"
                 + $"页面 {page.Left:0},{page.Right:0}、窗口高 {window.Height:0}（已滚到底）"
-                + (opaque ? "，底色不透明" : "，底色透光")
+                + (transparent ? "，正文透明" : "，正文盖住画布")
                 + (moved ? "，分界紧接尾部那一段" : $"，分界没贴住尾部（尾部到底 {tail.Bottom:0}）")
                 + (snug ? $"，尾部撑到 {HeroTail.ActualHeight:0}（内容 {content:0}、第一屏要 {ViewModel.TailMinHeight:0}）"
                     : $"，尾部撑得不对（实测 {HeroTail.ActualHeight:0}、该是 {want:0}）")
-                + (beyond ? $"，纸的上沿 {paperTop:0} 在第一屏 {Body.ActualHeight:0} 外面"
-                    : capped
-                        ? $"，纸的上沿 {paperTop:0} 露在第一屏 {Body.ActualHeight:0} 里"
-                            + (byLine ? $"（纸面上沿钉在视口 {ViewModel.PaperLine:0}，富余的高度归纸）" : "")
-                            + (byPicture ? $"（尾部撑到背景画面下沿 {pictureBottom:0.##} 为止，底下归内容）" : "")
-                        : $"，纸的上沿 {paperTop:0} 浮在第一屏 {Body.ActualHeight:0} 里")
-                + (joined
-                    ? ViewModel.HeroCardShown ? "，尾部让给那块板（自己不画底）" : "，尾部接住头图末色"
-                    : "，尾部的底色不对")
+                + (joined ? "，尾部底色正确" : "，尾部的底色不对")
                 + (bare ? "，音轨和剧情说明都没框" : "，音轨或剧情说明还带着框")
                 + (left ? "" : "，左边露出背景")
                 + (right ? "" : "，右边露出背景")
@@ -1059,130 +844,16 @@ public sealed partial class DetailPage : Page, IShellContent
             : (false, $"{string.Join("；", read)}（浮层回到了另一个窗口里，亚克力会退回实心色）");
     }
 
-    /// <summary>
-    /// 自检：标题栏那一条洗到正文那张纸的颜色了没有 —— 「往下拉之后标题颜色要渐变，变的和下方背景一样」。
-    /// <para>
-    /// 标题栏必须正好盖住让出来的那一格；图上从页顶、片名到尾部共用同一支半透明黑色画刷，旧渐变不能叠在上面。
-    /// 正文滚入标题栏时再检查纸面边界的位置和颜色。
-    /// </para>
-    /// <para>
-    /// 自检读它的时候页面已经滚到底（<see cref="ScrollToEnd"/>），落在洗满那一档：那一档的判据是「和正文同一支
-    /// 画刷」，不是「颜色算得对」。页顶、头部中间及纸面交界另外通过 ApplyWash 画一遍读一遍，再恢复实际位置。
-    /// </para>
-    /// <para>
-    /// 第四件事是外壳有没有在这一条上再涂一层自己的底色（<paramref name="trailBase"/>，就是 <c>ShellPage</c> 里
-    /// 面包屑那一行的底）。有图的详情页上那一行永远不该自己上底 —— 涂了就是页面底色压在洗出来的纸色上，这一条
-    /// 比正文亮四五级，而且横缝挪到了面包屑那一行的上沿：位置、浓度、曲线三条读数一条都不会响，屏上却看得见。
-    /// 见 <see cref="SyncTitleInk"/> 与 <see cref="TitleStrip.PagePainted"/>。
-    /// </para>
-    /// </summary>
-    internal (bool Ok, string Detail) WashRead(Brush? trailBase)
+    /// <summary>商店版式下标题栏与正文共享窗口底材。滚动不应切回遮罩上的字色。</summary>
+    internal (bool Ok, string Detail) WashRead(TitleStrip strip, Brush? trailBase)
     {
-        if (XamlRoot?.Content is not UIElement root) return (false, "页面还没上树");
-        if (!ViewModel.HeroArt) return (true, "这一条目没有剧照，标题栏那一条不用洗");
-        if (HeroTail.Background is not SolidColorBrush { Color: var tail })
-            return (false, "头图尾部不是一支纯色画刷");
-        if (BodyPaper.Background is not SolidColorBrush { Color: var sheet })
-            return (false, "正文那张纸不是一支纯色画刷");
-
-        // 标题栏让出来的那一格有多高：背景层往上顶的就是这个数，那一条盖的也是这个数。见 LiftBackdrop。
-        var lift = TransformToVisual(root).TransformPoint(new Point(0, 0)).Y;
-        var box = TitleWash.TransformToVisual(root)
-            .TransformBounds(new Rect(0, 0, TitleWash.ActualWidth, TitleWash.ActualHeight));
-        var placed = box.Width > 0 && Math.Abs(box.Top) < 1.5 && Math.Abs(box.Bottom - lift) < 1.5;
-
-        var offset = Body.VerticalOffset;
-        var paperTop = PaperOffset();
-        // 2026-12-21 沉浸模式退役：纸面档的标题条洗色一直由纸面接管流程负责。
-        var paperCover = DetailHero.PaperCover(offset, paperTop, TitleWash.ActualHeight);
-        var (painted, how) = ReadTitlePaint(offset, paperTop, tail, sheet);
-
-        // 页顶和头部中间都应直接接同一支黑底，纸面上沿走到标题栏正中时才切换成两色边界。
-        ApplyWash(0, force: true);
-        var (topOk, topHow) = ScrimPaint();
-        var halfOffset = BandHeight / 2;
-        ApplyWash(halfOffset, force: true);
-        var (halfOk, halfHow) = ScrimPaint();
-
-        var paperHalfOffset = paperTop + (TitleWash.ActualHeight / 2);
-        var paperHalf = DetailHero.PaperCover(paperHalfOffset, paperTop, TitleWash.ActualHeight);
-        ApplyWash(paperHalfOffset, force: true);
-        var (paperOk, paperHow) = PaperPaint(paperHalf, tail, sheet);
-        PaintWash(force: true);
-
-        // 外壳那一层：有图就一层都不该有，见上面那段和 SyncTitleInk。
-        var bare = trailBase is null;
-
-        return (placed && painted && topOk && halfOk && paperOk && bare,
-            $"滚到 {offset:0}、纸面从 {paperTop:0} 起并覆盖标题栏 {paperCover:0.00}；"
-                + $"那一条 {box.Top:0}→{box.Bottom:0} 宽 {box.Width:0}（标题栏让出 {lift:0}）；{how}；"
-                + $"页顶 {topHow}；头部半程 {halfHow}；纸面半程 {paperHow}"
-                + (bare ? "；面包屑那一行没自己上底色" : $"；面包屑那一行又涂了一层{Paint(trailBase)}")
-                + (placed ? "" : "，那一条没盖住标题栏那一格"));
-
-        static string Paint(Brush? brush) => brush switch
-        {
-            SolidColorBrush solid => Hex(solid.Color),
-            null => "空",
-            _ => brush.GetType().Name
-        };
+        var clear = HeroBand.Background is null or SolidColorBrush { Color.A: 0 };
+        return (XamlRoot?.Content is UIElement && strip == TitleStrip.PagePainted && trailBase is null && clear,
+            $"标题栏 {strip}，面包屑底色 {trailBase?.GetType().Name ?? "空"}，头部透明 {clear}");
     }
 
-    /// <summary>
-    /// 当前滚动位置应该落在哪个阶段，并读取那一阶段真正画出的画刷。
-    /// </summary>
-    private (bool Ok, string How) ReadTitlePaint(double offset, double paperTop, Color tail, Color sheet)
-    {
-        var cover = DetailHero.PaperCover(offset, paperTop, TitleWash.ActualHeight);
-        if (cover >= 1)
-        {
-            var same = ReferenceEquals(TitleWash.Background, BodyPaper.Background);
-            return (same, same ? "纸面已盖满，整条复用正文画刷" : "纸面已盖满，可标题栏没有复用正文画刷");
-        }
-
-        if (cover > 0) return PaperPaint(cover, tail, sheet);
-
-        return ScrimPaint();
-    }
-
-    /// <summary>
-    /// 头上那一格这一次多高。布好版面就读屏上那个，还没布好就读视图模型算出来的那个。
-    /// </summary>
     private double BandHeight => HeroBand.ActualHeight > 0 ? HeroBand.ActualHeight : ViewModel.HeroHeight;
-
-    /// <summary>图上三段共用一支半透明黑底，且不再叠加旧的片名渐变。</summary>
-    private (bool Ok, string How) ScrimPaint()
-    {
-        var ink = DetailHero.ScrimInk;
-        var expected = Color.FromArgb(UsesBackdropFade
-            ? (byte)0 : AppearanceOpacity.ScrimAlpha(DetailHero.ScrimCeiling, AppearanceOpacity.ReadingVeil),
-            ink.R, ink.G, ink.B);
-        var same = HeroTail.Background is SolidColorBrush { Color: var color } && color == expected
-            && ReferenceEquals(TitleWash.Background, HeroTail.Background)
-            && ReferenceEquals(HeroBand.Background, HeroTail.Background)
-            && HeroBand.ActualHeight > 0 && HeroBand.ActualWidth > 0
-            && HeroScrim.Visibility == Visibility.Collapsed;
-        return (same, same ? $"标题栏、片名与尾部共用 {Hex(expected)}，固定背景收边={UsesBackdropFade}" : "图上三段未接成同一层洗色");
-    }
-
-    /// <summary>核对正文纸面上沿在标题栏里的真实位置，以及硬边两侧的颜色。</summary>
-    private (bool Ok, string How) PaperPaint(double cover, Color tail, Color sheet)
-    {
-        if (TitleWash.Background != _paperBrush || _paperBrush.GradientStops.Count != 4)
-            return (false, $"那一条不是纸面边界的四停点渐变（{TitleWash.Background?.GetType().Name ?? "空"}）");
-
-        var edge = 1 - cover;
-        var stops = _paperBrush.GradientStops;
-        var ok = stops[0].Color == tail && stops[1].Color == tail
-            && stops[2].Color == sheet && stops[3].Color == sheet
-            && Math.Abs(stops[1].Offset - edge) < 0.01
-            && Math.Abs(stops[2].Offset - edge) < 0.01;
-
-        return (ok, $"黑 {Hex(tail)} 到纸 {Hex(sheet)} 的边界在 {edge:0.00}"
-            + $"（实际 {stops[1].Offset:0.00}/{stops[2].Offset:0.00}）");
-    }
-
-    private static string Hex(Color color) => $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}";
+    private double PaperOffset() => BandHeight + HeroTail.ActualHeight;
 
     /// <summary>
     /// Clicks the first card in 单集 on the self-check's behalf; see
@@ -1233,16 +904,7 @@ public sealed partial class DetailPage : Page, IShellContent
         Body.ScrollTo(0, Body.ScrollableHeight, new ScrollingScrollOptions(ScrollingAnimationMode.Disabled));
     }
 
-    /// <summary>
-    /// 把页面拉到剧照的一半高处，给 <c>--scroll-half</c> 用 —— 「往下拉之后标题颜色要渐变，变的和下方背景一样」
-    /// 这一条只在这个位置上看得见。滚到 0 时标题栏那一条一点没洗；拉到底时它整条就是正文那张纸，也就看不出是
-    /// 渐变；而那道横缝出在中间。
-    /// <para>
-    /// 偏移和 <see cref="WashRead"/> 试画那一档用的是同一个数（带子的一半高），所以这里拍下来的一张图和那一条
-    /// 读数说的是同一个版面，不是两个看着差不多的状态。读带子自己的高而不是 <c>DetailHero.ArtHeight</c>：集页
-    /// 的带子按里面那一叠实测给、比那一档矮，写死那一档就会拍到罩子的另一个位置。
-    /// </para>
-    /// </summary>
+    /// <summary>按头部实高的一半定位，保留 <c>--scroll-half</c> 截图入口。</summary>
     internal void ScrollToWash()
     {
         Body.UpdateLayout();
@@ -1531,61 +1193,6 @@ public sealed partial class DetailPage : Page, IShellContent
         return cards;
     }
 
-    /// <summary>
-    /// 外壳把窗口递进来 —— <c>ShellPage</c> 挂在 <c>ContentFrame.Navigated</c> 上，每个详情页实例（后退键
-    /// 重建的那些也不例外）上树都能领到。领到的第一件事就是把纸面上沿那条线量一遍。
-    /// </summary>
-    internal void AttachWindow(Windowing.HostWindow window)
-    {
-        if (ReferenceEquals(_window, window)) return;
-
-        if (_window is not null)
-        {
-            _window.GeometryChanged -= OnWindowGeometryChanged;
-        }
-
-        _window = window;
-        window.GeometryChanged += OnWindowGeometryChanged;
-
-        SettleShowcase();
-
-        SyncPaperLine();
-        SyncCornerScale();
-    }
-
-    /// <summary>窗口和显示器变化仍更新角图缩放与无背景页面的纸面参考线。</summary>
-    private void OnWindowGeometryChanged()
-    {
-        SyncPaperLine();
-        SyncCornerScale();
-    }
-
-    private void SyncCornerScale()
-    {
-        if (_window is not { } window || XamlRoot is not { RasterizationScale: > 0 } root) return;
-
-        var maximumWidth = window.WorkArea().Width / root.RasterizationScale;
-        var windowWidth = window.IsMaximized ? maximumWidth : window.ClientSize.Width / root.RasterizationScale;
-        ViewModel.SetCornerViewport(windowWidth, maximumWidth);
-    }
-
-    /// <summary>
-    /// 把纸面上沿那条线送到视图模型：阈值窗口的高（<see cref="DetailHero.PaperLineFor"/>，跟着这台显示器走）
-    /// 减掉标题栏加面包屑那一截 —— 那一截只有布好的版面量得出（同 <see cref="LiftBackdrop"/> 的那个数）。
-    /// 窗口或显示器还没到手就什么都不做：那一档不撑尾部（<see cref="DetailHero.TailHeight"/> 的约定）。
-    /// </summary>
-    private void SyncPaperLine()
-    {
-        if (_window is not { } window) return;
-        if (XamlRoot?.Content is not UIElement root) return;
-
-        var (width, height) = window.MonitorSize();
-        if (height <= 0) return;
-
-        var lift = TransformToVisual(root).TransformPoint(new Point(0, 0)).Y;
-        ViewModel.PaperLine = DetailHero.PaperLineFor(width, height) - lift;
-    }
-
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
@@ -1599,9 +1206,6 @@ public sealed partial class DetailPage : Page, IShellContent
 
         _request = request;
         WatchArtworkArrival();
-
-        // 页面实例会被导航栈复用：上一次停留时「已经排过版」的那一位不能带进新条目。等这一次的
-        // OnBodySizeChanged 量到真实宽高后应用沉浸或窄窗布局。
 
         // Cleared so the shell's breadcrumb reads the request rather than a leftover tag; see IShellContent.
         Tag = string.Empty;
@@ -1630,21 +1234,13 @@ public sealed partial class DetailPage : Page, IShellContent
             listContext: card => ItemCommands.PlayFromHere(ViewModel, card) is { Count: > 0 },
             header: RefreshMoreVisibility);
 
-        // 标题栏那几处的字得跟着这一页有没有背景图翻墨色 —— 图现在画进标题栏了（见 LiftBackdrop），黑字压在
-        // 一张亮剧照上读不出来。订阅是为了「图是后到的」那一路；这一句显式的调用是为了「页面被复用」那一路：
-        // 同一个实例第二次进来时 HeroArt 的值没变，不会有通知，而 OnNavigatedFrom 已经把外壳还回了黑墨。
-        // 洗到哪一档也一起重来（复用的实例上是上一个条目留下的数），见 PaintWash。
         ViewModel.PropertyChanged += OnViewModelChanged;
         // Attach 的能力通知早于这次订阅；同页重入即使题材未变/详情读取失败，也要收起旧链接。
         PaintGenres();
         PaintOtherInfo();
-        _paperCover = -1;
-        _paintPhase = -1;
-        _washedInk = false;
-
-        // 复用页面先按当前类型重排既有卡片；主体返回修正类型后再对齐一次。尾部底色仍由页面形状决定。
-        PaintScrim();
-        PaintWash(force: true);
+        // 页面可能在未收到尺寸或图片通知的情况下重入。离页恢复 Plain，每次进入都要恢复页面字色。
+        ApplyTailBackground();
+        _actions?.SetTitleStrip(TitleStrip.PagePainted);
         PlaceEpisodes();
         NavigationTiming.Mark("attach-end");
         NavigationTiming.Mark("reload-start");
@@ -1659,25 +1255,14 @@ public sealed partial class DetailPage : Page, IShellContent
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs args)
     {
         ItemMenuAvailability.RefreshHeader(this);
-        if (args.PropertyName == nameof(DetailViewModel.BackdropShown))
-        {
-            PaintScrim();
-            PaintWash(force: true);
-        }
         if (args.PropertyName is nameof(DetailViewModel.SublineGenres) or nameof(DetailViewModel.CanOpenGenre))
             PaintGenres();
 
         // 其他信息那一行整份换掉（页面应用、或集页的剧集那一层晚到），和 GenreLine 一样得在代码里重搭。
         if (args.PropertyName == nameof(DetailViewModel.OtherFacts))
             PaintOtherInfo();
-
-        // 集页那块板在不在：尾部那一段的底跟着它换。宽窄跨过 1024 那一条线时变的就是它 —— 那一趟 LayoutPage
-        // 也会走，可它管不到这一支。
-        if (args.PropertyName == nameof(DetailViewModel.HeroCardShown))
-        {
-            PaintScrim();
-            PaintWash(force: true);
-        }
+        if (args.PropertyName is nameof(DetailViewModel.StoreMode) or nameof(DetailViewModel.HeroCardShown))
+            ApplyTailBackground();
     }
 
     /// <summary>
@@ -1828,8 +1413,6 @@ public sealed partial class DetailPage : Page, IShellContent
         _moreCard = null;
         GlyphPulse.Stop(ColumnWatchedGlyphs);
         GlyphPulse.Stop(ColumnFavoriteGlyphs);
-        GlyphPulse.Stop(CompactWatchedGlyphs);
-        GlyphPulse.Stop(CompactFavoriteGlyphs);
         _storeAmbientBrush.Clear();
         _storeArtWash.Clear();
         _storeTint.Clear();
@@ -1944,22 +1527,16 @@ public sealed partial class DetailPage : Page, IShellContent
         ViewModel.OverviewTrimmed = Overview.IsTextTrimmed;
 
     /// <summary>
-    /// 音轨显隐、简介折行或「阅读更多」都会改变黑色尾部的高度，也就会移动真正纸面的上沿。滚动位置没变时
-    /// <see cref="ScrollView.ViewChanged"/> 不会再来一次，所以在这里主动重画标题栏。
-    /// </summary>
-    private void OnHeroTailSizeChanged(object sender, SizeChangedEventArgs e) => PaintWash(force: true);
-
-    /// <summary>
     /// 带子里那一栏（徽标、片名、副标题、读数、那行视频）有多高 —— 片名折成两行、窗口换窄都会变。集页那一格
-    /// 的高由它给，见 <see cref="DetailViewModel.HeroRoom"/>。
+    /// 的高由它给，见 <see cref="DetailViewModel.HeroHeight"/>。
     /// <para>
-    /// 这一栏靠上站（<see cref="DetailViewModel.HeroContentAlignment"/>），而且不是拉伸的那种，所以它的
+    /// 这一栏靠上站，而且不是拉伸的那种，所以它的
     /// <c>ActualHeight</c> 就是它自己要的高，不是这一格给它的高 —— 拉伸的那种量出来永远等于带子，带高也就永远
     /// 等于当前值，一个自己咬着自己的数。
     /// </para>
     /// <para>
     /// 只报量出来的这一个数。「海报也算进去」「那一排键也算进去」和「加上这一格上下那两道留白」都搬去了视图模型
-    /// （<see cref="DetailViewModel.HeroRoom"/>）：海报按图自己的形状收窄之后它的高会变，而那一下这一栏一个
+    /// （<see cref="DetailViewModel.HeroHeight"/>）：海报按图自己的形状收窄之后它的高会变，而那一下这一栏一个
     /// 像素没动、这个回调也就不会来 —— 算在这儿的那一版于是留着一格比内容高出一截的带子。那排键 2026-09-13
     /// 搬回这一栏（尾上的最后一个孩子），它的高重新算在这一个数里。
     /// </para>
@@ -1967,79 +1544,16 @@ public sealed partial class DetailPage : Page, IShellContent
     private void OnHeroStackSizeChanged(object sender, SizeChangedEventArgs e)
     {
         ViewModel.StackRoom = HeroStack.ActualHeight;
-        MeasureCoverBottom();
         // 商店档封面跟到主播放键下沿：这一栏的实测高变了，封面那一段的终点也可能变了（见 MeasureStoreCover）。
         MeasureStoreCover();
-        // 沉浸宽版式：多出来那一截摊到各行间距上、操作那排键仍贴封面下沿（见 DetailPage.LayoutHeroColumn）。
         LayoutHeroColumn();
         QueueReadingColors();
     }
 
     private void OnCoverSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        MeasureCoverBottom();
         LayoutHeroColumn();
         QueueReadingColors();
-    }
-
-    /// <summary>
-    /// 左侧封面的下沿量给视图模型 —— 尾部那次提拉拿它兜住「剧情说明第一行不高于封面最下方」（2026-11-02）。
-    /// <para>
-    /// 量的是 <c>PosterStill</c> 在带子坐标系里的下沿，不是「上留白加封面高」：那一格在行里靠垂直居中站
-    /// （按钮撑满整行，封面按自己的高居中），片名那一叠比封面高时封面会往下让半个差值 —— 算出来的下沿会比
-    /// 屏上的高一截。片名那一叠的高变了会走 <see cref="OnHeroStackSizeChanged"/>，封面自己的尺寸或显隐变了
-    /// 会走 <see cref="OnCoverSizeChanged"/>，两处都来这里重报一次。
-    /// </para>
-    /// </summary>
-    private void MeasureCoverBottom()
-    {
-        if (!ViewModel.HeroCardShown || PosterStill.Visibility != Visibility.Visible
-            || PosterStill.XamlRoot is null || PosterStill.ActualWidth <= 0 || PosterStill.ActualHeight <= 0)
-        {
-            ViewModel.CoverBottom = 0;
-            return;
-        }
-
-        var box = PosterStill.TransformToVisual(HeroBand)
-            .TransformBounds(new Rect(0, 0, PosterStill.ActualWidth, PosterStill.ActualHeight));
-        ViewModel.CoverBottom = box.Bottom;
-    }
-
-    /// <summary>
-    /// 尾部那一段（文件选项、操作那排键、剧情说明）的<em>内容</em>要占多高 —— 「剧情说明快掉出背景图了没有」
-    /// 的自变量，见 <see cref="DetailHero.Fit"/>。
-    /// <para>
-    /// 量 <c>TailContent</c> 而不是 <c>HeroTail</c>：后者带一个「补满第一屏」的下限（<c>TailMinHeight</c>），
-    /// 内容短的时候量出来的是视口，拿它去算「还差多少」永远算不出差。这一叠只是竖着排、不拉伸，ActualHeight
-    /// 就是它自己要的高。
-    /// </para>
-    /// <para>
-    /// 直接累加每块面板里面的内容期望高度与固定的内部间距，不读回响应式外边距或内边距。
-    /// WinUI 会把整段 ActualHeight 取整到物理像素，但 Padding 保留小数；拿整段高度反扣 Padding，
-    /// 取整误差仍随 Squeeze 改变，再回写留白就可能在两个值之间循环，拖边框时最终触发布局循环异常。
-    /// 子元素的 DesiredSize 已包含自己的 Margin，且竖向 StackPanel 按无限高度测量孩子，父级竖留白
-    /// 不会改变这些内容高度。电影、剧、季与集页共用这一条测量路径。
-    /// </para>
-    /// </summary>
-    private void OnTailContentSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var panels = new[] { PickerPanel, CompactBlock, OverviewPanel }
-            .Where(panel => panel.Visibility == Visibility.Visible)
-            .ToList();
-
-        var intrinsic = 0d;
-        foreach (var panel in panels)
-        {
-            var count = 0;
-            foreach (var child in panel.Children)
-            {
-                if (child.Visibility != Visibility.Visible) continue;
-                intrinsic += child.DesiredSize.Height;
-                count++;
-            }
-            intrinsic += Math.Max(0, count - 1) * panel.Spacing;
-        }
-        ViewModel.TailIntrinsic = intrinsic;
     }
 
     /// <summary>
@@ -2073,7 +1587,7 @@ public sealed partial class DetailPage : Page, IShellContent
         ViewModel.Viewport = Body.ActualHeight;
 
         // 同一趟量的另一个数：这一页有多宽。紧凑版式换不换（DetailHero.IsCompact）、背景那一张画多高
-        // （DetailViewModel.PictureHeight）都问它 —— 「多宽」只有布好的版面知道。窗口真实宽另记一份：
+        // （DetailViewModel.StoreBackdropHeight）都问它 —— 「多宽」只有布好的版面知道。窗口真实宽另记一份：
         // 右侧剧照／预告与窗口右边缘之间的空隙要跟着窗口加大（见 DetailViewModel.WindowWidth），
         // 2026-11-17 起内容列也按这个宽排、由整列留白收窄。
         ViewModel.PageWidth = Body.ActualWidth;
@@ -2084,172 +1598,18 @@ public sealed partial class DetailPage : Page, IShellContent
         if (fullWidth > 0) ViewModel.FullWindowWidth = fullWidth;
 
         SettleShowcase();
-        SyncCornerScale();
 
-        // 同一件事的另一头：这个滚动视图变高变矮，正是因为它上面那行面包屑出现或收起，也就是背景那一层该往上
-        // 顶多少变了的那一刻。见 LiftBackdrop。
-        LiftBackdrop();
         // 这一趟布局把字挪了位置，采样点跟着换；当场先按量到的位置画一遍，再把同一次重画排到布局收尾之后 ——
         // 头图那一格的高经常在下一拍才定下来，只画这一次会留下一帧按旧位置算出来的字色。
         PaintReadingColors();
         QueueReadingColors();
     }
 
-    /// <summary>
-    /// 把背景那一层顶到窗口的上沿 —— 「跟主页一样，占满标题栏」。
-    /// <para>
-    /// 这一页坐在外壳的工作区里，头上压着两样东西：40 高的标题栏（外壳给内容区留的那道内边距），和面包屑那一
-    /// 行。要让图画到窗口的最上面，就得把那一层往回挪这两样加起来那么多；而「加起来是多少」只有布好的版面知道
-    /// （面包屑那行时有时无，行高还跟着主题的字号走），所以这里量出来再写回去，不写死一个数。
-    /// </para>
-    /// <para>
-    /// 挪之前先比一比，一样就不写：改边距会再引一次布局，而这个方法自己就挂在布局的事件上 —— 不比就是一个自己
-    /// 喂自己的循环。
-    /// </para>
-    /// </summary>
-    private void LiftBackdrop()
-    {
-        if (XamlRoot?.Content is not UIElement root) return;
-
-        var lift = TransformToVisual(root).TransformPoint(new Point(0, 0)).Y;
-
-        // 纸面上沿那条线用的是同一个数（阈值窗口高减这一截），所以赶在提前返回之前同步 —— 面包屑显隐、换主题
-        // 都会挪它，而那些时候边距未必变。见 SyncPaperLine。
-        SyncPaperLine();
-
-        // 尾部的第三道上限（背景画面的下沿）折进滚动内容的坐标用的也是这一截（DetailViewModel.TailMinHeight），
-        // 同样赶在提前返回之前写。
-        ViewModel.HeaderLift = Math.Max(0, lift);
-
-        // 背景那一层（有图那一档）顶到窗口上沿。商店档不使用这一层 —— 底是外壳那块画布，它本来就铺满整个窗口，
-        // 不需要谁再往回挪（2026-11-12 起这一页不再有页面的局部材质，从前这里还同步挪过一次 PlainBackdrop）。
-        if (Math.Abs(Backdrop.Margin.Top + lift) < 0.5) return;
-
-        Backdrop.Margin = new Thickness(0, -lift, 0, 0);
-
-        // 洗的那一层盖的就是让开的这一条 —— 同一个数，量到了一起写。见 PaintWash。
-        TitleWash.Height = Math.Max(0, lift);
-        PaintWash(force: true);
-    }
-
-    /// <summary>滚到哪儿了 —— 标题栏先接图上的黑底，再跟随正文纸面。</summary>
+    /// <summary>仅预告与悬浮标题随滚动位置变化。</summary>
     private void OnBodyViewChanged(ScrollView sender, object args)
     {
-        // 阅读色只跟主题、系统对比度和新建出来的卡片有关，跟滚到哪儿无关：滚动这一路只做真正随偏移变的
-        // 三件事。卡片建出来时由 ShelfStrip.ReadingChanged 排一次（见 QueueReadingColors），不靠这里补。
         ScrollStoreTrailer();
         UpdateStickyHeader();
-        PaintWash();
-    }
-
-    /// <summary>
-    /// 把标题栏那一条画成当前正从它下面经过的那一层。
-    /// <para>
-    /// 图上的标题栏、片名和说明区共用 HeroTail 的画刷。BodySheet 的上沿滚进标题栏时，用一支硬边渐变按真实
-    /// 位置把黑色和纸色各画一半，完全盖住之后才直接复用纸面画刷。
-    /// </para>
-    /// <para>
-    /// 真正纸面的位置不能再由固定的 460 推断：音轨会显隐，简介会折行和展开。<see cref="PaperOffset"/> 每次都
-    /// 取布局后的实际高度，<see cref="OnHeroTailSizeChanged"/> 则保证高度变化但滚动位置没变时也会重画。
-    /// </para>
-    /// </summary>
-    /// <param name="force">
-    /// 换主题、换条目、量完高度之后要重画一遍 —— 那几处滚动位置没动，可是颜色或高度动了。
-    /// </param>
-    private void PaintWash(bool force = false)
-    {
-        ApplyWash(Body.VerticalOffset, force);
-    }
-
-    /// <summary>真正主题纸面在滚动内容里的纵坐标：头图带子加上黑色尾部的实测高度。</summary>
-    private double PaperOffset() => BandHeight + HeroTail.ActualHeight;
-
-    /// <summary>
-    /// <see cref="PaintWash"/> 的后半截。只有滚过 <see cref="PaperOffset"/>，正文纸面才开始接管标题栏。
-    /// </summary>
-    private void ApplyWash(double offset, bool force)
-    {
-        var artwork = ViewModel.BackdropShown;
-
-        var paperTop = PaperOffset();
-        var paperCover = artwork
-            ? DetailHero.PaperCover(offset, paperTop, TitleWash.ActualHeight)
-            : 0;
-        var phase = !artwork ? 0
-            : paperCover >= 1 ? 4
-            : paperCover > 0 ? 3
-            : 2;
-
-        // 一滚就会来一次；纸面覆盖按 255 档去重，跨阶段则无条件换画刷。
-        if (!force && phase == _paintPhase
-            && Math.Abs(paperCover - _paperCover) * 255 < 1)
-            return;
-
-        _paperCover = paperCover;
-        _paintPhase = phase;
-        SyncTitleInk(paperCover);
-
-        if (!artwork)
-        {
-            TitleWash.Background = null;
-            return;
-        }
-
-        if (HeroTail.Background is not SolidColorBrush { Color: var tail }
-            || BodyPaper.Background is not SolidColorBrush { Color: var sheet })
-            return;
-
-        if (phase == 4)
-        {
-            TitleWash.Background = BodyPaper.Background;
-            return;
-        }
-
-        if (phase == 3)
-        {
-            UsePaperBrush(paperCover, tail, sheet);
-            return;
-        }
-
-        TitleWash.Background = HeroTail.Background;
-    }
-
-    /// <summary>纸面上沿滚进标题栏时，按它的真实位置画一道黑色到主题纸色的硬边。</summary>
-    private void UsePaperBrush(double cover, Color tail, Color sheet)
-    {
-        if (TitleWash.Background != _paperBrush)
-        {
-            _paperBrush.GradientStops.Clear();
-            _paperBrush.GradientStops.Add(new GradientStop { Offset = 0 });
-            _paperBrush.GradientStops.Add(new GradientStop { Offset = 1 });
-            _paperBrush.GradientStops.Add(new GradientStop { Offset = 1 });
-            _paperBrush.GradientStops.Add(new GradientStop { Offset = 1 });
-            TitleWash.Background = _paperBrush;
-        }
-
-        var edge = 1 - cover;
-        _paperBrush.GradientStops[0].Color = tail;
-        _paperBrush.GradientStops[1].Color = tail;
-        _paperBrush.GradientStops[1].Offset = edge;
-        _paperBrush.GradientStops[2].Color = sheet;
-        _paperBrush.GradientStops[2].Offset = edge;
-        _paperBrush.GradientStops[3].Color = sheet;
-    }
-
-    /// <summary>
-    /// 标题栏那一条上的字用哪套墨。两件事一起决定：这一页头上有没有那张剧照，以及真正纸面已经覆盖标题栏多少
-    /// （<see cref="DetailHero.WashedOver"/>）—— 黑色 HeroTail 上仍用白墨，浅色主题纸面盖上来之后才换回主题墨。
-    /// <para>
-    /// 洗过之后报的是 <see cref="TitleStrip.PagePainted"/>，不是「没有图」那一档：墨要跟着回到主题那支，可
-    /// 面包屑那一行仍旧不能自己上底色 —— 这一条的底是这一页洗出来的，外壳再涂一层页面底色，它就比正文亮出
-    /// 四五级，「变的和下方背景一样」那一条上会重新出一道横缝，横缝就在面包屑那一行的上沿。
-    /// </para>
-    /// </summary>
-    private void SyncTitleInk(double paperCover)
-    {
-        _washedInk = DetailHero.WashedOver(paperCover, _washedInk);
-
-        _actions?.SetTitleStrip(TitleStrip.PagePainted);
     }
 
     private void OnStateConfirmed(CardAction action)
@@ -2265,9 +1625,7 @@ public sealed partial class DetailPage : Page, IShellContent
     /// elements. The view model only supplies the currently loaded domain item and the sibling episodes
     /// needed by the shared command builder.
     /// <para>
-    /// 锚点是<em>按下来的那一颗</em>，不是写死的某一名字：宽版式和紧凑版式各有一颗更多键（<c>ColumnMoreButton</c>、
-    /// <c>CompactMoreButton</c>），菜单都要开在按下的那颗边上 —— 菜单挂错了锚，弹出来的位置就漂到另一套版式
-    /// 那一头去。
+    /// 菜单锚点使用按下的更多键。父级随布局调整，控件实例、焦点与命令保持不变。
     /// </para>
     /// <para>
     /// 「从头开始」排在播放组首位，动作仍是这一页的 <see cref="ViewModels.DetailViewModel.RestartCommand"/> —— 起点、媒体源、音轨和字幕
@@ -2291,7 +1649,7 @@ public sealed partial class DetailPage : Page, IShellContent
             && ItemCommands.HasCommands(actions, card, self: true,
                 restart: ViewModel.RestartVisibility == Visibility.Visible,
                 trailer: ViewModel.TrailerButtonVisibility == Visibility.Visible);
-        ColumnMoreButton.Visibility = CompactMoreButton.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        ColumnMoreButton.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnMoreClicked(object sender, RoutedEventArgs e)

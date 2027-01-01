@@ -177,7 +177,7 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAtClientSizeAsync(frame, 1240, 900);
                 Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, episode)), "详情导航失败");
                 var page = (DetailPage)frame.Content;
-                page.AttachWindow(_window!);
+                page.SettleShowcase();
                 await UntilAsync(() => page.IsReady);
                 foreach (var width in new[] { 1240, 760 })
                 {

@@ -22,7 +22,7 @@ SettingsLifetime 构建时原样提取 SettingsPage 的生命周期控制流，�
 
 - R-018 反射加载**显式传入、本树标准 Release 路径**的真实 `Momoka.dll`，调用真实 SettingsViewModel.Attach／RefreshServerAdministrationAsync／Cancel／Dispose，使用真实 Core ServerCapabilities、EmbySessionScope、EmbyClient 与 HTTP 读取。身份只在内存构造和切换，不调用登录、SelectSource、SignOut、Persist 或凭据 API。
 - R-026 构建时从当前 SettingsPage.xaml.cs／SettingsWindow.cs **原样提取并编译**构造器事件接线、OnNavigatedTo、刷新、UpdateCategoryGroups、Select、ShowHosted、Release、通知、Show／Hide／OnClosing／Close。边界标记缺失或起点不唯一立即构建失败，不允许静默退回复制实现。
-- 原生偏好页编译链接完整真实 FnNasPreferencesPage.xaml.cs；其 Attach／Reload／Cancel 透传同一真实 Shell DLL 的 FnNasPreferencesViewModel／FnNasSessionViewModel。实际 GET 为真实 user/info 与 sys/config 调用，假 handler 可控制旧响应晚到。
+- 原生偏好页编译链接完整的 FnNasPreferencesPage.xaml.cs 和 FnNasSessionPage.cs。Attach／Reload／Cancel 透传同一真实 Shell DLL 的 FnNasPreferencesViewModel／FnNasSessionViewModel。匿名传输执行 user/info 和 sys/config 读取，控制旧响应晚到。测试覆盖同名菜单在四类来源下的分派、错页拒绝、重复释放与重入。
 - UI 值、Frame 导航、窗口显隐、DispatcherQueue 是无 WinRT/HWND 的边界替身；VM 不复制。页面只运行已有缓存的 built 路径，草稿行由真实类型在内存建立；完整 XAML 建页、字体/音频/native、未用的 sibling 页和服务是拒绝执行的边界。
 - 真实会话的来源只在本项临时 AppPaths 下关联内存占位 profile；假 HTTP 仅接收 settings-lifetime.invalid 上允许的 GET，不做额外网络、真实账号、配置、DPAPI 或凭据读取/写入。未启动 App、native、播放、SelfCheck、桌面 UI、发布或推送。
 - 共 39 项：R-018 21 项，R-026 18 项。用户级 mutex 的全 Core／SelfCheck 完整套件不在本项运行。该结果不是实际 WinUI 验收，不覆盖 HWND/消息循环、XAML 渲染、焦点/滚动/输入、真实服务器或真实账号出现频率。

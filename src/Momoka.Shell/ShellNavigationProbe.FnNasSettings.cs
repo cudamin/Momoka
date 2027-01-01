@@ -8,6 +8,72 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private async Task FnNasSessionPagesAsync()
+    {
+        using var fixture = CreateFixture();
+        fixture.Transport.Reply = FnNasSettingsReply;
+        await fixture.SelectAsync("fn.invalid", "fn-user", MediaServerKind.FnNas);
+        var source = fixture.Session.Capture();
+        await fixture.SelectAsync("b.invalid", "b");
+        var frame = AddProbeFrame();
+        var record = new List<string>();
+        try
+        {
+            await LayoutAtClientSizeAsync(frame, 1100, 900);
+            var before = fixture.Transport.Requests.Count;
+            var wrong = new FnNasPageRequest(typeof(FnNasPasswordPage), fixture.Services, source.Key);
+            Require(frame.Navigate(typeof(FnNasPreferencesPage), wrong), "错页反例未导航");
+            var old = (FnNasSessionPage)frame.Content;
+            await LayoutAsync(old);
+            Require(old.NavigationRequest is null && !old.ViewModel.CanUse && fixture.Transport.Requests.Count == before,
+                "错页请求不应获得来源或读取权限");
+            record.Add("wrong-page rejected, requests=0");
+            foreach (var (type, button, reads) in new[]
+            {
+                (typeof(FnNasPreferencesPage), "FnNasPreferencesSave", 2),
+                (typeof(FnNasLibrariesPage), "FnNasLibrariesRefresh", 1),
+                (typeof(FnNasUsersPage), "FnNasUsersRefresh", 3),
+                (typeof(FnNasSettingsPage), "FnNasSettingsRefresh", 3),
+                (typeof(FnNasTasksPage), "FnNasTasksRefresh", 2),
+                (typeof(FnNasPasswordPage), "FnNasPasswordSave", 0),
+                (typeof(FnNasPreferencesPage), "FnNasPreferencesSave", 2)
+            })
+            {
+                before = fixture.Transport.Requests.Count;
+                var request = new FnNasPageRequest(type, fixture.Services, source.Key);
+                Require(frame.Navigate(type, request), type.Name + " 未能进入");
+                var page = (FnNasSessionPage)frame.Content;
+                await UntilAsync(() => page.IsLoaded && page.ViewModel.IsReady && !page.ViewModel.Busy);
+                await LayoutAsync(page);
+                var action = Get<Button>(page, button);
+                Require(page.GetType() == type && ReferenceEquals(page.NavigationRequest, request)
+                    && page.SourceKey == source.Key && page.IsCurrentSession && page.ViewModel.CanUse
+                    && !page.ViewModel.NoticeOpen && !source.IsCurrent && !old.ViewModel.CanUse
+                    && !old.ViewModel.RefreshCommand.CanExecute(null), type.Name + " 来源、权限或旧页清理异常");
+                Require(action.IsLoaded && action.ActualWidth > 0 && action.ActualHeight > 0 && action.Command is not null
+                    && action.IsEnabled == (page is not FnNasPasswordPage), button + " 命令、布局或可用性异常");
+                if (page is FnNasTasksPage tasks)
+                    Require(Get<ToggleSwitch>(tasks, "FnNasTasksEnabled") is { IsOn: true, IsEnabled: true }
+                        && Get<ItemsControl>(tasks, "FnNasTaskList").Items.Count == 1, "任务开关或计划列表未显示");
+                var count = fixture.Transport.Requests.Count - before;
+                Require(count == reads, $"{type.Name} 读取次数 {count}，预期 {reads}");
+                record.Add($"{type.Name} reads={count} button={button} enabled={action.IsEnabled}");
+                await SaveRenderAsync(page, $"fnnas-native-{record.Count}-{type.Name}-render.png");
+                old = page;
+            }
+            old.Release();
+            old.Release();
+            Require(!old.ViewModel.CanUse && !old.ViewModel.RefreshCommand.CanExecute(null), "重复释放后仍可读取");
+        }
+        finally
+        {
+            (frame.Content as IShellContent)?.Release();
+            frame.Content = null;
+            _root.Children.Remove(frame);
+            File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "fnnas-native-pages.txt"), record);
+        }
+    }
+
     /// <summary>真正进入 A 的定向原生页，默认仍为 B；所有读取与写入只走拒绝真实目标的假传输。</summary>
     private async Task FnNasExplicitSourceAsync()
     {
@@ -24,7 +90,7 @@ internal sealed partial class ShellNavigationProbe
         var frame = AddProbeFrame();
         try
         {
-            frame.Navigate(typeof(FnNasPreferencesPage), new FnNasPreferencesRequest(fixture.Services, source.Key));
+            frame.Navigate(typeof(FnNasPreferencesPage), new FnNasPageRequest(typeof(FnNasPreferencesPage), fixture.Services, source.Key));
             var page = (FnNasPreferencesPage)frame.Content;
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             await LayoutAsync(page);
@@ -41,26 +107,26 @@ internal sealed partial class ShellNavigationProbe
             await VerifyInputsAsync(page, "FnNasSubtitleLanguage", "FnNasAudioLanguage");
 
             // 用真实飞牛来源展开原生表单；目录显隐探针使用的是 Emby 假来源，不能拿空视觉树验证圆角。
-            frame.Navigate(typeof(FnNasLibrariesPage), new FnNasLibrariesRequest(fixture.Services, source.Key));
+            frame.Navigate(typeof(FnNasLibrariesPage), new FnNasPageRequest(typeof(FnNasLibrariesPage), fixture.Services, source.Key));
             var libraries = (FnNasLibrariesPage)frame.Content;
             await UntilAsync(() => libraries.ViewModel.CanUse);
             await libraries.ViewModel.NewLibraryCommand.ExecuteAsync(null);
             Require(libraries.ViewModel.Editing, "飞牛媒体库编辑表单未展开");
             await VerifyInputsAsync(libraries, "FnNasLibraryCategory", "FnNasLibraryName", "FnNasMinimumFileSize");
 
-            frame.Navigate(typeof(FnNasUsersPage), new FnNasUsersRequest(fixture.Services, source.Key));
+            frame.Navigate(typeof(FnNasUsersPage), new FnNasPageRequest(typeof(FnNasUsersPage), fixture.Services, source.Key));
             var users = (FnNasUsersPage)frame.Content;
             await UntilAsync(() => users.ViewModel.CanOpenDefaults);
             users.ViewModel.NewUserCommand.Execute(null);
             Require(users.ViewModel.Editing, "飞牛用户编辑表单未展开");
             await VerifyInputsAsync(users, "FnNasUserName", "FnNasUserPassword", "FnNasUserPermission");
 
-            frame.Navigate(typeof(FnNasSettingsPage), new FnNasSettingsRequest(fixture.Services, source.Key));
+            frame.Navigate(typeof(FnNasSettingsPage), new FnNasPageRequest(typeof(FnNasSettingsPage), fixture.Services, source.Key));
             var settings = (FnNasSettingsPage)frame.Content;
             await UntilAsync(() => settings.ViewModel.CanSave);
             await VerifyInputsAsync(settings, "FnNasServerName", "FnNasServerLanguage", "FnNasMetadataVolume", "FnNasPlaybackCacheVolume");
 
-            frame.Navigate(typeof(FnNasPasswordPage), new FnNasPasswordRequest(fixture.Services, source.Key));
+            frame.Navigate(typeof(FnNasPasswordPage), new FnNasPageRequest(typeof(FnNasPasswordPage), fixture.Services, source.Key));
             var passwordPage = (FnNasPasswordPage)frame.Content;
             await LayoutAsync(passwordPage);
             await VerifyInputsAsync(passwordPage, "FnNasPasswordNew", "FnNasPasswordConfirm");
@@ -156,6 +222,10 @@ internal sealed partial class ShellNavigationProbe
             return Task.FromResult(FnNasEnvelope(new { vols = new[] { new { index = "1", state = 0 } } }));
         if (path.EndsWith("/search/indexStatus", StringComparison.Ordinal))
             return Task.FromResult(FnNasEnvelope(new { rebuilding = 0 }));
+        if (path.EndsWith("/task/schedule/getSetting", StringComparison.Ordinal) && request.Method == HttpMethod.Post)
+            return Task.FromResult(FnNasEnvelope(new { task_switch = 1 }));
+        if (path.EndsWith("/task/schedule/list", StringComparison.Ordinal) && request.Method == HttpMethod.Get)
+            return Task.FromResult(FnNasEnvelope(new[] { new { name = "scrap-item" } }));
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
     }
 }

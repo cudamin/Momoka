@@ -330,8 +330,10 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Contains("var bleed = 0d;", store);
             Assert.Contains("StoreAmbient.Margin = bleedMargin;", store);
             Assert.Contains("StoreShade.Margin = bleedMargin;", store);
-            Assert.Contains("MoviePilotSubscriptionFacts.Summary(Selected?.Subscription, SubscribedSeasons, Deleted ? _lastLibraryBadge : LibraryBadge, Deleted)",
-                Source("ViewModels/MoviePilotSubscriptionsViewModel.cs"));
+            var model = Source("ViewModels/MoviePilotSubscriptionsViewModel.cs");
+            Assert.Contains("MoviePilotSubscriptionFacts.Summary(Selected?.Subscription, SubscribedSeasons,", model);
+            Assert.Contains("Deleted ? _lastLibraryBadge : LibraryBadge, Deleted, UiText.Translate)", model);
+            Assert.Contains("DetailSummaryVisibility => Show(Selected is not null)", model);
         });
     }
 

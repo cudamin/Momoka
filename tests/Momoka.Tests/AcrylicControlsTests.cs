@@ -40,7 +40,7 @@ internal static class AcrylicControlsTests
             var playbackStyle = Resource(page.Root!.Element(Xaml + "Page.Resources")!, "EgPlayButtonStyle");
             Assert.Equal("{StaticResource DefaultButtonStyle}", (string?)playbackStyle.Attribute("BasedOn"));
             Assert.Equal(Setter(style, "CornerRadius"), Setter(playbackStyle, "CornerRadius"));
-            foreach (var name in new[] { "ColumnPlayButton", "CompactPlayButton", "StickyPlayButton" })
+            foreach (var name in new[] { "ColumnPlayButton", "StickyPlayButton" })
             {
                 var button = Named(page, name);
                 Assert.Equal("{StaticResource EgPlayButtonStyle}", (string?)button.Attribute("Style"));
@@ -175,22 +175,32 @@ internal static class AcrylicControlsTests
             Assert.Contains("EgOnScrimDataStyle", Source("Views/PosterCard.Caption.cs"));
             // 详情页：2026-12-21 沉浸模式退役，正文四条卡片带恒按纸面主题墨色渲染。
             var surfaces = Source("Views/DetailPage.Surfaces.cs");
+            var page = Read("Views/DetailPage.xaml");
             foreach (var strip in new[] { "EpisodeStrip", "SeasonRow", "CastRow", "SimilarRow" })
+            {
                 Assert.Contains(strip, surfaces);
-            Assert.Contains("strip.OnScrim = false;", surfaces);
+                Assert.Null(Named(page, strip).Attribute("OnScrim"));
+            }
+            Assert.Contains("new PropertyMetadata(false, OnScrimSwitched)", Source("Views/ShelfStrip.xaml.cs"));
+            Assert.DoesNotContain(".OnScrim =", surfaces);
             Assert.DoesNotContain("ViewModel.Showcase", surfaces);
         });
-        Test("详情沉浸：其他信息卡自带一块卡片底，表里的字仍是压图浅墨", () =>
+        Test("详情卡片：其他信息共用卡面与主题文字，高对比度由系统接管", () =>
         {
             var code = Source("Views/DetailPage.Appearance.cs");
             var surfaces = Source("Views/DetailPage.Surfaces.cs");
             // 2026-12-21 沉浸模式退役：其他信息卡固定走商店卡片层，正文面板也共用同一支商店卡面来源。
-            Assert.Contains("InfoPanel.Background = StoreCardMaterialSource.Background;", code);
-            Assert.Contains("panel.Background = StoreCardMaterialSource.Background;", surfaces);
+            Assert.Equal("{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}",
+                (string?)Named(Read("Views/DetailPage.xaml"), "InfoPanel").Attribute("Background"));
+            Assert.DoesNotContain("InfoPanel.Background =", code);
             Assert.DoesNotContain("_infoCardFill", surfaces);
             Assert.DoesNotContain("_panelFill", surfaces);
             // 卡面垫在底下，字照旧是压图那套浅墨；行是回收着建的，ElementPrepared 也要接住。
-            Assert.Contains("PaintInfoInk();", code);
+            Assert.Equal(2, surfaces.Split("PaintInfoInk();").Length);
+            Assert.Equal(2, surfaces.Split("PaintReadingColors();").Length);
+            Assert.Contains("forced ?? ResourceColor(\"EgTextFaintBrush\")", code);
+            Assert.Contains("forced ?? ResourceColor(\"EgTextDimBrush\")", code);
+            Assert.Contains("if (forced is not null) MediaInfoTitle.Foreground = _infoValueInk;", code);
             Assert.Contains("InfoTable.ElementPrepared += (_, args) => PaintInfoRowInk(args.Element);", code);
             Assert.Contains("EgOnScrimDimBrush", code);
             Assert.Contains("EgOnScrimBrush", code);
@@ -341,24 +351,48 @@ internal static class AcrylicControlsTests
                 Source("Views/PlayerPage.Danmaku.cs"));
             Assert.False(ReferenceEquals(menu, danmaku));
         });
-        Test("详情背景：阅读遮罩保持单层，底部独立收向主题底色", () =>
+        Test("详情实际剧照：右上裁切，窄窗亚克力与画面同高同宽，遮罩覆盖两者且不接输入", () =>
         {
             var page = Read("Views/DetailPage.xaml");
-            var backdrop = Named(page, "Backdrop");
-            var picture = Named(page, "BackdropPicture");
-            var fade = Named(page, "BackdropFade");
-            Assert.Equal(backdrop, fade.Parent);
-            Assert.False(page.Descendants().Any(element => (string?)element.Attribute(X + "Name") == "BackdropShade"));
-            Assert.Equal((string?)picture.Attribute("Height"), (string?)fade.Attribute("Height"));
-            Assert.Equal("Top", (string?)fade.Attribute("VerticalAlignment"));
-            Assert.Equal("False", (string?)fade.Attribute("IsHitTestVisible"));
-            Assert.Null(fade.Attribute("Opacity"));
-            Assert.True(backdrop.Elements().ToList().IndexOf(fade) > backdrop.Elements().ToList().IndexOf(picture));
-            var code = Source("Views/DetailPage.Backdrop.cs");
-            // 2026-11-07 起背景固定亚克力：图上那层是三参数画笔，高对比度才退回实色。
-            Assert.Contains("new AcrylicBrush", code);
-            Assert.Contains("TintLuminosityOpacity", code);
-            Assert.Contains("BackdropEdgeFade", code);
+            var backdrop = Named(page, "StoreBackdrop");
+            var content = Named(page, "StoreBackdropContent");
+            var picture = Named(page, "StoreBackdropPicture");
+            var brush = Named(page, "StoreBackdropImageBrush");
+            var material = Named(page, "StoreBackdropAcrylic");
+            var mask = Named(page, "StoreBackdropMask");
+            Assert.Equal("False", (string?)backdrop.Attribute("IsHitTestVisible"));
+            Assert.Equal("False", (string?)material.Attribute("IsHitTestVisible"));
+            Assert.Equal(backdrop, content.Parent);
+            Assert.Equal(backdrop, mask.Parent);
+            Assert.Equal(content, picture.Parent);
+            Assert.Equal(content, material.Parent);
+            Assert.True(content.Elements().ToList().IndexOf(material) > content.Elements().ToList().IndexOf(picture));
+            Assert.True(backdrop.Elements().ToList().IndexOf(mask) > backdrop.Elements().ToList().IndexOf(content));
+            Assert.Equal(picture, brush.Parent!.Parent);
+            Assert.Equal("{x:Bind ViewModel.HeroImage, Mode=OneWay}", (string?)brush.Attribute("ImageSource"));
+            Assert.Equal("UniformToFill", (string?)brush.Attribute("Stretch"));
+            Assert.Equal("Right", (string?)brush.Attribute("AlignmentX"));
+            Assert.Equal("Top", (string?)brush.Attribute("AlignmentY"));
+            foreach (var dimension in new[] { "Width", "Height" })
+            {
+                Assert.Equal($"{{x:Bind ViewModel.StoreBackdrop{dimension}, Mode=OneWay}}", (string?)backdrop.Attribute(dimension));
+                Assert.Equal((string?)backdrop.Attribute(dimension), (string?)material.Attribute(dimension));
+            }
+        });
+        Test("详情背景：整页遮罩与标题栏渐变已退役，窄窗亚克力只作用于剧照，保留高对比度回退", () =>
+        {
+            var page = Read("Views/DetailPage.xaml");
+            foreach (var name in new[] { "Backdrop", "BackdropPicture", "BackdropFade", "BackdropShade", "BackdropEdgeFade", "TitleWash" })
+                Assert.False(page.Descendants().Any(element => (string?)element.Attribute(X + "Name") == name), name);
+            var scrim = Named(page, "HeroScrim");
+            Assert.Equal("0", (string?)scrim.Attribute("Opacity"));
+            Assert.Equal("Transparent", (string?)scrim.Attribute("Background"));
+            Assert.False(scrim.Elements().Any());
+            var code = Source("Views/DetailPage.Store.cs");
+            Assert.Contains("StoreBackdrop.Visibility = _actionAccessibility.HighContrast", code);
+            Assert.Contains("ViewModel.PageWidth is > 0 and < DetailHero.StoreWideFloor", code);
+            Assert.Contains("ViewModel.HeroImage is not null && !_actionAccessibility.HighContrast", code);
+            Assert.Contains("StoreBackdropStyle.ApplyAcrylic(StoreBackdropAcrylicFill, StoreBackdropAcrylicBottom,", code);
         });
         Test("详情接缝：图片底部渐变不移动纸面和正文布局", () =>
         {
@@ -368,10 +402,11 @@ internal static class AcrylicControlsTests
             Assert.Equal(body.Parent, paper.Parent);
             Assert.Null(body.Attribute("Background"));
             Assert.Null(paper.Attribute("Margin"));
-            var edge = Named(page, "BackdropEdgeFade");
-            Assert.Equal(Named(page, "BackdropPicture").Parent, edge.Parent);
-            Assert.Equal("False", (string?)edge.Attribute("IsHitTestVisible"));
-            Assert.True(edge.Descendants(Xaml + "LinearGradientBrush").Any());
+            Assert.Null(body.Attribute("MinHeight"));
+            Assert.Equal("{x:Bind ViewModel.BodyMinHeight, Mode=OneWay}", (string?)Named(page, "BodyRegion").Attribute("MinHeight"));
+            var tail = Named(page, "HeroTail");
+            Assert.Null(tail.Attribute("SizeChanged"));
+            Assert.Equal("{x:Bind ViewModel.TailMinHeight, Mode=OneWay}", (string?)tail.Attribute("MinHeight"));
             Assert.False(page.Descendants().Any(element =>
                 (string?)element.Attribute(X + "Name") is "BodyEdgeFade" or "BackdropSeam"));
             var code = Source("Views/DetailPage.xaml.cs");
@@ -488,33 +523,66 @@ internal static class AcrylicControlsTests
             }
         });
 
-        foreach (var name in new[] { "ColumnActions", "CompactBlock" })
-            Test($"详情操作：{name} 四颗键共用灰色背景和平台模板", () =>
+        Test("详情操作：正文和悬浮栏同用播放名称、续播图标、命令与可见性", () =>
+        {
+            var page = Read("Views/DetailPage.xaml");
+            foreach (var prefix in new[] { "Column", "Sticky" })
             {
-                var page = Read("Views/DetailPage.xaml");
-                var actions = Named(page, name).Elements().First(element => element.Name.LocalName == "WrapRow");
-                Assert.False(actions.Elements().Any(element => element.Name.LocalName == "WrapRow.Resources"),
-                    name + " 仍带局部材质字典");
-                var buttons = actions.Elements().Where(element => element.Name.LocalName is "Button" or "ToggleButton").ToArray();
-                // 2026-11-14「把从头开始按钮折叠进更多按钮」之后少一颗，2026-11-19「把沉浸模式中的预告片按钮收进
-                // 更多按钮中」再少一颗，2026-12-29 撤下花絮与特典，2026-12-30 连播收进更多后只留播放、已看、收藏、更多。
-                Assert.Equal(4, buttons.Length, name + " 的动作范围变了（播放、已看、收藏、更多）");
-                Assert.False(buttons.Any(button =>
-                    ((string?)button.Attribute(X + "Name"))?.EndsWith("ExtrasButton", StringComparison.Ordinal) == true),
-                    name + " 仍保留花絮与特典按钮");
-                foreach (var button in buttons)
-                {
-                    var type = button.Name.LocalName;
-                    var styleKey = Reference((string?)button.Attribute("Style"));
-                    var style = Resource(page.Root!.Element(Xaml + "Page.Resources")!, styleKey);
-                    Assert.Equal("{StaticResource Default" + type + "Style}", (string?)style.Attribute("BasedOn"));
-                    Assert.False(style.Descendants(Xaml + "ControlTemplate").Any(), "详情按钮不应重写平台模板");
-                    Assert.Null(Setter(style, "Background"), name + "/" + styleKey + " 仍自设固定背景");
-                }
-                Assert.False(page.Descendants().Any(element =>
-                        (string?)element.Attribute("Source") == "ms-appx:///Theme/ActionButtons.xaml"),
-                    "详情页仍合入按钮亚克力字典");
-            });
+                var button = Named(page, prefix + "PlayButton");
+                Assert.Equal("{x:Bind ViewModel.PlayText, Mode=OneWay}", (string?)button.Attribute("AutomationProperties.Name"));
+                Assert.Equal("{x:Bind ViewModel.PlayText, Mode=OneWay}", (string?)button.Attribute("ToolTipService.ToolTip"));
+                Assert.Equal("{x:Bind ViewModel.PlayCommand}", (string?)button.Attribute("Command"));
+                Assert.Equal("{x:Bind ViewModel.PlayVisibility, Mode=OneWay}", (string?)button.Attribute("Visibility"));
+                Assert.Equal("{x:Bind ViewModel.ResumePlay, Mode=OneWay}", (string?)Named(page, prefix + "ResumeGlyph").Attribute("Visibility"));
+                Assert.Equal("{x:Bind ViewModel.NotResumePlay, Mode=OneWay}", (string?)Named(page, prefix + "PlayGlyph").Attribute("Visibility"));
+            }
+            Assert.Equal("{x:Bind ViewModel.PlayCommand}", (string?)Named(page, "CoverPlayButton").Attribute("Command"));
+        });
+        Test("详情操作：四颗键共用平台模板，紧凑和常规布局只有这一套动作", () =>
+        {
+            const string name = "ColumnActions";
+            var page = Read("Views/DetailPage.xaml");
+            var actions = Named(page, name).Elements().First(element => element.Name.LocalName == "WrapRow");
+            Assert.False(actions.Elements().Any(element => element.Name.LocalName == "WrapRow.Resources"),
+                name + " 仍带局部材质字典");
+            var buttons = actions.Elements().Where(element => element.Name.LocalName is "Button" or "ToggleButton").ToArray();
+            // 2026-11-14「把从头开始按钮折叠进更多按钮」之后少一颗，2026-11-19「把沉浸模式中的预告片按钮收进
+            // 更多按钮中」再少一颗，2026-12-29 撤下花絮与特典，2026-12-30 连播收进更多后只留播放、已看、收藏、更多。
+            Assert.Equal(4, buttons.Length, name + " 的动作范围变了（播放、已看、收藏、更多）");
+            Assert.False(buttons.Any(button =>
+                ((string?)button.Attribute(X + "Name"))?.EndsWith("ExtrasButton", StringComparison.Ordinal) == true),
+                name + " 仍保留花絮与特典按钮");
+            foreach (var button in buttons)
+            {
+                var type = button.Name.LocalName;
+                var styleKey = Reference((string?)button.Attribute("Style"));
+                var style = Resource(page.Root!.Element(Xaml + "Page.Resources")!, styleKey);
+                Assert.Equal("{StaticResource Default" + type + "Style}", (string?)style.Attribute("BasedOn"));
+                Assert.False(style.Descendants(Xaml + "ControlTemplate").Any(), "详情按钮不应重写平台模板");
+                Assert.Null(Setter(style, "Background"), name + "/" + styleKey + " 仍自设固定背景");
+            }
+            Assert.False(page.Descendants().Any(element =>
+                    (string?)element.Attribute("Source") == "ms-appx:///Theme/ActionButtons.xaml"),
+                "详情页仍合入按钮亚克力字典");
+        });
+
+        Test("详情操作：仅保留真实按钮和两组文件选择框，每个动作只绑一次", () =>
+        {
+            var page = Read("Views/DetailPage.xaml");
+            Assert.Null(Named(page, "ColumnActions").Attribute("Visibility"));
+            Assert.False(page.Descendants().Any(element => (string?)element.Attribute(X + "Name") == "CompactBlock"));
+            foreach (var field in new[] { "Watched", "Favorite" })
+            {
+                var command = "{x:Bind ViewModel.Toggle" + field + "Command}";
+                Assert.Equal(Named(page, "Column" + field + "Button"),
+                    page.Descendants().Single(element => (string?)element.Attribute("Command") == command));
+            }
+            Assert.Equal(Named(page, "ColumnMoreButton"),
+                page.Descendants().Single(element => (string?)element.Attribute("Click") == "OnMoreClicked"));
+            foreach (var field in new[] { "Source", "Audio", "Subtitle" })
+                Assert.Equal(Named(page, "Column" + field + "Picker").Attribute("SelectedItem")!.Value,
+                    Named(page, field + "Picker").Attribute("SelectedItem")!.Value);
+        });
 
         Test("详情操作：连播入口已移除，已观看仍保留固定绿色", () =>
         {
@@ -530,8 +598,10 @@ internal static class AcrylicControlsTests
             var code = Source("Views/DetailPage.Appearance.cs");
             Assert.DoesNotContain("PaintContinueInk", code);
             Assert.DoesNotContain("OnContinueToggled", code);
-            Assert.Equal(2, page.Descendants(Xaml + "Ellipse")
-                .Count(shape => (string?)shape.Attribute("Fill") == "{StaticResource EgActionActiveBrush}"));
+            var watched = page.Descendants(Xaml + "Ellipse")
+                .Single(shape => (string?)shape.Attribute("Fill") == "{StaticResource EgActionActiveBrush}");
+            Assert.True(watched.Ancestors().Contains(Named(page, "ColumnWatchedButton")));
+            Assert.Equal("{x:Bind ViewModel.WatchedVisibility, Mode=OneWay}", (string?)watched.Parent!.Attribute("Visibility"));
         });
         Test("按钮亚克力：货架翻页字典的高对比度文字与图标仍跟随系统色", () =>
         {
@@ -639,7 +709,12 @@ internal static class AcrylicControlsTests
             {
                 Assert.Equal("{ThemeResource EgCardFillBrush}",
                     (string?)Named(Read(view), "StoreCardMaterialSource").Attribute("Background"), view);
-                Assert.Contains("StoreCardMaterialSource.Background", Source(code), code);
+                var bound = Read(view).Descendants().Where(element =>
+                    element.Attribute("Background")?.Value == "{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}").ToList();
+                Assert.Equal(5, bound.Count, view);
+                if (view.Contains("MoviePilot", StringComparison.Ordinal))
+                    Assert.True(bound.Any(element => (string?)element.Attribute(X + "Name") == "HeroFacts"));
+                Assert.DoesNotContain("StoreCardMaterialSource.RegisterPropertyChangedCallback", Source(code));
             }
             var detail = Source("Views/DetailPage.Surfaces.cs");
             Assert.DoesNotContain("_panelFill", detail);
@@ -786,8 +861,10 @@ internal static class AcrylicControlsTests
             Assert.Equal(slot, play.Parent, "播放键必须是封面按钮的兄弟：电影、剧两页的封面按钮命令停用、整颗不可命中");
             Assert.Equal("OnCoverPointerEntered", (string?)slot.Attribute("PointerEntered"));
             Assert.Equal("OnCoverPointerExited", (string?)slot.Attribute("PointerExited"));
-            Assert.Equal("{x:Bind ViewModel.CoverAlignment, Mode=OneWay}", (string?)slot.Attribute("VerticalAlignment"),
-                "对齐从封面按钮挪到槽位，集页居中、其余页靠顶仍要靠同一条判据");
+            Assert.Equal("Top", (string?)slot.Attribute("VerticalAlignment"));
+            foreach (var name in new[] { "StoreCoverColumn", "HeroContent", "HeroStack" })
+                Assert.Equal("Top", (string?)Named(page, name).Attribute("VerticalAlignment"), name);
+            Assert.Null(Named(page, "HeroStack").Attribute("MinHeight"));
             Assert.Equal("{x:Bind ViewModel.CoverPlayVisibility, Mode=OneWay}", (string?)play.Attribute("Visibility"));
             Assert.Equal("{x:Bind ViewModel.PlayCommand}", (string?)play.Attribute("Command"));
             Assert.Equal("{StaticResource EgOverlayPlayButtonStyle}", (string?)play.Attribute("Style"));

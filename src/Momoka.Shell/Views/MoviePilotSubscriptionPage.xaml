@@ -387,7 +387,7 @@
                  下面才开始（同媒体详情页 HeroTail.MinHeight）。沉浸档与无图时为 0，卡片照旧浮在图上。 -->
             <Border x:Name="StoreTail" Height="{x:Bind MediaViewModel.StoreTailHeight, Mode=OneWay}" />
             </StackPanel>
-            <StackPanel x:Name="BodySheet" Background="{ThemeResource EgWindowBrush}"
+            <StackPanel x:Name="BodySheet" Background="Transparent"
                 Padding="{x:Bind MediaViewModel.BodySheetPadding, Mode=OneWay}"
                 Spacing="{x:Bind MediaViewModel.BodySheetSpacing, Mode=OneWay}">
             <!-- 季列表优先。宽窗资料并排，单列时移至剧集后；电影没有剧集，资料自然平铺。 -->
@@ -402,41 +402,49 @@
                 </Grid.RowDefinitions>
             <StackPanel x:Name="BodyFlow" Grid.Row="0" Grid.Column="0" VerticalAlignment="Top" Spacing="{x:Bind MediaViewModel.BodySheetSpacing, Mode=OneWay}">
             <StackPanel x:Name="SeasonPanel" local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind MediaViewModel.SeasonsVisibility, Mode=OneWay}"
-                Style="{StaticResource EgBodyPanelStyle}" VerticalAlignment="Top">
-                <Border x:Name="SeasonPanelHeader">
-                    <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_SeasonHead" x:Name="SeasonHead" Title="季与剧集" />
+                Style="{StaticResource EgStoreDetailCardStyle}"
+                Background="{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}" VerticalAlignment="Top">
+                <Border x:Name="SeasonPanelHeader" Style="{StaticResource EgStoreDetailCardHeaderStyle}">
+                    <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_SeasonHead" x:Name="SeasonHead" Title="季与剧集"
+                        StoreCard="True" VerticalAlignment="Center" />
                 </Border>
-                <StackPanel x:Name="SeasonPanelContent">
+                <StackPanel x:Name="SeasonPanelContent" Style="{StaticResource EgStoreDetailCardContentStyle}" Spacing="16">
                     <local:MoviePilotMediaSeasonsView x:Name="MediaSeasons" />
                 </StackPanel>
             </StackPanel>
 
-            <StackPanel x:Name="PeoplePanel" local:VisibilityReveal.IsEnabled="True" Style="{StaticResource EgBodyPanelStyle}" Visibility="{x:Bind MediaViewModel.PeopleVisibility, Mode=OneWay}">
+            <StackPanel x:Name="PeoplePanel" local:VisibilityReveal.IsEnabled="True" Style="{StaticResource EgStoreDetailCardStyle}"
+                Background="{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}" Visibility="{x:Bind MediaViewModel.PeopleVisibility, Mode=OneWay}">
 
-                <Border x:Name="PeoplePanelHeader">
-                    <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_Localization1" Title="演员阵容" ShowLines="{x:Bind MediaViewModel.ShowShelfLines, Mode=OneWay}" />
+                <Border x:Name="PeoplePanelHeader" Style="{StaticResource EgStoreDetailCardHeaderStyle}">
+                    <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_Localization1" Title="演员阵容"
+                        StoreCard="True" VerticalAlignment="Center" />
                 </Border>
-                <StackPanel x:Name="PeoplePanelContent">
+                <StackPanel x:Name="PeoplePanelContent" Style="{StaticResource EgStoreDetailCardContentStyle}">
                     <local:ShelfStrip x:Name="MediaPeople" ItemsSource="{x:Bind MediaViewModel.People, Mode=OneWay}"
                         ItemSpacing="16" PictureHeight="184" ItemTemplate="{StaticResource MediaRelatedCardTemplate}" />
                 </StackPanel>
             </StackPanel>
-            <StackPanel x:Name="RecommendationsPanel" local:VisibilityReveal.IsEnabled="True" Style="{StaticResource EgBodyPanelStyle}" Visibility="{x:Bind MediaViewModel.RecommendationsVisibility, Mode=OneWay}">
+            <StackPanel x:Name="RecommendationsPanel" local:VisibilityReveal.IsEnabled="True" Style="{StaticResource EgStoreDetailCardStyle}"
+                Background="{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}" Visibility="{x:Bind MediaViewModel.RecommendationsVisibility, Mode=OneWay}">
 
-                <Border x:Name="RecommendationsPanelHeader">
-                    <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_Localization2" Title="相关推荐" ShowLines="{x:Bind MediaViewModel.ShowShelfLines, Mode=OneWay}" />
+                <Border x:Name="RecommendationsPanelHeader" Style="{StaticResource EgStoreDetailCardHeaderStyle}">
+                    <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_Localization2" Title="相关推荐"
+                        StoreCard="True" VerticalAlignment="Center" />
                 </Border>
-                <StackPanel x:Name="RecommendationsPanelContent">
+                <StackPanel x:Name="RecommendationsPanelContent" Style="{StaticResource EgStoreDetailCardContentStyle}">
                     <local:ShelfStrip x:Name="MediaRecommendations" ItemsSource="{x:Bind MediaViewModel.Recommendations, Mode=OneWay}"
                         ItemSpacing="16" PictureHeight="184" ItemTemplate="{StaticResource MediaRelatedCardTemplate}" />
                 </StackPanel>
             </StackPanel>
-            <StackPanel x:Name="SimilarPanel" local:VisibilityReveal.IsEnabled="True" Style="{StaticResource EgBodyPanelStyle}" Visibility="{x:Bind MediaViewModel.SimilarVisibility, Mode=OneWay}">
+            <StackPanel x:Name="SimilarPanel" local:VisibilityReveal.IsEnabled="True" Style="{StaticResource EgStoreDetailCardStyle}"
+                Background="{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}" Visibility="{x:Bind MediaViewModel.SimilarVisibility, Mode=OneWay}">
 
-                <Border x:Name="SimilarPanelHeader">
-                    <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_Localization3" Title="相似作品" ShowLines="{x:Bind MediaViewModel.ShowShelfLines, Mode=OneWay}" />
+                <Border x:Name="SimilarPanelHeader" Style="{StaticResource EgStoreDetailCardHeaderStyle}">
+                    <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_Localization3" Title="相似作品"
+                        StoreCard="True" VerticalAlignment="Center" />
                 </Border>
-                <StackPanel x:Name="SimilarPanelContent">
+                <StackPanel x:Name="SimilarPanelContent" Style="{StaticResource EgStoreDetailCardContentStyle}">
                     <local:ShelfStrip x:Name="MediaSimilar" ItemsSource="{x:Bind MediaViewModel.Similar, Mode=OneWay}"
                         ItemSpacing="16" PictureHeight="184" ItemTemplate="{StaticResource MediaRelatedCardTemplate}" />
                 </StackPanel>
@@ -444,7 +452,7 @@
             </StackPanel>
             <Border x:Name="HeroFacts" Grid.Row="0" Grid.Column="1" VerticalAlignment="Top"
                 CornerRadius="{StaticResource EgCardCornerRadius}" Padding="0,16"
-                Background="{ThemeResource EgCardFillBrush}">
+                Background="{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}">
                 <StackPanel x:Name="FactList" Spacing="8">
                     <Grid Padding="18,0" ColumnSpacing="8">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>

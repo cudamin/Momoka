@@ -109,17 +109,11 @@
             VerticalAlignment="Top"
             Background="Transparent">
 
-        <!-- 一张应用内亚克力浮条，覆盖全宽（包含系统三键），不拦截标题栏输入。
-             EgFrostBrush 沿用主题与高对比度回退；滚到顶部或离开主页时整层撤下。 -->
-        <Border x:Name="HomeHeaderBackground" Height="48" VerticalAlignment="Top"
-            Background="{ThemeResource EgFrostBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
-
         <!-- 标题栏那一条的底色（2026-11-14 用户令「标题栏的颜色要和侧边栏一样」）：侧边栏模式里整条 48 高
              的标题栏铺与栏同一个角色色（EgSidebarBrush，85% 主题面色），从栏的左上角一路连到系统那三颗按钮，
              栏顶那一格（应用名所在）也归这一条画 —— 两边因此是同一种颜色，中间不再露出窗口 Mica。
              栏从这条的下沿（48）起画，两边不叠色：同一层 85% 的底叠两次会变成 97.75%，左上那一角就会比栏深一档。
-             沉浸模式整条收起（标题栏继续透明、让画布与剧照铺上来），登录页与播放时随外壳一起收起。
-             不接管输入：标题栏的拖动与那几处挖洞仍归窗口（IsHitTestVisible=False，同上面那条）。 -->
+             登录页与播放时随外壳一起收起。控件命中与窗口拖动区由窗口统一维护。 -->
         <Border x:Name="TitleBarBackground" Height="48" VerticalAlignment="Top"
             Background="{ThemeResource EgSidebarBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
 

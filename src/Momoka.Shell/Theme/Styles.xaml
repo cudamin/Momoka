@@ -782,6 +782,7 @@
          不再接 EgSurfaceBrush —— 那是页面面色，当卡面用就会「看起来没有卡片底」。 -->
     <Style x:Key="EgStoreDetailCardStyle" TargetType="StackPanel" BasedOn="{StaticResource EgBodyPanelStyle}">
         <Setter Property="Background" Value="{ThemeResource EgCardFillBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="Spacing" Value="0" />
     </Style>

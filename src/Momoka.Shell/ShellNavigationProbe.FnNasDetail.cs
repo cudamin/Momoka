@@ -39,7 +39,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(!episode || string.IsNullOrEmpty(seed.SeriesId), "单集种子意外携带 tv_guid，父季恢复链未被覆盖");
                 Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, seed)), "匿名飞牛详情导航失败");
                 page = (DetailPage)frame.Content;
-                page.AttachWindow(_window!);
+                page.SettleShowcase();
                 await UntilAsync(() => page.IsReady && !page.ViewModel.Busy);
                 await LayoutAsync(page);
                 Require(page.CurrentItem?.Source?.Connection.IsFnNas == true, "实际详情丢失飞牛来源身份");

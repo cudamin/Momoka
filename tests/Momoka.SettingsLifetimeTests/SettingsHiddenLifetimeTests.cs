@@ -24,6 +24,9 @@ internal static class SettingsHiddenLifetimeTests
         TestHarness.Test("R-026 注销Release结束订阅与在飞回调", SignOutRelease);
         TestHarness.Test("R-026 同服A/B切换在可见期正常重建真实偏好页", VisibleSwitch);
         TestHarness.Test("飞牛媒体库设置按指定服务器直达，切走再返回不重复打开该库", OpenLibraryBySource);
+        TestHarness.Test("飞牛原生页拒绝错页参数和失效来源，离页取消后重入不接收旧账号结果", NativeReentry);
+        foreach (var kind in new[] { MediaServerKind.FnNas, MediaServerKind.Emby, MediaServerKind.Jellyfin, MediaServerKind.Plex })
+            TestHarness.Test($"原生设置路由按来源能力分流，拒绝同名或未知项 {kind}", () => NativeRoutes(kind));
         TestHarness.Test("R-026 隐藏后SelectedCategory通知不启动内嵌页", HiddenSelection);
         TestHarness.Test("R-026 Hide与X重复收起只发送一次Hidden", HideParity);
         TestHarness.Test("R-026 真Close也先释放订阅与目录活动期", RealClose);
@@ -33,6 +36,82 @@ internal static class SettingsHiddenLifetimeTests
         TestHarness.Test("快捷键切换至界面再重开，保留分类、搜索和快进从属行", ReopenShortcutFilter);
         foreach (var path in new[] { "Hide", "标题栏X", "离页", "Release", "Close" })
             TestHarness.Test($"设置在{path}时取消搜索定位，跨卡取消颜色草稿且不保存", () => CancelAppearance(path));
+    }
+
+    private static void NativeRoutes(MediaServerKind kind)
+    {
+        using var context = new FixtureContext();
+        using var fixture = new LifetimeFixture(kind);
+        var page = fixture.NewCachedPage("主页");
+        context.Await(fixture.Refresh());
+        Assert.Equal(kind, page.ViewModel.SelectedServerKind);
+        var before = fixture.Reads.TotalReads;
+        foreach (var (label, type) in new[]
+        {
+            ("媒体库", typeof(FnNasLibrariesPage)), ("用户", typeof(FnNasUsersPage)),
+            ("设置", typeof(FnNasSettingsPage)), ("任务计划", typeof(FnNasTasksPage)),
+            ("播放偏好", typeof(FnNasPreferencesPage)), ("修改密码", typeof(FnNasPasswordPage))
+        })
+            Assert.Equal(kind == MediaServerKind.FnNas ? type : null, page.NativeSettingsPage(label), label);
+        foreach (var name in new[] { "外观", "服务器", "诊断", " 媒体库", "任务计划 ", "未知", "" })
+            Assert.Null(page.NativeSettingsPage(name));
+        Assert.Equal(before, fixture.Reads.TotalReads);
+        Assert.Equal(0, fixture.Settings.Writes);
+        page.Release();
+    }
+
+    private static void NativeReentry()
+    {
+        using var context = new FixtureContext();
+        using var fixture = new LifetimeFixture(MediaServerKind.FnNas, false);
+        var a = fixture.Source("a");
+        var b = fixture.Add("server", "b", MediaServerKind.FnNas, false);
+        var page = new FnNasPreferencesPage();
+        var model = page.ViewModel.Inner;
+        bool CanSave() => ShellRuntime.Current.Get<bool>(model, "CanSave");
+        page.Enter(new FnNasPageRequest(typeof(FnNasPasswordPage), fixture.Services, a.Key));
+        Assert.Null(page.NavigationRequest);
+        Assert.Equal(0, fixture.Reads.TotalReads);
+        page.Enter(new FnNasPageRequest(typeof(FnNasPreferencesPage), fixture.Services, "retired"));
+        context.Await(page.ViewModel.LastRead!);
+        Assert.False(page.IsCurrentSession || CanSave());
+        Assert.Equal(0, fixture.Reads.TotalReads);
+        page.Leave();
+
+        var pending = fixture.Reads.HoldUser("b");
+        var first = new FnNasPageRequest(typeof(FnNasPreferencesPage), fixture.Services, b.Key);
+        page.Enter(first);
+        page.RaiseLoaded();
+        context.PumpUntil(() => fixture.Reads.Started(pending));
+        var old = page.ViewModel.LastRead!;
+        Assert.True(ReferenceEquals(first, page.NavigationRequest));
+        Assert.Equal(b.Key, page.SourceKey);
+        Assert.True(page.IsCurrentSession && !CanSave());
+        page.Enter(new FnNasPageRequest(typeof(FnNasLibrariesPage), fixture.Services, a.Key, "not-for-preferences"));
+        Assert.True(ReferenceEquals(first, page.NavigationRequest) && ReferenceEquals(old, page.ViewModel.LastRead));
+        Assert.Equal(1, fixture.Reads.PreferenceReads);
+        page.Leave();
+        page.RaiseUnloaded();
+        page.Release();
+        Assert.False(CanSave());
+
+        var next = new FnNasPageRequest(typeof(FnNasPreferencesPage), fixture.Services, a.Key);
+        page.Enter(next);
+        page.RaiseLoaded();
+        context.Await(page.ViewModel.LastRead!);
+        Assert.True(CanSave() && page.IsCurrentSession);
+        Assert.Equal(3, fixture.Reads.PreferenceReads);
+        pending.Reply.TrySetResult(FakeReads.Json("""{"code":0,"data":{"lan":"stale","audio_lan":"stale"}}"""));
+        context.Await(old);
+        Assert.Equal("en", ShellRuntime.Current.Get<string>(model, "SubtitleLanguage"));
+        Assert.Equal("zh", ShellRuntime.Current.Get<string>(model, "AudioLanguage"));
+        Assert.Equal(a.Key, page.SourceKey);
+        Assert.True(ReferenceEquals(next, page.NavigationRequest) && CanSave());
+        Assert.Equal(3, fixture.Reads.TotalReads);
+        page.RaiseUnloaded();
+        Assert.False(CanSave());
+        page.Release();
+        Assert.Equal(0, fixture.Settings.Writes);
     }
 
     private static void OpenLibraryBySource()

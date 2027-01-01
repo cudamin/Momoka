@@ -260,8 +260,11 @@ internal static partial class PlexAffordanceTests
                         try
                         {
                             ShellAssembly.Set(vm, "PageWidth", width);
-                            using var favorite = DetailButton(vm, width > 1024 ? "ColumnFavoriteButton" : "CompactFavoriteButton");
-                            using var watched = DetailButton(vm, width > 1024 ? "ColumnWatchedButton" : "CompactWatchedButton");
+                            using var favorite = DetailButton(vm, "ColumnFavoriteButton");
+                            using var watched = DetailButton(vm, "ColumnWatchedButton");
+                            using var host = DetailButton(vm, "StoreActionBlock");
+                            Assert.Equal("Visible", host.Value);
+                            Assert.Equal(type == EmbyItemType.Episode && width == 760, ShellAssembly.Get<bool>(vm, "IsCompact"));
                             Assert.Equal(source == "plex" ? "Collapsed" : "Visible", favorite.Value);
                             Assert.Equal("Visible", watched.Value);
                             Assert.True(ShellAssembly.Get<ICommand>(vm, "ToggleWatchedCommand").CanExecute(null));
@@ -324,8 +327,8 @@ internal static partial class PlexAffordanceTests
                 using var f = New();
                 var actions = _shell.Actions();
                 var vm = await Detail(f, "emby", type, actions);
-                using var wide = DetailButton(vm, "ColumnFavoriteButton");
-                using var narrow = DetailButton(vm, "CompactFavoriteButton");
+                using var favorite = DetailButton(vm, "ColumnFavoriteButton");
+                using var host = DetailButton(vm, "StoreActionBlock");
                 try
                 {
                     foreach (var source in new[] { "plex", "jellyfin", "plex", "emby" })
@@ -334,16 +337,17 @@ internal static partial class PlexAffordanceTests
                         foreach (var width in new[] { 760.0, 1320.0 })
                         {
                             ShellAssembly.Set(vm, "PageWidth", width);
-                            Assert.Equal(source == "plex" ? "Collapsed" : "Visible", wide.Value);
-                            Assert.Equal(wide.Value, narrow.Value);
+                            Assert.Equal(source == "plex" ? "Collapsed" : "Visible", favorite.Value);
+                            Assert.Equal("Visible", host.Value);
+                            Assert.Equal(source != "plex", ShellAssembly.Get<ICommand>(vm, "ToggleFavoriteCommand").CanExecute(null));
                         }
                     }
                     ShellAssembly.Invoke(vm, "Cancel");
-                    Assert.Equal("Collapsed", wide.Value);
+                    Assert.Equal("Collapsed", favorite.Value);
                     Assert.False(ShellAssembly.Get<ICommand>(vm, "ToggleFavoriteCommand").CanExecute(null));
                     vm = await Detail(f, "emby", type, actions, vm);
-                    Assert.Equal("Visible", wide.Value);
-                    Assert.Equal("Visible", narrow.Value);
+                    Assert.Equal("Visible", favorite.Value);
+                    Assert.Equal("Visible", host.Value);
                     Assert.Equal(0, f.Transport.Writes);
                 }
                 finally { ((IDisposable)vm).Dispose(); }
@@ -573,7 +577,9 @@ internal static partial class PlexAffordanceTests
                 Assert.True(ShellAssembly.Get<bool>(vm, "NoticeOpen"), "真实Load失败，不能借题材setter重画");
                 Assert.Equal(0, page.Links.Count, "实际进入尾段必须在重新订阅后显式刷新题材能力");
                 Assert.Equal("动画  ·  剧情", page.Text);
-                Assert.True(page.PaintStateReset);
+                Assert.True(page.TailUpdates > 0);
+                Assert.Equal(TitleStrip.PagePainted, actions.TitleChanges.Single());
+                var previousUpdates = page.TailUpdates;
                 old.ClickForFixture();
                 Assert.Equal(0, actions.Navigation.Count);
                 page.Leave();
@@ -581,6 +587,8 @@ internal static partial class PlexAffordanceTests
                 page.Enter(_shell.Request(f.Item("emby")), actions, new FixtureServices(f.Settings), f.Session, f.Images);
                 await page.ViewModel.LastLoad;
                 Assert.Equal(2, page.VisualTransitionAttaches);
+                Assert.True(page.TailUpdates > previousUpdates);
+                Assert.True(actions.TitleChanges.SequenceEqual([TitleStrip.PagePainted, TitleStrip.PagePainted]));
                 Assert.True(ReferenceEquals(f.Scope("emby"), page.TransitionItem!.Source));
                 Assert.Equal(2, page.Links.Count);
                 page.Links[0].ClickForFixture();

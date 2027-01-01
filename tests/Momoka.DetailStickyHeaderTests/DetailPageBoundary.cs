@@ -14,7 +14,6 @@ public sealed partial class DetailPage : Page
     public Button StickyPlayButton { get; } = new();
     public TextBlock StickyPlayText { get; } = new();
     public Button ColumnPlayButton { get; } = new();
-    public Button CompactPlayButton { get; } = new();
     public ScrollView Body { get; } = new() { ActualHeight = 700 };
     public StackPanel HeroStack { get; } = new();
     public StackPanel ColumnActions { get; } = new();
@@ -24,18 +23,15 @@ public sealed partial class DetailPage : Page
         StickyHeader.Margin = new(32, 12, 32, 0);
         StickyHeader.Padding = new(16, 12, 16, 12);
         ColumnPlayButton.Parent = Body;
-        CompactPlayButton.Parent = Body;
         foreach (var element in new FrameworkElement[] { StickyHeader, StickyHeaderContent, StickyPoster,
-            StickyPlayButton, StickyPlayText, ColumnPlayButton, CompactPlayButton, Body, BodySheet })
+            StickyPlayButton, StickyPlayText, ColumnPlayButton, Body, BodySheet })
         {
             element.XamlRoot = XamlRoot;
             element.DispatcherQueue = DispatcherQueue;
         }
         ColumnPlayButton.Command = ViewModel.PlayCommand;
-        CompactPlayButton.Command = ViewModel.PlayCommand;
         StickyPlayButton.Command = ViewModel.PlayCommand;
         ColumnPlayButton.LayoutY = 100;
-        CompactPlayButton.LayoutY = 200;
         PrepareStickyHeader();
     }
 

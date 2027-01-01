@@ -97,6 +97,7 @@ try {
         (Join-Path $root 'src\Momoka.Core\Diagnostics\Failure.cs'), (Join-Path $root 'src\Momoka.Core\Emby\EmbyApiException.cs'),
         (Join-Path $root 'tests\Momoka.Tests\TestHarness.cs'), (Join-Path $root 'tests\Momoka.SubtitleDialogTests\UiQueue.cs'),
         (Join-Path $PSScriptRoot 'Program.cs'), (Join-Path $PSScriptRoot 'Boundaries.cs'), $project, $PSCommandPath,
+        (Join-Path $root 'src\Momoka.Shell\Views\FnNasSessionPage.cs'),
         (Join-Path $root 'src\Momoka.Shell\Views\FnNasPasswordPage.xaml'), (Join-Path $root 'src\Momoka.Shell\Views\FnNasPreferencesPage.xaml'),
         (Join-Path $root 'src\Momoka.Shell\Views\FnNasPasswordPage.xaml.cs'), (Join-Path $root 'src\Momoka.Shell\Views\FnNasPreferencesPage.xaml.cs'))
     $inputs = @($files | ForEach-Object { @{ path = $_; sha256 = (Get-FileHash -LiteralPath $_).Hash } })

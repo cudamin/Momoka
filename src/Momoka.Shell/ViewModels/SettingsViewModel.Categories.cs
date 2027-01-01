@@ -305,11 +305,6 @@ public sealed partial class SettingsViewModel : PageViewModel
             ? source.Kind
             : _administrationKind;
 
-    /// <summary>这一项该不该打开飞牛的原生页；同名项按它所属的产品分辨。</summary>
-    internal bool OpensFnNasPage(string label) => SelectedServerKind == MediaServerKind.FnNas
-        && label is FnNasPasswordCategory or FnNasPreferencesCategory or FnNasLibrariesCategory
-            or FnNasUsersCategory or FnNasSettingsCategory or FnNasTasksCategory;
-
     /// <summary>
     /// Whether the selected entry is one of the pages rather than one of the cards. The page watches
     /// this to navigate its frame, and the two visibilities below are the same question drawn.

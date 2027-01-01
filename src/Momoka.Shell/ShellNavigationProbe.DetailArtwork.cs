@@ -89,31 +89,15 @@ internal sealed partial class ShellNavigationProbe
                     var tail = Get<StackPanel>(page, "TailContent");
                     var pickers = Get<StackPanel>(page, "PickerPanel");
                     var sheet = Get<StackPanel>(page, "BodySheet");
-                    // 2026-11-02 起宽版式这组数不再是定值：电影、剧、季三页按窗口宽在两档之间取
-                    // （DetailHero.Narrow → DetailViewModel.Squeeze），窗口越窄越紧凑。集页和紧凑版式仍是
-                    // 原来那两档 8／8。期望值只跟视图模型那个数比，曲线的形状在 Core 的单测里钉着。
-                    var tight = page.ViewModel.IsCompact;
-                    var wantTail = tight
-                        ? 8d
-                        : DetailHero.Between(
-                            DetailHero.TailGapRoom, DetailHero.TailGapTight, page.ViewModel.Squeeze);
-                    var wantPanel = tight
-                        ? 8d
-                        : DetailHero.Between(
-                            DetailHero.TailPadRoom, DetailHero.TailPadTight, page.ViewModel.Squeeze);
                     Require(Math.Abs(tail.Spacing - page.ViewModel.TailSpacing) < 0.01
                             && Same(pickers.Padding, page.ViewModel.TailPanelPadding)
                             && Same(sheet.Padding, page.ViewModel.SheetPadding)
-                            && Math.Abs(sheet.Spacing - page.ViewModel.SheetSpacing) < 0.01,
+                            && Math.Abs(sheet.Spacing - 10) < 0.01,
                         $"{type} {width} 尾部那条窄带的紧凑度没绑上：尾部 {tail.Spacing:0.##}、面板 {pickers.Padding}、"
                             + $"纸面 {sheet.Padding}／{sheet.Spacing:0.##}");
-                    Require(Math.Abs(tail.Spacing - wantTail) < 0.01
-                            && Math.Abs(pickers.Padding.Top - wantPanel) < 0.01,
-                        $"{type} {width} 尾部三块的竖距不对：{tail.Spacing:0.##}（该 {wantTail:0.##}）、"
-                            + $"面板 {pickers.Padding}（该上下 {wantPanel:0.##}）");
+                    StoreDetailTailProbeEvidence.RequireSpacing(tail.Spacing, pickers.Padding.Top, pickers.Padding.Bottom);
                     readings.Add($"{type} {state} {width} 窄带: 尾部 {tail.Spacing:0.##}、面板 {pickers.Padding}、"
-                        + $"纸面 {sheet.Padding}／{sheet.Spacing:0.##}、紧凑={page.ViewModel.IsCompact}、"
-                        + $"收 {page.ViewModel.Squeeze:0.##}");
+                        + $"纸面 {sheet.Padding}／{sheet.Spacing:0.##}、紧凑={page.ViewModel.IsCompact}");
 
                     await SaveProbeScreenAsync($"detail-no-art-{type}-{state}-{width}.png");
                     // 2026-11-14 起「从头开始」不再是单独一颗键（折进「更多」菜单），这里只量播放键；
@@ -121,25 +105,23 @@ internal sealed partial class ShellNavigationProbe
                     Require(!Descendants(page).OfType<Button>().Any(button =>
                             AutomationProperties.GetAutomationId(button) is "ColumnRestartButton" or "CompactRestartButton"),
                         "详情页仍留着从头开始的独立按钮");
-                    foreach (var suffix in new[] { "PlayButton" })
-                    {
-                        var id = (page.ViewModel.IsCompact ? "Compact" : "Column") + suffix;
-                        var button = Descendants(page).OfType<Button>().Single(button => AutomationProperties.GetAutomationId(button) == id);
-                        var point = button.TransformToVisual(page).TransformPoint(default);
-                        var row = (FrameworkElement)VisualTreeHelper.GetParent(button);
-                        var read = $"{type} {state} {width} {id}: button={button.Visibility} {button.ActualWidth:0.0}×{button.ActualHeight:0.0}"
-                            + $" at {point.X:0.0},{point.Y:0.0}; row={row.ActualWidth:0.0}×{row.ActualHeight:0.0};"
-                            + $" stack={Get<StackPanel>(page, "HeroStack").ActualHeight:0.0}; hero={page.ViewModel.HeroHeight:0.0}";
-                        readings.Add(read);
-                        Require(button.Visibility == Visibility.Visible && button.IsEnabled
-                            && button.ActualWidth > 20 && button.ActualHeight > 20
-                            && point.X >= 0 && point.Y >= 0 && point.X + button.ActualWidth <= page.ActualWidth + 1
-                            && point.Y + button.ActualHeight <= page.ActualHeight + 1
-                            && row.ActualHeight >= button.ActualHeight, "播放按钮不可见或被裁切：" + read);
-                        var center = button.TransformToVisual(_root).TransformPoint(new(button.ActualWidth / 2, button.ActualHeight / 2));
-                        Require(VisualTreeHelper.FindElementsInHostCoordinates(center, _root).Contains(button),
-                            "播放按钮位于裁切区域或被遮住：" + read);
-                    }
+                    const string id = "ColumnPlayButton";
+                    Require(page.FindName("CompactPlayButton") is null, "仍有第二套紧凑播放键");
+                    var button = Descendants(page).OfType<Button>().Single(button => AutomationProperties.GetAutomationId(button) == id);
+                    var point = button.TransformToVisual(page).TransformPoint(default);
+                    var row = (FrameworkElement)VisualTreeHelper.GetParent(button);
+                    var read = $"{type} {state} {width} {id}: button={button.Visibility} {button.ActualWidth:0.0}×{button.ActualHeight:0.0}"
+                        + $" at {point.X:0.0},{point.Y:0.0}; row={row.ActualWidth:0.0}×{row.ActualHeight:0.0};"
+                        + $" stack={Get<StackPanel>(page, "HeroStack").ActualHeight:0.0}; hero={page.ViewModel.HeroHeight:0.0}";
+                    readings.Add(read);
+                    Require(button.Visibility == Visibility.Visible && button.IsEnabled
+                        && button.ActualWidth > 20 && button.ActualHeight > 20
+                        && point.X >= 0 && point.Y >= 0 && point.X + button.ActualWidth <= page.ActualWidth + 1
+                        && point.Y + button.ActualHeight <= page.ActualHeight + 1
+                        && row.ActualHeight >= button.ActualHeight, "播放按钮不可见或被裁切：" + read);
+                    var center = button.TransformToVisual(_root).TransformPoint(new(button.ActualWidth / 2, button.ActualHeight / 2));
+                    Require(VisualTreeHelper.FindElementsInHostCoordinates(center, _root).Contains(button),
+                        "播放按钮位于裁切区域或被遮住：" + read);
                 }
             }
             Require(fixture.Actions.Plays == 0, "布局检查意外请求播放");

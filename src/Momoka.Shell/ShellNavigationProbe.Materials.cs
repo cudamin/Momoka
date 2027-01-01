@@ -158,7 +158,7 @@ internal sealed partial class ShellNavigationProbe
                         return FnNasSettingsReply(request, token);
                     };
                     await fixture.SelectAsync("fn.invalid", "fn-user", MediaServerKind.FnNas);
-                    frame.Navigate(typeof(FnNasPasswordPage), new FnNasPasswordRequest(fixture.Services));
+                    frame.Navigate(typeof(FnNasPasswordPage), new FnNasPageRequest(typeof(FnNasPasswordPage), fixture.Services));
                 }
                 foreach (var theme in UiThemes.All)
                     foreach (var width in new[] { 1280, 760 })
@@ -247,7 +247,7 @@ internal sealed partial class ShellNavigationProbe
                             {
                                 openPicker.IsDropDownOpen = true;
                                 await LayoutAsync(openPicker);
-                                var background = (ThemeColor)Call(detail, "ReadingBackground", openPicker)!;
+                                var background = ThemeHost.Current.Colors.Window;
                                 var foregroundFill = (AcrylicBrush)openPicker.Resources["ComboBoxBackground"];
                                 Require(openPicker.Foreground is SolidColorBrush defaultInk
                                     && defaultInk.Color == DefaultDetailForeground(theme.IsDark ? "EgDetailActionTextBrush" : "EgTextBrush"),

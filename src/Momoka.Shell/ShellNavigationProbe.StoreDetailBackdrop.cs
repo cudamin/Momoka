@@ -48,7 +48,7 @@ internal sealed partial class ShellNavigationProbe
             Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, series)), "商店顶部检查导航失败");
             var page = (DetailPage)frame.Content;
             page.SetStorePreviewActive(false);
-            page.AttachWindow(_window!);
+            page.SettleShowcase();
             await UntilAsync(() => page.IsReady && page.IsLoaded && page.ViewModel.HeroImage is not null
                 && page.ViewModel.StillImage is not null && Get<bool>(page, "_appearanceObserved"));
             var canvas = Get<Grid>(page, "StoreScrollContent");
@@ -93,7 +93,7 @@ internal sealed partial class ShellNavigationProbe
                     Bounds(details, canvas).Bottom, pictureBox.Bottom, 0, Bounds(firstCard, canvas).Top, DetailHero.StorePreviewGap);
                 RequireStoreHeroAlignment(page);
                 StoreDetailProbeEvidence.RequireOverview(overview.MaxLines, 2, overview.IsTextTrimmed,
-                    new[] { "OverviewPanel", "PickerPanel", "CompactBlock" }
+                    page.FindName("CompactBlock") is null && new[] { "OverviewPanel", "PickerPanel" }
                         .All(name => Get<StackPanel>(page, name).CornerRadius == default));
                 var more = Get<HyperlinkButton>(page, "DetailReadMoreButton");
                 Require(more.Visibility == Visibility.Collapsed, "简洁模式仍有阅读更多按钮");
@@ -185,7 +185,7 @@ internal sealed partial class ShellNavigationProbe
                 "无背景艺术图回退检查导航失败");
             var fallbackPage = (DetailPage)frame.Content;
             fallbackPage.SetStorePreviewActive(false);
-            fallbackPage.AttachWindow(_window!);
+            fallbackPage.SettleShowcase();
             await UntilAsync(() => fallbackPage.IsReady && fallbackPage.IsLoaded
                 && fallbackPage.ViewModel.StillImage is not null && fallbackPage.ViewModel.CornerImage is not null
                 && Get<bool>(fallbackPage, "_appearanceObserved"));
@@ -322,7 +322,7 @@ internal sealed partial class ShellNavigationProbe
             Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, series)), "商店淡墨检查导航失败");
             var page = (DetailPage)frame.Content;
             page.SetStorePreviewActive(false);
-            page.AttachWindow(_window!);
+            page.SettleShowcase();
             await UntilAsync(() => page.IsReady && page.IsLoaded && page.ViewModel.HeroImage is not null
                 && Get<bool>(page, "_appearanceObserved"));
             foreach (var dark in new[] { true, false })

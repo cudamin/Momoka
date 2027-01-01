@@ -118,14 +118,14 @@ internal sealed partial class ShellNavigationProbe
                     Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, scope.Bind(subject))),
                         "状态回执探针无法打开详情页");
                     detail = (DetailPage)frame.Content;
-                    detail.AttachWindow(_window!);
+                    detail.SettleShowcase();
                     // 匿名详情可在 Navigate 返回前就读完。等模板挂树并量到当前宽度后才能从可视树定位按钮。
                     await LayoutAsync(detail);
                     await UntilAsync(() => detail.IsLoaded && detail.IsReady && !detail.ViewModel.Busy
                         && detail.CurrentItem?.Id == subject.Id && detail.ViewModel.PageWidth > 0
                         && detail.ViewModel.IsCompact == episode);
                     Require(Get<FrameworkElement>(detail, "ColumnActions").Visibility == Visibility.Visible
-                        && Get<FrameworkElement>(detail, "CompactBlock").Visibility == Visibility.Collapsed,
+                        && detail.FindName("CompactBlock") is null && PanelVisible(Get<Grid>(detail, "StoreCoverActions")),
                         surface + " 状态按钮未随现行详情布局显示");
                     if (episode)
                     {
@@ -170,7 +170,9 @@ internal sealed partial class ShellNavigationProbe
                 {
                     var stem = (poster is null ? "Column" : "") + field;
                     var glyphs = Get<Grid>((object?)poster ?? detail!, stem + "Glyphs");
-                    var otherGlyphs = detail is null ? null : Get<Grid>(detail, "Compact" + field + "Glyphs");
+                    // 观察同屏另一颗真实按钮，回执不得带动错误图标。
+                    var otherGlyphs = detail is null ? null : Get<Grid>(detail,
+                        field == "Favorite" ? "ColumnWatchedGlyphs" : "ColumnFavoriteGlyphs");
                     await UntilAsync(() => glyphs.IsLoaded && glyphs.ActualWidth > 0 && glyphs.ActualHeight > 0);
                     var button = poster is not null ? Get<Button>(poster, stem + "Button") : DetailButton(field);
                     await UntilAsync(() => button.IsEnabled);

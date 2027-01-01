@@ -1,21 +1,12 @@
-using Microsoft.Extensions.DependencyInjection;
-using Momoka.Emby;
 using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
 
-internal sealed record FnNasUsersRequest(IServiceProvider Services, string? SourceKey = null);
-
-public sealed partial class FnNasUsersPage : Page, IShellContent, ISessionScopedPage
+public sealed partial class FnNasUsersPage : FnNasSessionPage
 {
-    private FnNasUsersRequest? _request;
-
-    public bool IsCurrentSession => ViewModel.IsCurrentSession;
-    public string? SourceKey => ViewModel.SourceKey;
+    internal override FnNasUsersViewModel ViewModel { get; } = new();
     private readonly FnNasAdminDialogs _dialogs = new("FnNasUsersConfirmDialog", () => UiText.Translate("取消"));
-    internal FnNasUsersViewModel ViewModel { get; } = new();
-    public object? NavigationRequest => _request;
 
     public FnNasUsersPage()
     {
@@ -25,18 +16,6 @@ public sealed partial class FnNasUsersPage : Page, IShellContent, ISessionScoped
         for (var index = 0; index < FnNasUserPermission.Items.Count; index++)
             if (FnNasUserPermission.Items[index] is string label) FnNasUserPermission.Items[index] = UiText.Translate(label);
         ViewModel.UseConfirm(_dialogs.For(this));
-        Loaded += (_, _) => HomeMotion.Reveal(PageLayout);
-        Unloaded += (_, _) => Release();
-    }
-
-    protected override void OnNavigatedTo(NavigationEventArgs e)
-    {
-        base.OnNavigatedTo(e);
-        if (e.Parameter is not FnNasUsersRequest request) return;
-        _request = request;
-        // 此页唯一服务解析点；外部交互通过视图模型及已捕获的会话身份。
-        ViewModel.Attach(request.Services.GetRequiredService<EmbySession>(), request.SourceKey);
-        _ = ViewModel.ReloadAsync();
     }
 
     private void OnUserClick(object sender, ItemClickEventArgs e)
@@ -44,16 +23,5 @@ public sealed partial class FnNasUsersPage : Page, IShellContent, ISessionScoped
         if (e.ClickedItem is FnNasUserRow row) ViewModel.Open(row);
     }
 
-    public void Release()
-    {
-        ViewModel.Cancel();
-        _dialogs.Current?.Hide();
-        HomeMotion.Stop(PageLayout);
-    }
-
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
-    {
-        Release();
-        base.OnNavigatedFrom(e);
-    }
+    internal override void CloseDialog() => _dialogs.Current?.Hide();
 }

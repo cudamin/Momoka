@@ -9,19 +9,51 @@ internal static partial class DetailActionReadinessTests
 {
     private static void RegisterCornerLimitTests(Assembly assembly, string root)
     {
+        Test("商店艺术图：原图宽高只决定画幅，窗口与版式反复变化不回写头部", () =>
+        {
+            foreach (var shape in Enum.GetValues<Shape>())
+            {
+                using var f = new Fixture(assembly, root, shape);
+                Await(f.Load());
+                var target = f.Get("PlayTarget");
+                var requests = f.Transport.TotalRequests;
+                var pixels = f.Vm.GetType().GetField("_cornerPixels", Members)!;
+                foreach (var width in new[] { 1280d, 2560d, 820d, 819d, 360d, 1024d, 1280d })
+                {
+                    foreach (var name in new[] { "PageWidth", "WindowWidth", "FullWindowWidth" })
+                        SetCornerValue(f, name, width);
+                    var header = f.Get("HeroHeight");
+                    var title = f.Get("StoreTextWidth");
+                    var still = (double)f.Get("StillHeight")!;
+                    foreach (var (w, h) in new[] { (1600, 900), (900, 1600), (1080, 1080), (0, 0) })
+                    {
+                        pixels.SetValue(f.Vm, (w, h));
+                        f.Ui.StoreCornerArt = w != 0;
+                        f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
+                        Assert.Equal(still, (double)f.Get("StoreArtHeight")!);
+                        Assert.Equal(Math.Round(still * (w == 0 ? 16d / 9 : w / (double)h)), (double)f.Get("StoreArtWidth")!);
+                        Assert.Equal(header, f.Get("HeroHeight"));
+                        Assert.Equal(title, f.Get("StoreTextWidth"));
+                        Assert.True(ReferenceEquals(target, f.Get("PlayTarget")));
+                        Assert.Equal(requests, f.Transport.TotalRequests);
+                    }
+                }
+            }
+        });
         Test("艺术图通知：页宽跨紧凑断点后宽高绑定与头部高度同步", () =>
         {
             using var f = CornerFixture(assembly, root);
             foreach (var width in new[] { 820d, 819d, 1280d })
                 CheckCornerChange(f, () => SetCornerValue(f, "PageWidth", width), "页宽 " + width);
         });
-        Test("艺术图通知：整窗未测量时内容宽变化同步宽高与头部高度", () =>
+        Test("艺术图通知：整窗未测量时内容宽变化同步右沿，画幅保持与封面等高", () =>
         {
             using var f = CornerFixture(assembly, root);
             SetCornerValue(f, "FullWindowWidth", 0d);
             SetCornerValue(f, "WindowWidth", 2560d);
             CheckCornerChange(f, () => SetCornerValue(f, "WindowWidth", 1280d), "窗口宽回退");
-            Assert.Equal(360d, (double)f.Get("CornerMaxWidth")!);
+            Assert.Equal(480d, (double)f.Get("StoreArtWidth")!);
+            Assert.Equal(0d, (double)f.Get("ContentGutterWidth")!);
         });
         Test("艺术图通知：整窗还原时末次留白变化不会留下过渡窄盒", () =>
         {
@@ -29,50 +61,53 @@ internal static partial class DetailActionReadinessTests
             SetCornerValue(f, "FullWindowWidth", 2560d);
             // 1280 宽正文尚未跟上整窗缩小，商店页每侧留白从 96 增至 300。
             Assert.Equal(204d, (double)f.Get("ContentGutterWidth")!);
-            var narrow = DetailHero.CornerBoxWidth(1280 - 408, (double)f.Get("StillWidth")!);
-            Assert.True(narrow < 360, "先建立旧整窗留白挤出的过渡小盒");
-            Assert.Equal(narrow * 9 / 16, (double)f.Get("CornerMaxHeight")!);
+            var narrow = (double)f.Get("StoreContentWidth")!;
+            Assert.Equal(DetailHero.StoreTextFloor, (double)f.Get("StoreTextWidth")!);
+            Assert.Equal(DetailHero.StorePageInset(1280) + 204, RightInset(f));
             CheckCornerChange(f, () => SetCornerValue(f, "FullWindowWidth", 1280d), "整窗还原");
-            Assert.Equal(360d, (double)f.Get("CornerMaxWidth")!);
-            Assert.Equal(202.5d, (double)f.Get("CornerMaxHeight")!);
+            Assert.Equal(408d, (double)f.Get("StoreContentWidth")! - narrow);
+            Assert.Equal(DetailHero.StoreTextFloor, (double)f.Get("StoreTextWidth")!);
+            Assert.Equal(DetailHero.StorePageInset(1280), RightInset(f));
         });
-        Test("艺术图通知：封面单独变宽同步宽高上限与头部高度", () =>
+        Test("艺术图通知：封面宽只改标题列，封面高度单独决定画幅", () =>
         {
             using var f = CornerFixture(assembly, root);
             SetCornerValue(f, "PageWidth", 1040d);
-            CheckCornerChange(f, () => SetCornerValue(f, "StillWidth", 400d), "封面宽变化");
-            Assert.True((double)f.Get("CornerMaxWidth")! < 360);
+            var original = (double)f.Get("StoreTextWidth")!;
+            CheckCornerChange(f, () => SetCornerValue(f, "StillWidth", 400d), "封面宽变化", "StoreTextWidth");
+            Assert.True((double)f.Get("StoreTextWidth")! < original);
+            CheckCornerChange(f, () => SetCornerValue(f, "StillHeight", 360d), "封面高变化", "StoreArtHeight");
+            Assert.Equal(640d, (double)f.Get("StoreArtWidth")!);
         });
-        Test("艺术图通知：倍率变更同步上限，倍率不变的最大化还原仍同步", () =>
+        Test("艺术图通知：最大化、还原与重复读数按实际窗口宽同步，旧倍率不会影响画幅", () =>
         {
             using var f = CornerFixture(assembly, root);
-            void Scale(double width) => f.Vm.GetType().GetMethod("SetCornerViewport", Members)!
-                .Invoke(f.Vm, [width, 2560d]);
-            CheckCornerChange(f, () => Scale(2560d), "最大倍率");
-            Assert.Equal(540d, (double)f.Get("CornerMaxWidth")!);
-            foreach (var width in new[] { 2560d, 1280d })
+            foreach (var name in new[] { "CornerHeight", "CornerMaxWidth", "CornerMaxHeight" })
+                Assert.Null(f.Vm.GetType().GetProperty(name, Members));
+            Assert.Null(f.Vm.GetType().GetMethod("SetCornerViewport", Members));
+            foreach (var width in new[] { 2560d, 2560d, 1280d })
             {
                 // 与真实 OnBodySizeChanged 顺序相同；每次 setter 返回后分别核两个绑定缓存。
                 foreach (var name in new[] { "PageWidth", "WindowWidth", "FullWindowWidth" })
                     CheckCornerChange(f, () => SetCornerValue(f, name, width), name + " → " + width,
-                        requireNotice: (double)f.Get(name)! != width);
-                Scale(2560d); // 倍率没变时方法早退，不能替前面窗口宽输入补通知。
-                CheckCornerValues(f, (double)f.Get("CornerMaxWidth")!, (double)f.Get("CornerMaxHeight")!, "恒定倍率");
+                        (double)f.Get(name)! != width ? "StoreArtMargin" : null);
+                Assert.Equal(480d, (double)f.Get("StoreArtWidth")!);
+                Assert.Equal(270d, (double)f.Get("StoreArtHeight")!);
             }
-            CheckCornerChange(f, () => Scale(1280d), "还原倍率");
-            Assert.Equal(360d, (double)f.Get("CornerMaxWidth")!);
         });
         Test("艺术图通知：退役背景标志不影响商店角图，刷新时仍成对通知", () =>
         {
             using var f = CornerFixture(assembly, root);
             SetCornerValue(f, "FullWindowWidth", 1600d);
-            var width = (double)f.Get("CornerMaxWidth")!;
-            var height = (double)f.Get("CornerMaxHeight")!;
-            foreach (var art in new[] { true, false })
+            var width = (double)f.Get("StoreArtWidth")!;
+            var height = (double)f.Get("StoreArtHeight")!;
+            Assert.Null(f.Vm.GetType().GetProperty("HeroArt", Members));
+            foreach (var tint in new[] { 0, 100, 45 })
             {
-                SetCornerValue(f, "HeroArt", art);
-                Assert.False((bool)f.Get("BackdropShown")!);
-                CheckCornerValues(f, width, height, "背景 " + art);
+                f.Ui.BackdropTintOpacity = tint;
+                f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
+                Assert.Null(f.Vm.GetType().GetProperty("BackdropShown", Members));
+                CheckCornerValues(f, width, height, "背景 " + tint);
             }
             CheckCornerChange(f, () => f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null), "外观刷新");
         });
@@ -86,34 +121,46 @@ internal static partial class DetailActionReadinessTests
         foreach (var name in new[] { "PageWidth", "WindowWidth", "FullWindowWidth" })
             SetCornerValue(fixture, name, 1280d);
         fixture.Vm.GetType().GetField("_cornerPixels", Members)!.SetValue(fixture.Vm, (1600, 900));
-        fixture.Vm.GetType().GetMethod("FitCorner", Members)!.Invoke(fixture.Vm, null);
+        fixture.Ui.StoreCornerArt = true;
         return fixture;
     }
 
     private static void SetCornerValue(Fixture fixture, string name, object value) =>
         fixture.Vm.GetType().GetProperty(name, Members)!.SetValue(fixture.Vm, value);
 
-    private static void CheckCornerChange(Fixture fixture, Action change, string step, bool requireNotice = true)
+    private static double RightInset(Fixture f)
     {
-        // 模拟两个 OneWay 绑定只在自己的通知到来时取值；只读 getter 会漏掉本次原生探针发现的陈旧上限。
-        var width = (double)fixture.Get("CornerMaxWidth")!;
-        var height = (double)fixture.Get("CornerMaxHeight")!;
+        var margin = f.Get("StoreArtMargin")!;
+        return (double)margin.GetType().GetProperty("Right")!.GetValue(margin)!;
+    }
+
+    private static void CheckCornerChange(Fixture fixture, Action change, string step, string? expected = "StoreArtMargin")
+    {
+        var width = (double)fixture.Get("StoreArtWidth")!;
+        var height = (double)fixture.Get("StoreArtHeight")!;
+        var right = RightInset(fixture);
+        var header = (double)fixture.Get("HeroHeight")!;
         var notices = new List<string>();
         PropertyChangedEventHandler handler = (_, args) =>
         {
             var name = args.PropertyName ?? "";
             notices.Add(name);
-            if (name == "CornerMaxWidth") width = (double)fixture.Get(name)!;
-            if (name == "CornerMaxHeight") height = (double)fixture.Get(name)!;
+            if (name == "StoreArtWidth") width = (double)fixture.Get(name)!;
+            if (name == "StoreArtHeight") height = (double)fixture.Get(name)!;
+            if (name == "StoreArtMargin") right = RightInset(fixture);
+            if (name == "HeroHeight") header = (double)fixture.Get(name)!;
         };
         var observable = (INotifyPropertyChanged)fixture.Vm;
         observable.PropertyChanged += handler;
         try
         {
             change();
-            if (requireNotice)
-                foreach (var name in new[] { "CornerMaxWidth", "CornerMaxHeight" })
-                    Assert.True(notices.Contains(name), step + " 缺少通知 " + name);
+            if (expected is null) Assert.Equal(0, notices.Count, step);
+            else Assert.True(notices.Contains(expected), step + " 缺少通知 " + expected);
+            Assert.False(notices.Any(name => name is "CornerMaxWidth" or "CornerMaxHeight" or "CornerHeight"));
+            Assert.Equal(DetailHero.StorePageInset((double)fixture.Get("PageWidth")!)
+                + (double)fixture.Get("ContentGutterWidth")!, right, step + " 右侧留白绑定停在旧值");
+            Assert.Equal((double)fixture.Get("HeroHeight")!, header, step + " 头部高度绑定停在旧值");
             CheckCornerValues(fixture, width, height, step);
         }
         finally { observable.PropertyChanged -= handler; }
@@ -121,12 +168,11 @@ internal static partial class DetailActionReadinessTests
 
     private static void CheckCornerValues(Fixture fixture, double boundWidth, double boundHeight, string step)
     {
-        var width = (double)fixture.Get("CornerMaxWidth")!;
-        var height = (double)fixture.Get("CornerMaxHeight")!;
-        Assert.Equal(width, boundWidth, step + " 宽上限绑定停在旧值");
-        Assert.Equal(height, boundHeight, step + " 高上限绑定停在旧值");
-        Assert.Equal(width * DetailHero.CornerHeight / DetailHero.CornerWidth, height, step + " 上限比例");
-        var expected = DetailHero.StillBox(1600, 900, width, height)?.Height ?? 0;
-        Assert.Equal(expected, (double)fixture.Get("CornerHeight")!, step + " 头部仍使用过渡艺术图高度");
+        var width = (double)fixture.Get("StoreArtWidth")!;
+        var height = (double)fixture.Get("StoreArtHeight")!;
+        Assert.Equal(width, boundWidth, step + " 画幅宽度绑定停在旧值");
+        Assert.Equal(height, boundHeight, step + " 画幅高度绑定停在旧值");
+        Assert.Equal(Math.Round(height * (16d / 9)), width, step + " 原图比例");
+        Assert.Equal((double)fixture.Get("StillHeight")!, height, step + " 装饰画应与封面等高");
     }
 }

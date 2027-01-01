@@ -55,7 +55,7 @@ internal sealed partial class ShellNavigationProbe
         {
             frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, movie));
             var page = (DetailPage)frame.Content;
-            page.AttachWindow(_window!);
+            page.SettleShowcase();
             await UntilAsync(() => page.IsReady && page.IsLoaded && page.ViewModel.StillImage is not null && page.ViewModel.HeroImage is not null);
             await ResizeResponsiveAsync(page, 1280, 900);
             Require(Math.Abs(Get<Grid>(page, "StoreBackdrop").ActualWidth - TrailerPreview.BackgroundWidth(1280)) < 1,

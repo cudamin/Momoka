@@ -12,17 +12,13 @@ public sealed partial class DetailPage
     private readonly Windows.UI.ViewManagement.AccessibilitySettings _actionAccessibility = new();
     private readonly Windows.UI.ViewManagement.UISettings _actionUiSettings = new();
     private readonly Dictionary<TextBlock, SolidColorBrush> _readingColors = [];
-    /// <summary>「其他信息」表里那两档墨（标签／值）；纸面档取主题的两支，沉浸档取压在图上那两支。</summary>
+    /// <summary>其他信息的标签与值使用不同主题色，高对比度统一使用系统前景。</summary>
     private readonly SolidColorBrush _infoLabelInk = new();
     private readonly SolidColorBrush _infoValueInk = new();
     private readonly List<FontIcon> _plainActionIcons = [];
     private readonly Dictionary<FrameworkElement, Control> _explicitActionForegrounds = [];
     /// <summary>「已观看」那颗图标绿 —— 页面资源 <c>EgActionActiveBrush</c> 的初值。</summary>
     private Color _actionActiveInk;
-    private ControlBackgroundBrushes? _columnPlay;
-    private ControlBackgroundBrushes? _compactPlay;
-    /// <summary>顶部悬浮栏那颗播放键 —— 正文主播放键的第二个落点，材质与墨色跟同一份走。</summary>
-    private ControlBackgroundBrushes? _stickyPlay;
     private bool _readingQueued;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _appearanceSystemTimer;
     private bool _lastContrast;
@@ -32,24 +28,13 @@ public sealed partial class DetailPage
     {
         // 「已观看」图标颜色从 XAML 取初值；之后由 ApplyAppearance 在正常对比与高对比度之间换。
         _actionActiveInk = ((SolidColorBrush)Resources["EgActionActiveBrush"]).Color;
-        foreach (var strip in new[] { EpisodeStrip, SeasonRow, CastRow, SimilarRow })
+        foreach (var strip in BodyStrips)
             strip.ReadingChanged += QueueReadingColors;
         // 其他信息表里的行是回收着建的：新行建出来那一刻按当前那一套墨补一次（见 PaintInfoRowInk）。
         InfoTable.ElementPrepared += (_, args) => PaintInfoRowInk(args.Element);
-        foreach (var group in new[] { ColumnActions, CompactBlock })
-            foreach (var row in group.Children.OfType<WrapRow>())
-                foreach (var control in row.Children.OfType<Microsoft.UI.Xaml.Controls.Control>())
-                {
-                    var brushes = ControlBackgroundBrushes.ForDetail(control, lightSurface: true);
-                    _controlBackgrounds.Add(brushes);
-                    if (ReferenceEquals(control, ColumnPlayButton)) _columnPlay = brushes;
-                    else if (ReferenceEquals(control, CompactPlayButton)) _compactPlay = brushes;
-                }
-
-        // 悬浮栏那颗播放键不在那两排里，但它是同一颗键的第二个落点（2026-11-16 用户令
-        // 「悬浮上的播放按钮和实际播放按钮一样」）：同一支材质底、同一套三态墨色，一起进这份名单。
-        _stickyPlay = ControlBackgroundBrushes.ForDetail(StickyPlayButton, lightSurface: true);
-        _controlBackgrounds.Add(_stickyPlay);
+        // 同一批按钮会在头部和原行之间移动。按实例绑定画刷，不依赖准备时的父级。
+        foreach (var control in new[] { ColumnPlayButton, ColumnWatchedButton, ColumnFavoriteButton, ColumnMoreButton, StickyPlayButton })
+            _controlBackgrounds.Add(ControlBackgroundBrushes.ForDetail(control, lightSurface: true));
 
         foreach (var picker in new[] { ColumnSourcePicker, ColumnAudioPicker, ColumnSubtitlePicker,
             SourcePicker, AudioPicker, SubtitlePicker })
@@ -128,25 +113,17 @@ public sealed partial class DetailPage
     private void ApplyAppearance()
     {
         var contrast = _actionAccessibility.HighContrast;
-        var tint = contrast ? _actionUiSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background)
-            : ThemeHost.ToColor(ShellPrefs.AppearanceColor(false, ViewModel.AppearanceSettings));
+        var tint = contrast ? _actionUiSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background) : default;
         // 2026-12-21 沉浸模式退役：按钮与闭合选择框只剩两档 —— 常规走商店固定面色（主播放键强调面），
         // 高对比度仍走系统实色（2026-11-28 用户令「这些按钮改成其他材质」的固定叠层只服务已退役的沉浸档）。
-        var simple = !contrast;
         PaintActionActiveInk();
         foreach (var brushes in _controlBackgrounds)
         {
-            if (simple)
-            {
-                if (IsStorePlay(brushes)) brushes.ApplyAccentSurface();
-                else brushes.ApplyFixedSurface();
-            }
-            else
-                brushes.Apply(contrast ? 100 : ViewModel.ControlBackgroundOpacity, tint: tint);
+            if (contrast) brushes.Apply(100, tint: tint);
+            else if (IsStorePlay(brushes)) brushes.ApplyAccentSurface();
+            else brushes.ApplyFixedSurface();
         }
         ViewModel.RefreshAppearance();
-        PaintScrim();
-        // 模式与背景强度直接应用终值，窄窗仍使用自己的排版。
         SettleShowcase();
     }
 
@@ -177,17 +154,8 @@ public sealed partial class DetailPage
         QueueReadingColors();
     }
 
-    private void PaintBackdropReading()
-    {
-        // 2026-12-21 沉浸模式退役：「其他信息」卡片回到商店固定面色。
-        InfoPanel.Background = StoreCardMaterialSource.Background;
-        PaintInfoInk();
-        PaintReadingColors();
-    }
-
     /// <summary>
-    /// 沉浸档没有卡面垫着的「其他信息」：表里的标签和值、上面那行「媒体信息」小标题、底下那条其他信息
-    /// 都换成压在图上那套浅墨；纸面档回到主题自己的两支暗墨。
+    /// 标签和值共用页面的两支画刷。换主题时同时更新已经实现的行与后续回收的行。
     /// <para>
     /// 表里的行是回收着建的，所以两处都要：已经建出来的过一遍（<see cref="ItemsRepeater.TryGetElement"/>），
     /// 之后建出来的由 <see cref="ItemsRepeater.ElementPrepared"/> 接住（订阅在 <see cref="PrepareAppearance"/>）。
@@ -198,11 +166,10 @@ public sealed partial class DetailPage
         var forced = _actionAccessibility.HighContrast
             ? _actionUiSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
             : (Color?)null;
-        const bool scrim = false; // 沉浸档退役后「其他信息」只走主题墨色，高对比度仍让给系统前景。
-        _infoLabelInk.Color = forced ?? ResourceColor(scrim ? "EgOnScrimDimBrush" : "EgTextFaintBrush");
-        _infoValueInk.Color = forced ?? ResourceColor(scrim ? "EgOnScrimBrush" : "EgTextDimBrush");
+        _infoLabelInk.Color = forced ?? ResourceColor("EgTextFaintBrush");
+        _infoValueInk.Color = forced ?? ResourceColor("EgTextDimBrush");
 
-        if (scrim || forced is not null) MediaInfoTitle.Foreground = _infoValueInk;
+        if (forced is not null) MediaInfoTitle.Foreground = _infoValueInk;
         else MediaInfoTitle.ClearValue(TextBlock.ForegroundProperty);
 
         for (var index = 0; index < ViewModel.InfoRows.Count; index++)
@@ -224,21 +191,6 @@ public sealed partial class DetailPage
     private static Color ResourceColor(string key) => Application.Current.Resources[key] is SolidColorBrush brush
         ? brush.Color
         : Microsoft.UI.Colors.White;
-
-    private ThemeColor ReadingBackground(FrameworkElement node)
-    {
-        var fallback = ThemeHost.Current.Colors.Window;
-        if (!ViewModel.BackdropShown) return fallback;
-        var sample = BackdropInk.Sample(node, BackdropPicture, ViewModel.BackdropPixels, true, fallback);
-        var overlay = ShellPrefs.AppearanceColor(true, ViewModel.AppearanceSettings);
-        // 画了亚克力那一层的地方，字压在材料上：挡住多少就用 Coverage 估多少；没画那一层（窄窗、集页卡面）
-        // 压的还是那道实色罩子。系统关掉透明效果时材质回退成不透明实色，这里也按满不透明算。
-        var alpha = UsesBackdropFade
-            ? AppearanceOpacity.Coverage(ViewModel.BackdropTintOpacity, ViewModel.BackdropTintLuminosityOpacity)
-            : AppearanceOpacity.ReadingVeil;
-        if (UsesBackdropFade && !_actionUiSettings.AdvancedEffectsEnabled) alpha = 1;
-        return sample.Mix(overlay, alpha);
-    }
 
     private void PaintReadingColors()
     {
@@ -280,7 +232,7 @@ public sealed partial class DetailPage
         }
         // 商店模式的播放键是强调色面：断点那颗图标原先是强调色，压在强调面上等于消失，改成和字同一支
         // 对比色；其余模式还原成主题色图标（那一档按钮还是半透明底，强调色本来只落在图标上）。
-        // 悬浮栏那颗是主播放键的第二个落点，三处一起换。
+        // 悬浮栏和正文主键共用相同墨色。
         // **没有断点的那颗也要在这里上墨**（2026-11-17 用户报「按钮移到横幅上三角形变色」）：
         // 它原先只靠清掉 XAML 那支白墨、继承按钮前景，而这一步走的是视觉树 —— 悬浮栏收起时模板还没
         // 建出来，第一次从 Collapsed 上屏时白墨仍留在图标上，于是正文里已上过墨的深色三角飞进栏里
@@ -289,7 +241,6 @@ public sealed partial class DetailPage
         foreach (var (resume, plain, button) in new[]
         {
             (ColumnResumeGlyph, ColumnPlayGlyph, ColumnPlayButton),
-            (CompactResumeGlyph, CompactPlayGlyph, CompactPlayButton),
             (StickyResumeGlyph, StickyPlayGlyph, StickyPlayButton)
         })
         {
@@ -345,14 +296,8 @@ public sealed partial class DetailPage
             }
     }
 
-    /// <summary>
-    /// 主播放键那三份画刷（宽版式一颗、紧凑版式一颗、悬浮栏一颗）—— 商店模式只给它们换强调色面。
-    /// 2026-11-16 起商店档的主播放键回到带字药丸，不再是无边框图标，所以宽版式那一颗也要换；
-    /// 同一天悬浮栏那颗也并进来，三处同一副外观。
-    /// </summary>
     private bool IsStorePlay(ControlBackgroundBrushes brushes) =>
-        ReferenceEquals(brushes, _compactPlay) || ReferenceEquals(brushes, _columnPlay)
-        || ReferenceEquals(brushes, _stickyPlay);
+        ReferenceEquals(brushes.Control, ColumnPlayButton) || ReferenceEquals(brushes.Control, StickyPlayButton);
 
     /// <summary>
     /// 商店模式下那三颗图标键（已看、收藏、更多）；主播放键不在此列。

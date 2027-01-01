@@ -14,6 +14,23 @@ internal readonly record struct StoreDetailTailRead(bool ReserveBackdrop, bool W
 
 internal static class StoreDetailTailProbeEvidence
 {
+    internal readonly record struct Frame(int Changes, double Height, double Content);
+
+    internal static void RequireStable(Frame start, Frame current)
+    {
+        if (current.Changes != start.Changes || current.Height != start.Height
+            || !double.IsFinite(current.Height) || current.Height < 0
+            || !(Math.Abs(current.Content - start.Content) < 0.01) || current.Content < 0)
+            throw new InvalidOperationException($"窗口停止后尾部仍在变化或测量无效：{start} → {current}");
+    }
+
+    // 电影、剧、季三页宽窄共用这组间距，单集在响应式探针中单独量。
+    internal static void RequireSpacing(double spacing, double top, double bottom)
+    {
+        if (!(Math.Abs(spacing - 12) < 0.01 && Math.Abs(top - 24) < 0.01 && Math.Abs(bottom - 24) < 0.01))
+            throw new InvalidOperationException($"商店尾部间距应为 12、面板上下应为 24，实测 {spacing}、{top}/{bottom}");
+    }
+
     internal static void Require(StoreDetailTailRead read)
     {
         var sizes = new[] { read.PictureHeight, read.HeroHeight, read.ModelMinimum, read.ActualMinimum,

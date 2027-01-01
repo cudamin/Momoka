@@ -2,15 +2,8 @@
 <!--
   一个条目的详情页：电影、剧、季、单集共用这一页。
 
-  背景画在固定的窗口大小容器里，那张图画在一个跟宽走的高度的盒子上（PictureHeight）：宽的窗口上跟视口
-  一样高、UniformToFill 铺满；窄下来之后跟页宽走，整张图等比缩小。页面窄过 819.2（CompactFloor）换紧凑
-  版式：单列、不再缩放，播放和操作排到画面底下的暗区里（CompactBlock）。
-
-  文字用 EgOnScrim 两个刷子，它们不随主题走 —— 头图上永远压着深色遮罩，浅色主题的深色字会看不见。
-
-  以前这一页有条规矩：「可见性只在 LayoutPage() 里赋值，任何地方都不读回 Visibility」。那条规矩现在
-  不需要了 —— 这里没有一处赋值，每一行的显隐都绑在 DetailViewModel 上一个由它所依赖的值算出来的属性，
-  而算出来的值不用等页面显示就能读，测试里也能读。
+  剧照、环境色、艺术图和预告位于 StoreScrollContent 内，随正文一起滚动。
+  卡片和标题栏共享外壳画布。单集在窄窗把文件选项移至尾部，封面与操作区仍然保留。
 -->
 <Page
     x:Class="Momoka.Shell.Views.DetailPage"
@@ -240,22 +233,7 @@
     </Page.Resources>
 
     <Grid>
-        <!-- 商店模式（卡面排版）的底就是外壳那块窗口画布 —— Mica Base 加一层 60% 窗口色，全树只在
-             ShellPage.ContentHost 画一次（2026-11-12 用户令「把媒体详情页的简洁模式也改成跟主页一样的」）。
-             这一页因此不再挂自己的局部材质：从前这里是一块铺满整页的 SystemBackdropElement（Mica Alt），它把外壳
-             那层画布整个盖掉，同一档设置在主页是「Base + 60% 画布」、在详情页却是「Alt 原样」，两页的底对不上。
-             页面上还在的只有卡面与信息面板那层半透明层色（下面的 MicaLayerSource），它们压在画布上读。 -->
-        <Border x:Name="MicaLayerSource" Width="0" Height="0" IsHitTestVisible="False"
-                Background="{ThemeResource LayerOnMicaBaseAltFillColorDefaultBrush}" />
-        <!-- 顶部内容卡共享窗口云母，采用系统内容层色；不复用项目中已改作不透明浮层的 LayerFillColorDefaultBrush。 -->
-        <Border x:Name="HeroContentLayerSource" Width="0" Height="0" IsHitTestVisible="False"
-                Background="{ThemeResource EgDetailContentLayerBrush}" />
-        <!-- 零尺寸资源接收器：系统主题替换卡片画刷时，同步用于沉浸动画的私有副本。
-             2026-11-28 用户令「媒体详情页和订阅详情页的卡片也要改成一样的」：这里接官方那两档白的卡片层
-             （EgCardFillBrush），不再接 65% 染色的卡片亚克力 —— 亚克力只模糊窗口内的 XAML 内容、采不到
-             底材，压在那张纸上就等于一块实心板。 -->
-        <Border x:Name="CardMaterialSource" Width="0" Height="0" IsHitTestVisible="False"
-                Background="{ThemeResource EgCardFillBrush}" />
+        <!-- 背景只用外壳窗口画布。所有正文卡片从同一个资源接收器取色。 -->
         <!-- 简洁档的卡面就是设置页那支官方卡片层（CardBackgroundFillColorDefault 的 5% 白）：半透明，
              底色随背后的剧照/画布走，跟设置卡同一个材质；不再接 EgSurfaceBrush（那是页面面色，不是卡片色）。 -->
         <Border x:Name="StoreCardMaterialSource" Width="0" Height="0" IsHitTestVisible="False"
@@ -263,68 +241,11 @@
         <Border x:Name="BackdropThemeSource" Width="0" Height="0" IsHitTestVisible="False"
                 Background="{ThemeResource EgWindowBrush}" />
 
-        <!-- ============ 固定在背景里的那张剧照 ============ -->
-        <!-- 「当前任务的背景要用亚克力遮罩，固定在背景中，而不是往下翻页就消失了，而且要跟主页一样，占满标题栏」
-             —— 三句话对着三处。往下翻页它不动：这一层在滚动视图外面，图放在里面就只能跟着里面那一叠一起走（况且
-             ScrollView 会把自己的内容裁掉）。压暗：站在图上的那几行字靠的是这一层里的两道罩子。占满标题栏：负的
-             上边距把这一层顶到窗口的上沿，见 DetailPage.LiftBackdrop。
-             不写高 —— 背景容器铺满整页，图片按比例覆盖容器，窗口变窄或变高也不在上下留空。往下滚看不见它，不是因为
-             它走了，而是因为正文那张纸不透明，压着它过去（「滑到下面不用显示背景了，五颜六色的太丑了」，见下面
-             BodySheet）。
-             整层跟着「服务器上有没有这张图」开合，不是跟着「位图解出来了没有」（见 HeroArtVisibility）：层先站好，
-             罩子就先压住了标题栏那行字，图到了只是这一层里多一张画面。
-             这一层自己不调不透明度：设置里那一行管的是「压在图上那层处理有多强」（遮罩浓度／模糊程度），
-             落到下面那道阅读遮罩和尾部洗色上（见 DetailPage.PaintBackdropFade），图本身永远画满 ——
-             0 档是「一点都不遮、图原样清晰」，不是「图没了」。 -->
-        <Grid x:Name="Backdrop" Visibility="{x:Bind ViewModel.HeroArtVisibility, Mode=OneWay}">
-
-            <!-- 盒子的高由 PictureHeight 给（Core 那一支纯函数），顶对齐：宽的窗口上它跟视口一样高，照旧铺满
-                 第一屏；窄到「页宽 × 图的高宽比」够不着视口之后盒高就跟着页宽走 —— 「窗口收窄时背景图要等比例
-                 缩放」，整张图等比缩小、一像素不裁，盒子底下多出来的那段露出层底，交给压暗的尾部（站在正文那
-                 一叠里的 HeroTail，同宽模式下它底下透着的是这张图）。UniformToFill 在跟图同形的盒子里画的就是
-                 完整一张；从前的「越窄裁得越狠」是盒子永远跟视口一样高、按高撑满的错，不是拉伸方式的错。
-                 解码宽度见 DetailViewModel.HeroDecodeWidth。
-                 这张图自己不压暗也不调透明度：屏幕上有多暗由它上面那道阅读遮罩给。 -->
-            <Border
-                x:Name="BackdropPicture"
-                Height="{x:Bind ViewModel.PictureHeight, Mode=OneWay}"
-                VerticalAlignment="Top"
-                Visibility="{x:Bind ViewModel.HeroVisibility, Mode=OneWay}">
-                <Border.Background>
-                    <ImageBrush
-                        x:Name="BackdropImageBrush"
-                        ImageSource="{x:Bind ViewModel.HeroImage, Mode=OneWay}"
-                        AlignmentX="Center"
-                        AlignmentY="Top"
-                        Stretch="UniformToFill" />
-                </Border.Background>
-            </Border>
-
-            <!-- 剧/季/电影的固定阅读遮罩，沉浸高斯同样保留，滚动内容不重复叠暗。 -->
-            <Border x:Name="BackdropFade" Height="{x:Bind ViewModel.PictureHeight, Mode=OneWay}"
-                    VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />
-            <!-- 阅读遮罩之上只在图片最后20%收边，末色精确接主题底色。 -->
-            <Border x:Name="BackdropEdgeFade" Height="{x:Bind ViewModel.PictureHeight, Mode=OneWay}"
-                    VerticalAlignment="Top" IsHitTestVisible="False">
-                <Border.Background>
-                    <LinearGradientBrush x:Name="BackdropEdgeBrush" StartPoint="0.5,0" EndPoint="0.5,1" />
-                </Border.Background>
-            </Border>
-
-            <!-- 标题栏和面包屑直接接片名区域的半透明黑底，不再叠一层独立的顶部渐变。
-                 LiftBackdrop 量出这一条的实际高度；PaintWash 在图上复用 HeroBand / HeroTail 的画刷，
-                 正文滚上来时再按纸面位置接色。不接指针，保留标题栏拖动。 -->
-            <Border x:Name="TitleWash" IsHitTestVisible="False" VerticalAlignment="Top" />
-        </Grid>
-
         <!-- ScrollView, not ScrollViewer: its HorizontalScrollBarVisibility is a
              ScrollingScrollBarVisibility (Auto/Visible/Hidden), which has no Disabled member — saying
              "never sideways" is HorizontalScrollMode plus a vertical ContentOrientation, and the
              latter is what actually constrains the content to the viewport width.
-             SizeChanged 量的是这个滚动视图自己的高，也就是「这一页看得见的那一段」：头图不再跟着它走，可是底下
-             那一段的三个下限全按它算（见 BodyRegion 那一段）—— 尾部吃掉第一屏剩下的高度、纸自己至少一整屏，
-             短页面靠这两个数才盖得住背后的图，而纸的上沿也才不会随窗口大小浮到剧照上。
-             ViewChanged 是另一件事：滚到哪儿决定标题栏那一条洗到多浓（见上面的 TitleWash）。 -->
+             SizeChanged 同步视口和内容宽度。ViewChanged 跟踪预告和悬浮标题。 -->
         <ScrollView
             x:Name="Body"
             ContentOrientation="Vertical"
@@ -486,84 +407,24 @@
             <StackPanel>
 
                 <!-- ============ 头部 ============ -->
-                <!-- 这一格自己不画图了，它是那张固定剧照上的一段位置 —— 「让背景图填满页面，别只显示一个框」：
-                     图在上面那一层（Backdrop），这里量的是「让开多高」，让海报、片名、六颗键站在图上。
-                     高由内容定，不跟窗口走（见 DetailHero.ArtHeight）—— 跟窗口走的那一版把这几样东西压到窗口
-                     下沿，上面留出大半屏没有一个字的画面，就是「图一页面怎么改的一大片空白，改回去」说的那处。
-                     不描框、不留圆角：有图的时候这一格是透明的，一根发丝线画在透明的一格上就是画在图上的一道
-                     线，一个圆角剪不动它下面那张铺满的图。这一块和正文之间也不用画那道线 —— 正文是一张不透明的
-                     纸，纸的上沿自己就是交代（见 BodySheet）。
-                     罩子写死成 #0C0E11 那一家（同主页大图）：它压的是一张照片，不是主题色；况且 HighContrast
-                     那本词典里只有画刷没有颜色键，渐变里写 ThemeResource 的颜色键会在运行时抛。 -->
+                <!-- 头部按封面、片名栏与操作的实际高度排版，不随视口拉高。 -->
                 <Grid
                     x:Name="HeroBand"
                     Height="{x:Bind ViewModel.HeroHeight, Mode=OneWay}">
 
-                    <!-- 没有剧照的条目上（DetailHero.PlainHeight 那一档）这一格自己当底：一层底色，加顶上那道
-                         罩子垫着右上角那张艺术图 —— 一张亮画压在浅色主题的面上分不出边沿（片名头上那枚徽标不靠
-                         这一道，它站在底下那道渐深的罩子里）。有图的时候这两样都由 Backdrop 那一层管，这一层必须
-                         整个让开：一块不透明的底色会把那张图盖掉，而两道顶罩叠起来会在这一格的上沿接出一道横线。 -->
-                    <Border x:Name="PlainHeroSurface"
-                        Background="{ThemeResource EgSurfaceBrush}"
-                        Visibility="{x:Bind ViewModel.HeroPlainVisibility, Mode=OneWay}">
-                        <Border Height="190" VerticalAlignment="Top">
-                            <Border.Background>
-                                <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                                    <GradientStop Color="#8C0C0E11" Offset="0" />
-                                    <GradientStop Color="#000C0E11" Offset="1" />
-                                </LinearGradientBrush>
-                            </Border.Background>
-                        </Border>
+                    <!-- 保留顶部原来的 190 DIP 命中范围，避免遮挡范围随内容高度变化。 -->
+                    <Border x:Name="PlainHeroSurface" Opacity="0"
+                            Visibility="{x:Bind ViewModel.ScrimVisibility, Mode=OneWay}">
+                        <Border Height="190" VerticalAlignment="Top" Background="Transparent" />
                     </Border>
 
-                    <!-- 集页整段上方那一块面板的上半截 —— 「把集页面上方框的组件框起来」（2026-09-12）。
-                         上截画在头图那一格里（海报、片名、六颗键、右上角那张艺术图都在这块板上），下半截画在
-                         尾部那一格（BodyRegion 里的 HeroCardBottom），两块的左右留白和下沿完全对上，屏上是
-                         一条通栏的板。外围只有四个角在外侧：这里圆上边两个，那边圆下边两个。
-
-                         普通布局底色取 EgSurfaceBrush、不是 EgSurfaceAltBrush：板上那四块内层（音轨、剧情说明、集带、
-                         紧凑版式那块）自带 EgSurfaceAltBrush 的底，比板亮一档才读得出是板里的板 —— 这两级正是
-                         页面上已有的那两级（纸上那几块板也是这么叠在纸面上的）。
-
-                         左右 38 = 正文纸面那层左右各让的 10（BodySheet.Margin）加它自己的内边距 28，所以板的
-                         外沿和纸上那几块板的外沿落在同一条竖线上（2026-11-08 之前是 28，纸面只让右边 20 的那
-                         一版）；2026-11-17 起再叠加整列内容的收窄量（ViewModel.HeroCardTopMargin／
-                         HeroCardBottomMargin），窗口宽过 1500 时跟着正文卡片一起向内。顶上那 8 是这一格上沿
-                         和面包屑之间的一截空气，往下留给内容的是 HeroInset 顶上那 28（板边到字之间因此是 20）。
-
-                         有剧照的那三页这一块整个收着（HeroCardVisibility 只对集页成立）—— 那三页整段压在照片
-                         上，一块不透明的板会把照片盖掉。收着的时候它一个像素都不占，那些页面的版面一个数没动。
-
-                         2026-09-12 当天他先要这块板、看完又要去掉（「去掉集页面最上面的框」），去掉了半天又
-                         要了回来（「框加回去」）—— 三句话都在同一天，板是最终的样子。 -->
-                    <Border
-                        x:Name="HeroCardTop"
-                        Background="{ThemeResource EgSurfaceBrush}"
-                        BorderBrush="{ThemeResource EgCardStrokeBrush}"
-                        BorderThickness="{StaticResource EgCardBorderThickness}"
-                        Margin="{x:Bind ViewModel.HeroCardTopMargin, Mode=OneWay}"
-                        Visibility="{x:Bind ViewModel.HeroCardVisibility, Mode=OneWay}" />
-
-                    <!-- 有背景图时 HeroBand 整块复用 HeroTail 的半透明黑底，与 TitleWash 连成一片（PaintScrim）。
-                         下面的旧渐变只留给无背景图、又没有集页面板的版式。
-                         停点取 DetailHero.ScrimStops，高度随带子收缩。末档仍取半透明的 ScrimCeiling，
-                         让图上的标题、说明可读，同时保留背景画面；不能改成满黑把整张图压死。 -->
+                    <!-- 保留原来的命中区域。没有可见的头部渐变，不再创建和更新渐变停点。 -->
                     <Border
                         x:Name="HeroScrim"
                         Height="{x:Bind ViewModel.ScrimHeight, Mode=OneWay}"
-                        VerticalAlignment="Bottom"
-                        Visibility="{x:Bind ViewModel.ScrimVisibility, Mode=OneWay}">
-                        <Border.Background>
-                            <LinearGradientBrush x:Name="HeroScrimBrush" StartPoint="0.5,0" EndPoint="0.5,1" />
-                        </Border.Background>
-                    </Border>
+                        VerticalAlignment="Bottom" Background="Transparent" Opacity="0"
+                        Visibility="{x:Bind ViewModel.ScrimVisibility, Mode=OneWay}" />
 
-                    <!-- 两栏加一角：海报那一栏、字那一栏（徽标顶在片名头上，见 TitlePlate）、右上角那一栏
-                         （CornerArt，电影、剧、集三页仅在沉浸模式画 —— 「给集页面右上角添加艺术图」，2026-11-08
-                         起沉浸档也画；季页没有艺术图可画，那一栏收成 0 宽，片名那一栏照旧把地方全占回来）。
-                         左右 60 而不是页面那 28：这一块是压在底色上的内容，边沿本就该留得比页面多（同主页大图
-                         上那块字，理由写在 HomeBanner.xaml）。底下留 64 —— 图铺满一屏之后这一叠东西就站在窗口
-                         的下沿上，贴着边读着像被截了一截。 -->
                     <!-- 两段图上内容共用逻辑宽度；遮罩留在外层，滚动洗色仍按屏幕坐标计算。 -->
                     <!-- 这里从前包着一层 Viewbox（等比缩小 1024～1280 那一段的遗物）：桌面版式不再整体缩小
                          之后内容宽就是页宽、缩放恒为 1，那层壳只剩坏处 —— 它是变换祖先，而 ComboBox 的下拉
@@ -571,26 +432,23 @@
                     <Grid
                         x:Name="HeroLayout"
                         Width="{x:Bind ViewModel.HeroLayoutWidth, Mode=OneWay}"
-                        Height="{x:Bind ViewModel.HeroLayoutHeight, Mode=OneWay}">
+                        Height="{x:Bind ViewModel.HeroHeight, Mode=OneWay}">
                     <Grid
                         x:Name="HeroContent"
                         SizeChanged="OnStoreHeroSizeChanged"
                         ColumnSpacing="{x:Bind ViewModel.ColumnSpacing, Mode=OneWay}"
                         Margin="{x:Bind ViewModel.HeroInset, Mode=OneWay}"
-                        VerticalAlignment="{x:Bind ViewModel.HeroContentAlignment, Mode=OneWay}"
+                        VerticalAlignment="Top"
                         ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto">
                         <!-- 侧栏展开后内容区可窄至 320，极窄时封面、标题与操作、简介各占一行。 -->
-                        <!-- 一行三栏：封面、字那一栏（那排键 2026-09-13 起是它的最后一个孩子，「排列在封面
-                             右边」—— 带子底下那一行退役，带高从此由这一叠内容加两道留白给）、右上角那张
-                             艺术图。
+                        <!-- 保留末尾空列的间距，标题与预览位置不随装饰图加载变化。
                              <b>这一行是 Auto，不许是 *。</b>这一格的高写在 HeroLayout 上（常态 352，那一叠
-                             长过海报时按实测长；窗口窄下来时两道留白按 Squeeze 收，带子收到 328），* 行会把
+                             长过海报时按实测长；窗口窄下来时跟随封面和文本重排），* 行会把
                              「带高减掉别的」当作可用高度分给这一叠 —— 而那一叠里
                              的下拉是全页唯一一个「给多高就认多高」的孩子（ComboBox 的模板按可用高度收自己的期望
                              高度），于是音频那个下拉被压成半截、量出来的 StackRoom 又是压小了的数，带高跟着
                              收紧，闭环钉死在挤压态（2026-09-12 实拍 1100 宽上音频下拉只剩半条）。Auto 行无约束
-                             测量，内容多高就是多高；带子里的富余由 HeroContent 自己的对齐去站 ——
-                             靠上（集页）还是靠下（其余页面，HeroContentAlignment）。 -->
+                             测量，内容多高就是多高。封面与片名都靠上对齐。 -->
 
                         <!-- 四种页面同一张 2:3 海报 —— 集页上这张也换成了剧页面的那张封面（2026-09-12
                              「集页面的封面改用剧页面的封面」，取图改在 StillAsync）：从前集页摆的是本集自己的
@@ -615,14 +473,14 @@
                              VerticalAlignment 从按钮挪到这一层，版面一个像素不动。 -->
                         <StackPanel x:Name="StoreCoverColumn" Orientation="Vertical" Spacing="8"
                             MinWidth="{x:Bind local:DetailPage.StoreCoverColumnWidth(ViewModel.StoreMode), Mode=OneWay}"
-                            VerticalAlignment="{x:Bind ViewModel.CoverAlignment, Mode=OneWay}">
+                            VerticalAlignment="Top">
                         <Grid
                             x:Name="CoverSlot"
                             Background="Transparent"
                             Visibility="{x:Bind ViewModel.StillVisibility, Mode=OneWay}"
                             PointerEntered="OnCoverPointerEntered"
                             PointerExited="OnCoverPointerExited"
-                            VerticalAlignment="{x:Bind ViewModel.CoverAlignment, Mode=OneWay}">
+                            VerticalAlignment="Top">
                             <Button
                                 x:Name="CoverButton"
                                 x:Uid="DetailPage_CoverButton"
@@ -751,9 +609,8 @@
                             x:Name="HeroStack"
                             Grid.Column="1"
                             MaxWidth="{x:Bind ViewModel.StoreTextWidth, Mode=OneWay}"
-                            MinHeight="{x:Bind ViewModel.HeroColumnHeight, Mode=OneWay}"
                             SizeChanged="OnHeroStackSizeChanged"
-                            VerticalAlignment="{x:Bind ViewModel.HeroContentAlignment, Mode=OneWay}"
+                            VerticalAlignment="Top"
                             Spacing="10">
                             <!-- 「喜剧之王上面的那个电影太突兀了，删掉或者移动到别的地方」—— 这一栏原来的第一
                                  行是一行眉字（电影／剧集／单集），和标题裹在一个间距 2 的小壳里算一组。眉字删了，
@@ -1170,31 +1027,9 @@
 
                             </StackPanel>
 
-                            <!-- 那排键，宽版式的唯一一份（2026-09-13 起电影、剧、季也摆在这里，「向右移动
-                                 剧页面和电影页面的这样按钮…排列在封面右边」；带子底下独立那一行删了，四页
-                                 同一份）。集页先这么摆的（2026-09-12，他圈过的那块空位，死神 S2:E41 的截图）：
-                                 封面换成剧海报之后比文字高出一大截，按键排若是带子里独立的一行，就得等整个
-                                 封面行结束 —— 文字和按键之间空出海报高出来的那一截。进了这一叠，按键永远紧跟
-                                 文字；封面自己另有一道「不超过文字栏」的上限（DetailViewModel.FitStill），
-                                 两边谁也不给谁留洞。
-                                 商店模式例外（2026-11-14 用户令「参考上图布局」）：这一叠被 DetailPage.Store.cs
-                                 搬到封面下方的 StoreHeroDetails，排在剧情说明和文件选项之后，当那一块的收尾行 ——
-                                 和微软商店条目页一样，标题块底下依次是简介、文件选项、操作按钮。同一个实例只换父级，
-                                 绑定、事件和焦点都不动。2026-11-16 用户令：播放、已看、收藏、更多四颗全搬到片名
-                                 下面那行日期下方（StoreActionBlock）
-                                 （DetailPage.Store.cs 的 PlaceStoreActionButtons）；断点进度仍在收起的进度行里。
-                                 2026-12-29 用户令「去掉花絮与特典按钮」：详情宽窄两个版式都不再有这颗入口。
-                                 从前那颗「从头开始」不再单独占一颗键：它并进「更多」菜单，
-                                 只在有断点、原先那颗会露头的同一判据下出现（RestartVisibility）。
-                                 2026-11-19 用户令「把沉浸模式中的预告片按钮收进更多按钮中」：预告片也不再单独
-                                 占一颗键，并进同一张「更多」菜单（DetailPage.xaml.cs 的 OnMoreClicked）；
-                                 判据仍是 TrailerButtonVisibility，没有资源或商店模式时那一行不出现。
-                                 四颗键同一批命令；AutomationId 前缀 Column，和紧凑版式那份（Compact*）
-                                 同一个规矩 —— 一个 id 只说一颗键。 -->
-                            <StackPanel
-                                x:Name="ColumnActions"
-                                Spacing="12"
-                                Visibility="{x:Bind ViewModel.ColumnActionsVisibility, Mode=OneWay}">
+                            <!-- 宽窄共用四颗按钮。商店版式把同一批实例放到日期下方，其他条目保留这一行。
+                                 续播时间和图标随播放目标更新，“从头开始”沿用更多菜单。 -->
+                            <StackPanel x:Name="ColumnActions" Spacing="12">
                                 <local:WrapRow x:Name="ColumnActionRow" RowSpacing="10" Spacing="10">
                                     <Button
                                         x:Name="ColumnPlayButton"
@@ -1294,41 +1129,6 @@
                                         <FontIcon FontSize="15" Glyph="&#xE712;" />
                                     </Button>
                                 </local:WrapRow>
-
-                                <!-- 截图里那排键底下那一条断点进度（右边写着「剩余 5 分钟」）。条和字和
-                                     紧凑版式那份是同一套数（ProgressValue／ResumeRemain）、同一个判据
-                                     （WideProgressVisibility）—— 两份容器各按各的版式收着，屏上永远只有一份
-                                     在（宽版式只剩这一份：那排键 2026-09-13 搬进这一叠，其余三页从带子底下
-                                     那一行跟着搬了过来，「宽窗口缺少播放进度条」的账还在）。
-                                     条和右边那行字取 accent（2026-10-11，同连播那颗激活时「只有图标变色」的手法）：
-                                     这一行只在有断点时露头，它亮起来说的正是「接着看」这件事 —— 和上面播放键上
-                                     那颗转绿的回转图标同一句话。从前条走框架默认、字走 EgOnScrimDimBrush（压在
-                                     图上的那支暗墨），屏上是一条不说话的灰条。
-                                     不跟窗口宽走到底（「进度条怎么是随窗口宽度无限延长的」，2026-09-12）：
-                                     限在 EgProseWidth —— 剧情说明那行字的上限，页面上已有的一档量，靠左站，
-                                     和它上面那一列内容同一条左沿。条定死 4 高：这一行露头的时候带高跟着
-                                     实测长（StackRoom 量得到它），不带高多占一个像素。 -->
-                                <Grid
-                                    x:Name="WideProgress"
-                                    MaxWidth="{StaticResource EgProseWidth}"
-                                    ColumnSpacing="12"
-                                    HorizontalAlignment="Left"
-                                    Visibility="{x:Bind ViewModel.WideProgressVisibility, Mode=OneWay}"
-                                    ColumnDefinitions="*,Auto">
-                                    <ProgressBar
-                                        AutomationProperties.AutomationId="WideResumeProgress"
-                                        Height="4"
-                                        Maximum="100"
-                                        Foreground="{StaticResource EgAccentBrush}"
-                                        Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}" />
-                                    <TextBlock
-                                        Grid.Column="1"
-                                        VerticalAlignment="Center"
-                                        FontSize="{StaticResource EgCaptionFontSize}"
-                                        Foreground="{StaticResource EgAccentBrush}"
-                                        Text="{x:Bind ViewModel.ResumeRemain, Mode=OneWay}"
-                                        Visibility="{x:Bind ViewModel.RemainingTimeVisibility, Mode=OneWay}" />
-                                </Grid>
                             </StackPanel>
                         </StackPanel>
 
@@ -1340,119 +1140,31 @@
                         <StackPanel x:Name="StoreHeroDetails" Grid.Row="1" Grid.ColumnSpan="2"
                                     Margin="0,16,0,0" Spacing="8" Visibility="Collapsed"
                                     SizeChanged="OnStoreHeroSizeChanged" />
-
-                        <!--
-                          右上角那张艺术图 —— 「给集页面右上角添加艺术图」（2026-09-12）。艺术图是横的、上面没有字，
-                          所以它当得起「角上摆一张画」这件事；哪一张归这儿由 ItemArtwork.Corner 定：这一集自己的，
-                          没有就借剧集那一层的 —— 一集自己几乎不会有这张图，而服务器也不下发 ParentArt，剧集那个
-                          条目是取图那一遍自己去要的。背景图铺在背后、艺术图钉在角上，两样各画一处；只有头图那一串
-                          退到艺术图本身时（既没有背景图、也没有缩略图的条目）同一张画才会在屏上出现两次 —— 那一档
-                          它本来就是这一页的画面，角上这张是它的缩印本。紧凑版式铺图的那一档这一角收着，没有这一说。
-
-                          电影、剧、集三页显示，两种模式一样（2026-11-08「沉浸模式下在右上角显示艺术图」）；其他页面
-                          或空间不足时这一格收起，Auto 那一栏收成 0 宽 —— 片名那一栏照旧把地方全占回来。摆一栏而不是
-                          压在字那一栏的右上角：占一栏，字就真的让开，长片名折行也压不到这张画底下。
-
-                          Uniform 配默认 360×202.5 的上限，窗口超过 1280 后逐步放大至 540×303.75，仍是一格 16:9。
-                          两个数都在 Core 里
-                          （DetailHero.CornerWidth／CornerHeight），解码宽度跟着它走，见
-                          DetailViewModel.CornerDecodeWidth。带子的高要看这一张：它比那一叠字键还高的时候
-                          带子跟着长（DetailViewModel.CornerHeight → HeroRoom），不然就是一截画压在底下的
-                          音轨那一行上。
-
-                          读屏跳过它（AccessibilityView=Raw）：这是装饰，页面上每一句话都另有出处。
-                        -->
-                        <Image
-                            x:Name="CornerArt"
-                            Grid.Column="2"
-                            AutomationProperties.AccessibilityView="Raw"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Top"
-                            MaxHeight="{x:Bind ViewModel.CornerMaxHeight, Mode=OneWay}"
-                            MaxWidth="{x:Bind ViewModel.CornerMaxWidth, Mode=OneWay}"
-                            Source="{x:Bind ViewModel.CornerImage, Mode=OneWay}"
-                            Stretch="Uniform"
-                            Visibility="{x:Bind ViewModel.CornerVisibility, Mode=OneWay}" />
-
                     </Grid>
                     </Grid>
                 </Grid>
 
                 <!-- ============ 头图尾部与正文 ============ -->
-                <!-- 用户在音轨和剧情说明下面标出的那条线，是头图深色尾部与主题正文纸面的分界。原来 BodySheet
-                     紧接 HeroBand，于是这条线横在两个下拉框上面；现在 BodyRegion 分成两行：HeroTail 接住头图
-                     罩子的末色 #0C0E11，BodySheet 从剧情说明之后才开始。
-
-                     富余的高度给上面那一行，不给下面那一行 —— 「下方的媒体信息等，要往下滑才能看到」加上
-                     「拉大或拉小窗口会导致背景图被遮挡」：纸不透明，它的上沿一落进第一屏就是一块盖在剧照上的
-                     板子，而从前它落在哪儿只由内容定（带子 460 加音轨和剧情说明的实高），于是同一个条目在不同
-                     窗口上盖掉的量完全不同。两个下限现在直接写在两行上（DetailHero.TailHeight 和 PaperHeight）：
-                     尾部至少补满视口减掉带子那么多，纸自己至少一整屏。撑这件事有一条线（DetailHero.PaperLineFor，
-                     跟着显示器走）—— 「窗口大于1600*900后开始显示下方的黑边，小于1600*900时海报占满整个窗口」：
-                     视口不到那条线就一直撑到屏幕的下沿，过了线富余的高度交给纸往上走，纸带着下一节的内容一像素
-                     一像素地回来，剧情说明底下那段透着画面的暗区最长是「线减带子减内容高」。
-                     BodyRegion 这个下限留给没有剧照的那一档
-                     —— 那一档不撑尾部（背后没有图可露，撑起来只是一段空黑），照旧由星号行把富余高度交给纸。
-                     BodySeal 读的还是 BodySheet 本身，确认真正的纸面不透明、没有在左右和底下漏图，而且它的上沿
-                     落在该落的地方。 -->
+                <!-- 尾部取可见文件选项和剧照要求的高度下限两者中的较大值。
+                     正文用星号行接住短页面余下的空间，纸面透明，随外壳画布换色。 -->
                 <Grid
                     x:Name="BodyRegion"
                     MinHeight="{x:Bind ViewModel.BodyMinHeight, Mode=OneWay}"
                     RowDefinitions="Auto,*">
 
                     <!-- 渐变末端贴住正文上沿并向上延伸5%，不改变纸面和内容的位置。 -->
-                    <Border x:Name="BodyPaper" Grid.Row="1" IsHitTestVisible="False" />
+                    <Border x:Name="BodyPaper" Grid.Row="1" Background="Transparent" IsHitTestVisible="False" />
 
-                    <!-- 集页整段上方那一块面板的下半截（上半截是头图那一格里的 HeroCardTop）。两块的左右留白
-                         完全一样（各 38，2026-11-08 起跟着正文纸面那道 10 一起右移），下沿就贴在尾部这一格的
-                         底上 —— 板底到正文纸面之间不再留缝：纸面和页底色是同一支画刷，留一段也看不出来。
-                         圆角只有下边那两个，上边那两个在 HeroCardTop 上。
-                         板自己不给内边距，最后那一块（剧情说明）和板底之间那 20 是 TailInset 给的（那一个数还管着
-                         内容本身的左右，见 DetailViewModel.TailInset）—— 板只画一张底，摆内容的是里面那一叠。
-                         这一格里没有第四块：集带在正文纸上（「集的框要和上面分开」），纸面上沿正好贴着板底。
-                         不接指针：它是画在内容底下的背景层，菜单和悬浮都该照旧穿到内容上。
-                         有剧照的那三页这一块也收着，同 HeroCardTop。 -->
-                    <Border
-                        x:Name="HeroCardBottom"
-                        Background="{ThemeResource EgSurfaceBrush}"
-                        BorderBrush="{ThemeResource EgCardStrokeBrush}"
-                        BorderThickness="{StaticResource EgCardBorderThickness}"
-                        IsHitTestVisible="False"
-                        Margin="{x:Bind ViewModel.HeroCardBottomMargin, Mode=OneWay}"
-                        Visibility="{x:Bind ViewModel.HeroCardVisibility, Mode=OneWay}" />
-
-                    <!-- 这一段不是又一张卡片：它是头图下沿那块压暗了的画面接着往下延。底色必须和 HeroScrim 的
-                         最后一个停点一模一样（七成二的黑，见 DetailHero.ScrimCeiling），才能让原来那条分界消失 ——
-                         所以它也在 PaintScrim 里由同一张表画上，这儿不写颜色：两处各写一个 #B8 就是又一份会分叉的
-                         数。同时那张固定的剧照在这一段背后仍然透着，「太黑了都看不清背景」说的就是上一版这里写
-                         满黑、把画面压死的那副样子。
-                         alpha 小于 1 不影响标题栏那一条：它洗的是同一个 alpha 的同一个色，压在同一张不动的剧照上，
-                         所以视口上沿那一行两边照旧一样深（见 ApplyWash 的第 2、3 档）。
-                         **集页那块板上这一段不画底**（PaintScrim 按 HeroCardShown 分档）：板自己那张底从上面
-                         接下来，再压一层近乎同色的黑只是白费；这一段那时是透明的，露出来的正是 HeroCardBottom。
-                         下限（MinHeight）把第一屏剩下的高度吃在这一行，最多吃到纸面那条线减带子那么多
-                         （DetailHero.PaperLineFor，线跟着显示器走），再多就归下面那张纸，见上面 BodyRegion 那一段：
-                         里面这一叠是顶对齐的，所以撑高它只是在剧情说明底下多出一段同色的画面 —— 音轨、剧情说明和
-                         那道明暗分界一个像素都不动，而第一屏下半截仍然透着剧照。
-                         SizeChanged 用来在简介展开、下拉显隐或窗口换宽之后重算真正纸面到标题栏的距离。 -->
                     <StackPanel
                         x:Name="HeroTail"
-                        MinHeight="{x:Bind ViewModel.TailMinHeight, Mode=OneWay}"
-                        SizeChanged="OnHeroTailSizeChanged">
+                        MinHeight="{x:Bind ViewModel.TailMinHeight, Mode=OneWay}">
                     <!-- 这里从前也包着一层 Viewbox（同 HeroLayout 那层的来历）：缩放恒为 1 之后它只余变换
                          祖先一件事，紧凑版式的文件选项下拉也在它下面，一并拆掉（2026-09-12）。
-                         Margin 是集页宽版式那一道提拉（2026-11-02）：封面比片名那一叠高时，带子底下多出来的
-                         那一截原本全落在剧情说明头上；负的上边距把这一整段提上去，说明的第一行落在左侧封面
-                         实测的下沿那条线上（「不要固定间距，以封面下沿为准」），封面下沿不够低时才退回「剩余
-                         x 分钟」底下 32。提上来的那一段画在板的上半截前面（同一个画刷），尾部自己的高跟着
-                         少同样多 —— 板底和纸面跟着内容收（「自动剪裁下方空位」）。别的页面／紧凑版式是 0，
-                         一个像素不动。见 DetailViewModel.TailMargin。 -->
+                         简介进入商店头部后，尾部按当前可见的文件选项自然测量。 -->
                     <StackPanel
                         x:Name="TailContent"
                         Width="{x:Bind ViewModel.HeroLayoutWidth, Mode=OneWay}"
-                        Margin="{x:Bind ViewModel.TailMargin, Mode=OneWay}"
                         Padding="{x:Bind ViewModel.TailInset, Mode=OneWay}"
-                        SizeChanged="OnTailContentSizeChanged"
                         Spacing="{x:Bind ViewModel.TailSpacing, Mode=OneWay}">
 
                         <!-- 三个文件选项下拉刻意不撑满整行：撑满会读成表格的一行，而 Header 是前缀不是列标题。
@@ -1572,149 +1284,6 @@
                             </local:WrapRow>
                         </StackPanel>
 
-                        <!-- ============ 紧凑版式的那一块 ============ -->
-                        <!-- 页面窄过 819.2（DetailHero.CompactFloor —— 「缩小到一定程度后 UI 参考手机版式切换」，
-                             2026-11-08 用户令改成原 1024 的八成）
-                             就换单列的紧凑版式：头图上只剩片名那一叠（封面在这一档整个不画 —— 2026-10-13
-                             「窄窗口下不要封面」，四种页面同一个答案，见 DetailHero.ShowsStill），宽版式那排键
-                             让位，同一排键和断点进度排在这里 —— 画面底下那段压暗的暗区里。
-                             这一块和上面两块（文件选项、剧情说明）同属尾部那条窄带，三块的竖距和内边距在紧凑
-                             档各收一档（DetailViewModel.TailSpacing／TailPanelPadding，同一天「这些组件上下之间
-                             弄紧凑一点」）—— 从前三块各带 24 的上下内边距、之间再隔 12，单列里就是一屏的空。
-                             从前这一块照参考图排的是「图标在上、字在下」的格子行、播放键通栏；他看完要回
-                             宽版式那副样子（2026-09-12：「把窄窗口里播放按钮下的已看、喜欢、网页等按钮删除，
-                             恢复上方被隐藏的原按钮」，配图正是宽版式那两排）—— 于是这一块和宽版式排的是
-                             同一批药丸键、同一个换行壳（WrapRow），次序一字不差，装不下就地折行；
-                             AutomationId 前缀 Compact，一个 id 只说一颗键。宽版式里整块收着
-                             （CompactVisibility），一个像素都不占。
-                             进度跟着断点走（PlayTarget.ProgressFraction），「剩余 x 分钟」由 ItemDetail.Remaining
-                             给；没有断点整行收起来（ResumeVisibility）—— 没有进度可言的条目上摆一条空进度条，
-                             读着像坏了。条和右边那行字取 accent（2026-10-11，同宽版式那份、同连播那颗激活时的
-                             手法）：这一行只在有断点时露头，亮起来说的正是「接着看」。限宽同宽版式那两份（EgProseWidth、
-                             靠左，「窄窗口的进度条太长，
-                             窄窗口多长它就多长」，2026-09-12）。这一块的字全用压在图上那套浅墨（EgOnScrim*）：
-                             它站在尾部，和音轨、剧情说明同一条竖线上，同一套墨才像一段。
-                             更多 和宽版式那颗是同一个处理器（OnMoreClicked），菜单挂在按下的那一颗上，
-                             锚点随发送者走。 -->
-                        <StackPanel
-                            x:Name="CompactBlock"
-                            Style="{StaticResource EgBodyPanelStyle}"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            CornerRadius="{StaticResource EgBleedCornerRadius}"
-                            Padding="{x:Bind ViewModel.TailPanelPadding, Mode=OneWay}"
-                            Spacing="10"
-                            Visibility="{x:Bind ViewModel.CompactVisibility, Mode=OneWay}">
-                            <local:WrapRow RowSpacing="10" Spacing="10">
-                                <Button
-                                    x:Name="CompactPlayButton"
-                                    AutomationProperties.AutomationId="CompactPlayButton"
-                                    Command="{x:Bind ViewModel.PlayCommand}"
-                                    Style="{StaticResource EgPlayButtonStyle}"
-                                    Visibility="{x:Bind ViewModel.PlayVisibility, Mode=OneWay}">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <!-- 与宽版式那颗同一条规矩：有断点时图标亮成 accent，没有断点时跟字同色、
-                                             都是压在图上那支浅墨。 -->
-                                        <FontIcon
-                                            x:Name="CompactPlayGlyph"
-                                            FontSize="14"
-                                            Glyph="&#xE768;"
-                                            Foreground="{StaticResource EgDetailActionTextBrush}"
-                                            Visibility="{x:Bind ViewModel.NotResumePlay, Mode=OneWay}" />
-                                        <FontIcon
-                                            x:Name="CompactResumeGlyph"
-                                            FontSize="14"
-                                            Glyph="&#xE768;"
-                                            Foreground="{StaticResource EgAccentBrush}"
-                                            Visibility="{x:Bind ViewModel.ResumePlay, Mode=OneWay}" />
-                                        <TextBlock Text="{x:Bind ViewModel.PlayText, Mode=OneWay}" />
-                                    </StackPanel>
-                                </Button>
-
-                                <Button
-                                    AutomationProperties.AutomationId="CompactWatchedButton"
-                                    AutomationProperties.Name="{x:Bind local:PosterCard.WatchedLabel(ViewModel.Watched), Mode=OneWay}"
-                                    ToolTipService.ToolTip="{x:Bind local:PosterCard.WatchedLabel(ViewModel.Watched), Mode=OneWay}"
-                                    Command="{x:Bind ViewModel.ToggleWatchedCommand}"
-                                    Style="{StaticResource EgPillButtonStyle}">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Grid x:Name="CompactWatchedGlyphs" Width="18" Height="18">
-                                            <Grid.RenderTransform><ScaleTransform /></Grid.RenderTransform>
-                                            <FontIcon
-                                                FontSize="15"
-                                                Glyph="&#xE73E;"
-                                                HorizontalAlignment="Center"
-                                                VerticalAlignment="Center"
-                                                Visibility="{x:Bind ViewModel.NotWatchedVisibility, Mode=OneWay}" />
-                                            <!-- 已观看：绿实心圆加白勾，和宽版式那颗同一份画法。 -->
-                                            <Grid Visibility="{x:Bind ViewModel.WatchedVisibility, Mode=OneWay}">
-                                                <Ellipse Fill="{StaticResource EgActionActiveBrush}" />
-                                                <FontIcon
-                                                    FontSize="11"
-                                                    Foreground="{ThemeResource EgDetailActionTextBrush}"
-                                                    Glyph="&#xE73E;"
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Grid>
-                                        <TextBlock x:Uid="DetailPage_WatchedOn" Visibility="{x:Bind ViewModel.WatchedVisibility, Mode=OneWay}" />
-                                        <TextBlock x:Uid="DetailPage_WatchedOff" Visibility="{x:Bind ViewModel.NotWatchedVisibility, Mode=OneWay}" />
-                                    </StackPanel>
-                                </Button>
-
-                                <Button
-                                    AutomationProperties.AutomationId="CompactFavoriteButton"
-                                    AutomationProperties.Name="{x:Bind local:PosterCard.FavoriteLabel(ViewModel.Favorite), Mode=OneWay}"
-                                    ToolTipService.ToolTip="{x:Bind local:PosterCard.FavoriteLabel(ViewModel.Favorite), Mode=OneWay}"
-                                    Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
-                                    Visibility="{x:Bind ViewModel.FavoriteActionVisibility, Mode=OneWay}"
-                                    Style="{StaticResource EgRoundButtonStyle}">
-                                    <Grid x:Name="CompactFavoriteGlyphs">
-                                        <Grid.RenderTransform><ScaleTransform /></Grid.RenderTransform>
-                                        <FontIcon
-                                            FontSize="15"
-                                            Glyph="&#xEB51;"
-                                            Visibility="{x:Bind ViewModel.NotFavoriteVisibility, Mode=OneWay}" />
-                                        <FontIcon
-                                            FontSize="15"
-                                            Foreground="{ThemeResource EgDangerBrush}"
-                                            Glyph="&#xEB52;"
-                                            Visibility="{x:Bind ViewModel.FavoriteVisibility, Mode=OneWay}" />
-                                    </Grid>
-                                </Button>
-
-                                <Button
-                                    x:Name="CompactMoreButton"
-                                    x:Uid="DetailPage_MoreButton"
-                                    Click="OnMoreClicked"
-                                    Style="{StaticResource EgRoundButtonStyle}">
-                                    <FontIcon FontSize="15" Glyph="&#xE712;" />
-                                </Button>
-                            </local:WrapRow>
-
-                            <Grid
-                                MaxWidth="{StaticResource EgProseWidth}"
-                                ColumnSpacing="12"
-                                HorizontalAlignment="Left"
-                                Visibility="{x:Bind ViewModel.ResumeVisibility, Mode=OneWay}"
-                                ColumnDefinitions="*,Auto">
-                                <ProgressBar
-                                    AutomationProperties.AutomationId="CompactResumeProgress"
-                                    Height="4"
-                                    Maximum="100"
-                                    Foreground="{StaticResource EgAccentBrush}"
-                                    Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}" />
-                                <TextBlock
-                                    Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    FontSize="{StaticResource EgCaptionFontSize}"
-                                    Foreground="{StaticResource EgAccentBrush}"
-                                    Text="{x:Bind ViewModel.ResumeRemain, Mode=OneWay}"
-                                        Visibility="{x:Bind ViewModel.RemainingTimeVisibility, Mode=OneWay}" />
-                            </Grid>
-
-                        </StackPanel>
-
                         <!-- MaxLines + IsTextTrimmed 是 WinUI 自己就有的东西，WinForms 版那两次测量相减
                              求行距的活儿这里不用干。IsTextTrimmedChanged 是这一页唯一往回走的一条线：
                              四行够不够，只有量过之后的元素知道。
@@ -1726,19 +1295,14 @@
                              外圈和底色同 PickerPanel：都不画（「移除音频和剧情说明那两个栏的框」）。
                              这是压在图上的最后一块：用户画的那条红线就在它的下沿，往下才换成主题的纸色。所以它的
                              位置是自检要读的一个数（BodySeal：纸的上沿必须紧跟在这一块底下，只隔尾部那 8 的余量），
-                             它有没有框也在那儿读（Rings）。展开简介、下拉显隐、窗口换宽都会挪动这条线，挪完由
-                             OnHeroTailSizeChanged 重画标题栏那一条。
-
-                             集页的宽版式上这一块被 TailContent 的负边距提上去（2026-11-02）：说明的第一行落在
-                             左侧封面实测的下沿那条线上；底下收成 8 —— 加上尾部最后那一格 CardTailGap 的 16，
-                             字到板底还是 24，而那 16 同时把板底那两个圆角撑了出来。「自动剪裁下方空位」。 -->
+                             它有没有框也在那儿读（Rings）。 -->
                         <StackPanel
                             x:Name="OverviewPanel"
                             Style="{StaticResource EgBodyPanelStyle}"
                             Background="Transparent"
                             BorderThickness="0"
                             CornerRadius="{StaticResource EgBleedCornerRadius}"
-                            Padding="{x:Bind ViewModel.OverviewPanelPadding, Mode=OneWay}"
+                            Padding="0,2,0,0"
                             Spacing="0"
                             Visibility="{x:Bind ViewModel.OverviewVisibility, Mode=OneWay}">
                             <!-- Gallery TextBlock/Expander samples at 6de91feccadfbb0a796b71caedead5a2284f730e
@@ -1797,28 +1361,9 @@
                             </Grid>
                         </StackPanel>
                     </StackPanel>
-
-                    <!-- 板底最后那一格 —— 专门给 <c>HeroCardBottom</c> 那两个 16 的圆角撑出一点板面。
-                         TailContent 被负的上边距提上去以后（2026-11-02 那一令），尾部自己的高跟着收，收得多时
-                         这一格只剩零，板底就在屏上画成了一块直角（1280 实拍看出来的那处回归）。留 16（= 圆角
-                         半径），圆角照旧画得出来；字到板底是说明自己那 8 加这一格的 16，仍是「留点空位」。
-                         不是集页那块板时高是 0，别的页面一像素都不占。判据见 DetailViewModel.CardTailGapHeight。 -->
-                    <Border
-                        x:Name="CardTailGap"
-                        Height="{x:Bind ViewModel.CardTailGapHeight, Mode=OneWay}"
-                        IsHitTestVisible="False" />
                     </StackPanel>
 
                     <!-- ============ 真正的正文纸面 ============ -->
-                    <!-- 从用户标出的红线开始才换回主题自己的纸色。后续单集、媒体信息、剧季、相似和演职人员仍
-                         使用原来的板块样式；这次只去掉上面音轨选择和剧情说明两块的外圈。
-                         下限是一整屏（DetailHero.PaperHeight）：第一屏整个归了头图和尾部，这张纸从第二屏起，而
-                         滚到底的那一屏只能有纸 —— 纸的内容凑不满一屏的条目（没有单集、相似也寥寥的电影）少了这个
-                         下限，滚到底时屏幕上沿会漏出一截压暗的剧照。没有剧照的那一档给 0，那一页照旧由
-                         BodyRegion 的下限把富余高度交给这一行。
-                         这里的 Background 只是第一帧和设计时的值：构造函数里会换成 DetailPage 自己持有的那支
-                         画刷（DetailPage.Showcase.cs），沉浸档要把它淡成尾部那道半透明黑，全局的 EgWindowBrush
-                         不能改。几个面板的内边距同理（BodyPanelPadding）。 -->
                     <!-- 正文左右留白相等（2026-11-08 用户令「右边空位的太多了，左边加宽一点点，然后两边对齐」）：
                          这一层从前只让右边 20（EgScrollBarLane），左 0 右 20 —— 屏上就是左边几乎贴边、右边空出
                          一条，卡片看着偏左。现在把那条车道对半分：左右各 10。20 是滚动条自己的 12 加 2 与 6 的
@@ -1829,21 +1374,13 @@
                         x:Name="BodySheet"
                         Grid.Row="1"
                         Margin="10,0,10,0"
-                        MinHeight="{x:Bind ViewModel.PaperMinHeight, Mode=OneWay}"
                         Padding="{x:Bind ViewModel.SheetPadding, Mode=OneWay}"
-                        Spacing="{x:Bind ViewModel.SheetSpacing, Mode=OneWay}">
+                        Spacing="10">
                         <!-- 单集：季页一行一集的竖置列表，剧页和集页一条横向翻页带 ——「只有季页的集使用竖置
                              列表列表就好，另外两个页面使用竖置翻页」。两种形状共用上面这一个标题和季切换（切换
                              季替换的就是下面这批集），也共用同一个 EpisodeShelf；露哪一个由 DetailViewModel 按
                              页面自己的类型算（ItemDetail.EpisodesAsList），视图这边不判断类型 —— 四种页面共用
                              这一份 markup，上一次把判断写在这儿，给季页改的列表就连剧页和集页一起改掉了。
-
-                             <b>这一带从前只有剧页和季页摆在纸上，集页那一档压在头图底下那段画面里</b>（「音频
-                             字幕和集数的位置调换」，搬家由 DetailPage.PlaceEpisodes 在运行时换父级做）。2026-09-12
-                             集页整段上方合成了一块大面板（HeroCardTop／HeroCardBottom）之后，再压在那一格里就是
-                             「板里套板」—— 他一句「集的框要和上面分开」把它摁回纸上：四种页面同一层、同一套墨、
-                             同一圈框（那一圈正是他要的「剧页面那种样式」）。搬家的机制连同它买过的两个 bug 一并
-                             作废，见 DetailPage.PlaceEpisodes 上那段旧账。
 
                              季页读的是「这一季有哪些集」，所以一行一集：左边 16:9 剧照，右边「1. 集名」、
                              「日期 · 时长」和两行简介，正在打开的那一集左缘一条 accent 竖条。剧页和集页上这批集
@@ -1854,7 +1391,8 @@
                              ItemsRepeater 自己回收，长季不会一次解码几十张图，收起来的那一种一张都不会解码。 -->
                         <StackPanel
                             x:Name="EpisodePanel"
-                            Style="{StaticResource EgBodyPanelStyle}"
+                            Style="{StaticResource EgStoreDetailCardStyle}"
+                            Background="{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.EpisodeVisibility, Mode=OneWay}">
                             <!-- 牌子右端那一格自 2026-11-02 起空着：用户令删掉集列表卡片右上角那颗季选择栏
                                  （牌子右端原来挂的就是它）。切季的能力没有跟着删 —— DetailViewModel.Seasons／
@@ -1870,13 +1408,13 @@
                                  换季本身改走「全部剧季」卡片进季页。切季的能力没有跟着删 ——
                                  DetailViewModel.Seasons／SelectedSeason 照旧，自检和探针还在驱动它。 -->
 
-                            <Border x:Name="EpisodePanelHeader">
+                            <Border x:Name="EpisodePanelHeader" Style="{StaticResource EgStoreDetailCardHeaderStyle}">
                                 <local:ShelfHead
                                 x:Name="EpisodeHead"
-                                ShowLines="{x:Bind ViewModel.ShowShelfLines, Mode=OneWay}"
+                                StoreCard="True" VerticalAlignment="Center"
                                 Title="{x:Bind ViewModel.EpisodeShelf.Title, Mode=OneWay}" />
                             </Border>
-                            <StackPanel x:Name="EpisodePanelContent">
+                            <StackPanel x:Name="EpisodePanelContent" Style="{StaticResource EgStoreDetailCardContentStyle}">
                                 <ItemsRepeater
                                     x:Name="EpisodeList"
                                     local:VisibilityReveal.IsEnabled="True"
@@ -1918,28 +1456,21 @@
                              点得动（Hyperlink 是内联元素，绑不出来，见 DetailPage.PaintOtherInfo）。
 
                              2026-10-31 更早的用户令「删除媒体信息的折叠功能」：这张表是读的，不是要用户点开
-                             的，不再套 Expander。底色、边框和圆角沿用正文那几块板；标题走页面统一的
-                             ShelfHead（强调线 + 标题 + 通栏线），和「演职人员」那些牌子同一个样子。
-
-                             2026-10-31 用户反馈「这个标题为什么没其他卡片标题高」：标题本身已经是同一支
-                             20 号半粗（ShelfHead 的 EgSectionTitleStyle），看上去矮一截的是这一块的
-                             内边距 —— 原来取 16/10 是为了贴 Expander 的牌子，比别的正文板少一圈。
-                             改用 EgBodyPanelStyle 自带的 24 与同一档 10 的间距，标题那一行就和别的卡片
-                             一样高了。 -->
+                             的，不再套 Expander。标题与其他分区共用商店卡的标题样式和分隔线。
+                             2026-10-31 用户反馈标题高度不一致，保留和各卡相同的标题与正文内边距。 -->
                         <StackPanel
                             x:Name="InfoPanel"
                             local:VisibilityReveal.IsEnabled="True"
-                            Style="{StaticResource EgBodyPanelStyle}"
+                            Style="{StaticResource EgStoreDetailCardStyle}"
+                            Background="{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.InfoVisibility, Mode=OneWay}">
-                            <!-- 沉浸档同样收起强调条与通栏线：一块让开的板上不该只剩这一条线。 -->
-
-                            <Border x:Name="InfoPanelHeader">
+                            <Border x:Name="InfoPanelHeader" Style="{StaticResource EgStoreDetailCardHeaderStyle}">
                                 <local:ShelfHead x:Uid="DetailPage_InfoHead"
                                 x:Name="InfoHead"
-                                ShowLines="{x:Bind ViewModel.ShowShelfLines, Mode=OneWay}"
+                                StoreCard="True" VerticalAlignment="Center"
                                 Title="其他信息" />
                             </Border>
-                            <StackPanel x:Name="InfoPanelContent">
+                            <StackPanel x:Name="InfoPanelContent" Style="{StaticResource EgStoreDetailCardContentStyle}">
                                 <TextBlock x:Uid="DetailPage_MediaInfoTitle"
                                     x:Name="MediaInfoTitle"
                                     Style="{StaticResource EgSubheadStyle}"
@@ -1975,15 +1506,16 @@
                         <StackPanel
                             x:Name="SeasonPanel"
                             local:VisibilityReveal.IsEnabled="True"
-                            Style="{StaticResource EgBodyPanelStyle}"
+                            Style="{StaticResource EgStoreDetailCardStyle}"
+                            Background="{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.SeasonShelfVisibility, Mode=OneWay}">
 
-                            <Border x:Name="SeasonPanelHeader">
+                            <Border x:Name="SeasonPanelHeader" Style="{StaticResource EgStoreDetailCardHeaderStyle}">
                                 <local:ShelfHead
-                                ShowLines="{x:Bind ViewModel.ShowShelfLines, Mode=OneWay}"
+                                StoreCard="True" VerticalAlignment="Center"
                                 Title="{x:Bind ViewModel.SeasonShelf.Title, Mode=OneWay}" />
                             </Border>
-                            <StackPanel x:Name="SeasonPanelContent">
+                            <StackPanel x:Name="SeasonPanelContent" Style="{StaticResource EgStoreDetailCardContentStyle}">
                                 <local:ShelfStrip
                                     x:Name="SeasonRow"
                                     DragPaging="True"
@@ -2000,15 +1532,16 @@
                         <StackPanel
                             x:Name="CastPanel"
                             local:VisibilityReveal.IsEnabled="True"
-                            Style="{StaticResource EgBodyPanelStyle}"
+                            Style="{StaticResource EgStoreDetailCardStyle}"
+                            Background="{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.CastVisibility, Mode=OneWay}">
 
-                            <Border x:Name="CastPanelHeader">
+                            <Border x:Name="CastPanelHeader" Style="{StaticResource EgStoreDetailCardHeaderStyle}">
                                 <local:ShelfHead
-                                ShowLines="{x:Bind ViewModel.ShowShelfLines, Mode=OneWay}"
+                                StoreCard="True" VerticalAlignment="Center"
                                 Title="{x:Bind ViewModel.CastShelf.Title, Mode=OneWay}" />
                             </Border>
-                            <StackPanel x:Name="CastPanelContent">
+                            <StackPanel x:Name="CastPanelContent" Style="{StaticResource EgStoreDetailCardContentStyle}">
                                 <local:ShelfStrip
                                     x:Name="CastRow"
                                     DragPaging="True"
@@ -2023,15 +1556,16 @@
                         <StackPanel
                             x:Name="SimilarPanel"
                             local:VisibilityReveal.IsEnabled="True"
-                            Style="{StaticResource EgBodyPanelStyle}"
+                            Style="{StaticResource EgStoreDetailCardStyle}"
+                            Background="{x:Bind StoreCardMaterialSource.Background, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.SimilarVisibility, Mode=OneWay}">
 
-                            <Border x:Name="SimilarPanelHeader">
+                            <Border x:Name="SimilarPanelHeader" Style="{StaticResource EgStoreDetailCardHeaderStyle}">
                                 <local:ShelfHead
-                                ShowLines="{x:Bind ViewModel.ShowShelfLines, Mode=OneWay}"
+                                StoreCard="True" VerticalAlignment="Center"
                                 Title="{x:Bind ViewModel.SimilarShelf.Title, Mode=OneWay}" />
                             </Border>
-                            <StackPanel x:Name="SimilarPanelContent">
+                            <StackPanel x:Name="SimilarPanelContent" Style="{StaticResource EgStoreDetailCardContentStyle}">
                                 <local:ShelfStrip
                                     x:Name="SimilarRow"
                                     DragPaging="True"

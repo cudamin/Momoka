@@ -21,7 +21,7 @@ internal sealed partial class ShellNavigationProbe
             Require(ReferenceEquals(panel.Background, source.Background) && panel.Background is SolidColorBrush { Color.A: > 0 },
                 name + " 商店卡片缺少当前主题卡片表面");
             Require(ReferenceEquals(panel.Style, Application.Current.Resources["EgStoreDetailCardStyle"])
-                && panel.Padding == default && panel.Spacing == 0
+                && panel.Padding == default && panel.Spacing == 0 && panel.BorderThickness == default
                 && panel.CornerRadius == (CornerRadius)Application.Current.Resources["EgCardCornerRadius"],
                 name + " 商店卡片格式不一致");
             var header = (Border)panel.Children[0];
@@ -29,7 +29,11 @@ internal sealed partial class ShellNavigationProbe
             var head = (ShelfHead)header.Child;
             Require(header.Padding == new Thickness(24, 10, 24, 10)
                 && header.BorderThickness == new Thickness(0, 0, 0, 1) && header.MinHeight == 48
-                && content.Padding == new Thickness(24) && head.StoreCard && !head.Offer,
+                && content.Padding == new Thickness(24) && head.StoreCard && !head.Offer
+                && head.VerticalAlignment == VerticalAlignment.Center && header.Visibility == Visibility.Visible
+                && content.Spacing == (page is MoviePilotSubscriptionPage && name == "SeasonPanel" ? 16 : 10)
+                && ReferenceEquals(header.Style, Application.Current.Resources["EgStoreDetailCardHeaderStyle"])
+                && ReferenceEquals(content.Style, Application.Current.Resources["EgStoreDetailCardContentStyle"]),
                 name + " 标题、分隔或内容留白不一致");
             if (panel.Visibility == Visibility.Visible && panel.ActualHeight > 0)
             {
@@ -43,11 +47,8 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    private async Task StoreDetailCardsAsync()
+    private static EmbyItem PrepareCardSeries(Fixture fixture, byte[] picture)
     {
-        using var fixture = await CreateFixture().SelectDefaultAsync();
-        var savedTheme = ThemeHost.Current.Id;
-        var picture = await FixtureImageAsync(400, 600);
         var series = Series();
         series.Name = "商店分区卡片";
         series.Overview = "相同的标题栏、分隔线与内容留白。";
@@ -66,6 +67,121 @@ internal sealed partial class ShellNavigationProbe
         fixture.Transport.Reply = DetailReplies([series, episode], _ => picture, episode, (2, "similar"));
         fixture.Settings.Ui.SeriesCards = [.. DetailLayout.Plan(EmbyItemType.Series, null)];
         ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
+        return series;
+    }
+
+    // 只测真实控件与渲染。指针、焦点和主屏截图仍由 StoreDetailCardsAsync 单独检查。
+    private async Task DetailCardLifetimeAsync()
+    {
+        using var fixture = await CreateFixture().SelectDefaultAsync();
+        var savedTheme = ThemeHost.Current.Id;
+        var picture = await FixtureImageAsync(400, 600);
+        var series = PrepareCardSeries(fixture, picture);
+        var frame = AddProbeFrame();
+        var reads = new List<string>();
+        try
+        {
+            if (_window!.IsMaximized) _window.ToggleMaximize();
+            await LayoutAtClientSizeAsync(frame, 1240, 900);
+            Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, series)), "详情导航失败");
+            var page = (DetailPage)frame.Content;
+            await UntilAsync(() => page.IsReady && page.ViewModel.StillImage is not null && Get<bool>(page, "_appearanceObserved"));
+            var info = fixture.Settings.Ui.SeriesCards.Single(card => card.Key == "info");
+            await CheckAsync(page, ["EpisodePanel", "InfoPanel", "SeasonPanel", "CastPanel", "SimilarPanel"]);
+            foreach (var visible in new[] { false, true })
+            {
+                info.Visible = visible;
+                ShellPrefs.ApplyDetailLayout(fixture.Settings.Ui);
+                await LayoutAsync(page);
+                Require((Get<StackPanel>(page, "InfoPanel").Visibility == Visibility.Visible) == visible,
+                    "信息区没有随偏好收起或恢复");
+            }
+            await LayoutAsync(page);
+            Measure("detail", page.SettleShowcase, () => fixture.Transport.Requests.Count);
+            page.Release();
+            frame.Content = null;
+            using var server = new SubscriptionProbeServer { Poster = picture, Related = true };
+            var (settings, service) = SubscriptionService(server);
+            using var mpService = service;
+            using var settingsService = new Momoka.Services.SettingsService(null!, settings);
+            var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First(item => item.IsSeries);
+            var mp = new MoviePilotSubscriptionPage();
+            frame.Content = mp;
+            mp.Attach(new(service, subscription, Settings: settingsService));
+            await UntilAsync(() => mp.ViewModel.IsReady && mp.MediaViewModel.IsReady && Get<bool>(mp, "_appearanceObserved"));
+            await CheckAsync(mp, ["SeasonPanel", "PeoplePanel", "RecommendationsPanel", "SimilarPanel"]);
+            Measure("subscription", () => ShellPrefs.ApplyAppearance(settings.Ui), () => server.RequestCount);
+            Require(server.Writes.Count == 0, "展示卡片不应触发写入");
+        }
+        finally
+        {
+            RemoveProbeFrame(frame);
+            ShellPrefs.ApplyAppearance(new());
+            ShellPrefs.ApplyDetailLayout(new());
+            ThemeHost.Apply(savedTheme);
+            File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-card-lifetime.txt"), reads);
+        }
+
+        async Task CheckAsync(FrameworkElement owner, string[] names)
+        {
+            await LayoutAsync(owner);
+            RequireStoreDetailCards(owner, names);
+            var panels = names.Select(name => Get<StackPanel>(owner, name)).ToArray();
+            var items = panels.SelectMany(panel => panel.Children).ToArray();
+            var contents = panels.SelectMany(panel => ((StackPanel)panel.Children[1]).Children).ToArray();
+            foreach (var width in new[] { 1240, 760, 1240 })
+            {
+                await LayoutAtClientSizeAsync(owner, width, 900);
+                await UntilAsync(() => Math.Abs(owner.ActualWidth - width) < 1);
+                await LayoutAsync(owner);
+                RequireStoreDetailCards(owner, names);
+                Require(panels.SequenceEqual(names.Select(name => Get<StackPanel>(owner, name)))
+                    && items.SequenceEqual(panels.SelectMany(panel => panel.Children))
+                    && contents.SequenceEqual(panels.SelectMany(panel => ((StackPanel)panel.Children[1]).Children)),
+                    "缩放或切换主题重建了分区、标题或正文");
+                ThemeHost.Apply(UiThemes.All.First(theme => theme.Id != ThemeHost.Current.Id).Id);
+            }
+            await LayoutAsync(owner);
+            var source = Get<Border>(owner, "StoreCardMaterialSource");
+            var brush = source.Background;
+            try
+            {
+                source.Background = new SolidColorBrush(Microsoft.UI.Colors.Black);
+                RequireStoreDetailCards(owner, names);
+                if (owner is MoviePilotSubscriptionPage)
+                    Require(ReferenceEquals(Get<Border>(owner, "HeroFacts").Background, source.Background), "资料卡未跟随卡面");
+            }
+            finally { source.Background = brush; }
+            CheckFailure(owner, names);
+            RequireStoreDetailCards(owner, names);
+            panels.First(panel => panel.Visibility == Visibility.Visible).StartBringIntoView();
+            await LayoutAsync(owner);
+            await SaveRenderAsync(owner, $"detail-cards-{owner.GetType().Name}-render.png");
+            reads.Add($"{owner.GetType().Name} panels={panels.Length} children={contents.Length} identity/resize/theme/fallback/recovery/negative=ok");
+        }
+
+        void Measure(string page, Action apply, Func<int> requests)
+        {
+            var before = requests();
+            for (var round = -2; round < 7; round++)
+            {
+                var bytes = GC.GetAllocatedBytesForCurrentThread();
+                var start = System.Diagnostics.Stopwatch.GetTimestamp();
+                for (var i = 0; i < 20; i++) apply();
+                var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+                var allocated = GC.GetAllocatedBytesForCurrentThread() - bytes;
+                if (round >= 0) reads.Add($"{page} n=20 ms={elapsed.TotalMilliseconds:F3} bytes={allocated} requests={requests() - before}");
+            }
+            Require(requests() == before, "重复计算卡片外观不应发出额外请求");
+        }
+    }
+
+    private async Task StoreDetailCardsAsync()
+    {
+        using var fixture = await CreateFixture().SelectDefaultAsync();
+        var savedTheme = ThemeHost.Current.Id;
+        var picture = await FixtureImageAsync(400, 600);
+        var series = PrepareCardSeries(fixture, picture);
         var frame = AddProbeFrame();
         var reads = new List<string>();
         try
@@ -73,7 +189,7 @@ internal sealed partial class ShellNavigationProbe
             if (_window!.IsMaximized) _window.ToggleMaximize();
             Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, series)), "详情导航失败");
             var page = (DetailPage)frame.Content;
-            page.AttachWindow(_window);
+            page.SettleShowcase();
             await UntilAsync(() => page.IsReady && page.ViewModel.StillImage is not null && Get<bool>(page, "_appearanceObserved"));
             var names = new[] { "EpisodePanel", "InfoPanel", "SeasonPanel", "CastPanel", "SimilarPanel" };
             var titleTipChecked = false;
@@ -293,8 +409,9 @@ internal sealed partial class ShellNavigationProbe
 
         async Task<string> OpenAsync()
         {
-            var anchor = new[] { Get<Button>(page, "ColumnMoreButton"), Get<Button>(page, "CompactMoreButton") }
-                .First(PanelVisible);
+            var anchor = Get<Button>(page, "ColumnMoreButton");
+            Require(PanelVisible(anchor) && anchor.IsEnabled && page.FindName("CompactMoreButton") is null,
+                "详情更多按钮不可用或仍有重复入口");
             anchor.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
             await LayoutAsync(page);
             ((IInvokeProvider)new ButtonAutomationPeer(anchor).GetPattern(PatternInterface.Invoke)).Invoke();
@@ -533,7 +650,7 @@ internal sealed partial class ShellNavigationProbe
         Require(play.Style == (Style)page.Resources["EgPlayButtonStyle"]
             && (stickyHolding ? Math.Abs(play.Opacity) < 0.01 && !play.IsTabStop : play.Opacity == 1 && play.IsHitTestVisible),
             $"主播放键样式或常驻状态不对（透明度 {play.Opacity:0.##}、命中 {play.IsHitTestVisible}、顶栏接手 {stickyHolding}）");
-        Require(play.CornerRadius == corner && Get<Button>(page, "CompactPlayButton").CornerRadius == corner
+        Require(play.CornerRadius == corner && page.FindName("CompactPlayButton") is null
             && Get<Button>(page, "StickyPlayButton").CornerRadius == corner, "商店播放键的圆角与上排图标键不一致");
         if (stickyHolding)
         {

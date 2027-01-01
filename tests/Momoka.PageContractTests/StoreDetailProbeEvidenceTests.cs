@@ -64,12 +64,15 @@ internal static class StoreDetailProbeEvidenceTests
         {
             StoreDetailProbeEvidence.RequireActionMode(true, true, false, true, true, true);
             StoreDetailProbeEvidence.RequireActionMode(true, false, false, true, true, true);
-            StoreDetailProbeEvidence.RequireActionMode(false, true, true, false, false, false);
+            StoreDetailProbeEvidence.RequireActionMode(false, true, false, true, false, false);
             StoreDetailProbeEvidence.RequireActionMode(false, false, false, true, false, false);
             Reject(() => StoreDetailProbeEvidence.RequireActionMode(true, true, true, false, true, true));
             Reject(() => StoreDetailProbeEvidence.RequireActionMode(true, true, false, true, false, true));
             Reject(() => StoreDetailProbeEvidence.RequireActionMode(true, true, false, true, true, false));
-            Reject(() => StoreDetailProbeEvidence.RequireActionMode(false, true, false, true, false, false));
+            Reject(() => StoreDetailProbeEvidence.RequireActionMode(false, true, true, false, false, false));
+            Reject(() => StoreDetailProbeEvidence.RequireActionMode(false, true, true, true, false, false));
+            Reject(() => StoreDetailProbeEvidence.RequireActionMode(true, false, true, true, true, true));
+            Reject(() => StoreDetailProbeEvidence.RequireActionMode(true, false, false, false, true, true));
             var responsive = Read("ShellNavigationProbe.DetailResponsive.cs");
             Assert.DoesNotContain("Visibility.Visible) == oldEpisodeCompact", responsive);
             Assert.Contains("RequireDetailActionMode(page);", responsive);

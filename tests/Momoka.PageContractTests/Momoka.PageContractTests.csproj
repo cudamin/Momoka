@@ -20,10 +20,8 @@
     <Compile Include="../../src/Momoka.Shell/Views/JellyfinMediaInfoDialog.Probe.cs" Link="Production/JellyfinMediaInfoDialog.Probe.cs" />
     <Compile Include="../../src/Momoka.Shell/StoreTrailerScrollProbeEvidence.cs" Link="Production/StoreTrailerScrollProbeEvidence.cs" />
     <Compile Include="../../src/Momoka.Shell/ShellNavigationProbe.ProbeAssets.cs" Link="Production/ShellNavigationProbe.ProbeAssets.cs" />
-    <Compile Include="../../src/Momoka.Shell/Views/HomeHeaderScrollState.cs" Link="Production/HomeHeaderScrollState.cs" />
     <Compile Include="../../src/Momoka.Shell/Presentation/MoviePilotCalendarLayout.cs" Link="Production/MoviePilotCalendarLayout.cs" />
     <Compile Include="../../src/Momoka.Shell/HomeHeaderChromeProbeReadings.cs" Link="Production/HomeHeaderChromeProbeReadings.cs" />
-    <Compile Include="../../src/Momoka.Shell/Views/DetailSectionCard.cs" Link="Production/DetailSectionCard.cs" />
     <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
     <!-- Same pinned generator as the Shell; no package upgrade. -->
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />

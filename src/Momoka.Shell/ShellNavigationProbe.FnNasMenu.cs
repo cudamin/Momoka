@@ -353,7 +353,7 @@ internal sealed partial class ShellNavigationProbe
                     typeof(SettingsPage).GetMethod("ShowHosted", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(settings, null);
                 await UntilAsync(() => settings.CurrentPage is FnNasLibrariesPage page && page.ViewModel.Editing && page.ViewModel.LibraryName == "飞牛剧集");
                 var settingsPage = (FnNasLibrariesPage)settings.CurrentPage;
-                var navigation = (FnNasLibrariesRequest)settingsPage.NavigationRequest!;
+                var navigation = (FnNasPageRequest)settingsPage.NavigationRequest!;
                 Require(navigation.LibraryId == "library-2", "库设置直达没有把库标识交给媒体库页");
                 await LayoutAsync(settings);
                 await SaveProbeScreenAsync("fnnas-menu-library-settings-screen.png");
@@ -412,27 +412,25 @@ internal sealed partial class ShellNavigationProbe
             var detail = (DetailPage)frame.Content;
             try
             {
-                detail.AttachWindow(_window!);
+                detail.SettleShowcase();
                 await UntilAsync(() => detail.IsReady && !detail.ViewModel.Busy);
                 await LayoutAsync(detail);
                 Require(!detail.ViewModel.NoticeOpen && detail.ViewModel.RestartVisibility == Visibility.Collapsed
                     && detail.ViewModel.TrailerButtonVisibility == Visibility.Collapsed, "飞牛空菜单详情夹具未处于无独有播放行的正常状态");
                 var column = Get<Button>(detail, "ColumnMoreButton");
-                var compact = Get<Button>(detail, "CompactMoreButton");
-                Require(column.Visibility == Visibility.Collapsed && compact.Visibility == Visibility.Collapsed, "飞牛详情空菜单仍保留更多入口");
+                Require(column.Visibility == Visibility.Collapsed && detail.FindName("CompactMoreButton") is null,
+                    "飞牛详情空菜单仍保留更多入口");
                 await SaveProbeScreenAsync("fnnas-menu-detail-empty-screen.png");
                 SetAdministrator(true);
-                await UntilAsync(() => column.Visibility == Visibility.Visible && compact.Visibility == Visibility.Visible);
+                await UntilAsync(() => PanelVisible(column) && column.IsEnabled);
                 await LayoutAsync(detail);
-                var anchor = column.ActualWidth > 0 ? column : compact;
-                new ButtonAutomationPeer(anchor).Invoke();
+                new ButtonAutomationPeer(column).Invoke();
                 await UntilAsync(() => MenuItems().Any(row => row.Tag is ItemCommand.EditMetadata));
                 SetAdministrator(false);
-                await UntilAsync(() => OpenMenuPopups().Length == 0 && column.Visibility == Visibility.Collapsed
-                    && compact.Visibility == Visibility.Collapsed);
+                await UntilAsync(() => OpenMenuPopups().Length == 0 && column.Visibility == Visibility.Collapsed);
                 SetAdministrator(true);
-                await UntilAsync(() => column.Visibility == Visibility.Visible && compact.Visibility == Visibility.Visible);
-                new ButtonAutomationPeer(anchor).Invoke();
+                await UntilAsync(() => PanelVisible(column) && column.IsEnabled);
+                new ButtonAutomationPeer(column).Invoke();
                 await UntilAsync(() => MenuItems().Any(row => row.Tag is ItemCommand.RefreshMetadata));
                 await SaveProbeScreenAsync("fnnas-menu-detail-restored-screen.png", OpenMenuPopups());
                 CloseMenus();

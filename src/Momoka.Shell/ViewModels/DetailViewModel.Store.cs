@@ -134,7 +134,6 @@ public sealed partial class DetailViewModel
     public double StoreHeroWidth => StoreMode
         ? DetailHero.StoreHeroColumn(PageWidth - (2 * ContentGutterWidth), StoreContentWidth, StillWidth, ColumnSpacing) : 0;
 
-    public Visibility RemainingTimeVisibility => StoreMode ? Visibility.Collapsed : ResumeVisibility;
     public Visibility TrailerButtonVisibility => StoreMode ? Visibility.Collapsed : TrailerVisibility;
 
     /// <summary>
@@ -182,8 +181,8 @@ public sealed partial class DetailViewModel
 
     private void NotifyStoreRoom()
     {
-        AnnounceLayout(nameof(HeroContent), nameof(HeroRoom), nameof(HeroLayoutHeight), nameof(HeroHeight),
-            nameof(StoreAmbientHeight), nameof(StoreArtWashHeight), nameof(BodyMinHeight), nameof(ScrimHeight),
-            nameof(PictureHeight), nameof(TailMinHeight));
+        AnnounceLayout(nameof(HeroContent), nameof(StoreBackdropHeight), nameof(StoreAmbientHeight),
+            nameof(HeroHeight), nameof(StoreArtWashHeight), nameof(BodyMinHeight), nameof(ScrimHeight),
+            nameof(TailMinHeight));
     }
 }

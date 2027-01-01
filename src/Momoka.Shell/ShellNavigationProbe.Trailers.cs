@@ -50,7 +50,7 @@ internal sealed partial class ShellNavigationProbe
             _window.TopMost = true;
             frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, movie));
             var page = (DetailPage)frame.Content;
-            page.AttachWindow(_window!);
+            page.SettleShowcase();
             await UntilAsync(() => page.IsReady && page.ViewModel.StillImage is not null);
 
             // 商店版式的电影只在背景处提供预告，不能让它在「更多」里重复出现。
@@ -63,7 +63,7 @@ internal sealed partial class ShellNavigationProbe
             movie.Type = EmbyItemType.Video;
             frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, movie));
             page = (DetailPage)frame.Content;
-            page.AttachWindow(_window!);
+            page.SettleShowcase();
             await UntilAsync(() => page.IsReady && !page.ViewModel.StoreMode && page.ViewModel.TrailerVisibility == Visibility.Visible);
             Require(page.FindName("ColumnTrailerButton") is null && page.FindName("CompactTrailerButton") is null,
                 "操作排里还留着预告片那颗键");

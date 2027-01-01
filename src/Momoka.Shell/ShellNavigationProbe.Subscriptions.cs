@@ -1444,8 +1444,12 @@ internal sealed partial class ShellNavigationProbe
         internal bool EmptyStatistics { get; set; }
         internal bool ThirdInLibrary { get; set; }
         internal string SeriesTitle { get; set; } = "漫长的旅途";
+        private int _requests;
+        internal int RequestCount => Volatile.Read(ref _requests);
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            Interlocked.Increment(ref _requests);
             Require(request.RequestUri!.Host == "moviepilot.invalid", "订阅探针拒绝真实网络");
             var path = request.RequestUri.AbsolutePath;
             if (path == "/api/v1/system/cache/image")

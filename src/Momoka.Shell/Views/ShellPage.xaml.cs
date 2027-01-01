@@ -833,16 +833,12 @@ public sealed partial class ShellPage : UserControl, IShellActions
         Player.ViewModel.QueueRequested += OnQueueRequested;
         Player.ViewModel.QueueManagementRequested += OnQueueManagementRequested;
 
-        // 详情页要认显示器多大（纸面上沿那条线跟着显示器走，见 DetailHero.PaperLineFor），挂在这一个事件上
-        // 而不是 OpenDetail 里：后退/前进重建的详情页实例不走 OpenDetail，却一样要从外壳领窗口。
+        // 前进、后退和直接导航完成后，用当前窗口中的实际页面刷新画面。
         ContentFrame.Navigated += (_, _) =>
         {
             // 标题栏仍在播放页上方：用户从那里回主页、搜索或前进后退时，整页播放先收掉，不把新页面盖在底下。
             CloseMusicPageCore(focusBar: false);
-            switch (ContentFrame.Content)
-            {
-                case DetailPage detail: detail.AttachWindow(window); break;
-            }
+            if (ContentFrame.Content is DetailPage detail) detail.SettleShowcase();
             // 主页底部是一条空带，栏下面没有内容要压：胶囊底去掉，只留控件；其余页面仍是一块压在内容上的玻璃。
             MusicBar.ShowSurface(ContentFrame.Content is not HomePage);
             // 进出音乐页要重算播放栏的让位方式：音乐页滚动区自留避让，其余页面外壳预留。
@@ -2489,7 +2485,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         // already claimed the strip whole by then anyway, so the last real rectangle is the one to keep.
         if (_window is null) return;
 
-        if (_homeHeaderHidden || Starting)
+        if (Starting)
         {
             if (_titleHoles.Length == 0) return;
             _titleHoles = [];
