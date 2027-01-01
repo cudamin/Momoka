@@ -1,6 +1,6 @@
 # Momoka 隐私政策
 
-最后更新：2026-12-27
+最后更新：2026-12-30
 
 ## 一句话
 
@@ -37,7 +37,7 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 | 下载的媒体文件 | 系统「视频」文件夹中的 Momoka 子目录 | 你主动发起的下载；目前没有自选下载目录入口 |
 | 网页控制台页与 YouTube 登录的浏览数据 | `webview2\`（含 `webview2\youtube\`） | 内嵌 WebView2 打开你服务器自己的网页控制台，或你在预告失败提示里主动登录 YouTube 时产生 |
 
-**界面动画。** 在「设置 → 界面 → 界面偏好」更改「UI 动画」（关闭、精简、完整）时，Momoka 在本机 `settings.json` 保存档位，启动时读回。更改档位不发起网络请求。Windows 禁用动画时保留你的选择。已有的 GPU 动画偏好值继续保留，界面不提供开关。手动导出的偏好备份包含这两项已保存的选择，不含服务器、账号或凭据。你可以在「设置 → 关于」恢复备份或使用「恢复默认设置」，这也会更改其他偏好。
+**界面动画。** 在「设置 → 界面 → 界面偏好」更改「UI 动画」（关闭、精简、完整）时，Momoka 在本机 `settings.json` 保存档位和独立的「UI 动画 GPU 硬件加速」偏好，启动时读回。更改这些偏好不发起网络请求。新加速开关默认关闭，仅完整档显示，隐藏时保留你的选择，不影响视频播放。Windows 禁用动画时保留你的选择。已有的 GPU 动画兼容偏好值继续保留，旧值没有界面入口，也不会开启新加速开关。手动导出的偏好备份包含这三项已保存的选择，不含服务器、账号或凭据。你可以在「设置 → 关于」恢复备份或使用「恢复默认设置」，这也会更改其他偏好。
 
 切换音乐播放器的「随机播放」时，Momoka 只在本机 `settings.json` 记住开关状态。此项默认关闭，随时可以在播放控件中关闭。导出的偏好备份不携带本机的选择。
 
@@ -50,6 +50,7 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 应用只与以下地址通信：
 
 1. **你自己的 Emby / Jellyfin / 飞牛影视 / Plex 服务器** —— 你在应用里填的地址。用于登录、读取媒体库、上报播放进度、同步续播位置与「看过」标记。
+   播放视频时，应用可向当前服务器查询该文件支持的转码档位。选择码率后，应用会向它发送媒体和版本标识、所选音轨与字幕、目标分辨率和码率，读取播放列表和视频分片，并在切回原画、换片或停止时请求结束转码会话。关闭进度上报后仍需这些播放请求。播放内核只接收本机临时回环地址。
 2. **Plex 运营的账号服务 `plex.tv`**。输入账号密码并登录时，应用把 Plex 账号和密码通过请求正文发给 `https://plex.tv/api/v2/users/signin`。已登录后，浏览视频播放列表或合集、读取其操作权限时，如果 Plex 媒体服务器要求确认非匿名账号，应用还会通过 `https://plex.tv/api/v2/user` 查询账号 ID 与匿名状态。这次查询使用现有的 Plex 访问令牌，仅通过请求头发送。两类请求还发送客户端名、Windows 平台、应用版本和本机的设备 ID。撤销设备授权的方法见第 7 节。
 3. **你自己配置的第三方片库管理服务**（可选功能） —— 你在应用里填的地址。用于搜索、订阅与整理。
 4. **你的服务器在元数据里给出的图片地址** —— 海报与背景图可能由你的服务器指向第三方图片服务（例如 `image.tmdb.org`）。应用只是按服务器给出的地址取图，不自行决定去哪个第三方。
@@ -69,6 +70,8 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 2026-12-05 起主树移除本机整理与本地媒体库，不再扫描目录、识别文件、写入本地索引或生成 NFO／图片。旧版留下的 local-library.json、元数据和源视频不会自动删除。旧设置中的本机整理段仅作为不启用的兼容存档原样保存，包含原有加密令牌，不解密且不进入偏好备份；专用常驻开发树可继续读取原配置。
 
+**MoviePilot 搜索站点**　“设置 → MoviePilot → 直接按默认站点搜索”默认关闭。打开选站弹窗时可读取已配置的 MoviePilot 的站点目录，取消不发送搜索请求。确认或开启直接搜索后，提交时向该服务发送查询条件和所选站点编号。使用服务端默认站点时不发送自选编号。此开关保存在本机 `settings.json`，手动偏好备份仅新增开关状态，不包含站点映射、站点编号、连接地址、账号或凭据。关闭开关可恢复逐次确认，关闭 MoviePilot 可停用该功能。
+
 **MoviePilot 站点图标**：显示资源卡片或打开“其他来源”时，Momoka 向已配置的 MoviePilot 发送站点编号读取图标。远程图标地址仅交给该 MoviePilot 的图片代理，Momoka 不直接联系站点，也不向图片地址发送 MoviePilot 登录令牌。图标及本批筛选条件只保存在进程内存，离页取消在飞读取，退出应用清除；在设置中关闭 MoviePilot 可停止后续读取。
 
 **MoviePilot 订阅历史、执行日志和 AI 推荐**：打开这些入口时，Momoka 向你配置的 MoviePilot 发送订阅编号、媒体类型、分页或活动日期等必要参数。历史和日志仅在内存中显示；下载 ZIP 日志时才将 MoviePilot 提供的原始压缩包写入你选择的位置，可自行删除该文件。原始日志可能包含服务器路径或服务端记录的敏感信息，分享前需自行检查。关闭日志弹窗会停止本机实时读取。点击「AI 推荐」时，Momoka 只向 MoviePilot 提交当前筛选资源的原始索引及任务控制参数；MoviePilot 按其配置处理最近搜索缓存，并可能调用其配置的 AI 服务、产生相应费用。Momoka 不直接联系该 AI 服务，不另行保存推荐结果；关闭资源面板会停止轮询，但不能撤回 MoviePilot 已启动的任务或已发送的数据。在设置中关闭 MoviePilot 可停用这些入口。
@@ -78,6 +81,10 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 资源搜索诊断只使用本次搜索的回包，在内存中保留可显示的站点及规则组标签、计数和原因分类。界面不展示原始规则、请求地址、下载链接或服务端错误原文。按天浏览活动时，应用只向你配置的 MoviePilot 发送所选订阅编号及活动筛选、日期窗口和分页所需参数。关闭弹窗会停止刷新。从影视更多菜单启动字幕搜索时，应用先向此媒体所属服务器读取资料，再按需向 MoviePilot 查询作品名、来源编号、媒体类型或季集。下载字幕须另行确认。
 
 手动整理匹配目标、预览或提交时，应用将所选存储实例的编号（旧服务使用存储类型）和整理所需参数发给你配置的 MoviePilot。存储选项只留在本次整理表单中。取消可阻止尚未提交的整理，已发送的请求无法撤回。
+
+**Emby 后台媒体转换。** 只有当前 Emby 账号明确允许媒体转换时才显示「转换」入口，范围是电影、剧、季、单集、视频及影视库（含混合库）。打开表单会向该条目所属的 Emby 服务器发送当前用户与所选条目编号，读取转换目标、配置和画质；更改目标时还会发送目标编号重新读取选项。点击确认后，应用向同一服务器发送用户、条目、目标编号以及你选择的配置、画质、码率、容器、音视频编码、仅未观看、自动新增和数量上限等适用字段，创建后台任务。表单与返回的任务信息只在内存中使用；任务及生成的媒体文件由你的 Emby 服务器保存和管理，不上传给开发者或其它媒体服务。取消尚未提交的表单可阻止创建任务；服务器接受后，关闭弹窗或应用不能撤销任务，请到该服务器的转换管理中停止或删除。Jellyfin、飞牛影视和 Plex 不使用此转换入口。
+
+**影视自动播放偏好。** 播放器与播放设置共用本机 `settings.json` 中的自动播放下一集偏好。切换本身不发送网络请求，也不创建转换或其它服务器任务。后续播放仍按现有播放与进度上报规则执行。你可随时在播放器或播放设置中关闭，影视卡片和详情的更多菜单不再提供此开关。
 
 应用按媒体服务器的协议发送客户端名 `Momoka`、随机生成并保存在本机的设备 ID、应用版本和访问令牌。部分协议也发送本机计算机名。这些字段用于让媒体服务器识别设备。Plex 账号服务收到的字段见第 2 项。
 
@@ -123,7 +130,7 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 # Momoka Privacy Policy
 
-Last updated: 2026-12-27
+Last updated: 2026-12-30
 
 Momoka is a Windows desktop client for an Emby, Jellyfin, 飞牛影视 or Plex media server that you own or are authorized to use.
 
@@ -131,11 +138,17 @@ Momoka is a Windows desktop client for an Emby, Jellyfin, 飞牛影视 or Plex m
 
 Local application data defaults to `%LOCALAPPDATA%\Momoka`: your server address, account name and preferences (`settings.json`); passwords, access tokens, Translation API keys and any legacy danmu_api token encrypted with Windows DPAPI; logs without credentials; poster/backdrop and shader caches; screenshots; and WebView2 browsing data. Screenshots may use a directory you select; downloaded media goes to the Momoka subdirectory of the system Videos folder. DandanPlay uses only Momoka's built-in application credential, cached under `cache/danmaku/builtin-credential.bin`, encrypted with Windows DPAPI and refreshed before it expires. User-provided DandanPlay AppId/AppSecret settings are retired. Its search/comment cache lives in `cache/danmaku`, expires after two hours, and keeps at most 16 files. The local font list is only displayed locally.
 
-**UI animations.** When you change UI animations (Off, Reduced, or Full) under Settings → Interface → Interface preferences, Momoka saves the level in `settings.json` on this device and reads it at startup. Changing the level sends no network requests. Windows can disable animations without changing your choice. An existing GPU animation preference is retained without a visible switch. Exported preference backups include both saved choices and exclude servers, accounts, and credentials. Under Settings → About, you can restore a backup or choose Reset settings to defaults. Both actions also affect other preferences.
+**UI animations.** When you change UI animations (Off, Reduced, or Full) under Settings → Interface → Interface preferences, Momoka saves the level and the independent GPU hardware acceleration for UI animations preference in `settings.json` on this device and reads them at startup. Changing these preferences sends no network requests. The new acceleration switch defaults to off and appears only in Full mode. Hiding it preserves your choice. It does not affect video playback. Windows can disable animations without changing your choice. An existing GPU animation compatibility preference is retained without a visible legacy switch and cannot enable the new switch. Exported preference backups include all three saved choices and exclude servers, accounts, and credentials. Under Settings → About, you can restore a backup or choose Reset settings to defaults. Both actions also affect other preferences.
 
 When you toggle shuffle in the music player, Momoka saves the on/off state locally in `settings.json`. Shuffle is off by default. You can turn it off in the playback controls at any time. Exported preferences exclude your local shuffle choice.
 
 The local recovery copy (`settings.backup.json`) can restore accounts and retains Windows DPAPI protection for passwords and tokens. Manually exported preference backups go to a location you choose and exclude servers, accounts, and credentials. Momoka converts old settings containing plain-text access tokens to the Windows DPAPI format on the first save. If both the main file and recovery backup contain settings that need to be kept, Momoka saves a separate encrypted copy as `settings.legacy-recovery.json`. If encryption fails, Momoka keeps the original file and tells you that saving is paused for the session. Check your Windows user environment and restart the app to recover.
+
+**Emby background media conversion.** Convert is shown only when the current Emby account explicitly permits media conversion. It applies to movies, series, seasons, episodes, videos, and video libraries including mixed libraries. Opening the form sends the current user and selected item IDs to the item's Emby server to read conversion targets, profiles, and quality options. Changing the target also sends its ID to refresh those options. Confirming sends the user, item and target IDs together with applicable profile, quality, bitrate, container, video/audio codec, unwatched-only, new-content and item-limit choices to the same server to create a background job. Form data and returned job information are held in memory. Your Emby server stores and manages the job and generated media files; they are not uploaded to the developer or other media services. Cancelling an unsubmitted form prevents job creation. Once the server accepts the job, closing the dialog or app cannot cancel it; stop or delete it in that server's conversion management. Jellyfin, 飞牛影视, and Plex do not use this conversion entry.
+
+**Video autoplay preference.** The player and playback settings share the automatic-next-episode preference in this device's `settings.json`. Toggling it sends no network request and creates no conversion or other server job. Subsequent playback follows the existing playback and progress-reporting rules. You can turn it off in the player or playback settings at any time. Video card and detail More menus no longer contain the switch.
+
+**MoviePilot search sites**　Settings → MoviePilot → Search default sites without asking is off by default. The site picker may read the site list from your configured MoviePilot server. Canceling sends no search request. When you confirm a search or submit one with this option on, Momoka sends the query and selected site IDs to that server. Using the server defaults sends no custom site IDs. Momoka saves the switch locally in `settings.json`. Manual preference backups add only the switch state and exclude site mappings, site IDs, server addresses, accounts and credentials. Turn the switch off to confirm each search again or disable MoviePilot to stop using this feature.
 
 Displaying resource cards or opening other sources sends only the site ID to your configured MoviePilot server to read its icon. Remote icons use that server's image proxy; Momoka does not contact the site directly or send the MoviePilot login token to the image URL. Icons and result filters are held only in process memory. Leaving the page cancels pending reads, exiting clears the memory, and disabling MoviePilot stops future reads.
 
@@ -154,6 +167,8 @@ From December 5, 2026, the main branch no longer provides local media organizati
 The app connects to these services, and the optional DandanPlay service described below: (1) your own Emby, Jellyfin, 飞牛影视 or Plex server, at the address you enter, to sign in, browse your library, report playback progress, and sync resume positions; (2) the account service `plex.tv`, operated by Plex. When you sign in with a password, the app sends your Plex account and password in the body of its request to `https://plex.tv/api/v2/users/signin`. After sign-in, when you browse video playlists or collections or check permissions for them, the app may look up the account ID and anonymous status at `https://plex.tv/api/v2/user` if your Plex media server requires a non-anonymous account. It sends your existing Plex access token in a request header. Both requests also send the client name, Windows platform, app version and your device ID; (3) a third-party library-management service that you configure yourself, if you enable that feature, at the address you enter; (4) image URLs that your own server supplies in its metadata (for example `image.tmdb.org`); and (5) the project's own releases page (on by default, can be turned off) — on each launch the app asks the project's releases feed (`github.com/cudamin/Momoka/releases.atom`) whether a newer version exists, and the 「检查新版本」 button in Settings → About sends the same request when you press it. That request carries **no identifying information**: its headers hold only the client name and the app version — no account, no token, no device ID, no machine name, no server address. To stop it, turn off 「启动时自动检查新版本」 in Settings → About; with that switch off the app sends nothing to that address (the manual button next to it still sends one request when you press it).
 
 Depending on the protocol, Momoka sends your media server the client name `Momoka`, a locally stored random device ID, the app version, and your access token. Some protocols also send your computer name. The media server uses these fields to identify the device. Item (2) lists the fields sent to Plex's account service. The update feed in item (5) receives the client name and app version.
+
+Momoka may ask the current media server which transcoding options a video supports. When you choose a bitrate, Momoka sends that server the item and source identifiers, audio and subtitle selections, target resolution and bitrate. It retrieves playlists and segments and requests that the server end the session when you switch back, change videos or stop. These requests are needed even with progress reporting off. The player receives temporary loopback URLs.
 
 **Emby real-time library notifications.** This connection is **off by default**. It is opened only when the "Emby realtime library notifications" switch in Settings → Notifications is turned on; that switch is shown only while an Emby server is connected (it is hidden for Jellyfin, Plex, and 飞牛影视), and its value is stored locally in `settings.json`. When off, Momoka does not open an Emby realtime connection and sends no `api_key` in any URL; Jellyfin and Plex realtime channels still open and continue to authenticate with request headers only. When on, opening the home page of a configured Emby source opens a WebSocket connection to receive library update notifications. For the Emby server to attach that connection to your session and push `LibraryChanged`, **only in this Emby WebSocket handshake request** the access token is placed in the request URL as the query parameter `api_key` (together with the device ID `deviceId`), while the existing authentication headers are also kept; the destination is only the Emby server address you entered. Jellyfin, Plex, 飞牛影视, all REST requests and player handoff do not use URL credentials. This exception also means your Emby server and its reverse proxy, gateway or access logs may record the full handshake URL and therefore the plaintext `api_key`; this risk boundary was reviewed and accepted on 2026-12-22 and is disclosed in the Notifications switch description. If you use a reverse proxy that logs query strings, configure it on the server side to omit the query string for `/emby/embywebsocket` or restrict access to those logs. Momoka's own logs, exception messages and stack traces, diagnostics copies, user-visible errors and the rejected second hop of any redirect do not record that query parameter or token; redirects are never followed. Leaving the home page, turning the switch off, or signing out closes the connection; you can revoke the device/token on your Emby server at any time to invalidate an old token.
 

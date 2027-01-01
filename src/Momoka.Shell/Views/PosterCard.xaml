@@ -196,7 +196,7 @@
                 <Border x:Name="LibraryCoverSurface" IsHitTestVisible="False"
                     CornerRadius="{StaticResource EgPosterCornerRadius}">
                     <ContentPresenter x:Name="LibraryCoverHost" ActualThemeChanged="OnLibraryCoverThemeChanged"
-                        Content="{x:Bind LibraryCover(Card.HomeLibraryCoverPreset, Card.HomeLibraryCoverImages, Card.Poster, Card.LibraryTile0, Card.Title, Card.Item.IdentityKey), Mode=OneWay}" />
+                        Content="{x:Bind LibraryCover(Card.HomeLibraryCoverPreset, Card.HomeLibraryCoverImages, Card.NeedsLibraryIllustration, Card.Title, Card.Item.IdentityKey), Mode=OneWay}" />
                 </Border>
                 <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" CornerRadius="{ThemeResource ControlCornerRadius}"
                     Margin="4" Padding="4,1" Background="{ThemeResource EgMediaScrimBrush}"

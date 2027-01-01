@@ -9,12 +9,13 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
-    // 跨进程只传递同版本匿名探针从真实存档提取的三个标量。不能接收设置文件名、目录路径或整份配置。
-    internal sealed record AnimationValues(UiAnimationLevel AnimationLevel, bool GpuAnimationsEnabled, bool AnimationsEnabled);
+    // 跨进程只传递同版本匿名探针从真实存档提取的四个标量。不能接收设置文件名、目录路径或整份配置。
+    internal sealed record AnimationValues(UiAnimationLevel AnimationLevel, bool GpuAnimationsEnabled, bool AnimationsEnabled,
+        bool UiAnimationHardwareAcceleration);
     internal sealed record AnimationSnapshot(int SchemaVersion, AnimationValues Ui);
     internal sealed record AnimationRestart(string Marker, Guid Build, string Run, int ProcessId, AnimationSnapshot[] States);
     internal const string RestartFile = "motion-preferences-restart.json";
-    internal const string RestartMarker = "Momoka.ShellProbe/anonymous-motion-preferences/v1";
+    internal const string RestartMarker = "Momoka.ShellProbe/anonymous-motion-preferences/v2";
     internal static Guid RestartBuild => typeof(ShellNavigationProbe).Module.ModuleVersionId;
     private static readonly JsonSerializerOptions RestartOptions = new()
     {
@@ -38,8 +39,10 @@ internal sealed partial class ShellNavigationProbe
             throw new InvalidDataException("缺少正确的旧动画开关");
         var hasLevel = ui.TryGetProperty(nameof(UiSettings.AnimationLevel), out var level);
         var hasGpu = ui.TryGetProperty(nameof(UiSettings.GpuAnimationsEnabled), out var gpu);
-        if (confirmed ? hasLevel || hasGpu : !hasLevel || level.ValueKind != JsonValueKind.Number
-            || !level.TryGetInt32(out var value) || value != (int)UiAnimationLevel.Reduced || !hasGpu || gpu.ValueKind != JsonValueKind.True)
+        var hasHardware = ui.TryGetProperty(nameof(UiSettings.UiAnimationHardwareAcceleration), out var hardware);
+        if (confirmed ? hasLevel || hasGpu || hasHardware : !hasLevel || level.ValueKind != JsonValueKind.Number
+            || !level.TryGetInt32(out var value) || value != (int)UiAnimationLevel.Reduced || !hasGpu || gpu.ValueKind != JsonValueKind.True
+            || !hasHardware || hardware.ValueKind != JsonValueKind.True)
             throw new InvalidDataException("档位或 GPU 兼容字段未维持期望的显式值或缺省状态");
     }
 
@@ -62,11 +65,11 @@ internal sealed partial class ShellNavigationProbe
             throw new InvalidDataException("无法确认匿名动画快照为独立文件");
         var source = JsonSerializer.Deserialize<AnimationRestart>(stream, RestartOptions);
         if (source is null || source.Marker != RestartMarker || source.Build != RestartBuild || source.Run != prior
-            || source.ProcessId != previousId || source.States is not { Length: 6 }
+            || source.ProcessId != previousId || source.States is not { Length: 12 }
             || !source.States.All(s => s?.Ui is { } ui && s.SchemaVersion == AppSettings.CurrentSchemaVersion
                 && Enum.IsDefined(ui.AnimationLevel) && ui.AnimationsEnabled == (ui.AnimationLevel != UiAnimationLevel.Off))
-            || source.States.Select(s => s.Ui).Distinct().Count() != 6)
-            throw new InvalidDataException("匿名标记、产物、进程、版本或六组存档身份错误");
+            || source.States.Select(s => (s.Ui.AnimationLevel, s.Ui.GpuAnimationsEnabled, s.Ui.UiAnimationHardwareAcceleration)).Distinct().Count() != 12)
+            throw new InvalidDataException("匿名标记、产物、进程、版本或十二组存档身份错误");
         return source;
     }
 

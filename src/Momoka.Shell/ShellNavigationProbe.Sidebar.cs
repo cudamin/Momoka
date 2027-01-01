@@ -68,8 +68,11 @@ internal sealed partial class ShellNavigationProbe
                 fixture.Settings.Ui.GpuAnimationsEnabled = gpu;
                 fixture.Settings.AggregateMode = false;
                 fixture.Settings.Ui.ShowHomeBanner = false;
+                Require(!fixture.Settings.MoviePilot.Enabled, "匿名新用户应默认关闭 MoviePilot");
                 var image = await FixtureImageAsync(400, 600);
-                fixture.Transport.Reply = HomeReplies(_ => image, latest: [], resume: [], views: [ProbeLibrary("focus", "匿名片库")]);
+                var replies = HomeReplies(_ => image, latest: [], resume: [], views: [ProbeLibrary("focus", "匿名片库")]);
+                fixture.Transport.Reply = (request, token) => request.RequestUri!.AbsolutePath.EndsWith("/Shows/NextUp", StringComparison.Ordinal)
+                    ? Task.FromResult(Items(0, 0)) : replies(request, token);
                 var shell = AddSidebarShell(fixture);
                 try
                 {
@@ -77,6 +80,18 @@ internal sealed partial class ShellNavigationProbe
                     await LayoutAtClientSizeAsync(shell, 1280, 800);
                     await fixture.SelectAsync();
                     await EnterSidebarAsync(shell);
+                    if (level == UiAnimationLevel.Full)
+                    {
+                        var entry = Get<AutoSuggestBox>(shell, "TitleSearchBox");
+                        foreach (var (window, expected) in new[] { (720, 220), (1440, 420), (1280, 384) })
+                        {
+                            await LayoutAtClientSizeAsync(shell, window, 800);
+                            var bounds = Bounds(entry, shell);
+                            Require(PanelVisible(entry) && Math.Abs(bounds.Width - expected) < 1
+                                && Math.Abs(bounds.Left + bounds.Width / 2 - shell.ActualWidth / 2) <= 1,
+                                $"窗口宽 {shell.ActualWidth} 时标题搜索框应居中且宽 {expected}，实际={bounds}");
+                        }
+                    }
                     var frame = shell.Pages;
                     var home = Get<NavigationViewItem>(shell, "SidebarHome");
                     Require(shell.TryOpenLibrary("focus"), "未找到匿名片库");
@@ -89,6 +104,9 @@ internal sealed partial class ShellNavigationProbe
                     await ReturnAsync(shell);
                     await UntilAsync(() => ReferenceEquals(frame.Content, cached) && cached.IsLoaded && cached.ViewModel.NavigationReuseEligible);
                     await CheckAsync(shell, level, reuse: true);
+                    var connection = fixture.Session.Capture().Connection;
+                    await UntilAsync(() => RecentSearch.Read(fixture.Settings.Ui, connection).FirstOrDefault()?.Term == "星旅");
+                    if (level == UiAnimationLevel.Full) await CheckTitleSourcesAsync(shell, fixture);
                     SelectSidebarItem(home);
                     await UntilAsync(() => frame.Content is HomePage { IsReady: true });
                     await CheckAsync(shell, level, reuse: false);
@@ -102,6 +120,9 @@ internal sealed partial class ShellNavigationProbe
                     await UntilAsync(() => frame.Content is LibraryPage { IsReady: true, IsLoaded: true } results
                         && results.SearchState.IsSearch && results.ViewModel.SearchText == "星旅" && results.ViewModel.Cards.Count == 2);
                     await LayoutAsync(shell);
+                    var title = Get<AutoSuggestBox>(shell, "TitleSearchBox");
+                    var input = Get<AutoSuggestBox>(frame.Content, "SearchInput");
+                    Require(!PanelVisible(title) && PanelVisible(input) && input.Text == "星旅", "返回已有搜索结果后没有恢复页内关键词");
                     Require(!((LibraryPage)frame.Content).SearchInputFocused, "返回已有搜索结果时编辑框抢占了焦点");
                     Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),
                         "标题搜索出现播放或写入");
@@ -139,7 +160,19 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => Get<object?>(Get<BrowsePresentation>(shell, "_browsePresentation"), "_motion") is null
                 && title.Visibility == Visibility.Visible && title.ActualWidth > 0);
             await LayoutAsync(title);
+            var box = Bounds(title, shell);
+            var expectedWidth = Math.Clamp(shell.ActualWidth * 0.30, 220, 420);
+            Require(Math.Abs(box.Width - expectedWidth) < 1 && Math.Abs(box.Left + box.Width / 2 - shell.ActualWidth / 2) <= 1
+                && Math.Abs(box.Y + box.Height / 2 - 24) < 1.5 && !Descendants(Get<Grid>(shell, "Chrome")).OfType<ComboBox>().Any(PanelVisible)
+                && Descendants(title).OfType<TextBox>().Single().Padding.Left <= 16,
+                $"标题搜索入口应居中且没有来源选择与预留空间，实际={box}");
             var prior = frame.Content;
+            var sourcesEnabled = !reuse && level == UiAnimationLevel.Full;
+            if (sourcesEnabled)
+            {
+                Require(prior is HomePage { ViewModel.NoticeOpen: false }, "标题搜索的匿名首页出现异常提示");
+                await SaveProbeScreenAsync("title-search-home-screen.png");
+            }
             var completed = false;
             ConnectedAnimation? animation = null;
             void Prepared(Frame owner, ConnectedAnimation item)
@@ -168,16 +201,60 @@ internal sealed partial class ShellNavigationProbe
                 var reused = ReferenceEquals(prior, search);
                 var motion = HomeMotion.ConnectedAnimationsEnabled;
                 var enabled = level != UiAnimationLevel.Off;
-                checks.Add(new { enabled, level = level.ToString(), gpu, motion, reuse, reused, outcome, completed, focused });
+                checks.Add(new { box.Width, box.Y, sourcesEnabled, enabled, level = level.ToString(), gpu, motion, reuse, reused, outcome, completed, focused });
                 Require(HomeMotion.PreferenceLevel == level && HomeMotion.GpuPreferenceEnabled == gpu
                     && motion == (level == UiAnimationLevel.Full && HomeMotion.SystemAnimationsEnabled), "标题搜索途中改变了动画设置或关联路径");
                 Require(reuse == reused, "没有覆盖预期的搜索页复用路径");
                 Require(focused && (motion ? outcome == "started" && completed : outcome == "idle" && animation is null),
                     $"复用={reuse}，动画={motion}，回执={outcome}，完成={completed}，编辑框焦点={focused}");
+                Require(PanelVisible(input) && !PanelVisible(title), "标题搜索没有移交到页内输入框");
+                RequireSearchSourceLayout(search, 0, sourcesEnabled);
                 if (reuse) await SaveProbeScreenAsync(level == UiAnimationLevel.Full ? "title-search-reused-screen.png"
                     : $"title-search-reused-{level}-screen.png");
+                var depth = frame.BackStackDepth;
+                Call(shell, "ActivateTitleSearch");
+                await LayoutAsync(input);
+                Require(ReferenceEquals(search, frame.Content) && frame.BackStackDepth == depth && search.SearchInputFocused,
+                    "重复激活搜索时重新导航或编辑框失焦");
                 editor.Text = "星旅";
-                await UntilAsync(() => search.ViewModel.SearchText == "星旅" && search.ViewModel.Cards.Count == 2);
+                await UntilAsync(() => search.ViewModel.SearchText == "星旅" && search.ViewModel.Cards.Count == 2 && !search.ViewModel.Busy);
+                var query = Descendants(input).OfType<Button>().Single(button => button.Name == "QueryButton");
+                Require(PanelVisible(query) && query.IsEnabled, "页内搜索框没有可操作的查询按钮");
+                Require(query.IsTabStop && AutomationProperties.GetAutomationId(query) == "SearchSubmit"
+                    && Math.Abs(query.ActualWidth - 64) <= 1,
+                    $"复用={reuse}，页内查询键宽度={query.ActualWidth}，允许 Tab={query.IsTabStop}");
+                // 键入时已显示两张卡，不能用原有结果判断查询按钮是否真正提交。
+                var typingQuery = search.ViewModel.QueryToken;
+                var submissions = new List<string>();
+                void Submitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) => submissions.Add(args.QueryText);
+                input.QuerySubmitted += Submitted;
+                try
+                {
+                    Press(query);
+                    await UntilAsync(() => submissions.Count > 0);
+                    await LayoutAsync(shell);
+                    Require(submissions is ["星旅"], "查询按钮没有恰好提交一次当前关键词");
+                    Require(search.ViewModel.QueryToken != typingQuery, "显式提交未发起新查询");
+                    await UntilAsync(() => !search.ViewModel.Busy && search.ViewModel.Cards.Count == 2 && input.Text == "星旅");
+                }
+                finally
+                {
+                    input.QuerySubmitted -= Submitted;
+                }
+                Require(!PanelVisible(title) && ReferenceEquals(search, frame.Content), "提交查询后标题入口重新显示或重复导航");
+                if (sourcesEnabled)
+                {
+                    await SaveProbeScreenAsync("title-search-results-screen.png");
+                    await LayoutAtClientSizeAsync(shell, 660, 800);
+                    Require(!PanelVisible(title) && PanelVisible(input) && input.Text == "星旅" && search.SearchInputFocused,
+                        "缩至窄窗后页内搜索框没有保留查询与焦点");
+                    RequireSearchSourceLayout(search, 0);
+                    await SaveProbeScreenAsync("title-search-narrow-screen.png");
+                    await LayoutAtClientSizeAsync(shell, 1280, 800);
+                    Require(!PanelVisible(title) && search.ViewModel.Cards.Count == 2 && search.SearchInputFocused,
+                        "恢复宽窗后标题入口、搜索结果或焦点不正确");
+                    RequireSearchSourceLayout(search, 0);
+                }
             }
             finally
             {
@@ -185,6 +262,58 @@ internal sealed partial class ShellNavigationProbe
                 if (animation is not null) animation.Completed -= Finished;
             }
         }
+    }
+
+    private async Task CheckTitleSourcesAsync(ShellPage shell, Fixture fixture)
+    {
+        var search = (LibraryPage)shell.Pages.Content;
+        var tabs = Get<SearchSourceTabs>(search, "SourceTabs");
+        var input = Get<AutoSuggestBox>(search, "SearchInput");
+        RequireSearchSourceLayout(search, 0, enabled: false);
+        // 只打开匿名设置的开关。没有服务地址时也应显示五个来源，并在选中时提示恢复。
+        fixture.Settings.MoviePilot.Enabled = true;
+        await UntilAsync(() => PanelVisible(tabs));
+        await LayoutAsync(shell);
+        RequireSearchSourceLayout(search, 0);
+        var selector = Bounds(tabs, input);
+        await SaveProbeScreenAsync("title-search-sources-screen.png");
+        foreach (var index in new[] { 2, 0, 1 })
+        {
+            await SelectSearchSourceAsync(tabs, index);
+            await LayoutAsync(shell);
+            RequireSearchSourceLayout(search, index);
+            Require(ReferenceEquals(shell.Pages.Content, search) && input.Text == "星旅"
+                && PanelVisible(Get<StackPanel>(search, "SearchUnavailableSurface")) == (index != 0),
+                $"切换到来源 {index} 后关键词或未连接提示错误");
+            if (index == 2) await SaveProbeScreenAsync("title-search-source-unavailable-screen.png");
+        }
+        var connection = fixture.Session.Capture().Connection;
+        fixture.Settings.MoviePilot.Enabled = false;
+        var immediate = search.SubmitSearchAsync("归途");
+        Require(tabs.SelectedIndex == 0, "关闭 MoviePilot 后立即提交仍指向旧来源");
+        await immediate;
+        await UntilAsync(() => !PanelVisible(tabs) && !search.ViewModel.Busy
+            && RecentSearch.Read(fixture.Settings.Ui, connection).FirstOrDefault()?.Term == "归途");
+        await LayoutAsync(shell);
+        RequireSearchSourceLayout(search, 0, enabled: false);
+        Require(input.Text == "归途" && search.ViewModel.Cards.Count == 2, "关闭 MoviePilot 后立即提交未返回媒体库结果");
+        await SaveProbeScreenAsync("title-search-disabled-submit-screen.png");
+        fixture.Settings.MoviePilot.Enabled = true;
+        await UntilAsync(() => PanelVisible(tabs));
+        await LayoutAsync(shell);
+        RequireSearchSourceLayout(search, 0);
+        Require(input.Text == "归途", "恢复来源栏时丢失关键词");
+        await SaveProbeScreenAsync("title-search-restored-screen.png");
+        await WritePerformanceEvidenceAsync("title-search-sources.json", new
+        {
+            inputWidth = input.ActualWidth,
+            selector.Top,
+            selector.Left,
+            selector.Width,
+            selector.Height,
+            sources = tabs.Items.Count,
+            immediateResults = search.ViewModel.Cards.Count
+        });
     }
 
     // 标题栏是入口，音乐库是编辑器。两者使用原生右侧搜索键，保留各自的输入和导航职责。
@@ -323,7 +452,6 @@ internal sealed partial class ShellNavigationProbe
             var titleRest = CheckTrailingSearch(titleSearch, "title-rest", false);
             await SaveProbeScreenAsync("search-title-rest-screen.png");
 
-            TitleSearchTransition.ResetOutcome();
             Require(titleSearch.Focus(FocusState.Programmatic), "标题搜索框不能获得焦点");
             await Task.Delay(300);
             await LayoutAsync(shell);
@@ -332,12 +460,12 @@ internal sealed partial class ShellNavigationProbe
             var titleFocus = CheckTrailingSearch(titleSearch, "title-focus", true);
             await SaveProbeScreenAsync("search-title-focus-screen.png");
 
-            TitleSearchTransition.ResetOutcome();
             Call(shell, "ActivateTitleSearch");
             await UntilAsync(() => shell.CurrentTag == LibraryRequest.SearchTag
                 && frame.Content is LibraryPage searchPage && searchPage.ViewModel.SearchVisibility == Visibility.Visible);
             await LayoutAsync(shell);
-            Require(titleSearch.Visibility == Visibility.Collapsed, "打开搜索页后标题入口仍在");
+            Require(!PanelVisible(titleSearch) && PanelVisible(Get<AutoSuggestBox>(frame.Content, "SearchInput")),
+                "打开搜索页后应仅保留页内输入框");
             Require(titleRest && titleFocus && centered, $"标题搜索框默认、聚焦或 48 DIP 高标题栏中心不一致：{titleBounds}");
         }
         finally
@@ -896,15 +1024,7 @@ internal sealed partial class ShellNavigationProbe
             var popular = Get<MoviePilotSubscriptionPopularView>(page, "Popular");
             await UntilAsync(() => popular.ViewModel.Items is [{ Poster.PixelWidth: > 0 }]);
             await LayoutAsync(page);
-            foreach (var name in new[] { "SortChips", "GenreChips" })
-            {
-                var chips = Get<WrapRow>(popular, name);
-                var group = Bounds((Grid)chips.Parent, page);
-                Require(Math.Abs(group.Left + group.Right - page.ActualWidth) <= 3
-                    && chips.Children.OfType<ToggleButton>().All(chip => Bounds(chip, page).Right <= group.Right + 1),
-                    $"热门订阅筛选组 {name} 未居中或选项溢出：{group}");
-            }
-            Require(Get<Slider>(popular, "RatingSlider").ActualWidth >= 160, "热门订阅评分滑块未铺开");
+            RequirePopularToolbar(popular);
             await SaveProbeScreenAsync("sidebar-moviepilot-popular-screen.png");
             server.FailHistoryRead = true;
             await SelectSubscriptionTabAsync(page, Get<ToggleButton>(page, "HistoryTabButton"));
@@ -968,6 +1088,36 @@ internal sealed partial class ShellNavigationProbe
                 .ToArray();
             Require(pills.Length == 0, "订阅墙还留着带字的药丸键：" + string.Join("、", pills));
 
+            InvokeButton(wallBatch);
+            var batchSummary = Get<TextBlock>(wall, "WallBatchSummary");
+            var selectAll = Get<Button>(wall, "WallSelectAll");
+            await UntilAsync(() => wall.ViewModel.WallBatchMode && batchSummary.ActualHeight > 0 && selectAll.IsLoaded);
+            await LayoutAsync(wall);
+            await CheckSelectionCountAsync(batchSummary, () => InvokeButton(selectAll), true, "mp-wall-count-add-screen.png");
+            Require(wall.ViewModel.WallSelectedCount == wall.ViewModel.Wall.Count && wall.ViewModel.WallSelectedCount > 0,
+                "订阅墙全选后的计数与卡片数不符");
+            await CheckSelectionCountAsync(batchSummary, () => InvokeButton(selectAll), false, "mp-wall-count-clear-screen.png");
+            Require(wall.ViewModel.WallSelectedCount == 0, "订阅墙取消全选后仍有选中项");
+            using (var timing = new ProbeMotionScope())
+            {
+                HomeMotion.ApplyPreference(true);
+                InvokeButton(selectAll);
+                await UntilAsync(() => wall.ViewModel.WallSelectedCount > 0);
+                var activeCount = LibraryMotion.CurrentBoard(batchSummary);
+                activeCount?.Pause();
+                try
+                {
+                    InvokeButton(Get<Button>(wall, "WallExitBatch"));
+                    await UntilAsync(() => !wall.ViewModel.WallBatchMode);
+                    Require(LibraryMotion.CurrentBoard(batchSummary) is null && wall.ViewModel.WallSelectedCount == 0,
+                        "退出批量后仍残留上一次全选的计数或时钟");
+                }
+                finally
+                {
+                    if (activeCount is not null && ReferenceEquals(activeCount, LibraryMotion.CurrentBoard(batchSummary))) activeCount.Resume();
+                }
+            }
+            await LayoutAsync(wall);
             wallFilter.Flyout.ShowAt(wallFilter);
             var filterOptions = Get<StackPanel>(wall, "WallFilterOptions");
             var sortOptions = Get<StackPanel>(wall, "WallSortOptions");

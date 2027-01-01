@@ -179,8 +179,9 @@ namespace Momoka.Shell.Views
     {
         internal static UiAnimationLevel PreferenceLevel { get; private set; } = UiAnimationLevel.Full;
         internal static bool GpuPreferenceEnabled { get; private set; }
-        internal static void ApplyPreference(UiAnimationLevel level, bool gpu) =>
-            (PreferenceLevel, GpuPreferenceEnabled) = (level, gpu);
+        internal static bool HardwareAccelerationRequested { get; private set; }
+        internal static void ApplyPreference(UiAnimationLevel level, bool gpu, bool acceleration = false) =>
+            (PreferenceLevel, GpuPreferenceEnabled, HardwareAccelerationRequested) = (level, gpu, acceleration);
         internal static void Stop(SectionBoundary target) => target.Stops++;
     }
     public sealed partial class MusicLibraryPage
@@ -253,7 +254,7 @@ namespace Momoka.Shell.Views
     }
     internal sealed record CardItem(EmbyItem Item, EmbyImageStore Images, int Width)
     {
-        internal bool AllowResumeRemoval { get; init; } = true;
+        internal bool AllowResumeRemoval { get; init; }
     }
     internal static class ItemCommands
     {

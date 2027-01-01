@@ -31,7 +31,8 @@ internal static partial class ItemCommands
         EmbySessionScope session,
         IShellActions shell,
         CardItem card,
-        IReadOnlyList<CardItem>? visible) =>
+        IReadOnlyList<CardItem>? visible,
+        IReadOnlyList<EmbyItem>? shelf) =>
         GuardAsync(shell, "从这里开始播放失败", async () =>
         {
             var scope = session;
@@ -74,28 +75,22 @@ internal static partial class ItemCommands
             var start = item.Type is EmbyItemType.Series or EmbyItemType.Season ? FirstUnplayed(ordered) : 0;
 
             var queue = new List<EmbyItem>(ordered);
-            if (visible is not null)
+            // 推荐页、主页和详情有独立货架，不能沿用页面的另一张网格。无货架时沿用可见卡片。
+            var index = shelf is null && visible is not null ? CardIndex(visible, card) : -1;
+            var following = shelf is { Count: > 0 } && shelf[0].IdentityKey == identity ? shelf.Skip(1)
+                : index >= 0 ? visible!.Skip(index + 1).Where(row => row.IsCurrent).Select(row => row.Item) : [];
+            var rest = following.Where(candidate => candidate.IdentityKey != identity
+                    && candidate.Source is { IsAvailable: true } source
+                    && ReferenceEquals(source.UserStateOwner, scope.UserStateOwner)
+                    && ItemBatchPlayback.CanCollect(candidate, kind))
+                .DistinctBy(candidate => candidate.IdentityKey).ToArray();
+            if (rest.Length > 0)
             {
-                var index = CardIndex(visible, card);
-                if (index >= 0 && index + 1 < visible.Count)
-                {
-                    var rest = visible.Skip(index + 1)
-                        .Where(candidate => !ReferenceEquals(candidate, card) && candidate.IsCurrent
-                            && candidate.Scope is { IsAvailable: true } source
-                            && ReferenceEquals(source.UserStateOwner, scope.UserStateOwner)
-                            && ItemBatchPlayback.CanCollect(candidate.Item, kind))
-                        .Select(candidate => candidate.Item)
-                        .ToArray();
-                    if (rest.Length > 0)
-                    {
-                        var tail = await ItemBatchPlayback.CollectAsync(scope, rest, Current, scope.Lifetime)
-                            .ConfigureAwait(true);
-                        if (!Current()) return;
-                        var seen = new HashSet<string>(queue.Select(entry => entry.IdentityKey), StringComparer.Ordinal);
-                        foreach (var entry in tail)
-                            if (seen.Add(entry.IdentityKey)) queue.Add(entry);
-                    }
-                }
+                var tail = await ItemBatchPlayback.CollectAsync(scope, rest, Current, scope.Lifetime).ConfigureAwait(true);
+                if (!Current()) return;
+                var seen = new HashSet<string>(queue.Select(entry => entry.IdentityKey), StringComparer.Ordinal);
+                foreach (var entry in tail)
+                    if (seen.Add(entry.IdentityKey)) queue.Add(entry);
             }
             if (!Current()) return;
 

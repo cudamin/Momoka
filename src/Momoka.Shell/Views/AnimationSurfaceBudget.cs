@@ -7,6 +7,20 @@ internal sealed class AnimationSurfaceBudget(long capacity)
     private long _used;
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    // 可选的循环像素不排队，余量不够就沿用流式解码。
+    internal IDisposable? TryReserve(long bytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bytes);
+        lock (_gate) return TakeAvailable(bytes);
+    }
+
+    private IDisposable? TakeAvailable(long bytes)
+    {
+        if (bytes > capacity - _used) return null;
+        _used += bytes;
+        return new Reservation(this, bytes);
+    }
+
     internal async Task<IDisposable> ReserveAsync(long bytes, CancellationToken token)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bytes);
@@ -17,12 +31,8 @@ internal sealed class AnimationSurfaceBudget(long capacity)
             Task changed;
             lock (_gate)
             {
-                if (bytes <= capacity - _used)
-                {
-                    _used += bytes;
-                    return new Reservation(this, bytes);
-                }
                 changed = _changed.Task;
+                if (TakeAvailable(bytes) is { } reservation) return reservation;
             }
             await changed.WaitAsync(token).ConfigureAwait(false);
         }

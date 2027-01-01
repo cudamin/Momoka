@@ -20,6 +20,7 @@ public sealed partial class FilterPanel : UserControl
 {
     /// <summary>Jellyfin 值浮层的卡宽上限（原型 D2：420 宽、双列、8 列距）。</summary>
     internal const double CompactFlyoutWidth = 420;
+    private int _selectedCount;
 
     public FilterPanel()
     {
@@ -30,7 +31,13 @@ public sealed partial class FilterPanel : UserControl
 
         // Forwarded rather than re-exposed, so the page keeps subscribing to the panel it can see in its
         // own markup and gets the panel as the sender.
-        ViewModel.Changed += (_, e) => Changed?.Invoke(this, e);
+        ViewModel.Changed += (_, e) =>
+        {
+            var count = ViewModel.SelectedCount;
+            if (ViewModel.Compact) LibraryMotion.Count(FilterFooterCount, _selectedCount, count);
+            _selectedCount = count;
+            Changed?.Invoke(this, e);
+        };
     }
 
     /// <summary>
@@ -72,6 +79,8 @@ public sealed partial class FilterPanel : UserControl
     {
         FilterScroll.ChangeView(null, 0, null, disableAnimation: true);
         ViewModel.Open(selection, preset, serverVersion, lookup, serverKind, fields);
+        _selectedCount = ViewModel.SelectedCount;
+        LibraryMotion.Stop(FilterFooterCount);
         ApplyLayout();
     }
 
@@ -86,7 +95,11 @@ public sealed partial class FilterPanel : UserControl
     internal Button InitialFocus => FilterCloseButton;
 
     /// <inheritdoc cref="FilterPanelViewModel.Dismiss"/>
-    internal void Dismiss() => ViewModel.Dismiss();
+    internal void Dismiss()
+    {
+        LibraryMotion.Stop(FilterFooterCount);
+        ViewModel.Dismiss();
+    }
 
     private void OnCloseClicked(object sender, RoutedEventArgs e) => CloseRequested?.Invoke(this, EventArgs.Empty);
 

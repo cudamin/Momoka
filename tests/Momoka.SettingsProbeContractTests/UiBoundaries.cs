@@ -567,6 +567,7 @@ namespace Momoka.Shell.Views
         internal readonly Microsoft.UI.Xaml.Controls.Grid SettingsContent = new();
         internal readonly Microsoft.UI.Xaml.Controls.ScrollViewer SettingsScroll = new();
         internal bool PendingSearchForContract { get; set; }
+        private void CancelSearchNavigation() => PendingSearchForContract = false;
         private bool HasPendingSearchNavigation => PendingSearchForContract; // Real navigation is source-linked in its dedicated fixture.
         internal readonly Microsoft.UI.Xaml.Controls.Grid SettingsLayout = new();
         internal readonly Microsoft.UI.Xaml.Controls.Grid SettingsSections = new();

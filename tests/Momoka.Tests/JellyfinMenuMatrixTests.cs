@@ -7,9 +7,8 @@ namespace Momoka.Tests;
 /// Jellyfin 卡片「更多」菜单的条目类型 × 权限位矩阵与 10.10.x／12.x 版本漂移。
 /// <para>
 /// 对照的一段是 jellyfin-web v10.10.7 / v12.4 的 <c>itemContextMenu.js</c>：
-/// <c>Opening</c>（播放、从这里开始播放、随机播放、打开）、<c>UserState</c>、<c>Organising</c>（加入集合、加入播放列表、全部下载、下载）、
-/// <c>Metadata</c>（编辑元数据、修改图片、修改字幕、刮削元数据、媒体信息、刷新元数据、重新扫描媒体库）、
-/// <c>Destructive</c>（按类型写字的删除）。这里逐类型钉住完整行序 —— 多一行、少一行、顺序错一位都要在这里看出来。
+/// <c>Opening</c>（播放、从这里开始播放、随机播放、打开）、<c>JellyfinOrganising</c>（选择、合集、列表、下载和删除）、
+/// <c>JellyfinMetadata</c>（编辑、图片、字幕、识别、媒体信息、刷新与移出合集）。逐类型核对完整行序。
 /// </para>
 /// </summary>
 internal static class JellyfinMenuMatrixTests
@@ -25,7 +24,7 @@ internal static class JellyfinMenuMatrixTests
         RegisterOtherBackends();
     }
 
-    private static EmbyItem Movie() => new() { Id = "movie", Name = "电影", Type = EmbyItemType.Movie, MediaType = "Video" };
+    private static EmbyItem Movie() => new() { Id = "movie", Name = "电影", Type = EmbyItemType.Movie, MediaType = "Video", CanDelete = true, CanDownload = true };
 
     private static EmbyItem Item(string type, string? mediaType = null, string? collectionType = null, string? id = "item") => new()
     {
@@ -34,6 +33,8 @@ internal static class JellyfinMenuMatrixTests
         Type = type,
         MediaType = mediaType,
         CollectionType = collectionType,
+        CanDelete = true,
+        CanDownload = true,
         IsFolder = type is EmbyItemType.Series or EmbyItemType.Season or EmbyItemType.BoxSet or EmbyItemType.Folder
             or EmbyItemType.CollectionFolder or EmbyItemType.Playlist
     };
@@ -45,7 +46,7 @@ internal static class JellyfinMenuMatrixTests
     private static void RegisterMatrix()
     {
         Test("Jellyfin 菜单矩阵：电影", () => Assert.Equal(
-            "播放 | 从这里开始播放 | 详细信息 | 标为已播放 | 加入收藏 | 加入集合 | 加入播放列表… | 下载 | 编辑元数据 | 修改图片 | 修改字幕 | 刮削元数据 | 媒体信息 | 刷新元数据 | 重新扫描媒体库 | 删除媒体",
+            "播放 | 从这里开始播放 | 详细信息 | 加入集合 | 加入播放列表… | 下载 | 删除媒体 | 编辑元数据 | 修改图片 | 修改字幕 | 刮削元数据 | 媒体信息 | 刷新元数据",
             Labels(Movie())));
 
         Test("Jellyfin 菜单矩阵：单集（带所属剧集导航与删除剧集文案）", () =>
@@ -53,50 +54,50 @@ internal static class JellyfinMenuMatrixTests
             var episode = Item(EmbyItemType.Episode, "Video");
             episode.SeriesId = "series";
             Assert.Equal(
-                "播放 | 从这里开始播放 | 详细信息 | 标为已播放 | 加入收藏 | 加入集合 | 加入播放列表… | 下载 | 编辑元数据 | 修改图片 | 修改字幕 | 媒体信息 | 刷新元数据 | 重新扫描媒体库 | 打开所属剧集 | 删除剧集",
+                "播放 | 从这里开始播放 | 详细信息 | 加入集合 | 加入播放列表… | 下载 | 删除剧集 | 编辑元数据 | 修改图片 | 修改字幕 | 媒体信息 | 刷新元数据 | 打开所属剧集",
                 Labels(episode));
         });
 
         Test("Jellyfin 菜单矩阵：视频与预告片", () =>
         {
             var video = Item(EmbyItemType.Video, "Video");
-            Assert.Equal("播放 | 从这里开始播放 | 详细信息 | 标为已播放 | 加入收藏 | 加入集合 | 加入播放列表… | 下载 | 编辑元数据 | 修改图片 | 修改字幕 | 媒体信息 | 刷新元数据 | 重新扫描媒体库 | 删除媒体", Labels(video));
+            Assert.Equal("播放 | 从这里开始播放 | 详细信息 | 加入集合 | 加入播放列表… | 下载 | 删除媒体 | 编辑元数据 | 修改图片 | 修改字幕 | 媒体信息 | 刷新元数据", Labels(video));
             var trailer = Item(EmbyItemType.Trailer, "Video");
-            Assert.Equal("播放 | 从这里开始播放 | 详细信息 | 标为已播放 | 加入收藏 | 加入集合 | 加入播放列表… | 下载 | 编辑元数据 | 修改图片 | 修改字幕 | 刮削元数据 | 媒体信息 | 刷新元数据 | 重新扫描媒体库 | 删除媒体", Labels(trailer));
+            Assert.Equal("播放 | 从这里开始播放 | 详细信息 | 加入集合 | 加入播放列表… | 下载 | 删除媒体 | 编辑元数据 | 修改图片 | 修改字幕 | 刮削元数据 | 媒体信息 | 刷新元数据", Labels(trailer));
         });
 
         Test("Jellyfin 菜单矩阵：剧集（播放、随机播放与全部下载）", () => Assert.Equal(
-            "播放 | 随机播放 | 打开 | 查看遗漏集 | 标为已播放 | 加入收藏 | 加入集合 | 加入播放列表… | 全部下载 | 编辑元数据 | 修改图片 | 刮削元数据 | 刷新元数据 | 重新扫描媒体库 | 删除系列",
+            "播放 | 随机播放 | 打开 | 加入集合 | 加入播放列表… | 全部下载 | 删除系列 | 编辑元数据 | 修改图片 | 刮削元数据 | 刷新元数据",
             Labels(Item(EmbyItemType.Series))));
 
         Test("Jellyfin 菜单矩阵：季（多一条从这里开始播放）", () => Assert.Equal(
-            "播放 | 从这里开始播放 | 随机播放 | 打开 | 查看遗漏集 | 标为已播放 | 加入收藏 | 加入集合 | 加入播放列表… | 全部下载 | 编辑元数据 | 修改图片 | 刷新元数据 | 重新扫描媒体库 | 删除媒体",
+            "播放 | 从这里开始播放 | 随机播放 | 打开 | 加入集合 | 加入播放列表… | 全部下载 | 删除媒体 | 编辑元数据 | 修改图片 | 刷新元数据",
             Labels(Item(EmbyItemType.Season))));
 
         Test("Jellyfin 菜单矩阵：合集（12.x 有全部下载）", () => Assert.Equal(
-            "播放 | 随机播放 | 打开 | 标为已播放 | 加入收藏 | 加入集合 | 加入播放列表… | 全部下载 | 编辑元数据 | 修改图片 | 刮削元数据 | 刷新元数据 | 重新扫描媒体库 | 删除",
+            "播放 | 随机播放 | 打开 | 加入集合 | 加入播放列表… | 全部下载 | 删除 | 编辑元数据 | 修改图片 | 刮削元数据 | 刷新元数据",
             Labels(Item(EmbyItemType.BoxSet))));
 
         Test("Jellyfin 菜单矩阵：文件夹（无播放，但可随机播放）", () => Assert.Equal(
-            "随机播放 | 打开 | 标为已播放 | 加入收藏 | 加入集合 | 加入播放列表… | 编辑元数据 | 修改图片 | 刷新元数据 | 重新扫描媒体库 | 删除媒体",
+            "随机播放 | 打开 | 加入集合 | 加入播放列表… | 删除媒体 | 编辑元数据 | 修改图片 | 刷新元数据",
             Labels(Item(EmbyItemType.Folder))));
 
         Test("Jellyfin 菜单矩阵：播放列表", () => Assert.Equal(
-            "随机播放 | 打开 | 标为已播放 | 加入收藏 | 加入集合 | 加入播放列表… | 编辑元数据 | 修改图片 | 刷新元数据 | 重新扫描媒体库 | 删除",
+            "随机播放 | 打开 | 加入集合 | 加入播放列表… | 删除 | 编辑元数据 | 修改图片 | 刷新元数据",
             Labels(Item(EmbyItemType.Playlist))));
 
         Test("Jellyfin 菜单矩阵：视频媒体库卡片", () => Assert.Equal(
-            "播放 | 随机播放 | 打开 | 加入播放列表… | 编辑元数据 | 修改图片 | 刷新元数据 | 重新扫描媒体库",
+            "播放 | 随机播放 | 打开 | 加入播放列表… | 编辑元数据 | 修改图片 | 刷新元数据",
             Labels(Item(EmbyItemType.CollectionFolder, collectionType: "movies"))));
 
         Test("Jellyfin 菜单矩阵：音乐、合集与播放列表媒体库", () =>
         {
-            Assert.Equal("打开 | 编辑元数据 | 修改图片 | 刷新元数据 | 重新扫描媒体库",
+            Assert.Equal("打开 | 编辑元数据 | 修改图片 | 刷新元数据",
                 Labels(Item(EmbyItemType.CollectionFolder, collectionType: "music")));
             // jellyfin-web canRefreshMetadata 只排除 livetv，合集库（boxsets）仍可刷新和重扫。
-            Assert.Equal("打开 | 编辑元数据 | 修改图片 | 刷新元数据 | 重新扫描媒体库",
+            Assert.Equal("打开 | 编辑元数据 | 修改图片 | 刷新元数据",
                 Labels(Item(EmbyItemType.CollectionFolder, collectionType: "boxsets")));
-            Assert.Equal("打开 | 编辑元数据 | 修改图片 | 刷新元数据 | 重新扫描媒体库",
+            Assert.Equal("打开 | 编辑元数据 | 修改图片 | 刷新元数据",
                 Labels(Item(EmbyItemType.CollectionFolder, collectionType: "playlists")));
         });
 
@@ -105,14 +106,14 @@ internal static class JellyfinMenuMatrixTests
             Labels(Item(EmbyItemType.CollectionFolder, collectionType: "livetv"))));
 
         Test("Jellyfin 菜单矩阵：演职人员", () => Assert.Equal(
-            "打开 | 加入收藏 | 编辑元数据 | 修改照片 | 刮削元数据 | 刷新元数据",
+            "打开 | 编辑元数据 | 修改照片 | 刮削元数据 | 刷新元数据",
             Labels(Item(EmbyItemType.Person))));
 
         Test("Jellyfin 菜单矩阵：音乐与图书", () =>
         {
-            Assert.Equal("打开 | 标为已播放 | 加入收藏 | 加入播放列表… | 编辑元数据 | 修改图片 | 刷新元数据 | 重新扫描媒体库 | 删除媒体",
+            Assert.Equal("打开 | 加入播放列表… | 删除媒体 | 编辑元数据 | 修改图片 | 刷新元数据",
                 Labels(Item(EmbyItemType.Audio, "Audio")));
-            Assert.Equal("打开 | 标为已播放 | 加入收藏 | 加入集合 | 加入播放列表… | 编辑元数据 | 修改图片 | 刮削元数据 | 刷新元数据 | 重新扫描媒体库 | 删除媒体",
+            Assert.Equal("打开 | 加入集合 | 加入播放列表… | 删除媒体 | 编辑元数据 | 修改图片 | 刮削元数据 | 刷新元数据",
                 Labels(Item(EmbyItemType.Book, "Book")));
         });
 
@@ -125,21 +126,19 @@ internal static class JellyfinMenuMatrixTests
             Assert.True(ItemMenu.Allows(ItemCommand.MoreMediaInfo, default, Jellyfin12, series));
         });
 
-        Test("Jellyfin 菜单矩阵：已看、收藏与续播状态的标为文案", () =>
+        Test("Jellyfin 菜单矩阵：已看、收藏与断点均不向更多菜单插行", () =>
         {
-            var played = Movie();
-            played.UserData = new EmbyUserData { Played = true, IsFavorite = true };
-            var labels = Labels(played);
-            Assert.Contains("标为未播放", labels);
-            Assert.False(labels.Contains("标为已播放", StringComparison.Ordinal));
-            Assert.Contains("取消收藏", labels);
-            Assert.False(labels.Contains("加入收藏", StringComparison.Ordinal));
-
-            var resuming = Movie();
-            resuming.UserData = new EmbyUserData { PlaybackPositionTicks = 120_000_000, PlayedPercentage = 25 };
-            var resumingLabels = Labels(resuming);
-            Assert.Contains("标为已播放", resumingLabels);
-            Assert.Contains("标为未播放", resumingLabels);
+            foreach (var profile in new[] { Jellyfin10, Jellyfin12 })
+            {
+                var movie = Movie();
+                var expected = Labels(movie, profile);
+                movie.UserData = new EmbyUserData { Played = true, IsFavorite = true };
+                Assert.Equal(expected, Labels(movie, profile));
+                movie.UserData = new EmbyUserData { PlaybackPositionTicks = 120_000_000, PlayedPercentage = 25 };
+                Assert.Equal(expected, Labels(movie, profile));
+                Assert.False(ItemMenu.For(movie, profile).Any(row => row.Command is ItemCommand.MarkPlayed
+                    or ItemCommand.MarkUnplayed or ItemCommand.Favorite or ItemCommand.Unfavorite));
+            }
         });
 
         Test("Jellyfin 菜单矩阵：每个条目的可见行都通过 Allows 与 Supports，分隔线不重不漏", () =>
@@ -204,10 +203,10 @@ internal static class JellyfinMenuMatrixTests
 
     private static void RegisterPermissions()
     {
-        Test("Jellyfin 权限：非管理员收起编辑、图片、识别、刷新与扫库，保留用户状态与媒体操作", () =>
+        Test("Jellyfin 权限：非管理员收起编辑、图片、识别、刷新与扫库，保留获准的媒体操作", () =>
         {
             var labels = Labels(Movie(), permissions: new ItemMenuPermissions(IsAdministrator: false));
-            Assert.Equal("播放 | 从这里开始播放 | 详细信息 | 标为已播放 | 加入收藏 | 加入播放列表… | 下载 | 修改字幕 | 媒体信息 | 删除媒体", labels);
+            Assert.Equal("播放 | 从这里开始播放 | 详细信息 | 加入播放列表… | 下载 | 删除媒体 | 修改字幕 | 媒体信息", labels);
         });
 
         Test("Jellyfin 权限：字幕管理关闭且非管理员时收起修改字幕，开启或管理员保留", () =>
@@ -253,6 +252,22 @@ internal static class JellyfinMenuMatrixTests
             series.CanDownload = false;
             Assert.Contains("全部下载", Labels(series));
             Assert.True(ItemMenu.Allows(ItemCommand.DownloadAll, default, Jellyfin12, series));
+        });
+
+        Test("Jellyfin 单文件：未返回逐项授权时，菜单与迟到点击均不能下载或删除", () =>
+        {
+            foreach (var version in new[] { Jellyfin10, Jellyfin12 })
+            {
+                var movie = Movie();
+                movie.CanDelete = movie.CanDownload = null;
+                var permissions = new ItemMenuPermissions(IsAdministrator: true, CanDownload: true, CanDeleteContent: true);
+                var menu = ItemMenu.For(movie, version, permissions: permissions);
+                foreach (var command in new[] { ItemCommand.Delete, ItemCommand.Download })
+                {
+                    Assert.False(menu.Any(row => row.Command == command));
+                    Assert.False(ItemMenu.Allows(command, permissions, version, movie));
+                }
+            }
         });
 
         Test("Jellyfin 权限：逐项 CanDelete 与删除策略共同决定删除", () =>

@@ -7,15 +7,61 @@ using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Shell.Interop;
 using Momoka.Shell.Localization;
-using Momoka.Translation;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
+using Momoka.Translation;
+using VirtualKey = Windows.System.VirtualKey;
 
 namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
     private readonly List<Window> _shortcutProbeWindows = [];
+
+    // 只在真实按键旅程开始前借用既有文字聚焦行程。后续失焦由按键入口拒绝，不再抢回前台。
+    private async Task FocusShortcutWindowAsync()
+    {
+        var window = _window!;
+        var before = Native.GetForegroundWindow();
+        Native.GetWindowThreadProcessId(before, out var beforeProcess);
+        var label = new TextBlock
+        {
+            Name = "ShortcutFocusTarget",
+            Text = "快捷键输入检查",
+            IsTextSelectionEnabled = false,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(24, 64, 0, 0)
+        };
+        var pointer = new ShellProbePointer(window.Handle);
+        var stage = "host";
+        try
+        {
+            Require(IsBrowsePointerHost(), "快捷键真实输入需要主屏可见的匿名探针窗口");
+            _root.Children.Add(label);
+            await LayoutAsync(label);
+            stage = "focus";
+            await FocusPointerWindowAsync(pointer, label);
+            stage = "confirm";
+            Require(pointer.PinAfterFocus() && pointer.CheckPosition()
+                && Native.GetForegroundWindow() == window.Handle, "快捷键初始前台或指针起点不稳定");
+            stage = "ready";
+        }
+        finally
+        {
+            try { pointer.Dispose(); }
+            finally
+            {
+                _root.Children.Remove(label);
+                var after = Native.GetForegroundWindow();
+                Native.GetWindowThreadProcessId(after, out var afterProcess);
+                File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "shortcut-focus.txt"),
+                    $"stage={stage} target={window.Handle:X} before={before:X} beforePid={beforeProcess} " +
+                    $"after={after:X} afterPid={afterProcess} probePid={Environment.ProcessId} " +
+                    $"restored={pointer.Restored} interruption={pointer.Interruption ?? "none"}\n");
+            }
+        }
+    }
 
     private async Task SettingsShortcutSearchAsync(int width)
     {
@@ -87,7 +133,7 @@ internal sealed partial class ShellNavigationProbe
                 + $"搜索框={searchBounds}；缩放={scale}；搜索框左右上缘均命中客户区。\n");
             int Hit(int x, int y) => (int)(long)Native.SendMessage(handle, Native.WmNcHitTest, IntPtr.Zero,
                 new IntPtr(((y & 0xFFFF) << 16) | (x & 0xFFFF)));
-            // 2026-11-24 用户令「给设置中的快捷键页面分区」：这一页不再是一张卡，按动作归组排成十三张；下列检查
+            // 2026-11-24 用户令「给设置中的快捷键页面分区」：这一页不再是一张卡，按动作归组排成十四张；下列检查
             // 一律按「所有分区的行」合计来数，免得把分区变化当成丢行。
             var shortcutCards = page.ViewModel.Sections.Where(section => section.Category == "快捷键").ToList();
             var allRows = shortcutCards.SelectMany(section => section.Rows).ToList();
@@ -97,7 +143,7 @@ internal sealed partial class ShellNavigationProbe
             var clear = Get<Button>(page, "ClearShortcutSearchButton");
             Require(originalRows.Count == ShortcutCatalog.Actions.Count, "初始快捷键目录不完整");
             Require(allRows.Count == originalRows.Count + 7, "可改动作之外应只有六行附注和恢复入口");
-            Require(shortcutCards.Count == 13, $"快捷键页应当分十三张卡，实际 {shortcutCards.Count} 张");
+            Require(shortcutCards.Count == 14, $"快捷键页应当分十四张卡，实际 {shortcutCards.Count} 张");
             Require(originalRows[ShortcutCatalog.ExitPlayback].ComboText == "Esc", "退出全屏／退出播放的可改行缺失或默认键不对");
             var notice = originalRows[ShortcutCatalog.DismissNotice];
             Require(notice.ComboText == "Esc" && notice.Label == "关闭提示", "关闭提示的可改行缺失或默认键不对");
@@ -249,10 +295,13 @@ internal sealed partial class ShellNavigationProbe
                 Require(at.X >= -1 && at.X + chip.ActualWidth <= filters.ActualWidth + 1 && chip.ActualHeight >= 32,
                     $"标签被裁切 {chip.Content}，尺寸 {chip.ActualWidth}×{chip.ActualHeight}");
             }
+            // 浏览导航接在原有动作分组之后；从当前第一行进入，核对筛选栏到播放动作的真实边界。
+            var firstShortcut = Shown().First();
+            Require(firstShortcut.Id == "toggle-pause", "完整快捷键列表没有保留播放动作首项");
             await CheckTabOrderAsync(Descendants(page).OfType<ShortcutCaptureBox>()
-                .Single(box => ReferenceEquals(box.DataContext, originalRows["toggle-pause"])), filtered: false);
+                .Single(box => ReferenceEquals(box.DataContext, firstShortcut)), filtered: false);
             await FilterAsync("字幕");
-            Require(Shown().Count() == 17 && Shown().All(x => shortcutCards.Single(c => c.Title == "字幕").Rows.Contains(x)), "分区未缩小范围");
+            Require(Shown().Count() == 18 && Shown().All(x => shortcutCards.Single(c => c.Title == "字幕").Rows.Contains(x)), "分区未缩小范围");
             await QueryAsync("Alt + [");
             Require(Shown().Single().Id == "subtitle-scale-down", "分类和按键没有取交集");
             var subtitleRows = Descendants(page).OfType<ItemsControl>().Single(control => control.Name == "SettingsRowsList"
@@ -266,10 +315,25 @@ internal sealed partial class ShellNavigationProbe
             await FilterAsync("播放与进度");
             Require(!Shown().Any() && !AllRows().Contains(originalRows["seek-forward"])
                 && page.ViewModel.ShortcutSearchSummary.StartsWith("找到 0 项", StringComparison.Ordinal), "空交集仍保留动作");
-            Require(editor.Focus(FocusState.Keyboard), "快捷键搜索框无法获取键盘焦点");
-            await LayoutAsync(page);
+            // 切换分区后模板可能重建。只申请一次焦点，等实际编辑框和清空按钮都就绪。
+            editor = Descendants(search).OfType<TextBox>().Single();
             var clearText = Descendants(editor).OfType<Button>().Single(b => b.Name == "DeleteButton");
-            Require(clearText.Visibility == Visibility.Visible && clearText.ActualWidth > 0, "输入后未提供清空文本按钮");
+            bool ClearTextReady() => Native.GetForegroundWindow() == handle
+                && ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), editor)
+                && editor.Text == "Alt + [" && search.Text == editor.Text && page.ViewModel.ShortcutSearchQuery == editor.Text
+                && clearText.IsLoaded && clearText.IsEnabled && clearText.Visibility == Visibility.Visible
+                && clearText.ActualWidth > 0 && clearText.ActualHeight > 0;
+            Require(!ClearTextReady(), "分类持有焦点时误判为可清空文字");
+            Require(editor.Focus(FocusState.Keyboard), "快捷键搜索框无法获取键盘焦点");
+            try { await UntilAsync(ClearTextReady); }
+            catch (TimeoutException error)
+            {
+                var state = $"清空文本按钮未就绪：宽{width}，前台={Native.GetForegroundWindow() == handle}，焦点={editor.FocusState}，"
+                    + $"输入长度={editor.Text.Length}/{search.Text.Length}/{page.ViewModel.ShortcutSearchQuery.Length}，"
+                    + $"按钮={clearText.Visibility}/{clearText.IsEnabled}，尺寸={clearText.ActualWidth}×{clearText.ActualHeight}";
+                await SaveReturnFrameAsync(page, $"settings-shortcut-clear-timeout-{width}-render.png");
+                throw new TimeoutException(state, error);
+            }
             ((IInvokeProvider)new ButtonAutomationPeer(clearText).GetPattern(PatternInterface.Invoke)).Invoke();
             await UntilAsync(() => search.Text.Length == 0 && page.ViewModel.ShortcutSearchQuery.Length == 0);
             Require(Shown().Count() == 12 && AllRows().Count == 19, "清空文字应保留分类及全部从属参数");
@@ -350,8 +414,8 @@ internal sealed partial class ShellNavigationProbe
             Require(Shown().Single().Id == ShortcutCatalog.DismissSkip && AllRows().Count == 2,
                 "Del 搜索应命中关闭跳过提示的可改行与恢复入口");
             await QueryAsync("回车");
-            Require(Shown().Single().Id == ShortcutCatalog.TakeSkip && AllRows().Count == 2,
-                "回车搜索应命中确认跳过的可改行与恢复入口");
+            Require(Shown().Select(row => row.Id).SequenceEqual(["browse-play", ShortcutCatalog.TakeSkip]) && AllRows().Count == 3,
+                "回车搜索应同时命中详情播放、确认跳过与恢复入口");
             await QueryAsync("未设置");
             Require(Shown().Single().Id == "video-pan-left", "未设置搜索未显示解绑动作");
             await QueryAsync("Esc");
@@ -395,7 +459,7 @@ internal sealed partial class ShellNavigationProbe
             await QueryAsync("Del");
             Require(!Shown().Any(), "提示动作改绑后仍能用旧 Del 找到");
             await QueryAsync("回车");
-            Require(!Shown().Any(), "提示动作改绑后仍能用旧回车找到");
+            Require(Shown().Single().Id == "browse-play", "改绑确认跳过后，回车应只命中详情播放");
 
             await QueryAsync("→");
             var forward = originalRows["seek-forward"];
@@ -436,7 +500,7 @@ internal sealed partial class ShellNavigationProbe
             await QueryAsync("→");
             Require(!Shown().Contains(forward), "清除快进后仍按默认方向键命中");
             await QueryAsync("默认 →");
-            Require(Shown().Single() == forward && ForwardBox().Combo == "未设置" && AllRows().OfType<SettingNumberRow>().Count() == 2,
+            Require(Shown().SequenceEqual([forward]) && ForwardBox().Combo == "未设置" && AllRows().OfType<SettingNumberRow>().Count() == 2,
                 "明确查询默认按键说明时，未一起显示未绑定的快进及两个从属参数");
 
             await QueryAsync("zzzz-not-a-shortcut");
@@ -463,7 +527,7 @@ internal sealed partial class ShellNavigationProbe
 
             await FilterAsync("弹幕");
             await QueryAsync("弹幕");
-            Require(Shown().Count() == 4, "新增弹幕归零动作缺失");
+            Require(Shown().Count() == 5 && Shown().Any(row => row.Id == "open-danmaku-menu"), "弹幕设置入口缺失");
             async Task ToggleDanmakuAsync(bool expected)
             {
                 await LayoutSettingsAsync(page, "弹幕");
@@ -476,21 +540,21 @@ internal sealed partial class ShellNavigationProbe
             }
             await ToggleDanmakuAsync(false);
             Require(Chips().All(x => !Equals(x.Content, "弹幕")) && Chips().First().IsChecked == true, "失效分类未收起");
-            Require(!Shown().Any() && search.Text == "弹幕" && summary.Text == $"找到 0 项 · 共 {originalRows.Count - 4} 个可改快捷键",
+            Require(!Shown().Any() && search.Text == "弹幕" && summary.Text == $"找到 0 项 · 共 {originalRows.Count - 5} 个可改快捷键",
                 "隐藏弹幕动作时搜索词或可改动作总数错误");
             await SaveShortcutScreenAsync($"settings-shortcut-search-unavailable-{width}-screen.png");
             await ToggleDanmakuAsync(true);
             Require(Chips().Single(x => x.IsChecked == true).Content as string == "弹幕", "恢复能力后未回到选中的分区");
-            Require(Shown().Count() == 4 && fixture.Settings.Shortcuts.Bindings["toggle-pause"] == "Ctrl+F8"
+            Require(Shown().Count() == 5 && fixture.Settings.Shortcuts.Bindings["toggle-pause"] == "Ctrl+F8"
                 && Shown().Single(row => row.Id == "toggle-danmaku").ComboText == "小键盘 +"
-                && summary.Text == $"找到 4 项 · 共 {originalRows.Count} 个可改快捷键", "恢复可用性丢了动作或改绑偏好");
+                && summary.Text == $"找到 5 项 · 共 {originalRows.Count} 个可改快捷键", "恢复可用性丢了动作或改绑偏好");
             await SaveShortcutScreenAsync($"settings-shortcut-search-available-{width}-screen.png");
             page.SelectedCategory = "播放行为";
             await LayoutAsync(page);
             Require(page.ViewModel.ShortcutSearchVisibility == Visibility.Collapsed, "快捷键搜索漏到其他分类");
             page.SelectedCategory = "快捷键";
             await LayoutAsync(page);
-            Require(search.Text == "弹幕" && Shown().Count() == 4, "切换分类后搜索状态没有保留");
+            Require(search.Text == "弹幕" && Shown().Count() == 5, "切换分类后搜索状态没有保留");
 
             // 前一段故意验证「弹幕」分区跨页保留。换到音量和窗口动作前，用真实按钮同时清空分区和文字。
             ((IInvokeProvider)new ButtonAutomationPeer(clear).GetPattern(PatternInterface.Invoke)).Invoke();
@@ -502,7 +566,7 @@ internal sealed partial class ShellNavigationProbe
             // 重新进入仍保留弹幕分区。先验证交集，再从真实分区按钮回到全部动作。
             await FilterAsync("弹幕");
             await QueryAsync("弹幕");
-            Require(Shown().Count() == 4, "清除后未能重新进入弹幕分区");
+            Require(Shown().Count() == 5, "清除后未能重新进入弹幕分区");
             await QueryAsync("静音");
             Require(!Shown().Any(), "弹幕分区不应命中静音");
             await FilterAsync("全部");
@@ -698,7 +762,7 @@ internal sealed partial class ShellNavigationProbe
                 var input = Descendants(search).OfType<TextBox>().Single();
                 input.Text = text;
                 await UntilAsync(() => search.Text == text && page.ViewModel.ShortcutSearchQuery == text);
-                await LayoutAsync(page);
+                await LayoutSettingsAsync(page);
             }
         }
         finally
@@ -785,11 +849,12 @@ internal sealed partial class ShellNavigationProbe
             var y = glyph.Y + glyph.Height / 2;
             File.AppendAllText(log, $"{state} {box.Name} outer={Bounds(box, page)} frame={Bounds(frame, box)} "
                 + $"fill={Color(frame.Background)} stroke={Color(frame.BorderBrush)} thickness={frame.BorderThickness} "
-                + $"padding={input.Padding} radius={frame.CornerRadius} glyphCenter={x:0.##},{y:0.##} font={input.FontSize} "
+                + $"padding={input.Padding} align={box.VerticalContentAlignment} radius={frame.CornerRadius} glyphCenter={x:0.##},{y:0.##} font={input.FontSize} "
                 + $"focus={input.FocusState} length={input.Text.Length} suggestions={box.IsSuggestionListOpen}\n");
             Check(box.MinHeight == 36 && box.MinWidth == 0 && box.ActualHeight >= 35.5 && frame.ActualHeight > 0
-                && input.Padding == new Thickness(32, 6, 8, 6) && frame.CornerRadius == new CornerRadius(10),
-                state + box.Name + " 没有采用快捷键搜索的尺寸、文字留白和圆角");
+                && box.VerticalContentAlignment == VerticalAlignment.Center && input.Padding == new Thickness(32, 0, 8, 0)
+                && frame.CornerRadius == new CornerRadius(10),
+                state + box.Name + " 没有采用快捷键搜索的尺寸、居中、文字留白和圆角");
             Check(icon.Glyph == "\uE721" && PanelVisible(icon) && Same(x, 16) && Same(y, box.ActualHeight / 2),
                 state + box.Name + " 放大镜没有对齐左侧 32 DIP 图标槽");
         }
@@ -998,6 +1063,9 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Settings.Mpv.Pipeline = VideoPipelineKind.Integrated;
+        fixture.Settings.Mpv.Backend = MpvBackendKind.BuiltInLibMpv;
+        fixture.Settings.Danmaku.Enabled = true;
+        fixture.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "player-shortcuts"));
         paths.EnsureCreated();
         using var client = new DandanPlayClient(fixture.Settings, Path.Combine(paths.Root, "cache"), new RejectNetwork());
@@ -1062,6 +1130,9 @@ internal sealed partial class ShellNavigationProbe
             Require(vm.RunAdditionalShortcut("audio-delay-reset"), "音频归零没有处理器");
             await UntilAsync(() => handle.Commands.Contains("set|audio-delay|0"));
 
+            // 先走普通播放画面的实键路径，避免右键多级菜单收起时异步恢复焦点。
+            await CheckSelectionMenuShortcutsAsync();
+            SetTracks([video, audio, ass, pgs with { Selected = false }, second]);
             // 展开菜单取证需要临时置顶，不能影响随后复用主窗口的播放用例。
             var wasTopMost = _window!.TopMost;
             try { await CheckDynamicMenusAsync(); }
@@ -1106,6 +1177,374 @@ internal sealed partial class ShellNavigationProbe
         {
             Field(vm, "<Tracks>k__BackingField", value);
             handle.Tracks = value;
+        }
+
+        async Task CheckSelectionMenuShortcutsAsync()
+        {
+            var subtitleMenu = Get<MenuFlyout>(page, "SubtitleMenu");
+            var episodeMenu = Get<MenuFlyout>(page, "EpisodeMenu");
+            var bindings = fixture.Settings.Shortcuts.Bindings;
+            var originalBindings = new Dictionary<string, string>(bindings, StringComparer.Ordinal);
+            var originalEpisodes = vm.Episodes;
+            var originalEpisodeControls = vm.EpisodeControlsVisible;
+            var originalTopmost = _window!.TopMost;
+            var originalPicture = handle.PictureInHostWindow;
+            var evidence = new List<string>();
+            // IsOpen 可早于 Closed 变为 false，等播放器重新接收按键后再开始下一步。
+            var acceptsKeys = typeof(PlayerPage).GetProperty("CanHandlePlaybackShortcuts",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            bool PlayerAcceptsKeys() => acceptsKeys.GetValue(page) is true;
+            var received = new List<string>();
+            Microsoft.UI.Xaml.Input.KeyEventHandler observer = ObserveKey;
+            void ObserveKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
+            {
+                if (args.Key is Windows.System.VirtualKey.J or Windows.System.VirtualKey.P or Windows.System.VirtualKey.F22 or Windows.System.VirtualKey.F23)
+                    received.Add($"{args.Key}/ctrl={Native.CtrlHeld}/handled={args.Handled}");
+            }
+
+            async Task FocusPlayerAsync()
+            {
+                // 首次点按聚焦时，岛可能晚一拍才把焦点还给滚动容器。先等这一帧，再聚焦本窗播放页。
+                await WaitForDiagnosticsFrameAsync();
+                Require(Native.GetForegroundWindow() == _window.Handle && page.Focus(FocusState.Keyboard), "播放画面无法取得前台键盘焦点");
+                await LayoutAsync(page);
+                if (received.Count == 0 && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(page.XamlRoot) is ScrollViewer)
+                {
+                    Require(Native.GetForegroundWindow() == _window.Handle && page.Focus(FocusState.Keyboard), "初次聚焦后播放页失去焦点");
+                    await LayoutAsync(page);
+                }
+                await WaitForSelectionAsync(() => ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(page.XamlRoot), page)
+                    && PlayerAcceptsKeys());
+            }
+
+            async Task WaitForSelectionAsync(Func<bool> ready,
+                [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(ready))] string? expected = null)
+            {
+                try { await UntilAsync(ready); }
+                catch (TimeoutException error)
+                {
+                    var focus = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(page.XamlRoot)?.GetType().Name;
+                    throw new TimeoutException($"播放菜单未达到 {expected}，焦点={focus}，字幕={subtitleMenu.IsOpen}，选集={episodeMenu.IsOpen}，" +
+                        $"可接收按键={PlayerAcceptsKeys()}，前台={Native.GetForegroundWindow() == _window.Handle}，命令数={handle.Commands.Count}，" +
+                        $"内嵌={vm.PictureInHostWindow}，按键={string.Join(',', received)}，字幕行数={subtitleMenu.Items.Count}，选集行数={episodeMenu.Items.Count}", error);
+                }
+            }
+
+            try
+            {
+                page.Visibility = Visibility.Visible;
+                vm.EpisodeControlsVisible = true;
+                Field(vm, "<Episodes>k__BackingField", new Momoka.Emby.EmbyItem[]
+                {
+                    new() { Id = "offline-episode-one", Name = "离线第 1 集", Type = Momoka.Emby.EmbyItemType.Episode, ParentIndexNumber = 1, IndexNumber = 1 },
+                    new() { Id = "offline-episode-two", Name = "离线第 2 集", Type = Momoka.Emby.EmbyItemType.Episode, ParentIndexNumber = 1, IndexNumber = 2 }
+                });
+                await LayoutAtClientSizeAsync(page, 1280, 820);
+                Native.ShowWindow(_window.Handle, Native.SwShow);
+                _window.TopMost = true;
+                await WaitForSelectionAsync(PlayerAcceptsKeys);
+                await FocusShortcutWindowAsync();
+                page.AddHandler(UIElement.PreviewKeyDownEvent, observer, true);
+                await FocusPlayerAsync();
+                await PressShortcutAsync(_window.Handle, Windows.System.VirtualKey.Control, Windows.System.VirtualKey.J);
+                await WaitForSelectionAsync(() => subtitleMenu.IsOpen);
+                Require(subtitleMenu.Items.OfType<RadioMenuFlyoutItem>().Count() == 4, "默认字幕快捷键未打开当前字幕选择器");
+                var before = handle.Commands.Count;
+                await PressShortcutAsync(_window.Handle, Windows.System.VirtualKey.Control, Windows.System.VirtualKey.P);
+                Require(subtitleMenu.IsOpen && !episodeMenu.IsOpen && handle.Commands.Count == before,
+                    "字幕选择菜单打开时选集快捷键穿透到播放器");
+                // 真实菜单行的 UIA Invoke 沿生产 SelectTrackAsync 写到匿名后端，不创建媒体或访问服务器。
+                var chosen = subtitleMenu.Items.OfType<RadioMenuFlyoutItem>().Single(row => Equals(row.Tag, pgs.Id));
+                ((IInvokeProvider)new MenuFlyoutItemAutomationPeer(chosen).GetPattern(PatternInterface.Invoke)).Invoke();
+                await WaitForSelectionAsync(() => handle.Commands.Skip(before).Contains("set|sid|4"));
+                subtitleMenu.Hide();
+                await WaitForSelectionAsync(() => !subtitleMenu.IsOpen && PlayerAcceptsKeys());
+                evidence.Add("Ctrl+J -> current subtitle picker -> real UIA row -> set sid=4; menu owns playback keys");
+
+                await FocusPlayerAsync();
+                await PressShortcutAsync(_window.Handle, Windows.System.VirtualKey.Control, Windows.System.VirtualKey.P);
+                await WaitForSelectionAsync(() => episodeMenu.IsOpen);
+                Require(episodeMenu.Items.OfType<RadioMenuFlyoutItem>().Select(row => row.Text)
+                    .SequenceEqual(vm.Episodes.Select(episode => $"{episode.EpisodeCode}  {episode.Name}")),
+                    "默认选集快捷键没有显示当前完整集列表");
+                await CompositionPlaybackProbe.SaveScreenAsync(_window,
+                    Path.Combine(_options.Paths.LogDirectory, "player-shortcut-episode-picker-screen.png"),
+                    validateEdges: false, allowOwnedPopups: true);
+                episodeMenu.Hide();
+                await WaitForSelectionAsync(() => !episodeMenu.IsOpen && PlayerAcceptsKeys());
+                await FocusPlayerAsync();
+                CheckKeypadGuide(vm, bindings);
+                await CheckShortcutGuideAsync(page);
+                await WaitForSelectionAsync(PlayerAcceptsKeys);
+                evidence.Add("F1 -> playback shortcut guide -> search and Ctrl+A -> F1 closes");
+                evidence.Add("Ctrl+P -> current episode picker; cancel keeps the current playback");
+                var textInput = new TextBox { Text = "离线输入", Width = 240, VerticalAlignment = VerticalAlignment.Top };
+                _root.Children.Add(textInput);
+                try
+                {
+                    await LayoutAsync(textInput);
+                    Require(textInput.Focus(FocusState.Keyboard), "文本输入无法取得焦点");
+                    await PressShortcutAsync(_window.Handle, Windows.System.VirtualKey.Control, Windows.System.VirtualKey.J);
+                    Require(!subtitleMenu.IsOpen && !episodeMenu.IsOpen && textInput.Text == "离线输入",
+                        "文本输入期间播放菜单快捷键抢走焦点");
+                    await PressShortcutAsync(_window.Handle, VirtualKey.Control, VirtualKey.A);
+                    Require(textInput.SelectedText == textInput.Text && !Get<MenuFlyout>(page, "AudioMenu").IsOpen,
+                        "Ctrl+A 没有留给文本框全选");
+                }
+                finally { _root.Children.Remove(textInput); }
+
+                vm.EpisodeControlsVisible = false;
+                await FocusPlayerAsync();
+                await PressShortcutAsync(_window.Handle, Windows.System.VirtualKey.Control, Windows.System.VirtualKey.P);
+                Require(!episodeMenu.IsOpen, "电影没有选集入口时快捷键仍打开集列表");
+                vm.EpisodeControlsVisible = true;
+                bindings["open-subtitle-menu"] = "F22";
+                bindings["open-episode-menu"] = "F23";
+                ShellPrefs.ApplyShortcuts();
+                await FocusPlayerAsync();
+                await PressShortcutAsync(_window.Handle, Windows.System.VirtualKey.Control, Windows.System.VirtualKey.J);
+                Require(!subtitleMenu.IsOpen, "改绑后旧字幕默认键仍然打开选择器");
+                await PressShortcutAsync(_window.Handle, Windows.System.VirtualKey.F22);
+                await WaitForSelectionAsync(() => subtitleMenu.IsOpen);
+                await CompositionPlaybackProbe.SaveScreenAsync(_window,
+                    Path.Combine(_options.Paths.LogDirectory, "player-shortcut-subtitle-picker-screen.png"),
+                    validateEdges: false, allowOwnedPopups: true);
+                subtitleMenu.Hide();
+                await WaitForSelectionAsync(() => !subtitleMenu.IsOpen && PlayerAcceptsKeys());
+                await FocusPlayerAsync();
+                var root = Get<Grid>(page, "Root");
+                var originalWidth = root.Width;
+                try
+                {
+                    root.Width = 480;
+                    await LayoutAsync(page);
+                    Require(Get<Button>(page, "EpisodeButton").Visibility == Visibility.Collapsed, "窄窗选集按钮应已收起");
+                    await PressShortcutAsync(_window.Handle, Windows.System.VirtualKey.F23);
+                    await WaitForSelectionAsync(() => episodeMenu.IsOpen);
+                    Require(episodeMenu.Items.OfType<RadioMenuFlyoutItem>().Count() == 2, "窄窗选集菜单未显示当前剧集");
+                }
+                finally { root.Width = originalWidth; }
+                episodeMenu.Hide();
+                await WaitForSelectionAsync(() => !episodeMenu.IsOpen && PlayerAcceptsKeys());
+                bindings["open-subtitle-menu"] = "";
+                ShellPrefs.ApplyShortcuts();
+                await FocusPlayerAsync();
+                await PressShortcutAsync(_window.Handle, Windows.System.VirtualKey.F22);
+                Require(!subtitleMenu.IsOpen, "字幕快捷键解绑后仍然有效");
+                evidence.Add("Rebind F22/F23 -> existing pickers; old default and cleared key inactive; movie episode picker inactive");
+
+                await CheckMorePickersAsync();
+
+                handle.PictureInHostWindow = false;
+                vm.EpisodeControlsVisible = true;
+                foreach (var (action, binding) in new[]
+                {
+                    ("open-subtitle-menu", "uosc/subtitles"),
+                    ("open-episode-menu", "uosc/momoka-ui-episodes")
+                })
+                {
+                    before = handle.Commands.Count;
+                    Call(vm, "OnVideoWindowMessage", new PlaybackUpdate<(string, string)>(playback.Generation,
+                        (VideoWindowContract.Shortcut, action)));
+                    await WaitForSelectionAsync(() => handle.Commands.Skip(before).Contains("script-binding|" + binding));
+                }
+                vm.EpisodeControlsVisible = false;
+                before = handle.Commands.Count;
+                Call(vm, "OnVideoWindowMessage", new PlaybackUpdate<(string, string)>(playback.Generation,
+                    (VideoWindowContract.Shortcut, "open-episode-menu")));
+                await LayoutAsync(page);
+                Require(!handle.Commands.Skip(before).Contains("script-binding|uosc/momoka-ui-episodes"),
+                    "独占电影没有选集入口时仍向 uosc 打开集列表");
+                const string guidePrefix = "script-message|momoka-shortcut-guide|";
+                before = handle.Commands.Count;
+                Call(vm, "OnVideoWindowMessage", new PlaybackUpdate<(string, string)>(playback.Generation,
+                    (VideoWindowContract.Shortcut, "open-shortcuts")));
+                await WaitForSelectionAsync(() => handle.Commands.Skip(before).Any(line => line.StartsWith(guidePrefix, StringComparison.Ordinal)));
+                CheckNativeGuideRows(handle.Commands.Skip(before).First(line => line.StartsWith(guidePrefix, StringComparison.Ordinal))[guidePrefix.Length..]);
+                evidence.Add("Native F1 -> active keys, unbound subtitle and unavailable episodes filtered");
+                evidence.Add("Native host shortcut contract -> existing uosc/subtitles and uosc/momoka-ui-episodes; movie guard preserved");
+                File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "player-selection-menu-shortcuts-evidence.txt"), evidence);
+            }
+            finally
+            {
+                page.RemoveHandler(UIElement.PreviewKeyDownEvent, observer);
+                subtitleMenu.Hide();
+                episodeMenu.Hide();
+                handle.PictureInHostWindow = originalPicture;
+                vm.EpisodeControlsVisible = originalEpisodeControls;
+                Field(vm, "<Episodes>k__BackingField", originalEpisodes);
+                bindings.Clear();
+                foreach (var pair in originalBindings) bindings[pair.Key] = pair.Value;
+                ShellPrefs.ApplyShortcuts();
+                _window.TopMost = originalTopmost;
+            }
+
+            async Task CheckMorePickersAsync()
+            {
+                var scope = fixture.Session.Capture();
+                var film = scope.Bind(new Momoka.Emby.EmbyItem
+                {
+                    Id = "offline-film",
+                    Name = "离线电影",
+                    Type = Momoka.Emby.EmbyItemType.Movie,
+                    MediaSources = [new() { Id = "standard", Name = "标准版" }, new() { Id = "extended", Name = "加长版" }]
+                });
+                var audioMenu = Get<MenuFlyout>(page, "AudioMenu");
+                var chapterMenu = Get<MenuFlyout>(page, "ChapterMenu");
+                var versionMenu = Get<MenuFlyout>(page, "VersionMenu");
+                var speedMenu = Get<MenuFlyout>(page, "_speedMenu");
+                var originalSpeed = vm.SpeedValue;
+                var originalStatus = vm.Status;
+                var originalTracks = vm.Tracks;
+                var queue = Get<SessionPlaybackQueue>(vm, "_sessionQueue");
+                var queueRequests = 0;
+                Task? managing = null;
+                void ShowQueue()
+                {
+                    queueRequests++;
+                    if (vm.PictureInHostWindow) managing = page.ShowQueueManagementAsync(_root.XamlRoot);
+                }
+                vm.QueueManagementRequested += ShowQueue;
+                try
+                {
+                    Field(vm, "_activeIntent", Get<StartIntent>(vm, "_startIntent").Begin());
+                    Field(vm, "_nowPlaying", film);
+                    Field(vm, "_playbackScope", scope);
+                    queue.Begin();
+                    await PressAsync(VirtualKey.Q);
+                    await PressAsync(VirtualKey.B);
+                    await PressAsync(VirtualKey.C, ctrl: false);
+                    Require(queueRequests == 0 && !versionMenu.IsOpen && !chapterMenu.IsOpen,
+                        "没有可用版本、章节或待播项时打开了菜单");
+                    vm.CurrentItem = film;
+                    Call(vm, "ApplyStatus", handle.Status with { Chapters = [new(0, "起点"), new(350, "第二章")] });
+                    var dubbed = new MpvTrack(6, "audio", "chi", "中文配音", false, false) { Codec = "ac3", FfmpegIndex = 5 };
+                    SetTracks([.. originalTracks, dubbed]);
+                    await PressAsync(VirtualKey.A);
+                    await WaitForSelectionAsync(() => audioMenu.IsOpen && audioMenu.Items.Count == 2);
+                    await CaptureAsync("audio");
+                    var track = audioMenu.Items.OfType<RadioMenuFlyoutItem>().Single(row => Equals(row.Tag, dubbed.Id));
+                    new MenuFlyoutItemAutomationPeer(track).Invoke();
+                    await WaitForSelectionAsync(() => handle.Commands.Contains("set|aid|6"));
+                    await CloseAsync(audioMenu);
+                    await PressAsync(VirtualKey.C, ctrl: false);
+                    await WaitForSelectionAsync(() => chapterMenu.IsOpen && chapterMenu.Items.Count == 2);
+                    Require(chapterMenu.Items.OfType<RadioMenuFlyoutItem>().Last().Text.Contains("第二章", StringComparison.Ordinal),
+                        "章节选择器未显示当前章名");
+                    await CaptureAsync("chapter");
+                    await CloseAsync(chapterMenu);
+                    await PressAsync(VirtualKey.B);
+                    await WaitForSelectionAsync(() => versionMenu.IsOpen && versionMenu.Items.Count == 2);
+                    Require(versionMenu.Items.OfType<RadioMenuFlyoutItem>().Select(row => row.Tag).SequenceEqual(vm.Versions),
+                        "版本选择器未使用当前媒体源");
+                    await CaptureAsync("version");
+                    await CloseAsync(versionMenu);
+                    await PressAsync(VirtualKey.M);
+                    await WaitForSelectionAsync(() => Get<Flyout?>(page, "_danmakuFlyout") is
+                    { IsOpen: true, Content: DanmakuPanel { IsLoaded: true } });
+                    await CaptureAsync("danmaku");
+                    await CloseAsync(Get<Flyout>(page, "_danmakuFlyout"));
+
+                    vm.SetSpeed(1.25, notice: false);
+                    await PressAsync(VirtualKey.E);
+                    await WaitForSelectionAsync(() => speedMenu.IsOpen && speedMenu.Items.OfType<RadioMenuFlyoutItem>()
+                        .Any(row => row.IsChecked && Equals(row.Tag, 1.25)));
+                    await CaptureAsync("speed");
+                    var faster = speedMenu.Items.OfType<RadioMenuFlyoutItem>().Single(row => Equals(row.Tag, 1.5));
+                    Require(faster.Focus(FocusState.Keyboard) && vm.SpeedValue == 1.25, "仅移动焦点就改动了速度");
+                    await PressShortcutAsync(_window.Handle, VirtualKey.Enter);
+                    await WaitForSelectionAsync(() => vm.SpeedValue == 1.5 && handle.Numbers.GetValueOrDefault("speed") == 1.5);
+                    await CloseAsync(speedMenu);
+
+                    Require(vm.Queue(scope.Bind(new Momoka.Emby.EmbyItem { Id = "pending", Name = "下一部", Type = Momoka.Emby.EmbyItemType.Movie }),
+                        next: false), "匿名待播项未能入队");
+                    await PressAsync(VirtualKey.Q);
+                    await WaitForSelectionAsync(() => DialogsFor(_root.XamlRoot).Length == 1);
+                    var dialog = DialogsFor(_root.XamlRoot).Single();
+                    await WaitForSelectionAsync(() => Descendants(dialog).OfType<ListView>()
+                        .Any(list => list.Name == "VideoQueuePendingItems" && list.Items.Count == 1));
+                    await CaptureAsync("queue");
+                    dialog.Hide();
+                    await managing!;
+                    Require(queueRequests == 1 && vm.PendingQueue.Count == 1, "关闭待播管理器改变了队列");
+                    evidence.Add("Ctrl+A -> aid=6; C / Ctrl+B / Ctrl+M -> current chapters, versions and danmaku; Ctrl+E -> 1.5x; Ctrl+Q -> pending queue preserved");
+
+                    handle.PictureInHostWindow = false;
+                    foreach (var (action, binding) in new[]
+                    {
+                        ("open-audio-menu", "uosc/audio"), ("open-chapter-menu", "uosc/chapters"),
+                        ("open-version-menu", "uosc/momoka-ui-versions"), ("open-danmaku-menu", "uosc/momoka-ui-danmaku")
+                    })
+                    {
+                        var start = handle.Commands.Count;
+                        NativeMessage(VideoWindowContract.Shortcut, action);
+                        await WaitForSelectionAsync(() => handle.Commands.Skip(start).Contains("script-binding|" + binding));
+                    }
+                    NativeMessage(VideoWindowContract.Shortcut, "open-queue-menu");
+                    await WaitForSelectionAsync(() => queueRequests == 2);
+                    var staleSpeed = await NativeSpeedRowAsync();
+                    var speed = await NativeSpeedRowAsync();
+                    NativeMessage(VideoWindowContract.MenuIndex, staleSpeed);
+                    await LayoutAsync(page);
+                    Require(vm.SpeedValue == 1.5, "独占播放器采用了上一次菜单的选择");
+                    NativeMessage(VideoWindowContract.MenuIndex, speed);
+                    await WaitForSelectionAsync(() => vm.SpeedValue == 1.75 && handle.Numbers.GetValueOrDefault("speed") == 1.75);
+                    vm.SetSpeed(1.5, notice: false);
+                    NativeMessage(VideoWindowContract.MenuIndex, speed);
+                    await LayoutAsync(page);
+                    Require(vm.SpeedValue == 1.5, "独占倍速选择被重复执行");
+                    evidence.Add("Native speed response consumed only once");
+                    evidence.Add("Native host resolves audio, chapter, version and danmaku bindings; pending queue request; stale speed rejected, fresh speed applied");
+                }
+                finally
+                {
+                    handle.PictureInHostWindow = originalPicture;
+                    vm.QueueManagementRequested -= ShowQueue;
+                    foreach (var dialog in DialogsFor(_root.XamlRoot)) dialog.Hide();
+                    foreach (var popup in new[] { audioMenu, chapterMenu, versionMenu, speedMenu }) popup.Hide();
+                    Get<Flyout?>(page, "_danmakuFlyout")?.Hide();
+                    queue.Clear();
+                    Field(vm, "_nowPlaying", null);
+                    Field(vm, "_playbackScope", null);
+                    vm.CurrentItem = null;
+                    Call(vm, "ApplyStatus", originalStatus with { Chapters = [] });
+                    vm.SetSpeed(originalSpeed, notice: false);
+                    SetTracks(originalTracks);
+                }
+
+                async Task PressAsync(VirtualKey key, bool ctrl = true)
+                {
+                    await FocusPlayerAsync();
+                    if (ctrl) await PressShortcutAsync(_window.Handle, VirtualKey.Control, key);
+                    else await PressShortcutAsync(_window.Handle, key);
+                }
+
+                Task CaptureAsync(string name) => CompositionPlaybackProbe.SaveScreenAsync(_window,
+                    Path.Combine(_options.Paths.LogDirectory, $"player-shortcut-{name}-picker-screen.png"),
+                    validateEdges: false, allowOwnedPopups: true);
+
+                async Task CloseAsync(FlyoutBase popup)
+                {
+                    popup.Hide();
+                    await WaitForSelectionAsync(() => !popup.IsOpen && PlayerAcceptsKeys());
+                }
+
+                void NativeMessage(string key, string value) => Call(vm, "OnVideoWindowMessage",
+                    new PlaybackUpdate<(string, string)>(playback.Generation, (key, value)));
+
+                async Task<string> NativeSpeedRowAsync()
+                {
+                    const string prefix = "script-message|open-menu|";
+                    var start = handle.Commands.Count;
+                    NativeMessage(VideoWindowContract.Shortcut, "open-speed-menu");
+                    await WaitForSelectionAsync(() => handle.Commands.Skip(start).Any(line => line.StartsWith(prefix, StringComparison.Ordinal)));
+                    var json = handle.Commands.Skip(start).First(line => line.StartsWith(prefix, StringComparison.Ordinal))[prefix.Length..];
+                    using var document = System.Text.Json.JsonDocument.Parse(json);
+                    var items = document.RootElement.GetProperty("items").EnumerateArray();
+                    var row = items.Single(item => item.GetProperty("title").GetString() == "1.75×");
+                    return row.GetProperty("value").GetString()!.Split(' ')[^1];
+                }
+            }
         }
 
         async Task CheckNativeSeekInputAsync()
@@ -1472,7 +1911,14 @@ internal sealed partial class ShellNavigationProbe
             ("PinButton", "toggle-pin", "T", "Ctrl+F7", "Ctrl + F7"),
             ("MuteButton", "toggle-mute", "M", "Ctrl+F8", "Ctrl + F8"),
             ("PlayButton", "toggle-pause", UiText.Translate("空格"), "Ctrl+F9", "Ctrl + F9"),
-            ("FullscreenButton", "toggle-fullscreen", "F", "Ctrl+F10", "Ctrl + F10")
+            ("FullscreenButton", "toggle-fullscreen", "F", "Ctrl+F10", "Ctrl + F10"),
+            ("SubtitleButton", "open-subtitle-menu", "Ctrl + J", "Ctrl+F11", "Ctrl + F11"),
+            ("EpisodeButton", "open-episode-menu", "Ctrl + P", "Ctrl+F12", "Ctrl + F12"),
+            ("AudioButton", "open-audio-menu", "Ctrl + A", "Ctrl+F13", "Ctrl + F13"),
+            ("ChapterButton", "open-chapter-menu", "C", "Ctrl+F14", "Ctrl + F14"),
+            ("VersionButton", "open-version-menu", "Ctrl + B", "Ctrl+F15", "Ctrl + F15"),
+            ("DanmakuButton", "open-danmaku-menu", "Ctrl + M", "Ctrl+F16", "Ctrl + F16"),
+            ("SpeedButton", "open-speed-menu", "Ctrl + E", "Ctrl+F17", "Ctrl + F17")
         };
 
         try

@@ -128,7 +128,9 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("fnnas-toolbar-closed-1280-dark-screen.png");
 
             // 2. 排序浮层：四项字段顺序 + 统一原生浮层外观。
-            page.ShowSortMenu();
+            var sort = Get<Button>(page, "SortButton");
+            await CheckSortChevronAsync(sort, Get<FontIcon>(page, "SortChevron"));
+            InvokeButton(sort);
             await UntilAsync(() => OpenMenuPopups().Length > 0);
             await Task.Delay(100);
             await LayoutAsync(page);
@@ -137,6 +139,7 @@ internal sealed partial class ShellNavigationProbe
                 == "添加日期,发行日期,标题,评分",
                 "飞牛排序菜单顺序应为添加日期、发行日期、标题、评分");
             RequireMenuChrome("排序浮层");
+            await RequireChevronAsync(sort, true);
             await SaveProbeScreenAsync("fnnas-toolbar-sort-menu-1280-dark-screen.png", OpenMenuPopups());
             Get<Button>(page, "SortButton").Flyout?.Hide();
             await UntilAsync(() => OpenMenuPopups().Length == 0);
@@ -155,6 +158,7 @@ internal sealed partial class ShellNavigationProbe
                 && layoutList.Items.Cast<LayoutEntry>().Single(entry => entry.IsChecked).View == page.ViewModel.View,
                 "布局菜单应恰好勾选当前布局");
             RequireMenuChrome("布局浮层");
+            await RequireChevronAsync(Get<Button>(page, "FnNasLayoutButton"), true);
             await SaveProbeScreenAsync("fnnas-toolbar-layout-menu-1280-dark-screen.png", OpenMenuPopups());
             page.HideFnNasLayoutMenu();
             await UntilAsync(() => OpenMenuPopups().Length == 0);
@@ -182,6 +186,7 @@ internal sealed partial class ShellNavigationProbe
             await Task.Delay(100);
             await LayoutAsync(page);
             RequireFnNasToolbarCentered(page, "1280 筛选展开态");
+            await RequireChevronAsync(Get<Button>(page, "FilterButton"), true);
             var panel = Get<Border>(page, "FnNasFilterPanel");
             var panelBox = panel.TransformToVisual(page).TransformBounds(new(0, 0, panel.ActualWidth, panel.ActualHeight));
             Require(Math.Abs(panelBox.Width - 1040) <= 1,

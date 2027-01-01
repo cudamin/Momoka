@@ -57,6 +57,7 @@ public sealed partial class LibraryPage
     public void Release()
     {
         if (_released) return;
+        ItemMenuAvailability.Detach(this);
         EndSelectionImmediately();
         if (_session is { } batchSession)
         {
@@ -74,7 +75,11 @@ public sealed partial class LibraryPage
         ResetWallReveal();
         if (_moviePilot is { } moviePilot) moviePilot.AvailabilityChanged -= OnMoviePilotAvailabilityChanged;
         _moviePilot = null;
-        if (_settings is { } settings) settings.Settings.MoviePilot.AniBtChanged -= OnAniBtSettingChanged;
+        if (_settings is { } settings)
+        {
+            settings.Settings.MoviePilot.AniBtChanged -= OnSearchSettingsChanged;
+            settings.Settings.MoviePilot.ConnectionChanged -= OnSearchSettingsChanged;
+        }
         CancelTyping();
         DetachSearchTextBox();
         _navigation++;
@@ -142,7 +147,7 @@ public sealed partial class LibraryPage
             finally { _suppressSourceApply = false; }
             return;
         }
-        // 指针按下或方向键已经先记下这是用户自己的选择；来源标签加载后补发的那一次不算，不播淡入。
+        // 指针按下或方向键已经先记下用户选择；来源标签加载后补发的那一次不算，不播淡入。
         var chosen = _sourceChosen;
         _sourceChosen = true;
         _pinningSource = false;

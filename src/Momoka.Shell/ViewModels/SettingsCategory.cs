@@ -47,8 +47,6 @@ public sealed partial class SettingsCategoryGroup : ObservableObject, IEnumerabl
     /// <summary>可折叠的服务器组画带箭头的标题按钮。</summary>
     public Visibility CollapsibleHeaderVisibility => Collapsible ? Visibility.Visible : Visibility.Collapsed;
 
-    public string ChevronGlyph => IsExpanded ? "\uE70E" : "\uE70D";
-
     /// <summary>真正能打开的页面，不含分区标题。</summary>
     public IReadOnlyList<SettingsCategoryEntry> Entries => _entries;
 
@@ -74,7 +72,6 @@ public sealed partial class SettingsCategoryGroup : ObservableObject, IEnumerabl
 
     partial void OnIsExpandedChanged(bool value)
     {
-        OnPropertyChanged(nameof(ChevronGlyph));
         foreach (var row in _rows) row.RefreshExpansion();
     }
 

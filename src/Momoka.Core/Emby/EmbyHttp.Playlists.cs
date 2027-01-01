@@ -14,12 +14,12 @@ public sealed partial class EmbyHttp
 {
     internal async Task WritePlaylistAsync(HttpMethod method, Uri url, object? body, RequestContext context,
         CancellationToken cancellationToken, Action? confirmed) =>
-        await WritePlaylistForJsonAsync<object>(method, url, body, context, cancellationToken, confirmed,
-            readReceipt: false).ConfigureAwait(false);
+        await WriteForReceiptAsync<object>(method, url, body, context, cancellationToken, confirmed,
+            static () => new PlaylistWriteUncertainException(), readReceipt: false).ConfigureAwait(false);
 
     /// <summary>Success headers confirm the write; optional receipt IO never makes it retryable.</summary>
-    internal async Task<T?> WritePlaylistForJsonAsync<T>(HttpMethod method, Uri url, object? body, RequestContext context,
-        CancellationToken cancellationToken, Action? confirmed, bool readReceipt = true) where T : class
+    internal async Task<T?> WriteForReceiptAsync<T>(HttpMethod method, Uri url, object? body, RequestContext context,
+        CancellationToken cancellationToken, Action? confirmed, Func<Exception> uncertain, bool readReceipt = true) where T : class
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -32,7 +32,7 @@ public sealed partial class EmbyHttp
                 retainErrorStatus: true).ConfigureAwait(false);
             accepted = true;
             try { confirmed?.Invoke(); }
-            catch (Exception error) { Log.Debug(Category, $"播放列表回执通知失败（{error.GetType().Name}）"); }
+            catch (Exception error) { Log.Debug(Category, $"写入回执通知失败（{error.GetType().Name}）"); }
             if (!readReceipt || response.StatusCode == HttpStatusCode.NoContent) return null;
             try
             {
@@ -41,7 +41,7 @@ public sealed partial class EmbyHttp
             catch (Exception error) when (error is System.Text.Json.JsonException or NotSupportedException
                 or OperationCanceledException or HttpRequestException or IOException)
             {
-                Log.Debug(Category, $"播放列表写入已接受，附属回执不可读（{error.GetType().Name}）");
+                Log.Debug(Category, $"写入已接受，附属回执不可读（{error.GetType().Name}）");
             }
             return receipt;
         }
@@ -51,7 +51,7 @@ public sealed partial class EmbyHttp
         catch (Exception error) when (error is EmbyApiException or OperationCanceledException
             or HttpRequestException or IOException)
         {
-            throw new PlaylistWriteUncertainException();
+            throw uncertain();
         }
     }
 }

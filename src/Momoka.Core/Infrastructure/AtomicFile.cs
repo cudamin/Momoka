@@ -40,17 +40,12 @@ public static class AtomicFile
 
     private static void ReplaceWithBackup(string source, string destination, string backup)
     {
-        try
+        if (File.Exists(backup))
         {
-            File.Replace(source, destination, backup);
-        }
-        catch (IOException error) when (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 14393)
-            && error.HResult == unchecked((int)0x80070497) && File.Exists(backup))
-        {
-            // ReplaceFile deletes an existing backup with legacy semantics. A reader retained from
-            // an earlier save can therefore block the next save even though it shares Delete. Keep
-            // the old backup untouched until the primary commit succeeds, then publish its complete
-            // predecessor with the same reader-safe rename used for files without a backup.
+            // ReplaceFile deletes an existing backup with legacy semantics and, on newer Windows
+            // builds, can leave that backup inaccessible after rejecting a Delete-shared reader.
+            // Keep the old backup untouched until the primary commit succeeds, then publish its
+            // complete predecessor with the same reader-safe rename used for files without a backup.
             using var backupLease = OpenForRename(backup);
             var attributes = File.GetAttributes(backup);
             if ((attributes & FileAttributes.ReadOnly) != 0)
@@ -60,8 +55,10 @@ public static class AtomicFile
 
             // Requesting DELETE before committing the primary also rejects existing readers that
             // deny Delete sharing and stops new such readers from racing the backup publication.
-            CommitWithIsolatedBackup(source, destination, backup, MoveCompletedFile);
+            CommitWithIsolatedBackup(source, destination, backup, ReplaceByMoveAside);
+            return;
         }
+        File.Replace(source, destination, backup);
     }
 
     private static void CommitWithIsolatedBackup(string source, string destination, string backup,
@@ -78,9 +75,10 @@ public static class AtomicFile
             try
             {
                 // The predecessor may still have Delete-shared readers. ReplaceFile would reopen
-                // it without sharing and reject an otherwise valid rollback; rename restores the
-                // original file object (including its metadata) without reopening it exclusively.
-                MoveCompletedFile(predecessor, destination);
+                // it without sharing and reject an otherwise valid rollback; restore it without
+                // reopening it exclusively, moving the failed new target aside when it exists.
+                if (File.Exists(destination)) ReplaceByMoveAside(predecessor, destination);
+                else File.Move(predecessor, destination, overwrite: false);
             }
             catch (Exception rollbackError)
             {
@@ -96,18 +94,66 @@ public static class AtomicFile
 
     private static void MoveCompletedFile(string source, string destination)
     {
+        if (File.Exists(destination) && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 14393))
+        {
+            // ReplaceFile keeps existing Delete-shared readers on the complete old file and
+            // publishes the replacement at the destination. Prefer it while the target exists:
+            // newer Windows builds reject both MoveFileEx and handle POSIX rename with a shared
+            // reader, and a rejected MoveFileEx can also make an immediate ReplaceFile fail.
+            try
+            {
+                File.Replace(source, destination, null, ignoreMetadataErrors: true);
+                return;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Fall through to MoveFile or the handle rename; a real readonly/deny-Delete
+                // rejection is preserved by those operations without ignoring attributes or ACLs.
+            }
+        }
         try
         {
             File.Move(source, destination, overwrite: true);
         }
         catch (UnauthorizedAccessException) when (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 14393))
         {
-            // MoveFileEx can reject replacement even when every reader shares Delete. Use Windows'
-            // handle-based POSIX rename in that case: existing readers retain the old complete file,
-            // while new opens see the completed replacement. This is a different commit operation,
-            // not a delay/retry, and does not ignore ReadOnly, ACLs or readers denying Delete sharing.
-            RenameWithSharedReaders(source, destination);
+            if (File.Exists(destination)) ReplaceByMoveAside(source, destination);
+            else RenameWithSharedReaders(source, destination);
         }
+    }
+
+    private static void ReplaceByMoveAside(string source, string destination)
+    {
+        // Current Windows builds can reject ReplaceFile when the source is still held by a
+        // Delete-shared reader, even though moving such a source to a free name is allowed.
+        // Move the old destination aside first, publish the source at the real name, then delete
+        // the replaced file (which may stay delete-pending until its old readers close).
+        var attributes = File.GetAttributes(destination);
+        if ((attributes & FileAttributes.ReadOnly) != 0)
+            throw new UnauthorizedAccessException(new Win32Exception(5).Message);
+        if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            throw new IOException("目标不是普通文件，未替换");
+        var aside = destination + $".{Guid.NewGuid():N}.replaced.tmp";
+        File.Move(destination, aside, overwrite: false);
+        try
+        {
+            File.Move(source, destination, overwrite: false);
+        }
+        catch
+        {
+            try
+            {
+                if (!File.Exists(destination)) File.Move(aside, destination, overwrite: false);
+            }
+            catch (Exception rollbackError)
+            {
+                var failure = new AggregateException("替换失败且旧目标无法恢复", rollbackError);
+                failure.Data["RecoveryPath"] = aside;
+                throw failure;
+            }
+            throw;
+        }
+        TryDelete(aside);
     }
 
     private static void RenameWithSharedReaders(string source, string destination)

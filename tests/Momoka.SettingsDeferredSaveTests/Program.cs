@@ -184,6 +184,26 @@ internal static class Program
             Assert.Equal(130, fixture.Read().Playback.SubtitleScalePercent);
             Assert.Equal(1, fixture.Counter.Writes);
         });
+        Case("启动读取受阻后再编辑：解锁不开放重试，保留原件并引导重启", async fixture =>
+        {
+            Assert.True(fixture.Service.TrySave());
+            var original = File.ReadAllBytes(fixture.Paths.SettingsFile);
+            using (File.Open(fixture.Paths.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.None))
+                _ = fixture.Store.Load();
+            fixture.Value = 190;
+            Assert.False(await fixture.Flush());
+            await fixture.WaitFor(() => fixture.VmUnsaved);
+            var runtime = ShellRuntime.Current;
+            var retry = runtime.Get<ICommand>(fixture.ViewModel, "RetrySaveCommand");
+            Assert.False(retry.CanExecute(null), "读取失败后的临时设置不能在本次运行中重试保存");
+            Assert.Contains("重启", runtime.Get<string>(fixture.ViewModel, "UnsavedMessage"));
+            Assert.Equal("Collapsed", runtime.Get<object>(fixture.ViewModel, "RetrySaveVisibility").ToString());
+            var version = fixture.Store.PendingVersion;
+            retry.Execute(null);
+            Assert.Equal(version, fixture.Store.PendingVersion, "直接执行也不能重放被暂停的写入");
+            Assert.True(original.SequenceEqual(File.ReadAllBytes(fixture.Paths.SettingsFile)));
+            Assert.Equal(190, fixture.Document.Playback.SubtitleScalePercent);
+        });
         Case("真正文件锁失败保留欠项/通知，重试实际当前文档恢复", async fixture =>
         {
             Assert.True(fixture.Service.TrySave());
@@ -199,6 +219,8 @@ internal static class Program
             }
             var retry = ShellRuntime.Current.Get<ICommand>(fixture.ViewModel, "RetrySaveCommand");
             Assert.True(retry.CanExecute(null));
+            Assert.Contains("重试", ShellRuntime.Current.Get<string>(fixture.ViewModel, "UnsavedMessage"));
+            Assert.Equal("Visible", ShellRuntime.Current.Get<object>(fixture.ViewModel, "RetrySaveVisibility").ToString());
             retry.Execute(null);
             Assert.False(fixture.Service.HasUnsavedChanges);
             Assert.False(fixture.VmUnsaved);

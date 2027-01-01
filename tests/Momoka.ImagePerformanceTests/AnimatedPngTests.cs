@@ -15,6 +15,43 @@ internal static partial class AnimatedPngTests
     internal static void Register()
     {
         RegisterPosterMotion();
+        Test("实际 WIC 全幅替换帧可跨轮复用，局部、混合和还原必须继续合成", async () =>
+        {
+            var red = new FixtureFrame(0, 0, 3, 2, Red);
+            var blue = new FixtureFrame(0, 0, 3, 2, 0x0000FF80, 3, 50);
+            var decoder = await AnimatedPngFrames.OpenAsync(Png(3, 2, 0, [red, blue]));
+            Assert.True(decoder!.IndependentFrames);
+            var first = await decoder.ReadFrameAsync(0);
+            var second = await decoder.ReadFrameAsync(1);
+            Assert.False(ReferenceEquals(first!.Pixels, second!.Pixels));
+            Assert.True(first.Pixels.AsSpan(0, 4).SequenceEqual(new byte[] { 0, 0, 255, 255 }));
+            Assert.True(second.Pixels.AsSpan(0, 4).SequenceEqual(new byte[] { 128, 0, 0, 128 }));
+            Assert.Equal(60d, second.Delay.TotalMilliseconds);
+            foreach (var dependent in new[] { blue with { Width = 1 }, blue with { Blend = 1 }, blue with { Dispose = 2 } })
+                Assert.False((await AnimatedPngFrames.OpenAsync(Png(3, 2, 0, [red, dependent])))!.IndependentFrames);
+        });
+        Test("实际 WIC 独立帧跨轮不互相覆盖，取消读取保留下一帧和原始时长", async () =>
+        {
+            var decoder = (await AnimatedPngFrames.OpenAsync(Png(3, 2, 0,
+                [new(0, 0, 3, 2, Red, 1, 25), new(0, 0, 3, 2, Blue, 1, 25)])))!;
+            Assert.True(decoder.IndependentFrames);
+            var first = (await decoder.ReadFrameAsync(0))!;
+            var saved = (byte[])first.Pixels.Clone();
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            await Cancelled(decoder.ReadFrameAsync(1, cancelled.Token));
+            var second = (await decoder.ReadFrameAsync(1))!;
+            var nextFirst = (await decoder.ReadFrameAsync(0))!;
+            var nextSecond = (await decoder.ReadFrameAsync(1))!;
+            Assert.True(first.Pixels.AsSpan().SequenceEqual(saved));
+            Assert.True(nextFirst.Pixels.AsSpan().SequenceEqual(saved));
+            Assert.True(nextSecond.Pixels.AsSpan().SequenceEqual(second.Pixels));
+            Assert.False(ReferenceEquals(first.Pixels, nextFirst.Pixels));
+            Assert.False(ReferenceEquals(second.Pixels, nextSecond.Pixels));
+            Assert.Equal(TimeSpan.FromMilliseconds(40), first.Delay);
+            Assert.Equal(first.Delay, nextFirst.Delay);
+            Assert.Equal(first.Delay, nextSecond.Delay);
+        });
         Test("实际 WinRT APNG：局部帧、透明度、混合、还原和清空", async () =>
         {
             var png = Png(3, 2, 3,

@@ -55,6 +55,8 @@ internal static class ShellChromeTests
             Assert.Null(search.Attribute("Height"));
             Assert.Null(search.Attribute("Margin"));
             Assert.Equal(Named(document, "AppTitleBar").Parent, search.Parent);
+            Assert.False(document.Descendants().Any(node => (string?)node.Attribute(Xaml + "Name") == "TitleSearchSource"),
+                "标题搜索入口不应附带媒体库下拉框");
         });
 
         Test("标题栏那一排：40×40 的托盘，返回与折叠 20、工具字形 28", () =>

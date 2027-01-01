@@ -29,7 +29,7 @@
 
 - `GET {ApiBase}openapi` 拿不到：离线、对方关了规格、只有截图。
 - 核对容易拼错的字面量：`TranscodeReason`、`MediaSourceType`、`SubtitlePlaybackMode` 这类我们手写字符串的枚举。
-- 规划尚未实现的能力：[SKILL.md](../SKILL.md) 记着“客户端不调用 `/Items/{Id}/PlaybackInfo`”，而这份 SDK 有完整的 `PlaybackInfoRequest` / `PlaybackInfoResponse` / `MediaSourceInfo` / `TranscodingProfile` / `TranscodeReason` / `TranscodingInfo`。将来接转码决策、直连判断或媒体源切换时，这是现成的模型参考。
+- 播放转码核对 `MediaBrowser/Emby.SDK` 提交 `45e73012eddf985dcfe878ca031b500085e16496` 的 `SampleCode/RestApi/Go/model_playback_info_request.go` 以及 `Documentation/reference/RestAPI` 下的 `DynamicHlsService/getVideosByIdMasterM3u8.html` 和 `HlsSegmentService/deleteVideosActiveencodings.html`。已接入手动选码率，匿名测试见 `TranscodingTests`。
 - 判断 [接口清单](endpoints.md) 里的"规格缺口"是生成遗漏还是接口真不存在：SDK 和服务器规格同源，两边一起缺说明是规格的问题，但仍不证明服务器不支持。
 
 ## 怎么查

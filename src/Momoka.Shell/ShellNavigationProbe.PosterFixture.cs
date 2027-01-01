@@ -252,12 +252,41 @@ internal sealed class PosterFocusSearch
 }
 
 internal sealed record PosterMotionRead(string Id, string ActualPath, string? FallbackReason, int DecodedFrames,
-    int PaintedFrames, long FirstPaintedAt, long ReservedBytes)
+    int PaintedFrames, long FirstPaintedAt, long ReservedBytes, int ReusedFrames = 0)
 {
-    // 解码与显示重叠，允许一帧已就绪但尚未绘制。两种 GPU 偏好都必须走常规路径。
-    private bool ValidBitmap => ActualPath == "WriteableBitmap" && FallbackReason is null && FirstPaintedAt > 0
-        && PaintedFrames > 0 && DecodedFrames - PaintedFrames is 0 or 1
-        && ReservedBytes == 16L * PosterMotionFixture.Width * PosterMotionFixture.Height;
+    public int Starts { get; init; }
+    public int Stops { get; init; }
+    public long LayerAt { get; init; }
+    public string? End { get; init; }
+    public string? LayerFallback { get; init; }
+    public bool Layer { get; init; }
+    public int CompositionFrames { get; init; }
+
+    // 合成不造位图帧数。只证明在该窗内由同一次实际启动接管，静止或乱序另由实屏与队列核对。
+    internal bool ComposedUntil(PosterMotionRead end, long startQpc)
+    {
+        var count = PosterMotionFixture.Colors.Length;
+        var layerCost = 4 * (54 + 4L * PosterMotionFixture.Width * (PosterMotionFixture.Height + 2) * count);
+        return this == (end with { CompositionFrames = CompositionFrames }) && end.CompositionFrames > CompositionFrames
+            && CompositionFrames > 0 && Layer && ActualPath == "Composition" && FallbackReason is null && LayerFallback is null
+            && Starts > 0 && Stops == Starts - 1 && FirstPaintedAt > 0 && FirstPaintedAt < LayerAt && LayerAt <= startQpc
+            && DecodedFrames == count && ReusedFrames >= 0 && PaintedFrames == Ready
+            && ReservedBytes == layerCost + (count + 1) * FrameBytes;
+    }
+
+    // 旧兼容值切换期间仍会提交合成帧。跨等待比较资源和启动回执，不能要求帧计数静止。
+    internal bool AfterCompositionSwitch(string expected, PosterMotionRead immediate, PosterMotionRead end, long readyQpc, bool hot) =>
+        Id == expected && immediate.Id == expected && ComposedUntil(end, readyQpc)
+        && (!hot || immediate.ComposedUntil(this, readyQpc));
+
+    // 两条路径均允许有一帧已就绪。复用须来自完整的第一轮，不能计为重新解码。
+    private const long FrameBytes = 4L * PosterMotionFixture.Width * PosterMotionFixture.Height;
+    private long Ready => (long)DecodedFrames + ReusedFrames;
+    private bool ValidBitmap => !Layer && Starts == Stops && ActualPath == "WriteableBitmap" && FallbackReason is null && FirstPaintedAt > 0
+        && PaintedFrames > 0 && Ready - PaintedFrames is 0 or 1 && DecodedFrames > 0 && ReusedFrames >= 0
+        && (ReservedBytes == 4 * FrameBytes && ReusedFrames == 0
+            || ReservedBytes == (PosterMotionFixture.Colors.Length + 1) * FrameBytes
+                && DecodedFrames == Math.Min(Ready, PosterMotionFixture.Colors.Length));
 
     internal bool AfterSwitch(string expected, PosterMotionRead immediate, PosterMotionRead end,
         bool animated, bool hasLayer, bool original)
@@ -268,15 +297,17 @@ internal sealed record PosterMotionRead(string Id, string ActualPath, string? Fa
         if (original || !ValidUntil(end, true, FirstPaintedAt)) return false;
         // 从静图恢复需要异步解码。已有位图不能因切换 GPU 而重新初始化。
         return immediate.ActualPath == "Static" || immediate.ValidBitmap && immediate.FirstPaintedAt == FirstPaintedAt
-            && immediate.PaintedFrames <= PaintedFrames && immediate.DecodedFrames <= DecodedFrames;
+            && immediate.PaintedFrames <= PaintedFrames && immediate.DecodedFrames <= DecodedFrames
+            && immediate.ReusedFrames <= ReusedFrames && immediate.ReservedBytes == ReservedBytes;
     }
 
     internal bool ValidUntil(PosterMotionRead end, bool animated, long startQpc)
     {
         if (!animated)
             return ActualPath == "Static" && FallbackReason is null && FirstPaintedAt == 0 && ReservedBytes == 0
-                && PaintedFrames == 0 && DecodedFrames == 0 && this == end;
+                && PaintedFrames == 0 && DecodedFrames == 0 && ReusedFrames == 0 && this == end;
         return Id == end.Id && ValidBitmap && end.ValidBitmap && FirstPaintedAt == end.FirstPaintedAt
-            && FirstPaintedAt <= startQpc && end.PaintedFrames > PaintedFrames && end.DecodedFrames > DecodedFrames;
+            && FirstPaintedAt <= startQpc && end.PaintedFrames > PaintedFrames && end.Ready > Ready
+            && end.ReservedBytes == ReservedBytes && end.DecodedFrames >= DecodedFrames && end.ReusedFrames >= ReusedFrames;
     }
 }

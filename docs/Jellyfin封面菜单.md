@@ -1,7 +1,7 @@
 # Jellyfin 媒体库封面与媒体卡片「更多」菜单差距矩阵
 
-- 日期：2026-12-24（差距矩阵快照）；实现对账见文末 §8（2026-12-25）
-- 分支：`feat/jellyfin-card-menu`，基线提交 `9a45734f`。下文 §0–§7 是动手前的差距矩阵与离线原型结论，保留当时「现状」表述；拍板后的落地与验收统一以 §8 为准。
+- 日期：2026-12-24（差距矩阵快照）；首轮实现对账见 §8（2026-12-25），现行菜单规则见 §9（2026-12-31）。
+- 分支：`feat/jellyfin-card-menu`，基线提交 `9a45734f`。下文 §0–§8 保留当时的差距分析、实现与证据；当前菜单以 §9 为准，历史成功不替代本轮验证。
 - 一手依据：
   - jellyfin-web **v10.10.7**：`src/components/itemContextMenu.js`、`itemHelper.js`、`itemMediaInfo.js`、`src/controllers/playbackmanager.js`（从发布包 `main.jellyfin.bundle.js` / `12011.23368a00286c479041ba.chunk.js` / `zh-cn-json.9ef4c0ef42cc04d64912.chunk.js` 提取）
   - jellyfin-web **v12.4**：`v12.4-itemContextMenu.js`、`v12.4-itemHelper.js`、`v12.4-itemMediaInfo.js`
@@ -258,7 +258,7 @@ Jellyfin 12 默认关闭旧式 `?api_key=`；项目红线禁止令牌进 URL/日
 
 ## 7. 范围外（明确不做 / 单列）
 - 直播（Timer/SeriesTimer/Program/TvChannel/Record）、音乐（Audio/MusicAlbum/MusicArtist/MusicGenre/InstantMix/EditLyrics/ViewAlbum/ViewArtist/ViewLyrics）、分享（Share）、评分（Rate）、播放队列（AddToQueue/PlayNext 的网页端语义）：不属视频媒体卡片范围；Momoka 既有 `ItemCommands.Queue.cs` 保留。
-- 播放列表页面及播放列表内条目菜单（编辑播放列表/移除/置顶/置底）：Core 协议方法已有，但 Momoka 当前无播放列表视图入口；若要一并做需新增播放列表页/菜单上下文，建议单列任务。
+- 播放列表内条目菜单（编辑播放列表/移除/置顶/置底）在本次历史专项中未接入。当前播放列表视图入口已存在，现行边界见 §9。
 - 真实 Jellyfin 10.10.x / 12.x 服务器联调：本轮仅离线原型、离线夹具与开源源码核对；实现交付时再补匿名离线实例的真实菜单/弹窗/多选截图（按 `momoka-runtime-proof`），并标注未连接真实服务器。
 
 
@@ -291,3 +291,31 @@ Jellyfin 12 默认关闭旧式 `?api_key=`；项目红线禁止令牌进 URL/日
 - 真实 `MenuFlyout` 用户流程：`Momoka.ItemUserStateOrderTests` 100/100（含新增两条：「多选」排在用户状态段之后、组织段之前并自成一段；无用户状态行的媒体库卡退到组织段之前），覆盖从这里开始播放、全部下载（10.x/12.x 合集差异）、媒体信息弹窗与复制、取消、403、权限回收与卡片回收；`Momoka.EmbyCardMenuTests` 31/31、`Momoka.AniBtEntryTests` 51/51、`Momoka.PlexAffordanceTests` 85/85、`Momoka.DetailDeleteCommandTests` 51/51 一并复跑通过。
 - 匿名离线实跑探针：`tools/publish.ps1 -WithProbes` 后运行 `tools/probe-gate.ps1 -Mode run -Section jellyfin-card-menu -Screen 1 -CopyScreenshots -ArchiveDirectory artifacts/probes/jellyfin-card-menu-v2`，**总 1，通过 1，红 0**，`summary.json` 判定 `pass`、退出码 0；归档含 `shell-probe.json`、`summary.json`、`screens/logs/jellyfin-card-menu-{movie,series,mediainfo,selection,limited}-{10,12}-screen.png` 共 10 张真实窗口截图与假服务器回执（含请求路径、从这里开始播放队列、下载落盘文件名、多选批量命令）。截图目视：电影菜单顺序为 播放 → 从这里开始播放 → 详细信息 ── 标为已播放 → 加入收藏 ── **多选** ── 加入集合 → 加入播放列表… → 下载 ── 编辑元数据… → 媒体信息 → 删除媒体；媒体信息弹窗显示 4K HDR、容器/格式/路径/大小、视频与音频分块；多选态显示已选 4 项；权限收紧后的菜单只剩播放、从这里开始播放、详细信息、标为已播放、加入收藏、加入播放列表…、媒体信息。
 - 边界：全部是匿名离线假服务器的实跑与单元/流程证据；**未连接真实 Jellyfin 10.10.x／12.x 服务器**，真实服务器权限字段与 `CanDownload/CanDelete` 取值、真实媒体文件下载、真实播放与网络条件未验证；探针只读假 HTTP，不登录、不读配置/凭据、不写入真实服务器。
+
+## 9. 当前菜单与证据范围（2026-12-31）
+
+用户明确按各自网页端调整观看操作。以下规则替代 §0–§8 中相应的历史安排，适用于媒体库、主页货架、搜索、收藏、合集、文件夹与详情子卡片的普通更多菜单，详情主项另按页面过滤。
+
+### 9.1 已核对的官方源码
+
+本轮只读核对 Jellyfin Web v10.10.7、v12.2 与 v12.4 的公开源码。v12.2 和 v12.4 的 `src/components/itemContextMenu.js` 逐字一致，SHA256 均为 `56581F99740CD9F8D09B7DB783CE3EB21797906241E273697F5CD7255785A279`。归档在忽略目录 `artifacts/menu-check/jelly/`，包含普通菜单、卡片构造、详情调用及独立观看按钮的相关文件。菜单源码只用于核对，没有复制进产品。
+
+普通更多菜单没有观看和收藏行。网页使用独立悬浮按钮切换观看与收藏，观看按钮按 `Played` 二选一，断点不增加第二个观看方向。Momoka 保留卡片和详情已有的独立状态入口，普通更多菜单同步移除这两类行。
+
+### 9.2 分组、权限与页面
+
+| 非空分组 | 当前顺序及条件 |
+| --- | --- |
+| 播放 | 从头开始、从这里开始播放、可用时追加到队尾、下一项播放、随机播放。队列行依赖当前可操作播放器，失效后重排并在执行前复查。 |
+| 组织 | 页面允许时先多选，再加入集合、加入播放列表、全部下载或单文件下载、删除。删除属于这一组。 |
+| 元数据 | 编辑元数据、修改图片、修改字幕、刮削元数据、媒体信息、刷新元数据、当前合集允许时移出成员。 |
+
+只有相邻非空组之间显示一条分隔线，空组不留空白。MoviePilot／AniBT 保留既有独立组与资格判断。详情主项关闭普通播放、从这里开始播放及随机播放，保留客户端从头开始等原有详情入口。普通更多不加入整机扫描或查看遗漏集。
+
+单文件下载要求条目明确返回 `CanDownload=true`，删除要求 `CanDelete=true`，同时继续核对当前来源和账号权限。缺字段、`null` 或 `false` 都不显示对应行，直接调用命令也被拒绝。剧／季的「全部下载」按账号下载权限，12.x 额外允许合集，逐文件执行时仍重查该文件的下载资格。
+
+播放列表视图入口已存在，可阅读列表及其成员。网页独有的成员编辑、移除、置顶和置底菜单仍未接入，不能从已有协议方法推断 UI 已交付。「复制串流 URL 地址」沿用用户已经明确排除的决定。
+
+### 9.3 验证边界
+
+官方静态源码、匿名夹具测试与实际 Momoka 窗口截图分别记账。相关可重复入口为 `JellyfinMenuMatrixTests`、`ItemUserStateOrderTests` 和 `jellyfin-card-menu` 探针，具体本轮结果以交付记录为准。未连接真实 Jellyfin 10.10.x／12.x 服务器，尚无真实账号下的逐页菜单、播放、下载或写入验收。

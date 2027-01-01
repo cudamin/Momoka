@@ -36,7 +36,7 @@ public sealed record ShortcutAction(string Id, string Label, KeyStroke Default);
 /// 自然落到它的默认上。
 /// </para>
 /// <para>
-/// 集成播放的关闭提示、跳过片头/片尾提示与普通播放动作可跨组共用按键。
+/// 浏览导航、集成播放的关闭提示、跳过片头/片尾提示与普通播放动作可跨组共用按键。
 /// 同一组内按键保持唯一，防止确认与关闭跳过提示同时命中。
 /// </para>
 /// </summary>
@@ -46,11 +46,15 @@ public static class ShortcutCatalog
     public const string DismissNotice = "dismiss-notice";
     public const string DismissSkip = "dismiss-skip";
     public const string TakeSkip = "take-skip";
+    public const string BrowseSearch = "open-search";
+    public const string BrowseSettings = "open-settings";
 
-    private enum BindingScope { Playback, Skip, Notice }
+    private enum BindingScope { Playback, Skip, Notice, Browsing }
 
     private static BindingScope ScopeOf(string id) => id switch
     {
+        BrowseSearch or BrowseSettings or "browse-play" or "browse-home" or "browse-filter"
+            or "browse-refresh" or "browse-music" or "browse-shortcuts" => BindingScope.Browsing,
         DismissNotice => BindingScope.Notice,
         DismissSkip or TakeSkip => BindingScope.Skip,
         _ => BindingScope.Playback
@@ -59,7 +63,10 @@ public static class ShortcutCatalog
     public static bool IsSkipPrompt(string id) => ScopeOf(id) == BindingScope.Skip;
 
     /// <summary>仅在对应提示显示时参与派发的动作。</summary>
-    public static bool IsPrompt(string id) => ScopeOf(id) != BindingScope.Playback;
+    public static bool IsPrompt(string id) => ScopeOf(id) is BindingScope.Skip or BindingScope.Notice;
+
+    /// <summary>仅在浏览界面参与派发，允许与播放动作共用按键。</summary>
+    public static bool IsBrowsing(string id) => ScopeOf(id) == BindingScope.Browsing;
 
     /// <summary>
     /// 不再有保留键。Esc、Enter、Delete 与其他键一样可以改绑；录制时 Esc 可绑定，
@@ -81,7 +88,7 @@ public static class ShortcutCatalog
     public static IReadOnlyList<ShortcutAction> Actions { get; } = Build();
 
     /// <summary>
-    /// 此刻设置页该列出的动作：弹幕那四条只在弹幕真的能画出来的时候才排得动 —— 服务关着、或者播放后端
+    /// 此刻设置页该列出的动作：弹幕相关动作只在弹幕真的能画出来的时候才排得动 —— 服务关着、或者播放后端
     /// 画不了弹幕时按下去什么都不会发生，所以跟着入口一起收起（CLAUDE.md「功能可用性与显隐」）。
     /// 绑定本身留着不动：条件恢复后照旧显示用户改过的键。
     /// </summary>
@@ -89,7 +96,7 @@ public static class ShortcutCatalog
         ? Actions
         : Actions.Where(action => !IsDanmaku(action)).ToList();
 
-    /// <summary>这条动作是不是弹幕那一组（Id 里带 danmaku 的那四条）。</summary>
+    /// <summary>这条动作是否属于弹幕组。</summary>
     public static bool IsDanmaku(ShortcutAction action) => action.Id.Contains("danmaku", StringComparison.Ordinal);
 
     private static KeyStroke K(string key, bool ctrl = false, bool shift = false, bool alt = false) =>
@@ -177,7 +184,24 @@ public static class ShortcutCatalog
         new(DismissSkip, "关闭跳过片头 / 片尾提示", K("Delete")),
         new(TakeSkip, "确认跳过片头 / 片尾", K("Enter")),
         .. NativeMenuShortcuts.Actions,
-        .. ChapterShortcuts.Actions
+        .. ChapterShortcuts.Actions,
+        new("open-subtitle-menu", "打开字幕选择", K("J", ctrl: true)),
+        new("open-episode-menu", "打开选集列表", K("P", ctrl: true)),
+        new(BrowseSearch, "打开搜索", K("K", ctrl: true)),
+        new(BrowseSettings, "打开设置", K("Comma", ctrl: true)),
+        new("open-audio-menu", "打开音轨选择", K("A", ctrl: true)),
+        new("open-chapter-menu", "打开章节列表", K("C")),
+        new("open-version-menu", "打开版本列表", K("B", ctrl: true)),
+        new("open-danmaku-menu", "打开弹幕设置", K("M", ctrl: true)),
+        new("open-queue-menu", "打开待播队列", K("Q", ctrl: true)),
+        new("open-speed-menu", "打开倍速选择", K("E", ctrl: true)),
+        new("open-shortcuts", "播放快捷键速查", K("F1")),
+        new("browse-play", "详情页播放或继续播放", K("Enter", ctrl: true)),
+        new("browse-home", "返回主页", K("Home", alt: true)),
+        new("browse-filter", "打开媒体库筛选", K("F", ctrl: true, shift: true)),
+        new("browse-refresh", "刷新当前页面", K("F5")),
+        new("browse-music", "展开音乐播放页", K("M", ctrl: true, shift: true)),
+        new("browse-shortcuts", "浏览快捷键速查", K("F1"))
     ];
 
     /// <summary>这个动作此刻真正生效的键：动过就用动过的，没动过用默认，显式解绑（空串）就是 <see cref="KeyStroke.None"/>。</summary>
@@ -232,8 +256,17 @@ public static class ShortcutCatalog
                 && stroke == K("NumPadEnter")) return TakeSkip;
         }
         foreach (var (id, effective) in resolved)
-            if (!IsPrompt(id) && effective == stroke) return id;
+            if (ScopeOf(id) == BindingScope.Playback && effective == stroke) return id;
 
+        return null;
+    }
+
+    /// <summary>浏览界面的独立派发，不让播放或临时提示动作进入浏览导航。</summary>
+    public static string? LookupBrowsing(IReadOnlyDictionary<string, string> bindings, KeyStroke stroke)
+    {
+        if (stroke.IsEmpty) return null;
+        foreach (var (id, effective) in Resolve(bindings))
+            if (IsBrowsing(id) && effective == stroke) return id;
         return null;
     }
 

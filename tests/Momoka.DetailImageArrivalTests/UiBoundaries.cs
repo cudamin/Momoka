@@ -112,6 +112,7 @@ namespace Microsoft.UI.Xaml
 
 namespace Microsoft.UI.Xaml.Media
 {
+    public enum Stretch { None, Fill, Uniform, UniformToFill }
     public static class CompositionTarget
     {
         private static event EventHandler<object>? Handlers;
@@ -237,6 +238,7 @@ namespace Microsoft.UI.Xaml.Controls
 
     public sealed class Image : Microsoft.UI.Xaml.FrameworkElement
     {
+        public Microsoft.UI.Xaml.Media.Stretch Stretch { get; set; } = Microsoft.UI.Xaml.Media.Stretch.UniformToFill;
         public static Microsoft.UI.Xaml.DependencyProperty SourceProperty { get; } = new("Source");
         private Microsoft.UI.Xaml.Media.ImageSource? _source;
         public Microsoft.UI.Xaml.Media.ImageSource? Source { get => _source; set { _source = value; Changed(SourceProperty); } }
@@ -306,6 +308,15 @@ namespace Momoka.Shell.Views
         internal static bool IsReduced { get; private set; }
         internal static bool DecorativeAnimationsEnabled => AnimationsEnabled && !IsReduced;
         internal static bool GpuPreferenceEnabled { get; private set; }
+        internal static bool HardwareAccelerationRequested { get; private set; }
+        internal static event Action? AccelerationChanged;
+        internal static int AccelerationSubscriptions => AccelerationChanged?.GetInvocationList().Length ?? 0;
+        internal static void SetAcceleration(bool value)
+        {
+            if (HardwareAccelerationRequested == value) return;
+            HardwareAccelerationRequested = value;
+            AccelerationChanged?.Invoke();
+        }
         internal static void SetMotion(bool reduced, bool gpu)
         {
             var changedLevel = IsReduced != reduced;

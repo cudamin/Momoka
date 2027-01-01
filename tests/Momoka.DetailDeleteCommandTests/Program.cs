@@ -29,6 +29,8 @@ internal static class Program
             RemovalCommandTests.Register();
             ResetMetadataCommandTests.Register();
             DeleteProbeReceiptTests.Register();
+            DetailMenuTests.Register();
+            FnNasRestartCommandTests.Register();
             return TestHarness.Run();
         }
         catch (Exception error)

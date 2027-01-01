@@ -22,6 +22,7 @@ public sealed record FnNasPlaybackSelection(string VideoGuid, IReadOnlyDictionar
 
     /// <summary>实际播放的视频流的码率（飞牛 <c>bps</c>）；取不到是 0（官方原画档语义）。</summary>
     public int Bitrate { get; init; }
+    public string? PlayLink { get; init; }
 
     public string AudioGuid(int? index) =>
         index is { } key && AudioGuids.TryGetValue(key, out var value) ? value : DefaultAudioGuid;

@@ -36,7 +36,7 @@ JSON_SECRET = re.compile(
     r"\"(?:access[_-]?token|auth[_-]?token|token|password|api[_-]?key|app[_-]?secret|secret|cookie)\"\s*:\s*\"([^\"]*)\"",
     re.IGNORECASE,
 )
-DEFAULT_FILES = ("PROGRESS.md", "docs/待交付批次.md")
+DEFAULT_FILES = ("PROGRESS.md",)
 DEFAULT_DIRS = ("docs/archive",)
 
 

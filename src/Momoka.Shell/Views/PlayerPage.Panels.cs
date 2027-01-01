@@ -17,6 +17,25 @@ namespace Momoka.Shell.Views;
 /// </summary>
 public sealed partial class PlayerPage
 {
+    private void OpenShortcutGuide() => _ = ShowShortcutGuideAsync();
+
+    private async Task ShowShortcutGuideAsync()
+    {
+        if (!CanHandlePlaybackShortcuts || !ViewModel.PictureInHostWindow) return;
+        var presentation = _presentationGeneration;
+        _inputSuspended = true;
+        Hold(true, ChromeHold.Dialog);
+        try { await ShortcutGuidePanel.ShowAsync(this, () => ShortcutGuideRows.Playback(ViewModel, NoticeShown), ViewModel, _shell); }
+        finally
+        {
+            if (presentation == _presentationGeneration)
+            {
+                _inputSuspended = false;
+                Hold(false, ChromeHold.Dialog);
+            }
+        }
+    }
+
     /// <summary>
     /// A brush by resource key, looked up the way XAML itself would: this page's own dictionary first,
     /// then the application's.

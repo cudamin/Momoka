@@ -132,6 +132,7 @@ public sealed partial class SettingsPage : Page, IShellContent
                 UpdateCategoryGroups();
             if (_activity.IsCurrent(_activityToken) && e.PropertyName == nameof(SettingsViewModel.SelectedCategory))
             {
+                CancelSearchNavigation();
                 StopSettingsContentMotion();
                 ShowHosted();
                 QueueSettingsEntrance();
@@ -908,6 +909,7 @@ public sealed partial class SettingsPage : Page, IShellContent
         CancelAppearanceColors();
         // Hide 不触发 Frame.OnNavigatedFrom；先结束整页活动期，旧队列和 await 都不能重建内嵌页。
         _activity.Cancel();
+        CancelSearchNavigation();
         ViewModel.Cancel();
         StopSourceMonitoring();
         StopSettingsSaveState();

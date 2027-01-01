@@ -300,6 +300,7 @@ namespace Microsoft.UI.Xaml.Controls
 
     public sealed class Canvas : FrameworkElement
     {
+        internal static Action? AfterTemplateLayout { get; set; }
         public Canvas() => Children = new(this);
         public ElementCollection Children { get; }
         public static void SetLeft(FrameworkElement element, double value) { element.CanvasWrites++; element.LayoutX = value; }
@@ -315,6 +316,7 @@ namespace Microsoft.UI.Xaml.Controls
                     child.AddVisualChild(root);
                 }
             base.UpdateLayout();
+            AfterTemplateLayout?.Invoke();
         }
     }
     public sealed class ElementCollection(FrameworkElement owner) : Collection<UIElement>

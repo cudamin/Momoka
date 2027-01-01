@@ -4,6 +4,8 @@
 
 集成管线（播放页、控制条、跳过按钮、字幕与弹幕渲染、着色器与补帧）、独占管线（独立 mpv 窗口、uosc 菜单）、播放浮层（进度、时间轴、音量、选集）、播放上报与续播点。
 
+码率选择用 `tools/probe-gate.ps1 -Section playback -SingleScreen -CopyScreenshots`。`PlayerBitrateAsync` 覆盖真实按钮与单选菜单、原画和换档、失败后重试、当前版本无能力时不占位、独占宿主消息复用。回看 `player-bitrate.json`、`player-bitrate-*-screen.png` 和菜单渲染图。无服务器能力的 `--show-osd` 只应看到字幕键，不足以验证展开菜单。
+
 ## How to get to it (user POV)
 
 详情页按播放键；集成模式在窗口里播，独占模式另开一个原生窗口。鼠标动一下出浮层。

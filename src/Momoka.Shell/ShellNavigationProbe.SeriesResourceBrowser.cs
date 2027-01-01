@@ -151,12 +151,14 @@ internal sealed partial class ShellNavigationProbe
             // 折叠时组头也可能换模板。每次从当前可见的本组按钮取 UIA，动作只发一次。
             async Task InvokeGroupAsync(string name)
             {
-                var button = Descendants(list).OfType<Button>().Single(button => button.Name == name && button.IsLoaded
+                Button CurrentButton() => Descendants(list).OfType<Button>().Single(button => button.Name == name && button.IsLoaded
                     && button.IsEnabled && ReferenceEquals(button.Tag, group) && PanelVisible(button) && InView(button));
+                var button = CurrentButton();
                 var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
                 Require(peer?.GetAutomationId() == name, $"分组按钮 {name} 缺少运行时 UIA 句柄");
                 ((IInvokeProvider)peer!.GetPattern(PatternInterface.Invoke)).Invoke();
                 await LayoutAsync(picker);
+                if (name == "ToggleSeriesResourceGroup") await RequireChevronAsync(CurrentButton(), group.Expanded, 90);
             }
 
             await ChooseAsync("ResourceViewButton", "ResourceViewMenu", "ViewList");
@@ -252,6 +254,8 @@ internal sealed partial class ShellNavigationProbe
         async Task ChooseAsync(string buttonName, string menuName, string itemName)
         {
             await OpenAsync(buttonName, menuName);
+            if (buttonName is "StatusFilterButton" or "ResourceSortButton")
+                await RequireChevronAsync(Get<Button>(picker, buttonName), true);
             var item = Get<MenuFlyoutItem>(picker, itemName);
             await CloseAsync(Get<MenuFlyout>(picker, menuName), () => new MenuFlyoutItemAutomationPeer(item).Invoke());
         }

@@ -12,6 +12,9 @@ class UiMotionSpecTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.text = SPEC.read_text(encoding="utf-8")
+        archive = DOCS / "archive/progress/PROGRESS-2026-12.md"
+        source = archive if archive.is_file() else DOCS.parent / "PROGRESS.md"
+        cls.progress = source.read_text(encoding="utf-8")
         stories = cls.text.split("## 用户故事\n")[1].split("\n## ")[0]
         cls.stories = [line for line in stories.splitlines() if line.strip()]
         cls.tasks = re.findall(r"^- \[[ xX]\] \*\*(M\d+) (调整|复核|候选) · (.+?)。\*\*", cls.text, re.M)
@@ -143,47 +146,26 @@ class UiMotionSpecTests(unittest.TestCase):
         for filename in ("HomeViewModel.Resume.cs", "ResumeRemoval.cs", "LibraryPage.Display.cs", "LibraryPage.RecentSearch.cs"):
             self.assertIn(filename, source)
 
-    def test_motion_merge_keeps_a_unique_batch_and_its_own_evidence(self):
-        ledger = (DOCS / "待交付批次.md").read_text(encoding="utf-8")
-        progress = (DOCS.parent / "PROGRESS.md").read_text(encoding="utf-8")
-        self.assertEqual(len(re.findall(r"^### 279\. ", ledger, re.M)), 1)
-        self.assertEqual(re.findall(r"^### (\d+)\. 界面微动效（", ledger, re.M), ["279"])
-        for entry in ("273. 重复实现精简", "276. 主页媒体库新增胶片流影和极光山海",
-                      "277. 订阅与媒体详情剧情随背景图下沿放宽", "278. MoviePilot 订阅详情评分卡和右上角菜单"):
-            self.assertEqual(ledger.count(f"### {entry}"), 1)
-        batch = ledger.split("### 279. 界面微动效", 1)[1].split("\n### ", 1)[0]
-        self.assertIn("本条仍开放", batch)
-        log = progress.split("## 2026-12-15 界面微动效（批次 279", 1)[1].split("\n## ", 1)[0]
-        for section in (batch, log):
-            self.assertIn("本地整合，待统一验收", section.splitlines()[0])
-            self.assertIn("`578298d`", section)
-            self.assertIn("artifacts/motion-merge-20261215/", section)
-            self.assertIn("20261215-171451-micro-motion` 12/12", section)
-            self.assertIn("20261215-170336-library-paging` 7/7", section)
-            self.assertRegex(section, r"033021-performance` 14/14.*34.86 ms.*3818.37 ms.*3964.43 ms")
+    def test_motion_merge_keeps_its_own_evidence(self):
+        marker = "## 2026-12-15 界面微动效（"
+        self.assertEqual(self.progress.count(marker), 1)
+        section = self.progress.split(marker, 1)[1].split("\n## ", 1)[0]
+        self.assertIn("未推送或发布", section)
+        self.assertIn("`578298d`", section)
+        self.assertIn("artifacts/motion-merge-20261215/", section)
+        self.assertIn("20261215-171451-micro-motion` 12/12", section)
+        self.assertIn("20261215-170336-library-paging` 7/7", section)
+        self.assertRegex(section, r"033021-performance` 14/14.*34.86 ms.*3818.37 ms.*3964.43 ms")
 
     def test_motion_integration_reports_the_delivered_subset(self):
-        ledger = (DOCS / "待交付批次.md").read_text(encoding="utf-8")
-        title = "浏览、封面和控件动效阶段整合"
-        entries = re.findall(rf"^### (\d+)\. {title}（", ledger, re.M)
-        self.assertEqual(len(entries), 1)
-        number = entries[0]
-        self.assertEqual(len(re.findall(rf"^### {number}\. ", ledger, re.M)), 1)
-        batch = ledger.split(f"### {number}. {title}（", 1)[1].split("\n### ", 1)[0]
-        archive = DOCS / "archive/progress/PROGRESS-2026-12.md"
-        source = archive if archive.is_file() else DOCS.parent / "PROGRESS.md"
-        log = source.read_text(encoding="utf-8")
-        marker = f"{title}（第 {number} 批）"
-        self.assertEqual(log.count(marker), 1)
-        note = log.split(marker, 1)[1].split("\n# ", 1)[0]
-        for text in (batch, note):
-            for expected in ("codex/momoka-motion-polish", "16cdc9d5", "a600b1cf", "封面悬停不放大",
-                             "焦点", "拖窗", "主屏", "artifacts/motion/int25a/", "未合入"):
-                self.assertIn(expected, text)
-        self.assertIn("[进展记录](../PROGRESS.md)", batch)
-        self.assertRegex(note, r"\[待交付批次\]\((?:docs/|\.\./\.\./)待交付批次\.md\)")
-        for section in ("motion", "micro-motion", "shell", "library", "performance"):
-            self.assertIn(f"`{section}`", batch)
+        marker = "# 2026-12-26 浏览、封面和控件动效阶段整合"
+        self.assertEqual(self.progress.count(marker), 1)
+        note = self.progress.split(marker, 1)[1].split("\n# ", 1)[0]
+        for expected in ("codex/momoka-motion-polish", "16cdc9d5", "a600b1cf", "封面悬停不放大",
+                         "焦点", "拖窗", "主屏", "artifacts/motion/int25a/", "未合入",
+                         "主屏动效、微交互和人物页 21/21", "主题检查 33/34", "媒体库分区 43/53",
+                         "系统动画关闭下的整机行为待验", "本轮未发布"):
+            self.assertIn(expected, note)
         self.assertRegex(note, r"主线 `[0-9a-f]{8,12}`，合并 `[0-9a-f]{8,12}`")
         self.assertIn("review26b/index.html", note)
         self.assertIn("verification/motion/evidence26b/index.html", note)

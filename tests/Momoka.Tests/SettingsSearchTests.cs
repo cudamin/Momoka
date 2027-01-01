@@ -1,4 +1,5 @@
 using System.Collections;
+using Momoka.MoviePilot;
 using Momoka.Playback;
 
 namespace Momoka.Tests;
@@ -160,24 +161,41 @@ internal static class SettingsSearchTests
             fixture.List(vm, "Sections").Clear();
             foreach (var section in sections) fixture.List(vm, "Sections").Add(section);
             var rows = sections.SelectMany(section => fixture.List(section, "Rows").Cast<object>()).ToList();
-            var expectedActions = fixture.Get<bool>(vm, "DanmakuReady")
-                ? ShortcutCatalog.Actions.Count
-                : ShortcutCatalog.Actions.Count - 4;
+            var expectedActions = ShortcutCatalog.Available(fixture.Get<bool>(vm, "DanmakuReady")).Count;
 
             string Label(object row) => fixture.Get<string>(row, "Label");
 
-            Assert.Equal(13, sections.Count, "快捷键页应当拆成十三张分区卡（含退出、跳过与恢复默认）");
+            Assert.Equal(14, sections.Count, "快捷键页应当拆成十四张分区卡（含浏览导航和退出、跳过与恢复默认）");
             var titles = sections.Select(section => fixture.Get<string>(section, "Title")).ToArray();
             Assert.True(titles.SequenceEqual(new[]
                 {
                     "播放与进度", "播放控制", "集数与章节", "速度与循环", "字幕", "次字幕与兼容性", "音轨与音频",
-                    "画面与缩放", "画质与色彩", "视频与滤镜", "截图", "弹幕", "退出、跳过与恢复默认"
+                    "画面与缩放", "画质与色彩", "视频与滤镜", "截图", "弹幕", "浏览导航", "退出、跳过与恢复默认"
                 }),
                 "分区卡的次序就是阅读次序：" + string.Join('、', titles));
+            foreach (var (title, first, last) in new[]
+            {
+                ("字幕", "toggle-subtitle", "open-subtitle-menu"),
+                ("集数与章节", "previous-episode", "open-episode-menu"),
+                ("播放控制", "volume-up", "open-shortcuts"),
+                ("速度与循环", "speed-down", "open-speed-menu"),
+                ("音轨与音频", "audio-next", "open-audio-menu"),
+                ("浏览导航", ShortcutCatalog.BrowseSearch, "browse-shortcuts")
+            })
+            {
+                var group = sections.Single(section => fixture.Get<string>(section, "Title") == title);
+                var ids = fixture.List(group, "Rows").Cast<object>().Where(row => row.GetType().Name == "SettingShortcutRow")
+                    .Select(row => fixture.Get<string>(row, "Id")).ToArray();
+                Assert.Equal(first, ids[0], "新增入口保留原有分组首项");
+                Assert.Equal(last, ids[^1], "新增入口追加到所属分组末尾");
+            }
             var shortcuts = rows.Where(row => row.GetType().Name == "SettingShortcutRow").ToList();
             Assert.Equal(expectedActions, shortcuts.Count, "每个可改动作恰好出现一次");
             Assert.Equal(expectedActions, shortcuts.Select(row => fixture.Get<string>(row, "Id")).Distinct().Count(),
                 "同一个动作不能落在两张分区卡里");
+            var browse = shortcuts.Where(row => ShortcutCatalog.IsBrowsing(fixture.Get<string>(row, "Id"))).ToArray();
+            Assert.Equal(8, browse.Length);
+            Assert.True(browse.All(row => fixture.Get<string>(row, "Note") == "此键仅在浏览界面生效。"));
             foreach (var (actionId, label) in new[]
             {
                 ("seek-backward", "快退跨度（秒）"), ("seek-forward", "快进跨度（秒）"),
@@ -251,6 +269,11 @@ internal static class SettingsSearchTests
             Assert.Equal("", Selected());
             Assert.Equal("", fixture.Get<string>(vm, "ShortcutSearchQuery"));
             Assert.Equal(ShortcutCatalog.Actions.Count, Results().Length);
+            fixture.Set(vm, "ShortcutSearchQuery", "快捷键速查");
+            Assert.True(Results().SequenceEqual(new[] { "open-shortcuts", "browse-shortcuts" }));
+            Pick("浏览导航");
+            Assert.Equal("browse-shortcuts", Results().Single());
+            fixture.Set(vm, "ShortcutSearchQuery", "");
             Pick("截图");
             Assert.Equal(7, Results().Length);
             foreach (var section in sections) fixture.List(vm, "Sections").Add(section);
@@ -334,9 +357,7 @@ internal static class SettingsSearchTests
             var sections = ((IEnumerable)fixture.Invoke(vm, "ShortcutSections")!).Cast<object>().ToList();
             fixture.List(vm, "Sections").Clear();
             foreach (var section in sections) fixture.List(vm, "Sections").Add(section);
-            var expectedActions = fixture.Get<bool>(vm, "DanmakuReady")
-                ? ShortcutCatalog.Actions.Count
-                : ShortcutCatalog.Actions.Count - 4;
+            var expectedActions = ShortcutCatalog.Available(fixture.Get<bool>(vm, "DanmakuReady")).Count;
             List<object> Rows() => sections.SelectMany(section => fixture.List(section, "Rows").Cast<object>()).ToList();
 
             object Row(string label) => Rows().Single(row => Label(row) == label);
@@ -375,8 +396,9 @@ internal static class SettingsSearchTests
             Assert.Equal("关闭跳过片头 / 片尾提示", Label(Rows()[0]!));
 
             fixture.Set(vm, "ShortcutSearchQuery", "回车");
-            Assert.Equal(2, Rows().Count);
-            Assert.Equal("确认跳过片头 / 片尾", Label(Rows()[0]!));
+            Assert.Equal(3, Rows().Count);
+            Assert.Equal("回车", fixture.Get<string>(Row("确认跳过片头 / 片尾"), "ComboText"));
+            Assert.Equal("Ctrl + 回车", fixture.Get<string>(Row("详情页播放或继续播放"), "ComboText"));
 
             // 「默认 →」只出现在快进跨度那行的说明里：命中步长应带出它上面那颗快捷键和同组的两行附注，
             // 末尾恢复入口照旧在。
@@ -436,6 +458,60 @@ internal static class SettingsSearchTests
             fixture.List(vm, "Sections").Clear();
             fixture.List(section, "Rows").Add(Fact("旧设置项2"));
             Assert.Equal(0, Results(vm).Count());
+        });
+        TestHarness.Test("MP 搜索站点：连接后可检索直接搜索开关，断线拒绝旧操作，恢复后保留偏好", () =>
+        {
+            var settings = new SettingsPageStateTests.FakeSettings();
+            var pilot = settings.Settings.MoviePilot;
+            pilot.Enabled = true;
+            pilot.Url = "https://fixture.invalid:3001";
+            pilot.Username = "fixture";
+            var credentials = new Configuration.MoviePilotCredentials(Configuration.PassthroughSecretProtector.Instance);
+            credentials.SetPassword(pilot, "fixture");
+            using var transport = new StubTransport().Answer("login/access-token", """{"access_token":"fixture-token"}""")
+                .Answer("dashboard/system", "{}").Answer("mediaserver/clients", "[]").Answer("download/clients", "[]");
+            using var service = new MoviePilotService(new MoviePilotClient(transport), credentials, settings.Settings);
+            var vm = fixture.NewViewModel();
+            fixture.Attach(vm, settings, fixture.NewLauncher(), moviePilot: service);
+            var section = fixture.Invoke(vm, "MoviePilotCard")!;
+            fixture.List(vm, "Sections").Add(section);
+            var rows = fixture.List(section, "Rows");
+            fixture.Set(vm, "SettingsSearchQuery", "直接按默认站点搜索");
+            Assert.Equal(0, Results(vm).Count());
+
+            Assert.True(service.RefreshAvailabilityAsync().GetAwaiter().GetResult());
+            fixture.Invoke(vm, "RefreshMoviePilotSites");
+            var toggle = fixture.Get<object>(Results(vm).Single(), "Row");
+            Assert.True(ReferenceEquals(toggle, rows[1]));
+            Assert.False(fixture.Get<bool>(toggle, "IsOn"));
+            Assert.Equal(0, settings.TrySaveCalls);
+            var requests = transport.Total;
+            fixture.Set(toggle, "IsOn", true);
+            Assert.True(pilot.DirectSearchWithDefaultSites);
+            Assert.Equal(1, settings.TrySaveCalls);
+            Assert.Equal(requests, transport.Total);
+            Assert.Contains("优先使用", fixture.Get<string>(toggle, "DisplayNote"));
+            fixture.WithUiLanguage(Configuration.UiLanguages.English, () =>
+            {
+                Assert.Equal("Search default sites without asking", fixture.Get<string>(toggle, "DisplayLabel"));
+                Assert.Contains("take priority", fixture.Get<string>(toggle, "DisplayNote"));
+            });
+
+            pilot.Enabled = false;
+            fixture.Invoke(vm, "RefreshMoviePilotSites");
+            Assert.False(rows.Contains(toggle));
+            Assert.Equal(0, Results(vm).Count());
+            fixture.Set(toggle, "IsOn", false);
+            Assert.True(pilot.DirectSearchWithDefaultSites);
+            Assert.Equal(1, settings.TrySaveCalls);
+            pilot.Enabled = true;
+            Assert.True(service.RefreshAvailabilityAsync().GetAwaiter().GetResult());
+            fixture.Invoke(vm, "RefreshMoviePilotSites");
+            Assert.True(ReferenceEquals(toggle, fixture.Get<object>(Results(vm).Single(), "Row")));
+            Assert.True(fixture.Get<bool>(toggle, "IsOn"));
+            fixture.Set(toggle, "IsOn", false);
+            Assert.False(pilot.DirectSearchWithDefaultSites);
+            Assert.Equal(2, settings.TrySaveCalls);
         });
         TestHarness.Test("日历设置：MoviePilot 关闭时仍可搜索、修改和保存日历及 AniBT 偏好", () =>
         {

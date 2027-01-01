@@ -52,7 +52,8 @@
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="&#xE71C;" FontSize="{StaticResource EgCaptionFontSize}" />
                         <TextBlock Text="{x:Bind ViewModel.StatusLabel, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" />
-                        <FontIcon Glyph="&#xE70D;" FontSize="{StaticResource EgCaptionFontSize}" />
+                        <FontIcon Glyph="&#xE70D;" FontSize="{StaticResource EgCaptionFontSize}"
+                            local:ChevronMotion.FollowFlyout="True" />
                     </StackPanel>
                     <Button.Flyout>
                         <MenuFlyout x:Name="StatusFilterMenu" Opening="OnMenuOpening" Placement="Bottom" ShouldConstrainToRootBounds="True" MenuFlyoutPresenterStyle="{StaticResource EgPanelMenuPresenterStyle}">
@@ -71,7 +72,8 @@
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="&#xE8CB;" FontSize="{StaticResource EgCaptionFontSize}" />
                         <TextBlock Text="{x:Bind ViewModel.SortLabel, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" />
-                        <FontIcon Glyph="&#xE70D;" FontSize="{StaticResource EgCaptionFontSize}" />
+                        <FontIcon Glyph="&#xE70D;" FontSize="{StaticResource EgCaptionFontSize}"
+                            local:ChevronMotion.FollowFlyout="True" />
                     </StackPanel>
                     <Button.Flyout>
                         <MenuFlyout x:Name="ResourceSortMenu" Opening="OnMenuOpening" Placement="Bottom" ShouldConstrainToRootBounds="True" MenuFlyoutPresenterStyle="{StaticResource EgPanelMenuPresenterStyle}">
@@ -130,7 +132,8 @@
                                     <Button x:Name="ToggleSeriesResourceGroup" Tag="{x:Bind}" Click="OnGroupToggle" HorizontalAlignment="Stretch"
                                         HorizontalContentAlignment="Left" AutomationProperties.Name="{x:Bind AutomationName}" Style="{StaticResource EgPanelCardButtonStyle}">
                                         <local:WrapRow Spacing="8">
-                                            <FontIcon Glyph="{x:Bind ChevronGlyph, Mode=OneWay}" FontSize="{StaticResource EgCaptionFontSize}" />
+                                            <FontIcon Glyph="&#xE76C;" FontSize="{StaticResource EgCaptionFontSize}"
+                                                local:ChevronMotion.IsOpen="{x:Bind Expanded, Mode=OneWay}" />
                                             <TextBlock Text="{x:Bind Title}" Style="{StaticResource EgBodyStyle}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                             <TextBlock Text="{x:Bind CountLabel}" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" />
                                         </local:WrapRow>

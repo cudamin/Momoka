@@ -316,11 +316,7 @@ public sealed partial class PlayerViewModel
             {
                 Item = detail,
                 Source = source,
-                AudioStreamIndex = choice?.AudioStreamIndex,
-                SubtitleStreamIndex = choice?.SubtitleStreamIndex,
-                SubtitlesDisabled = choice?.SubtitlesDisabled ?? false,
-                StartTicks = choice?.StartTicks ?? resumeTicks,
-                ExactStart = choice?.ExactStart ?? false,
+                StartTicks = resumeTicks,
                 Parent = parentItem,
                 ShaderSettings = _shaderSettings,
                 RetainForAutomaticContinuation = detail.Type == EmbyItemType.Episode,
@@ -328,7 +324,7 @@ public sealed partial class PlayerViewModel
                 OutputWidth = output.Width,
                 OutputHeight = output.Height,
                 DisplayRefreshHz = MeasureRefreshHz?.Invoke() ?? 0
-            };
+            }.WithChoice(choice);
 
             SubtitleDelay = 0;
 

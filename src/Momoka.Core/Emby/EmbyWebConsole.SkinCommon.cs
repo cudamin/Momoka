@@ -247,7 +247,9 @@ public static partial class EmbyWebConsole
           color: var(--momoka-text) !important;
           text-shadow: none !important;
         }
-        .secondaryText, .fieldDescription, .listItemBodyText-secondary, .cardText-secondary,
+        /* 标题箭头也带 secondaryText；图标必须保留网页自己的字形映射。 */
+        .secondaryText:not(.md-icon):not(.material-icons),
+        .fieldDescription, .listItemBodyText-secondary, .cardText-secondary,
         .toggleFieldDescription, .checkboxFieldDescription, .MuiFormHelperText-root,
         .MuiTypography-caption {
           font-family: var(--momoka-font-ui) !important;
@@ -318,9 +320,10 @@ public static partial class EmbyWebConsole
           min-width: 0 !important;
         }
         fieldset:not(.MuiOutlinedInput-notchedOutline),
-        .dashboardSection, .paperList, .readOnlyContent.fieldsets-item, .visualCardBox {
+        .dashboardSection, .paperList, .readOnlyContent.fieldsets-item {
           padding: 20px 24px !important;
         }
+        /* 媒体卡保留网页的布局原点：会话进度按海报高度绝对定位，额外内边距会压住时间。 */
         .cardBox { overflow: hidden !important; }
         .fieldsets { gap: 16px !important; min-width: 0 !important; }
         .dashboardSections { display: flex !important; flex-wrap: wrap !important; gap: 16px !important; }
@@ -552,8 +555,8 @@ public static partial class EmbyWebConsole
         .checkboxLabel { color: var(--momoka-text) !important; }
 
         /* ---- 8. 按钮与链接 ---- */
+        .emby-button:not(.md-icon):not(.material-icons) { font-family: inherit !important; }
         .emby-button {
-          font-family: inherit !important;
           text-transform: none !important;
           letter-spacing: 0 !important;
           transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;

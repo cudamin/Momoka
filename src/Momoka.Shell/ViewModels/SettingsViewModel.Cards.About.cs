@@ -24,8 +24,8 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         var ui = Settings.Ui;
         _appearance = new AppearanceSettings(ui, Save);
-        return new SettingSection("界面", "界面", "颜色模式、透明效果和应用配色。",
-            [_appearance.Mode, TransparencyRow(ui), .. _appearance.Colors]);
+        return new SettingSection("界面", "界面", "颜色模式、主题预设、透明效果和应用配色。",
+            [_appearance.Mode, _appearance.Preset, TransparencyRow(ui), .. _appearance.Colors]);
     }
 
     private static readonly (string Label, UiAnimationLevel Value)[] AnimationLevels =
@@ -37,7 +37,11 @@ public sealed partial class SettingsViewModel : PageViewModel
         var level = Choice("UI 动画", AnimationLevels,
             () => ui.AnimationLevel, value => ui.AnimationLevel = value,
             "精简保留短暂过渡，完整增加联动。始终遵循 Windows 动画设置。",
-            after: () => ShellPrefs.ApplyMotion(ui));
+            after: () =>
+            {
+                ShellPrefs.ApplyMotion(ui);
+                RefreshMotionApplicability();
+            });
         level.CanWrite = () => _active && Sections.Any(section => section.Rows.Contains(level));
         var rows = new List<SettingRow>
         {
@@ -96,7 +100,20 @@ public sealed partial class SettingsViewModel : PageViewModel
             InterfaceLanguageRow(ui)
         };
 
+        if (ui.AnimationLevel == UiAnimationLevel.Full) rows.Insert(1, AnimationAccelerationRow(ui));
         return new SettingSection("界面", "界面偏好", "UI 动画、封面文字对齐、说明与语言。", rows);
+    }
+
+    private const string AccelerationLabel = "UI 动画 GPU 硬件加速";
+
+    private SettingToggleRow AnimationAccelerationRow(UiSettings ui)
+    {
+        SettingToggleRow? row = null;
+        row = new(AccelerationLabel, "让 GPU 处理支持的动态海报。不支持时自动使用常规方式，不影响视频播放。",
+            ui.UiAnimationHardwareAcceleration, value => ui.UiAnimationHardwareAcceleration = value,
+            Save, () => ShellPrefs.ApplyMotion(ui), () => _active && ui.AnimationLevel == UiAnimationLevel.Full
+                && row is not null && Sections.Any(section => section.Rows.Contains(row)));
+        return row;
     }
 
     private void RefreshMotionApplicability()
@@ -105,7 +122,15 @@ public sealed partial class SettingsViewModel : PageViewModel
         // 缓存页重入只对齐当前档位，不改写存档里的兼容字段。
         var rows = Sections.FirstOrDefault(card => card.Title == "界面偏好")?.Rows;
         if (rows?.FirstOrDefault(row => row.Label == "UI 动画") is not SettingChoiceRow level) return;
-        level.ReseedSelection(AnimationLevels.First(item => item.Value == Settings.Ui.AnimationLevel).Label);
+        var ui = Settings.Ui;
+        level.ReseedSelection(AnimationLevels.First(item => item.Value == ui.AnimationLevel).Label);
+        var toggle = rows.FirstOrDefault(row => row.Label == AccelerationLabel) as SettingToggleRow;
+        if (ui.AnimationLevel == UiAnimationLevel.Full)
+        {
+            if (toggle is null) rows.Insert(rows.IndexOf(level) + 1, AnimationAccelerationRow(ui));
+            else toggle.Reseed(ui.UiAnimationHardwareAcceleration);
+        }
+        else if (toggle is not null) rows.Remove(toggle);
     }
 
     /// <summary>
@@ -383,17 +408,28 @@ public sealed partial class SettingsViewModel : PageViewModel
             Save,
             TestMoviePilotAsync);
 
-        // 这一行只写 AniBtEnabled；「AniBT 下载」那张卡跟着这个开关收放，别让两处各说各的。
-        _moviePilotRow.PropertyChanged += (_, args) =>
-        {
-            if (args.PropertyName == nameof(SettingMoviePilotRow.AniBtEnabled)) SyncAniBtDownloadCard();
-        };
-
-        SyncMoviePilotSites();
-
+        var connection = _moviePilotRow;
         card = new SettingSection(MoviePilotCategory, MoviePilotCategory,
             "接上你自己的 MoviePilot 服务来查缺集、订阅和搜资源；AniBT 番剧搜索与日历开关也可在此独立控制。",
-            [_moviePilotRow]);
+            [connection]);
+        var directSearch = new SettingToggleRow("直接按默认站点搜索",
+            "开启后，搜索资源、字幕或其他版本时跳过选站。电影或电视剧有单独保存的站点时优先使用，否则使用默认搜索站点。",
+            moviePilot.DirectSearchWithDefaultSites, value => moviePilot.DirectSearchWithDefaultSites = value, Save,
+            after: null, canWrite: () => ReferenceEquals(_moviePilotRow, connection) && connection.SitesAvailable
+                && _moviePilot is { Available: true });
+        // 和默认站点一起收放。使用独立的设置行，搜索、读屏与焦点跟随当前可用的选项。
+        connection.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SettingMoviePilotRow.AniBtEnabled)) SyncAniBtDownloadCard();
+            if (args.PropertyName != nameof(SettingMoviePilotRow.SitesAvailable)) return;
+            if (connection.SitesAvailable)
+            {
+                directSearch.Reseed(moviePilot.DirectSearchWithDefaultSites);
+                card.Rows.Insert(1, directSearch);
+            }
+            else card.Rows.Remove(directSearch);
+        };
+        SyncMoviePilotSites();
         SyncCalendarRows();
         return card;
     }

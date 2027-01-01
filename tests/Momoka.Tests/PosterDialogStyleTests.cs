@@ -15,6 +15,47 @@ internal static class PosterDialogStyleTests
 
     public static void Register()
     {
+        Test("菜单探针夹具按声明后端返回身份并明确授权测试条目", () =>
+        {
+            var person = Probe("FnNasMenu").Split("private async Task CheckPersonMenuAvailabilityAsync()")[1]
+                .Split("private async Task CheckEpisodeRetryAsync()")[0];
+            RequireIdentity(person);
+            Assert.Throws<AssertionException>(() => RequireIdentity(person.Replace("ProductName = \"Jellyfin\"", "removed", StringComparison.Ordinal)));
+            var jellyfin = Probe("JellyfinCardMenu");
+            foreach (var grant in new[] { "item.CanDownload = true;", "item.CanDelete = true;" })
+            {
+                Assert.Contains(grant, jellyfin);
+                Assert.Throws<AssertionException>(() => Assert.Contains(grant, jellyfin.Replace(grant, "removed", StringComparison.Ordinal)));
+            }
+
+            static void RequireIdentity(string source) => Assert.Contains("ProductName = \"Jellyfin\"", source);
+        });
+
+        Test("媒体库主题取证同步页面底色并在收尾恢复", () =>
+        {
+            var capture = Probe("EmbyCardMenu").Split("async Task CheckLibraryMenuThemesAsync(PosterCard card)")[1]
+                .Split("MenuFlyoutItem[] MenuItems()")[0];
+            foreach (var required in new[] { "var background = _root.Background;", "_root.Background = background;",
+                "_root.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));" })
+            {
+                Assert.Contains(required, capture);
+                Assert.Throws<AssertionException>(() => Assert.Contains(required, capture.Replace(required, "removed", StringComparison.Ordinal)));
+            }
+        });
+
+        Test("菜单定向验收同时覆盖本来源的续播容器及同条目普通货架", () =>
+        {
+            var runner = File.ReadAllText(Shell("ShellNavigationProbe.cs"));
+            foreach (var required in new[] { "var embyResumeSection =", "var fnNasResumeSection =",
+                "ResumeRemovalAsync, 60, section: embyResumeSection",
+                "FnNasContinueRemovalAsync, 60, section: fnNasResumeSection" })
+                Assert.Contains(required, runner);
+            Assert.Contains("? ShellProbeSections.EmbyCardMenu : resumeSection", runner);
+            Assert.Contains("? TabSection(ShellProbeSections.FnNasMenu) : resumeSection", runner);
+            Assert.Contains("普通货架出现续播移除", Probe("FnNasContinueRemoval"));
+            Assert.Contains("latest.Cards.Contains(copy)", Probe("ResumeRemoval"));
+        });
+
         Test("搜索浮层选择站点将实际主题传到独立弹窗，选中文字与面板一致", () =>
         {
             var picker = File.ReadAllText(Shell("Views", "MoviePilotSitePicker.xaml.cs"));
@@ -32,7 +73,7 @@ internal static class PosterDialogStyleTests
             var hint = Resource(Theme("Styles"), "EgPanelHintStyle");
             Assert.Equal("{StaticResource EgCaptionStyle}", (string?)hint.Attribute("BasedOn"));
             Assert.True(hint.Elements().Any(e => (string?)e.Attribute("Property") == "TextWrapping" && (string?)e.Attribute("Value") == "Wrap"));
-            foreach (var (name, count) in new[] { ("JellyfinMediaInfoDialog", 2), ("PlexMenuDialogs", 3), ("LibraryBatchDialogs", 1) })
+            foreach (var (name, count) in new[] { ("JellyfinMediaInfoDialog", 2), ("PlexMenuDialogs", 3), ("LibraryBatchDialogs", 2) })
             {
                 var code = File.ReadAllText(Shell("Views", name + ".cs"));
                 Assert.Equal(count, code.Split("EgPanelHintStyle").Length - 1, name);
@@ -63,10 +104,14 @@ internal static class PosterDialogStyleTests
             Assert.Contains("!PanelVisible(unavailable)", probe);
         });
 
-        Test("字幕站点从搜索框进入，自定义底栏按搜索、完成排序，关闭只丢弃草稿", () =>
+        Test("字幕提交后选站，原生搜索键确认，关闭只丢弃草稿", () =>
         {
             var host = XElement.Load(Shell("Views", "MoviePilotSearchDialog.xaml"));
-            Assert.Equal("True", (string?)Named(host, "SubtitleSitePicker").Attribute("SearchNow"));
+            Assert.Equal("Collapsed", (string?)Named(host, "SubtitleSitePicker").Attribute("Visibility"));
+            Assert.Equal("True", (string?)Named(host, "SubtitleSitePicker").Attribute("SearchOnConfirm"));
+            var submission = File.ReadAllText(Shell("Views", "MoviePilotSearchDialog.xaml.cs"));
+            Assert.Contains("await SubtitleSitePicker.ConfirmSearchAsync()", submission);
+            Assert.Contains("SearchSiteSlot.ConfigureSubmit(SubtitleSearchInput)", submission);
             var view = XElement.Load(Shell("Views", "MoviePilotSiteDialog.xaml"));
             var actions = Named(view, "SearchNowFooter").Elements().Where(e => e.Name.LocalName == "Button").ToArray();
             Assert.Equal(2, actions.Length);
@@ -78,7 +123,7 @@ internal static class PosterDialogStyleTests
             Assert.Contains("await CheckSubtitleSitesAsync(tag, dialog, subs);", probe);
             var steps = probe.Split("private async Task CheckSubtitleSitesAsync(")[1].Split("private async Task CheckPosterSubtitleResultsAsync")[0];
             foreach (var key in new[] { "MetadataInvoke(opener)", "ApplyPosterContrast(sites, tag)", "TogglePosterOption(site)",
-                "RequirePanelChoice(site, tag)", "PanelVisible(search)", "PanelVisible(complete)", "right.Left - left.Right",
+                "RequirePanelChoice(site, tag)", "PanelVisible(search)", "PrimaryButtonText", "action.Right <= surface.Right",
                 "RequirePosterControls(sites, sample", "SaveProbeScreenAsync", "CloseSiteDialog", "ContentDialogResult.None",
                 "picker.ViewModel.Summary == original", "server.SubtitleReads == 0", "server.MutationAttempts == 0" }) Assert.Contains(key, steps);
         });
@@ -398,25 +443,39 @@ internal static class PosterDialogStyleTests
             Assert.Contains("await WaitForDiagnosticsFrameAsync();", controls[..clear]);
         });
 
-        Test("Plex 菜单探针在收尾恢复窗口置顶状态", () =>
+        Test("四家菜单与详情取证沿用正常激活，不能置顶或伪造材质激活", () =>
         {
-            var plex = Probe("PlexMenu");
-            foreach (var flow in new[] { "PlexMenuFullFlowAsync", "PlexMenuReadOnlyFlowAsync" })
+            foreach (var name in new[] { "EmbyCardMenu", "JellyfinCardMenu", "PlexMenu", "FnNasMenu", "DetailCards", "DetailCustomization", "Materials" })
             {
-                var start = plex.IndexOf("private async Task " + flow, StringComparison.Ordinal);
-                Assert.True(start >= 0, flow);
-                var rest = plex[start..];
-                var next = rest.IndexOf("private async Task ", 1, StringComparison.Ordinal);
-                var body = next > 0 ? rest[..next] : rest;
-                var save = body.IndexOf("var originalTopMost = _window!.TopMost;", StringComparison.Ordinal);
-                var enter = body.IndexOf("_window.TopMost = true;", StringComparison.Ordinal);
-                var restore = body.IndexOf("_window.TopMost = originalTopMost;", StringComparison.Ordinal);
-                var finallyIndex = body.LastIndexOf("finally", StringComparison.Ordinal);
-                Assert.True(save >= 0 && enter > save && restore > enter && restore > finallyIndex,
-                    flow + " 没有在 finally 里恢复原窗口置顶状态");
+                var source = Probe(name);
+                Check(source);
+                Assert.Throws<AssertionException>(() => Check(source + "\n_window.TopMost = true;"));
+                Assert.Throws<AssertionException>(() => Check(source + "\nconfiguration.IsInputActive = true;"));
             }
-            Assert.Equal(2, plex.Split("_window.TopMost = true;").Length - 1);
-            Assert.Equal(2, plex.Split("_window.TopMost = originalTopMost;").Length - 1);
+            var poster = Probe("PosterDialogs").Split("private Task PosterMenuThemesAsync()")[1]
+                .Split("private async Task CheckPosterCardMenusAsync")[0];
+            Check(poster);
+            Assert.Contains("Activate()", poster);
+            var capture = File.ReadAllText(Shell("ShellNavigationProbe.cs"))
+                .Split("private async Task SaveProbeScreenAsync(")[1].Split("private ShellProbePointer? _parkedPointer;")[0];
+            Check(capture);
+            foreach (var required in new[] { "Activate()", "await UntilAsync(HasForeground", "FocusChanged += WatchForeground",
+                "FocusChanged -= WatchForeground", "lostForeground", "RequireForeground();",
+                "allowedPopups.All(popup => popup.IsOpen && popup.XamlRoot == _root.XamlRoot)",
+                "process == (uint)Environment.ProcessId", "GetAncestor(foreground, 3) == _window.Handle",
+                "Microsoft.UI.Content.PopupWindowSiteBridge" })
+            {
+                Assert.Contains(required, capture);
+                Assert.Throws<AssertionException>(() => RequireCapture(capture.Replace(required, "removed", StringComparison.Ordinal), required));
+            }
+            Assert.Equal(3, capture.Split("RequireForeground();").Length - 1);
+
+            static void Check(string source)
+            {
+                foreach (var forbidden in new[] { "TopMost", "IsAlwaysOnTop", "SetForegroundWindow", "AttachThreadInput", "IsInputActive = true" })
+                    Assert.DoesNotContain(forbidden, source);
+            }
+            static void RequireCapture(string source, string required) => Assert.Contains(required, source);
         });
 
         Test("番剧筛选探针在恢复全部格式后核对年份回到全部年份", () =>
@@ -432,6 +491,20 @@ internal static class PosterDialogStyleTests
             var probe = File.ReadAllText(Shell("ShellNavigationProbe.cs"));
             Assert.Contains("() => SettingsShortcutSearchAsync(1100), 180, section: ShellProbeSections.Shortcuts", probe);
             Assert.Contains("() => SettingsShortcutSearchAsync(760), 180, section: ShellProbeSections.Shortcuts", probe);
+        });
+
+        Test("快捷键搜索探针：焦点回到有字的输入框，清空按钮可见且已布局后才调用", () =>
+        {
+            var probe = Probe("Shortcuts");
+            var ready = probe.IndexOf("await UntilAsync(ClearTextReady)", StringComparison.Ordinal);
+            var invoke = probe.IndexOf("new ButtonAutomationPeer(clearText)", StringComparison.Ordinal);
+            Assert.True(ready > 0 && invoke > ready, "不能把聚焦后的首帧当成清空按钮已就绪");
+            var body = probe[probe.IndexOf("bool ClearTextReady()", StringComparison.Ordinal)..invoke];
+            Assert.Contains("FocusManager.GetFocusedElement(page.XamlRoot)", body);
+            Assert.Contains("editor.Text", body);
+            Assert.Contains("clearText.Visibility == Visibility.Visible", body);
+            Assert.Contains("clearText.ActualWidth > 0", body);
+            Assert.Contains("clearText.ActualHeight > 0", body);
         });
 
         Test("悬停预览、历史过渡与设置重按的探针在合成器提交后再取样", () =>
@@ -765,6 +838,7 @@ internal static class PosterDialogStyleTests
             Assert.Equal("{StaticResource DefaultRadioMenuFlyoutItemStyle}", (string?)Resource(styles, "EgPanelRadioMenuItemStyle").Attribute("BasedOn"));
             foreach (var key in new[] { "EgPanelMenuItemStyle", "EgPanelSubMenuItemStyle", "EgPanelRadioMenuItemStyle" })
                 Assert.Equal("{StaticResource EgPanelMenuRowPadding}", Setter(Resource(styles, key), "Padding"));
+            Assert.False(styles.Descendants().Any(e => (string?)e.Attribute(X + "Key") == "EgContinueMenuItemStyle"));
             Assert.False(Resource(styles, "EgPanelSwitchStyle").Elements().Any(e => (string?)e.Attribute("Property") == "HeaderTemplate"));
             Assert.Equal("{StaticResource EgPanelInlineLabelStyle}", (string?)Resource(styles, "EgPanelDateHeaderTemplate").Elements().Single().Attribute("Style"));
             Assert.False(XElement.Load(Shell("App.xaml")).Descendants().Any(e => (string?)e.Attribute("Source") == Scope));
@@ -1211,6 +1285,51 @@ internal static class PosterDialogStyleTests
                 Assert.Contains(part, probe);
         });
 
+        Test("影视菜单探针按来源核对网页入口并实际点击保留的媒体信息和列表播放", () =>
+        {
+            var probe = File.ReadAllText(Shell("ShellNavigationProbe.PosterDialogs.cs"));
+            var guard = probe.Split("private static void RequireStreamlinedItemMenu(")[1]
+                .Split("private async Task CheckPosterQueueAsync")[0];
+            CheckGuard(guard);
+            foreach (var command in new[] { "Details", "MediaInfo", "MoreMediaInfo", "OpenSeason", "OpenSeries" })
+                Assert.Throws<AssertionException>(() => CheckGuard(guard.Replace("ItemCommand." + command, "ItemCommand.Delete", StringComparison.Ordinal)));
+            Assert.Contains("RequireStreamlinedItemMenu(menu.Items, item);", probe);
+            var fill = probe.Split("private async Task CheckPosterMenuFillAsync")[1];
+            Assert.Contains("RequireStreamlinedItemMenu(menu.Items, card.Item);", fill);
+            var plex = fill.Split("ItemCommand[] plexRows = [")[1].Split("];")[0];
+            Assert.Contains("ItemCommand.MediaInfo", plex);
+            Assert.Contains("ItemCommand.RefreshMetadata", plex);
+            var emby = File.ReadAllText(Shell("ShellNavigationProbe.EmbyCardMenu.cs"));
+            Assert.Contains("RequireStreamlinedItemMenu(MenuItems(), card.Card!.Item);", emby);
+            Assert.Contains("RequireStreamlinedItemMenu(MenuItems(), boxItem);", emby);
+            Assert.Contains("ItemCommands.Run(ItemCommand.MediaInfo, fixture.Session, fixture.Actions, page, card.Card!);", emby);
+            Assert.DoesNotContain("MenuItems().Single(row => row.Tag is ItemCommand.MediaInfo)", emby);
+            foreach (var check in new[] { "CheckEmbyWebNavigationAsync", "没有实际列表仍显示从这里播放",
+                "Single(row => row.Tag is ItemCommand.PlayAllFromHere)", "Single(row => row.Tag is ItemCommand.OpenSeason)",
+                "无 SeasonId 的单集显示打开所属季", "文件夹仍显示从这里播放" }) Assert.Contains(check, emby);
+            var plexProbe = File.ReadAllText(Shell("ShellNavigationProbe.PlexMenu.cs"));
+            Assert.Contains("RequireStreamlinedItemMenu(items, poster.Card!.Item);", plexProbe);
+            Assert.Contains("new object[] { ItemCommand.PlayFromBeginning, ItemCommand.MediaInfo }", plexProbe);
+            Assert.Contains("ClickMenuItemAsync(moviePoster, \"媒体信息\")", plexProbe);
+            Assert.DoesNotContain("ItemCommands.Run(ItemCommand.MediaInfo", plexProbe);
+            var jellyfin = File.ReadAllText(Shell("ShellNavigationProbe.JellyfinCardMenu.cs"));
+            Assert.Contains("InvokeMenu(ItemCommand.PlayAllFromHere);", jellyfin);
+            Assert.Equal(2, jellyfin.Split("InvokeMenu(ItemCommand.MoreMediaInfo);").Length - 1);
+            Assert.DoesNotContain("ItemCommands.Run(ItemCommand.MoreMediaInfo", jellyfin);
+
+            static void CheckGuard(string source)
+            {
+                foreach (var command in new[] { "Details", "MediaInfo", "MoreMediaInfo", "OpenSeason", "OpenSeries" })
+                    Assert.Contains("ItemCommand." + command, source);
+                Assert.Contains("item.Source?.Connection.ServerKind == MediaServerKind.Emby", source);
+                Assert.Contains("!emby || entry.Tag is not (ItemCommand.MediaInfo", source);
+                Assert.Contains("!item.IsPlayable || entry.Tag is not (ItemCommand.Play or ItemCommand.RestartPlay)", source);
+                Assert.Contains("|| item.IsFnNasResumeRecord && !entries.Any(row => row.Tag is ItemCommand.PlayFromBeginning)", source);
+                Assert.Contains("!entries.Any(row => row.Tag is ItemCommand.PlayFromBeginning)", source);
+                Assert.Contains("RequireStreamlinedItemMenu(submenu.Items, item)", source);
+            }
+        });
+
         Test("菜单行核对正在显示的模板和窄档帧，防止只读 Setter 漏掉设备内距", () =>
         {
             var probe = File.ReadAllText(Shell("ShellNavigationProbe.PosterDialogs.cs"));
@@ -1218,8 +1337,12 @@ internal static class PosterDialogStyleTests
                 "item.Padding", "ObjectAnimationUsingKeyFrames", "row.Padding == expectedPadding" })
                 Assert.Contains(part, probe);
             var menu = Theme("MoviePilotMenus");
-            var narrow = Named(menu, "NarrowPadding").Descendants().Single(e => e.Name.LocalName == "DiscreteObjectKeyFrame");
-            Assert.Equal("{StaticResource MenuFlyoutItemThemePaddingNarrow}", (string?)narrow.Attribute("Value"));
+            var narrow = Named(menu, "NarrowPadding").Descendants().Single(e => e.Name.LocalName == "ObjectAnimationUsingKeyFrames");
+            Assert.Equal("LayoutRoot", (string?)narrow.Attribute("Storyboard.TargetName"));
+            Assert.Equal("Padding", (string?)narrow.Attribute("Storyboard.TargetProperty"));
+            var frame = narrow.Elements().Single(e => e.Name.LocalName == "DiscreteObjectKeyFrame");
+            Assert.Equal("0", (string?)frame.Attribute("KeyTime"));
+            Assert.Equal("{StaticResource MenuFlyoutItemThemePaddingNarrow}", (string?)frame.Attribute("Value"));
         });
 
         Test("系统高对比度的文字焦点框和勾选状态读取模板对应的原生资源", () =>
@@ -1329,7 +1452,7 @@ internal static class PosterDialogStyleTests
             {
                 Assert.Equal(1, text.Split("ItemCommands.Show(").Length - 1);
                 var offset = 0;
-                foreach (var step in new[] { "ItemCommand.AddToPlaylist, ItemCommand.AddToCollection, ItemCommand.MediaInfo, ItemCommand.RefreshMetadata",
+                foreach (var step in new[] { "ItemCommand.AddToPlaylist, ItemCommand.AddToCollection, ItemCommand.RefreshMetadata, ItemCommand.MediaInfo",
                     "shell.PlexMenu = null", "ItemCommands.Show(", "CheckRows();", "shell.PlexMenu = plex.Caps",
                     "NotifyPermissionsChanged(", "permission-plex-{tag}.png", "plex.Writes.Count == 0", "shell.MoviePilotEnabled = true",
                     "RaiseMoviePilotAvailabilityChanged()", "CheckRows(ItemCommand.MoviePilotSubtitles", "ItemCommand.AniBtScrape",

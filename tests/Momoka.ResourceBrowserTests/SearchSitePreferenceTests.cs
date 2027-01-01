@@ -584,7 +584,7 @@ internal static class SearchSitePreferenceTests
             Assert.Equal(0, vm.Resources.Count);
             Assert.False(vm.NoticeOpen, "新片未搜索就显示了上部片的提示");
             Assert.Equal(Visibility.Collapsed, vm.NoticeVisibility);
-            Assert.True(vm.ShowEmptyNotice && vm.EmptyNotice == "选择搜索站点后，点击“搜索资源”开始");
+            Assert.True(vm.ShowEmptyNotice && vm.EmptyNotice == "点击“搜索资源”开始");
             Assert.Equal(before, (fixture.Transport.Requests.Count, fixture.Transport.StreamReads, fixture.Saves));
         });
 
@@ -598,7 +598,7 @@ internal static class SearchSitePreferenceTests
                 using var vm = new MoviePilotResourceViewModel();
                 vm.Attach(fixture.Service, ResourceFixture.Media, new FixtureLauncher());
                 vm.PrepareSearch();
-                Assert.Equal("Choose sites, then select “Search releases” to start.", vm.EmptyNotice);
+                Assert.Equal("Select “Search releases” to start.", vm.EmptyNotice);
                 Assert.Equal(0, fixture.Transport.Requests.Count);
                 ResourceFixture.Complete(vm.SearchAsync());
                 Assert.True(vm.ShowEmptyNotice);
@@ -742,6 +742,66 @@ internal static class SearchSitePreferenceTests
             Assert.Equal(3, fixture.Saves);
         });
 
+        foreach (var away in new[] { false, true })
+        {
+            Test("搜索站点：别处确认新增站点，复用旧目录的搜索页只刷新一次 " + (away ? "离页返回" : "在线广播"), () =>
+            {
+                using var fixture = new SiteFixture();
+                var transport = fixture.Transport;
+                transport.Catalogue = """[{"id":1,"name":"站点甲","is_active":true}]""";
+                using var vm = new MoviePilotVersionsViewModel();
+                vm.Attach(fixture.Service, new FixtureLauncher());
+                ResourceFixture.Complete(vm.SearchSites.EnsureLoadedAsync());
+                if (away) vm.SearchSites.Cancel();
+
+                transport.Catalogue = SiteTransport.FullCatalogue;
+                using var subscription = fixture.Picker();
+                using var draft = subscription.CreateDraft();
+                ResourceFixture.Complete(draft.ReloadAsync());
+                draft.Sites.Single(site => site.Id == 2).Selected = true;
+                Assert.True(draft.CommitSelection());
+                vm.SearchSites.ReloadPreference();
+                Assert.Equal(2, transport.Requests.Count, "同步选择不能抢先发出请求");
+
+                transport.Requests.Clear();
+                ResourceFixture.Complete(vm.SearchAsync("Target S01 E02"));
+                Assert.Equal("站点乙", vm.SearchSites.Summary);
+                vm.SearchSites.ReloadPreference();
+                ResourceFixture.Complete(vm.SearchAsync("Next"));
+                Assert.Equal(3, transport.Requests.Count);
+                Assert.True(transport.Requests[0].EndsWith("/site/", StringComparison.Ordinal));
+                Assert.True(transport.Requests.Skip(1).All(path => path.Contains("sites=2")));
+                Assert.Equal(1, fixture.Saves);
+            });
+        }
+
+        Test("搜索站点：旧目录只覆盖部分新选择，迟到响应不覆盖新站点也不打断搜索", () =>
+        {
+            using var fixture = new SiteFixture();
+            var transport = fixture.Transport;
+            transport.Catalogue = """[{"id":1,"name":"站点甲","is_active":true}]""";
+            using var vm = new MoviePilotVersionsViewModel();
+            vm.Attach(fixture.Service, new FixtureLauncher());
+            ResourceFixture.Complete(vm.SearchSites.EnsureLoadedAsync());
+            var stale = new TaskCompletionSource<HttpResponseMessage>();
+            transport.PendingCatalogue = stale;
+            var old = vm.SearchSites.ReloadAsync();
+            fixture.Service.SaveSearchSitePreference(fixture.Service.ConnectionStamp, null, false, [1, 2]);
+            Assert.True(vm.SearchSites.HasPendingSelection && !vm.SearchSites.HasSelection);
+            var latest = new TaskCompletionSource<HttpResponseMessage>();
+            transport.PendingCatalogue = latest;
+            var first = vm.SearchAsync("Old");
+            var second = vm.SearchAsync("New");
+            Assert.Equal(3, transport.Requests.Count, "两个搜索应合用一次新目录请求");
+            latest.SetResult(SiteTransport.CatalogueResponse());
+            CompletePending(Task.WhenAll(first, second));
+            stale.SetResult(new(HttpStatusCode.OK) { Content = new StringContent(transport.Catalogue, Encoding.UTF8, "application/json") });
+            CompletePending(old);
+            Assert.Equal("1,2", vm.SearchSites.Selection!.QueryValue());
+            Assert.Equal(4, transport.Requests.Count);
+            Assert.True(transport.Requests.Last().Contains("keyword=New") && transport.Requests.Last().Contains("sites=1%2C2"));
+        });
+
         Test("搜索站点：目录暂缺所选站点不扩大搜索并在恢复后重选", () =>
         {
             using var fixture = new SiteFixture();
@@ -750,6 +810,8 @@ internal static class SearchSitePreferenceTests
             var vm = new MoviePilotVersionsViewModel();
             vm.Attach(fixture.Service, new FixtureLauncher());
             ResourceFixture.Complete(vm.SearchAsync("Target"));
+            vm.SearchSites.ReloadPreference();
+            ResourceFixture.Complete(vm.SearchAsync("Next"));
             Assert.False(vm.SearchSites.HasSelection);
             Assert.Equal(1, fixture.Transport.Requests.Count);
             fixture.Transport.Catalogue = SiteTransport.FullCatalogue;

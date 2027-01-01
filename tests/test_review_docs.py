@@ -105,8 +105,14 @@ class ReviewDocsTests(unittest.TestCase):
     def test_search_navigation_exception(self):
         self.mutate("docs/MoviePilot订阅.md", "五个来源始终显示", "来源隐藏", "R18-006")
 
+    def test_search_navigation_disabled(self):
+        self.mutate("docs/MoviePilot订阅.md", "关闭 MoviePilot 时隐藏来源分段栏并回到媒体库", "关闭后仍显示所有来源", "R18-006")
+
+    def test_search_navigation_disconnected(self):
+        self.mutate("docs/MoviePilot订阅.md", "未连接或断线时保留选中项，不自动改选", "断线后自动改选", "R18-006")
+
     def test_plex_fnnas_scope(self):
-        self.mutate("docs/Plex支持.md", "Plex 没有", "与飞牛影视同样待遇；Plex 没有", "R18-007")
+        self.mutate("docs/Plex支持.md", "# Plex\n", "# Plex\n\n与飞牛影视同样待遇。\n", "R18-007")
 
     def test_fnnas_management_is_current(self):
         self.mutate(docs.FNNAS_ENDPOINTS, "对应服务端路由见", "随原生管理页退役，原路由见",
@@ -179,6 +185,35 @@ class ReviewDocsTests(unittest.TestCase):
     def test_emby_sdk_version_evidence(self):
         self.mutate(docs.EMBY_SDK, "4.10.1.0 Release", "unrecorded", "Emby SDK version evidence")
         self.mutate(docs.EMBY_SDK, "2026-11-02", "undated", "Emby SDK version evidence")
+
+    def test_emby_menu_conversion_contract(self):
+        for path, required in (
+            (docs.EMBY_MENU, "更多」菜单不再显示「连播」"),
+            (docs.EMBY_MENU, "UserData.Played"),
+            (docs.EMBY_MENU, "断点不增加第二行"),
+            (docs.EMBY_MENU, "当前继续观看容器"),
+            (docs.EMBY_MENU, "只有相邻非空组之间显示一条分隔线"),
+            (docs.EMBY_MENU, "不是全局删除五项"),
+            (docs.EMBY_MENU, "gotoItem:true"),
+            (docs.EMBY_MENU, "isGetInfoVisible"),
+            (docs.EMBY_SKILL, "未知、缺字段和 `false` 都拒绝"),
+            (docs.EMBY_ENDPOINTS, "缺失或超时正文不能触发重复创建"),
+            (docs.BACKEND_MATRIX, "Emby封面菜单.md#9-当前菜单与转换边界2026-12-30"),
+            (docs.BACKEND_MATRIX, "退出多选后重新核对入口"),
+            ("PRIVACY.md", "**Emby background media conversion.**"),
+            ("PRIVACY.md", "不能撤销任务"),
+            ("PRIVACY.md", "更多菜单不再提供此开关"),
+            ("PRIVACY.md", "More menus no longer contain the switch"),
+        ):
+            with self.subTest(path=path, required=required):
+                self.mutate(path, required, "[omitted]", "Emby menu and conversion documentation")
+
+    def test_emby_menu_rejects_retired_autoplay_controls(self):
+        for retired in ("有「从头开始」时紧随其后", "行末右侧显示勾", "详情页与卡片共用普通菜单行"):
+            with self.subTest(retired=retired):
+                current = "更多」菜单不再显示「连播」"
+                self.mutate(docs.EMBY_MENU, current, current + "\n" + retired,
+                            "Emby menu and conversion documentation")
 
     def test_emby_sdk_license_boundary(self):
         self.mutate(docs.EMBY_SDK, "不要复制或引入 SDK 代码", "允许复制", "Emby SDK license boundary")

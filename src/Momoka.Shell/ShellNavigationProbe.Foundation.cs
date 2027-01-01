@@ -11,6 +11,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task FoundationSearchReturnAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
+        fixture.Settings.MoviePilot.Enabled = true;
         var all = Enumerable.Range(0, 40).Select(index => new EmbyItem
         { Id = "foundation-new-" + index, Name = "当前搜索 " + index, Type = EmbyItemType.Movie }).ToArray();
         var stale = Pending<HttpResponseMessage>();

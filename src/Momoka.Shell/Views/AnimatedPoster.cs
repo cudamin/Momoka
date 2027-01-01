@@ -45,12 +45,138 @@ internal sealed class AnimatedPoster
     }
 
     internal ImageSource? OriginalSource => _source ?? _image.Source;
-    internal string ActualPath => _surface is not null ? "WriteableBitmap" : "Static";
+    internal string ActualPath => _layer?.Running == true ? "Composition" : _surface is not null ? "WriteableBitmap" : "Static";
     internal string? FallbackReason { get; private set; }
     internal int DecodedFrames { get; private set; }
+    internal int ReusedFrames { get; private set; }
     internal int PaintedFrames { get; private set; }
     internal long FirstPaintedAt { get; private set; }
     internal long ReservedBytes { get; private set; }
+
+    private PosterComposition? _layer;
+    private AnimatedPngFrame[]? _layerFrames;
+    private IDisposable? _layerReservation;
+    private long _layerBytes;
+    private int _holds;
+    internal int CompositionFrames { get; private set; }
+    internal int CompositionStarts { get; private set; }
+    internal int CompositionStops { get; private set; }
+    internal long CompositionStartedAt { get; private set; }
+    internal string? CompositionFallback { get; private set; }
+    internal string? CompositionEnd { get; private set; }
+
+    internal Action RetainFrame()
+    {
+        _holds++;
+        EndLayer("Navigation", resume: true);
+        var active = true;
+        return () =>
+        {
+            if (!active) return;
+            active = false;
+            _holds--;
+        };
+    }
+
+    private void OnAccelerationChanged()
+    {
+        if (!HomeMotion.HardwareAccelerationRequested) EndLayer("Preference", resume: true);
+    }
+
+    private PosterComposition? TryCompose(AnimatedPngFrames decoded, AnimatedPngFrame[]? cycle, int index, long due)
+    {
+        if (_holds != 0 || !HomeMotion.HardwareAccelerationRequested || CompositionFallback is not null) return null;
+        if (cycle is null || decoded.Plays != 0 || _image.Stretch != Stretch.UniformToFill
+            || decoded.Width > 4096 || (decoded.Height + 2L) * decoded.FrameCount > 4096)
+        {
+            CompositionFallback = "Unsupported";
+            return null;
+        }
+        try
+        {
+            if (_layer is null)
+            {
+                var delay = cycle[0].Delay;
+                if (delay < MinimumFrameDelay || !cycle.All(frame => frame.Delay == delay && Opaque(frame.Pixels)))
+                {
+                    CompositionFallback = "TimingOrAlpha";
+                    return null;
+                }
+                // 保守计入编码中间副本、输入流、解码表面及显存。不给可选层排队。
+                var cost = 4 * (54 + 4L * decoded.Width * (decoded.Height + 2) * cycle.Length);
+                _layerReservation = CardSurfaces.TryReserve(cost);
+                if (_layerReservation is null)
+                {
+                    CompositionFallback = "Budget";
+                    return null;
+                }
+                _layerBytes = cost;
+                ReservedBytes += cost;
+                _layerFrames = cycle;
+                _layer = new PosterComposition(_image, decoded.Width, decoded.Height, cycle);
+                HomeMotion.AccelerationChanged += OnAccelerationChanged;
+            }
+            if (!_layer.Ready) return null;
+            if (_layer.Running) _layer.Show(index, due);
+            else
+            {
+                _layer.Start(index, due);
+                CompositionStarts++;
+                CompositionStartedAt = Stopwatch.GetTimestamp();
+            }
+            CompositionFrames++;
+            return _layer;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            CompositionFallback = (_layer is null ? "Prepare" : "Start") + $"-0x{error.HResult:X8}";
+            EndLayer("Rejected", resume: false);
+            return null;
+        }
+
+        static bool Opaque(byte[] pixels)
+        {
+            for (var i = 3; i < pixels.Length; i += 4)
+                if (pixels[i] != 255) return false;
+            return true;
+        }
+    }
+
+    private void EndLayer(string reason, bool resume)
+    {
+        var layer = _layer;
+        if (layer is null && _layerReservation is null) return;
+        _layer = null;
+        HomeMotion.AccelerationChanged -= OnAccelerationChanged;
+        CompositionEnd = reason;
+        try
+        {
+            if (layer?.Running == true)
+            {
+                CompositionStops++;
+                if (resume && _surface is { } bitmap && ReferenceEquals(_image.Source, bitmap) && _layerFrames is { } frames)
+                {
+                    var current = layer.Position();
+                    Paint(bitmap, frames[current.Index]);
+                    PaintedFrames++;
+                    ReusedFrames++;
+                }
+            }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            CompositionFallback = $"Resume-0x{error.HResult:X8}";
+        }
+        finally
+        {
+            _layerFrames = null;
+            ReservedBytes -= _layerBytes;
+            _layerBytes = 0;
+            _layerReservation?.Dispose();
+            _layerReservation = null;
+            layer?.Dispose();
+        }
+    }
 
     private void OnSourceChanged(DependencyObject sender, DependencyProperty property)
     {
@@ -60,8 +186,10 @@ internal sealed class AnimatedPoster
     private void UpdateSource()
     {
         Stop();
-        FallbackReason = null;
-        DecodedFrames = PaintedFrames = 0;
+        FallbackReason = CompositionEnd = CompositionFallback = null;
+        CompositionStarts = CompositionStops = CompositionFrames = 0;
+        CompositionStartedAt = 0;
+        DecodedFrames = ReusedFrames = PaintedFrames = 0;
         FirstPaintedAt = 0;
         _source = _image.Source is BitmapImage source && PosterCache.TryGetAnimation(source, out _) ? source : null;
         Refresh();
@@ -110,7 +238,16 @@ internal sealed class AnimatedPoster
     }
 
     private void OnVisibilityChanged(DependencyObject sender, DependencyProperty property) => Refresh();
-    private void OnSizeChanged(object sender, SizeChangedEventArgs args) => Refresh();
+    private void OnSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        Refresh();
+        try { _layer?.Resize(); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            CompositionFallback = $"Resize-0x{error.HResult:X8}";
+            EndLayer("Resize", resume: true);
+        }
+    }
 
     private void OnPreferenceChanged()
     {
@@ -146,7 +283,8 @@ internal sealed class AnimatedPoster
         }
         if (FallbackReason is not null || _playback is not null || _surface is not null || _source is not { } original) return;
         _card?.CancelPlayBackdrop("Resume");
-        DecodedFrames = PaintedFrames = 0;
+        CompositionFallback = null;
+        DecodedFrames = ReusedFrames = PaintedFrames = 0;
         FirstPaintedAt = 0;
         _playback = new();
         _ = PlayAsync(original, _playback);
@@ -197,6 +335,13 @@ internal sealed class AnimatedPoster
                 .ReserveAsync(bytesToHold, token).ConfigureAwait(true);
             if (!IsCurrent(playback, original)) return;
             ReservedBytes = bytesToHold;
+            // 原预算有三份像素加一张位图。只保留一轮独立的全幅替换帧，额外字节必须立即拿到。
+            var cycleBytes = 4L * decoded.Width * decoded.Height * decoded.FrameCount;
+            var extra = Math.Max(0, cycleBytes - 3 * bytesToHold / 4);
+            var repeat = !_preview && decoded.Plays != 1 && decoded.IndependentFrames && cycleBytes <= 1024 * 1024;
+            using var extraReservation = repeat && extra > 0 ? CardSurfaces.TryReserve(extra) : null;
+            var cycle = repeat && (extra == 0 || extraReservation is not null) ? new AnimatedPngFrame[decoded.FrameCount] : null;
+            if (extraReservation is not null) ReservedBytes += extra;
             var bitmap = new WriteableBitmap(decoded.Width, decoded.Height);
             long due = 0;
 
@@ -204,12 +349,29 @@ internal sealed class AnimatedPoster
             {
                 for (int index = 0; index < decoded.FrameCount; index++)
                 {
-                    await DecodeSlots.WaitAsync(token).ConfigureAwait(true);
                     AnimatedPngFrame? frame;
-                    try { frame = await decoded.ReadFrameAsync(index, token).ConfigureAwait(true); }
-                    finally { DecodeSlots.Release(); }
-                    // 下一帧可能已解码并在等显示时刻。只记录本代的实际工作量。
-                    if (frame is not null && ReferenceEquals(_playback, playback)) DecodedFrames++;
+                    var countedReuse = false;
+                    if (loop > 0 && cycle is not null)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        frame = cycle[index];
+                        if (_layer?.Running != true)
+                        {
+                            ReusedFrames++;
+                            countedReuse = true;
+                        }
+                    }
+                    else
+                    {
+                        await DecodeSlots.WaitAsync(token).ConfigureAwait(true);
+                        try { frame = await decoded.ReadFrameAsync(index, token).ConfigureAwait(true); }
+                        finally { DecodeSlots.Release(); }
+                        if (frame is not null && ReferenceEquals(_playback, playback))
+                        {
+                            DecodedFrames++;
+                            if (cycle is not null) cycle[index] = frame;
+                        }
+                    }
                     // Decode the next frame during the preceding frame's display interval; the deadline
                     // is carried across frames so 24/25fps still average out on a 60Hz compositor clock.
                     if (due != 0) await FrameClock.WaitAsync(due, token).ConfigureAwait(true);
@@ -223,21 +385,29 @@ internal sealed class AnimatedPoster
                         FailFrame(playback);
                         return;
                     }
-                    Paint(bitmap, frame);
-                    if (_surface is null)
-                    {
-                        _surface = bitmap;
-                        SetSource(bitmap);
-                    }
                     var paintedAt = Stopwatch.GetTimestamp();
-                    if (++PaintedFrames == 1) FirstPaintedAt = paintedAt;
                     var frameDelay = frame.Delay < MinimumFrameDelay ? MinimumFrameDelay : frame.Delay;
                     var delayTicks = (long)(frameDelay.TotalSeconds * Stopwatch.Frequency);
                     due = due == 0
                         ? paintedAt + delayTicks
                         : Math.Max(due + delayTicks, paintedAt + delayTicks);
+                    // 仍使用同一帧预约、时长和画质。合成仅替换像素复制与位图更新，交接与位图共用当前索引。
+                    var composed = _layer?.Running == true && TryCompose(decoded, cycle, index, due) is not null;
+                    if (!composed)
+                    {
+                        if (loop > 0 && cycle is not null && !countedReuse) ReusedFrames++;
+                        Paint(bitmap, frame);
+                        if (_surface is null)
+                        {
+                            _surface = bitmap;
+                            SetSource(bitmap);
+                        }
+                        if (++PaintedFrames == 1) FirstPaintedAt = paintedAt;
+                        if (loop > 0 || index == decoded.FrameCount - 1) TryCompose(decoded, cycle, index, due);
+                    }
                     if (decoded.Plays != 0 && loop == decoded.Plays - 1 && index == decoded.FrameCount - 1)
                     {
+                        ReservedBytes = bytesToHold;
                         _heldSurface = surfaceReservation;
                         surfaceReservation = null; // The final visible frame owns its reservation until Stop.
                         return;
@@ -284,6 +454,7 @@ internal sealed class AnimatedPoster
         var playback = _playback;
         _playback = null;
         playback?.Cancel();
+        EndLayer("Stop", resume: false);
         var surface = _surface;
         _surface = null;
         var reservation = _heldSurface;

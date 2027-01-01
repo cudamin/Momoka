@@ -86,8 +86,10 @@ public sealed partial class MoviePilotPopularViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(MinRatingLabel))]
     public partial double MinRating { get; set; }
 
-    public string MinRatingLabel => MinRating <= 0
-        ? UiText.Translate("不限") : UiText.Format("≥ {0}", MinRating.ToString("0", CultureInfo.InvariantCulture));
+    public string MinRatingLabel => RatingLabel(MinRating);
+
+    internal static string RatingLabel(double rating) => rating <= 0
+        ? UiText.Translate("全部") : UiText.Format("≥ {0}", rating.ToString("0", CultureInfo.InvariantCulture));
 
     [ObservableProperty]
     public partial bool Loading { get; set; }

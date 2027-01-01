@@ -27,14 +27,21 @@ internal static class DetailSubjectRemovalTests
             AssemblyLoadContext.Default.Resolving += (context, name) => File.Exists(Path.Combine(directory, name.Name + ".dll"))
                 ? context.LoadFromAssemblyPath(Path.Combine(directory, name.Name + ".dll")) : null;
             var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(dll);
-            Test("R07-009 商店详情宽窗调整背景浓度不会重新启用沉浸模式的裁切模糊", () =>
+            Test("R07-009 商店详情宽窗调整背景浓度不改变剧照尺寸或触发图片重载", () =>
             {
                 using var f = new Fixture(assembly, root, MediaServerKind.Emby);
                 f.BackgroundGeometry(1920, 600);
+                var starts = f.Vm.GetType().GetField("_artStarts", Members)!;
+                var original = (int)starts.GetValue(f.Vm)!;
+                var width = (double)f.Get("StoreBackdropWidth")!;
+                var height = (double)f.Get("StoreBackdropHeight")!;
                 foreach (var strength in new[] { 0, 45, 100, 0 })
                 {
                     f.BackdropStrength(strength);
-                    Assert.Equal(0, (int)f.Get("HeroBlurTarget")!, $"背景浓度 {strength}");
+                    Invoke(f.Vm, "RefreshAppearance");
+                    Assert.Equal(width, (double)f.Get("StoreBackdropWidth")!);
+                    Assert.Equal(height, (double)f.Get("StoreBackdropHeight")!);
+                    Assert.Equal(original, (int)starts.GetValue(f.Vm)!, $"背景浓度 {strength} 触发图片重载");
                 }
             });
             Test("R07-002 详情货架删除当前主体后主按钮也失效", () =>

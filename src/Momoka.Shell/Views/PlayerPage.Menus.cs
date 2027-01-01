@@ -8,7 +8,7 @@ using Momoka.Shell.ViewModels;
 namespace Momoka.Shell.Views;
 
 /// <summary>
-/// The player's seven flyouts: 选集, 版本, 音轨, 字幕, 倍速, 画面 and ⚙更多.
+/// Player flyouts including 选集, 版本, 码率, 音轨, 字幕, 倍速 and 画面.
 /// <para>
 /// All of them are built as they open rather than declared in XAML, because every row of every one of them
 /// shows a current value — which episode is playing, which version of the file is on screen, which track mpv
@@ -36,6 +36,36 @@ public sealed partial class PlayerPage
     /// while the film keeps playing — a hint frozen at build time would keep naming the old key.
     /// </summary>
     private readonly List<(MenuFlyoutItem Item, PlayerMenuNode Node)> _pictureShortcuts = [];
+
+    private void OpenSelectionMenu(string action)
+    {
+        if (!CanHandlePlaybackShortcuts || !ViewModel.PictureInHostWindow
+            || !ViewModel.SelectionMenus.CanOpen(action)) return;
+        // 控制条淡出后会折叠并拒绝焦点。先恢复布局，窄窗仍收起按钮时用底栏定位。
+        if (_chrome.WakeFully(Now)) Render();
+        UpdateLayout();
+        if (action == "open-danmaku-menu")
+        {
+            DanmakuButton.Focus(FocusState.Keyboard);
+            OpenDanmakuPanel();
+            return;
+        }
+        Control speedControl = SpeedStrip.Visibility == Visibility.Visible ? InlineSpeedSlider : SpeedButton;
+        (Control Button, MenuFlyout Menu) picker = action switch
+        {
+            "open-subtitle-menu" => (SubtitleButton, SubtitleMenu),
+            "open-episode-menu" => (EpisodeButton, EpisodeMenu),
+            "open-audio-menu" => (AudioButton, AudioMenu),
+            "open-chapter-menu" => (ChapterButton, ChapterMenu),
+            "open-version-menu" => (VersionButton, VersionMenu),
+            "open-speed-menu" => (speedControl, BuildSpeedMenu()),
+            _ => throw new ArgumentOutOfRangeException(nameof(action))
+        };
+        var (button, menu) = picker;
+        FrameworkElement anchor = button.Visibility == Visibility.Visible && button.Focus(FocusState.Keyboard) ? button : Bar;
+        if (menu == _speedMenu) FitMenuToWindow(menu, anchor);
+        menu.ShowAt(anchor, new FlyoutShowOptions { ShowMode = FlyoutShowMode.Standard });
+    }
 
     // ---- 选集 --------------------------------------------------------------------
 
@@ -75,8 +105,9 @@ public sealed partial class PlayerPage
     {
         if (!Attached) return;
 
-        FitMenuToWindow(EpisodeMenu, EpisodeButton);
+        FitMenuToWindow(EpisodeMenu, EpisodeButton.Visibility == Visibility.Visible ? EpisodeButton : Bar);
         EpisodeMenu.Items.Clear();
+        var input = BeginMenuInput(EpisodeMenu);
 
         if (ViewModel.Episodes.Count == 0)
         {
@@ -84,7 +115,6 @@ public sealed partial class PlayerPage
             return;
         }
 
-        var context = ViewModel.CaptureInteraction();
         foreach (var episode in ViewModel.Episodes)
         {
             // No GroupName, deliberately: the menu is rebuilt on every open, so a group would accumulate
@@ -99,12 +129,7 @@ public sealed partial class PlayerPage
 
             if (episode.UserData?.Played == true) row.KeyboardAcceleratorTextOverride = UiText.Translate("已看");
 
-            row.Click += (source, args) =>
-            {
-                if (Attached && ViewModel.IsCurrentInteraction(context)
-                    && source is MenuFlyoutItem { Tag: EmbyItem picked }) ViewModel.SwitchEpisode(picked);
-            };
-
+            input.Bind(row, () => ViewModel.SwitchEpisode(episode));
             EpisodeMenu.Items.Add(row);
         }
     }
@@ -133,6 +158,7 @@ public sealed partial class PlayerPage
         if (!Attached) return;
 
         VersionMenu.Items.Clear();
+        var input = BeginMenuInput(VersionMenu);
 
         var versions = ViewModel.Versions;
         if (versions.Count == 0)
@@ -141,7 +167,6 @@ public sealed partial class PlayerPage
             return;
         }
 
-        var context = ViewModel.CaptureInteraction();
         foreach (var source in versions)
         {
             var row = new RadioMenuFlyoutItem
@@ -156,13 +181,29 @@ public sealed partial class PlayerPage
             // 所以画质在这里必须跟着——用的是两个轨道菜单同一列。
             if (source.ToQualityLabel() is { Length: > 0 } quality) row.KeyboardAcceleratorTextOverride = quality;
 
-            row.Click += (clicked, _) =>
-            {
-                if (Attached && ViewModel.IsCurrentInteraction(context)
-                    && clicked is MenuFlyoutItem { Tag: MediaSource picked }) ViewModel.SwitchVersion(picked);
-            };
-
+            input.Bind(row, () => ViewModel.SwitchVersion(source));
             VersionMenu.Items.Add(row);
+        }
+    }
+
+    private void OnBitrateMenuOpening(object sender, object e)
+    {
+        BitrateMenu.Items.Clear();
+        if (!Attached || !ViewModel.Bitrates.Visible) return;
+        FitMenuToWindow(BitrateMenu, BitrateButton);
+        var input = BeginMenuInput(BitrateMenu);
+        var group = "bitrate-" + Guid.NewGuid().ToString("N");
+        foreach (var choice in ViewModel.Bitrates.Rows)
+        {
+            var row = new RadioMenuFlyoutItem
+            {
+                Text = choice.Label,
+                GroupName = group,
+                IsChecked = choice.Selected,
+                Name = choice.Quality is { } quality ? $"Bitrate_{quality.Height}_{quality.Bitrate}" : "BitrateOriginal"
+            };
+            input.Bind(row, () => ViewModel.Bitrates.Select(choice));
+            BitrateMenu.Items.Add(row);
         }
     }
 
@@ -192,7 +233,7 @@ public sealed partial class PlayerPage
     private void FillTrackMenu(MenuFlyout menu, Func<MpvTrack, bool> match, bool audio, string? offRow)
     {
         var tracks = ViewModel.Tracks.Where(match).ToList();
-        var context = ViewModel.CaptureInteraction();
+        var input = BeginMenuInput(menu);
 
         if (offRow is not null)
         {
@@ -201,10 +242,7 @@ public sealed partial class PlayerPage
                 Text = offRow,
                 IsChecked = tracks.All(track => !track.Selected || track.MainSelection == 1)
             };
-            off.Click += (_, _) =>
-            {
-                if (Attached && ViewModel.IsCurrentInteraction(context)) ViewModel.SelectTrack(audio, null);
-            };
+            input.Bind(off, () => ViewModel.SelectTrack(audio, null));
             menu.Items.Add(off);
 
             if (tracks.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
@@ -227,21 +265,27 @@ public sealed partial class PlayerPage
 
             if (track.DisplayDetail.Length > 0) row.KeyboardAcceleratorTextOverride = track.DisplayDetail;
 
-            row.Click += (source, _) =>
-            {
-                if (Attached && ViewModel.IsCurrentInteraction(context)
-                    && source is MenuFlyoutItem { Tag: int id }) ViewModel.SelectTrack(audio, id);
-            };
-
+            input.Bind(row, () => ViewModel.SelectTrack(audio, track.Id));
             menu.Items.Add(row);
         }
     }
 
-    // ---- 倍速 --------------------------------------------------------------------
-    //
-    // 倍速不再是菜单（2026-09-25 用户令「改为竖置的滚动条滚轮，刻度居中，使用鼠标滚轮翻动或者鼠标左键
-    // 长按拖拽」）：按钮开的是 SpeedWheelFlyout 那只轮盘，刻度与手势的接线在 PlayerPage.SpeedWheel.cs，
-    // 算术在 Core 的 SpeedWheel。这里原先是 OnSpeedMenuOpening —— 八行 RadioMenuFlyoutItem 的旧路。
+    // 鼠标继续操作倍速尺和窄窗轮盘。键盘入口用原生单选菜单，方向键只移动焦点，确认时才改速。
+    private readonly MenuFlyout _speedMenu = new() { Placement = FlyoutPlacementMode.Top };
+
+    private MenuFlyout BuildSpeedMenu()
+    {
+        _speedMenu.Items.Clear();
+        _speedMenu.MenuFlyoutPresenterStyle = (Style)Resources["PlayerMenuPresenterStyle"];
+        var input = BeginMenuInput(_speedMenu);
+        foreach (var speed in ViewModel.SelectionMenus.SpeedChoices())
+        {
+            var row = new RadioMenuFlyoutItem { Text = WheelTickText(speed), Tag = speed, IsChecked = speed == ViewModel.SpeedValue };
+            input.Bind(row, () => ViewModel.SetSpeed(speed));
+            _speedMenu.Items.Add(row);
+        }
+        return _speedMenu;
+    }
 
     // ---- ⚙更多 -------------------------------------------------------------------
     //
@@ -298,7 +342,7 @@ public sealed partial class PlayerPage
         menu.Items.Add(BuildShaderMenu());
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(BuildSkipMenu());
-        menu.Items.Add(BuildAutoPlayRow());
+        if (ViewModel.CurrentItem?.Type == EmbyItemType.Episode) menu.Items.Add(BuildAutoPlayRow());
         menu.Items.Add(new MenuFlyoutSeparator());
 
         // 这一行也有一份快捷键（Ctrl+I），与目录行同一条取法 —— 重绑后右列跟着走。
@@ -422,7 +466,8 @@ public sealed partial class PlayerPage
 
         row.Click += (source, _) =>
         {
-            if (source is ToggleMenuFlyoutItem toggle) ViewModel.AutoPlayNextEpisode = toggle.IsChecked;
+            if (ViewModel.CurrentItem?.Type == EmbyItemType.Episode && source is ToggleMenuFlyoutItem toggle)
+                ViewModel.AutoPlayNextEpisode = toggle.IsChecked;
         };
 
         return row;

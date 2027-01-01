@@ -261,6 +261,10 @@ internal sealed class ItemUserStateRequest(HttpMethod method, string field, stri
 
 internal sealed class ItemUserStateShell : IShellActions
 {
+    public ItemMenuPermissions Permissions { get; set; }
+    public ItemMenuPermissions MenuPermissionsFor(EmbySessionScope scope) => Permissions;
+    public Momoka.Media.PlexMenuCapabilities? PlexCapabilities { get; set; }
+    public Momoka.Media.PlexMenuCapabilities? PlexMenuFor(EmbySessionScope scope) => PlexCapabilities;
     public bool QueueAvailable { get; set; }
     public bool HasPendingVideoQueue { get; set; }
     public bool CanResumeVideoQueue { get; set; }
@@ -281,8 +285,9 @@ internal sealed class ItemUserStateShell : IShellActions
     public List<(string Message, InfoBarSeverity Severity)> Notices { get; } = [];
     public List<EmbyItem> WatchedReports { get; } = [];
     public List<EmbyItem?> FavoriteRefreshes { get; } = [];
-    public bool MoviePilotEnabled => false;
-    public event EventHandler? MoviePilotAvailabilityChanged { add { } remove { } }
+    public bool MoviePilotEnabled { get; set; }
+    public event EventHandler? MoviePilotAvailabilityChanged;
+    public void MoviePilotChangedForFixture() => MoviePilotAvailabilityChanged?.Invoke(this, EventArgs.Empty);
     public void Notify(string message, InfoBarSeverity severity = InfoBarSeverity.Informational) => Notices.Add((message, severity));
     public void ReportMarkedWatched(EmbyItem item) => WatchedReports.Add(item); // No PlaybackService or actual report.
     public void RefreshFavorites(EmbyItem? changed = null) => FavoriteRefreshes.Add(changed);

@@ -324,16 +324,10 @@
                     HorizontalAlignment="Center" VerticalAlignment="Center"
                     Visibility="{x:Bind ViewModel.SearchVisibility, Mode=OneWay}">
                     <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
-                    <!-- 一列占满搜索区宽度：标题栏接管输入时页内输入框收起，来源栏仍是这一格里居中的孩子。
-                         从前那两列是 Auto，输入框一收，两列就只剩来源栏的宽度、栏被钉在搜索区左沿 ——
-                         截图里的「歪」就是这一条。 -->
-                    <Grid x:Name="SearchForm" RowSpacing="8" RowDefinitions="Auto,Auto,Auto">
+                    <Grid x:Name="SearchForm" RowDefinitions="Auto,Auto">
                         <Grid.Resources>
                             <ResourceDictionary Source="ms-appx:///Theme/SegmentedTabs.xaml" />
                         </Grid.Resources>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
                         <Grid x:Name="SearchEntry">
                             <AutoSuggestBox
                                 x:Name="SearchInput"
@@ -357,7 +351,7 @@
                                 VerticalAlignment="Center" Visibility="Collapsed" />
                         </Grid>
 
-                        <!-- 结果来源：库里的 Emby，还是去 MoviePilot 找新片。见 LibraryPage.OnSourceChanged。 -->
+                        <!-- 来源只在搜索页输入框下方显示。 -->
                         <local:SearchSourceTabs
                             x:Name="SourceTabs" x:Load="False"
                             Grid.Row="1"
@@ -402,7 +396,8 @@
                                 <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE77B;" />
                                 <TextBlock Text="{x:Bind ViewModel.FavoriteAccountLabel, Mode=OneWay}"
                                     MaxWidth="180" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE70D;" />
+                                <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE70D;"
+                                    local:ChevronMotion.FollowFlyout="True" />
                             </StackPanel>
                             <Button.Flyout>
                                 <Flyout x:Name="FavoriteAccountMenu" Placement="Bottom" Opening="OnFavoriteAccountMenuOpening"
@@ -467,6 +462,7 @@
                                         Glyph="{x:Bind ViewModel.SortGlyph, Mode=OneWay}"
                                         Visibility="{x:Bind ViewModel.SortArrowVisibility, Mode=OneWay}" />
                                     <FontIcon x:Name="SortChevron" FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE70D;"
+                                        local:ChevronMotion.FollowFlyout="True"
                                         VerticalAlignment="Center"
                                         Visibility="{x:Bind ViewModel.SortChevronVisibility, Mode=OneWay}" />
                                 </StackPanel>
@@ -555,6 +551,7 @@
                                     Visibility="{x:Bind ViewModel.FilterBadgeVisibility, Mode=OneWay}" />
                                 <!-- 官网页端的筛选也是一颗带向下箭头的文字键。 -->
                                 <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE70D;"
+                                    local:ChevronMotion.IsOpen="{x:Bind ViewModel.FnNasFilterOpen, Mode=OneWay}"
                                     VerticalAlignment="Center"
                                     Visibility="{x:Bind ViewModel.FnNasFilterTextVisibility, Mode=OneWay}" />
                             </StackPanel>
@@ -594,7 +591,8 @@
                             ToolTipService.ToolTip="布局" AutomationProperties.Name="布局">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock x:Uid="LibraryPage_Localization11" Text="布局" />
-                                <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE70D;" />
+                                <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE70D;"
+                                    local:ChevronMotion.FollowFlyout="True" />
                             </StackPanel>
                             <Button.Flyout>
                                 <!-- 与排序菜单同一种浮层：MenuFlyout 在这颗键上会算错锚点、翻到工具栏上面去。 -->
@@ -616,7 +614,8 @@
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE8A9;" />
                                 <TextBlock x:Uid="LibraryPage_Localization12" Text="布局" />
-                                <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE70D;" />
+                                <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE70D;"
+                                    local:ChevronMotion.FollowFlyout="True" />
                             </StackPanel>
                             <Button.Flyout>
                                 <Flyout x:Name="JellyfinLayoutMenu" Placement="Bottom" Opening="OnJellyfinLayoutMenuOpening"
@@ -663,7 +662,7 @@
                 <ItemsControl ItemsSource="{x:Bind ViewModel.FilterChips, Mode=OneWay}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <local:WrapRow RowSpacing="8" Spacing="8" />
+                            <local:WrapRow RowSpacing="8" Spacing="8" CenterRows="True" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
@@ -761,7 +760,8 @@
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="1"
                 CornerRadius="{StaticResource EgPickerCornerRadius}"
-                Visibility="{x:Bind ViewModel.PlexFilterVisibility, Mode=OneWay}">
+                Visibility="{x:Bind ViewModel.PlexFilterVisibility, Mode=OneWay}"
+                local:VisibilityReveal.IsEnabled="True">
                 <StackPanel Spacing="12">
                     <Grid>
                         <TextBlock x:Uid="LibraryPage_Localization14" Text="筛选" Style="{StaticResource EgSubheadStyle}" VerticalAlignment="Center" />
@@ -1114,7 +1114,7 @@
              普通媒体库不替它们付构造和隐藏控件的价钱（见 EnsureMoviePilotPanel 等）。 -->
         <Grid x:Name="SearchSourceHost" Grid.Row="2" />
 
-        <!-- 五个搜索来源固定可见；未启用或未连接时保留所选来源，说明恢复路径，不改搜媒体库。 -->
+        <!-- 关闭 MoviePilot 后只搜媒体库。已启用但未连接时保留当前来源并说明恢复路径。 -->
         <StackPanel x:Name="SearchUnavailableSurface" Grid.Row="2" Visibility="Collapsed"
             HorizontalAlignment="Center" VerticalAlignment="Top" Margin="20,36" Spacing="12" MaxWidth="480">
             <FontIcon Glyph="&#xE774;" Foreground="{ThemeResource EgAccentBrush}" HorizontalAlignment="Center" />

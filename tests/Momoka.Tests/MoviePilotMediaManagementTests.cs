@@ -95,6 +95,11 @@ internal static class MoviePilotMediaManagementTests
             Assert.Contains("_window!.TopMost = topMost;", runtime);
             Assert.Contains("transport.Writes == 0", runtime);
             Assert.Contains("dialog.DefaultButton == ContentDialogButton.Close", runtime);
+            // 匿名响应可以先于弹窗布局。三次打开都要等确认窗可见，尤其是无换肤步骤的剧集确认。
+            Assert.Equal(3, runtime.Split("await UntilAsync(() => dialog.IsPrimaryButtonEnabled && PanelVisible(dialog));").Length - 1);
+            var series = runtime[runtime.IndexOf("Subject(EmbyItemType.Series), MoviePilotHistoryAction.SmartReorganize", StringComparison.Ordinal)..];
+            var visible = series.IndexOf("&& PanelVisible(dialog)", StringComparison.Ordinal);
+            Assert.True(visible >= 0 && visible < series.IndexOf("RequirePosterControls(dialog, \"mp-smart-series-confirm.png\")", StringComparison.Ordinal));
             var start = runtime.IndexOf("async Task InvokeDialogAsync(", StringComparison.Ordinal);
             Assert.True(start >= 0, "应等待弹窗的按钮就绪，再通过 UIA 调用一次");
             var invoke = runtime[start..];

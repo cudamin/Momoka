@@ -109,17 +109,15 @@ class ReportTests(unittest.TestCase):
 
     def test_experience_refresh_keeps_gpu_failure_open(self):
         root = SOURCE.parents[2]
-        progress_sections = (root / 'PROGRESS.md').read_text(encoding='utf-8').split('\n## ')
+        archive = root / 'docs/archive/progress/PROGRESS-2026-12.md'
+        source = archive if archive.is_file() else root / 'PROGRESS.md'
+        progress_sections = source.read_text(encoding='utf-8').split('\n## ')
         progress = next(section for section in progress_sections
                         if section.startswith('2026-12-07 弹幕仍然顿挫：实际合成节拍与异步绘制'))
-        for required in ('按用户令刷新本地体验', 'GPU三红保留',
+        for required in ('按用户令刷新本地体验', 'GPU三红保留', '当前差异未提交',
+                         '集成／独占实屏仍未验', '不代表修复验收通过',
                          'experience-refresh-20261207/receipt.json'):
             self.assertIn(required, progress)
-        ledger_sections = (root / 'docs/待交付批次.md').read_text(encoding='utf-8').split('\n### ')
-        ledger = next(section for section in ledger_sections
-                      if section.startswith('219. 弹幕平滑移动与速度默认值'))
-        for required in ('按用户令刷新本地体验', 'GPU三红保留', '未提交'):
-            self.assertIn(required, ledger)
 
     def test_documented_entry_and_evidence_limits_remain_explicit(self):
         root = SOURCE.parents[2]
