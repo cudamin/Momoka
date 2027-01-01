@@ -791,6 +791,11 @@ public sealed partial class HomeViewModel : PageViewModel
         // 迟到的刷新也按此刻有效版式发布，不能沿用切到商店前压在主卡上的状态。
         if (LibraryPlacement == Emby.HomeLibraryPlacement.BelowCarousel) _libraryOnBanner = false;
         SyncMoviePilotLibrary();
+        PublishShelfLayout();
+    }
+
+    private void PublishShelfLayout()
+    {
         SyncLibraryCovers();
         var timing = NavigationTiming.Capture();
         timing?.Mark("home-shelves-begin");

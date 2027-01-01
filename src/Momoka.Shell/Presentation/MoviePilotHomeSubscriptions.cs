@@ -26,7 +26,13 @@ internal sealed class MoviePilotHomeSubscriptions
     {
         Movies = new(this, HomeLayout.MoviePilotMovies);
         Series = new(this, HomeLayout.MoviePilotSeries);
-        ViewModel.PropertyChanged += (_, _) => Changed?.Invoke();
+        // Visible 同时覆盖换连接、两排内容和提示开关。最终读取完成后，才能区分成功的空列表与暂时清空。
+        ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ViewModel.Visible)
+                || (args.PropertyName == nameof(ViewModel.IsReady) && ViewModel.IsReady))
+                Changed?.Invoke();
+        };
     }
 
     internal void Attach(MoviePilotService service, Action<MoviePilotSubscription>? open)

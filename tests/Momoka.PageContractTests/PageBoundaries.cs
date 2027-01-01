@@ -82,6 +82,7 @@ namespace Momoka.Shell.ViewModels
         public bool Busy => false;
         public bool Working => false;
         public bool NoticeOpen => false;
+        public bool IsReady => Reloads > 0;
         public double RowHeight => 300;
         public Microsoft.UI.Xaml.Visibility Visible => Microsoft.UI.Xaml.Visibility.Visible;
         public Microsoft.UI.Xaml.Visibility EmptyStateVisibility => Microsoft.UI.Xaml.Visibility.Visible;
