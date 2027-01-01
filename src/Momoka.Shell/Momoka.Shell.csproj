@@ -181,8 +181,8 @@
          两个包只被 Shell 消费，Core 与测试工程维持零包引用不变。
          2026-12-19 卸载同批零引用包：Controls.Primitives（SwitchPresenter 等，IL 未引用）与
          Controls.SettingsControls（SettingsCard/SettingsExpander，仅 XAML 元数据、无生产消费）。 -->
-    <PackageReference Include="CommunityToolkit.WinUI.Animations" Version="8.2.251219" />
-    <PackageReference Include="CommunityToolkit.WinUI.Controls.Segmented" Version="8.2.251219" />
+    <PackageReference Include="CommunityToolkit.WinUI.Animations" Version="8.3.261208" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.Segmented" Version="8.3.261208" />
     <!-- 用户原话「加包」2026-09-15：上面保留的两个 Toolkit 包的 nuspec 都硬依赖 meta 整包
          Microsoft.WindowsAppSDK >= 1.6.250108002，而本项目早已把 WinAppSDK 拆成六个 2.x 子包
          （见上）。不加这条时，1.6 meta 的 buildTransitive props/targets 被传递导入，与
