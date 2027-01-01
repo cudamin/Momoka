@@ -26,6 +26,38 @@ internal static partial class FnNasMediaTests
             Assert.True(fixture.Transport.Paths.Contains("/v/api/v1/person/list/season"));
             Assert.False(fixture.Transport.Paths.Contains("/v/api/v1/season/list/episode96"));
         });
+        Test("飞牛单集：父剧详情不可读仍经父季恢复，缺父剧标识则失败", () =>
+        {
+            foreach (var validParent in new[] { true, false })
+            {
+                using var fixture = DetailListsFixture();
+                var previous = fixture.Transport.Override;
+                fixture.Transport.Override = (request, token) =>
+                {
+                    var path = request.RequestUri!.AbsolutePath;
+                    if (path == "/v/api/v1/item/series")
+                        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+                    if (!validParent && path == "/v/api/v1/item/season")
+                        return Task.FromResult(DetailEnvelope("""{"guid":"season","type":"Season"}"""));
+                    return previous!(request, token);
+                };
+                if (validParent)
+                {
+                    var detail = fixture.Session.Client.GetItemAsync("episode96", default).GetAwaiter().GetResult();
+                    Assert.Equal("series", detail.SeriesId);
+                    Assert.Equal("season", detail.SeasonId);
+                    Assert.Equal("person-a", detail.People.First().Id);
+                }
+                else
+                {
+                    var error = Assert.Catch<FnNasApiException>(() =>
+                        fixture.Session.Client.GetItemAsync("episode96", default).GetAwaiter().GetResult());
+                    Assert.Contains("父剧", error.Message);
+                }
+                Assert.True(fixture.Transport.Paths.Contains("/v/api/v1/item/season"));
+                Assert.False(fixture.Transport.Paths.Contains("/v/api/v1/item/series"), "恢复单集所属剧不依赖父剧详情权限");
+            }
+        });
         Test("飞牛详情：单集缺剧名时从父季回填所属剧名", () =>
         {
             using var fixture = DetailListsFixture();
