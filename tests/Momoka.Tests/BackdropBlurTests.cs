@@ -11,28 +11,16 @@ internal static class BackdropBlurTests
 {
     public static void Register()
     {
-        Test("模糊：裁切半径是基础加占比乘加量，量化成档，门槛以内不糊", () =>
+        Test("模糊：不再由窗口裁切比例选档，零半径原样返回，非零仍能处理同一份像素", () =>
         {
-            // 「当窗口拉宽导致背景图下方被裁切的时候，触发背景图模糊，裁切越多越模糊」：电影和剧没有基础
-            // 半径，裁多少加多少；占比还没爬过半档就是 0，爬过了整档一跳。
-            Assert.Equal(0, BackdropBlur.CropRadius(0, 0.25, 0, 32, 8));
-            Assert.Equal(32, BackdropBlur.CropRadius(1, 0.25, 0, 32, 8));
-
-            // 「提高拉长窗口后，背景被裁切触发背景图模糊的阈值」：门槛四分之一，以内不起糊，刚过线从
-            // 第一档起步。
-            Assert.Equal(0, BackdropBlur.CropRadius(0.1, 0.25, 0, 32, 8));
-            Assert.Equal(0, BackdropBlur.CropRadius(0.25, 0.25, 0, 32, 8));
-            Assert.Equal(8, BackdropBlur.CropRadius(0.26, 0.25, 0, 32, 8));
-            Assert.Equal(8, BackdropBlur.CropRadius(0.3, 0.25, 0, 32, 8));
-
-            // 越界钳住：占比不到 0 或超过 1 都按边界算（0 在门槛以内，1 远在外面）。
-            Assert.Equal(0, BackdropBlur.CropRadius(-0.5, 0.25, 0, 32, 8));
-            Assert.Equal(32, BackdropBlur.CropRadius(1.5, 0.25, 0, 32, 8));
-
-            // 集页的常驻基础：门槛只拦裁切加成，不拦基础 —— 不裁切也站在 24 上，裁切往上加、量化不掉到
-            // 基础以下。
-            Assert.Equal(24, BackdropBlur.CropRadius(0, 0.25, BackdropBlur.EpisodeHeroRadius, 32, 8));
-            Assert.Equal(32, BackdropBlur.CropRadius(0.3, 0.25, BackdropBlur.EpisodeHeroRadius, 32, 8));
+            Assert.Null(typeof(BackdropBlur).GetMethod("CropRadius"));
+            var pixels = new byte[7 * 7 * 4];
+            new Random(610).NextBytes(pixels);
+            var original = pixels.ToArray();
+            BackdropBlur.BoxBlur(pixels, 7, 7, 0);
+            Assert.True(pixels.SequenceEqual(original));
+            BackdropBlur.BoxBlur(pixels, 7, 7, 6);
+            Assert.False(pixels.SequenceEqual(original));
         });
 
         Test("模糊：纯色图原样，尺寸不变", () =>
@@ -49,7 +37,7 @@ internal static class BackdropBlurTests
             }
 
             var before = pixels.ToArray();
-            BackdropBlur.BoxBlur(pixels, width, height, BackdropBlur.EpisodeHeroRadius);
+            BackdropBlur.BoxBlur(pixels, width, height, 24);
 
             Assert.Equal(before.Length, pixels.Length);
             Assert.True(before.AsSpan().SequenceEqual(pixels), "纯色图过一遍模糊不该有任何变化");

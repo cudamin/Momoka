@@ -157,9 +157,8 @@ public static class ItemArtwork
     }
 
     /// <summary>
-    /// 右上角那张艺术图，没有就是 null —— 「给集页面右上角添加艺术图」（2026-09-12）。这一角摆在电影、剧、集三页上
-    /// （2026-11-07 简洁模式的电影和剧页、2026-11-08 沉浸档一并加上）；「哪几页摆」由 <see cref="DetailHero.ShowsCorner"/>
-    /// 决定，这里只答「哪一张归这儿」。
+    /// 选取右上角艺术图。由详情加载器决定是否取图，版式与用户选择由
+    /// <see cref="DetailHero.StoreCornerArtShown"/> 判定。
     /// <para>
     /// 艺术图是横的、上面没有字，所以它当得起「角上摆一张画」这件事：徽标那一头是名牌、归剧名上方那一格
     /// （<see cref="Plate"/>），海报是竖的，缩略图和背景图各有各的活。
@@ -293,14 +292,7 @@ public static class ItemArtwork
     /// <para>
     /// 回的是一串取图用的 <see cref="ArtworkRef"/> 而不是「哪一种」：借来的标签属于剧集那一头的 id，按这个条目
     /// 自己的 id 去取会取回一个空答案（同 <see cref="Plate"/>）。一串而不是一个，是因为取图那一遍会挨着往下退 ——
-    /// 某一张解不出来还能换下一张（<c>DetailViewModel.DecodeFirstAsync</c>）。这串和取图那一遍必须是同一串：
-    /// 版面高按「有没有图」分两档，答案错了就是先按 380 布一遍、图到了再按 460 布第二遍。
-    /// </para>
-    /// <para>
-    /// 存在的理由是「不用等图解出来就知道有没有」。详情页头上那一格的高按有没有这张图分两档
-    /// （<see cref="DetailHero.Height"/>）；拿解好的位图当判据的话，图一到手整页就得重排一次 —— 屏上看着
-    /// 就是「点击主页封面后窗口会闪一下，然后才会进入页面」。列表接口回来的条目已经带着 ImageTags、
-    /// BackdropImageTags 和这几个继承来的标签，所以这句话在导航那一刻就答得出，第一帧的版面就是最后的版面。
+    /// 某一张解不出来还能换下一张。候选清单还决定缺图时是否选用艺术图，不能等到剧照解码完再决定。
     /// </para>
     /// </summary>
     public static IReadOnlyList<ArtworkRef> Hero(EmbyItem? item)

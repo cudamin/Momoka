@@ -65,6 +65,18 @@ internal static class StoreDetailLayoutTests
                 Assert.Contains("\"" + key + "\"", store);
             }
         });
+        Test("详情布局：说明和实际页面都由可见剧照与窄窗断点决定覆盖范围", () =>
+        {
+            var overview = File.ReadAllText(Path.Combine(FindRoot(), "docs", "架构总览.md"));
+            Assert.Contains("直接用预告视口计算宽窗剧照", overview);
+            Assert.Contains("正文下限由当前视口减去头部实高得出", overview);
+            var media = Source("Views/DetailPage.Store.cs");
+            Assert.Contains("ViewModel.PageWidth is > 0 and < DetailHero.StoreWideFloor", media);
+            Assert.Contains("ViewModel.HeroImage is not null && !_actionAccessibility.HighContrast", media);
+            var subscription = Source("Views/MoviePilotSubscriptionPage.Store.cs");
+            Assert.Contains("MediaViewModel.Backdrop is not null && !_accessibility.HighContrast", subscription);
+            Assert.Contains("storeShown && width is > 0 and < DetailHero.StoreWideFloor", subscription);
+        });
         Test("商店渐变：窄窗材料与图片共用最终遮罩，离页清缓存，浅色前景同步", () =>
         {
             foreach (var name in new[] { "DetailPage", "MoviePilotSubscriptionPage" })

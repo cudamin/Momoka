@@ -537,7 +537,7 @@ internal static partial class ShellSelfCheck
         else report.AppendLine("[信息] 文件页头图 — 这次没走到文件页");
 
         // 同一条规矩在文件页上的那一半。这一页值得单独钉一遍，因为四种页面里它的带子最矮（高按里面那一叠字键实测
-        // 给，见 DetailHero.EpisodeHeight），而徽标的高上限是写死的 —— 「顶出了带子」真有机会发生的就是这一页。
+        // 给，见 DetailViewModel.HeroHeight），而徽标的高上限是写死的 —— 「顶出了带子」真有机会发生的就是这一页。
         if (_fileArtwork is { } fileMark)
             check("文件页徽标与艺术图落点",
                 fileMark.Artwork.Text && fileMark.Artwork.Plate.Placed,

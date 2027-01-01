@@ -42,8 +42,8 @@ internal static class AppearanceOpacity
     public const double ReadingVeil = 0.4;
 
     /// <summary>
-    /// 遮罩表上某一档在给定强度下画出来的 alpha。表（<see cref="DetailHero.ScrimStops"/>）的最浓档是
-    /// <see cref="DetailHero.ScrimCeiling"/> = 0xB8，也就是老版写死的观感：40% 时回到那道罩子的样子。
+    /// 遮罩在给定强度下的 alpha。原始不透明度的参考值是
+    /// <see cref="DetailHero.ScrimCeiling"/> = 0xB8，按此值输入时，40% 对应 102。
     /// </summary>
     public static byte ScrimAlpha(byte raw, double strength)
     {

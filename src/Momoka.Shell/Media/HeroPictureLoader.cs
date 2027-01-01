@@ -8,13 +8,10 @@ using Windows.Storage.Streams;
 namespace Momoka.Shell.Media;
 
 /// <summary>
-/// 详情页头图的解码：先解到像素，按需要过 <see cref="BackdropBlur"/>（集页的常驻模糊，加上「窗口拉宽
-/// 裁切越多模糊越重」那道裁切驱动的模糊），再重编码成交给 <c>BitmapImage</c>。管线和 <see
-/// cref="BannerPictureLoader"/> 是同一条 —— 解码、取像素、离开 UI 线程处理、BMP 无损交接。
+/// 详情页和轮播共用 WIC 解码、像素处理与 BMP 无损交接。产品只渲染原像素，
+/// 非零模糊半径用于图像处理计时和像素回归。轮播的左侧过渡在扩边时单独计算。
 /// <para>
-/// 解出的像素留在 <see cref="HeroPixels"/> 里给视图模型：裁切模糊的半径跟着窗口的形状走（<see
-/// cref="BackdropBlur.CropRadius"/>），档位一换就要用同一批像素重糊一遍 —— 没有这一手，每次档位切换都是
-/// 一趟网络加一趟解码。
+/// 详情页保留解码结果供背景取色。轮播渲染成功后保留成品与代表色。
 /// </para>
 /// </summary>
 internal static class HeroPictureLoader

@@ -193,7 +193,7 @@ public sealed partial class DetailPage : Page, IShellContent
     /// <para>
     /// 比的是 <c>Body</c> 自己的下沿，不是窗口的下沿 —— 头上还压着标题栏和面包屑那两行。窗口连「带子加尾部」都
     /// 装不下的时候，落在屏里那几条只报不判：带子已经是它里面那一叠量出来的高（见
-    /// <see cref="DetailHero.EpisodeHeight"/>），再没有可让的地方，那是「窗口太矮」而不是版面算错了。
+    /// <see cref="DetailViewModel.HeroHeight"/>），再没有可让的地方，那是「窗口太矮」而不是版面算错了。
     /// </para>
     /// </summary>
     internal (bool Ok, string Detail) FirstScreenRead()

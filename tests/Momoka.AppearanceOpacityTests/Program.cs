@@ -77,11 +77,11 @@ Check("遮罩强度归一到老观感那一档", () =>
 });
 Check("遮罩强度 100 完全不透明", () => Equal(byte.MaxValue, AppearanceOpacity.ScrimAlpha(DetailHero.ScrimCeiling, 1)));
 Check("遮罩强度 0 一点不遮", () => Equal((byte)0, AppearanceOpacity.ScrimAlpha(DetailHero.ScrimCeiling, 0)));
-Check("遮罩表的浅档按同一比例", () =>
+Check("遮罩各档按同一比例，包含原有五个停点", () =>
 {
     var share = DetailHero.ScrimCeiling / 255d;
-    foreach (var (_, alpha) in DetailHero.ScrimStops)
-        Equal(alpha, AppearanceOpacity.ScrimAlpha(alpha, share));
+    for (var alpha = 0; alpha <= DetailHero.ScrimCeiling; alpha++)
+        Equal((byte)alpha, AppearanceOpacity.ScrimAlpha((byte)alpha, share));
     Equal((byte)0, AppearanceOpacity.ScrimAlpha(0, 1));
 });
 Check("遮罩强度线性：45 是满档的四成半", () =>

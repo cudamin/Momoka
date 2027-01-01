@@ -222,21 +222,24 @@ internal static class DetailLayoutTests
             Assert.False(YouTubeTrailer.HasSession(["PREF", "VISITOR_INFO1_LIVE"]));
             Assert.False(YouTubeTrailer.HasSession([]));
         });
-        Test("商店背景：剧照与预告共用右侧视口，不随原图比例或窗口高度撑开", () =>
+        Test("商店宽窗：剧照固定使用预告视口，内容高度和非法宽度不改变画幅", () =>
         {
-            foreach (var width in new[] { 360d, 760d, 1200d, 2400d })
+            foreach (var width in new[] { 921.6, 1200, 1499, 1500, 2400, 3840 })
             {
-                var pictureWidth = DetailHero.StorePictureWidth(width, 9d / 16);
-                var height = DetailHero.StorePictureHeight(width, 9d / 16);
-                Assert.True(pictureWidth < width && height <= 520);
-                Assert.Equal(9d / 16, height / pictureWidth);
+                var pictureWidth = DetailHero.StoreBackdropWidth(width);
+                Assert.True(pictureWidth < width);
                 Assert.Equal(TrailerPreview.BackgroundWidth(width), pictureWidth);
-                Assert.Equal(TrailerPreview.BackgroundHeight(width), height);
-                Assert.Equal(height, DetailHero.StorePictureHeight(width, 1.5));
+                foreach (var hero in new[] { -1d, 0, 300, 420, 520, 780, double.NaN, double.PositiveInfinity })
+                {
+                    var height = DetailHero.StoreBackdropHeight(width, hero);
+                    Assert.True(height <= 520);
+                    Assert.Equal(9d / 16, height / pictureWidth);
+                    Assert.Equal(TrailerPreview.BackgroundHeight(width), height);
+                }
             }
-            Assert.Equal(441.6d, DetailHero.StorePictureHeight(0, 9d / 16));
-            Assert.Equal(441.6d, DetailHero.StorePictureHeight(double.NaN, 1));
-            Assert.Equal(345d, DetailHero.StorePictureHeight(1000, 0));
+            Assert.Equal(441.6d, DetailHero.StoreBackdropHeight(0, 270));
+            Assert.Equal(441.6d, DetailHero.StoreBackdropHeight(double.NaN, 700));
+            Assert.Equal(345d, DetailHero.StoreBackdropHeight(1000, 0));
         });
 
         Test("商店窄窗背景：921.6断点切换，亚克力区域覆盖晚到内容且不依赖原图比例", () =>
@@ -687,37 +690,39 @@ internal static class DetailLayoutTests
             Assert.Equal(900d, live.Ui.WindowHeight);
         });
 
-        Test("背景材料：窄窗不铺亚克力，宽窗只给电影、剧、季铺", () =>
+        foreach (var store in new[] { false, true })
+        foreach (var selected in new[] { false, true })
+        foreach (var wide in new[] { false, true })
         {
-            // 2026-11-08 用户令「窄窗口的背景图不要加亚克力」：窄窗一律没有这块材料。
-            foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.Episode })
-                Assert.False(DetailHero.BackdropMaterial(true, narrow: true, type));
-            // 宽窗：2026-12-21 沉浸模式退役后只剩三页卡面（电影、剧、季），单集不铺。
-            foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Season })
-                Assert.True(DetailHero.BackdropMaterial(true, false, type));
-            Assert.False(DetailHero.BackdropMaterial(true, false, EmbyItemType.Episode));
-            foreach (var type in new[] { EmbyItemType.Person, EmbyItemType.Folder })
-                Assert.False(DetailHero.BackdropMaterial(true, false, type));
-            // 没有图就什么都没有。
-            Assert.False(DetailHero.BackdropMaterial(false, false, EmbyItemType.Series));
-        });
-
-        Test("右上角艺术图：电影、剧、集按空间可摆，季页与紧凑版式不摆", () =>
-        {
-            // 2026-11-08 用户令「沉浸模式下在右上角显示艺术图」：从前这一角按模式分档（集页，以及商店模式的
-            // 电影和剧页），沉浸档整页站在背景图上，于是它被一起收掉了。现在模式不再是判据。
-            foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Episode })
+            Test($"详情装饰互斥：商店={store}、艺术图={selected}、宽窗={wide}，缺图、分批到达与恢复", () =>
             {
-                Assert.True(DetailHero.ShowsCorner(true, compact: false, 360, type));
-                // 图没到、题栏让不出位置、紧凑版式 —— 三条都收着。
-                Assert.False(DetailHero.ShowsCorner(false, compact: false, 360, type));
-                Assert.False(DetailHero.ShowsCorner(true, compact: false, 0, type));
-                Assert.False(DetailHero.ShowsCorner(true, compact: true, 360, type));
-            }
-            // 季页没有这一角（取图那一头不为季问艺术图），其余类型同样不摆。
-            foreach (var type in new[] { EmbyItemType.Season, EmbyItemType.Person, EmbyItemType.Folder, "unknown", null! })
-                Assert.False(DetailHero.ShowsCorner(true, compact: false, 360, type));
-        });
+                foreach (var backdrop in new[] { false, true, false })
+                foreach (var art in new[] { false, true, false })
+                {
+                    var picture = DetailHero.StoreBackdropShown(store, selected, backdrop);
+                    var corner = DetailHero.StoreCornerArtShown(store, selected, wide, art);
+                    Assert.False(picture && corner);
+                    Assert.Equal(store && !selected && backdrop, picture);
+                    Assert.Equal(store && selected && wide && art, corner);
+                }
+            });
+        }
+
+        foreach (var band in new[] { 0d, 180, 270, 331.5, 420, 428, 480, 520, 700, 1024, 1440, 2160 })
+        {
+            Test($"详情正文与尾部：头高 {band}，逐像素调整视口与晚到剧照不留下旧纸面空隙", () =>
+            {
+                for (var viewport = 200; viewport <= 2400; viewport++)
+                    Assert.Equal(Math.Max(0, viewport - band), DetailHero.BodyHeight(viewport, band));
+                foreach (var width in new[] { 360d, 819, 921.5, 921.6, 1200, 1500, 2560, 360 })
+                {
+                    var picture = DetailHero.StoreBackdropHeight(width, band);
+                    Assert.Equal(Math.Max(0, Math.Round(picture + 16 - band)),
+                        DetailHero.StoreTailHeight(picture, band, DetailHero.StorePreviewGap));
+                    Assert.Equal(0d, DetailHero.StoreTailHeight(0, band, DetailHero.StorePreviewGap));
+                }
+            });
+        }
     }
 
     private static string Keys(IEnumerable<DetailCardSetting> rows) => string.Join(',', rows.Select(row => row.Key));

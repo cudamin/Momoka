@@ -10,6 +10,7 @@ internal static partial class DetailActionReadinessTests
     private static void RegisterShapeTests(Assembly assembly, string root)
     {
         RegisterCornerLimitTests(assembly, root);
+        RegisterMeasuredLayoutTests(assembly, root);
         Test("播放和续播：宽窄共用同一目标与命令，目标失效收起，恢复后沿用断点", () =>
         {
             foreach (var shape in Enum.GetValues<Shape>())
