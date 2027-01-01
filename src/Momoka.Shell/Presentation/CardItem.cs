@@ -489,60 +489,18 @@ public sealed partial class CardItem : INotifyPropertyChanged
 
     /// <summary>飞牛文件夹的封面墙（官方 poster_list）；普通条目和没有这张表的文件夹不画。</summary>
     public bool FolderCollage => _item.Type == EmbyItemType.Folder && _item.PosterPaths.Count > 0;
-    public Visibility FolderCollageVisibility => Show(FolderCollage);
     public int FolderTileCount => FolderCollage ? Math.Min(_item.PosterPaths.Count, 4) : 0;
-    public Visibility FolderTile0Visibility => Show(FolderTileCount > 0);
-    public Visibility FolderTile1Visibility => Show(FolderTileCount > 1);
-    public Visibility FolderTile2Visibility => Show(FolderTileCount > 2);
-    public Visibility FolderTile3Visibility => Show(FolderTileCount > 3);
     public BitmapImage? CollageTile0 => _tiles?[0].Image;
     public BitmapImage? CollageTile1 => _tiles?[1].Image;
     public BitmapImage? CollageTile2 => _tiles?[2].Image;
     public BitmapImage? CollageTile3 => _tiles?[3].Image;
-    public int FolderTile0Row => FolderTileSlot(0).Row;
-    public int FolderTile0Column => FolderTileSlot(0).Column;
-    public int FolderTile0RowSpan => FolderTileSlot(0).RowSpan;
-    public int FolderTile0ColumnSpan => FolderTileSlot(0).ColumnSpan;
-    public int FolderTile1Row => FolderTileSlot(1).Row;
-    public int FolderTile1Column => FolderTileSlot(1).Column;
-    public int FolderTile1RowSpan => FolderTileSlot(1).RowSpan;
-    public int FolderTile1ColumnSpan => FolderTileSlot(1).ColumnSpan;
-    public int FolderTile2Row => FolderTileSlot(2).Row;
-    public int FolderTile2Column => FolderTileSlot(2).Column;
-    public int FolderTile2RowSpan => FolderTileSlot(2).RowSpan;
-    public int FolderTile2ColumnSpan => FolderTileSlot(2).ColumnSpan;
-    public int FolderTile3Row => FolderTileSlot(3).Row;
-    public int FolderTile3Column => FolderTileSlot(3).Column;
-    public int FolderTile3RowSpan => FolderTileSlot(3).RowSpan;
-    public int FolderTile3ColumnSpan => FolderTileSlot(3).ColumnSpan;
-
-    /// <summary>
-    /// 官方 lB 的 1～4 张排版：1 张铺满；竖向 2 张上下叠、3 张第一张横跨顶部；
-    /// 横向（飞牛横幅卡）2 张并排、3 张第一张竖跨左侧；4 张都是 2×2。
-    /// </summary>
-    private (int Row, int Column, int RowSpan, int ColumnSpan) FolderTileSlot(int index)
-    {
-        var count = FolderTileCount;
-        if (count <= 1) return (0, 0, 2, 2);
-        if (count == 2)
-            return _fnNasWide ? (0, index, 2, 1) : (index, 0, 1, 2);
-        if (count == 3)
-            return _fnNasWide
-                ? index == 0 ? (0, 0, 2, 1) : (index - 1, 1, 1, 1)
-                : index == 0 ? (0, 0, 1, 2) : (1, index - 1, 1, 1);
-        return (index / 2, index % 2, 1, 1);
-    }
 
     /// <summary>
     /// 飞牛媒体库的封面墙（官方库卡）：<c>poster_type=Multiple</c> 时 <c>posters</c> 去重后最多三张并排，
     /// 每张铺满三分之一。上传过单张封皮的库不走这条（见 <c>FnNasMediaAdapter.Library</c>）。
     /// </summary>
     public bool LibraryWall => _item.Type == EmbyItemType.CollectionFolder && _item.PosterPaths.Count > 0;
-    public Visibility LibraryWallVisibility => Show(LibraryWall);
     public int LibraryTileCount => LibraryWall ? Math.Min(_item.PosterPaths.Count, 3) : 0;
-    public Visibility LibraryTile0Visibility => Show(LibraryTileCount > 0);
-    public Visibility LibraryTile1Visibility => Show(LibraryTileCount > 1);
-    public Visibility LibraryTile2Visibility => Show(LibraryTileCount > 2);
 
     /// <summary>
     /// 飞牛音乐库根条目：宽卡没有库封面接口，用同一张专辑封面压暗铺底、方形封面居中，

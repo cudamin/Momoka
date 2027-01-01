@@ -90,6 +90,38 @@ internal static class PosterResumeTests
             card.ReleasePoster(second, false);
             Require(card.Poster is null && !card.DemandState.Wanted, "已卸载模板不能在新容器离开时继续保留位图");
         });
+        test("poster/recycled-folder-geometry-and-library-columns-follow-the-current-card", () =>
+        {
+            var poster = new PosterCard();
+            foreach (var wide in new[] { false, true, false })
+                foreach (var count in new[] { 4, 1, 2, 3, 1, 4 })
+                {
+                    poster.ChangeCard(new CardItem { FolderCollage = true, FnNasWide = wide, FolderTileCount = count });
+                    var cells = poster.FolderTiles!.Children;
+                    (int, int, int, int)[] expected = (count, wide) switch
+                    {
+                        (1, _) => [(0, 0, 2, 2)],
+                        (2, true) => [(0, 0, 2, 1), (0, 1, 2, 1)],
+                        (2, false) => [(0, 0, 1, 2), (1, 0, 1, 2)],
+                        (3, true) => [(0, 0, 2, 1), (0, 1, 1, 1), (1, 1, 1, 1)],
+                        (3, false) => [(0, 0, 1, 2), (1, 0, 1, 1), (1, 1, 1, 1)],
+                        _ => [(0, 0, 1, 1), (0, 1, 1, 1), (1, 0, 1, 1), (1, 1, 1, 1)]
+                    };
+                    Require(cells.Count == 4, "文件夹图层丢格");
+                    Require(cells.Select(c => c.Visibility == Visibility.Visible)
+                        .SequenceEqual(Enumerable.Range(0, 4).Select(i => i < count)), "旧格残留或新格没展开");
+                    Require(cells.Take(count).Select(c => (c.Row, c.Column, c.RowSpan, c.ColumnSpan)).SequenceEqual(expected),
+                        $"拼图错位 wide={wide} count={count}");
+                    var columns = Math.Min(3, count);
+                    poster.ChangeCard(new CardItem { LibraryWall = true, LibraryTileCount = columns });
+                    var library = poster.LibraryTiles!.Children;
+                    Require(library.Count == 3 && library.Select(cell => cell.Column).SequenceEqual([0, 1, 2]),
+                        "媒体库固定三列被改变");
+                    Require(library.Select(c => c.Visibility == Visibility.Visible)
+                        .SequenceEqual(Enumerable.Range(0, 3).Select(i => i < columns)), "旧库卡图片格残留");
+                }
+            Require(poster.LayerLoads == 3, "回收时不应重建已有图层");
+        });
         test("poster/reuse-loads-only-required-layers-and-clears-inactive-images", () =>
         {
             var poster = new PosterCard();

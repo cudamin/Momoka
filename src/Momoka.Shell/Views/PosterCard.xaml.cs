@@ -382,14 +382,46 @@ public sealed partial class PosterCard : UserControl
     private void UpdateArtworkLayers(CardItem? item)
     {
         ShowLayer(WideBackground, nameof(WideBackground), item?.FnNasWide == true);
-        ShowLayer(FolderTiles, nameof(FolderTiles), item?.FolderCollage == true);
-        ShowLayer(LibraryTiles, nameof(LibraryTiles), item?.LibraryWall == true);
+        var folder = ShowLayer(FolderTiles, nameof(FolderTiles), item?.FolderCollage == true);
+        var library = ShowLayer(LibraryTiles, nameof(LibraryTiles), item?.LibraryWall == true);
+        if (item is null || (folder ?? library) is not { } layer) return;
 
-        void ShowLayer(Grid? layer, string name, bool show)
+        // 只有换卡会改变格子的位置和数量。图片陆续到达只更新图源，库卡始终使用 XAML 中的三列。
+        var count = folder is null ? item.LibraryTileCount : item.FolderTileCount;
+        for (var index = 0; index < layer.Children.Count; index++)
+        {
+            var tile = (Border)layer.Children[index];
+            tile.Visibility = index < count ? Visibility.Visible : Visibility.Collapsed;
+            if (folder is null || index >= count) continue;
+            var slot = FolderTileSlot(count, item.FnNasWide, index);
+            Grid.SetRow(tile, slot.Row);
+            Grid.SetColumn(tile, slot.Column);
+            Grid.SetRowSpan(tile, slot.RowSpan);
+            Grid.SetColumnSpan(tile, slot.ColumnSpan);
+        }
+
+        Grid? ShowLayer(Grid? layer, string name, bool show)
         {
             if (show) layer ??= (Grid)FindName(name);
             if (layer is not null) layer.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            return show ? layer : null;
         }
+    }
+
+    /// <summary>
+    /// 官方 lB 的 1～4 张排版：1 张铺满；竖向 2 张上下叠、3 张第一张横跨顶部；
+    /// 横向（飞牛横幅卡）2 张并排、3 张第一张竖跨左侧；4 张都是 2×2。
+    /// </summary>
+    private static (int Row, int Column, int RowSpan, int ColumnSpan) FolderTileSlot(int count, bool wide, int index)
+    {
+        if (count <= 1) return (0, 0, 2, 2);
+        if (count == 2)
+            return wide ? (0, index, 2, 1) : (index, 0, 1, 2);
+        if (count == 3)
+            return wide
+                ? index == 0 ? (0, 0, 2, 1) : (index - 1, 1, 1, 1)
+                : index == 0 ? (0, 0, 1, 2) : (1, index - 1, 1, 1);
+        return (index / 2, index % 2, 1, 1);
     }
 
     private static BitmapImage? TileSource(bool active, BitmapImage? image) => active ? image : null;

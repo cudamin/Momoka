@@ -78,11 +78,26 @@ namespace Momoka.Shell.Views
             return name switch
             {
                 nameof(WideBackground) => WideBackground = new Grid(),
-                nameof(FolderTiles) => FolderTiles = new Grid(),
-                nameof(LibraryTiles) => LibraryTiles = new Grid(),
+                nameof(FolderTiles) => FolderTiles = ReadTiles(name),
+                nameof(LibraryTiles) => LibraryTiles = ReadTiles(name),
                 _ => throw new ArgumentException(name)
             };
         }
+        private static Grid ReadTiles(string name)
+        {
+            var markup = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "PosterCard.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var source = markup.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
+            var grid = new Grid();
+            foreach (var child in source.Elements())
+            {
+                if (child.Name.LocalName != "Border") throw new InvalidOperationException("Unexpected tile " + child.Name);
+                var column = name == nameof(LibraryTiles) ? (int)child.Attribute("Grid.Column")! : 0;
+                grid.Children.Add(new Border { Column = column });
+            }
+            return grid;
+        }
+
         internal static BitmapImage? ReadSource(bool active, BitmapImage? image) => TileSource(active, image);
         private int _cardVisit;
         internal int CardVisit => _cardVisit;
@@ -159,6 +174,8 @@ namespace Momoka.Shell.Views
         internal bool FnNasWide { get; init; }
         internal bool FolderCollage { get; init; }
         internal bool LibraryWall { get; init; }
+        internal int FolderTileCount { get; init; } = 4;
+        internal int LibraryTileCount { get; init; } = 3;
         internal DemandCard Demand { get; } = new();
         internal void ReleasePoster(PosterCard card, bool keepWaiting) => Demand.ReleasePoster(card, keepWaiting);
     }
