@@ -175,7 +175,7 @@
          doing that eight more times, once per page, is how the notifications start being wrong. -->
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <!-- 用户原话「加包」2026-09-15：为首页轮播 full-bleed 重构与动效增强引入 CommunityToolkit.WinUI
-         8.2.251219 稳定线（两个包同批版本，避免传递依赖混版本）。分工：
+         两个包采用同批版本，避免传递依赖混版本。分工：
          - Animations：隐式动画扩展，详情悬浮卡与首页动效用；
          - Controls.Segmented：轮播页指示器与分类标签控件。
          两个包只被 Shell 消费，Core 与测试工程维持零包引用不变。

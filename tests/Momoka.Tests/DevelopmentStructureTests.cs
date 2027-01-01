@@ -72,8 +72,13 @@ internal static class DevelopmentStructureTests
             var project = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Momoka.Shell.csproj"));
             Assert.DoesNotContain("CommunityToolkit.WinUI.Controls.Primitives", project);
             Assert.DoesNotContain("CommunityToolkit.WinUI.Controls.SettingsControls", project);
-            Assert.Contains("<PackageReference Include=\"CommunityToolkit.WinUI.Animations\" Version=\"8.2.251219\" />", project);
-            Assert.Contains("<PackageReference Include=\"CommunityToolkit.WinUI.Controls.Segmented\" Version=\"8.2.251219\" />", project);
+            var toolkit = System.Xml.Linq.XDocument.Parse(project).Descendants("PackageReference")
+                .Where(package => ((string?)package.Attribute("Include"))?.StartsWith("CommunityToolkit.WinUI.", StringComparison.OrdinalIgnoreCase) == true)
+                .Select(package => (Name: (string?)package.Attribute("Include"), Version: (string?)package.Attribute("Version")))
+                .ToArray();
+            Assert.Equal(2, toolkit.Length);
+            Assert.True(toolkit.Contains(("CommunityToolkit.WinUI.Animations", "8.3.261208")), "Animations 必须使用同批指定版本");
+            Assert.True(toolkit.Contains(("CommunityToolkit.WinUI.Controls.Segmented", "8.3.261208")), "Segmented 必须使用同批指定版本");
             Assert.Contains("<PackageReference Include=\"Microsoft.WindowsAppSDK\" Version=\"1.6.250108002\" ExcludeAssets=\"all\" PrivateAssets=\"all\" />", project);
             Assert.False(project.Contains("上面三个 Toolkit 包", StringComparison.Ordinal), "依赖注释不能残留已卸载的三个 Toolkit 包说法");
         });
