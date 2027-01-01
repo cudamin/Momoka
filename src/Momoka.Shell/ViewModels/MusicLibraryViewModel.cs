@@ -12,7 +12,6 @@ namespace Momoka.Shell.ViewModels;
 
 public sealed partial class MusicLibraryViewModel : PageViewModel
 {
-    private readonly LoadGeneration _loads = new();
     private EmbySessionScope? _scope;
     private EmbyImageStore? _images;
     private LibraryRequest? _request;
@@ -137,10 +136,8 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
     {
         if (!_active || _scope is not { IsAvailable: true } scope || _request is not { } request || _images is null) return false;
         if (!reset && Busy) return false;
-        var token = _loads.Begin();
-        Busy = true;
-        IsReady = false;
-        NoticeOpen = false;
+        var token = BeginLoad();
+        if (!Live()) return false;
         if (reset)
         {
             foreach (var row in Rows) row.AbandonPoster();
@@ -186,18 +183,18 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
         }
         finally
         {
-            if (Live()) { Busy = false; IsReady = true; }
+            if (Live()) EndLoad(token);
         }
 
         return Live();
 
-        bool Live() => _active && _loads.IsCurrent(token) && ReferenceEquals(_scope, scope) && scope.IsAvailable;
+        bool Live() => _active && IsCurrent(token) && ReferenceEquals(_scope, scope) && scope.IsAvailable;
     }
 
     internal void Release()
     {
         _active = false;
-        _loads.Cancel();
+        Cancel();
         foreach (var row in Rows) row.AbandonPoster();
     }
 

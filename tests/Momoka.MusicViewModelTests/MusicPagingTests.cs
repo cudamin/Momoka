@@ -17,6 +17,9 @@ internal static class MusicPagingTests
 {
     internal static IEnumerable<(string Name, Func<Task> Run)> Cases()
     {
+        foreach (var action in new[] { "Cancel", "Dispose", "Release" })
+            yield return ($"音乐首屏经 {action} 撤销，迟到的服务回包不得重新显示或入场", () => CancelLibraryAsync(action));
+        yield return ("音乐分区准备完成时重入，上一页不得把在途的新分区改为就绪", ReenterOnCompletionAsync);
         yield return ("墙分页原生入口独立于曲目 Footer，绑定通知不冻结", WallEntryAsync);
         yield return ("曲目 Footer 分页入口保留并具备自动化名称", TrackEntryAsync);
         yield return ("墙分页按钮随悬浮播放栏避让并能恢复", ClearanceAsync);
@@ -52,6 +55,72 @@ internal static class MusicPagingTests
         yield return ("页面释放与重新附加身份拒绝旧第二页", IdentitySwitchAsync);
         yield return ("服务器空第二页结束分页且不清空已有列表", EmptyMoreAsync);
         foreach (var test in MusicPagingProbeTests.Cases()) yield return test;
+    }
+
+    private static async Task CancelLibraryAsync(string action)
+    {
+        await using var fixture = new Fixture();
+        var entered = Signal();
+        var unblock = Signal();
+        CancellationToken request = default;
+        fixture.Transport.Reply = async (sent, token) =>
+        {
+            request = token;
+            entered.TrySetResult();
+            await unblock.Task;
+            return Paged(fixture.Transport, sent, 12);
+        };
+        using var library = fixture.Library();
+        var pending = library.SelectAsync(MusicSection.Albums);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            if (action == "Cancel") library.Cancel();
+            else if (action == "Dispose") library.Dispose();
+            else library.Release();
+        }
+        finally { unblock.TrySetResult(); }
+        var applied = await pending;
+        Require(!applied && request.IsCancellationRequested && library.Rows.Count == 0, "旧页请求未取消或被应用");
+        Require(!library.NoticeOpen && !library.IsReady && fixture.Transport.Requests.Count == 1, "取消被显示成错误、成功或触发重试");
+        if (action != "Cancel") return;
+        Require(await library.SelectAsync(MusicSection.Artists), "取消后无法重进");
+        Require(library.Rows.Count == 12 && library.IsReady && !library.Busy, "重进后未恢复");
+    }
+
+    private static async Task ReenterOnCompletionAsync()
+    {
+        await using var fixture = new Fixture();
+        var entered = Signal();
+        var release = Signal();
+        fixture.Transport.Reply = async (request, _) =>
+        {
+            if (request.Path.EndsWith("/Artists", StringComparison.Ordinal))
+            {
+                entered.TrySetResult();
+                await release.Task;
+            }
+            return Paged(fixture.Transport, request, 3);
+        };
+        using var library = fixture.Library();
+        Task<bool>? latest = null;
+        library.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(library.Busy) && !library.Busy && library.Section == MusicSection.Albums)
+                latest = library.SelectAsync(MusicSection.Artists);
+        };
+        var first = await library.SelectAsync(MusicSection.Albums);
+        bool pending;
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            pending = library.Busy && !library.IsReady;
+        }
+        finally { release.TrySetResult(); }
+        Require(latest is not null && await latest, "新分区没有完成");
+        Require(!first && pending, "旧代次覆盖新分区就绪状态");
+        Require(library.IsReady && !library.Busy && library.Rows.Count == 3, "新分区收尾不正确");
+        Require(fixture.Transport.Requests.Count == 2, "重入额外请求");
     }
 
     private static Task HeaderAsync()

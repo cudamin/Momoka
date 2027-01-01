@@ -28,6 +28,7 @@ internal static class Program
         }
         Console.OutputEncoding = Encoding.UTF8;
         Console.WriteLine("页面源码控制流契约（无 WinUI 窗口／布局或真实服务）");
+        PageLoadTests.Register();
         foreach (var key in new[] { HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries })
         {
             Test("订阅导航 Tag：Attach " + key, () =>
