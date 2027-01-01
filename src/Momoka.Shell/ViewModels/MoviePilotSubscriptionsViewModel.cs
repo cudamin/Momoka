@@ -28,14 +28,11 @@ public sealed partial class MoviePilotSubscriptionCard : ObservableObject
     internal void BindImages(Func<string, CancellationToken, Task<byte[]>> fetch) => _fetchImage ??= fetch;
     public MoviePilotSubscription Subscription { get; private set; }
     public string Title => MoviePilotSubscriptionText.Title(Subscription);
-    public string Status => Subscription.StateLabel;
-    public string Progress => Subscription.ProgressLabel;
-    public string ProgressCount => Subscription.DownloadedEpisodes is { } count
-        ? UiText.Format("{0} / {1} 集", count, Subscription.TotalEpisodes) : "";
-    public Visibility ProgressVisibility => Progress.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string ProgressCount => Subscription.FormatProgress(UiText.Translate);
+    public Visibility ProgressVisibility => Subscription.DownloadedEpisodes.HasValue ? Visibility.Visible : Visibility.Collapsed;
     public string UpdatedText => MoviePilotSubscriptionPresentation.Updated(Subscription.LastUpdate, DateTimeOffset.Now, UiText.Translate);
     public Visibility UpdatedVisibility => UpdatedText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility MetadataVisibility => Progress.Length > 0 || UpdatedText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility MetadataVisibility => ProgressVisibility == Visibility.Visible ? Visibility.Visible : UpdatedVisibility;
     public string SubscriberName => Subscription.Username.Trim();
     public string SubscriberTooltip => UiText.Format("订阅人：{0}", SubscriberName);
     public Visibility SubscriberVisibility => Subscription.ShowSubscriber ? Visibility.Visible : Visibility.Collapsed;
@@ -57,12 +54,10 @@ public sealed partial class MoviePilotSubscriptionCard : ObservableObject
             _cardWidth = value;
             OnPropertyChanged(nameof(CardWidth));
             OnPropertyChanged(nameof(PosterHeight));
-            OnPropertyChanged(nameof(RowHeight));
         }
     }
 
     public double PosterHeight => CardSize.HeightFor((int)Math.Round(CardWidth), false);
-    public double RowHeight => PosterHeight + CardSize.Chrome;
 
     /// <summary>
     /// 标题下面那一行：这条订阅认的是哪部作品。来源与编号成对出现（豆瓣的 42 和 TMDB 的 42 不是一部片），
@@ -70,25 +65,8 @@ public sealed partial class MoviePilotSubscriptionCard : ObservableObject
     /// </summary>
     public string Meta => MoviePilotSubscriptionText.Metadata(Subscription);
 
-    /// <summary>
-    /// 详情页资料卡里「订阅信息」那一串事实，投影在 Core（见 <see cref="MoviePilotSubscriptionFacts"/>）。
-    /// 规则那一串（<c>MoviePilotSubscriptionFacts.Rules</c>）不再进这个视图模型：页面上那块「订阅规则」
-    /// 卡已按用户令（2026-10-12）删掉，规则在「编辑订阅」里看和改。
-    /// </summary>
-    public IReadOnlyList<MoviePilotSubscriptionFact> InfoFacts => MoviePilotSubscriptionFacts.Info(Subscription);
-
-    /// <summary>评分是 0～10 的读数，五颗星按 10 分制的一半折算。</summary>
     public bool HasRating => Subscription.Vote is > 0;
-    public double RatingValue => (Subscription.Vote ?? 0) / 2;
     public string RatingText => HasRating ? $"{Subscription.Vote:0.0} / 10" : UiText.Translate("暂无评分");
-
-    /// <summary>
-    /// 五颗星的字形：够到的实心（FavoriteStarFill），不够的空心（FavoriteStar）。取整走「四舍五入、.5 向上」——
-    /// 9 分是四颗半，画成五颗实心才不至于把「很好」读成「还行」。
-    /// </summary>
-    public IReadOnlyList<string> Stars => Enumerable.Range(0, 5)
-        .Select(index => index < Math.Round((Subscription.Vote ?? 0) / 2, MidpointRounding.AwayFromZero) ? "\uE735" : "\uE734")
-        .ToArray();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EmptyPosterVisibility))]
@@ -262,10 +240,9 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
     public double RowHeight => CardSize.HeightFor(CardSize.PosterWidth, false) + CardSize.Chrome;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanWriteSelected))]
+    [NotifyPropertyChangedFor(nameof(CanWriteSelected), nameof(DetailSummaryVisibility))]
     public partial MoviePilotSubscriptionCard? Selected { get; set; }
-    public string DetailTitle => Selected?.Title ?? UiText.Translate("订阅媒体详情");
-    public string DetailStatus => Deleted ? UiText.Translate("已取消订阅") : UiText.Translate(Selected?.Status ?? "");
+    public string DetailStatus => UiText.Translate(Deleted ? "已取消订阅" : Selected?.Subscription.StateLabel ?? "");
     public string DetailSeason => !Deleted && Selected?.Subscription is { IsSeries: true, Media.Season: { } season }
         ? UiText.Format("第 {0} 季", season) : "";
 
@@ -294,10 +271,6 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
         DetailMetrics = metrics;
     }
 
-    public string DetailMeta => Selected?.Meta ?? "";
-    public string DetailOverview => Selected?.Overview ?? "";
-    public IReadOnlyList<MoviePilotSubscriptionFact> DetailInfoFacts => Selected?.InfoFacts ?? [];
-
     private string _lastLibraryBadge = "";
 
     /// <summary>
@@ -306,35 +279,24 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
     /// 纯媒体详情（没有订阅）时为空，卡片那一段整块收起。
     /// </summary>
     public IReadOnlyList<MoviePilotSubscriptionFact> DetailSummaryFacts =>
-        MoviePilotSubscriptionFacts.Summary(Selected?.Subscription, SubscribedSeasons, Deleted ? _lastLibraryBadge : LibraryBadge, Deleted)
-            .Select(fact => fact with
-            {
-                Label = UiText.Translate(fact.Label),
-                // 入库徽标已经本地化，时间解析失败时保留服务器原文。
-                Value = fact.Label switch
-                {
-                    "订阅状态" => DetailStatus,
-                    "订阅季数" => SubscribedSeasons == 1 ? UiText.Translate("1 季") : UiText.Format("{0} 季", SubscribedSeasons),
-                    "订阅进度" => Selected?.ProgressCount ?? "",
-                    _ => fact.Value
-                }
-            }).ToArray();
-    public Visibility DetailSummaryVisibility => Show(DetailSummaryFacts.Count > 0);
+        MoviePilotSubscriptionFacts.Summary(Selected?.Subscription, SubscribedSeasons,
+            Deleted ? _lastLibraryBadge : LibraryBadge, Deleted, UiText.Translate);
+
+    // 有订阅就有状态行，未知状态与已取消订阅也显示。两个显隐绑定无需构造整个摘要。
+    public Visibility DetailSummaryVisibility => Show(Selected is not null);
 
     /// <summary>这部作品在服务器上已订阅的季数（由页面从媒体视图模型同步过来），只用来写「订阅季数」一行。</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DetailSummaryFacts), nameof(DetailSummaryVisibility))]
+    [NotifyPropertyChangedFor(nameof(DetailSummaryFacts))]
     public partial int SubscribedSeasons { get; set; }
 
-    public string DetailRatingText => Selected?.RatingText ?? "";
-    public IReadOnlyList<string> DetailStars => Selected?.Stars ?? [];
     public bool DetailPaused => Selected?.Subscription.Paused == true;
     public string DetailPauseLabel => DetailPaused ? UiText.Translate("恢复订阅") : UiText.Translate("暂停订阅");
 
     // 以完整统计驱动数字和徽标。徽标相同时，待入库和缺集的分布仍可能不同。
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LibraryBadge), nameof(LibraryBadgeVisibility), nameof(EmptyLibraryVisibility),
-        nameof(DetailSummaryFacts), nameof(DetailSummaryVisibility), nameof(FileRemainder))]
+        nameof(DetailSummaryFacts), nameof(FileRemainder))]
     private partial MoviePilotSubscriptionFileCounts FileCounts { get; set; }
     partial void OnFileCountsChanged(MoviePilotSubscriptionFileCounts value) => UpdateDetailMetrics();
     public string LibraryBadge => UiText.Translate(FileCounts.Badge(Selected?.Subscription.IsSeries == true));
@@ -345,14 +307,19 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
     {
         if (oldValue is not null) oldValue.PropertyChanged -= SelectedChanged;
         if (newValue is not null) newValue.PropertyChanged += SelectedChanged;
-        SelectedChanged(null, null);
+        RefreshSelected();
     }
-    private void SelectedChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs? args)
+
+    private void SelectedChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        if (string.IsNullOrEmpty(args?.PropertyName)) UpdateDetailMetrics();
-        AnnounceLayout(nameof(DetailTitle), nameof(DetailStatus), nameof(DetailSeason), nameof(DetailMeta), nameof(DetailOverview),
-            nameof(DetailInfoFacts), nameof(DetailSummaryFacts), nameof(DetailSummaryVisibility),
-            nameof(DetailRatingText), nameof(DetailStars), nameof(DetailPaused), nameof(DetailPauseLabel));
+        // 只有 Update 替换订阅快照。头像、尺寸、墙上选择和执行状态均不影响摘要。
+        if (ReferenceEquals(sender, Selected) && string.IsNullOrEmpty(args.PropertyName)) RefreshSelected();
+    }
+
+    private void RefreshSelected()
+    {
+        UpdateDetailMetrics();
+        AnnounceLayout(nameof(DetailStatus), nameof(DetailSeason), nameof(DetailSummaryFacts));
     }
 
     [ObservableProperty]
@@ -360,7 +327,7 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
     public partial bool Working { get; set; }
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanManage), nameof(CanWriteSelected), nameof(DetailStatus),
-        nameof(DetailSummaryFacts), nameof(DetailSummaryVisibility), nameof(DetailSeason), nameof(PlaybackHint))]
+        nameof(DetailSummaryFacts), nameof(DetailSeason), nameof(PlaybackHint))]
     public partial bool Deleted { get; set; }
     [ObservableProperty]
     public partial string FileSummary { get; set; } = UiText.Translate("正在读取文件统计…");

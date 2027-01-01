@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.UI.Xaml;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
@@ -27,6 +28,7 @@ internal static class WallTests
             BatchSelection,
             BatchOperations,
             errors => RunSynchronously(SubscriptionSummaryLanguage, errors),
+            errors => RunSynchronously(SubscriptionSummaryLifetime, errors),
             Maintenance,
             MaintenanceAfterReattach,
             ExecutionBanner,
@@ -394,6 +396,74 @@ internal static class WallTests
             if (!vm.DetailSummaryFacts.Any(f => f.Label == "订阅状态" && f.Value == "已取消订阅")) failures.Add("summary: Chinese status changed");
         }
         finally { UiText.Language = original; }
+    }
+
+    private static void SubscriptionSummaryLifetime(List<string> failures)
+    {
+        using var vm = new MoviePilotSubscriptionsViewModel();
+        var notices = new List<string?>();
+        vm.PropertyChanged += (_, args) => notices.Add(args.PropertyName);
+        void Check(bool condition, string message)
+        {
+            if (!condition) failures.Add("summary: " + message);
+        }
+        void Read(bool shown)
+        {
+            var facts = vm.DetailSummaryFacts;
+            Check((vm.DetailSummaryVisibility == Visibility.Visible) == shown && (facts.Count != 0) == shown,
+                "summary visibility disagreed with the displayed rows");
+            Check(!shown || (facts[0].Value == vm.DetailStatus && facts[^1].Last && facts.Count(f => f.Last) == 1),
+                "wrong status or last divider");
+            Check(notices.Contains(nameof(vm.DetailSummaryFacts)), "missing summary refresh");
+            notices.Clear();
+        }
+
+        var card = new MoviePilotSubscriptionCard(Parse(Sub(1, "First", "电视剧", "?", 12, 12)));
+        Check(vm.DetailSummaryVisibility == Visibility.Collapsed && vm.DetailSummaryFacts.Count == 0, "initial media");
+        vm.Selected = card;
+        Check(notices.Contains(nameof(vm.DetailSummaryVisibility)), "first selection did not show summary");
+        Read(true);
+        Check(card.ProgressVisibility == Visibility.Visible && card.WallRegularProgressVisibility == Visibility.Visible
+            && card.MetadataVisibility == Visibility.Visible && vm.DetailMetrics.Single().Value == "0 / 12",
+            "unknown state with zero downloads");
+        vm.SubscribedSeasons = 2;
+        Read(true);
+        var metrics = vm.DetailMetrics;
+        var rows = vm.DetailSummaryFacts;
+        card.CardWidth += 30;
+        card.Poster = new();
+        card.SubscriberAvatar = new();
+        card.Backdrop = new();
+        card.IsSelected = card.BatchMode = true;
+        card.Release();
+        Check(ReferenceEquals(vm.DetailMetrics, metrics) && rows.SequenceEqual(vm.DetailSummaryFacts),
+            "poster, avatar, width or selection changed statistics");
+        Check(notices.Count == 0, "unrelated card changes notified the detail page");
+        notices.Clear();
+        card.Update(Parse(Sub(1, "First", "电视剧", "S", 12, 4, bestVersion: 1)));
+        Check(vm.DetailPaused && vm.DetailMetrics.Single().Value == "8 / 12"
+            && card.WallRegularProgressVisibility == Visibility.Collapsed && card.WallUpgradeProgressVisibility == Visibility.Visible,
+            "same card missed a real update");
+        Check(notices.Contains(nameof(vm.DetailStatus)) && notices.Contains(nameof(vm.DetailSeason)), "missing status change");
+        Read(true);
+        vm.Deleted = true;
+        Check(vm.DetailMetrics.Count == 0 && vm.DetailSummaryFacts.Count == 1 && vm.DetailSeason.Length == 0, "cancelled rows");
+        Read(true);
+        vm.Deleted = false;
+        Check(vm.DetailSeason.Length > 0 && vm.DetailMetrics.Single().Value == "8 / 12", "restored rows");
+        Read(true);
+        var movie = new MoviePilotSubscriptionCard(Parse(Sub(2, "Second", "电影", "R", 12, 3)));
+        vm.Selected = movie;
+        Check(movie.ProgressVisibility == Visibility.Collapsed && movie.MetadataVisibility == Visibility.Collapsed
+            && vm.DetailMetrics.Count == 0 && vm.DetailSummaryFacts.Count == 1 && !vm.DetailPaused, "movie received series progress");
+        Read(true);
+        card.Update(Parse(Sub(1, "Old", "电视剧", "N")));
+        Check(notices.Count == 0 && ReferenceEquals(vm.Selected, movie), "late former selection");
+        vm.Cancel();
+        Check(notices.Contains(nameof(vm.DetailSummaryVisibility)), "cancel did not hide summary");
+        Read(false);
+        movie.Update(Parse(Sub(2, "Late", "电影", "S")));
+        Check(notices.Count == 0 && vm.DetailSummaryVisibility == Visibility.Collapsed, "late released card");
     }
 
     private static async Task Maintenance(List<string> failures)

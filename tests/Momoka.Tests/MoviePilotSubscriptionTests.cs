@@ -387,6 +387,14 @@ internal static class MoviePilotSubscriptionTests
             Assert.Equal("订阅状态|入库情况|上次更新", string.Join('|', deleted.Select(fact => fact.Label)));
             Assert.Equal("已取消订阅", deleted[0].Value);
             Assert.Equal(0, MoviePilotSubscriptionFacts.Summary(null, 2, "已入库").Count);
+            var localized = MoviePilotSubscriptionFacts.Summary(rich, 2, "用户原文", false, key => $"[{key}]");
+            Assert.Equal("[订阅中]|[2 季]|[3 / 4 集]|用户原文|2026-07-27 11:30", string.Join('|', localized.Select(fact => fact.Value)));
+            Assert.True(localized.All(fact => fact.Label.StartsWith('[')));
+            Assert.Equal(1, localized.Count(fact => fact.Last));
+            Assert.True(localized[^1].Last);
+            var unknown = MoviePilotSubscription.Parse(Json("""{"id":7,"name":"空订阅","type":"电影","state":"?"}"""))!;
+            Assert.Equal(new MoviePilotSubscriptionFact("订阅状态", "状态未知", true),
+                MoviePilotSubscriptionFacts.Summary(unknown, 1, " ").Single());
         });
         Test("MoviePilot 播出日期解析：空日期、缺集号、负集号与非数组都跳过", () =>
         {

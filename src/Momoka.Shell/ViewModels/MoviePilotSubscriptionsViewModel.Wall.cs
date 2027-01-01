@@ -28,7 +28,6 @@ public sealed partial class MoviePilotSubscriptionCard
     public string ExecutionText { get; private set; } = "";
     public MoviePilotExecutionTone ExecutionTone { get; private set; } = MoviePilotExecutionTone.Secondary;
     public bool HasExecution => ExecutionText.Length > 0;
-    public Visibility ExecutionVisibility => HasExecution ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>卡片右下角那一刻的状态词：执行态优先，其次暂停／待定；订阅中且无执行态时留空（网页端同判据）。</summary>
     public string WallStateText => HasExecution ? ExecutionText
@@ -49,7 +48,7 @@ public sealed partial class MoviePilotSubscriptionCard
     public Visibility WallYearVisibility => WallYear.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public bool ShowsWallUpgradeProgress => Subscription.IsSeries && Subscription.BestVersion && Subscription.TotalEpisodes is > 0;
     public Visibility WallUpgradeProgressVisibility => ShowsWallUpgradeProgress ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility WallRegularProgressVisibility => !ShowsWallUpgradeProgress && Progress.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility WallRegularProgressVisibility => ShowsWallUpgradeProgress ? Visibility.Collapsed : ProgressVisibility;
     public string WallDownloadProgress => Subscription.DownloadedEpisodes is { } downloaded
         ? UiText.Format("已下载 {0} / {1} 集", downloaded, Subscription.TotalEpisodes)
         : UiText.Translate("下载进度未知");
@@ -70,7 +69,6 @@ public sealed partial class MoviePilotSubscriptionCard
         OnPropertyChanged(nameof(ExecutionText));
         OnPropertyChanged(nameof(ExecutionTone));
         OnPropertyChanged(nameof(HasExecution));
-        OnPropertyChanged(nameof(ExecutionVisibility));
         OnPropertyChanged(nameof(WallStateText));
         OnPropertyChanged(nameof(WallStateVisibility));
         OnPropertyChanged(nameof(WallStateTone));
