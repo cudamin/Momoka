@@ -14,10 +14,48 @@ internal static class ReaderCases
     {
         yield return new("readers-cross-commit-mixed", "7：四个真实共享 Delete reader 跨128次混合提交，无半文档/路径空窗",
             fixture => AcrossCommits(fixture, backup: false));
+        yield return new("fresh-open-no-backup", "无备份小文件连续覆盖期间，新打开不能丢失路径或读到半份", FreshOpen);
         yield return new("readers-cross-commit-backup", "7/5：共享 Delete 读者跨128次 File.Replace 备份提交，每次备份完整前值",
             fixture => AcrossCommits(fixture, backup: true));
         yield return new("source-attributes-shared-delete-commit", "真实完成 source/target 属性与实际私有 Write commit/清理",
             SourceCommit);
+    }
+
+    private static void FreshOpen(TestFixture fixture)
+    {
+        var target = fixture.FilePath("anonymous.bin");
+        byte[][] candidates = [[1, 2, 3], [4, 5, 6, 7]];
+        File.WriteAllBytes(target, candidates[0]);
+        using var pinned = FileIo.OpenReader(target);
+        using var ready = new ManualResetEventSlim(false);
+        using var done = new ManualResetEventSlim(false);
+        var reads = 0;
+        var reader = Task.Run(() =>
+        {
+            do
+            {
+                var bytes = FileIo.ReadCompleteRetryingTransient(target, allowPathGap: false, out _, out _);
+                Check.CompleteCandidate(candidates, bytes, "无备份覆盖只允许读到完整候选");
+                reads++;
+                ready.Set();
+            } while (!done.IsSet);
+        });
+        try
+        {
+            Check.That(ready.Wait(WaitBudget), "新读者未就绪");
+            for (var index = 1; index <= 255; index++)
+                AtomicFile.WriteAllBytes(target, candidates[index % 2]);
+        }
+        finally
+        {
+            done.Set();
+            reader.GetAwaiter().GetResult();
+        }
+        fixture.Fact("completeReads", reads);
+        Check.That(reads > 1, "必须在首读后继续打开");
+        Check.Bytes(candidates[0], FileIo.ReadRemainder(pinned), "首次打开保留旧值");
+        Check.Bytes(candidates[1], FileIo.ReadComplete(target), "最终新打开得到最后一次写入");
+        Check.DirectoryFiles(fixture.Root, target);
     }
 
     private static void SourceCommit(TestFixture fixture)

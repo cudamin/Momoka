@@ -45,7 +45,7 @@ public static class AtomicFile
             // ReplaceFile deletes an existing backup with legacy semantics and, on newer Windows
             // builds, can leave that backup inaccessible after rejecting a Delete-shared reader.
             // Keep the old backup untouched until the primary commit succeeds, then publish its
-            // complete predecessor with the same reader-safe rename used for files without a backup.
+            // complete predecessor even if a reader still holds the source open.
             using var backupLease = OpenForRename(backup);
             var attributes = File.GetAttributes(backup);
             if ((attributes & FileAttributes.ReadOnly) != 0)
@@ -96,30 +96,22 @@ public static class AtomicFile
     {
         if (File.Exists(destination) && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 14393))
         {
-            // ReplaceFile keeps existing Delete-shared readers on the complete old file and
-            // publishes the replacement at the destination. Prefer it while the target exists:
-            // newer Windows builds reject both MoveFileEx and handle POSIX rename with a shared
-            // reader, and a rejected MoveFileEx can also make an immediate ReplaceFile fail.
+            // Even without a backup, ReplaceFile can briefly remove the destination name.
+            // Rename the completed file in a single operation while old readers keep their handles.
             try
             {
-                File.Replace(source, destination, null, ignoreMetadataErrors: true);
+                RenameWithSharedReaders(source, destination);
                 return;
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            catch (Exception error) when (error is UnauthorizedAccessException ||
+                error is IOException { HResult: unchecked((int)0x80070001) or unchecked((int)0x80070032) or unchecked((int)0x80070057) })
             {
-                // Fall through to MoveFile or the handle rename; a real readonly/deny-Delete
-                // rejection is preserved by those operations without ignoring attributes or ACLs.
+                // Windows can deny FileRenameInfoEx for concurrent writes, or the volume
+                // may not support it. A same-directory move still enforces the target's
+                // permissions and read-only attribute without first moving it aside.
             }
         }
-        try
-        {
-            File.Move(source, destination, overwrite: true);
-        }
-        catch (UnauthorizedAccessException) when (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 14393))
-        {
-            if (File.Exists(destination)) ReplaceByMoveAside(source, destination);
-            else RenameWithSharedReaders(source, destination);
-        }
+        File.Move(source, destination, overwrite: true);
     }
 
     private static void ReplaceByMoveAside(string source, string destination)
