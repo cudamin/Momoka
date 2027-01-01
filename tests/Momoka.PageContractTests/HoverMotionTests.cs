@@ -1180,10 +1180,23 @@ internal static class HoverMotionTests
 
             var detail = Read("src/Momoka.Shell/Views/DetailPage.StoreTrailer.cs");
             Assert.Contains("!ShellPrefs.Trailers.DetailAutoplay", detail);
-            Assert.Contains("ShellPrefs.TrailerChanged += OnTrailerPreferencesChanged;", detail);
             var subscription = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionPage.Trailer.cs");
             Assert.Contains("!ShellPrefs.Trailers.DetailAutoplay", subscription);
-            Assert.Contains("ShellPrefs.TrailerChanged += OnTrailerPreferencesChanged;", subscription);
+            foreach (var page in new[] { "DetailPage", "MoviePilotSubscriptionPage" })
+            {
+                var constructor = Read("src/Momoka.Shell/Views/" + page + ".xaml.cs");
+                Assert.Equal(1, constructor.Split("StoreTrailer.WatchPreferences();").Length - 1);
+                Assert.True(constructor.IndexOf("StoreTrailer = CreateStoreTrailer();", StringComparison.Ordinal)
+                    < constructor.IndexOf("StoreTrailer.WatchPreferences();", StringComparison.Ordinal));
+            }
+            var controller = Read("src/Momoka.Shell/Views/StoreTrailerController.cs");
+            Assert.Contains("page.Loaded +=", controller);
+            Assert.Equal(1, controller.Split("ShellPrefs.TrailerChanged += OnTrailerPreferencesChanged;").Length - 1);
+            Assert.Equal(2, controller.Split("ShellPrefs.TrailerChanged -= OnTrailerPreferencesChanged;").Length - 1);
+            Assert.Contains("page.Unloaded += (_, _) => ShellPrefs.TrailerChanged -= OnTrailerPreferencesChanged;", controller);
+            Assert.Contains("if (!page.IsLoaded) return;", controller);
+            Assert.Contains("page.DispatcherQueue.HasThreadAccess) Update();", controller);
+            Assert.Contains("page.DispatcherQueue.TryEnqueue(() => Update());", controller);
         });
         Test("悬停详情：徽标与片名带着面板里的最后位置飞进详情页", () =>
         {

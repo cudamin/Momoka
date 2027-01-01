@@ -109,7 +109,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
             AutomationProperties.SetName(button, (string)button.Content);
             ToolTipService.SetToolTip(button, button.Content);
         }
-        WatchTrailerPreferences();
+        StoreTrailer.WatchPreferences();
         WatchShowcaseTheme();
         WatchAppearance();
         DetailErrorState.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) =>

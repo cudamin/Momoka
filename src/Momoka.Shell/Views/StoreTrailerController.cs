@@ -1,3 +1,4 @@
+using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Media;
@@ -7,7 +8,7 @@ using MediaSource = Windows.Media.Core.MediaSource;
 
 namespace Momoka.Shell.Views;
 
-/// <summary>每个商店详情页各持一份。页面管理布局、入口资格和菜单，这里持有这次预览和延后收尾的代次。</summary>
+/// <summary>页面决定预览资格、菜单与可用区域。每页的控制器管理预览、画面布局和延后收尾的代次。</summary>
 internal sealed class StoreTrailerController(FrameworkElement page, PageViewModel viewModel,
     Grid host, Grid content, Border foundation, Border fade, FrameworkElement controls, Grid backdrop)
 {
@@ -24,7 +25,8 @@ internal sealed class StoreTrailerController(FrameworkElement page, PageViewMode
     internal Action<MediaPlaybackItem, int>? WatchTracks { get; init; }
     internal Action? ResetTracks { get; init; }
     internal bool StopIfMissing { get; init; }
-    internal StoreVideoBrush Brush { get; } = new();
+    private StoreVideoBrush Brush { get; } = new();
+    private double _controlsHeight;
 
     private CancellationTokenSource? _storeTrailerLoad;
     private EmbyItem? _storeTrailerSubject;
@@ -50,8 +52,70 @@ internal sealed class StoreTrailerController(FrameworkElement page, PageViewMode
     internal bool IsCurrent(int generation) => generation == _storeTrailerGeneration;
     internal void ClearFailure() => _storeTrailerFailed = null;
     // 网页播放器被浏览器暂停时按钮要反映播放实况，不能只看手动暂停标记。
-    internal bool Paused => _storeYouTube is { } web ? _storeTrailerOpened && !web.IsPlaying : _storeTrailerUserPaused;
-    internal bool Muted => _storeYouTube is not null ? _storeYouTubeMuted : _storeTrailerPlayer?.IsMuted != false;
+    private bool Paused => _storeYouTube is { } web ? _storeTrailerOpened && !web.IsPlaying : _storeTrailerUserPaused;
+    private bool Muted => _storeYouTube is not null ? _storeYouTubeMuted : _storeTrailerPlayer?.IsMuted != false;
+
+    /// <summary>设置页修改自动预览时立即生效。页面重挂后只保留一份订阅。</summary>
+    internal void WatchPreferences()
+    {
+        page.Loaded += (_, _) =>
+        {
+            ShellPrefs.TrailerChanged -= OnTrailerPreferencesChanged;
+            ShellPrefs.TrailerChanged += OnTrailerPreferencesChanged;
+        };
+        page.Unloaded += (_, _) => ShellPrefs.TrailerChanged -= OnTrailerPreferencesChanged;
+        // 轨道出现或收起可能改变控制排实高。只改边距，同高不再触发布局。
+        controls.SizeChanged += (_, args) =>
+        {
+            if (Math.Abs(args.NewSize.Height - _controlsHeight) > 0.5) Layout();
+        };
+    }
+
+    private void OnTrailerPreferencesChanged(TrailerSettings preferences)
+    {
+        if (!page.IsLoaded) return;
+        if (page.DispatcherQueue.HasThreadAccess) Update();
+        else page.DispatcherQueue.TryEnqueue(() => Update());
+    }
+
+    internal void Arrange(double pageWidth, double windowWidth, double rightMargin, double ambientHeight,
+        double viewport, byte[]? frame)
+    {
+        // 画面大小按内容列，窗口宽只决定右侧空隙和铺满窗口的局部底。
+        var window = windowWidth > 0 ? windowWidth : pageWidth;
+        var gap = DetailHero.StorePreviewEdgeGap(window);
+        host.Width = TrailerPreview.BackgroundWidth(pageWidth);
+        host.Height = TrailerPreview.BackgroundHeight(pageWidth);
+        _controlsHeight = controls.ActualHeight;
+        var (top, right) = DetailHero.StoreTrailerControlsOffset(host.Height, _controlsHeight, rightMargin);
+        controls.Margin = new Thickness(0, top, right, 0);
+        foundation.Height = host.Height + StoreBackdropBlend.FoundationTail;
+        var theme = ThemeHost.Current;
+        foundation.Background = Brush.ResolveFoundation(theme.Colors.Window, window, host.Width, host.Height, gap);
+        // 淡墨在视频下方。按 XAML 的 Height 与 MinHeight 取较大值，再依深浅补色，避免左沿接缝。
+        fade.Background = Brush.Resolve(frame, theme.Colors.Window, window, ambientHeight, host.Width, host.Height,
+            gap, window, Math.Max(ambientHeight, viewport), theme.IsDark);
+    }
+
+    internal void UpdateButtons(Button pause, Button mute)
+    {
+        var paused = Paused;
+        var muted = Muted;
+        SetAction(pause, paused ? "\uE768" : "\uE769", paused ? "播放预告片" : "暂停预告片");
+        SetAction(mute, muted ? "\uE74F" : "\uE767", muted ? "取消预告片静音" : "预告片静音");
+
+        static void SetAction(Button button, string glyph, string label)
+        {
+            if (button is AppBarButton command)
+            {
+                ((FontIcon)command.Icon).Glyph = glyph;
+                command.Label = label;
+            }
+            else ((FontIcon)button.Content).Glyph = glyph;
+            AutomationProperties.SetName(button, label);
+            ToolTipService.SetToolTip(button, label);
+        }
+    }
 
     internal void SetStorePreviewActive(bool active)
     {

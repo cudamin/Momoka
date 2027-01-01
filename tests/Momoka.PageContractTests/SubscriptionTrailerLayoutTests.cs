@@ -153,11 +153,13 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Contains("StoreTrailerFoundation.Margin = bleedMargin;", storeCode);
 
             var trailer = Source("Views/MoviePilotSubscriptionPage.Trailer.cs");
-            Assert.Contains("TrailerPreview.BackgroundWidth(MediaViewModel.StorePageWidth)", trailer);
-            Assert.Contains("TrailerPreview.BackgroundHeight(MediaViewModel.StorePageWidth)", trailer);
-            Assert.Contains("DetailHero.StorePreviewEdgeGap(window)", trailer);
-            // 2026-11-18：控制排挪进画框右下角（用户令「移到右下」），不再贴着窗口右沿摆。
-            Assert.Contains("DetailHero.StoreTrailerControlsInset", trailer);
+            Assert.Contains("StoreTrailerHost.Margin = MediaViewModel.StorePreviewMargin;", trailer);
+            Assert.Contains("StoreTrailer.Arrange(MediaViewModel.StorePageWidth, MediaViewModel.PageWidth, MediaViewModel.StorePreviewMargin.Right,", trailer);
+            var controller = Source("Views/StoreTrailerController.cs");
+            Assert.Contains("host.Width = TrailerPreview.BackgroundWidth(pageWidth);", controller);
+            Assert.Contains("host.Height = TrailerPreview.BackgroundHeight(pageWidth);", controller);
+            Assert.Contains("DetailHero.StorePreviewEdgeGap(window)", controller);
+            Assert.Contains("DetailHero.StoreTrailerControlsOffset(host.Height, _controlsHeight, rightMargin)", controller);
 
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
             var backdropElement = page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "StoreBackdrop");

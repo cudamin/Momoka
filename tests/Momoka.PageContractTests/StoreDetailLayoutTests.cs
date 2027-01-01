@@ -98,9 +98,10 @@ internal static class StoreDetailLayoutTests
             Assert.Contains("MediaMeta.Foreground = new SolidColorBrush(heroInk);", mp);
             var detailTrailer = Source("Views/DetailPage.StoreTrailer.cs");
             Assert.Contains("_storeAmbientBrush.Frame", detailTrailer);
-            Assert.Contains("StoreTrailer.Brush.Resolve(", detailTrailer);
             Assert.Contains("StoreTrailer.ScrollStoreTrailer();", detailTrailer);
             var trailer = Source("Views/StoreTrailerController.cs");
+            Assert.Contains("fade.Background = Brush.Resolve(frame, theme.Colors.Window", trailer);
+            Assert.Contains("foundation.Background = Brush.ResolveFoundation(theme.Colors.Window", trailer);
             Assert.Contains("Brush.Clear();", trailer);
             Assert.Contains("foundation.Background = null;", trailer);
             Assert.Contains("foundation.Visibility = Visibility.Collapsed;", trailer);
@@ -277,8 +278,9 @@ internal static class StoreDetailLayoutTests
                 Assert.True(((string?)grid.Attribute("MinHeight"))?.EndsWith("Viewport, Mode=OneWay}", StringComparison.Ordinal) == true,
                     "淡墨不再最低铺满一屏");
             }
-            Assert.Contains("Math.Max(ViewModel.StoreAmbientHeight, ViewModel.Viewport)", Source("Views/DetailPage.StoreTrailer.cs"));
-            Assert.Contains("Math.Max(MediaViewModel.StoreAmbientHeight, MediaViewModel.Viewport)", Source("Views/MoviePilotSubscriptionPage.Trailer.cs"));
+            Assert.Contains("ViewModel.StoreAmbientHeight, ViewModel.Viewport, _storeAmbientBrush.Frame)", Source("Views/DetailPage.StoreTrailer.cs"));
+            Assert.Contains("MediaViewModel.StoreAmbientHeight, MediaViewModel.Viewport, _storeAmbientBrush.Frame)", Source("Views/MoviePilotSubscriptionPage.Trailer.cs"));
+            Assert.Contains("Math.Max(ambientHeight, viewport)", Source("Views/StoreTrailerController.cs"));
             Assert.Contains("StoreShade.Visibility = StoreBackdrop.Visibility;", Source("Views/DetailPage.Store.cs"));
             // 2026-11-16 用户令「在左上角加一层跟右侧一样的渐变」；2026-11-17 用户令订阅详情页也照媒体
             // 详情页：两页的环境底遮罩左端都起坡，左上角不再有一块从内容区左沿就满色的环境色。
@@ -337,8 +339,9 @@ internal static class StoreDetailLayoutTests
             var brush = Source("Views/StoreVideoBrush.cs");
             Assert.Contains("double ShadeWidth, double ShadeHeight, bool Dark) _layout;", brush);
             Assert.Contains("shadeWidth, shadeHeight, dark);", brush);
-            Assert.Contains("Math.Max(ViewModel.StoreAmbientHeight, ViewModel.Viewport), ThemeHost.Current.IsDark)", Source("Views/DetailPage.StoreTrailer.cs"));
-            Assert.Contains("Math.Max(MediaViewModel.StoreAmbientHeight, MediaViewModel.Viewport), ThemeHost.Current.IsDark)", Source("Views/MoviePilotSubscriptionPage.Trailer.cs"));
+            var controller = Source("Views/StoreTrailerController.cs");
+            Assert.Contains("var theme = ThemeHost.Current;", controller);
+            Assert.Contains("gap, window, Math.Max(ambientHeight, viewport), theme.IsDark)", controller);
 
             // 保留阅读底，图内两端同宽同浓；XAML 色标与视频取色的逐点计算一致。
             foreach (var (page, left, width, height) in new[]
@@ -561,11 +564,45 @@ internal static class StoreDetailLayoutTests
             Assert.Contains("ViewModel.WindowWidth = Body.ActualWidth;", page);
 
             var trailer = Source("Views/DetailPage.StoreTrailer.cs");
-            Assert.Contains("TrailerPreview.BackgroundWidth(ViewModel.PageWidth)", trailer);
-            Assert.Contains("TrailerPreview.BackgroundHeight(ViewModel.PageWidth)", trailer);
-            Assert.Contains("DetailHero.StorePreviewEdgeGap(window)", trailer);
-            // 2026-11-18 起控制排挂在画框里，紧挨右下角，不再贴着窗口右沿。
-            Assert.Contains("DetailHero.StoreTrailerControlsInset", trailer);
+            Assert.Contains("StoreTrailer.Arrange(ViewModel.PageWidth, ViewModel.WindowWidth, ViewModel.StorePreviewMargin.Right,", trailer);
+            Assert.DoesNotContain("StoreTrailerHost.Margin =", trailer);
+            var host = XDocument.Parse(Source("Views/DetailPage.xaml")).Descendants()
+                .Single(element => (string?)element.Attribute(X + "Name") == "StoreTrailerHost");
+            Assert.Equal("{x:Bind ViewModel.StorePreviewMargin, Mode=OneWay}", (string?)host.Attribute("Margin"));
+            var controller = Source("Views/StoreTrailerController.cs");
+            Assert.Contains("var window = windowWidth > 0 ? windowWidth : pageWidth;", controller);
+            Assert.Contains("host.Width = TrailerPreview.BackgroundWidth(pageWidth);", controller);
+            Assert.Contains("host.Height = TrailerPreview.BackgroundHeight(pageWidth);", controller);
+            Assert.Contains("var gap = DetailHero.StorePreviewEdgeGap(window);", controller);
+        });
+
+        Test("商店预告：页面各自决定资格，控制键在播放与静音变化时同步图标和无障碍操作", () =>
+        {
+            var detail = Source("Views/DetailPage.StoreTrailer.cs");
+            var subscription = Source("Views/MoviePilotSubscriptionPage.Trailer.cs");
+            Assert.Contains("!ViewModel.StoreMode", detail);
+            Assert.Contains("ViewModel.StoreArtSelected", detail);
+            Assert.Contains("subject.Source.Connection.Capabilities.HasTrailers(subject)", detail);
+            Assert.Contains("!MediaViewModel.StoreWide", subscription);
+            Assert.Contains("subject.LocalTrailerCount is not > 0", subscription);
+            foreach (var page in new[] { detail, subscription })
+            {
+                Assert.Contains("subject.Source?.IsAvailable != true", page);
+                Assert.Contains("TrailerPreview.YouTubeId(subject)", page);
+                Assert.Contains("StoreTrailer.TogglePause();", page);
+                Assert.Contains("StoreTrailer.ToggleMute();", page);
+                Assert.Contains("RefreshControls = UpdateStoreTrailerControls", page);
+                Assert.Contains("Layout = LayoutStoreTrailer", page);
+                Assert.Contains("StoreTrailer.UpdateButtons(StoreTrailerPause, StoreTrailerMute);", page);
+            }
+            var controller = Source("Views/StoreTrailerController.cs");
+            Assert.Contains("""SetAction(pause, paused ? "\uE768" : "\uE769", paused ? "播放预告片" : "暂停预告片");""", controller);
+            Assert.Contains("""SetAction(mute, muted ? "\uE74F" : "\uE767", muted ? "取消预告片静音" : "预告片静音");""", controller);
+            Assert.Contains("((FontIcon)command.Icon).Glyph = glyph;", controller);
+            Assert.Contains("command.Label = label;", controller);
+            Assert.Contains("((FontIcon)button.Content).Glyph = glyph;", controller);
+            Assert.Contains("ToolTipService.SetToolTip(button, label)", controller);
+            Assert.Contains("AutomationProperties.SetName(button, label)", controller);
         });
 
         Test("商店尾部：预告控制排进画框，卡片不再替它让位", () =>
@@ -581,19 +618,20 @@ internal static class StoreDetailLayoutTests
             // 2026-11-18 用户令「移到右下」：两页都把控制排摆在画框右下角 —— 顶边 = 画面高 − 键高 − 内缩，
             // 右边距 = 视口右沿空隙 + 内缩（视口自己右对齐，不必算绝对左边）。键高量不到时用同一个兜底常量，
             // 量到后由 SizeChanged 重摆；顶边不能用 VerticalAlignment=Bottom（那一格比画面高）。
-            foreach (var (page, margin) in new[]
+            var controller = Source("Views/StoreTrailerController.cs");
+            Assert.Contains("controls.SizeChanged +=", controller);
+            Assert.Contains("if (Math.Abs(args.NewSize.Height - _controlsHeight) > 0.5) Layout();", controller);
+            Assert.Contains("_controlsHeight = controls.ActualHeight;", controller);
+            Assert.Contains("DetailHero.StoreTrailerControlsOffset(host.Height, _controlsHeight, rightMargin)", controller);
+            Assert.Contains("controls.Margin = new Thickness(0, top, right, 0);", controller);
+            Assert.DoesNotContain("host.Height + 32", controller);
+            Assert.DoesNotContain("new Thickness(0, DetailHero.StoreTrailerControlsInset,", controller);
+            foreach (var path in new[] { "Views/DetailPage.StoreTrailer.cs", "Views/MoviePilotSubscriptionPage.Trailer.cs" })
             {
-                ("Views/DetailPage.StoreTrailer.cs", "ViewModel.StorePreviewMargin.Right + DetailHero.StoreTrailerControlsInset"),
-                ("Views/MoviePilotSubscriptionPage.Trailer.cs", "MediaViewModel.StorePreviewMargin.Right + DetailHero.StoreTrailerControlsInset")
-            })
-            {
-                var trailer = Source(page);
-                Assert.Contains("Math.Max(0, StoreTrailerHost.Height - controlsHeight - DetailHero.StoreTrailerControlsInset)", trailer);
-                Assert.Contains(margin, trailer);
-                Assert.Contains("DetailHero.StoreTrailerControlsRowHeight", trailer);
-                Assert.Contains("StoreTrailerControls.SizeChanged +=", trailer);
-                Assert.DoesNotContain("StoreTrailerHost.Height + 32", trailer);
-                Assert.DoesNotContain("new Thickness(0, DetailHero.StoreTrailerControlsInset,", trailer);
+                var trailer = Source(path);
+                Assert.Contains("StoreTrailer.Arrange(", trailer);
+                Assert.DoesNotContain("StoreTrailerControls.Margin =", trailer);
+                Assert.DoesNotContain("StoreTrailerControls.SizeChanged +=", trailer);
             }
             foreach (var name in new[] { "Views/DetailPage.xaml", "Views/MoviePilotSubscriptionPage.xaml" })
             {

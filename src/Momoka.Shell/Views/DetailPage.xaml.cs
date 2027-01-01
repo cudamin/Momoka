@@ -81,7 +81,7 @@ public sealed partial class DetailPage : Page, IShellContent
             if (_appearanceObserved) ApplyAppearance();
         });
         PrepareShowcase();
-        PrepareStoreTrailerPreferences();
+        StoreTrailer.WatchPreferences();
         PrepareCardLayout();
         PrepareCoverHover();
         PrepareStickyHeader();

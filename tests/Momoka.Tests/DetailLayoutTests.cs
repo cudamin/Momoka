@@ -179,6 +179,17 @@ internal static class DetailLayoutTests
             foreach (var width in new[] { 0d, -1, double.NaN, double.PositiveInfinity })
                 Assert.Equal(441.6d, TrailerPreview.BackgroundHeight(width));
         });
+        Test("商店预告控制排随实测高度留在画框右下角，未排版与极矮画面有界", () =>
+        {
+            foreach (var height in new[] { 0d, 30, 48, 60, 318.75, 441.6, 517.5 })
+                foreach (var measured in new[] { double.NaN, 0d, 39.75, 40, 48, 64, 600 })
+                    foreach (var margin in new[] { -8d, 0, 16, 44.8, 250.25 })
+                    {
+                        var (top, right) = DetailHero.StoreTrailerControlsOffset(height, measured, margin);
+                        Assert.Equal(Math.Max(0, height - (measured > 0 ? measured : 48) - 12), top);
+                        Assert.Equal(margin + 12, right);
+                    }
+        });
         Test("商店预告网页：拒绝HTML注入，关闭嵌入控件和键盘，单视频循环并保留宿主消息", () =>
         {
             var html = Momoka.Shell.Views.StoreTrailerDocument.Build("Abc_123-xyz");

@@ -56,6 +56,13 @@ public static class DetailHero
     /// </summary>
     public const double StoreTrailerControlsRowHeight = 48;
 
+    /// <summary>控制排与视频同格，但格子还包含正文。按画框下沿定位，不能按整格底部对齐。</summary>
+    public static (double Top, double Right) StoreTrailerControlsOffset(double videoHeight, double measuredHeight, double rightMargin)
+    {
+        var row = measuredHeight > 0 ? measuredHeight : StoreTrailerControlsRowHeight;
+        return (Math.Max(0, videoHeight - row - StoreTrailerControlsInset), rightMargin + StoreTrailerControlsInset);
+    }
+
     /// <summary>
     /// 商店模式头图尾部至少要补多高，下方卡片才不会压在剧照／预告上。
     /// <para>
