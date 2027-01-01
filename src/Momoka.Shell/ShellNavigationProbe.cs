@@ -250,6 +250,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
             await CaseAsync("侧边栏媒体库预览封面按钮与宽窄布局", SidebarLibraryPreviewAsync, 30, section: ShellProbeSections.Shell);
             await CaseAsync("图标栏静止预览、晚图与播放键折返", SidebarPreviewPointerAsync, 45, section: ShellProbeSections.SidebarPointer, requiresPointer: true);
+            await CaseAsync("固定顶栏滚动、历史返回、弹窗避让与播放窗口交接", FixedHomeHeaderAsync, 60, section: ShellProbeSections.Shell);
             await CaseAsync("主页固定侧栏与标题栏、滚动焦点和原生三键", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell);
             await CaseAsync("启动时侧边栏模式已经开着", SidebarAtStartupAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("侧栏 MoviePilot 订阅入口、可用性显隐与订阅列表页", MoviePilotSidebarAsync, 45, section: TabSection(ShellProbeSections.MoviePilot));
@@ -1562,8 +1563,6 @@ internal sealed partial class ShellNavigationProbe
         }
         public Action<TitleStrip>? TitleStripChanged { get; set; }
         public void SetTitleStrip(TitleStrip strip) => TitleStripChanged?.Invoke(strip);
-        public Action? HomeHeaderChanged { get; set; }
-        public void RefreshHomeHeader() => HomeHeaderChanged?.Invoke();
         /// <summary>「更多」菜单的能力补齐探针要拨这几档：开机探测是异步的，菜单先开、能力后到。</summary>
         public bool MoviePilotEnabled { get; set; }
         public Func<EmbySessionScope, ItemMenuPermissions>? MenuPermissions { get; set; }

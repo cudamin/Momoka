@@ -59,7 +59,8 @@ internal static class HomeChromeTests
 
             // 2026-12-21 沉浸模式退役：通栏轮播分支（171a1e6 恢复的紧贴标题栏与标题浅墨）一并移除，
             // 主页轮播固定走商店圆角留白与主题墨色。
-            Assert.Contains("BannerImmersive => false", source);
+            Assert.DoesNotContain("BannerImmersive", source);
+            Assert.DoesNotContain("RefreshHomeHeader", source);
             Assert.DoesNotContain("-ChromeHeight", source);
             Assert.DoesNotContain("TitleStrip.OnScrim", source);
             Assert.Contains("TitleStrip.Plain", source);

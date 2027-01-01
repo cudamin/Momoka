@@ -1,5 +1,4 @@
 using Momoka.Shell;
-using Momoka.Shell.Views;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -7,9 +6,7 @@ namespace Momoka.Tests;
 internal static class HomeHeaderChromeProbeTests
 {
     private static readonly HomeHeaderChromeReading Visible = new(
-        true, true, false, false, 0, 0, 1240, false, 48, 138, 2, 2, false, true, true, true);
-    private static readonly HomeHeaderChromeReading Revealed = Visible with
-    { BackgroundVisible = true, BackgroundHeight = 48, BackgroundWidth = 1240 };
+        true, true, true, false, 48, 1240, 1240, false, 48, 138, 2, 2, false, true, true, true);
     private static readonly HomeHeaderChromeReading Hidden = new(
         false, false, false, false, 0, 0, 1240, true, 0, 0, 0, 0, true, false, false, false);
     private static readonly HomeHeaderChromeReturnReading Returned = new(
@@ -77,8 +74,8 @@ internal static class HomeHeaderChromeProbeTests
             Assert.Equal(80, delays);
             Assert.Equal(80, readings.Count);
             Assert.Equal(0.0, readings[^1].HomeWidth);
-            HomeHeaderChromeProbeReadings.State(HomeHeaderMode.Revealed, Revealed);
-            Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.State(HomeHeaderMode.Revealed, Hidden));
+            HomeHeaderChromeProbeReadings.State(Visible);
+            Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.State(Hidden));
         });
         Test("顶部运行宽度：客户区、缩放与实际主页均到达目标且容差最多1.5 DIP", () =>
         {
@@ -143,25 +140,25 @@ internal static class HomeHeaderChromeProbeTests
             HomeHeaderChromeProbeCleanup.Run([() => steps.Add("detach-ok")], [() => steps.Add("restore-ok")]);
             Assert.Equal("detach-ok,restore-ok", string.Join(",", steps.TakeLast(2)));
         });
-        Test("顶部运行读数：顶端、隐藏、上滚三个真实结果通过", () =>
+        Test("标题栏运行读数：宽窄固定标题都可用，旧隐藏状态和透明背景不能通过", () =>
         {
-            HomeHeaderChromeProbeReadings.State(HomeHeaderMode.Top, Visible);
-            HomeHeaderChromeProbeReadings.State(HomeHeaderMode.Hidden, Hidden);
-            HomeHeaderChromeProbeReadings.State(HomeHeaderMode.Revealed, Revealed);
-            HomeHeaderChromeProbeReadings.State(HomeHeaderMode.Revealed, Revealed with { BackgroundWidth = 760, ShellWidth = 760 });
+            HomeHeaderChromeProbeReadings.State(Visible);
+            HomeHeaderChromeProbeReadings.State(Visible with { BackgroundWidth = 760, ShellWidth = 760 });
+            Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.State(Hidden));
+            Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.State(Visible with { BackgroundVisible = false }));
         });
-        Test("顶部运行读数：隐藏仍残留按钮、原生三键或穿透洞均失败", () =>
+        Test("标题栏运行读数：只恢复部分操作、原生按钮或穿透洞仍失败", () =>
         {
             foreach (var bad in new[]
             {
                 Hidden with { HeaderVisible = true }, Hidden with { AccountVisible = true },
-                Hidden with { BackgroundVisible = true }, Hidden with { BrowseHidden = false },
+                Hidden with { BackgroundVisible = true }, Hidden with { PlaybackTitleBar = false },
                 Hidden with { NativeHeight = 48 }, Hidden with { NativeRightInset = 138 },
                 Hidden with { Holes = 1 }, Hidden with { PassthroughRegions = 1 },
                 Hidden with { WholeCaption = false }, Hidden with { MinimizeRegion = true },
                 Hidden with { MaximizeRegion = true }, Hidden with { CloseRegion = true }
             })
-                Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.State(HomeHeaderMode.Hidden, bad));
+                Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.State(bad));
         });
         Test("顶部运行读数：恢复少一颗系统键、洞或原生高度均失败", () =>
         {
@@ -171,19 +168,21 @@ internal static class HomeHeaderChromeProbeTests
                 Visible with { NativeHeight = 0 }, Visible with { NativeRightInset = 0 },
                 Visible with { NativeHeight = double.NaN }, Visible with { Holes = 0 },
                 Visible with { PassthroughRegions = 0 }, Visible with { MinimizeRegion = false },
-                Visible with { MaximizeRegion = false }, Visible with { CloseRegion = false }
+                Visible with { MaximizeRegion = false }, Visible with { CloseRegion = false },
+                Visible with { PlaybackTitleBar = true }, Visible with { WholeCaption = true },
+                Visible with { NativeRightInset = double.PositiveInfinity }
             })
-                Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.State(HomeHeaderMode.Top, bad));
+                Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.State(bad));
         });
-        Test("顶部运行读数：亚克力错误高度、非全宽、拦截输入或非法尺寸失败", () =>
+        Test("标题栏运行读数：背景高度错误、非全宽、拦截输入或非法尺寸失败", () =>
         {
             foreach (var bad in new[]
             {
-                Revealed with { BackgroundVisible = false }, Revealed with { BackgroundHitTest = true },
-                Revealed with { BackgroundHeight = 40 }, Revealed with { BackgroundWidth = 1000 },
-                Revealed with { BackgroundWidth = double.NaN }, Revealed with { ShellWidth = 0 }
+                Visible with { BackgroundVisible = false }, Visible with { BackgroundHitTest = true },
+                Visible with { BackgroundHeight = 40 }, Visible with { BackgroundWidth = 1000 },
+                Visible with { BackgroundWidth = double.NaN }, Visible with { ShellWidth = 0 }
             })
-                Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.State(HomeHeaderMode.Revealed, bad));
+                Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.State(bad));
         });
         Test("商店主页保留侧栏宽度，偏移未同步、旧宽和无效数据不能冒充到位", () =>
         {
@@ -210,13 +209,20 @@ internal static class HomeHeaderChromeProbeTests
             string Source(string path) => File.ReadAllText(Path.Combine(root, "src/Momoka.Shell", path));
             var registration = Source("ShellNavigationProbe.cs");
             Assert.Contains("主页固定侧栏与标题栏、滚动焦点和原生三键\", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell", registration);
-            Assert.Contains("public void RefreshHomeHeader() => HomeHeaderChanged?.Invoke()", registration);
+            Assert.Contains("FixedHomeHeaderAsync, 60, section: ShellProbeSections.Shell", registration);
+            Assert.Contains("public void SetTitleStrip(TitleStrip strip) => TitleStripChanged?.Invoke(strip)", registration);
             Assert.Contains("InspectHomeHeaderChrome", Source("ShellNavigationProbe.Inspect.cs"));
             var caller = Source("ShellNavigationProbe.HomeHeaderChrome.cs");
-            Assert.Contains("Read(\"down\", HomeHeaderMode.Top)", caller);
+            Assert.Contains("Read(\"down\")", caller);
             Assert.Contains("sidebar.ActualWidth", caller);
             Assert.Contains("page?.TransformToVisual(shell)", caller);
-            Assert.Contains("fixture.Actions.HomeHeaderChanged = shell.RefreshHomeHeader", caller);
+            Assert.Contains("AddSidebarShell(fixture, forwardTitleStrip: true)", caller);
+            Assert.Contains("fixture.Actions.TitleStripChanged = shell.SetTitleStrip", Source("ShellNavigationProbe.Sidebar.cs"));
+            Assert.Contains("Get<double?>(home, \"_headerRestoreTarget\") is not null", caller);
+            Assert.Contains("HomeHeaderChromeProbeReadings.State(reading)", caller);
+            Assert.Contains("window.PlaybackTitleBar = true;", caller);
+            Assert.Contains("!Has(NonClientRegionKind.Close)", caller);
+            Assert.Contains("Require(!ShellSelfCheck.ReadInk(shell, window).Ok", caller);
             Assert.Contains("await ScrollProbeAsync(scroll, 240)", caller);
             Assert.Contains("await ScrollProbeAsync(scroll, 236)", caller);
             Assert.Contains("await ScrollProbeAsync(scroll, 228)", caller);
@@ -224,9 +230,9 @@ internal static class HomeHeaderChromeProbeTests
             Assert.Contains("HomeHeaderChromeProbeReadings.WaitForReturnAsync", caller);
             Assert.Contains("Get<double?>(home, \"_restoredScroll\") is not null", caller);
             Assert.Contains("scroll.ScrollPresenter?.IsLoaded == true", caller);
-            Assert.Contains("Read(\"history-return\", HomeHeaderMode.Top)", caller);
+            Assert.Contains("Read(\"history-return\")", caller);
             Assert.True(caller.IndexOf("HomeHeaderChromeProbeReadings.WaitForReturnAsync", StringComparison.Ordinal)
-                < caller.IndexOf("Read(\"history-return\", HomeHeaderMode.Top)", StringComparison.Ordinal));
+                < caller.IndexOf("Read(\"history-return\")", StringComparison.Ordinal));
             Assert.Contains("new { snapshots, layouts, returns,", caller);
             Assert.Contains("ShellPrefs.ApplyAppearance(fixture.Settings.Ui)", caller);
             Assert.Contains("source.GetRegionRects(kind)", caller);
@@ -234,7 +240,7 @@ internal static class HomeHeaderChromeProbeTests
             Assert.Contains("ShellSelfCheck.SystemButtons(window)", caller);
             Assert.Contains("ShellSelfCheck.HitAt(window, box.X + box.Width / 2, y) == Interop.Native.HitClient", caller);
             Assert.Contains("ShellSelfCheck.HitAt(window, box.X - 12, y) == Interop.Native.HitCaption", caller);
-            Assert.Contains("HomeHeaderChromeProbeReadings.State(expected, reading)", caller);
+            Assert.Contains("shell.TitleStripNow == TitleStrip.Plain", caller);
             Assert.Contains("HomeHeaderChromeProbeReadings.ScrollWithHeaderFocus(240, scroll.VerticalOffset,", caller);
             Assert.Contains("fixture.Actions.Plays == 0", caller);
             Assert.Contains("request.Method == HttpMethod.Get", caller);

@@ -679,12 +679,42 @@ internal static class Program
                 Equal(HomeLibraryPlacement.OnCarousel, scene.Page.ViewModel.LibraryPlacement, "hidden carousel does not erase preference");
             }
         });
+        foreach (var (name, offsets) in new (string, double[])[]
+        {
+            ("down-stop-up", [0, 150, 150, 134, 0]),
+            ("jitter", [.. Enumerable.Range(1, 24).Select(i => (double)i), 23, 22, 24, 21, 23,
+                .. Enumerable.Range(12, 12).Reverse().Select(i => (double)i), 13, 14, 12, 15, 13, 24]),
+            ("horizontal", [.. Enumerable.Repeat(200d, 20), 190, 199, 203]),
+            ("deep-return", [600, 600, 620, 620]),
+            ("change-direction", [0, 300, 300, 600, 400, 400]),
+            ("outside-and-invalid", [0, 300, double.NaN, double.PositiveInfinity, 0.25, -8, 1, 0])
+        })
+        {
+            Case("page/header-real-scroll-" + name, () =>
+            {
+                var page = new HomePage();
+                page.RaiseLoaded();
+                var paints = page.TitlePaints;
+                Check(paints > 0, "首帧必须通知外壳标题状态");
+                foreach (var offset in offsets)
+                {
+                    page.ScrollHeader(offset);
+                    Equal(TitleStrip.Plain, page.CurrentTitle, "主页标题保持普通墨色");
+                    Equal(paints, page.TitlePaints, "滚动不重复发出标题通知");
+                    Equal(0, page.Scroller.Requests.Count, "没有恢复请求时不改变滚动位置");
+                }
+                page.Release();
+                paints = page.TitlePaints;
+                page.ScrollHeader(240);
+                Equal(paints, page.TitlePaints, "离页后不得修改外壳标题");
+            });
+        }
         Case("page/store-header-stays-top-when-scrolling-and-appearance-sync-does-not-layout", () =>
         {
             var page = new HomePage();
             page.ScrollHeader(240);
             page.ScrollHeader(228);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "2026-12-21 沉浸退役后商店主页顶部始终可见");
+            Equal(TitleStrip.Plain, page.CurrentTitle, "2026-12-21 沉浸退役后商店主页顶部始终可见");
             var layoutCalls = 0;
             page.TestLayout = () => layoutCalls++;
             page.NotifyAppearance(page.Ui);
@@ -693,7 +723,7 @@ internal static class Program
             page.ScrollHeader(118);
             page.ScrollHeader(240);
             page.ScrollHeader(228);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "商店滚动不隐藏页眉");
+            Equal(TitleStrip.Plain, page.CurrentTitle, "商店滚动不隐藏页眉");
         });
         Case("page/appearance-notification-leaves-scroll-offset-and-store-header-usable", () =>
         {
@@ -702,9 +732,9 @@ internal static class Program
             page.NotifyAppearance(page.Ui);
             Equal(118d, page.Scroller.VerticalOffset, "store appearance sync leaves offset untouched");
             page.ScrollHeader(228);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "scroll after notification keeps store header");
+            Equal(TitleStrip.Plain, page.CurrentTitle, "scroll after notification keeps store header");
             page.ScrollHeader(240);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "store scroll never hides header");
+            Equal(TitleStrip.Plain, page.CurrentTitle, "store scroll never hides header");
         });
         Case("page/appearance-notification-from-foreign-settings-or-released-page-is-ignored", () =>
         {
@@ -716,10 +746,10 @@ internal static class Program
             var releasedUi = page.Ui;
             page.Release();
             page.NotifyAppearance(releasedUi);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "released page stays at top");
-            var refreshes = page.HeaderRefreshes;
+            Equal(TitleStrip.Plain, page.CurrentTitle, "released page stays at top");
+            var refreshes = page.TitlePaints;
             page.ScrollHeader(300);
-            Equal(refreshes, page.HeaderRefreshes, "released page cannot publish header");
+            Equal(refreshes, page.TitlePaints, "released page cannot publish header");
         });
         Case("page/release-settles-entrance-before-cached-return-without-unloaded", () =>
         {
@@ -756,54 +786,56 @@ internal static class Program
         {
             var page = new HomePage();
             page.RaiseLoaded();
-            var before = page.HeaderRefreshes;
+            var before = page.TitlePaints;
             foreach (var offset in new[] { 120, 480, 2400, 600, 240, 0 }) page.ScrollHeader(offset);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "store header stays visible");
-            Equal(before, page.HeaderRefreshes, "constant header cannot remeasure title bar on every scroll");
+            Equal(TitleStrip.Plain, page.CurrentTitle, "store header stays visible");
+            Equal(before, page.TitlePaints, "constant header cannot remeasure title bar on every scroll");
         });
         Case("page/store-header-real-events-ignore-appearance-and-release", () =>
         {
             var page = new HomePage();
             page.ScrollHeader(200);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "store header stays top on down scroll");
+            Equal(TitleStrip.Plain, page.CurrentTitle, "store header stays top on down scroll");
             page.TestLayout = () => throw new InvalidOperationException("same-mode notification forced a layout");
             page.NotifyAppearance(page.Ui);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "same-mode appearance preserves store header");
+            Equal(TitleStrip.Plain, page.CurrentTitle, "same-mode appearance preserves store header");
             page.TestLayout = null;
             page.ScrollHeader(180);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "store header stays top on up scroll");
+            Equal(TitleStrip.Plain, page.CurrentTitle, "store header stays top on up scroll");
             var releasedUi = page.Ui;
             page.Release();
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "release keeps top state");
-            var refreshes = page.HeaderRefreshes;
+            Equal(TitleStrip.Plain, page.CurrentTitle, "release keeps top state");
+            var refreshes = page.TitlePaints;
             page.ScrollHeader(400);
             page.NotifyAppearance(releasedUi);
-            Equal(refreshes, page.HeaderRefreshes, "late events cannot publish to shell");
+            Equal(refreshes, page.TitlePaints, "late events cannot publish to shell");
         });
         Case("page/header-restore-correlations-ignore-old-completion-and-resume-user-scroll", () =>
         {
             var page = new HomePage();
             page.SetPendingHeaderRestore(500);
             page.ScrollHeader(100);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "pending restore keeps store header visible");
+            Equal(TitleStrip.Plain, page.CurrentTitle, "pending restore keeps store header visible");
             page.SetPendingHeaderRestore(null);
+            var paints = page.TitlePaints;
             page.BeginHeaderRestore(500);
             page.ScrollHeader(500);
             page.CompleteHeaderRestore(0);
             Check(page.RestoringHeader, "old completion does not end this restore");
             page.ScrollHeader(550);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "restore keeps store header visible");
+            Equal(TitleStrip.Plain, page.CurrentTitle, "restore keeps store header visible");
             page.CompleteHeaderRestore(1);
             Check(page.RestoringHeader, "completion alone does not end the layout period");
             page.ExpireHeaderRestore();
             Check(!page.RestoringHeader, "finite layout period ends restore");
+            Equal(paints, page.TitlePaints, "恢复开始、完成和超时都不重画标题");
             page.ScrollHeader(580);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "store header remains visible after user scroll");
+            Equal(TitleStrip.Plain, page.CurrentTitle, "store header remains visible after user scroll");
             page.FocusHeaderScroll();
             Check(page.Scroller.FocusedSelf && !page.Scroller.IsTabStop, "viewport takes focus and restores tab order");
             Equal(580d, page.Scroller.VerticalOffset, "focus helper issues no scrolling");
             page.ScrollHeader(0);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "top is transparent");
+            Equal(TitleStrip.Plain, page.CurrentTitle, "top is transparent");
         });
         Case("page/header-return-completion-at-wrong-offset-retries-with-original-target", () =>
         {

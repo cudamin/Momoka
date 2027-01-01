@@ -9,8 +9,6 @@ public sealed partial class HomePage
 {
     private XamlRoot? _carouselLayoutRoot;
 
-    /// <summary>2026-12-21 沉浸模式退役：主页轮播只剩商店版式（留白、圆角、1860 封顶居中），通栏轮播随之移除。</summary>
-    internal bool BannerImmersive => false;
     internal bool BannerShown => Banner.Visibility == Visibility.Visible;
     /// <summary>商店轮播主图左沿到底边那一圈的留白（DIP）。</summary>
     private double BannerOverlayLeftInset => 24;
@@ -89,6 +87,5 @@ public sealed partial class HomePage
     {
         if (_released) return;
         _actions?.SetTitleStrip(TitleStrip.Plain);
-        _actions?.RefreshHomeHeader();
     }
 }

@@ -116,7 +116,7 @@ internal sealed partial class ShellNavigationProbe
             var headerUpdates = 0;
             var firstPass = 0;
             int repeatPrepared;
-            fixture.Actions.HomeHeaderChanged = () => headerUpdates++;
+            fixture.Actions.TitleStripChanged = _ => headerUpdates++;
             var layouts = home.ForcedLayouts;
             // 让慢图停在可验证的等待状态，在滚动到位时就读控件，不能用截图前的停顿掩盖空白。
             try

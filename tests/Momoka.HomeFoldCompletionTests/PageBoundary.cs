@@ -221,9 +221,12 @@ namespace Momoka.Shell.Views
     internal sealed class TestShellActions
     {
         internal TitleStrip Current { get; private set; }
-        internal void SetTitleStrip(TitleStrip strip) => Current = strip;
-        internal int HeaderRefreshes { get; private set; }
-        internal void RefreshHomeHeader() => HeaderRefreshes++;
+        internal int TitlePaints { get; private set; }
+        internal void SetTitleStrip(TitleStrip strip)
+        {
+            Current = strip;
+            TitlePaints++;
+        }
     }
     internal sealed class TestSubscriptions
     {
@@ -307,6 +310,7 @@ namespace Momoka.Shell.Views
         internal FrameworkElement Overlay { get; } = new();
         internal Momoka.Configuration.UiSettings Ui => _homeSettings!.Settings.Ui;
         internal TitleStrip CurrentTitle => _actions!.Current;
+        internal int TitlePaints => _actions!.TitlePaints;
         internal void ApplyCarousel() => SyncCarouselLayout();
         internal void NotifyAppearance(Momoka.Configuration.UiSettings ui) => OnAppearanceChanged(ui);
         internal FrameworkElement LibraryOverlay { get; } = new()
@@ -318,10 +322,9 @@ namespace Momoka.Shell.Views
         internal ContentControl LibraryHost { get; } = new();
         internal ItemsRepeater ShelfRepeater { get; } = new() { Layout = new HomeRowsLayout { Spacing = 4 } };
         internal ScrollView Scroller { get; } = new() { ActualHeight = 900 };
-        internal int HeaderRefreshes => _actions!.HeaderRefreshes;
         internal int EntranceCalls { get; set; }
         internal void SuppressShelfEntrance() => _shelfEntranceSuppressed = true;
-        internal bool RestoringHeader => _restoringHeaderScroll;
+        internal bool RestoringHeader => _headerRestoreTarget.HasValue;
         internal void ScrollHeader(double offset)
         {
             Scroller.VerticalOffset = offset;

@@ -2485,7 +2485,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         // already claimed the strip whole by then anyway, so the last real rectangle is the one to keep.
         if (_window is null) return;
 
-        if (_homeHeaderHidden || Starting)
+        if (Starting)
         {
             if (_titleHoles.Length == 0) return;
             _titleHoles = [];

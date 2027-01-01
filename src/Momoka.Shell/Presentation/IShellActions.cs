@@ -92,20 +92,8 @@ internal interface IShellActions
 
     Task SwitchProfileAsync(ServerProfile server, AccountProfile? account);
 
-    /// <summary>
-    /// 「这一页顶上那一块现在是什么」。主页那条大图铺到窗口顶边之后（见 <c>HomePage</c>），标题栏那一条是
-    /// 透明的，底下就是剧照顶上那层暗罩 —— 浅色主题（晴昼）的墨是深色，画在那层暗罩上就是几颗看不见的按钮，
-    /// 其中一颗是关闭。
-    /// <para>
-    /// 页面自己说而不是外壳自己猜：那一块是不是一张图要等服务器把「最近添加」送回来才知道，而外壳这边
-    /// 没有比这一句更早的时机。收到之后怎么用是外壳的事（见 <c>ShellPage.PaintTitleInk</c>）：系统那三颗
-    /// 永远在工作区那一列的右上角，我们左边那一排只在侧边栏收起时才压到图上。
-    /// </para>
-    /// </summary>
+    /// <summary>主页使用普通标题栏，详情页独立处理标题区域的底色。</summary>
     void SetTitleStrip(TitleStrip strip);
-
-    /// <summary>按外壳当前页面刷新顶部滚动状态，不接收旧页面的缓存读数。</summary>
-    void RefreshHomeHeader() { }
 
     /// <summary>
     /// MoviePilot 已在设置启用且连接可用 —— 决定「更多」菜单上给不给「在 MoviePilot 搜索其他版本」那一条。菜单由

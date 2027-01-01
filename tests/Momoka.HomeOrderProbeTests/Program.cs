@@ -155,7 +155,7 @@ internal static class Program
             var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.HomeRowsScroll.cs"));
             var ready = source.IndexOf("await UntilAsync(() => Math.Abs(scroller.ViewportWidth - widthDip) < 1", StringComparison.Ordinal);
             var measure = source.IndexOf("var height = scroller.ScrollableHeight;", StringComparison.Ordinal);
-            var listen = source.IndexOf("fixture.Actions.HomeHeaderChanged =", StringComparison.Ordinal);
+            var listen = source.IndexOf("fixture.Actions.TitleStripChanged =", StringComparison.Ordinal);
             Assert.True(ready > 0 && ready < measure && ready < listen);
             Assert.Contains("ResizeProbeClient(widthDip, heightDip);", source[..ready]);
             Assert.Contains("Math.Abs(scroller.ViewportHeight - heightDip) < 1", source[ready..measure]);

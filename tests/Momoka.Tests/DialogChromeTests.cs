@@ -408,9 +408,10 @@ internal static class DialogChromeTests
                 Assert.Contains("ConfirmDialog.ForLibrary(this, dialog => MoviePilotDialog.ShowAsync(", Read(file + ".xaml"));
             Assert.Contains(PosterStyle, Read("ConfirmDialog"));
             var host = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Windowing", "HostWindow.DialogFront.cs"));
-            foreach (var selector in new[] { "host.UsesCustomTitleBar", "!host.BrowseTitleBarHidden", "!host.PlaybackTitleBar",
+            foreach (var selector in new[] { "host.UsesCustomTitleBar", "!host.PlaybackTitleBar",
                 "!host.PlayerLayer", "!host.Fullscreen", "ReferenceEquals(host.Content?.XamlRoot, root)", "return TitleBarHeight;" })
                 Assert.Contains(selector, host);
+            Assert.DoesNotContain("BrowseTitleBarHidden", host);
             Assert.Contains("DialogBounds.Insets(", Read("MoviePilotSearchDialog.xaml"));
             Assert.Contains("margin.Top - margin.Bottom", Read("CoverDialog.xaml"));
             foreach (var token in new[] { "EgSpaceL", "EgSpaceS" }) Assert.Contains(token, Read("YouTubePlayerDialog"));

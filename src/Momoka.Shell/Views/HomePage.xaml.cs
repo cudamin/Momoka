@@ -234,7 +234,7 @@ public sealed partial class HomePage : Page, IShellContent, IConnectedPosterPage
                 _timing?.Mark("home-scroll-layout-end", 1);
                 BeginHeaderScrollRestore(offset);
             }
-            ResetHeaderScroll();
+            PaintInk();
         };
         Unloaded += (_, _) =>
         {
@@ -1364,9 +1364,6 @@ public sealed partial class HomePage : Page, IShellContent, IConnectedPosterPage
             host.PlayerLayerEnded += OnPlayerLayerEnded;
         }
 
-        // 标题栏那一行不再压在剧照上（2026-11-12 晚轮播改成四边留白的圆角大图），所以那一行的墨走主题那一支。
-        _actions?.SetTitleStrip(TitleStrip.Plain);
-
         // The one place this page resolves anything. It is deliberately a single block: it is the line
         // that goes when the shell stops handing a container around, and spreading it would turn one
         // deletion into a hunt.
@@ -1444,7 +1441,7 @@ public sealed partial class HomePage : Page, IShellContent, IConnectedPosterPage
             else _ = ViewModel.ReloadAsync();
         }
         // Cached empty slides need not raise SlideChanged again on return.
-        ResetHeaderScroll();
+        PaintInk();
     }
 
     private void ClearShelves()
@@ -1466,8 +1463,6 @@ public sealed partial class HomePage : Page, IShellContent, IConnectedPosterPage
     {
         ItemMenuAvailability.Detach(this);
         StopHeaderScrollRestore();
-        _headerScroll.Reset(false, 0);
-        _actions?.RefreshHomeHeader();
         _released = true;
         _navigation++;
         _foldScheduled = false;

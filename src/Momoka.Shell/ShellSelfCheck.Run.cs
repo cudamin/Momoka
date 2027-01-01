@@ -229,11 +229,10 @@ internal static partial class ShellSelfCheck
             if (home.FoldOk is { } foldOk) Check("主页首屏", foldOk, home.Fold);
             else report.AppendLine($"[信息] 主页首屏 — {home.Fold}");
 
-            // 剧照铺到窗口的顶边之后标题栏那一行浮在图上，那三颗系统窗口按钮的墨必须换成固定的浅墨（见
-            // ReadInk）—— 主题那支深墨画在剧照上就是几颗看不见的按钮。联动删了、或者换错了方向，这一条红。
+            // 保留历史检查名，固定标题栏使用主题文字色，高对比度优先使用系统前景。
             if (_ink is { } ink) Check("标题栏墨色浮图", ink.Ok, ink.Detail);
 
-            // 页眉墨色只报不判：通栏之后这一页的页眉（面包屑那一行）也在剧照上，所以 OnScrim 那一档该开着。
+            // 页面上报的标题类型另列读数。
             report.AppendLine($"[信息] 页眉墨色 — {home.Slate}");
 
             // 需求 6 的两处改动：卡片上那几个悬浮按钮。媒体库那一排不该有已观看和收藏 —— 一个媒体库既没看过

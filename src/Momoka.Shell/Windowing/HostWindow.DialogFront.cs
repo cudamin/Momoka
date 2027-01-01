@@ -12,7 +12,7 @@ internal sealed partial class HostWindow
     {
         if (root is null) return 0;
         foreach (var host in Windows.Values)
-            if (host.UsesCustomTitleBar && !host.BrowseTitleBarHidden && !host.PlaybackTitleBar && !host.PlayerLayer
+            if (host.UsesCustomTitleBar && !host.PlaybackTitleBar && !host.PlayerLayer
                 && !host.Fullscreen && ReferenceEquals(host.Content?.XamlRoot, root))
                 return TitleBarHeight;
         return 0;
