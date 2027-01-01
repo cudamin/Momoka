@@ -18,7 +18,7 @@ public sealed partial class FnNasRemovedFilesDialog : ContentDialog
         RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light;
         Title = "已移除文件 · " + libraryName;
         AutomationProperties.SetAutomationId(this, "FnNasRemovedFilesDialog");
-        ViewModel.AttachRemoval(session, sourceKey, service, libraryGuid, libraryName);
+        ViewModel.AttachDirectory(session, sourceKey, service, libraryGuid);
         Opened += async (_, _) => await ViewModel.ReloadAsync();
         Closed += (_, _) => ViewModel.Dispose();
     }

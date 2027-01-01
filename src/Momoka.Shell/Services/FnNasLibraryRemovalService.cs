@@ -60,16 +60,8 @@ public sealed class FnNasLibraryRemovalService(RemovedMedia removed)
         return new(ticket, subjectRemoved);
     }
 
-    internal async Task<FnNasRemovedFileDirectory> ReadAsync(EmbySessionScope scope, string libraryGuid, string? folderGuid,
-        CancellationToken cancellationToken = default) =>
-        await ReadDirectoryAsync(scope, libraryGuid, folderGuid, all: false, cancellationToken).ConfigureAwait(false);
-
-    /// <summary>库文件视图读取完整行（官方 fileViewAdmin/list 的全部条目，含视频与已刮削项）。</summary>
-    internal async Task<FnNasRemovedFileDirectory> ReadAllAsync(EmbySessionScope scope, string libraryGuid, string? folderGuid,
-        CancellationToken cancellationToken = default) =>
-        await ReadDirectoryAsync(scope, libraryGuid, folderGuid, all: true, cancellationToken).ConfigureAwait(false);
-
-    private async Task<FnNasRemovedFileDirectory> ReadDirectoryAsync(EmbySessionScope scope, string libraryGuid, string? folderGuid,
+    /// <summary>库文件视图读取完整行，恢复目录只保留文件夹与已移除项。两边都过滤已确认恢复、索引未更新的旧行。</summary>
+    internal async Task<FnNasRemovedFileDirectory> ReadDirectoryAsync(EmbySessionScope scope, string libraryGuid, string? folderGuid,
         bool all, CancellationToken cancellationToken)
     {
         Require(scope);
