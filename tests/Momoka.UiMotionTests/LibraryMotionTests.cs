@@ -13,6 +13,44 @@ internal static class LibraryMotionTests
 {
     internal static void Register()
     {
+        Test("已选计数按增减方向归位，同数更新保留时钟，连续切换只收尾最后一次", () => At(UiAnimationLevel.Full, false, () =>
+        {
+            var target = new FrameworkElement { Height = 20 };
+            LibraryMotion.Count(target, 0, 0);
+            Assert.Null(LibraryMotion.CurrentBoard(target));
+            LibraryMotion.Count(target, 0, 20);
+            var up = LibraryMotion.CurrentBoard(target)!;
+            Assert.Equal(7d, ((CompositeTransform)target.RenderTransform!).TranslateY);
+            Storyboard.Advance(35);
+            LibraryMotion.Count(target, 20, 20);
+            Assert.True(ReferenceEquals(up, LibraryMotion.CurrentBoard(target)));
+            LibraryMotion.Count(target, 20, 19);
+            Assert.Equal(-7d, ((CompositeTransform)target.RenderTransform!).TranslateY);
+            Assert.Equal(1, Storyboard.Count);
+            Storyboard.Advance(190);
+            Assert.Null(target.RenderTransform);
+            Assert.Equal(0, target.FocusCalls);
+        }));
+        Test("计数未上屏、已隐藏、零高、高对比度不播，也不在恢复后补播", () => At(UiAnimationLevel.Full, true, () =>
+        {
+            var target = new FrameworkElement { IsLoaded = false, Height = 20 };
+            LibraryMotion.Count(target, 0, 1);
+            target.RaiseLoaded();
+            Assert.Null(LibraryMotion.CurrentBoard(target));
+            target.Visibility = Visibility.Collapsed;
+            LibraryMotion.Count(target, 1, 2);
+            Assert.Null(LibraryMotion.CurrentBoard(target));
+            target.Visibility = Visibility.Visible;
+            target.Height = 0;
+            LibraryMotion.Count(target, 2, 3);
+            Assert.Null(LibraryMotion.CurrentBoard(target));
+            target.Height = 20;
+            AccessibilitySettings.Enabled = true;
+            try { LibraryMotion.Count(target, 3, 4); }
+            finally { AccessibilitySettings.Enabled = false; }
+            Assert.Null(LibraryMotion.CurrentBoard(target));
+            Assert.Equal(0, Storyboard.Count);
+        }));
         foreach (var level in new[] { UiAnimationLevel.Full, UiAnimationLevel.Reduced, UiAnimationLevel.Off })
             foreach (var gpu in new[] { false, true })
             {
@@ -127,7 +165,7 @@ internal static class LibraryMotionTests
         Check(LibraryMotion.Badge, 2, 260);
         Check(t => LibraryMotion.Resize(t, true), 2, 220);
         Check(t => LibraryMotion.Field(t, true), 1, 225);
-        Check(t => LibraryMotion.Count(t, true), 1, 190);
+        Check(t => LibraryMotion.Count(t, 1, 2), 1, 190);
         var deferred = new FrameworkElement { IsLoaded = false };
         LibraryMotion.OpenPanel(deferred);
         Assert.Equal(full ? 1 : 0, deferred.LoadedSubscriptionCount);
@@ -250,6 +288,10 @@ internal static class LibraryMotionTests
             Assert.Equal(TimeSpan.FromMilliseconds(level == UiAnimationLevel.Full ? 190 : 100), track.Duration.TimeSpan);
             var late = board.CapturePostedCompletion();
             Storyboard.Advance(36);
+            var drift = (TranslateTransform)next.RenderTransform!;
+            var position = poster ? drift.X : drift.Y;
+            Assert.True(position > 0 && position < (poster ? 190 : 110), "续播邻卡在完整和精简档都应有补位中帧");
+            Assert.Equal(level == UiAnimationLevel.Full, HomeMotion.DecorativeAnimationsEnabled);
             HomeMotion.ApplyPreference(level, !gpu);
             Assert.True(ReferenceEquals(board, Storyboard.Active.Single()));
             if (gpu) next.SetValue(poster ? PosterCard.CardProperty : EpisodeRow.CardProperty, new CardItem());

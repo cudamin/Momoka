@@ -1291,6 +1291,8 @@ public sealed partial class HomeViewModel : PageViewModel
         void ApplyShelf(HomeRowPlan row, CardShelf shelf, IReadOnlyList<EmbyItem> items)
         {
             shelf.Apply(items, ShelfSubtitle(row.Key), ShelfTitle(row.Key));
+            // 后台刷新也可能首次补齐快照中缺少的库排，此时封面可以使用本排海报。
+            if (HomeLayout.LibraryId(row.Key) is not null) _settledLibraryRows.Add(row.Key);
             shelf.NoteOverride = row.Key == HomeLayout.NextUp
                 ? _nextUpTotal > 0 ? $"{_nextUpTotal} 项" : null
                 : LibraryNote(row.Key);
@@ -1306,8 +1308,6 @@ public sealed partial class HomeViewModel : PageViewModel
             if (items.Count == 0 && load.Parts.Length > 0 && !load.Complete) return;
 
             ApplyShelf(load.Row, load.Shelf, items);
-            // 库排第一次落屏之后，封面预设才可以照这一排的真实条目取图（见 SyncLibraryCovers）。
-            if (HomeLayout.LibraryId(load.Row.Key) is not null) _settledLibraryRows.Add(load.Row.Key);
             PublishShelves();
             LoadedCount = _all.Where(entry => entry.Row.Key != HomeLayout.Libraries)
                 .Sum(entry => entry.Shelf.Cards.Count);

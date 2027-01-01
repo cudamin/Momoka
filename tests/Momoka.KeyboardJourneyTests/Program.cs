@@ -628,6 +628,21 @@ internal static class Program
             Assert.False(new LibraryDetailIdentity(null, target).Matches(target));
             Assert.False(new LibraryDetailIdentity(target, null).Matches(target));
         });
+        Test("片库返回晚到海报先等真实请求与待图状态，再记录暂缓和释放", () =>
+        {
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) directory = directory.Parent;
+            Assert.NotNull(directory);
+            var source = File.ReadAllText(Path.Combine(directory!.FullName, "src/Momoka.Shell/ShellNavigationProbe.LibraryReturn.cs"));
+            var back = source.IndexOf("Invoke(back);", StringComparison.Ordinal);
+            var wait = source.IndexOf("await UntilAsync(() => held.Task.IsCompleted", back, StringComparison.Ordinal);
+            var sample = source.IndexOf("var pending = held.Task.IsCompleted", back, StringComparison.Ordinal);
+            var release = source.IndexOf("release.TrySetResult(true);", sample, StringComparison.Ordinal);
+            Assert.True(back >= 0 && wait > back && sample > wait && release > sample);
+            Assert.Contains("returnedRepeater.TryGetElement(target) is ItemContainer", source[wait..sample]);
+            Assert.Contains("after.ViewModel.Cards[target].ImagePending", source[wait..sample]);
+            Assert.Contains("if (!pending) failures.Add(\"未实际暂缓原卡海报\")", source[sample..release]);
+        });
         Test("片库详情首键复用滚动和返回流程，按键前后不程序移焦", () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);

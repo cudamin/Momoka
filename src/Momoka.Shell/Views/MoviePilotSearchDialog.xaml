@@ -28,16 +28,14 @@
                     <local:AniBtSearchPanel x:Name="AnimeView" Visibility="Collapsed" />
                     <Grid x:Name="SubtitleHost" Visibility="Collapsed" RowSpacing="12">
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                        <Grid x:Name="SubtitleEntry" RowSpacing="8">
-                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <Grid x:Name="SubtitleEntry">
                             <AutoSuggestBox x:Uid="MoviePilotSearchDialog_SubtitleInput" x:Name="SubtitleSearchInput"
                                 Style="{StaticResource EgSearchBoxStyle}"
                                 VerticalContentAlignment="Center" TextBoxStyle="{StaticResource EgSearchTextBoxStyle}"
                                 PlaceholderText="输入片名" AutomationProperties.Name="搜索 MoviePilot 字幕"
                                 QueryIcon="Find" QuerySubmitted="OnSubtitleSearch" TextChanged="OnSubtitleTextChanged"
                                 Loaded="OnSubtitleInputLoaded" />
-                            <local:MoviePilotSitePicker x:Name="SubtitleSitePicker" Grid.Row="1"
-                                VerticalAlignment="Center" SearchNow="True" SearchRequested="OnSubtitleSearchRequested" />
+                            <local:MoviePilotSitePicker x:Name="SubtitleSitePicker" Visibility="Collapsed" SearchOnConfirm="True" />
                         </Grid>
                         <local:MoviePilotSubtitlePanel x:Name="SubtitlesView" Grid.Row="1" />
                     </Grid>

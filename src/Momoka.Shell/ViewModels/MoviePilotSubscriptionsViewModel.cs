@@ -16,10 +16,7 @@ namespace Momoka.Shell.ViewModels;
 
 public sealed partial class MoviePilotSubscriptionCard : ObservableObject
 {
-    /// <summary>
-    /// 详情页头部那张背景图解码到多宽。它铺的是一整块面板（约 900～1400 逻辑像素），按海报那档
-    /// 170 解出来再放大就是一团糊；960 在这个宽度上够用，又不至于为一张底图吃掉几 MB。
-    /// </summary>
+    /// <summary>订阅墙和悬停预览的横版背景图解码宽度。</summary>
     private const int BackdropDecodeWidth = 960;
 
     private CancellationTokenSource? _imageLoad;
@@ -98,7 +95,7 @@ public sealed partial class MoviePilotSubscriptionCard : ObservableObject
     public partial BitmapImage? Poster { get; set; }
     public Visibility EmptyPosterVisibility => Poster is null ? Visibility.Visible : Visibility.Collapsed;
 
-    /// <summary>头部那张横版底图。缺图时那一层不画，标题与操作照旧站在面板底色上。</summary>
+    /// <summary>订阅墙和悬停预览按需读取的横版背景图。</summary>
     [ObservableProperty]
     public partial BitmapImage? Backdrop { get; set; }
 
@@ -155,7 +152,7 @@ public sealed partial class MoviePilotSubscriptionCard : ObservableObject
     }
 
     /// <summary>
-    /// 头部底图单独一趟：它比海报大得多（见 <see cref="BackdropDecodeWidth"/>），失败与缺图都只是不画这一层，
+    /// 横版底图单独一趟：它比海报大得多（见 <see cref="BackdropDecodeWidth"/>），失败与缺图都只是不画这一层，
     /// 不影响标题、规则和操作。
     /// </summary>
     public async Task LoadBackdropAsync(MoviePilotService service)
@@ -299,10 +296,6 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
 
     public string DetailMeta => Selected?.Meta ?? "";
     public string DetailOverview => Selected?.Overview ?? "";
-    public BitmapImage? DetailPoster => Selected?.Poster;
-    public BitmapImage? DetailBackdrop => Selected?.Backdrop;
-    public Visibility DetailPosterEmptyVisibility => Show(Selected?.Poster is null);
-    public Visibility DetailBackdropVisibility => Show(Selected?.Backdrop is not null);
     public IReadOnlyList<MoviePilotSubscriptionFact> DetailInfoFacts => Selected?.InfoFacts ?? [];
 
     private string _lastLibraryBadge = "";
@@ -358,7 +351,6 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
     {
         if (string.IsNullOrEmpty(args?.PropertyName)) UpdateDetailMetrics();
         AnnounceLayout(nameof(DetailTitle), nameof(DetailStatus), nameof(DetailSeason), nameof(DetailMeta), nameof(DetailOverview),
-            nameof(DetailPoster), nameof(DetailBackdrop), nameof(DetailPosterEmptyVisibility), nameof(DetailBackdropVisibility),
             nameof(DetailInfoFacts), nameof(DetailSummaryFacts), nameof(DetailSummaryVisibility),
             nameof(DetailRatingText), nameof(DetailStars), nameof(DetailPaused), nameof(DetailPauseLabel));
     }
@@ -489,8 +481,8 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
         _detail = selected is not null;
         _lifetime = new CancellationTokenSource();
         Deleted = false;
+        // 详情页的封面和背景由 MoviePilotMediaViewModel 统一加载或复用。选中卡只承载订阅信息与管理操作。
         Selected = selected is null ? null : new(selected);
-        Selected?.BindImages(_fetchImage);
         try { _connection = selected?.ConnectionStamp ?? service.ConnectionStamp; }
         catch (MoviePilotException error) { Report(UiText.Translate("MoviePilot 未连接"), error); }
 
@@ -531,20 +523,18 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
                 RefreshCommands();
                 var current = await _service.SubscriptionAsync(selected.Subscription, pending.Token);
                 if (!IsCurrent(token) || !Live) return;
-                _fetchImage = fetchImage;
-                if (!selected.UsesImages(fetchImage))
+                // 连接切走又切回时操作戳相同，取图委托已经换代。旧卡的操作权限仍须失效。
+                if (!ReferenceEquals(_fetchImage, fetchImage))
                 {
+                    _fetchImage = fetchImage;
                     selected.Release();
                     selected = new MoviePilotSubscriptionCard(current);
-                    selected.BindImages(fetchImage);
                     Selected = selected;
                 }
                 var previousIdentity = MoviePilotSubscriptionIdentity.Of(selected.Subscription);
                 selected.Update(current);
                 if (previousIdentity != MoviePilotSubscriptionIdentity.Of(current))
                     OnPropertyChanged(nameof(SelectedIdentity));
-                _ = selected.LoadPosterAsync(_service);
-                _ = selected.LoadBackdropAsync(_service);
                 readingFiles = true;
                 var files = await _service.SubscriptionFilesAsync(current, pending.Token);
                 readingFiles = false;
@@ -556,7 +546,7 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
                     () => Live && _service.Available && !Deleted && SamePlaybackOwner,
                     () => CanManage, PlayEpisodeAsync,
                     () => CanManage && _search is not null, SearchEpisode)).ToArray();
-                foreach (var row in _episodes) row.BindImages(_fetchImage!);
+                foreach (var row in _episodes) row.BindImages(fetchImage);
                 FileCounts = files.GetCounts();
                 // 电影没有季标题承载空统计。只有成功读取且缺少零号记录时才给出未知提示。
                 if (!current.IsSeries && FileCounts.Total == 0) _matchStatus = UiText.Translate("入库状态未知");

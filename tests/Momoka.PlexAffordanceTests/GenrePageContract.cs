@@ -78,6 +78,7 @@ internal sealed partial class GenrePageContract : IDisposable
     private void PaintWash(bool force) { }
     private void PlaceEpisodes() { }
     private void PaintOtherInfo() { }
+    private void RefreshMoreVisibility() { }
     public void Leave()
     {
         ((INotifyPropertyChanged)ViewModel.Value).PropertyChanged -= OnViewModelChanged;

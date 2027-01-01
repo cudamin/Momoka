@@ -48,6 +48,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             if (capture) window.TopMost = true;
+            window.Activate();
             Require(button.IsLoaded && button.IsEnabled && button.Focus(FocusState.Keyboard), "静音按钮无法键盘聚焦");
             await Task.Delay(400);
             var point = button.TransformToVisual(null).TransformPoint(new(button.ActualWidth / 2, button.ActualHeight / 2));

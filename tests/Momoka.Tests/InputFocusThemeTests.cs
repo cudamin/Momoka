@@ -142,6 +142,8 @@ internal static class InputFocusThemeTests
             Assert.Contains("!IsShortcutRestBackground(new AcrylicBrush { TintColor = controlFill }, controlFill)", source);
             Assert.Contains("!IsShortcutRestBackground(new SolidColorBrush(ThemeHost.ToColor(applied.Colors.Accent)), controlFill)", source);
             Assert.Contains("IsNeutralInputBorder(border.BorderBrush, expected)", source);
+            Assert.Contains("FocusManager.GetFocusedElement(entry.Control.XamlRoot)", source);
+            Assert.Contains("IsNeutralInputBorder(shortcut.FocusVisualPrimaryBrush, ThemeHost.ToColor(applied.Colors.Text))", source);
             Assert.Contains("shortcutFill.Color == background", source);
             Assert.Contains("IsNeutralInputBorder(shortcut.FocusVisualPrimaryBrush", source);
             Assert.Contains("Call(shortcut, \"StartCapture\", FocusState.Keyboard)", source);

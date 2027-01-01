@@ -16,11 +16,11 @@
 
 ## How to get to it (user POV)
 
-- 普通使用从主窗口顶部搜索按钮或标题搜索框进入搜索页；这些入口位于 [ShellPage](../../../../src/Momoka.Shell/Views/ShellPage.xaml)，需分别验证导航。
+- 侧栏布局下，窗口宽度达到 700 DIP 时，搜索框居中显示在标题栏，宽度为窗口宽度的 30%，限制在 220 至 420 DIP 之间。标题栏不显示来源下拉或历史面板。点击或按 Tab 进入搜索页，标题框收起，焦点移到页内输入框。低于 700 DIP 时用放大镜进入页内搜索框。两种入口见 [ShellPage](../../../../src/Momoka.Shell/Views/ShellPage.xaml)，需分别验证。
 - 匿名局部种子：检查台选择「媒体库」，AutomationId: `InspectLibrary`。它准备查询词「离线示例」的正式搜索页，入口见[检查台](../../../../src/Momoka.Shell/ShellNavigationProbe.Inspect.cs)。
 - 选择「预览首个 Tab 与 Shift+Tab」，AutomationId: `InspectPreviewKeyboard`。每次只按[屏内提示](../../../../src/Momoka.Shell/ShellNavigationProbe.PreviewAccessibility.cs)操作，提示的 AutomationId: `PreviewKeyboardInstruction`。
 - 完整键盘流程选择「手动完成键盘验收（屏内提示）」，AutomationId: `InspectKeyboardJourneyManual`。两种续跑入口的 AutomationId: `InspectKeyboardJourneyManualFromSearch` 和 AutomationId: `InspectKeyboardJourneyManualFromResult` 只准备后半程。
-- 页内输入框 AccessibleName: `搜索媒体库`；来源标签包括 AccessibleName: `媒体库搜索`。控件定义在 [LibraryPage](../../../../src/Momoka.Shell/Views/LibraryPage.xaml)。
+- 页内输入框 AccessibleName: `搜索媒体库`，输入框下方的来源分段栏含 AccessibleName: `媒体库搜索`。见 [LibraryPage](../../../../src/Momoka.Shell/Views/LibraryPage.xaml) 和[搜索框布局](../../../../src/Momoka.Shell/Views/LibraryPage.Header.cs)。
 
 - 选择「片库详情首个 Tab 与 Shift+Tab」，AutomationId: `InspectLibraryDetailKeyboard`。核对[详情首键提示](../../../../src/Momoka.Shell/ShellNavigationProbe.LibraryReturn.cs)的 AutomationId: `LibraryDetailKeyboardInstruction`。
 - 「筛选键鼠往返」入口的 AutomationId: `InspectFilterInput` 单独准备三张电影卡片。工具栏入口为 AutomationId: `FilterButton`，AccessibleName: `筛选`。面板标题旁的关闭按钮为 AutomationId: `FilterCloseButton`，AccessibleName: `关闭筛选`。同名的整页遮罩 `FilterScrim` 是另一个按钮。见[筛选面板](../../../../src/Momoka.Shell/Views/FilterPanel.xaml)与[交替输入记录](../../../../src/Momoka.Shell/ShellNavigationProbe.FilterReturn.cs)。
@@ -30,13 +30,14 @@
 Preconditions:
 
 - 主技能 Launch 和 Doctor 成功，当前树中可定位「媒体库」检查台按钮。
-- 选择「媒体库」后，先确认「搜索媒体库」输入框和媒体库来源标签已可见；没有控件时记录无法开始。
+- 选择「媒体库」后，先确认「搜索媒体库」输入框已可见，开启 MoviePilot 时还应看到来源分段栏；没有控件时记录无法开始。
 
 - **准备。** 使用当轮索引点击 `InspectLibrary` 并刷新。确认媒体库来源处于选中状态，记录输入框原词和结果。
 - **输入。** 从刚返回的树点击「搜索媒体库」输入框，刷新并核对焦点；下一步用 `sky.press_key({window: targetWindow, key: "Control_L+a"})` 全选，再次观察焦点后用 `sky.type_text({window: targetWindow, text: "verification-query"})` 输入。每一步动作后均刷新。
 - **提交。** 确认输入框显示 `verification-query` 后，执行 `sky.press_key({window: targetWindow, key: "Return"})` 并刷新，等待加载状态结束；截图和树应同时显示当前词与本次结果 `item0`、`item1`。
 - **再次提交。** 同样从目标输入框真实输入 `verification-query-two` 并按回车；要求输入框更新、加载结束，结果仍可正常操作，记录新的状态。
-- **其他来源。** 切换实际可见来源标签，观察选中来源和提示；服务未准备时记录未满足前提，不发真实请求。来源切换不能用内部 `SelectedIndex` 赋值代替。
+- **其他来源。** 在已启用 MoviePilot 的匿名页中，核对输入框下方的来源分段栏显示五项。用鼠标选择来源后焦点应回到输入框。用方向键时焦点留在来源栏，按回车提交现有关键词。断线时保留选中项并显示恢复提示，关闭 MoviePilot 时隐藏来源分段栏并回到媒体库。不得用内部 `SelectedIndex` 赋值代替实际输入。
+- **选站。** 另选「资源搜索」，AutomationId: `InspectResources`，连接匿名服务。输入新词并点击查询，改选站点后取消，核对没有搜索或保存改动。再次提交并确认后搜索，检查站点范围和结果。另按[站点记忆](../../../../docs/开发与验证.md#搜索页紧凑布局与站点记忆)核对「直接按默认站点搜索」沿用已保存的默认搜索站点，恢复结果时不重复弹窗。
 - **空态。** 需要能够对某个查询返回零结果的匿名夹具；当前局部种子对 `/Items` 固定返回 `item0`、`item1`，因此该子功能记为未验证。不要把「随便输入一个不存在的词」写成已证明空态。
 
 ### 海报预览首键

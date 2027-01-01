@@ -681,16 +681,20 @@ internal static class InputControlThemeTests
             var styles = Read(StylesFile).Root!;
             var outer = Resource(styles, "EgSearchBoxStyle");
             Assert.Equal("{StaticResource DefaultAutoSuggestBoxStyle}", (string?)outer.Attribute("BasedOn"));
-            Assert.Equal(4, outer.Elements().Count());
+            Assert.Equal(5, outer.Elements().Count());
             Assert.Equal("36", Resource(styles, "EgSearchMinHeight").Value);
             Assert.Equal("{StaticResource EgSearchMinHeight}", Value(outer, "MinHeight"));
             Assert.Equal("0", Value(outer, "MinWidth"));
+            Assert.Equal("Center", Value(outer, "VerticalContentAlignment"));
             Assert.Equal(SearchRadius, Value(outer, "CornerRadius"));
             Assert.Equal("{StaticResource EgSearchLeadingTextBoxStyle}", Value(outer, "TextBoxStyle"));
             var inner = Resource(styles, "EgSearchLeadingTextBoxStyle");
             Assert.Equal("{StaticResource AutoSuggestBoxTextBoxStyle}", (string?)inner.Attribute("BasedOn"));
             Assert.Equal(2, inner.Elements().Count());
-            Assert.Equal("32,6,8,6", Value(inner, "Padding"));
+            Assert.Equal("32,0,8,0", Value(inner, "Padding"));
+            var searchProbe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.Shortcuts.cs"));
+            Assert.Contains("box.VerticalContentAlignment == VerticalAlignment.Center", searchProbe);
+            Assert.Contains("input.Padding == new Thickness(32, 0, 8, 0)", searchProbe);
             Assert.Equal(SearchRadius, Value(inner, "CornerRadius"));
             var glyph = Resource(styles, "EgSearchGlyphStyle");
             Assert.Equal("\uE721", Value(glyph, "Glyph"));
@@ -970,12 +974,10 @@ internal static class InputControlThemeTests
             Assert.Equal("6", (string?)rotation.Attribute("CenterX"));
             Assert.Equal("6", (string?)rotation.Attribute("CenterY"));
             var code = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionEditor.xaml.cs"));
-            Assert.True(code.Contains("SyncChoicePanel(ViewModel.SitesExpanded, SiteChevronRotation, SubscriptionSitesPanel)", StringComparison.Ordinal)
-                && code.Contains("rotation.Angle = expanded ? 180 : 0", StringComparison.Ordinal),
-                "展开时箭头没有翻上去");
+            Assert.Contains("SyncChoicePanel(ViewModel.SitesExpanded, SiteChevronRotation, SubscriptionSitesPanel)", code);
             Assert.Contains("SyncChoicePanel(ViewModel.FilterGroupsExpanded, FilterGroupsChevronRotation, FilterGroupsPanel)", code);
-            Assert.Contains("var from = rotation.Angle;", code);
-            Assert.Contains("board.AddDouble(rotation, \"Angle\", from, to, duration", code);
+            // 角度、快速反向和中断由 ChevronMotionTests 用生产时钟验证。此处核对编辑器仍接到同一路径。
+            Assert.Contains("ChevronMotion.Turn(motion, rotation, expanded, IsLoaded)", code);
             Assert.Contains("version == _siteChange && ViewModel.SitesExpanded", code);
             Assert.Contains("version == _filterChange && ViewModel.FilterGroupsExpanded", code);
             Assert.False(code.Contains("rotation.Angle == 180", StringComparison.Ordinal), "滚动不应等待装饰箭头转完");

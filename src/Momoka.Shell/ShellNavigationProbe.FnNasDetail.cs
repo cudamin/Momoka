@@ -50,8 +50,8 @@ internal sealed partial class ShellNavigationProbe
                 {
                     Require(page.CurrentItem?.SeriesId == FnNasDetailProbeServer.SeriesId,
                         "缺 tv_guid 的单集没有经父季补回所属剧");
-                    Require(server.ItemReads.Contains(FnNasDetailProbeServer.SeasonId)
-                        && server.ItemReads.Contains(FnNasDetailProbeServer.SeriesId), "单集没有读取父季和所属剧");
+                    // 单集不显示更多类似；所属剧标识由父季补回，不以额外读取父剧详情为前提。
+                    Require(server.ItemReads.Contains(FnNasDetailProbeServer.SeasonId), "单集没有通过父季恢复所属剧");
                     Require(page.ViewModel.SelectedSeason?.Id == FnNasDetailProbeServer.SeasonId
                         && page.ViewModel.ShownEpisodes.Select(item => item.Id).SequenceEqual(
                             [FnNasDetailProbeServer.EpisodeId, FnNasDetailProbeServer.SiblingId]),

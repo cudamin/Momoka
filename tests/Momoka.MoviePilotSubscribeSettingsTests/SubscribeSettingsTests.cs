@@ -62,7 +62,8 @@ internal static class SubscribeSettingsTests
                 await vm.LoadEpisodesAsync(row);
                 Check.Equal("?episode_group=only", f.Http.Requests.Single(request => request.Path == "tmdb/42/7").Query);
                 Check.Equal("No episode information available", row.EpisodeNotice);
-                row.Files = new MoviePilotSubscriptionsViewModel();
+                using var files = new MoviePilotSubscriptionsViewModel();
+                row.Files = files;
                 row.FilesSummary = "搜索";
                 Check.Equal("搜索", row.HeaderStatus);
                 row.Files = null;

@@ -62,7 +62,7 @@ internal static class PageScrollChromeTests
             Tracks(Named(library, "PageRoot"), rows: "Auto,Auto,*");
             Tracks(Named(library, "HeaderGrid"), rows: "Auto,Auto,Auto");
             Tracks(Named(library, "HeaderLayout"), columns: "*,Auto", rows: "Auto,Auto,Auto,Auto");
-            Tracks(Named(library, "SearchForm"), rows: "Auto,Auto,Auto");
+            RequireSearchRows(library);
             Tracks(Named(library, "TableCanvas"), rows: "Auto,*");
             Tracks(TemplateGrid(library, "vm:FavoriteAccountEntry"), columns: "18,*");
             Tracks(TemplateGrid(library, "vm:SortEntry"), columns: "18,*,Auto");
@@ -86,6 +86,15 @@ internal static class PageScrollChromeTests
             Tracks(Named(settings, "CardOrderRoot"), columns: "Auto,*,Auto,Auto,Auto");
             Tracks(Named(settings, "PriorityRuleRoot"), columns: "18,24,*,Auto,Auto");
             Assert.Equal("3", Named(settings, "PriorityRuleState").Attribute("Grid.Column")?.Value);
+        });
+        Test("页面网格：来源挤入编辑行或多留一行时应失败", () =>
+        {
+            var library = Page("LibraryPage.xaml");
+            Named(library, "SourceTabs").SetAttributeValue("Grid.Row", "0");
+            Assert.Throws<AssertionException>(() => RequireSearchRows(library));
+            library = Page("LibraryPage.xaml");
+            Named(library, "SearchForm").SetAttributeValue("RowDefinitions", "Auto,Auto,Auto");
+            Assert.Throws<AssertionException>(() => RequireSearchRows(library));
         });
         Test("页面滚动条：所有主滚动视口贴右沿，内容留白放在内部", () =>
         {
@@ -178,6 +187,21 @@ internal static class PageScrollChromeTests
             Named(home, "Scroller").SetAttributeValue("Margin", "0,0,20,0");
             Assert.Throws<AssertionException>(() => RequireRightEdge(Named(home, "Scroller"), "broken"));
         });
+    }
+
+    private static void RequireSearchRows(XDocument library)
+    {
+        var form = Named(library, "SearchForm");
+        var entry = Named(library, "SearchEntry");
+        var tabs = Named(library, "SourceTabs");
+        Tracks(form, rows: "Auto,Auto");
+        Assert.Equal("0", form.Attribute("RowSpacing")?.Value ?? "0");
+        Assert.Equal(form, entry.Parent);
+        Assert.Equal("0", entry.Attribute("Grid.Row")?.Value ?? "0");
+        Assert.Equal(entry, Named(library, "SearchInput").Parent);
+        Assert.Equal("SearchSourceTabs", tabs.Name.LocalName);
+        Assert.Equal(form, tabs.Parent);
+        Assert.Equal("1", tabs.Attribute("Grid.Row")?.Value);
     }
 
     private static XElement TemplateGrid(XDocument page, string type) => page.Descendants()

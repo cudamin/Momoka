@@ -1031,10 +1031,10 @@ public sealed partial class PlayerPage
         };
         foreach (var button in transport.Append(BackButton))
             if (!glyphSets.ContainsKey(button) && GlyphOf(button) is { } glyph) glyphSets[button] = [glyph];
-        Want("底部有十四颗图标键和一颗文字倍速键", transport.Length == 15
+        Want("底部有十五颗图标键和一颗文字倍速键", transport.Length == 16
             && transport.Contains(SpeedButton) && !glyphSets.ContainsKey(SpeedButton)
-            && transport.Count(glyphSets.ContainsKey) == 14);
-        Want("返回、静音和右上四键都有图标", glyphSets.Count == 20);
+            && transport.Contains(BitrateButton) && transport.Count(glyphSets.ContainsKey) == 15);
+        Want("返回、静音和右上四键都有图标", glyphSets.Count == 21);
 
         var comparedStates = 0;
         var neighborMismatchRejected = false;
@@ -1112,7 +1112,7 @@ public sealed partial class PlayerPage
         }
         Want("底部按钮显隐已恢复", transportWas.All(p => p.Button.Visibility == p.Visibility));
         report.Add($"邻键隔离 {glyphSets.Count} 键/{comparedStates} 态，拒绝串色快照 {neighborMismatchRejected}");
-        Want("每颗图标五态检查邻键并识别串色", comparedStates == 100 && neighborMismatchRejected);
+        Want("每颗图标五态检查邻键并识别串色", comparedStates == glyphSets.Count * 5 && neighborMismatchRejected);
         report.Add(transportDull.Count == 0
             ? $"底部一排 {transportWas.Length} 颗的模板与图标匹配（含倍速文字、播放双帧与统计/弹幕常亮态）"
             : $"底部按钮状态不对：{string.Join('、', transportDull)}");

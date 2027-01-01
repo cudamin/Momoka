@@ -8,6 +8,7 @@ using Momoka.Configuration;
 using Momoka.Infrastructure;
 using Momoka.Playback;
 using Momoka.Shell.Localization;
+using Momoka.Theming;
 using Windows.UI.Text;
 
 namespace Momoka.Shell.ViewModels;
@@ -282,20 +283,59 @@ public sealed class SettingChoice
 {
     private readonly Action _apply;
 
-    internal SettingChoice(string label, Action apply)
+    internal SettingChoice(string label, Action apply) : this(label, apply, null) { }
+
+    internal SettingChoice(string label, Action apply, SettingChoiceSwatch? swatch)
     {
         Label = label;
         _apply = apply;
+        Swatch = swatch;
     }
 
     /// <summary>What the drop-down shows.</summary>
     public string Label { get; }
 
     public string DisplayLabel => UiText.Translate(Label);
+    public SettingChoiceSwatch? Swatch { get; }
+    public Visibility SwatchVisibility => Swatch is null ? Visibility.Collapsed : Visibility.Visible;
+    public SolidColorBrush? SwatchBackground => Swatch?.Background;
+    public SolidColorBrush? SwatchForeground => Swatch?.Foreground;
+    public SolidColorBrush? SwatchSurface => Swatch?.Surface;
+    public SolidColorBrush? SwatchText => Swatch?.Text;
 
     internal void Apply() => _apply();
 
     public override string ToString() => DisplayLabel;
+}
+
+/// <summary>主题选项的装饰色样。画刷只在实际显示时创建，普通设置和无窗口测试不触碰 WinUI。</summary>
+public sealed class SettingChoiceSwatch
+{
+    private readonly ThemeColor _backgroundColor;
+    private readonly ThemeColor _foregroundColor;
+    private readonly ThemeColor _surfaceColor;
+    private readonly ThemeColor _textColor;
+    private SolidColorBrush? _background;
+    private SolidColorBrush? _foreground;
+    private SolidColorBrush? _surface;
+    private SolidColorBrush? _text;
+
+    internal SettingChoiceSwatch(UiPalette colors)
+    {
+        _backgroundColor = colors.Window;
+        _foregroundColor = colors.Accent;
+        _surfaceColor = colors.Surface;
+        _textColor = colors.Text;
+    }
+
+    public string BackgroundHex => _backgroundColor.ToRgbHex();
+    public string ForegroundHex => _foregroundColor.ToRgbHex();
+    public string SurfaceHex => _surfaceColor.ToRgbHex();
+    public string TextHex => _textColor.ToRgbHex();
+    public SolidColorBrush Background => _background ??= new(ThemeHost.ToColor(_backgroundColor));
+    public SolidColorBrush Foreground => _foreground ??= new(ThemeHost.ToColor(_foregroundColor));
+    public SolidColorBrush Surface => _surface ??= new(ThemeHost.ToColor(_surfaceColor));
+    public SolidColorBrush Text => _text ??= new(ThemeHost.ToColor(_textColor));
 }
 
 /// <summary>A drop-down bound to one setting.</summary>

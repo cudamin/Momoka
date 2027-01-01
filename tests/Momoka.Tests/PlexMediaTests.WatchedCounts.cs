@@ -35,9 +35,13 @@ internal static partial class PlexMediaTests
                     });
                     Assert.Equal(played, item.IsWatched);
                     Assert.Equal(remaining, item.UserData!.UnplayedItemCount);
-                    var menu = ItemMenu.For(item, plex: true);
-                    Assert.Equal(played, menu.Any(row => row.Command == ItemCommand.MarkUnplayed));
-                    Assert.Equal(!played, menu.Any(row => row.Command == ItemCommand.MarkPlayed));
+                    foreach (var caps in new[] { null, PlexFull() })
+                    {
+                        var menu = ItemMenu.For(item, plex: true, plexMenu: caps);
+                        Assert.Equal(remaining is not null && remaining < item.ChildCount,
+                            menu.Any(row => row.Command == ItemCommand.MarkUnplayed));
+                        Assert.Equal(remaining is > 0, menu.Any(row => row.Command == ItemCommand.MarkPlayed));
+                    }
                 });
             Test($"Plex 观看：{type} 缺集数时不借单片 viewCount 判定已看完", () =>
             {

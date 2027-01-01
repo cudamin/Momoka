@@ -107,6 +107,8 @@ internal sealed class SettingsRowsMotion : IDisposable
     internal long LastQueuedAt { get; private set; }
     internal long LastLayoutAt { get; private set; }
     internal long LastTurnAt { get; private set; }
+    internal long LastPreparedAt { get; private set; }
+    internal long LastReadyFrameAt { get; private set; }
     internal long LastBeganAt { get; private set; }
     internal long LastEndedAt { get; private set; }
     internal double VisibleHeight => _layout?.VisibleHeight(Remaining) ?? _surface?.ActualHeight ?? 0;
@@ -128,7 +130,7 @@ internal sealed class SettingsRowsMotion : IDisposable
         LastDurationMs = LastTrackCount = LastOpacityCount = LastGhostCount = LastMovedSections = 0;
         AddedFromOpacity = RemovedAtReverseOpacity = null;
         LastCopyPreparation = default;
-        LastQueuedAt = LastTurnAt = LastLayoutAt = LastBeganAt = LastEndedAt = 0;
+        LastQueuedAt = LastTurnAt = LastLayoutAt = LastPreparedAt = LastReadyFrameAt = LastBeganAt = LastEndedAt = 0;
     }
 
     private void OnLevelChanged()
@@ -204,9 +206,9 @@ internal sealed class SettingsRowsMotion : IDisposable
         var generation = _generation;
         if (previousEnd is { } end && previousStart != 0 && remaining > 0)
             WatchTurn(generation, previousStart, end, remaining);
-        // 完整档首次收起须赶在下一批普通布局前建好淡出副本，否则原行离树后会先露出一帧空卡片。
-        // 反向仍留出交接帧，系统关闭通知始终可优先中断。
-        var priority = previousEnd is null && !HomeMotion.IsReduced && args.Action == NotifyCollectionChangedAction.Remove
+        // 完整档反向收起时原行同样会立即离树，须在下一批常规布局前放好当前透明度的退出副本。
+        // 同步的一组更改仍只排一次，系统关闭通知始终可优先中断。
+        var priority = !HomeMotion.IsReduced && args.Action == NotifyCollectionChangedAction.Remove
             ? DispatcherQueuePriority.Normal : DispatcherQueuePriority.Low;
         if (!_list.DispatcherQueue.TryEnqueue(priority, () =>
         {
@@ -215,7 +217,7 @@ internal sealed class SettingsRowsMotion : IDisposable
     }
 
     // 重建模板期间 UI 线程可能错过若干帧。旧的独立位移会继续，直到下一次绘制提交停止。
-    // 只观察这个交接帧。若布局队列先执行，沿用输入时已读取的时钟，不增加常规逐帧工作。
+    // 只观察这个交接帧。若布局队列先执行，等退出模板准备完成再补读同一时钟。
     private void WatchTurn(int generation, long previousStart, double previousEnd, double remaining)
     {
         TryWatchFrame(generation, () =>
@@ -240,6 +242,7 @@ internal sealed class SettingsRowsMotion : IDisposable
                 };
             }
             RemovedAtReverseOpacity *= ratio;
+            if (_arranging) return;
             HoldReturningRows();
             if (generation != _generation) return;
             _surface!.Height = _fromHeight;
@@ -289,7 +292,6 @@ internal sealed class SettingsRowsMotion : IDisposable
 
     private void Animate(int generation)
     {
-        StopWatchingTurn();
         if (!CanAnimate)
         {
             Stop();
@@ -312,6 +314,19 @@ internal sealed class SettingsRowsMotion : IDisposable
             }
             var to = _surface.ActualHeight;
             var current = CurrentRows().ToArray();
+            var reduced = HomeMotion.IsReduced;
+            if (!reduced)
+            {
+                var removed = _fromRows.Where(old => !current.Any(frame => SameRow(old.Row, frame.Row))).ToArray();
+                PrepareRemovedRows(removed);
+                if (generation != _generation) return;
+                LastGhostCount = _ghostPositions.Count;
+            }
+            // 退出副本的模板实现可能阻塞 UI。旧独立轨道在此期间仍可前进，必须在耗时准备后
+            // 统一校准起点，再创建真实行、退出副本、裁切边和后续卡片的全部轨道。
+            // 回调先退订，已经到达的交接帧或迟到回调都不能重复推进起点。
+            _pendingTurn?.Apply?.Invoke();
+            if (generation != _generation) return;
             _known.Clear();
             foreach (var frame in current) _known.Add(frame.Row, frame);
             // 焦点归还和反向交接已完成。旧模板与行只在本次准备期间使用，不能留到动画结束。
@@ -321,7 +336,6 @@ internal sealed class SettingsRowsMotion : IDisposable
                 if (!ReferenceEquals(_known.GetValueOrDefault(old.Row)?.Target, old.Target) && _measuredRows.Remove(old.Target))
                     old.Target.SizeChanged -= OnRowsSizeChanged;
             var board = new Storyboard();
-            var reduced = HomeMotion.IsReduced;
             _duration = reduced ? ReducedDurationMs : DurationMs;
             if (_fromHeight > 0 && Math.Abs(to - _fromHeight) >= 0.5)
             {
@@ -359,13 +373,24 @@ internal sealed class SettingsRowsMotion : IDisposable
 
             if (!reduced)
             {
-                var removed = from.Where(old => !current.Any(frame => SameRow(old.Row, frame.Row))).ToArray();
-                AddRemovedRows(board, removed);
-                if (generation != _generation) return;
-                LastGhostCount = _ghostPositions.Count;
+                for (var index = 0; index < _ghostPositions.Count; index++)
+                {
+                    var (copy, bounds) = _ghostPositions[index];
+                    var previous = from.FirstOrDefault(old => copy.Content is SettingRow snapshot && SameRow(old.Row, snapshot));
+                    if (previous is not null)
+                    {
+                        bounds = previous.Bounds;
+                        copy.Opacity = previous.Opacity;
+                        _ghostPositions[index] = (copy, bounds);
+                    }
+                    _layout?.ClipCopy(board, _duration, copy, bounds);
+                    _fades.Add(copy, copy.Opacity, 0);
+                }
+                PositionRemovedRows();
             }
             // 完整档先把删除副本画在原位。Rendering 内直接 Begin 仍会把上一帧模板布局的
             // 耗时计入首跳，等回调退出再一次启动全部轨道。其间仍可立即反向或取消。
+            LastPreparedAt = Stopwatch.GetTimestamp();
             _queued = false;
             if (LastGhostCount > 0 && _layout is not null && TryWatchFrame(generation, () => QueueBegin(generation, board))) return;
             Begin(generation, board);
@@ -376,6 +401,8 @@ internal sealed class SettingsRowsMotion : IDisposable
 
     private void QueueBegin(int generation, Storyboard board)
     {
+        // 这里只是 Rendering 回调进入时点，不能作为 DWM 已呈现或旧动画已停止的证据。
+        LastReadyFrameAt = Stopwatch.GetTimestamp();
         _waitingToBegin = true;
         try
         {
@@ -507,7 +534,7 @@ internal sealed class SettingsRowsMotion : IDisposable
         return canvas;
     }
 
-    private void AddRemovedRows(Storyboard board, IReadOnlyList<RowFrame> removed)
+    private void PrepareRemovedRows(IReadOnlyList<RowFrame> removed)
     {
         if (removed.Count == 0 || _list.ItemTemplate is null && _list.ItemTemplateSelector is null) return;
         var startedAt = Stopwatch.GetTimestamp();
@@ -532,8 +559,6 @@ internal sealed class SettingsRowsMotion : IDisposable
             };
             canvas.Children.Add(copy);
             _ghostPositions.Add((copy, old.Bounds));
-            _layout?.ClipCopy(board, _duration, copy, old.Bounds);
-            _fades.Add(copy, old.Opacity, 0);
         }
         if (canvas is null) return;
         PositionRemovedRows();

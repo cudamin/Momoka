@@ -18,7 +18,7 @@ internal sealed partial class ShellNavigationProbe
             && sections.Contains(ShellProbeSections.Lifetime)
             && Environment.GetEnvironmentVariable("MOMOKA_PROBE_LIFETIME") is null
             && Environment.GetEnvironmentVariable(MotionVariable) is null
-            && Environment.GetEnvironmentVariable(GpuVariable) is null,
+            && Environment.GetEnvironmentVariable(GpuVariable) is null && Environment.GetEnvironmentVariable(HardwareVariable) is null,
             "轮播可见性诊断只接受单屏独选的普通寿命分区");
         await HomeBannerViewportAsync();
     }
@@ -274,7 +274,7 @@ internal sealed partial class ShellNavigationProbe
     {
         var batches = PerformanceProbeRules.LifetimeBatches(Environment.GetEnvironmentVariable("MOMOKA_PROBE_LIFETIME"),
             _options.ProbeSections is { Count: 1 } sections && sections.Contains(ShellProbeSections.Lifetime)
-            && Environment.GetEnvironmentVariable(MotionVariable) is null && Environment.GetEnvironmentVariable(GpuVariable) is null);
+            && Environment.GetEnvironmentVariable(MotionVariable) is null && Environment.GetEnvironmentVariable(GpuVariable) is null && Environment.GetEnvironmentVariable(HardwareVariable) is null);
         var extended = batches > 3;
         using var fixture = await CreateFixture().SelectDefaultAsync();
         using var preference = extended ? UsePerformanceMotion(fixture.Settings.Ui) : null;

@@ -117,6 +117,6 @@ namespace Momoka.Shell.Views
     public static class HomeMotion
     {
         public static (UiAnimationLevel Level, bool Gpu) Preference { get; private set; }
-        public static void ApplyPreference(UiAnimationLevel level, bool gpu) => Preference = (level, gpu);
+        public static void ApplyPreference(UiAnimationLevel level, bool gpu, bool acceleration) => Preference = (level, gpu);
     }
 }

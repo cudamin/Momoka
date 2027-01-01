@@ -26,6 +26,7 @@ internal static class HomeMotion
 
     internal static UiAnimationLevel PreferenceLevel { get; private set; } = UiAnimationLevel.Full;
     internal static bool GpuPreferenceEnabled { get; private set; }
+    internal static bool HardwareAccelerationRequested { get; private set; }
     internal static bool PreferenceEnabled => PreferenceLevel != UiAnimationLevel.Off;
     internal static bool SystemAnimationsEnabled => Settings.AnimationsEnabled;
     internal static UiAnimationLevel EffectiveLevel => PreferenceEnabled && SystemAnimationsEnabled ? PreferenceLevel : UiAnimationLevel.Off;
@@ -37,20 +38,27 @@ internal static class HomeMotion
     internal static Storyboard? CurrentBoard(FrameworkElement target) =>
         Active.TryGetValue(target, out var motion) ? motion.Board : null;
 
-    // 界面效果只观察档位。偏好回执另计旧 GPU 保存值的变化，不能据此判定实际路径。
+    // 仅支持交接的效果订阅加速偏好。旧 GPU 保存值的变化只发偏好回执。
     internal static event Action? LevelChanged;
+    internal static event Action? AccelerationChanged;
     internal static event Action? PreferenceChanged;
 
     internal static void ApplyPreference(bool enabled) =>
         ApplyPreference(enabled ? UiAnimationLevel.Full : UiAnimationLevel.Off, GpuPreferenceEnabled);
 
     /// <summary>切换档位时撤销旧入场。仅兼容值有变时保留当前效果。</summary>
-    internal static void ApplyPreference(UiAnimationLevel level, bool gpu)
+    internal static void ApplyPreference(UiAnimationLevel level, bool gpu) =>
+        ApplyPreference(level, gpu, HardwareAccelerationRequested);
+
+    internal static void ApplyPreference(UiAnimationLevel level, bool gpu, bool acceleration)
     {
         var changedLevel = PreferenceLevel != level;
-        if (!changedLevel && GpuPreferenceEnabled == gpu) return;
+        var changedPreference = changedLevel || GpuPreferenceEnabled != gpu;
+        var changedAcceleration = HardwareAccelerationRequested != acceleration;
+        if (!changedPreference && !changedAcceleration) return;
         PreferenceLevel = level;
         GpuPreferenceEnabled = gpu;
+        HardwareAccelerationRequested = acceleration;
         if (changedLevel)
         {
             foreach (var entrance in Shelves.Select(pair => pair.Value).ToArray()) entrance.Detach();
@@ -58,7 +66,8 @@ internal static class HomeMotion
             foreach (var element in Waiting.Select(pair => pair.Key).ToArray()) Stop(element);
             LevelChanged?.Invoke();
         }
-        PreferenceChanged?.Invoke();
+        if (changedAcceleration) AccelerationChanged?.Invoke();
+        if (changedPreference) PreferenceChanged?.Invoke();
     }
 
     /// <summary>
@@ -218,13 +227,18 @@ internal static class HomeMotion
     internal static TranslateTransform? DriftFor(FrameworkElement element)
     {
         if (element.RenderTransform is TranslateTransform existing) return existing;
-        if (element.RenderTransform is not (null or MatrixTransform { Matrix.IsIdentity: true })) return null;
-        var local = element.ReadLocalValue(UIElement.RenderTransformProperty);
-        if (local is not null && local != DependencyProperty.UnsetValue) return null;
+        if (!HasDefaultTransform(element)) return null;
 
         var drift = new TranslateTransform();
         element.RenderTransform = drift;
         return drift;
+    }
+
+    internal static bool HasDefaultTransform(FrameworkElement element)
+    {
+        if (element.RenderTransform is not (null or MatrixTransform { Matrix.IsIdentity: true })) return false;
+        var local = element.ReadLocalValue(UIElement.RenderTransformProperty);
+        return local is null || local == DependencyProperty.UnsetValue;
     }
 
     /// <summary>恢复最终画面；没有正在播放的动画时也必须保持不透明，尤其是离树的自检实例。</summary>

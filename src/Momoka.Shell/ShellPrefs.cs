@@ -70,7 +70,7 @@ public static class ShellPrefs
 
     /// <summary>启动、切换档位或 GPU 及恢复偏好共用。单独切换时不重查主页或重排详情。</summary>
     public static void ApplyMotion(UiSettings ui) =>
-        Views.HomeMotion.ApplyPreference(ui.AnimationLevel, ui.GpuAnimationsEnabled);
+        Views.HomeMotion.ApplyPreference(ui.AnimationLevel, ui.GpuAnimationsEnabled, ui.UiAnimationHardwareAcceleration);
 
     /// <summary>按钮底色、背景图和沉浸模式只更新画面，不触发主页重新查询。</summary>
     public static event Action<UiSettings>? AppearanceChanged;

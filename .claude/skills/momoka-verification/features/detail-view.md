@@ -1,14 +1,18 @@
 # 剧集与单集详情查看
 
-用户打开媒体详情后，应看到对应标题、季集和文件信息；展开操作菜单后可取消而不改变媒体。此地图只覆盖查看与取消，播放和服务器写入另按项目授权验证。
+用户打开媒体详情后，应看到对应标题、季集和文件信息；展开操作菜单后可取消而不改变媒体。此地图覆盖查看、取消与匿名菜单操作，真实播放和服务器写入另按项目授权验证。
 
 ## Sub-features
 
 - `detail-series` 查看剧集标题及季集区域。
 - `detail-episode` 查看单集标题与文件区域。
+- `detail-layout` 分区用宽窄电影与单集详情打开「更多」。查看 `detail-menu-*-screen.png` 和 `detail-menu.txt`，核对「从头开始」排在首位（有该操作时）、无「连播」、关闭后重开分组不变。
+- `emby-card-menu` 分区从单集卡片的「更多」按钮打开菜单。查看 `emby-episode-menu-screen.png`，核对合集、播放列表、收藏和观看标记同组，移除续播记录与删除分开，无首尾或连续分隔线。
+- 从 `emby-card-menu` 的真实卡片打开「转换…」，用匿名服务核对取消、重复触发、回执与权限变化；`metadata` 分区核对转换表单和切换目标。任务已接收、回执未知和实服后台完成分别记录。
 - `detail-menu-cancel` 打开「更多」菜单后使用 Escape 取消，留在原详情。
 - `detail-return` 从正常媒体入口进入并返回原列表，保留原查询或滚动位置。
 - `mp-subscription-detail` 核对入库提示与封面位置，关闭选季后立即重开，检查搜索资源和更多菜单。
+- `mp-popular-filters` 分别操作排序菜单、风格菜单和评分滑块，检查条件、查询次数及历史往返。
 - `mp-popular-loading` 核对热门海报等待、到图、失败、缺图与离页迟到，以及完整、精简和关闭动画的占位。
 - `mp-popular-navigation` 从热门海报进入详情，完整和关闭两档都只普通导航、正常取图，不准备封面关联动画。
 - `mp-subscription-connected` 从订阅库「详情」海报墙进入详情，核对源图接力、原生前进动画完成及落位后持续保留同一位图，另验关闭动画与缺图回退。
@@ -39,13 +43,22 @@ Preconditions:
 - **MoviePilot 订阅详情。** 选择「MP 订阅详情」，等页面显示「漫长的旅途」，检查封面右侧的入库徽标。打开订阅选季，先点右上角关闭，再重开点底部取消。两次均应留在原页，其他按钮持续可用。打开「搜索资源」核对标题、IMDb 和「搜索字幕」，选择「搜索字幕」后取消选站。打开横三点菜单，核对「搜索资源」仍是主操作，点击「文件统计」应展开订阅季并滚到筛选框。记录打开与关闭状态。
 - 在详情页顶部且没有浮层时，拖动窗口边缘，检查不同宽度的中间帧。核对本次日志中的 `detail-drag.txt`、`detail-drag-*.png` 与对应 UI 树。读数应反映连续变化，图中按钮没有越界。程序设定宽度的截图另行记录。
 
+### MoviePilot 热门筛选折叠
+
+用 `moviepilot-popular` 分区单独验证[热门视图](../../../../src/Momoka.Shell/Views/MoviePilotSubscriptionPopularView.xaml)的[筛选交互](../../../../src/Momoka.Shell/Views/MoviePilotSubscriptionPopularView.xaml.cs)。
+
+1. 从匿名订阅库进入 `SubscriptionTabPopular`。排序与风格默认显示热度、全部，评分常驻并显示全部。核对工具条居中，评分胶囊与按钮等高，圆点、星标和滑轨跟随主题。
+2. 分别打开 `SortButton` 和 `GenreButton`，选时间和动作，核对勾选和开合箭头。经 `PopularRating` 连续调到 2、6、10、7，读数立即变化，停下后只新增一次查询。关闭风格菜单或重选当前排序，保留结果且不新增查询。
+3. 滑到 8 后立即切到 `SubscriptionTabHistory` 再返回，仍为时间、动作、≥ 8。缩至 420 DIP，评分应整组换行。切浅色电视剧，评分恢复为全部。选动作冒险再选战争政治，重开后应看见当前风格的勾。要求热门读取 8 次，写入 0 次。
+4. 查看 `mp-popular-*-screen.png`。菜单选择和滑块调值通过原生自动化接口完成，关闭浮层用程序调用。物理键鼠、触屏与读屏另验。
+
 ### MoviePilot 热门加载与订阅海报进详情
 
 来源关联封面接收契约：`UseConnectedPoster` 仅在首载正文和封面均为空、连接戳、媒体身份、季号、来源封面地址及有效像素匹配时接收来源封面。同地址封面保留同一位图的行为继续保留，并按下述用户要求扩展至详情返回不同地址的情况。
 
 **异址封面直接复用。** 用户明确要求「直接复用图片，不换图」：本次详情停留一直保留来源位图。列表 poster 与详情 poster_path 地址即使不同，也不取图、不解码、不替换该封面。复用要求有效像素和同一来源引用；Cancel 或重新 Attach、外部替换或清空、像素失效均撤销复用资格，之后恢复正常加载。代价是保持来源解码尺寸，本次停留不采纳详情封面 URL 变化；封面更新需重新进入详情，再按当前来源图或正常加载路径呈现。普通入口和背景图继续正常加载。
 
-**电影封面手验边界。** 用户反馈上一版从主页电影和订阅库电影进入详情，封面将到位时短暂消失，电视剧正常；本轮离线证据只证明异址详情曾触发换图，未实屏确认视觉根因与效果。按用户要求，本次未运行探针、Doctor 或 prove，也未执行自动桌面验收；本批已合入本地 master，由用户自行验收，AI 未运行测试或探针。原「热门订阅动画」候选与回执属于分支历史，当前验收入口见 [PROGRESS](../../../../PROGRESS.md) 合并收尾记录，第 339 条仍开放。以下保留自动验收配方及历史实证，均不能替代本次手验结果；历史中的原第 335 条对应当前第 339 条，不因合并重新执行。
+**电影封面手验边界。** 用户反馈上一版从主页电影和订阅库电影进入详情，封面将到位时短暂消失，电视剧正常；本轮离线证据只证明异址详情曾触发换图，未实屏确认视觉根因与效果。按用户要求，本次未运行探针、Doctor 或 prove，也未执行自动桌面验收；本批已合入本地 master，由用户自行验收，AI 未运行测试或探针。原「热门订阅动画」候选与回执属于分支历史，当前验收入口见 [PROGRESS](../../../../PROGRESS.md) 合并收尾记录。以下保留自动验收配方及历史实证，均不能替代本次手验结果。
 
 该匿名原生用例使用当前树的带探针验证件，独占主屏运行 `moviepilot` 分区。热门入口从真实 `MoviePilotSubscriptionsPage` 的 `PopularTabButton` 发出 UIA Toggle，再对当前作品的 `OpenCard` 发出 UIA Invoke，进入详情只普通导航，不准备关联动画。关联动画则从订阅库「详情」的 `DetailTabButton` 发出 UIA Toggle，再对 `PosterWall` 中当前订阅的 `SubscriptionCover` 发出 UIA Invoke；封面沿原有 `Open(subscription)` 生产调用链进入真实 `Frame.Navigate` 与详情页 `Attach`，不由探针直接调用 `Prepare` 或 `Attach`。`InspectMoviePilotDetail` 直接挂详情，不能代替此入口。
 
@@ -82,13 +95,13 @@ if ($LASTEXITCODE -ne 0) { throw 'MoviePilot 分区验证失败。' }
 
 延后 PNG 诊断与候选调整：PID31136 GC 诊断最终 41/44、三项失败，存在跟踪开销，正式候选 43/44 历史不变。连接动画采屏期间窗口移动，143 帧中 36 帧 invalid，home 未执行；菜单取屏前已关闭；管理截图有 Chrome PID29704 遮挡，均未查明调用者或产品归因。60 秒跟踪共 17 次 GC、0 丢事件，含 Induced NonConcurrent gen2 两次、InducedNotForced Background gen2 一次，无 PMFullGC，不能识别托管或原生调用者。跟踪与采样没有共同事件标记，只能粗略关联；诊断不能替代正式验收，原始报告入口见 [PROGRESS](../../../../PROGRESS.md)。
 
-延后编码仍在原位取证：marker 在八态前只生成一次，source/final 在原位 guard/capture，flight 保留原帧；两入口采完或失败退出后，最终 JSON 和所有 PNG 独立尝试，原错误保留。额外 14×1280×850×4 = 60,928,000 B = 58.10546875 MiB 仅全窗保留像素估算，不含双池、flight 额外帧、对象头、编码器与解码图，不是总量或实测私有内存。25 ms、ROI 与全帧判定不变；减少主动编码干扰仅是候选调整，未确定 GC 根因。新候选仍待验，第 335 条仍开放，未合并、未推送。
+延后编码仍在原位取证：marker 在八态前只生成一次，source/final 在原位 guard/capture，flight 保留原帧；两入口采完或失败退出后，最终 JSON 和所有 PNG 独立尝试，原错误保留。额外 14×1280×850×4 = 60,928,000 B = 58.10546875 MiB 仅全窗保留像素估算，不含双池、flight 额外帧、对象头、编码器与解码图，不是总量或实测私有内存。25 ms、ROI 与全帧判定不变；减少主动编码干扰仅是候选调整，未确定 GC 根因。新候选仍待验，未合并、未推送。
 
 be52b2fb 双候选两轮实屏：首轮主屏 42/44，失败 2、退出 1，mpv PID376 遮挡连续进入详情与媒体管理；复跑主屏 43/44，失败 1、退出 1，mpv PID31476、point=936,519 遮挡，连续性仍未验证。unobstructed 仅是目录名，不能证明无遮挡；两轮不能互补为通过。首轮仅 wall 稳定 Full 不完整，prepared/retained/reused=true、opened=1、唯一 Started/Completed，保留 5 帧，无 continuity JSON 与 final，其余 7 态未执行。
 
-复跑 wall 稳定 Full 为 160 帧、38 中段、0 空白，最大单次捕获 12.2419 ms、最大间隔 12.2552 ms，passed，为唯一 continuity JSON。复跑 wall arriving 仅失败收口，缺 arrival flags/DetailReads/writes/sampled，其后 6 态未执行；25 ms、ROI 与全帧判定不变。arriving 失败在 final 截图 GuardVisible，不是 source；screenFailure=false 不等于逐项像素通过。热门流光 Full/Off 与普通导航通过，不能代替主页／订阅库连续性通过。截至前两轮结束时，候选未推广、快捷方式未刷新，普通 prove 待验，第 335 条仍开放，未合并、未推送。实际归档、候选身份和两轮独立审查见 [PROGRESS](../../../../PROGRESS.md)。
+复跑 wall 稳定 Full 为 160 帧、38 中段、0 空白，最大单次捕获 12.2419 ms、最大间隔 12.2552 ms，passed，为唯一 continuity JSON。复跑 wall arriving 仅失败收口，缺 arrival flags/DetailReads/writes/sampled，其后 6 态未执行；25 ms、ROI 与全帧判定不变。arriving 失败在 final 截图 GuardVisible，不是 source；screenFailure=false 不等于逐项像素通过。热门流光 Full/Off 与普通导航通过，不能代替主页／订阅库连续性通过。截至前两轮结束时，候选未推广、快捷方式未刷新，普通 prove 待验，未合并、未推送。实际归档、候选身份和两轮独立审查见 [PROGRESS](../../../../PROGRESS.md)。
 
-2026-12-30 用户明确叫停自动验收，改为仅用户手验，不再运行探针、Doctor/prove、构建或 UI。桌面热门订阅动画.lnk 已交付，指向同 be52 普通候选，Target/WorkingDirectory/Icon 与 DLL SHA256 匹配，回执 `artifacts/motion-deferred-images/manual-shortcut-receipt.json`；这是独立手验入口，不是候选推广。最后队列运行 PID9656 为 42/44，失败 2、退出 1，2026-12-30 16:34:56 自然结束，未杀进程；两红为订阅首屏季统计的 Chrome PID29704 遮挡、无图季恢复 Timeout，未完成完整交付。连续转场在 shell-probe.json 标记 Passed=true，未继续完整审查，不作为完整交付通过。此前失败均保留，手验结果尚未回传，第 335 条仍开放，未合并、未推送。
+2026-12-30 用户明确叫停自动验收，改为仅用户手验，不再运行探针、Doctor/prove、构建或 UI。桌面热门订阅动画.lnk 已交付，指向同 be52 普通候选，Target/WorkingDirectory/Icon 与 DLL SHA256 匹配，回执 `artifacts/motion-deferred-images/manual-shortcut-receipt.json`；这是独立手验入口，不是候选推广。最后队列运行 PID9656 为 42/44，失败 2、退出 1，2026-12-30 16:34:56 自然结束，未杀进程；两红为订阅首屏季统计的 Chrome PID29704 遮挡、无图季恢复 Timeout，未完成完整交付。连续转场在 shell-probe.json 标记 Passed=true，未继续完整审查，不作为完整交付通过。此前失败均保留，手验结果尚未回传，未合并、未推送。
 
 ## Gotchas
 

@@ -1,5 +1,7 @@
+using Microsoft.UI.Xaml.Hosting;
 using Momoka.Playback;
 using Momoka.Shell.ViewModels;
+using System.Numerics;
 using Windows.Foundation;
 using Momoka.Shell.Presentation;
 
@@ -13,6 +15,8 @@ public sealed partial class PlayerPage
     {
         WireInlineSpeed();
         WireTimelineArtwork();
+        foreach (var group in new FrameworkElement[] { TransportRow, TransportLeft, TransportMiddle, TransportRight })
+            group.SizeChanged += CenterTransport;
         SeekSlider.BeginDrag = BeginTimelineGesture;
         SeekSlider.PressPosition = PressTimelineChapter;
         SeekSlider.FinishDrag = FinishTimelineGesture;
@@ -24,8 +28,6 @@ public sealed partial class PlayerPage
         VolumeSlider.ValueChanged += OnTransportValueChanged;
         foreach (var button in new ButtonBase[] { TransportStatsButton, DanmakuToggleButton, PreviousChapterButton, NextChapterButton })
             button.Click += OnChromeClick;
-        ChapterMenu.Opened += (_, _) => Hold(true, ChromeHold.Menu);
-        ChapterMenu.Closed += (_, _) => Hold(false, ChromeHold.Menu);
     }
 
     private void OnTransportValueChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -51,7 +53,31 @@ public sealed partial class PlayerPage
 
     private void OnVolumeTrackResized(object sender, SizeChangedEventArgs e) => PaintTransportReadouts();
 
+    private void OnRailStackResized(object sender, SizeChangedEventArgs e) => ClipRailContent();
+
+    private void ClipRailContent()
+    {
+        if (Rail is null || RailStack is null || RailStack.ActualWidth <= 0 || RailStack.ActualHeight <= 0) return;
+        // 连同满音量填充和静音键状态底色一起裁切，避免子层盖住侧轨的圆角。
+        var visual = ElementCompositionPreview.GetElementVisual(RailStack);
+        var compositor = visual.Compositor;
+        var geometry = compositor.CreateRoundedRectangleGeometry();
+        geometry.Size = new Vector2((float)RailStack.ActualWidth, (float)RailStack.ActualHeight);
+        geometry.CornerRadius = new Vector2((float)Rail.CornerRadius.TopLeft);
+        visual.Clip = compositor.CreateGeometricClip(geometry);
+    }
+
     private void OnTransportResized(object sender, SizeChangedEventArgs e) => ArrangeTransport();
+
+    private void CenterTransport(object sender, SizeChangedEventArgs e)
+    {
+        // 两个弹性列平分剩余空间。补偿两端按钮组的半个宽差，窄窗最多移到相邻空列的边界。
+        var columns = TransportRow.ColumnDefinitions;
+        var shift = (TransportRight.ActualWidth - TransportLeft.ActualWidth) / 2;
+        shift = Math.Clamp(shift, -columns[1].ActualWidth, columns[3].ActualWidth);
+        // 两侧边距相抵，保持中间列的测量宽度和按钮命中区一致。
+        TransportMiddle.Margin = new Thickness(shift, 0, -shift, 0);
+    }
 
     private void ArrangeTransport()
     {
@@ -79,6 +105,7 @@ public sealed partial class PlayerPage
         VersionButton.Visibility = tiny ? Visibility.Collapsed : ViewModel.VersionControlsVisibility;
         AudioButton.Visibility = minimal ? Visibility.Collapsed : Visibility.Visible;
         SubtitleButton.Visibility = AudioButton.Visibility;
+        BitrateButton.Visibility = !minimal && ViewModel.Bitrates.Visible ? Visibility.Visible : Visibility.Collapsed;
         // 倍速条宽度档 × 档位倍率（复刻独占 scale 策略的动态两处之一）：窗口档照旧 100/146，
         // 大档（全屏或最大化）×1.3。形态一变这里会被 ApplyTitleScale 与 OnRootResized 各请一遍。
         SpeedStrip.Width = (compact ? 100 : 146) * ChromeFactor;
@@ -89,6 +116,7 @@ public sealed partial class PlayerPage
         var cell = BigChrome ? FullscreenTransportCell : WindowTransportCell;
         var gap = BigChrome ? FullscreenTransportGap : WindowTransportGap;
         var narrowSlots = (PlayButton.Visibility == Visibility.Visible ? cell : 0)
+            + (BitrateButton.Visibility == Visibility.Visible ? cell + gap : 0)
             + (DanmakuButton.Visibility == Visibility.Visible ? cell + gap : 0)
             + (DanmakuToggleButton.Visibility == Visibility.Visible ? cell + gap : 0)
             + (minimal ? cell : cell * 4) + gap * 5;
@@ -151,28 +179,4 @@ public sealed partial class PlayerPage
 
     private void OnPreviousChapter(object sender, RoutedEventArgs e) => ViewModel.StepChapter(-1, notice: false);
     private void OnNextChapter(object sender, RoutedEventArgs e) => ViewModel.StepChapter(1, notice: false);
-
-    private void OnChapterMenuOpening(object sender, object e)
-    {
-        ChapterMenu.Items.Clear();
-        if (!Attached) return;
-
-        // 章节表可以比一屏还长（一章一个文件的那种片源），与剧集列表同一条规矩：不出窗口，超出的滚动。
-        FitMenuToWindow(ChapterMenu, ChapterButton);
-        var selected = ViewModel.TimelineChapters.IndexAt(ViewModel.Status.Position);
-        for (var index = 0; index < ViewModel.TimelineChapters.Chapters.Count; index++)
-        {
-            var mark = ViewModel.TimelineChapters.Chapters[index];
-            var row = new RadioMenuFlyoutItem
-            {
-                Text = $"{TimelineScale.Clock(mark.Start, ViewModel.Status.Duration)}  {mark.Title}",
-                GroupName = "PlaybackChapters",
-                IsChecked = index == selected
-            };
-            row.Click += (_, _) => ViewModel.SeekTimelineChapter(mark.Start);
-            ChapterMenu.Items.Add(row);
-        }
-        if (ChapterMenu.Items.Count == 0)
-            ChapterMenu.Items.Add(new MenuFlyoutItem { Text = "这个文件没有章节", IsEnabled = false });
-    }
 }

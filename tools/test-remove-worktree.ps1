@@ -14,7 +14,9 @@ Import-Module (Join-Path $PSScriptRoot 'worktree-directory-delete.psm1') -Force
 $repo = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
 $tool = Join-Path $PSScriptRoot 'remove-worktree.ps1'
 $root = Join-Path $repo ('artifacts\worktree-tool-tests\' + [guid]::NewGuid().ToString('N'))
-$desktop = Join-Path $root '匿名桌面'
+# WScript.Shell 在英文 Windows 上会把无法用系统代码页表示的文件名写成问号。
+# 仅快捷方式夹具使用 ASCII；下方继续用中文和空格验证 Git 工作树路径。
+$desktop = Join-Path $root 'fixture desktop'
 $retainedShortcuts = Join-Path $root 'retained-shortcuts'
 $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $recycle = Join-Path ([IO.Path]::GetPathRoot($repo)) ("`$Recycle.Bin\$sid")
@@ -54,6 +56,9 @@ function Invoke-Git([string]$WorkingDirectory, [string[]]$Arguments) {
 
 function New-TestShortcut([string]$Name, [string]$Target, [string]$WorkingDirectory) {
     $link = Join-Path $desktop ($Name + '.lnk')
+    if ($link.Substring($root.Length) -match '[^\x00-\x7F]') {
+        throw "快捷方式夹具路径必须兼容英文 Windows：$link"
+    }
     $shell = New-Object -ComObject WScript.Shell
     $shortcut = $null
     try {
@@ -61,6 +66,13 @@ function New-TestShortcut([string]$Name, [string]$Target, [string]$WorkingDirect
         $shortcut.TargetPath = $Target
         $shortcut.WorkingDirectory = $WorkingDirectory
         $shortcut.Save()
+        if (-not [IO.File]::Exists($link)) { throw "快捷方式没有保存到预期位置：$link" }
+        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shortcut)
+        $shortcut = $null
+        $shortcut = $shell.CreateShortcut($link)
+        if ($shortcut.TargetPath -ine $Target -or $shortcut.WorkingDirectory -ine $WorkingDirectory) {
+            throw "快捷方式目标或工作目录回读不一致：$link"
+        }
     } finally {
         if ($null -ne $shortcut) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shortcut) }
         [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shell)
@@ -94,12 +106,12 @@ try {
     $null = Invoke-Git $worktree @('add', 'feature.txt')
     $null = Invoke-Git $worktree @('commit', '-q', '-m', 'feature work')
     $ownFolder = Join-Path $worktree 'artifacts\publish\win-x64'
-    $ownShortcut = New-TestShortcut '分支体验' (Join-Path $ownFolder 'Momoka.exe') $ownFolder
+    $ownShortcut = New-TestShortcut 'branch preview' (Join-Path $ownFolder 'Momoka.exe') $ownFolder
     [IO.File]::SetAttributes($ownShortcut, [IO.FileAttributes]::Hidden)
     $otherFolder = Join-Path $root 'other-tree\publish'
-    $otherShortcut = New-TestShortcut '其他体验' (Join-Path $otherFolder 'Momoka.exe') $otherFolder
+    $otherShortcut = New-TestShortcut 'other preview' (Join-Path $otherFolder 'Momoka.exe') $otherFolder
     $prefixFolder = $worktree + '-other\publish'
-    $prefixShortcut = New-TestShortcut '同名前缀体验' (Join-Path $prefixFolder 'Momoka.exe') $prefixFolder
+    $prefixShortcut = New-TestShortcut 'same prefix' (Join-Path $prefixFolder 'Momoka.exe') $prefixFolder
     $refused = $false
     try { & $tool -Path $worktree -Repo $fixture -DesktopPath $desktop | Out-Null } catch {
         $refused = $_.Exception.Message -match '未全部进入 master'
@@ -166,7 +178,7 @@ try {
         (Test-Path -LiteralPath $worktree) -and @(& git -C $fixture branch --list feature).Count -eq 1) '主快捷方式指向待删树时拒绝，关联快捷方式、树和分支均保留'
     Move-Item -LiteralPath $mainShortcut -Destination $retainedShortcuts
 
-    $dependentShortcut = New-TestShortcut '外部程序依赖' (Join-Path $otherFolder 'Momoka.exe') $ownFolder
+    $dependentShortcut = New-TestShortcut 'external dependency' (Join-Path $otherFolder 'Momoka.exe') $ownFolder
     $refused = $false
     try { & $tool -Path $worktree -Repo $fixture -DesktopPath $desktop | Out-Null } catch {
         $refused = $_.Exception.Message -match '工作目录|WorkingDirectory'

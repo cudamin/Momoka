@@ -9,7 +9,7 @@
 | 状态 | 含义 | 处理动作 |
 | --- | --- | --- |
 | `in_scope` | 明确属于现有功能的兼容性修复、接口/字段变更或明确子功能 | 写入筛选清单；无边界歧义时按授权推进适配 |
-| `excluded_transcoding` | 涉及 Emby / Jellyfin / 飞牛影视 / Plex 的服务端转码、硬件加速转码、HLS/DASH 转码决策或码率自适应转码 | 默认排除，在筛选清单注明原因，不改代码 |
+| `excluded_transcoding` | 涉及 Emby / Jellyfin / 飞牛影视 / Plex 的硬件管理、后台转换、DASH 或自适应码率等未接入功能 | 默认排除，在筛选清单注明原因，不改代码 |
 | `excluded_no_new_features` | 飞牛音乐新增功能，或 MoviePilot 明确属于 Momoka 未接入的大型独立模块 | 默认排除，在筛选清单注明原因，不改代码 |
 | `needs_user_decision` | 边界模糊（例如 MoviePilot 新增项介于「已有功能子功能」与「新大型功能」之间，或改动影响用户界面取舍） | **必须停下来问用户**，获得明确答复前不得改动对应代码 |
 | `needs_live_capture` | 公开更新日志缺少精确路由/字段/签名细节（常见于飞牛影视、飞牛音乐或闭源变更） | 先走实机只读探测与抓包取证，禁止靠猜测改协议 |
@@ -38,11 +38,11 @@
 
 ## 3. Emby / Jellyfin / 飞牛影视 / Plex 排除规则
 
-- **服务端转码功能暂时全部不做**：凡涉及 `PlaybackInfo` 转码决策、硬件加速（NVENC/QSV/VAAPI/RKMPP）、FFmpeg 转码参数、动态码率切换、HLS/DASH 转码流、转码字幕烧录或 GPU 转码设置页的更新，一律标为 `excluded_transcoding`。
+- 已接入四端手动选码率。维护现有能力查询、`PlaybackInfo`、HLS、音字幕轨、上报与回收。服务端硬件管理、后台媒体转换、自动自适应和 DASH 新功能仍标为 `excluded_transcoding`。
 - **Emby**：默认仅追踪正式版（忽略 `-beta` 预发布），除非用户明确要求适配测试版。协议变动优先通过目标服务器匿名 `GET {ApiBase}openapi` 核对。
 - **Jellyfin**：同时维护 10.x 与 12.x 路由方言；任何路由变更必须用 `/openapi.json` 做结构归一化比对（不按参数名字面量 grep）。
 - **Plex**：当前 Momoka 仍为离线协议级实现，没有真实 PMS 实测；除非本轮获得真实 PMS 只读授权，否则适配后必须继续标明「离线协议级、未实服验证」。
-- **飞牛影视**：除转码外，网盘直链开关与流解析也不接回（见 [飞牛影视技能](../../momoka-fnnas-media-api/SKILL.md)）。
+- **飞牛影视**：网盘直链开关与流解析不接回（见 [飞牛影视技能](../../momoka-fnnas-media-api/SKILL.md)）。
 
 ## 4. 飞牛音乐规则（只保可用，暂不新增功能）
 

@@ -39,6 +39,9 @@ internal sealed partial class ShellNavigationProbe
         using var preference = UsePerformanceMotion(fixture.Settings.Ui);
         var policy = ReadPerformanceMotion(fixture.Settings.Ui);
         var animated = HomeMotion.DecorativeAnimationsEnabled;
+        var composed = animated && HomeMotion.HardwareAccelerationRequested;
+        bool Playing(PosterMotionRead a, PosterMotionRead b, long start) => composed
+            ? a.ComposedUntil(b, start) : a.ValidUntil(b, animated, start);
         var gpu = HomeMotion.GpuPreferenceEnabled;
         var frame = AddProbeFrame();
         var errors = new List<string>();
@@ -51,6 +54,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             ResizeProbeClient(1100, 760);
+            _window!.Activate();
             await UntilAsync(() => Math.Abs(_root.ActualWidth - 1100) < 1 && Math.Abs(_root.ActualHeight - 760) < 1);
             var request = fixture.LibraryRoot("匿名动态封面", library, "movies", fixture.Session.Capture());
             using var initial = new ScrollProbeResources();
@@ -123,7 +127,7 @@ internal sealed partial class ShellNavigationProbe
             if (!wasFocused || !remainsFocused) errors.Add("播放中丢失键盘焦点");
             if (initialRequests != downloads) errors.Add("稳定窗口内发生额外图片读取");
             for (var i = 0; i < count; i++)
-                if (!before[i].ValidUntil(after[i], animated, startQpc))
+                if (!Playing(before[i], after[i], startQpc))
                     errors.Add($"第 {i + 1} 张播放路径或工作量不符 {before[i].ActualPath} / {after[i].ActualPath} / {after[i].FallbackReason}");
             if (screen) await SaveProbeScreenAsync("motion-posters-visible-screen.png");
 
@@ -140,8 +144,10 @@ internal sealed partial class ShellNavigationProbe
             windows.Add(new { name = "posters-offscreen", startQpc = idleStart, endQpc = idleEnd });
             stages.Add(new { stage = "offscreen", left, scroll.VerticalOffset, offBefore, offAfter, idle });
             for (var i = 0; i < count; i++)
-                if (offAfter[i].ActualPath != "Static" || offAfter[i].ReservedBytes != 0
-                    || offBefore[i].PaintedFrames != offAfter[i].PaintedFrames || offBefore[i].DecodedFrames != offAfter[i].DecodedFrames)
+                if (offAfter[i].ActualPath != "Static" || offAfter[i].ReservedBytes != 0 || offAfter[i].Layer
+                    || offAfter[i].Starts != offAfter[i].Stops
+                    || offBefore[i].PaintedFrames != offAfter[i].PaintedFrames || offBefore[i].DecodedFrames != offAfter[i].DecodedFrames
+                    || offBefore[i].ReusedFrames != offAfter[i].ReusedFrames)
                     errors.Add($"第 {i + 1} 张离屏后仍在播放或持有预算");
             if (screen)
             {
@@ -210,7 +216,7 @@ internal sealed partial class ShellNavigationProbe
                         var frames = await CapturePosterFramesAsync(changed[0], animated, errors, prefix);
                         var end = Stopwatch.GetTimestamp();
                         var last = ReadPosters(changed);
-                        if (settled != downloads || !sized.Zip(last, (a, b) => a.ValidUntil(b, animated, begin)).All(ok => ok))
+                        if (settled != downloads || !sized.Zip(last, (a, b) => Playing(a, b, begin)).All(ok => ok))
                             errors.Add($"宽 {width} 时静置后仍在取图或执行路径不符");
                         resizes.Add(new
                         {
@@ -252,7 +258,8 @@ internal sealed partial class ShellNavigationProbe
                 for (var i = 0; i < count; i++)
                 {
                     var source = cards[i].Card!;
-                    Require(source.Item.Id == movie[i].Id && source.Poster is { PixelWidth: 160, PixelHeight: 240 } poster
+                    Require(source.Item.Id == movie[i].Id && source.Poster is { } poster
+                        && poster.PixelWidth == PosterMotionFixture.Width && poster.PixelHeight == PosterMotionFixture.Height
                         && ReferenceEquals(cards[i].PosterAnimation.OriginalSource, poster)
                         && PosterCache.TryGetAnimation(poster, out var bytes) && bytes.AsSpan().SequenceEqual(image),
                         $"第 {i + 1} 张海报没有经过同一张真实原生 APNG 的加载与绑定");
@@ -319,7 +326,7 @@ internal sealed partial class ShellNavigationProbe
         var window = _window!;
         var topMost = window.TopMost;
         var frames = new List<PosterFrameWitness>();
-        const string active = "WriteableBitmap";
+        var active = HomeMotion.HardwareAccelerationRequested ? "Composition" : "WriteableBitmap";
         var level = HomeMotion.PreferenceLevel;
         try
         {
@@ -499,6 +506,7 @@ internal sealed partial class ShellNavigationProbe
     {
         var level = HomeMotion.PreferenceLevel;
         var gpu = HomeMotion.GpuPreferenceEnabled;
+        var hardware = HomeMotion.HardwareAccelerationRequested;
         var first = cards[0];
         var ids = cards.Select(c => c.Card!.Item.Id).ToArray();
         var window = _window!;
@@ -509,7 +517,7 @@ internal sealed partial class ShellNavigationProbe
             window.TopMost = true;
             var visible = await CaptureAsync("prepare");
             var captured = first.ConnectedPoster.Source as WriteableBitmap;
-            Require(captured is not null && !HasLayer(first), "原生交接前不是单一原生位图");
+            Require(captured is not null && HasLayer(first) == hardware, "详情交接前缺少位图或合成层不符");
             var started = first.PosterAnimation.FirstPaintedAt;
             Require(CardDetailTransition.Prepare(frame, first), "动图未能准备原生详情交接");
             var handoff = ReadPosters(cards);
@@ -525,6 +533,26 @@ internal sealed partial class ShellNavigationProbe
             await VerifyAsync("cancel", level, gpu);
             await VerifyAsync(gpu ? "gpu-off" : "gpu-on", level, !gpu);
             await VerifyAsync(gpu ? "gpu-on" : "gpu-off", level, gpu);
+            if (hardware)
+            {
+                var active = await CaptureAsync("hardware-off");
+                var old = ReadPosters(cards);
+                var change = Stopwatch.GetTimestamp();
+                HomeMotion.ApplyPreference(level, gpu, false);
+                var handed = ReadPosters(cards);
+                var live = ReadCenter(captured!);
+                var current = Compare(active, live.Index);
+                Require(ReferenceEquals(first.ConnectedPoster.Source, captured) && live.Alpha == 255, "硬件开关丢失原位图");
+                await Task.Delay(180);
+                var normal = ReadPosters(cards);
+                switches.Add(new { step = "hardware-off", old, change, handed, current, normal });
+                for (var i = 0; i < old.Length; i++)
+                    Require(old[i].Id == handed[i].Id && old[i].FirstPaintedAt == handed[i].FirstPaintedAt
+                        && old[i].Starts == handed[i].Stops && handed[i].End == "Preference"
+                        && handed[i].ValidUntil(normal[i], true, change), "未能从当前合成帧接回普通循环");
+                HomeMotion.ApplyPreference(level, gpu, true);
+                await VerifyAsync("hardware-on", level, gpu);
+            }
             await VerifyAsync("reduced", UiAnimationLevel.Reduced, gpu);
             await VerifyAsync("full", level, gpu);
             await VerifyAsync("off", UiAnimationLevel.Off, gpu);
@@ -535,7 +563,7 @@ internal sealed partial class ShellNavigationProbe
             try
             {
                 CardDetailTransition.Cancel(frame);
-                HomeMotion.ApplyPreference(level, gpu);
+                HomeMotion.ApplyPreference(level, gpu, hardware);
             }
             finally { window.TopMost = topMost; }
             foreach (var item in captures) await item.Frame.SaveAsync(Path.Combine(_options.Paths.LogDirectory, item.File));
@@ -594,7 +622,8 @@ internal sealed partial class ShellNavigationProbe
         async Task VerifyAsync(string step, UiAnimationLevel requested, bool preference)
         {
             var active = requested == UiAnimationLevel.Full;
-            var path = active ? "WriteableBitmap" : "Static";
+            var composite = active && hardware;
+            var path = active ? composite ? "Composition" : "WriteableBitmap" : "Static";
             var hot = active && requested == HomeMotion.EffectiveLevel && preference != HomeMotion.GpuPreferenceEnabled;
             var visible = hot ? await CaptureAsync(step) : null;
             var prior = hot ? cards.Select(c => c.ConnectedPoster.Source as WriteableBitmap).ToArray() : [];
@@ -610,7 +639,14 @@ internal sealed partial class ShellNavigationProbe
                 var (index, rgb, alpha) = retained ? ReadCenter(bitmap!) : (-1, 0u, (byte)0);
                 return new { retained, detached, index, rgb, alpha };
             }).ToArray();
-            var witness = visible is null ? null : Compare(visible, resumed[0].index);
+            var witness = visible is null || composite ? null : Compare(visible, resumed[0].index);
+            if (hot && composite)
+            {
+                await Task.Delay(80);
+                var sample = await CaptureAsync(step + "-after");
+                Require(sample.Index != visible!.Index || Stopwatch.GetElapsedTime(visible.End, sample.End).TotalMilliseconds >= 250,
+                    "切换旧值后实屏未继续换帧");
+            }
             if (active) await UntilAsync(() => cards.All(c => c.PosterAnimation.ActualPath == path), 240);
             var ready = Stopwatch.GetTimestamp();
             var before = ReadPosters(cards);
@@ -619,11 +655,13 @@ internal sealed partial class ShellNavigationProbe
             var layered = cards.Select(HasLayer).ToArray();
             var original = cards.Select(c => ReferenceEquals(c.Card!.Poster, c.ConnectedPoster.Source)).ToArray();
             switches.Add(new { step, change, ready, level = requested.ToString(), preference, path, immediate, resumed, before, after, layered, original, witness });
-            Require(resumed.All(r => r.retained && r.detached && r.alpha == 255 && PosterMotionFixture.RetainedFrame(r.index)), "切换 GPU 时必须原位保留完整帧");
+            Require(resumed.All(r => r.retained && r.detached != composite && r.alpha == 255 && PosterMotionFixture.RetainedFrame(r.index)), "切换 GPU 时必须原位保留完整帧");
             Require(HomeMotion.EffectiveLevel == requested && HomeMotion.GpuPreferenceEnabled == preference, "切换未作用到当前窗口");
             for (var i = 0; i < after.Length; i++)
             {
-                Require(before[i].AfterSwitch(ids[i], immediate[i], after[i], active, layered[i], original[i]),
+                Require(composite ? layered[i] && !original[i]
+                    && before[i].AfterCompositionSwitch(ids[i], immediate[i], after[i], ready, hot)
+                    : before[i].AfterSwitch(ids[i], immediate[i], after[i], active, layered[i], original[i]),
                     $"{step} 第 {i + 1} 张身份、图层、预算或逐帧工作量不符");
             }
             await SaveProbeScreenAsync($"motion-posters-{step}-screen.png");
@@ -634,7 +672,16 @@ internal sealed partial class ShellNavigationProbe
     {
         var animation = c.PosterAnimation;
         return new PosterMotionRead(c.Card?.Item.Id ?? "empty", animation.ActualPath, animation.FallbackReason,
-            animation.DecodedFrames, animation.PaintedFrames, animation.FirstPaintedAt, animation.ReservedBytes);
+            animation.DecodedFrames, animation.PaintedFrames, animation.FirstPaintedAt, animation.ReservedBytes, animation.ReusedFrames)
+        {
+            CompositionFrames = animation.CompositionFrames,
+            Starts = animation.CompositionStarts,
+            Stops = animation.CompositionStops,
+            End = animation.CompositionEnd,
+            LayerAt = animation.CompositionStartedAt,
+            LayerFallback = animation.CompositionFallback,
+            Layer = ElementCompositionPreview.GetElementChildVisual(c.ConnectedPoster) is not null
+        };
     }).ToArray();
 
     private MotionMarkerRegion PosterRegion(PosterCard card, List<string> errors)

@@ -104,7 +104,7 @@ internal sealed partial class ShellNavigationProbe
         {
             await ConnectMoviePilotAsync(fixture);
             frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
-            Get<CommunityToolkit.WinUI.Controls.Segmented>((LibraryPage)frame.Content, "SourceTabs").SelectedIndex = 2;
+            Get<SearchSourceTabs>((LibraryPage)frame.Content, "SourceTabs").SelectedIndex = 2;
         });
         Add("InspectFile", "单集文件", () =>
         {
@@ -114,6 +114,7 @@ internal sealed partial class ShellNavigationProbe
         Add("InspectSettingsOpening", "聚合设置开窗", () => SettingsOpeningAsync(inspect: true));
         AddCheck("InspectSettingsInlineHost", "主窗内设置布局与返回", InlineSettingsHostAsync, ShellProbeSections.Settings);
         AddCheck("InspectSettingsSearchLayout", "设置搜索、无标题分隔线与滚动条避让", SettingsSearchLayoutAsync, ShellProbeSections.Settings, 60);
+        AddCheck("InspectSettingsSearchThemes", "设置输入框其余配色与焦点恢复", SettingsSearchThemesAsync, ShellProbeSections.Settings, 60);
         AddCheck("InspectMoreFormsReference", "更多表单与设置实屏", InspectMoreFormsReferenceAsync, ShellProbeSections.MoreForms, timeoutSeconds: 240);
         AddCheck("InspectSelectionSurfaces", "设置下拉选择实屏", InspectSelectionSurfacesAsync, ShellProbeSections.SelectionSurfaces, timeoutSeconds: 240);
         AddCheck("InspectSelectionHosts", "设置双宿主实屏", InspectSelectionHostsAsync, ShellProbeSections.SelectionHosts, timeoutSeconds: 240);
@@ -146,6 +147,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectMusicModes", "音乐随机与自然换曲流程", MusicModesAsync, ShellProbeSections.Music, timeoutSeconds: 60);
         AddCheck("InspectMusicPagingFailure", "音乐分页定位失败反例", () => MusicPagingAsync(failEntryLocator: true), ShellProbeSections.Music);
         AddCheck("InspectPreviewKeyboard", "预览首个 Tab 与 Shift+Tab", PreviewKeyboardAsync, ShellProbeSections.PreviewLayout);
+        AddCheck("InspectBrowseShortcuts", "浏览搜索与设置快捷键", BrowseShortcutsAsync, ShellProbeSections.Shortcuts, timeoutSeconds: 90);
         AddCheck("InspectKeyboardJourney", "登录到设置的真实键盘流程", () => KeyboardJourneyAsync(), ShellProbeSections.Shell, timeoutSeconds: 900);
         AddCheck("InspectKeyboardJourneyManual", "手动完成键盘验收（屏内提示）", async () =>
         {

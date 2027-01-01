@@ -26,6 +26,7 @@ internal sealed class EmbyCardMenuFixture : IAsyncDisposable, IDisposable
     private readonly string _root = Path.Combine(AppContext.BaseDirectory, "fixtures", "emby-menu", Guid.NewGuid().ToString("N"));
     private readonly List<CancellationTokenSource> _sourceLifetimes = [];
     private readonly EmbyImageStore _images;
+    private readonly Dictionary<MenuFlyout, CardItem> _menuCards = [];
     public EmbySession Session { get; }
     public EmbySessionScope Scope { get; }
     public EmbyCardMenuHandler Handler { get; } = new();
@@ -106,7 +107,9 @@ internal sealed class EmbyCardMenuFixture : IAsyncDisposable, IDisposable
         return item;
     }
 
-    public CardItem Card(EmbyItem item) => new(item, _images, 170);
+    public CardItem Card(EmbyItem item) => Card(item, resume: false);
+
+    public CardItem Card(EmbyItem item, bool resume) => new(item, _images, 170) { AllowResumeRemoval = resume };
 
     public PosterCard Poster(CardItem card, FrameworkElement? owner = null)
     {
@@ -126,7 +129,7 @@ internal sealed class EmbyCardMenuFixture : IAsyncDisposable, IDisposable
     {
         ItemCommands.Handle(Session, Shell, poster, new ContextRequestedEventArgs { Position = new Windows.Foundation.Point(12, 18) },
             siblings: siblings, changed: changed, removed: removed, watched: watched, select: select, playFromHere: playFromHere);
-        return ShownMenu ?? throw new AssertionException("right-click did not show a menu");
+        return Remember(ShownMenu ?? throw new AssertionException("right-click did not show a menu"), poster.Card!);
     }
 
     public MenuFlyout KeyboardMenu(PosterCard poster, Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
@@ -134,7 +137,7 @@ internal sealed class EmbyCardMenuFixture : IAsyncDisposable, IDisposable
     {
         ItemCommands.Handle(Session, Shell, poster, new ContextRequestedEventArgs { Position = null },
             siblings: siblings, playFromHere: playFromHere);
-        return ShownMenu ?? throw new AssertionException("keyboard menu request did not show a menu");
+        return Remember(ShownMenu ?? throw new AssertionException("keyboard menu request did not show a menu"), poster.Card!);
     }
 
     public MenuFlyout HoverMore(PosterCard poster, Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
@@ -142,7 +145,7 @@ internal sealed class EmbyCardMenuFixture : IAsyncDisposable, IDisposable
     {
         ItemCommands.Handle(Session, Shell, poster, new CardActionEventArgs(CardAction.More, anchor ?? poster),
             siblings: siblings, playFromHere: playFromHere);
-        return ShownMenu ?? throw new AssertionException("hover more did not show a menu");
+        return Remember(ShownMenu ?? throw new AssertionException("hover more did not show a menu"), poster.Card!);
     }
 
     public MenuFlyout HoverMore(EpisodeRow row, Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
@@ -150,7 +153,22 @@ internal sealed class EmbyCardMenuFixture : IAsyncDisposable, IDisposable
     {
         ItemCommands.Handle(Session, Shell, row, new CardActionEventArgs(CardAction.More, row),
             siblings: siblings, playFromHere: playFromHere);
-        return ShownMenu ?? throw new AssertionException("hover more did not show a menu");
+        return Remember(ShownMenu ?? throw new AssertionException("hover more did not show a menu"), row.Card!);
+    }
+
+    private MenuFlyout Remember(MenuFlyout menu, CardItem card)
+    {
+        _menuCards[menu] = card;
+        return menu;
+    }
+
+    // Emby 媒体信息不显示在卡片菜单；保留底层命令的 HTTP、来源和迟到响应回归。
+    public void RunRetired(MenuFlyout menu, ItemCommand command)
+    {
+        Assert.Equal(ItemCommand.MediaInfo, command);
+        Assert.False(menu.Items.OfType<MenuFlyoutItem>().Any(row => row.Tag is ItemCommand value && value == command),
+            "隐藏命令仍出现在菜单：" + command);
+        ItemCommands.Run(command, Session, Shell, menu.ShownOwner!, _menuCards[menu]);
     }
 
     public static MenuFlyoutItem RowFor(MenuFlyout menu, ItemCommand command) =>

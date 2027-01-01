@@ -25,6 +25,16 @@ namespace Momoka.Shell
 }
 namespace Momoka.Shell.Views
 {
+    internal sealed class SearchSourceTabs : Microsoft.UI.Xaml.FrameworkElement
+    {
+        internal int SelectedIndex { get; set; }
+    }
+
+    internal static class ItemMenuAvailability
+    {
+        internal static void Detach(Microsoft.UI.Xaml.FrameworkElement page) { }
+    }
+
     public sealed partial class LibraryPage : Microsoft.UI.Xaml.Controls.Page
     {
         private bool _released;
@@ -80,8 +90,7 @@ namespace Momoka.Shell.Views
         private PanelBoundary EnsureMoviePilotResources() => MoviePilotResources;
         private PanelBoundary EnsureMoviePilotSubtitles() => MoviePilotSubtitles;
         private PanelBoundary EnsureAniBtPanel() => AniBtPanel;
-        internal Microsoft.UI.Xaml.Controls.ComboBox SourceTabs { get; } = new();
-        internal Microsoft.UI.Xaml.FrameworkElement AniBtSourceTab { get; } = new();
+        internal SearchSourceTabs SourceTabs { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement EmbyContent { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement ToolbarSurface { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement SettingsOverlay { get; } = new();
@@ -137,6 +146,7 @@ namespace Momoka.Shell.Views
         internal Microsoft.UI.Xaml.Controls.TextBox SearchUnavailableTitle { get; } = new();
         internal Microsoft.UI.Xaml.Controls.TextBox SearchUnavailableMessage { get; } = new();
         internal Microsoft.UI.Xaml.Controls.TextBox SearchInput { get; } = new();
+        internal bool _selecting;
         internal string? SavedSearchTerm => _request.SearchTerm;
         internal Momoka.Shell.ViewModels.MoviePilotSearchSnapshot? SavedMoviePilotSearch => _request.MoviePilotSearch;
         private double ContentScrollOffset => _request.IsSearch ? 73 : 0;
@@ -150,7 +160,7 @@ namespace Momoka.Shell.Views
         private void ApplyHeaderLayout() { HeaderUpdates++; }
         private void RememberScrollAnchor(bool allowReleased = false) { }
         private void OnMoviePilotAvailabilityChanged(object? sender, EventArgs args) { }
-        private void OnAniBtSettingChanged(object? sender, EventArgs args) { }
+        private void OnSearchSettingsChanged(object? sender, EventArgs args) { }
         // 来源钉定的窗口只属于真页面：这份夹具没有来源标签的 LayoutUpdated，收手是空操作。
         private void StopSourcePin() { }
         internal void AttachFixture(Momoka.MoviePilot.MoviePilotService service)
@@ -163,7 +173,7 @@ namespace Momoka.Shell.Views
         }
         internal void SwitchFixture(int source) { SourceTabs.SelectedIndex = source; ApplySource(); }
         // 导航把请求的来源写进标签并钉住，来源标签加载后控件补发一次选中变化，用户按下标签再换：
-        // 真页面里 OnSourceTabsPointerPressed／OnSourceTabsKeyDown 在选中变化之前记下「用户选的」。
+        // 真页面里来源栏的指针和按键事件在选中变化之前记下「用户选的」。
         internal void NavigateSourceFixture(int source)
         {
             _requestedSource = source;

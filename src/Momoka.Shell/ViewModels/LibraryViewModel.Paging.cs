@@ -27,6 +27,8 @@ public sealed partial class LibraryViewModel : PageViewModel
                     existing.AbandonPoster();
                     shelf.Cards.Remove(existing);
                 }
+            foreach (var shelf in RecommendedShelves.Where(shelf => shelf.HomeKey == HomeLayout.Resume && shelf.Cards.Count == 0).ToArray())
+                RecommendedShelves.Remove(shelf);
             _total = RecommendedShelves.Sum(shelf => shelf.Cards.Count);
             ShowEmptyNotice = _total == 0;
             RowsArrived();
@@ -171,7 +173,8 @@ public sealed partial class LibraryViewModel : PageViewModel
                 folderFrame: Section == LibrarySection.Folders && View == LibraryView.Poster,
                 cardLayout: IsCardFrameView,
                 // 搜索结果里的单集用另一档框线（见 PosterCard 的 EpisodeFrameStyle）；别的页面不动。
-                episodeFrame: _request?.IsSearch == true);
+                episodeFrame: _request?.IsSearch == true)
+            { AllowResumeRemoval = IsResumePage };
         card.MoviePilotSubscribed = _moviePilotSubscriptionIndex.Contains(item);
         return card;
     }

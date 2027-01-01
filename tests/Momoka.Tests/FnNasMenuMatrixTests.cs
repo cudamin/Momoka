@@ -103,13 +103,22 @@ internal static class FnNasMenuMatrixTests
             var item = Item(EmbyItemType.Movie, "trim-1");
             item.Id = "resume-1";
             item.IsFnNasResumeRecord = true;
-            var entries = ItemMenu.For(item, fnNas: true, permissions: new(IsAdministrator: true, CanDeleteContent: true));
+            var entries = ItemMenu.For(item, fnNas: true, allowResumeRemoval: true, permissions: new(IsAdministrator: true, CanDeleteContent: true));
             var labels = entries.Where(entry => entry.Command is ItemCommand.RemoveContinueWatching or ItemCommand.RestartPlay)
                 .Select(entry => entry.Label).ToArray();
             Assert.Equal("从继续观看移除,重新播放", string.Join(',', labels));
             Assert.True(entries.Single(entry => entry.Command == ItemCommand.RestartPlay).Command is { } restart
                 && ItemMenu.Supports(restart, false, true) && ItemMenu.Allows(restart, new(IsAdministrator: true), MediaServerKind.FnNas, item));
+            var shown = ItemMenu.ForDisplay(entries, item, source: MediaServerKind.FnNas);
+            Assert.Equal("从继续观看移除,继续播放,重新播放,删除", string.Join(',', shown.Select(row => row.Label)));
+            Assert.Equal(ItemCommand.Play, shown[1].Command);
+            Assert.Equal(ItemCommand.RestartPlay, shown[2].Command);
+            var limited = ItemMenu.For(item, fnNas: true, allowResumeRemoval: true, permissions: new(IsAdministrator: false));
+            Assert.True(limited.SequenceEqual(shown.Take(3)));
+            Assert.False(ItemMenu.For(item, fnNas: true).Any(row => row.Command is ItemCommand.RemoveContinueWatching or ItemCommand.RestartPlay));
             var closed = ItemMenu.For(item, fnNas: true, permissions: new(IsAdministrator: true), allowResumeRemoval: false);
+            var ordinary = ItemMenu.ForDisplay(closed, item, source: MediaServerKind.FnNas);
+            Assert.Equal(ItemCommand.PlayFromBeginning, ordinary.Single(row => row.Label == "从头开始").Command);
             Assert.False(closed.Any(entry => entry.Command is ItemCommand.RemoveContinueWatching or ItemCommand.RestartPlay));
         });
 

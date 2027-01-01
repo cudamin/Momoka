@@ -69,6 +69,8 @@ public sealed record ServerCapabilitiesProfile
 
     /// <summary>多选后可交给主播放器顺序/随机播放（Emby/Jellyfin；Jellyfin 走同一条收集器与队列）。</summary>
     public bool SupportsSelectionPlayback => Kind is MediaServerKind.Emby or MediaServerKind.Jellyfin;
+    public bool SupportsVideoTranscoding => Kind is MediaServerKind.Emby or MediaServerKind.Jellyfin
+        or MediaServerKind.FnNas or MediaServerKind.Plex;
 
     /// <summary>类型名可点开浏览（Emby/Jellyfin；Plex 走本地关联、飞牛/音乐没有这套查询）。</summary>
     public bool SupportsGenreBrowse => Kind is MediaServerKind.Emby or MediaServerKind.Jellyfin;

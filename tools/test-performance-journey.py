@@ -146,6 +146,36 @@ class JourneyTests(unittest.TestCase):
                         journey.compare([a], [y])
         self.assertIsNone(journey.compare([a], [b])["before"]["motionPolicy"])
 
+    def test_fixed_title_search_requires_geometry_and_focus_without_changing_poster_motion(self):
+        a, b = map(journey.read_archive, (self.a, self.b))
+        for level in ("Full", "Reduced", "Off"):
+            x, y = [with_policy(deepcopy(run), level) for run in (a, b)]
+            for run in (x, y):
+                for step in run["data"]["steps"]:
+                    if step["name"] == "search-open":
+                        del step["searchMotion"], step["searchCompleted"]
+                        step.update(searchFixed=True, actualConnectedPath=None, motion=[])
+            result = journey.compare([x], [y])
+            self.assertTrue(result["after"]["searchFixed"])
+            self.assertEqual(result["fullSpeedup"]["journey"], 1)
+            self.assertNotIn("animated", result["after"]["rows"]["1/search-open"])
+            self.assertEqual(result["after"]["rows"]["1/large-detail"]["animated"], int(level == "Full"))
+            legacy = with_policy(deepcopy(a), level)
+            with self.assertRaises(journey.InvalidReceipt):
+                journey.compare([legacy], [y])
+            for change in (dict(searchFixed=False), dict(searchFixed=1), dict(searchCompleted=True),
+                           dict(motion=[{}]), dict(actualConnectedPath="ConnectedAnimation")):
+                bad = deepcopy(x["data"])
+                bad["steps"][7].update(change)
+                with self.subTest(change=change), self.assertRaises(journey.InvalidReceipt):
+                    journey.measure(bad)
+            mixed = deepcopy(x["data"])
+            mixed["steps"][7] = legacy["data"]["steps"][7]
+            with self.assertRaises(journey.InvalidReceipt):
+                journey.measure(mixed)
+            x["data"]["steps"][7]["focused"] = False
+            self.assertIsNone(journey.compare([x], [y])["fullSpeedup"]["journey"])
+
     def test_motion_comparison_rejects_mixed_sources_and_forced_paths(self):
         a, b = map(journey.read_archive, (self.a, self.b))
         a["data"]["elapsedMs"] = 500

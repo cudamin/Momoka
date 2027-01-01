@@ -164,9 +164,14 @@ internal static class MoviePilotCalendarWiringTests
             Assert.True(ReferenceEquals(today.Parent, refresh.Parent));
             Assert.Equal("MenuFlyoutItem", refresh.Name.LocalName);
             Assert.True(refresh.Ancestors().Any(element => element.Name.LocalName == "Page.ContextFlyout"));
-            Assert.Equal("F5", refresh.Attribute("KeyboardAcceleratorTextOverride")?.Value);
-            Assert.True(page.Descendants().Any(element => element.Name.LocalName == "KeyboardAccelerator"
-                && element.Attribute("Key")?.Value == "F5" && element.Attribute("Invoked")?.Value == "OnRefreshKey"));
+            Assert.True(refresh.Attribute("KeyboardAcceleratorTextOverride") is null, "日历菜单不能固定显示出厂键");
+            Assert.False(page.Descendants().Any(element => element.Name.LocalName == "KeyboardAccelerator"),
+                "刷新由外壳派发，日历不能再注册一份固定键");
+            Assert.Equal("OnCalendarMenuOpening", refresh.Parent?.Attribute("Opening")?.Value);
+            var source = Read("MoviePilotCalendarPage.xaml.cs");
+            Assert.Contains("ShortcutCatalog.Resolve(settings.Settings.Shortcuts.Bindings)[\"browse-refresh\"]", source);
+            Assert.Contains("RefreshCalendar.KeyboardAcceleratorTextOverride = key.IsEmpty", source);
+            Assert.Contains("return calendar.RefreshMonth;", Read("BrowseShortcutInput.cs"));
             Assert.True(Named(page, "RetryCalendar").Ancestors().Any(element => element.Name.LocalName == "InfoBar.ActionButton"));
             var scroll = Named(page, "CalendarScroll");
             Assert.Equal("Disabled", scroll.Attribute("HorizontalScrollMode")?.Value);

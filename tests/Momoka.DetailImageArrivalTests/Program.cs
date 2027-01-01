@@ -39,6 +39,50 @@ internal static class Program
             Assert.True(vm.StillColorRequests > 0);
             Assert.NotNull(vm.StillColorPixels);
         });
+        Test("详情头图只渲染原图一次，离页、换批或取消时丢弃合成层迟到的位图", () =>
+        {
+            foreach (var end in new[] { "正常", "离页", "换批", "取消", "失败" })
+            {
+                var release = new TaskCompletionSource<BitmapImage?>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var vm = new DetailArtworkFixture { DeferredHero = release };
+                var item = Item();
+                item.BackdropImageTags = ["first"];
+                var load = vm.Start(item);
+                Assert.True(vm.HeroRadii.SequenceEqual([0]) && !load.IsCompleted, end);
+                Assert.Null(vm.HeroImage);
+                if (end == "离页") vm.DetachWithoutCancellingTransport();
+                if (end == "换批") vm.ReplaceOwner();
+                if (end == "取消") vm.Cancel();
+                Assert.Equal(end == "取消", vm.HeroToken.IsCancellationRequested);
+                var rendered = new BitmapImage();
+                if (end == "失败") release.SetException(new IOException("fixture"));
+                else release.SetResult(rendered);
+                Await(load);
+                if (end == "正常") Assert.True(ReferenceEquals(rendered, vm.HeroImage));
+                else Assert.Null(vm.HeroImage);
+                Assert.True(vm.HeroRadii.SequenceEqual([0]), end);
+                vm.Reactivate();
+                vm.DeferredHero = null;
+                Await(vm.Start(item));
+                Assert.True(vm.HeroRadii.SequenceEqual([0, 0]) && vm.HeroImage is not null
+                    && !ReferenceEquals(rendered, vm.HeroImage), $"{end}之后重新进入未得到新图");
+            }
+        });
+        Test("同一条目的新图先到时旧图不能覆盖它", () =>
+        {
+            var release = new TaskCompletionSource<BitmapImage?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var vm = new DetailArtworkFixture { DeferredHero = release };
+            var item = Item();
+            item.BackdropImageTags = ["one"];
+            var first = vm.Start(item);
+            vm.DeferredHero = null;
+            Await(vm.Start(item));
+            var current = vm.HeroImage;
+            Assert.NotNull(current);
+            release.SetResult(new());
+            Await(first);
+            Assert.True(vm.HeroRadii.SequenceEqual([0, 0]) && ReferenceEquals(current, vm.HeroImage));
+        });
         Test("门控前快速离页取消不启动图片请求", () =>
         {
             var release = Gate();

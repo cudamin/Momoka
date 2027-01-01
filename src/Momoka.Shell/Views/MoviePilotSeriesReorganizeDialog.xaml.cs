@@ -9,6 +9,7 @@ public sealed partial class MoviePilotSeriesReorganizeDialog : ContentDialog
     public MoviePilotSeriesReorganizeViewModel ViewModel { get; } = new();
     internal IReadOnlyList<MoviePilotTransferHistory> SelectedHistories { get; private set; } = [];
     private XamlRoot? _layoutRoot;
+    private int _selectedCount;
 
     internal MoviePilotSeriesReorganizeDialog(MoviePilotService service, MoviePilotTransferContext context)
     {
@@ -16,6 +17,7 @@ public sealed partial class MoviePilotSeriesReorganizeDialog : ContentDialog
         RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light;
         ViewModel.Attach(service, context);
         ViewModel.PresentationChanged += OnPresentationChanged;
+        ViewModel.ResourceSelectionChanged += OnResourceSelectionChanged;
         SeriesGroupsSource.Source = ViewModel.Groups;
         SeriesResources.ItemsSource = ViewModel.Rows;
         var groupKey = Guid.NewGuid().ToString("N");
@@ -29,6 +31,8 @@ public sealed partial class MoviePilotSeriesReorganizeDialog : ContentDialog
             if (_layoutRoot is not null) _layoutRoot.Changed -= OnRootChanged;
             _layoutRoot = null;
             ViewModel.PresentationChanged -= OnPresentationChanged;
+            ViewModel.ResourceSelectionChanged -= OnResourceSelectionChanged;
+            LibraryMotion.Stop(SelectedResourcesCount);
             ViewModel.Dispose();
         };
     }
@@ -45,8 +49,18 @@ public sealed partial class MoviePilotSeriesReorganizeDialog : ContentDialog
     {
         if (args.ClickedItem is MoviePilotSeriesTransferRow row) ViewModel.SetSelected([row], !row.Selected);
     }
+    private void OnResourceSelectionChanged()
+    {
+        var count = ViewModel.SelectedCount;
+        LibraryMotion.Count(SelectedResourcesCount, _selectedCount, count);
+        _selectedCount = count;
+    }
+
     private void OnPresentationChanged()
     {
+        // 筛选和重建可能丢弃不可见的选择，只更新下一次手动操作的起点。
+        _selectedCount = ViewModel.SelectedCount;
+        LibraryMotion.Stop(SelectedResourcesCount);
         // 单一选择来源是资源行，不是会在筛选、重排、分组时自行清空的原生 SelectedItems。
         var source = ViewModel.Grouped ? (object)SeriesGroupsSource.View : ViewModel.Rows;
         if (!ReferenceEquals(SeriesResources.ItemsSource, source)) SeriesResources.ItemsSource = source;

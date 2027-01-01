@@ -15,36 +15,63 @@ internal static partial class PlexMediaTests
 {
     private static void RegisterPlexMenuMatrix()
     {
+        Test("Plex 网页菜单：正偏移量不依赖进度条阈值，正反权限分别生效，详情主项不重复标记", () =>
+        {
+            foreach (var item in new[] { PlexMovie("1"), PlexEpisode("40", "2", "30") })
+                foreach (var played in new[] { false, true })
+                    foreach (var duration in new long?[] { null, 100_000 })
+                        foreach (var ticks in new[] { 0L, 1L, 99_900L })
+                            foreach (var caps in new[] { PlexFull(), PlexCaps(scrobble: false), PlexCaps(unscrobble: false), PlexMenuCapabilities.None })
+                            {
+                                item.RunTimeTicks = duration;
+                                item.UserData = new() { Played = played, PlaybackPositionTicks = ticks };
+                                var plan = ItemMenu.For(item, plex: true, plexMenu: caps);
+                                var card = ItemMenu.ForDisplay(plan, item, source: MediaServerKind.Plex);
+                                Assert.Equal(caps.CanMarkPlayed && (!played || ticks > 0), card.Any(row => row.Command == ItemCommand.MarkPlayed));
+                                Assert.Equal(caps.CanMarkUnplayed && (played || ticks > 0), card.Any(row => row.Command == ItemCommand.MarkUnplayed));
+                                var main = ItemMenu.ForDisplay(plan, item, detail: true, source: MediaServerKind.Plex);
+                                Assert.False(main.Any(row => row.Command is ItemCommand.MarkPlayed or ItemCommand.MarkUnplayed));
+                            }
+        });
+
+        Test("Plex 网页菜单：加入列表和合集在分隔线前，观看、刷新和媒体信息在同一组", () =>
+        {
+            var item = PlexMovie("1", resume: true);
+            var menu = ItemMenu.ForDisplay(ItemMenu.For(item, plex: true, plexMenu: PlexFull()), item, source: MediaServerKind.Plex);
+            Assert.Equal("从头开始 | 加入播放列表… | 添加到合集… | ── | 标记为已观看 | 标记为未观看 | 刷新元数据 | 媒体信息",
+                string.Join(" | ", menu.Select(row => row.IsRule ? "──" : row.Label)));
+        });
+
         Test("Plex 菜单矩阵：电影各权限与特性组合的顺序、分隔线和文案", () =>
         {
             var movie = PlexMovie("1");
             var full = PlexFull();
             Assert.Equal(
-                "立即播放 | 详细信息 | ── | 标记为已观看 | ── | 加入播放列表… | 添加到合集… | ── | 媒体信息 | 刷新元数据",
+                "立即播放 | 详细信息 | 加入播放列表… | 添加到合集… | ── | 标记为已观看 | 刷新元数据 | 媒体信息",
                 PlexLabels(movie, full));
             Assert.Equal(
-                "继续播放 | 详细信息 | ── | 标记为已观看 | 标记为未观看 | ── | 加入播放列表… | 添加到合集… | ── | 媒体信息 | 刷新元数据",
+                "继续播放 | 详细信息 | 加入播放列表… | 添加到合集… | ── | 标记为已观看 | 标记为未观看 | 刷新元数据 | 媒体信息",
                 PlexLabels(PlexMovie("1", played: false, resume: true), full));
             Assert.Equal(
-                "立即播放 | 详细信息 | ── | 标记为未观看 | ── | 加入播放列表… | 添加到合集… | ── | 媒体信息 | 刷新元数据",
+                "立即播放 | 详细信息 | 加入播放列表… | 添加到合集… | ── | 标记为未观看 | 刷新元数据 | 媒体信息",
                 PlexLabels(PlexMovie("1", played: true), full));
 
             // 只有 stream：能播放并展示媒体信息，但无法展开队列/清单，也没有 manage 刷新。
             var streamOnly = PlexCaps(playlist: false, collection: false, manage: false, playQueue: false,
                 scrobble: true, unscrobble: false);
-            Assert.Equal("立即播放 | 详细信息 | ── | 标记为已观看 | ── | 媒体信息",
+            Assert.Equal("立即播放 | 详细信息 | ── | 标记为已观看 | 媒体信息",
                 PlexLabels(movie, streamOnly));
 
             // 无 stream：队列与直接播放都不可用，但本地详情、清单与元数据入口仍按特性位显示。
             var noStream = PlexCaps(stream: false);
             Assert.Equal(
-                "详细信息 | ── | 标记为已观看 | ── | 加入播放列表… | 添加到合集… | ── | 媒体信息 | 刷新元数据",
+                "详细信息 | 加入播放列表… | 添加到合集… | ── | 标记为已观看 | 刷新元数据 | 媒体信息",
                 PlexLabels(movie, noStream));
 
             // manage 关闭：refreshed 与 collection 同时消失（collection 需 collection + manage）。
             var noManage = PlexCaps(manage: false);
             Assert.Equal(
-                "立即播放 | 详细信息 | ── | 标记为已观看 | ── | 加入播放列表… | ── | 媒体信息",
+                "立即播放 | 详细信息 | 加入播放列表… | ── | 标记为已观看 | 媒体信息",
                 PlexLabels(movie, noManage));
 
             // 只读共享用户/匿名账号：playlist/collection/manage/scrobble 均不可用。
@@ -55,7 +82,7 @@ internal static partial class PlexMediaTests
             // unscrobble 单独存在时，已看或续播条目仍可标记未观看。
             var onlyUnscrobble = PlexCaps(scrobble: false, unscrobble: true, playlist: false, collection: false,
                 manage: false);
-            Assert.Equal("立即播放 | 详细信息 | ── | 标记为未观看 | ── | 媒体信息",
+            Assert.Equal("立即播放 | 详细信息 | ── | 标记为未观看 | 媒体信息",
                 PlexLabels(PlexMovie("1", played: true), onlyUnscrobble));
             Assert.Equal("立即播放 | 详细信息 | ── | 媒体信息",
                 PlexLabels(movie, onlyUnscrobble));
@@ -65,30 +92,30 @@ internal static partial class PlexMediaTests
         {
             var series = PlexSeries("30", total: 10, remaining: 4);
             Assert.Equal(
-                "全部播放 | 随机播放 | 打开 | ── | 标记为已观看 | 标记为未观看 | ── | 加入播放列表… | 添加到合集… | ── | 刷新元数据",
+                "全部播放 | 随机播放 | 打开 | 加入播放列表… | 添加到合集… | ── | 标记为已观看 | 标记为未观看 | 刷新元数据",
                 PlexLabels(series, PlexFull()));
             Assert.Equal(
-                "全部播放 | 随机播放 | 打开 | ── | 标记为未观看 | ── | 加入播放列表… | 添加到合集… | ── | 刷新元数据",
+                "全部播放 | 随机播放 | 打开 | 加入播放列表… | 添加到合集… | ── | 标记为未观看 | 刷新元数据",
                 PlexLabels(PlexSeries("30", total: 10, remaining: 0), PlexFull()));
             Assert.Equal(
-                "全部播放 | 随机播放 | 打开 | ── | 标记为已观看 | ── | 加入播放列表… | 添加到合集… | ── | 刷新元数据",
+                "全部播放 | 随机播放 | 打开 | 加入播放列表… | 添加到合集… | ── | 标记为已观看 | 刷新元数据",
                 PlexLabels(PlexSeries("30", total: 10, remaining: 10), PlexFull()));
             Assert.Equal(
-                "全部播放 | 随机播放 | 打开 | ── | 加入播放列表… | 添加到合集… | ── | 刷新元数据",
+                "全部播放 | 随机播放 | 打开 | 加入播放列表… | 添加到合集… | ── | 刷新元数据",
                 PlexLabels(new EmbyItem { Id = "30", Type = EmbyItemType.Series, PlexSectionId = "2" }, PlexFull()),
                 "缺 leafCount 时容器不借单片 viewCount 猜已看");
 
             // 季在 Plex Web 4.163 卡片菜单没有刷新元数据和媒体信息；Momoka 合集写入只支持电影/剧集，故不给合集。
             var season = PlexSeason("31", total: 4, remaining: 2);
             Assert.Equal(
-                "全部播放 | 随机播放 | 打开 | ── | 标记为已观看 | 标记为未观看 | ── | 加入播放列表…",
+                "全部播放 | 随机播放 | 打开 | 加入播放列表… | ── | 标记为已观看 | 标记为未观看",
                 PlexLabels(season, PlexFull()));
 
             // 没有 playqueue 只保留全部播放；没有 stream 则两者都收起，只剩打开。
             var noQueue = PlexCaps(playQueue: false);
             Assert.Contains("全部播放 | 打开 |", PlexLabels(season, noQueue));
             Assert.DoesNotContain("随机播放", PlexLabels(season, noQueue));
-            Assert.Equal("打开 | ── | 标记为已观看 | 标记为未观看 | ── | 加入播放列表…",
+            Assert.Equal("打开 | 加入播放列表… | ── | 标记为已观看 | 标记为未观看",
                 PlexLabels(season, PlexCaps(stream: false)));
 
             var readOnly = PlexCaps(playlist: false, collection: false, manage: false, playQueue: false,
@@ -100,13 +127,13 @@ internal static partial class PlexMediaTests
         {
             var episode = PlexEpisode("40", section: "2", series: "30");
             Assert.Equal(
-                "立即播放 | 详细信息 | ── | 标记为已观看 | ── | 加入播放列表… | ── | 媒体信息 | 刷新元数据 | ── | 打开所属剧集",
+                "立即播放 | 详细信息 | 加入播放列表… | ── | 标记为已观看 | 刷新元数据 | 媒体信息 | ── | 打开所属剧集",
                 PlexLabels(episode, PlexFull()));
             Assert.Equal("立即播放 | 详细信息 | ── | 媒体信息 | ── | 打开所属剧集",
                 PlexLabels(episode, PlexCaps(playlist: false, collection: false, manage: false, playQueue: false,
                     scrobble: false, unscrobble: false)));
 
-            Assert.Equal("全部播放 | 随机播放 | 打开 | ── | 加入播放列表…",
+            Assert.Equal("全部播放 | 随机播放 | 打开 | 加入播放列表…",
                 PlexLabels(new EmbyItem { Id = "90", Type = EmbyItemType.BoxSet, PlexSectionId = "1" }, PlexFull()));
             Assert.Equal("全部播放 | 随机播放 | 打开",
                 PlexLabels(new EmbyItem { Id = "80", Type = EmbyItemType.Playlist, PlexPlaylistType = "video" }, PlexFull()));
@@ -157,10 +184,10 @@ internal static partial class PlexMediaTests
 
             // 分区编号缺失/损坏时，电影/剧集仍保留播放列表与刷新，只是不给合集入口。
             Assert.Equal(
-                "立即播放 | 详细信息 | ── | 标记为已观看 | ── | 加入播放列表… | ── | 媒体信息 | 刷新元数据",
+                "立即播放 | 详细信息 | 加入播放列表… | ── | 标记为已观看 | 刷新元数据 | 媒体信息",
                 PlexLabels(PlexMovie(null), PlexFull()));
             Assert.Equal(
-                "全部播放 | 随机播放 | 打开 | ── | 标记为已观看 | 标记为未观看 | ── | 加入播放列表… | ── | 刷新元数据",
+                "全部播放 | 随机播放 | 打开 | 加入播放列表… | ── | 标记为已观看 | 标记为未观看 | 刷新元数据",
                 PlexLabels(PlexSeries("30", 10, 4, section: "bad"), PlexFull()));
         });
 
@@ -199,6 +226,7 @@ internal static partial class PlexMediaTests
                 PlexCaps(manage: false),
                 PlexCaps(playQueue: false),
                 PlexCaps(stream: false),
+                PlexCaps(library: false),
                 PlexCaps(scrobble: false, unscrobble: false),
                 PlexCaps(playlist: false, collection: false, manage: false, playQueue: false, scrobble: false,
                     unscrobble: false),
@@ -211,7 +239,7 @@ internal static partial class PlexMediaTests
                 ItemCommand.Unfavorite, ItemCommand.HideFromResume, ItemCommand.RemoveContinueWatching,
                 ItemCommand.Download, ItemCommand.Subtitles, ItemCommand.Identify, ItemCommand.ResetMetadata,
                 ItemCommand.ManageVersions, ItemCommand.ScanLibrary, ItemCommand.RemoveFromCollection,
-                ItemCommand.PlayFromBeginning
+                ItemCommand.Convert
             };
 
             foreach (var item in items)
@@ -220,6 +248,18 @@ internal static partial class PlexMediaTests
                     var menu = ItemMenu.For(item, plex: true, plexMenu: caps);
                     var rows = menu.Where(row => !row.IsRule).ToArray();
                     var text = $"{item.Type} / {caps}";
+
+                    // 来源计划保留 Play，显示时只有能播放的单条视频才改成「从头开始」。
+                    var canRestart = caps.LibraryProvider && caps.Stream
+                        && item.Type is EmbyItemType.Movie or EmbyItemType.Episode or EmbyItemType.Video;
+                    Assert.False(rows.Any(row => row.Command == ItemCommand.PlayFromBeginning), text);
+                    Assert.Equal(canRestart, ItemMenu.Allows(ItemCommand.PlayFromBeginning, default, MediaServerKind.Plex, item, caps), text);
+                    foreach (var detail in new[] { false, true })
+                    {
+                        var display = ItemMenu.ForDisplay(menu, item, detail, MediaServerKind.Plex);
+                        Assert.Equal(canRestart ? 1 : 0, display.Count(row => row.Command == ItemCommand.PlayFromBeginning), text);
+                        if (canRestart) Assert.False(display.Any(row => row.Command == ItemCommand.Play), text);
+                    }
 
                     // 分隔线：不空头尾、不连续；所有文字不超过 7 个字符且非空。
                     Assert.False(menu.Count > 0 && (menu[0].IsRule || menu[^1].IsRule), "菜单不应以分隔线开头或结尾：" + text);

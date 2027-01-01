@@ -382,6 +382,11 @@ namespace Momoka.Shell.Views
             (Storyboard)(typeof(HomeFoldMotion).GetField("_board", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .GetValue(motion) ?? throw new InvalidOperationException("Missing production storyboard"));
     }
+    internal static class ItemMenuAvailability
+    {
+        internal static void Detach(FrameworkElement page) { }
+        internal static void Refresh(PosterCard poster) { }
+    }
     internal sealed class TestHomeSettings
     {
         internal Momoka.Configuration.AppSettings Settings { get; } = new()

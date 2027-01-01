@@ -14,7 +14,7 @@ browser-rendered screenshots; these are **not** actual WinUI/WebView2 or logged-
 
 ## Run in one isolated worktree
 
-`Run-Fixture.ps1` restores and builds the dedicated project in **Release**, runs the 14 server-settings
+`Run-Fixture.ps1` restores and builds the dedicated project in **Release**, runs the server-settings
 contracts, exports the built production scripts, then runs the DOM regression cases. Its output must
 be inside that same worktree. Supply an installed Node executable, Playwright package directory and a
 Chromium-family browser; it does not install/download dependencies or use the user's browser profile.
@@ -40,6 +40,12 @@ handlers, not that every real upstream component or version was exercised.
 
 ## Coverage
 
+- Emby 4.10.3.0 active-session side-footer cards keep progress below their poster and playback time
+  at 1000px/360px in dark/light themes. The minimal anonymous geometry follows
+  `modules/cardbuilder/card.css` and `dashboard/dashboard.css`; it is not a logged-in server snapshot.
+- Activity heading chevrons with `md-icon secondaryText` and icon-only buttons retain their upstream
+  font mapping; ordinary descriptions and text buttons keep the Momoka font roles. Computed font
+  checks use named fixture fonts and do not prove real font downloads or glyph rendering.
 - Emby `headerMiddle` inside or beside `headerTop`, dynamically inserted by the tabs manager; ready is withheld while the production skin cannot be installed.
 - Jellyfin React/MUI AppBar and legacy `headerTabs`, including absolute-positioned old route views.
 - All ancestor branches that contain page tablists, not a route/name whitelist; global navigation, drawer/backdrop and footer stay hidden. Real page headings, back and help actions

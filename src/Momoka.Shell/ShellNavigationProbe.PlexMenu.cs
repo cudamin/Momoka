@@ -19,7 +19,7 @@ namespace Momoka.Shell;
 
 /// <summary>
 /// Plex 封面与媒体卡片「更多」菜单的匿名离线实跑：真实 PosterCard 的 More 按钮打开真实 MenuFlyout，
-/// 从菜单项点击进入媒体信息、加入播放列表/合集、刷新元数据、确认后扫描、全部播放/随机播放，并核销权限不足、
+/// 从菜单项点击媒体信息、加入播放列表/合集、刷新元数据、确认后扫描、全部播放/随机播放，并核销权限不足、
 /// 只读/smart 容器、取消、未知写提示、卡片回收与媒体库多选态。全部走内存假 PMS，未连接真实 PMS 或 plex.tv 账号。
 /// </summary>
 internal sealed partial class ShellNavigationProbe
@@ -27,9 +27,9 @@ internal sealed partial class ShellNavigationProbe
     private async Task PlexMenuAsync()
     {
         var evidence = new List<object>();
+        await PlexMenuMultiSelectFlowAsync(evidence);
         await PlexMenuFullFlowAsync(evidence);
         await PlexMenuReadOnlyFlowAsync(evidence);
-        await PlexMenuMultiSelectFlowAsync(evidence);
         await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "plex-menu-receipt.json"),
             JsonSerializer.Serialize(evidence, new JsonSerializerOptions { WriteIndented = true }));
     }
@@ -37,7 +37,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task PlexMenuFullFlowAsync(List<object> evidence)
     {
         using var fixture = CreateFixture();
-        var server = new PlexMenuProbeServer();
+        var server = new PlexMenuProbeServer { SplitPages = true };
         fixture.Transport.Reply = server.ReplyAsync;
         fixture.Transport.AllowPlexProfile = true;
         await fixture.SelectAsync("plex-menu.invalid", user: "42", kind: MediaServerKind.Plex);
@@ -66,11 +66,10 @@ internal sealed partial class ShellNavigationProbe
         var frame = Get<Frame>(shell, "ContentFrame");
         frame.Content = panel;
         ResizeProbeClient(1400, 900);
-        var originalTopMost = _window!.TopMost;
         _root.Children.Add(shell);
         try
         {
-            _window.TopMost = true;
+            _window!.Activate();
             await LayoutAsync(shell);
             await UntilAsync(() => new[] { moviePoster, seriesPoster, libraryPoster, smartPoster }
                 .All(poster => poster.IsLoaded && poster.ActualWidth > 0 && poster.ActualHeight > 0));
@@ -78,16 +77,17 @@ internal sealed partial class ShellNavigationProbe
             // 1) 电影菜单：顺序、分隔线、真实展开截图。
             var movieItems = await OpenMenuAsync(moviePoster);
             var movieLabels = movieItems.Select(item => item.Text).ToArray();
-            Require(movieLabels.SequenceEqual(new[]
+            Require(movieItems.FirstOrDefault()?.Tag is ItemCommand.PlayFromBeginning, "Plex 电影菜单缺少从头开始");
+            Require(movieItems.Where(item => item.Tag is not ItemCommand.PlayFromBeginning).Select(item => item.Text).SequenceEqual(new[]
             {
-                "立即播放", "详细信息", "标记为已观看", "加入播放列表…", "添加到合集…", "媒体信息", "刷新元数据"
+                "加入播放列表…", "添加到合集…", "标记为已观看", "刷新元数据", "媒体信息"
             }), "Plex 电影菜单项或顺序不符：" + string.Join('|', movieLabels));
-            Require(MenuSeparators() == 3, "Plex 电影菜单应有 3 条分组分隔线");
+            Require(MenuSeparators() == 1, "Plex 电影菜单应有 1 条分组分隔线");
             RequirePosterMenu();
             await SaveProbeScreenAsync("plex-menu-movie-screen.png", OpenMenuPopups());
             evidence.Add(new { Surface = "movie-menu", Labels = movieLabels, Separators = MenuSeparators() });
 
-            // 2) 媒体信息弹窗：2 个版本、3 个分段，不把 Part 当版本，不展示令牌。
+            // 2) 从实际菜单点击媒体信息，验证 2 个版本、3 个分段及令牌隔离。
             await ClickMenuItemAsync(moviePoster, "媒体信息");
             var infoDialog = await WaitDialogAsync("媒体信息");
             var summary = Named<TextBlock>(infoDialog, "PlexMediaInfoSummary").Text;
@@ -110,8 +110,18 @@ internal sealed partial class ShellNavigationProbe
             evidence.Add(new { Surface = "media-info", Summary = summary, Parts = parts });
 
             // 3) 加入播放列表：已有列表（只列可编辑视频列表）、新建、未知写不自动重试。
+            server.ChangeTotal = true;
+            var writesBeforePaging = server.Writes.Count;
+            await ClickMenuItemAsync(moviePoster, "加入播放列表…");
+            var changedTotal = await WaitToastAsync("加入播放列表失败", InfoBarSeverity.Error);
+            Require(server.PlaylistOffsets.SequenceEqual([0, 2]) && server.Writes.Count == writesBeforePaging
+                && OpenDialogArray().Length == 0, "分页总数变化时应拒绝展示残缺列表和写入");
+            await ClearToastAsync(shell);
+            server.ChangeTotal = false;
             await ClickMenuItemAsync(moviePoster, "加入播放列表…");
             var playlistDialog = await WaitDialogAsync("加入播放列表");
+            Require(server.PlaylistOffsets.SequenceEqual([0, 2, 0, 2]), "恢复后必须从头按原始条目数翻页");
+            evidence.Add(new { Surface = "playlist-recovery", Error = changedTotal, Offsets = server.PlaylistOffsets.ToArray() });
             var playlistCombo = Named<ComboBox>(playlistDialog, "PlexPlaylist");
             Require(playlistCombo.Items.Count == 1
                 && playlistCombo.Items[0] is EmbyItem { Name: "我的视频列表" },
@@ -149,6 +159,7 @@ internal sealed partial class ShellNavigationProbe
             await ClearToastAsync(shell);
             await ClickMenuItemAsync(moviePoster, "加入播放列表…");
             var readbackToast = await WaitToastAsync("上一次加入播放列表的结果未能确认", InfoBarSeverity.Warning);
+            Require(server.PlaylistOffsets.Count == 8, "未知写提示前不应重新读取播放列表");
             Require(OpenDialogArray().Length == 0, "未知写核对提示出现前不应再次打开播放列表弹窗");
             Require(server.Writes.Count(write => write.StartsWith("PUT /playlists/61/items", StringComparison.Ordinal))
                 == playlistWrites + 1, "核对提示后仍发送了写入");
@@ -165,6 +176,7 @@ internal sealed partial class ShellNavigationProbe
             // 4) 添加到合集：只列可编辑合集、取消不发写、已有/新建及未知写核对。
             await ClickMenuItemAsync(moviePoster, "添加到合集…");
             var collectionDialog = await WaitDialogAsync("添加到合集");
+            Require(server.CollectionOffsets.SequenceEqual([0, 2]), "合集分页应跳过上一页的全部原始条目");
             var collectionList = Named<ListView>(collectionDialog, "List");
             Require(collectionList.Items.Count == 1
                 && collectionList.Items[0] is EmbyItem { Name: "假合集" },
@@ -213,12 +225,16 @@ internal sealed partial class ShellNavigationProbe
             await ClearToastAsync(shell);
             await ClickMenuItemAsync(moviePoster, "添加到合集…");
             var collectionReadback = await WaitToastAsync("上一次加入合集的结果未能确认", InfoBarSeverity.Warning);
+            Require(server.CollectionOffsets.Count == 8 && server.Writes.Count(write => write.StartsWith(
+                "PUT /library/collections/90/items", StringComparison.Ordinal)) == collectionWrites + 1,
+                "未知写提示前不应重读或重写合集");
             Require(OpenDialogArray().Length == 0, "合集未知写核对提示出现前不应再次打开合集弹窗");
             await ClearToastAsync(shell);
             server.CollectionWriteFailure = null;
             evidence.Add(new
             {
                 Surface = "collection",
+                Offsets = server.CollectionOffsets.ToArray(),
                 Toast = collectionToast,
                 NewToast = newCollectionToast,
                 UncertainToast = uncertainCollectionToast,
@@ -246,11 +262,11 @@ internal sealed partial class ShellNavigationProbe
             server.Caps = new PlexMenuCapabilities(true, true, true, true, true, true, true, true);
             actions.MenuOverride = null;
 
-            // 6) 媒体库分区：菜单只有打开与扫描，扫描先二次确认，取消不写，确认后 GET 刷新。
+            // 6) 媒体库分区：菜单有打开与扫描，扫描先二次确认，取消不写，确认后 GET 刷新。
             var libraryItems = await OpenMenuAsync(libraryPoster);
             var libraryLabels = libraryItems.Select(item => item.Text).ToArray();
             Require(libraryLabels.SequenceEqual(new[] { "打开", "扫描媒体库文件" }),
-                "Plex 媒体库卡片菜单应只有打开与扫描：" + string.Join('|', libraryLabels));
+                "Plex 媒体库卡片菜单应有打开与扫描：" + string.Join('|', libraryLabels));
             Require(MenuSeparators() == 1, "Plex 媒体库菜单应有 1 条分隔线");
             RequirePosterMenu();
             await SaveProbeScreenAsync("plex-menu-library-screen.png", OpenMenuPopups());
@@ -295,7 +311,7 @@ internal sealed partial class ShellNavigationProbe
             var seriesLabels = seriesItems.Select(item => item.Text).ToArray();
             Require(seriesLabels.SequenceEqual(new[]
             {
-                "全部播放", "随机播放", "打开", "标记为已观看", "加入播放列表…", "添加到合集…", "刷新元数据"
+                "全部播放", "随机播放", "加入播放列表…", "添加到合集…", "标记为已观看", "刷新元数据"
             }), "Plex 剧集菜单项或顺序不符：" + string.Join('|', seriesLabels));
             RequirePosterMenu();
             await SaveProbeScreenAsync("plex-menu-series-screen.png", OpenMenuPopups());
@@ -342,7 +358,6 @@ internal sealed partial class ShellNavigationProbe
             Get<DispatcherTimer>(shell, "_toast").Stop();
             frame.Content = null;
             _root.Children.Remove(shell);
-            _window.TopMost = originalTopMost;
         }
 
         async Task<MenuFlyoutItem[]> OpenMenuAsync(PosterCard poster)
@@ -369,6 +384,7 @@ internal sealed partial class ShellNavigationProbe
                 return items.Length > 0;
             });
             var presenter = await WaitPlexMenuLayoutAsync();
+            RequireStreamlinedItemMenu(items, poster.Card!.Item);
             var bounds = presenter.TransformToVisual(_root).TransformBounds(
                 new Windows.Foundation.Rect(0, 0, presenter.ActualWidth, presenter.ActualHeight));
             Require(bounds.Left >= 0 && bounds.Top >= 0 && bounds.Right <= _root.ActualWidth + 1
@@ -466,11 +482,10 @@ internal sealed partial class ShellNavigationProbe
         var frame = Get<Frame>(shell, "ContentFrame");
         frame.Content = new StackPanel { Margin = new Thickness(36, 70, 36, 0), Children = { PosterHost(poster) } };
         ResizeProbeClient(760, 900);
-        var originalTopMost = _window!.TopMost;
         _root.Children.Add(shell);
         try
         {
-            _window.TopMost = true;
+            _window!.Activate();
             await LayoutAsync(shell);
             await UntilAsync(() => poster.IsLoaded && poster.ActualWidth > 0 && poster.ActualHeight > 0);
             await FocusPosterActionsAsync(poster);
@@ -483,7 +498,8 @@ internal sealed partial class ShellNavigationProbe
                 return items.Length > 0;
             });
             var labels = items.Select(item => item.Text).ToArray();
-            Require(labels.SequenceEqual(new[] { "立即播放", "详细信息", "媒体信息" }),
+            RequireStreamlinedItemMenu(items, poster.Card!.Item);
+            Require(items.Select(item => item.Tag).SequenceEqual(new object[] { ItemCommand.PlayFromBeginning, ItemCommand.MediaInfo }),
                 "只读共享用户不应看到标记已看、清单、刷新或扫描：" + string.Join('|', labels));
             await WaitPlexMenuLayoutAsync();
             RequirePosterMenu();
@@ -495,7 +511,6 @@ internal sealed partial class ShellNavigationProbe
             Get<DispatcherTimer>(shell, "_toast").Stop();
             frame.Content = null;
             _root.Children.Remove(shell);
-            _window.TopMost = originalTopMost;
         }
     }
 
@@ -506,6 +521,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Transport.Reply = server.ReplyAsync;
         await fixture.SelectAsync("plex-menu-multi.invalid", kind: MediaServerKind.Plex);
         fixture.Settings.AggregateMode = false;
+        fixture.Actions.PlexMenu = PlexMenuCapabilities.None;
         var scope = fixture.Session.Capture();
         var frame = AddProbeFrame();
         LibraryPage? page = null;
@@ -517,6 +533,10 @@ internal sealed partial class ShellNavigationProbe
             var wall = Get<ItemsView>(page, "CardWall");
             var container = Descendants(wall).OfType<ItemContainer>().First(value => value.Child is PosterCard { Card: not null });
             var card = (PosterCard)container.Child;
+            // 匿名剧集只剩多选入口，退出选择必须重新计算它的可用性。
+            card.Card!.Item.Type = EmbyItemType.Series;
+            fixture.Session.NotifyPermissionsChanged(scope);
+            await WaitForDiagnosticsFrameAsync();
             await FocusPosterActionsAsync(card);
             new ButtonAutomationPeer(Get<Button>(card, "MoreButton")).Invoke();
             MenuFlyoutItem? select = null;
@@ -525,13 +545,29 @@ internal sealed partial class ShellNavigationProbe
                 .FirstOrDefault(item => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(item) == "LibrarySelectItem")) is not null);
             var labels = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
                 .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutItem>().Select(item => item.Text).ToArray();
-            Require(labels.Length > 0 && labels[0] == "多选", "Plex 媒体库卡片菜单缺少多选入口：" + string.Join('|', labels));
+            Require(labels.SequenceEqual(new[] { "多选" }), "Plex 匿名剧集应只保留多选入口：" + string.Join('|', labels));
             new MenuFlyoutItemAutomationPeer(select!).Invoke();
             var count = Get<TextBlock>(page, "LibrarySelectionCount");
             await UntilAsync(() => wall.SelectedItems.Count == 1 && count.ActualHeight > 0);
             await LayoutAsync(count);
             await SaveProbeScreenAsync("plex-menu-multiselect-screen.png");
             evidence.Add(new { Surface = "multiselect", Labels = labels, Selected = wall.SelectedItems.Count });
+            fixture.Session.NotifyPermissionsChanged(scope);
+            await WaitForDiagnosticsFrameAsync();
+            Require(card.Card.MoreVisibility == Visibility.Collapsed, "多选期间权限更新后应收起普通更多入口");
+            new AppBarButtonAutomationPeer(Get<AppBarButton>(page, "LibraryEndSelection")).Invoke();
+            await UntilAsync(() => !card.Card.IsSelecting && wall.SelectedItems.Count == 0);
+            await WaitForDiagnosticsFrameAsync();
+            Require(card.Card.MoreVisibility == Visibility.Visible, "退出多选后未恢复唯一的更多入口");
+            await FocusPosterActionsAsync(card);
+            new ButtonAutomationPeer(Get<Button>(card, "MoreButton")).Invoke();
+            await UntilAsync(() => OpenMenuPopups().SelectMany(popup => Descendants(popup.Child))
+                .OfType<MenuFlyoutItem>().Any(item => item.Text == "多选"));
+            await SaveProbeScreenAsync("plex-menu-multiselect-restored-screen.png", OpenMenuPopups());
+            foreach (var popup in OpenMenuPopups()) popup.IsOpen = false;
+            await UntilAsync(() => OpenMenuPopups().Length == 0);
+            Require(fixture.Actions.Plays == 0, "多选入口验证不得起播");
+            evidence.Add(new { Surface = "multiselect-restored", MoreVisible = true, Plays = fixture.Actions.Plays });
         }
         finally
         {
@@ -572,6 +608,10 @@ internal sealed partial class ShellNavigationProbe
         public HttpStatusCode? CollectionWriteFailure { get; set; }
         public int RefreshCalls { get; private set; }
         public int ScanCalls { get; private set; }
+        public bool SplitPages { get; init; }
+        public bool ChangeTotal { get; set; }
+        public List<int> PlaylistOffsets { get; } = [];
+        public List<int> CollectionOffsets { get; } = [];
         public List<string> Writes { get; } = [];
         public List<string> Requests { get; } = [];
         public List<(string Start, string Size)> ChildHeaders { get; } = [];
@@ -698,24 +738,17 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("/library/metadata/10", StringComparison.Ordinal))
                 return Reply(Json(MovieMetadata()));
             if (path.EndsWith("/playlists/all", StringComparison.Ordinal))
-                return Reply(Json(new
-                {
-                    MediaContainer = new
-                    {
-                        totalSize = 4,
-                        Metadata = new object[]
-                        {
-                            new { ratingKey = "61", type = "playlist", playlistType = "video", title = "我的视频列表",
-                                smart = false, readOnly = false, librarySectionID = "1" },
-                            new { ratingKey = "62", type = "playlist", playlistType = "video", title = "只读共享列表",
-                                smart = false, readOnly = true, librarySectionID = "1" },
-                            new { ratingKey = "63", type = "playlist", playlistType = "audio", title = "音乐列表",
-                                smart = false, readOnly = false, librarySectionID = "1" },
-                            new { ratingKey = "64", type = "playlist", playlistType = "video", title = "智能列表",
-                                smart = true, readOnly = false, librarySectionID = "1" }
-                        }
-                    }
-                }));
+                return ContainerPage(request, PlaylistOffsets,
+                [
+                    new { ratingKey = "61", type = "playlist", playlistType = "video", title = "我的视频列表",
+                        smart = false, readOnly = false, librarySectionID = "1" },
+                    new { ratingKey = "62", type = "playlist", playlistType = "video", title = "只读共享列表",
+                        smart = false, readOnly = true, librarySectionID = "1" },
+                    new { ratingKey = "63", type = "playlist", playlistType = "audio", title = "音乐列表",
+                        smart = false, readOnly = false, librarySectionID = "1" },
+                    new { ratingKey = "64", type = "playlist", playlistType = "video", title = "智能列表",
+                        smart = true, readOnly = false, librarySectionID = "1" }
+                ]);
             if (path.EndsWith("/playlists/61", StringComparison.Ordinal))
                 return Reply(Json(new
                 {
@@ -754,22 +787,15 @@ internal sealed partial class ShellNavigationProbe
                 }));
             }
             if (path.EndsWith("/library/sections/1/collections", StringComparison.Ordinal))
-                return Reply(Json(new
-                {
-                    MediaContainer = new
-                    {
-                        totalSize = 3,
-                        Metadata = new object[]
-                        {
-                            new { ratingKey = "90", type = "collection", title = "假合集", librarySectionID = "1",
-                                subtype = "movie", smart = false, readOnly = false },
-                            new { ratingKey = "91", type = "collection", title = "只读合集", librarySectionID = "1",
-                                subtype = "movie", smart = false, readOnly = true },
-                            new { ratingKey = "92", type = "collection", title = "智能合集", librarySectionID = "1",
-                                subtype = "movie", smart = true, readOnly = false }
-                        }
-                    }
-                }));
+                return ContainerPage(request, CollectionOffsets,
+                [
+                    new { ratingKey = "90", type = "collection", title = "假合集", librarySectionID = "1",
+                        subtype = "movie", smart = false, readOnly = false },
+                    new { ratingKey = "91", type = "collection", title = "只读合集", librarySectionID = "1",
+                        subtype = "movie", smart = false, readOnly = true },
+                    new { ratingKey = "92", type = "collection", title = "智能合集", librarySectionID = "1",
+                        subtype = "movie", smart = true, readOnly = false }
+                ]);
             if (path.EndsWith("/library/collections/90", StringComparison.Ordinal))
                 return Reply(Json(new
                 {
@@ -898,6 +924,18 @@ internal sealed partial class ShellNavigationProbe
                 }
             }
         };
+
+        private Task<HttpResponseMessage> ContainerPage(HttpRequestMessage request, List<int> offsets, object[] items)
+        {
+            if (!SplitPages) return Reply(Json(new { MediaContainer = new { totalSize = items.Length, Metadata = items } }));
+            var offset = Header(request, "X-Plex-Container-Start", -1);
+            offsets.Add(offset);
+            Require(offset is 0 or 2 && Header(request, "X-Plex-Container-Size", -1) == 200, "清单分页头不符");
+            // 第一页同时含可编辑和智能条目，第二页重复首项。既要按原始数推进，又要过滤并跨页去重。
+            var totalSize = items.Length + 2 + (ChangeTotal && offset == 0 ? 1 : 0);
+            object[] page = offset == 0 ? [items[0], items[^1]] : items;
+            return Reply(Json(new { MediaContainer = new { totalSize, Metadata = page } }));
+        }
 
         private void RecordChildHeaders(HttpRequestMessage request)
         {

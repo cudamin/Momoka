@@ -190,7 +190,7 @@ internal static class HoverMotionTests
             Assert.Contains("ShellProbeSections.AllowsPointer", entry);
             Assert.Contains("ShellProbePointer", entry);
         });
-        Test("双屏截图只让主屏置顶或停放指针，副屏渲染后立即返回", () =>
+        Test("双屏截图只让主屏正常激活或停放指针，副屏渲染后立即返回", () =>
         {
             var entry = Read("src/Momoka.Shell/ShellNavigationProbe.cs");
             var capture = Block(entry, "Task SaveProbeScreenAsync(");
@@ -200,8 +200,10 @@ internal static class HoverMotionTests
             Assert.Contains("return;", secondary);
             Assert.DoesNotContain("TopMost", secondary);
             Assert.True(capture.IndexOf("if (DualScreenProbe.IsSecondary)", StringComparison.Ordinal)
-                < capture.IndexOf("_window.TopMost = true;", StringComparison.Ordinal));
-            Assert.Contains("if (!DualScreenProbe.IsSecondary) _window.TopMost = topMost;", capture);
+                < capture.IndexOf("_window.Activate();", StringComparison.Ordinal));
+            Assert.DoesNotContain("TopMost", capture);
+            Assert.Contains("await UntilAsync(HasForeground", capture);
+            Assert.Contains("_window.FocusChanged -= WatchForeground;", capture);
             Assert.Contains("DualScreenProbe.IsSecondary || !ShellProbeSections.AllowsPointer",
                 Block(entry, "void CloseToolTipsAndParkPointer("));
         });

@@ -15,16 +15,21 @@ internal sealed class AppearanceSettings
     private readonly SettingNumberRow _size;
     private readonly SettingChoiceRow _weight;
     private readonly SettingFontRow _font;
+    private readonly IReadOnlyList<SettingChoice> _darkPresets;
+    private readonly IReadOnlyList<SettingChoice> _lightPresets;
+    private IReadOnlyList<SettingChoice>? _customPresets;
+    private (bool Dark, UiPalette Colors)? _customPreview;
     private FontCatalogue? _catalogue;
     private bool _applying;
     private (string Mode, bool Dark, UiAppearance Appearance)? _displayed;
     private bool Dark => AppearancePalette.IsDark(_ui.AppearanceMode, _systemDark());
     private UiAppearanceProfile Active => _ui.Appearance.For(Dark);
-    private UiPalette Defaults => (Dark ? UiThemes.Default : UiThemes.System(false)).Colors;
+    private UiPalette Defaults => AppearancePresets.Resolve(Active.Preset).For(Dark).Colors;
     private static string Family(UiAppearanceProfile profile) => profile.FontFamily.Length > 0
         ? profile.FontFamily : UiAppearanceProfile.DefaultFamily;
 
     internal SettingThemeRow Mode { get; }
+    internal SettingChoiceRow Preset { get; }
     internal IReadOnlyList<SettingColorRow> Colors { get; }
     internal SettingSection Advanced { get; }
 
@@ -35,6 +40,12 @@ internal sealed class AppearanceSettings
         _apply = apply ?? ThemeHost.Apply;
         _systemDark = systemDark ?? (() => ThemeHost.Current.IsDark);
         Mode = new SettingThemeRow(ui, Commit);
+        _darkPresets = Presets(true);
+        _lightPresets = Presets(false);
+        var presets = Dark ? _darkPresets : _lightPresets;
+        Preset = new SettingChoiceRow("主题预设", "先选择一个预设，再调整颜色和字体。预设随浅色和深色模式切换。",
+            presets, presets[0], Commit)
+        { CanWrite = () => !_applying };
         Colors =
         [
             Color("强调色", "用于选中标记和主要操作。", p => p.Accent, (p, c) => p with { Accent = c }, c => c.Accent),
@@ -66,6 +77,10 @@ internal sealed class AppearanceSettings
 
         SettingChoice Weight(string label, string weight) => new(label, () => Set(Active with { FontWeight = weight }));
     }
+
+    private IReadOnlyList<SettingChoice> Presets(bool dark) => AppearancePresets.All.Select(preset =>
+        new SettingChoice(preset.Name, () => Set(Active with { Preset = preset.Id, Accent = "", Background = "", Foreground = "" }),
+            new SettingChoiceSwatch(preset.For(dark).Colors))).ToArray();
 
     private void Set(UiAppearanceProfile profile) => _ui.Appearance = _ui.Appearance.WithProfile(Dark, profile.Normalize());
 
@@ -137,6 +152,22 @@ internal sealed class AppearanceSettings
         if (_displayed == current && Colors.Any(row => row.IsEditing)) return;
         _displayed = current;
         Mode.Update(_ui.Appearance);
+        var customized = Active.Accent.Length > 0 || Active.Background.Length > 0 || Active.Foreground.Length > 0;
+        var presets = Dark ? _darkPresets : _lightPresets;
+        if (customized)
+        {
+            var preview = (Dark, AppearancePalette.Resolve(_ui, Dark).Colors);
+            if (_customPreview != preview)
+            {
+                _customPreview = preview;
+                _customPresets = [.. presets, new SettingChoice("自定义", () => { }, new SettingChoiceSwatch(preview.Colors))];
+            }
+        }
+        var choices = customized ? _customPresets! : presets;
+        var selected = customized ? choices[^1]
+            : presets.Single(choice => choice.Label == AppearancePresets.Resolve(Active.Preset).Name);
+        if (!ReferenceEquals(Preset.Choices, choices) || !ReferenceEquals(Preset.Selected, selected))
+            Preset.Fill(choices, selected);
         foreach (var color in Colors) color.RefreshColor?.Invoke();
         _separate.Reseed(_ui.Appearance.SeparateModes);
         _separate.Restate(!_ui.Appearance.SeparateModes ? "当前共用配色和字体。首次开启时复制到两种模式。"

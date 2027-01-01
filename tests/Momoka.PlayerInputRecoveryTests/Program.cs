@@ -16,6 +16,7 @@ internal static class Program
         ResizeFreezeTests.Register();
         RegisterNoticeShortcuts();
         PinPointerPressTests.Register();
+        MenuInputTests.Register();
         Test("R11-001 首次UI发布后仍归同播放场次，拖边恢复", () =>
         {
             var page = new PlayerPage();
@@ -143,6 +144,24 @@ internal static class Program
             page.PreviewKey(VirtualKey.Left, extended: true);
             Assert.True(page.Actions.SequenceEqual(["chapter-next"]));
             Assert.Equal(2, page.FocusedDefaults);
+        });
+        Test("播放菜单快捷键按住仅触发一次，菜单关闭后新按键仍可用", () =>
+        {
+            foreach (var action in new[] { "open-audio-menu", "open-chapter-menu", "open-version-menu", "open-danmaku-menu",
+                "open-speed-menu", "open-queue-menu", "open-shortcuts" })
+            {
+                var page = new PlayerPage();
+                page.ViewModel.ShortcutBindings[action] = "F";
+                page.PreviewKey(VirtualKey.F);
+                page.PreviewKey(VirtualKey.F, repeated: true);
+                page.MenuOpen = true;
+                page.PreviewKey(VirtualKey.F);
+                page.MenuOpen = false;
+                Assert.True(page.ViewModel.AdditionalActions.SequenceEqual([action]), action);
+                page.PreviewKey(VirtualKey.F);
+                Assert.True(page.ViewModel.AdditionalActions.SequenceEqual([action, action]), action);
+                Assert.Equal(1, page.FocusedDefaults);
+            }
         });
         Test("播放菜单保留快捷键", () =>
         {

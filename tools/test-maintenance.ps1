@@ -78,7 +78,6 @@ foreach ($directory in @('tools', 'src\Momoka.Shell', 'assets\shaders', 'assets\
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'worktree-directory-delete.psm1') -Destination (Join-Path $fixture 'tools')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'publish.ps1') -Destination (Join-Path $fixture 'tools\publish.ps1')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'mpv-payload-common.ps1') -Destination (Join-Path $fixture 'tools\mpv-payload-common.ps1')
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'release-ledger-common.ps1') -Destination (Join-Path $fixture 'tools\release-ledger-common.ps1')
 [System.IO.File]::WriteAllText((Join-Path $fixture 'Directory.Build.props'), '<Project><PropertyGroup><Version>0.0.0</Version></PropertyGroup></Project>')
 foreach ($file in @('src\Momoka.Shell\Momoka.Shell.csproj', 'libmpv-2.dll', 'assets\mpv-runtime\vulkan-1.dll')) {
     [System.IO.File]::WriteAllText((Join-Path $fixture $file), 'fixture')

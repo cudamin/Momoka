@@ -137,12 +137,6 @@
   <data name="DetailPage_WatchedOff.Text" xml:space="preserve">
     <value>Unwatched</value>
   </data>
-  <data name="DetailPage_ContinuePlay.Text" xml:space="preserve">
-    <value>Autoplay</value>
-  </data>
-  <data name="DetailPage_ContinuePlay.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Automatically play the next episode when this one ends (the same as “Automatically play next episode” in Settings)</value>
-  </data>
   <data name="DiagnosticsPage_ButtonA3.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Clear filters</value>
   </data>
@@ -411,6 +405,12 @@ Closing the video window or leaving this page stops playback.</value>
   </data>
   <data name="PlayerPage_SpeedButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Playback speed</value>
+  </data>
+  <data name="PlayerPage_BitrateButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Select bitrate</value>
+  </data>
+  <data name="PlayerPage_BitrateButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Select bitrate</value>
   </data>
   <data name="PlayerPage_SubtitleButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Subtitles</value>
@@ -1266,18 +1266,6 @@ Closing the video window or leaving this page stops playback.</value>
   </data>
   <data name="DetailPage_StoreTrailerClose.Label" xml:space="preserve">
     <value>Close preview</value>
-  </data>
-  <data name="DetailPage_Localization1.Text" xml:space="preserve">
-    <value>Autoplay</value>
-  </data>
-  <data name="DetailPage_StoreContinueSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Autoplay</value>
-  </data>
-  <data name="DetailPage_StoreContinueSwitch.OffContent" xml:space="preserve">
-    <value>Off</value>
-  </data>
-  <data name="DetailPage_StoreContinueSwitch.OnContent" xml:space="preserve">
-    <value>On</value>
   </data>
   <data name="DetailPage_ButtonA1.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Mark watched / unwatched</value>
@@ -2323,9 +2311,6 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MoviePilotMediaManagementDialog_RecordList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Organization records and file operation results</value>
   </data>
-  <data name="MoviePilotMediaSeasonsView_SeasonsHeading.Text" xml:space="preserve">
-    <value>Season</value>
-  </data>
   <data name="MoviePilotMediaSeasonsView_EpisodeGroupsHeading.Text" xml:space="preserve">
     <value>Choose episode group</value>
   </data>
@@ -3133,10 +3118,16 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MoviePilotSubscriptionPosterWallView_SeriesHead.Title" xml:space="preserve">
     <value>TV shows</value>
   </data>
-  <data name="MoviePilotSubscriptionPopularView_SortLabel.Text" xml:space="preserve">
+  <data name="MoviePilotSubscriptionPopularView_SortButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Sort</value>
   </data>
-  <data name="MoviePilotSubscriptionPopularView_GenreLabel.Text" xml:space="preserve">
+  <data name="MoviePilotSubscriptionPopularView_SortButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sort</value>
+  </data>
+  <data name="MoviePilotSubscriptionPopularView_GenreButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Genre</value>
+  </data>
+  <data name="MoviePilotSubscriptionPopularView_GenreButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Genre</value>
   </data>
   <data name="MoviePilotSubscriptionPopularView_RatingLabel.Text" xml:space="preserve">
@@ -3713,7 +3704,7 @@ Closing the video window or leaving this page stops playback.</value>
     <value>Default search sites</value>
   </data>
   <data name="SettingsPage_Localization11.Text" xml:space="preserve">
-    <value>Sites used by default for searches. Changes made in the search box are saved and reflected here.</value>
+    <value>Choose which sites to search. Select “Default sites” to use MoviePilot’s own settings.</value>
   </data>
   <data name="SettingsPage_HomeLibraryEntriesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Library entry</value>
@@ -3735,9 +3726,6 @@ Closing the video window or leaving this page stops playback.</value>
   </data>
   <data name="SettingsPage_UnsavedSettingsNotice.Title" xml:space="preserve">
     <value>Settings not saved</value>
-  </data>
-  <data name="SettingsPage_UnsavedSettingsNotice.Message" xml:space="preserve">
-    <value>Changes remain active for this session but may be lost after closing. Check disk space and directory permissions, then retry.</value>
   </data>
   <data name="SettingsPage_RetrySaveSettingsButton.Content" xml:space="preserve">
     <value>Retry save</value>

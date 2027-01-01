@@ -21,6 +21,9 @@ public interface ISettingsService : ISettingsPersistence
     /// </summary>
     AppSettings Settings { get; }
 
+    /// <summary>普通写入失败可重试，受保护的原件须在下次启动重新读取。</summary>
+    SettingsSavePause SavePause => SettingsSavePause.None;
+
     ServerProfile ResolveServer(string url);
 
     AccountProfile ResolveAccount(ServerProfile server, string username);
@@ -123,6 +126,7 @@ public sealed class SettingsService(SettingsStore store, AppSettings settings) :
     /// a toggle flipped, a server renamed — and there is nothing for it to undo.
     /// </summary>
     public bool HasUnsavedChanges => store.HasUnsavedChanges;
+    public SettingsSavePause SavePause => store.SavePause;
 
     public event EventHandler? SaveStateChanged
     {

@@ -94,6 +94,8 @@ namespace Microsoft.UI.Xaml.Controls
     public sealed class MenuFlyout
     {
         internal FrameworkElement? Anchor { get; set; }
+        internal Action? Restart { get; init; }
+        internal Action? Trailer { get; init; }
         public event EventHandler<object>? Closed;
         public void Hide() => Closed?.Invoke(this, new object());
     }
@@ -209,7 +211,8 @@ namespace Momoka.Shell.Views
     internal static partial class ItemCommands
     {
         internal static ItemCommand NextCommand { get; set; } = ItemCommand.Delete;
-        private static Task FnNasRestartAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw new InvalidOperationException("Fixture rejects unrelated command");
+        internal static bool MenuOnlyForFixture { get; set; }
+        internal static bool LastSelfForFixture { get; private set; }
         private static Task FnNasScanLibraryAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw new InvalidOperationException("Fixture rejects unrelated command");
         private static Task FnNasLibraryPosterAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw new InvalidOperationException("Fixture rejects unrelated command");
         internal static MenuFlyout Show(EmbySession session, IShellActions shell, FrameworkElement owner, CardItem card,
@@ -220,11 +223,12 @@ namespace Momoka.Shell.Views
             Action<CardItem>? resumeRemoved = null, Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
             Action<MenuFlyout, FrameworkElement>? showAtAnchor = null)
         {
-            var menu = new MenuFlyout();
+            var menu = new MenuFlyout { Restart = restart, Trailer = trailer };
+            LastSelfForFixture = self;
             if (position is null) showAtAnchor?.Invoke(menu, owner);
             if (!ReferenceEquals(menu.Anchor, owner))
                 throw new InvalidOperationException("详情命令必须由原来的更多按钮定位菜单");
-            Invoke(NextCommand, shell, owner, card, siblings, changed, removed, watched);
+            if (!MenuOnlyForFixture) Invoke(NextCommand, shell, owner, card, siblings, changed, removed, watched);
             return menu;
         }
         internal static IReadOnlyList<EmbyItem>? PlayFromHere(Momoka.Tests.DetailVmBridge viewModel, CardItem card) => null;
@@ -249,6 +253,7 @@ namespace Momoka.Shell.Views
             ViewModel = vm;
         }
         internal void OpenMore(FrameworkElement owner) => OnMoreClicked(owner, new RoutedEventArgs());
+        internal MenuFlyout? MoreMenuForFixture => _moreMenu;
         // 本机媒体库的「更多」属于详情页复用的另一条支线；删除命令夹具只验证服务器条目的菜单组装。
         private void ShowLocalMore(Button owner) { }
         // 预告片菜单属于另一条播放生命周期；本夹具只验证「更多」那一拍的菜单组装。

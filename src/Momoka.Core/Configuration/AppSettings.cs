@@ -1502,6 +1502,9 @@ public sealed class MoviePilotSettings
     /// </summary>
     public DateTimeOffset? LastConnected { get; set; }
 
+    /// <summary>开启后直接用默认搜索站点，关闭或旧配置缺少此项时每次手动搜索先确认站点。</summary>
+    public bool DirectSearchWithDefaultSites { get; set; }
+
     /// <summary>按服务地址、账号和目录类型隔离的站点选择；键不含凭据或运行期连接代次。</summary>
     public Dictionary<string, MoviePilotSearchSitePreference> SearchSitePreferences { get; set; } = new(StringComparer.Ordinal);
 
@@ -1561,7 +1564,7 @@ public sealed class UiSettings
     /// </summary>
     public bool TransparencyEffects { get; set; } = true;
 
-    // 未选择过时沿用旧开关和原有执行路径。只保存用户明确选择的两项，系统限制和运行时回退不写入这里。
+    // 未选择过时沿用旧档位。旧 GPU 字段只供存档往返，不授予新路径的启用许可。
     private bool _legacyAnimationsEnabled = true;
     private UiAnimationLevel? _animationLevel;
     private bool? _gpuAnimationsEnabled;
@@ -1579,6 +1582,10 @@ public sealed class UiSettings
         get => _gpuAnimationsEnabled ?? false;
         set => _gpuAnimationsEnabled = value;
     }
+
+    /// <summary>仅在用户明确开启后尝试加速完整档的 UI 动画。缺字段时关闭。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool UiAnimationHardwareAcceleration { get; set; }
 
     /// <summary>兼容旧调用者。开关只改变档位，不改变 GPU 偏好。</summary>
     [JsonIgnore]

@@ -65,6 +65,7 @@ public sealed partial class PlayerViewModel
         // 出来之前就摆对，所以这一条不能让它被下面的闸挡掉（其余几条都是「播放中的请求」，照旧要闸）。
         if (key == VideoWindowContract.Ready)
         {
+            Bitrates.SyncNative();
             NoteVersionCount();
             // 选集按钮同一个道理（2026-09-26 用户令「播放电影的时候不要显示这个按钮」）：画面还没出来
             // 就把「现在放的是不是单集」告诉 uosc，别等 OnNowPlayingChanged。
@@ -135,6 +136,14 @@ public sealed partial class PlayerViewModel
             case VideoWindowContract.VersionIndex:
                 SelectVersionMenu(value);
                 break;
+            case VideoWindowContract.Bitrates:
+                if (HeadlessPlayback && Bitrates.OpenNative() is { } snapshot)
+                    _ = _playback.CommandForActiveFileAsync(update.Generation, _playback.ActiveFileGeneration,
+                        "script-message", "open-menu", BitrateMenuJson(Bitrates.Rows, snapshot));
+                break;
+            case VideoWindowContract.BitrateIndex:
+                if (HeadlessPlayback) Bitrates.SelectNative(value);
+                break;
 
             case VideoWindowContract.PictureMenu:
                 // 画面菜单同选集/版本那一套：幂等、自激时挡下并记数。数据源是 PlayerMenuCatalog（集成模式
@@ -188,7 +197,7 @@ public sealed partial class PlayerViewModel
             case VideoWindowContract.AutoPlayNext:
                 // 右键画面菜单拨了「自动播放下一集」。值固定 toggle：拨到哪边由这里按当前值现算，
                 // 不认菜单推送那一份旧值（推送与点击之间设置窗口可能改过它）。
-                AutoPlayNextEpisode = !AutoPlayNextEpisode;
+                if (CurrentItem?.Type == EmbyItemType.Episode) AutoPlayNextEpisode = !AutoPlayNextEpisode;
                 break;
 
             case VideoWindowContract.ActivationClickToggle:
@@ -260,11 +269,11 @@ public sealed partial class PlayerViewModel
         // 播放信息…；集成侧在这些行之间放的是独立分隔线，这里落在前一行上。版本… 2026-12-11 用户令
         // 「去掉播放页面右键菜单中的 版本 按钮」后两边一起摘掉（控制条与 uosc 顶栏那颗版本按钮仍是入口）。
         // 后台单击开关已在「导航」目录里（见 PlayerMenuCatalog），不在这里重复。
-        items.Add(BuildUoscShaderMenu());
-        items[^1] = items[^1] with { Separator = true };
+        items.Add(BuildUoscShaderMenu() with { Separator = true });
         items.Add(BuildUoscSkipMenu());
-        items.Add(new UoscMenuItem("自动播放下一集",
-            $"script-message {VideoWindowContract.AutoPlayNext} toggle", true, AutoPlayNextEpisode, Separator: true));
+        if (CurrentItem?.Type == EmbyItemType.Episode) items.Add(new UoscMenuItem("自动播放下一集",
+            $"script-message {VideoWindowContract.AutoPlayNext} toggle", true, AutoPlayNextEpisode));
+        items[^1] = items[^1] with { Separator = true };
         items.Add(new UoscMenuItem("播放信息…", $"script-message {VideoWindowContract.MediaInfo} open", true, false,
             shortcutTexts.GetValueOrDefault(PlayerMenuCatalog.PlaybackInfoShortcut), Plain: true));
 
@@ -546,6 +555,14 @@ public sealed partial class PlayerViewModel
         await SendMenuAsync("versions", "版本", items).ConfigureAwait(true);
     }
 
+    internal static string BitrateMenuJson(IReadOnlyList<BitrateRow> rows, VideoMenuSnapshot<BitrateRow> snapshot) =>
+        JsonSerializer.Serialize(new UoscMenu("bitrates", Localization.UiText.Translate("选择码率"), rows.Select((row, index) =>
+            new UoscMenuItem(row.Label, $"script-message {VideoWindowContract.BitrateIndex} {snapshot.ValueAt(index)}",
+                true, row.Selected)).ToArray()), UoscMenuJson.Options);
+
+    private void OpenNativeShortcutGuide() => _ = _playback.CommandAsync("script-message", "momoka-shortcut-guide",
+        ShortcutGuideRows.NativeMenu(this, _nativeShortcutWindowGeneration == _playback.Generation ? _nativeShortcutLayout : IntPtr.Zero));
+
     /// <summary>
     /// 一份 uosc 菜单的推送。uosc 的 <c>open-menu</c> 吃一份 JSON（type/title/items），点中一项时它把该项的
     /// <c>value</c> 当 mpv 命令执行 —— 所以每一项的 value 就是一条回宿主的 <c>script-message</c>，
@@ -599,7 +616,7 @@ public sealed partial class PlayerViewModel
     /// <see cref="Active"/> 认；纯动作行两者都没有，只能由宿主显式标，uosc 侧照此画高 33。
     /// </para>
     /// </summary>
-    private sealed record UoscMenuItem(
+    internal sealed record UoscMenuItem(
         string Title,
         string? Value,
         bool Selectable,
@@ -627,6 +644,7 @@ public sealed partial class PlayerViewModel
         if (update.AudioOnly) return;
         if (update.Generation != _playback.Generation || !_playback.IsPlaying) return;
         _statusGeneration = update.Generation;
+        if (update.Value.Loaded) Bitrates.FileLoaded(update.Generation);
         ApplyStatus(update.Value);
     });
 

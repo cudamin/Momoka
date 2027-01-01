@@ -78,6 +78,10 @@ Accept: application/json
 
 ## 正文形状不是一套
 
+电影推荐 `GET /Movies/Recommendations` 返回分类数组。Emby 官方 SDK `4.10.2.0 Release` 的
+[`RecommendationDto.CategoryId`](https://github.com/MediaBrowser/Emby.ApiClients/blob/f8499bd9d0e356b8a204a27b142765494dc6f450/Clients/Emby.ApiClient/Emby.ApiClient/Model/RecommendationDto.cs)
+为 `int64`，不能按 JSON 字符串读取。Momoka 的推荐标题与影片列表不使用该编号，模型保持不映射，避免未使用字段阻断整页加载；不扩大共享 JSON 转换规则。匿名回归覆盖整数（含 `int64` 上界）、字符串、空值与缺字段，入口见[按组运行主测试](../../../../docs/开发与验证.md#本地改动时按组跑主测试)。
+
 当前客户端的两条图片上传路径发送不同正文，修改时先核对对应实现：
 
 | 场景 | 正文 | 出处 |

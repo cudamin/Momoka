@@ -115,10 +115,10 @@ internal static class LibraryIndexTests
             var defaults = LibraryDisplayCatalog.DefaultFor(LibrarySection.Genres, LibraryIndexKind.Genre);
             Assert.Equal("Title", string.Join(',', defaults.Fields));
             Assert.False(defaults.GroupIntoCollections);
-            // 非索引页的默认值不变：标题 + 年份，分组开着。
+            // 非索引页仍显示标题 + 年份，合集分组由用户明确开启。
             var items = LibraryDisplayCatalog.DefaultFor(LibrarySection.Items);
             Assert.Equal("Title,ProductionYear", string.Join(',', items.Fields));
-            Assert.True(items.GroupIntoCollections);
+            Assert.False(items.GroupIntoCollections);
         });
         Test("索引页：请求只问标题那一项（外加宽高比），而且不发内容筛选", () =>
         {
