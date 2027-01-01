@@ -418,21 +418,19 @@ internal sealed partial class ShellNavigationProbe
                 Require(!detail.ViewModel.NoticeOpen && detail.ViewModel.RestartVisibility == Visibility.Collapsed
                     && detail.ViewModel.TrailerButtonVisibility == Visibility.Collapsed, "飞牛空菜单详情夹具未处于无独有播放行的正常状态");
                 var column = Get<Button>(detail, "ColumnMoreButton");
-                var compact = Get<Button>(detail, "CompactMoreButton");
-                Require(column.Visibility == Visibility.Collapsed && compact.Visibility == Visibility.Collapsed, "飞牛详情空菜单仍保留更多入口");
+                Require(column.Visibility == Visibility.Collapsed && detail.FindName("CompactMoreButton") is null,
+                    "飞牛详情空菜单仍保留更多入口");
                 await SaveProbeScreenAsync("fnnas-menu-detail-empty-screen.png");
                 SetAdministrator(true);
-                await UntilAsync(() => column.Visibility == Visibility.Visible && compact.Visibility == Visibility.Visible);
+                await UntilAsync(() => PanelVisible(column) && column.IsEnabled);
                 await LayoutAsync(detail);
-                var anchor = column.ActualWidth > 0 ? column : compact;
-                new ButtonAutomationPeer(anchor).Invoke();
+                new ButtonAutomationPeer(column).Invoke();
                 await UntilAsync(() => MenuItems().Any(row => row.Tag is ItemCommand.EditMetadata));
                 SetAdministrator(false);
-                await UntilAsync(() => OpenMenuPopups().Length == 0 && column.Visibility == Visibility.Collapsed
-                    && compact.Visibility == Visibility.Collapsed);
+                await UntilAsync(() => OpenMenuPopups().Length == 0 && column.Visibility == Visibility.Collapsed);
                 SetAdministrator(true);
-                await UntilAsync(() => column.Visibility == Visibility.Visible && compact.Visibility == Visibility.Visible);
-                new ButtonAutomationPeer(anchor).Invoke();
+                await UntilAsync(() => PanelVisible(column) && column.IsEnabled);
+                new ButtonAutomationPeer(column).Invoke();
                 await UntilAsync(() => MenuItems().Any(row => row.Tag is ItemCommand.RefreshMetadata));
                 await SaveProbeScreenAsync("fnnas-menu-detail-restored-screen.png", OpenMenuPopups());
                 CloseMenus();

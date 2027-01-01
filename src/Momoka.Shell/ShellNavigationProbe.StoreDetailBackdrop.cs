@@ -93,7 +93,7 @@ internal sealed partial class ShellNavigationProbe
                     Bounds(details, canvas).Bottom, pictureBox.Bottom, 0, Bounds(firstCard, canvas).Top, DetailHero.StorePreviewGap);
                 RequireStoreHeroAlignment(page);
                 StoreDetailProbeEvidence.RequireOverview(overview.MaxLines, 2, overview.IsTextTrimmed,
-                    new[] { "OverviewPanel", "PickerPanel", "CompactBlock" }
+                    page.FindName("CompactBlock") is null && new[] { "OverviewPanel", "PickerPanel" }
                         .All(name => Get<StackPanel>(page, name).CornerRadius == default));
                 var more = Get<HyperlinkButton>(page, "DetailReadMoreButton");
                 Require(more.Visibility == Visibility.Collapsed, "简洁模式仍有阅读更多按钮");

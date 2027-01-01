@@ -400,7 +400,7 @@ internal sealed partial class ShellNavigationProbe
         // Visibility 仍是 Visible。判「商店动作在不在」必须读容器，不能读内层局部值。
         var actionBlock = Get<StackPanel>(page, "StoreActionBlock");
         StoreDetailProbeEvidence.RequireActionMode(page.ViewModel.StoreMode, page.ViewModel.IsCompact,
-            Get<StackPanel>(page, "CompactBlock").Visibility == Visibility.Visible,
+            page.FindName("CompactBlock") is not null || page.FindName("CompactPlayButton") is not null,
             Get<StackPanel>(page, "ColumnActions").Visibility == Visibility.Visible,
             actionBlock.Visibility == Visibility.Visible
                 && row.Visibility == Visibility.Visible && slot.Visibility == Visibility.Visible,

@@ -125,7 +125,7 @@ internal sealed partial class ShellNavigationProbe
                         && detail.CurrentItem?.Id == subject.Id && detail.ViewModel.PageWidth > 0
                         && detail.ViewModel.IsCompact == episode);
                     Require(Get<FrameworkElement>(detail, "ColumnActions").Visibility == Visibility.Visible
-                        && Get<FrameworkElement>(detail, "CompactBlock").Visibility == Visibility.Collapsed,
+                        && detail.FindName("CompactBlock") is null && PanelVisible(Get<Grid>(detail, "StoreCoverActions")),
                         surface + " 状态按钮未随现行详情布局显示");
                     if (episode)
                     {
@@ -170,7 +170,9 @@ internal sealed partial class ShellNavigationProbe
                 {
                     var stem = (poster is null ? "Column" : "") + field;
                     var glyphs = Get<Grid>((object?)poster ?? detail!, stem + "Glyphs");
-                    var otherGlyphs = detail is null ? null : Get<Grid>(detail, "Compact" + field + "Glyphs");
+                    // 观察同屏另一颗真实按钮，回执不得带动错误图标。
+                    var otherGlyphs = detail is null ? null : Get<Grid>(detail,
+                        field == "Favorite" ? "ColumnWatchedGlyphs" : "ColumnFavoriteGlyphs");
                     await UntilAsync(() => glyphs.IsLoaded && glyphs.ActualWidth > 0 && glyphs.ActualHeight > 0);
                     var button = poster is not null ? Get<Button>(poster, stem + "Button") : DetailButton(field);
                     await UntilAsync(() => button.IsEnabled);

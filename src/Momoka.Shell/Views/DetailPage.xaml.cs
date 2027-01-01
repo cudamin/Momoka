@@ -224,20 +224,14 @@ public sealed partial class DetailPage : Page, IShellContent
         var hero = Box(HeroBand);
         var page = Box(Body);
         var stack = Box(HeroStack);
-        // 那排键只有一份：片名那一栏的叠里（ColumnActions，跟文字一起流）。紧凑版式上它收着 —— 收着的
-        // 量出来是 0，好在 fits 的第二条在紧凑版式上本来就免读，钉不住也不碍事。
-        var actionsEl = (FrameworkElement)ColumnActions;
-        var actions = Box(actionsEl);
+        var actions = Box(ViewModel.StoreMode ? StoreActionBlock : ColumnActions);
         var tail = Box(HeroTail);
 
         var room = ViewModel.IsCompact ? ViewModel.HeroRoom : Math.Max(ViewModel.HeroRoom, DetailHero.EpisodeFloor);
         var roomy = hero.Height + tail.Height <= page.Height + 0.5;
 
-        // 一头一条，合起来是「带子正好那一叠那么高」：那一叠从这一格的上沿往下排、那排键在它底下那一行里，
-        // 所以收窄过头两头都读得出来；而带子不许比那一叠还高 —— 高出来那一截全落在那一叠底下，也就是
-        // 「左上角空空的」。两条都无条件判：带高跟窗口有多大没关系（见 DetailHero.EpisodeHeight）。
-        // 紧凑版式里那排键整个不画（它的活交给 CompactBlock），第二条随之免读 —— 量一个收着的元素没有读数。
-        var fits = stack.Top >= hero.Top - 0.5 && (ViewModel.IsCompact || actions.Bottom <= hero.Bottom + 0.5);
+        // 商店宽窄都使用日期下方的操作区，测当前父级，避免把搬空的原行当作按钮。
+        var fits = stack.Top >= hero.Top - 0.5 && actions.Bottom <= hero.Bottom + 0.5;
         var snug = hero.Height <= room + 0.5;
         var read = new List<string>();
         var ok = fits && snug;
@@ -1473,8 +1467,6 @@ public sealed partial class DetailPage : Page, IShellContent
         _moreCard = null;
         GlyphPulse.Stop(ColumnWatchedGlyphs);
         GlyphPulse.Stop(ColumnFavoriteGlyphs);
-        GlyphPulse.Stop(CompactWatchedGlyphs);
-        GlyphPulse.Stop(CompactFavoriteGlyphs);
         _storeAmbientBrush.Clear();
         _storeArtWash.Clear();
         _storeTint.Clear();
@@ -1688,9 +1680,7 @@ public sealed partial class DetailPage : Page, IShellContent
     /// elements. The view model only supplies the currently loaded domain item and the sibling episodes
     /// needed by the shared command builder.
     /// <para>
-    /// 锚点是<em>按下来的那一颗</em>，不是写死的某一名字：宽版式和紧凑版式各有一颗更多键（<c>ColumnMoreButton</c>、
-    /// <c>CompactMoreButton</c>），菜单都要开在按下的那颗边上 —— 菜单挂错了锚，弹出来的位置就漂到另一套版式
-    /// 那一头去。
+    /// 菜单锚点使用按下的更多键。父级随布局调整，控件实例、焦点与命令保持不变。
     /// </para>
     /// <para>
     /// 「从头开始」排在播放组首位，动作仍是这一页的 <see cref="ViewModels.DetailViewModel.RestartCommand"/> —— 起点、媒体源、音轨和字幕
@@ -1714,7 +1704,7 @@ public sealed partial class DetailPage : Page, IShellContent
             && ItemCommands.HasCommands(actions, card, self: true,
                 restart: ViewModel.RestartVisibility == Visibility.Visible,
                 trailer: ViewModel.TrailerButtonVisibility == Visibility.Visible);
-        ColumnMoreButton.Visibility = CompactMoreButton.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        ColumnMoreButton.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnMoreClicked(object sender, RoutedEventArgs e)

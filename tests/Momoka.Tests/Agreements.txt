@@ -1,6 +1,7 @@
 # Momoka 约定基线 —— 见 docs/rules/架构与代码规范.md「分层与代码风格」，比对逻辑在 tests/Momoka.Tests/AgreementsTests.cs。
 # 这是「今天有几处」的快照，不是目标值。方向各不一样：font-size/color 只减不增、bind 只许减、
 # handle 只许增、switch/analyzer 一字不差。要改它，先读那条规则，再逐行确认。
+# 2027-01-01 移除一直折叠的紧凑操作区与两条隐藏进度，八个旧句柄在 AgreementsTests 逐项核对。
 # 2027-01-01 媒体详情删除整页背景的五个非交互句柄。保留实际剧照、封面、正文、标题区命中层和操作句柄。
 # 2026-12-31 背景复用已删除订阅页旧遮罩的 BackdropFadeBrush、DetailBackdropFade、DetailBackdropScrim。
 # 三个非交互句柄随旧表面退役，保留 StoreBackdrop 家族、BodySheet 和 DetailPosterSurface，由 AgreementsTests 逐项守卫。
@@ -156,12 +157,6 @@ handle  Views/DetailPage.xaml  ColumnSourcePicker
 handle  Views/DetailPage.xaml  ColumnSubtitlePicker
 handle  Views/DetailPage.xaml  ColumnWatchedButton
 handle  Views/DetailPage.xaml  CommunityScoreRow
-handle  Views/DetailPage.xaml  CompactBlock
-handle  Views/DetailPage.xaml  CompactFavoriteButton
-handle  Views/DetailPage.xaml  CompactMoreButton
-handle  Views/DetailPage.xaml  CompactPlayButton
-handle  Views/DetailPage.xaml  CompactResumeProgress
-handle  Views/DetailPage.xaml  CompactWatchedButton
 handle  Views/DetailPage.xaml  CornerArt
 handle  Views/DetailPage.xaml  CoverButton
 handle  Views/DetailPage.xaml  CriticScoreRow
@@ -201,8 +196,6 @@ handle  Views/DetailPage.xaml  TailContent
 handle  Views/DetailPage.xaml  TitleButton
 handle  Views/DetailPage.xaml  TitlePlate
 handle  Views/DetailPage.xaml  TitleText
-handle  Views/DetailPage.xaml  WideProgress
-handle  Views/DetailPage.xaml  WideResumeProgress
 handle  Views/DiagnosticsPage.xaml  DiagnosticsCategoryPicker
 handle  Views/DiagnosticsPage.xaml  DiagnosticsClearFilterButton
 handle  Views/DiagnosticsPage.xaml  DiagnosticsCopyButton

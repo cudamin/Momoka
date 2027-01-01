@@ -105,25 +105,23 @@ internal sealed partial class ShellNavigationProbe
                     Require(!Descendants(page).OfType<Button>().Any(button =>
                             AutomationProperties.GetAutomationId(button) is "ColumnRestartButton" or "CompactRestartButton"),
                         "详情页仍留着从头开始的独立按钮");
-                    foreach (var suffix in new[] { "PlayButton" })
-                    {
-                        var id = (page.ViewModel.IsCompact ? "Compact" : "Column") + suffix;
-                        var button = Descendants(page).OfType<Button>().Single(button => AutomationProperties.GetAutomationId(button) == id);
-                        var point = button.TransformToVisual(page).TransformPoint(default);
-                        var row = (FrameworkElement)VisualTreeHelper.GetParent(button);
-                        var read = $"{type} {state} {width} {id}: button={button.Visibility} {button.ActualWidth:0.0}×{button.ActualHeight:0.0}"
-                            + $" at {point.X:0.0},{point.Y:0.0}; row={row.ActualWidth:0.0}×{row.ActualHeight:0.0};"
-                            + $" stack={Get<StackPanel>(page, "HeroStack").ActualHeight:0.0}; hero={page.ViewModel.HeroHeight:0.0}";
-                        readings.Add(read);
-                        Require(button.Visibility == Visibility.Visible && button.IsEnabled
-                            && button.ActualWidth > 20 && button.ActualHeight > 20
-                            && point.X >= 0 && point.Y >= 0 && point.X + button.ActualWidth <= page.ActualWidth + 1
-                            && point.Y + button.ActualHeight <= page.ActualHeight + 1
-                            && row.ActualHeight >= button.ActualHeight, "播放按钮不可见或被裁切：" + read);
-                        var center = button.TransformToVisual(_root).TransformPoint(new(button.ActualWidth / 2, button.ActualHeight / 2));
-                        Require(VisualTreeHelper.FindElementsInHostCoordinates(center, _root).Contains(button),
-                            "播放按钮位于裁切区域或被遮住：" + read);
-                    }
+                    const string id = "ColumnPlayButton";
+                    Require(page.FindName("CompactPlayButton") is null, "仍有第二套紧凑播放键");
+                    var button = Descendants(page).OfType<Button>().Single(button => AutomationProperties.GetAutomationId(button) == id);
+                    var point = button.TransformToVisual(page).TransformPoint(default);
+                    var row = (FrameworkElement)VisualTreeHelper.GetParent(button);
+                    var read = $"{type} {state} {width} {id}: button={button.Visibility} {button.ActualWidth:0.0}×{button.ActualHeight:0.0}"
+                        + $" at {point.X:0.0},{point.Y:0.0}; row={row.ActualWidth:0.0}×{row.ActualHeight:0.0};"
+                        + $" stack={Get<StackPanel>(page, "HeroStack").ActualHeight:0.0}; hero={page.ViewModel.HeroHeight:0.0}";
+                    readings.Add(read);
+                    Require(button.Visibility == Visibility.Visible && button.IsEnabled
+                        && button.ActualWidth > 20 && button.ActualHeight > 20
+                        && point.X >= 0 && point.Y >= 0 && point.X + button.ActualWidth <= page.ActualWidth + 1
+                        && point.Y + button.ActualHeight <= page.ActualHeight + 1
+                        && row.ActualHeight >= button.ActualHeight, "播放按钮不可见或被裁切：" + read);
+                    var center = button.TransformToVisual(_root).TransformPoint(new(button.ActualWidth / 2, button.ActualHeight / 2));
+                    Require(VisualTreeHelper.FindElementsInHostCoordinates(center, _root).Contains(button),
+                        "播放按钮位于裁切区域或被遮住：" + read);
                 }
             }
             Require(fixture.Actions.Plays == 0, "布局检查意外请求播放");

@@ -9,26 +9,16 @@ using Momoka.Shell.Views;
 namespace Momoka.Shell.ViewModels;
 
 // 商店版式：紧凑判定、艺术图与正文几何。载入见 DetailViewModel.Loading.cs，图像见 DetailViewModel.Artwork.cs。
-// 沉浸模式 2026-12-21 按用户令退役，详情页只剩商店版式（StoreMode 恒成立），原纸面/沉浸分支一并删除。
 
 public sealed partial class DetailViewModel : PageViewModel
 {
-    /// <summary>
-    /// 这一页这次走哪套版式 —— 页面窄过 <see cref="DetailHero.CompactFloor"/> 就换成单列的紧凑版式：封面按
-    /// <see cref="DetailHero.ShowsStill"/> 让位（紧凑版式下四种页面都不画，2026-10-13「窄窗口下不要封面」），
-    /// 播放和那排操作挪到画面底下
-    /// 的暗区里（<c>DetailPage</c> 标记里的紧凑块）。桌面版式不再缩小任何东西 ——
-    /// 「收窄窗口后组件要自动换行」（2026-09-12）：从前 1024 到 1280 那一段整体等比缩小（<c>HeroScale</c>，
-    /// 那个属性随之退役），缩到八成的组件又小又松；现在组件保持原大小，行装不下就换行，换行的落点跟着
-    /// <see cref="HeroLayoutWidth"/>（就是页面本身的宽）走。
-    /// </summary>
-    // 商店版式在电影、剧、季页不换紧凑版式；单集在窄窗仍使用原紧凑断点。
+    /// <summary>四类媒体详情中只有窄窗单集将文件选项移到尾部，封面和操作位置不变。</summary>
     public bool IsCompact => !PlainDetail && DetailHero.IsCompact(PageWidth);
 
     internal double ControlBackgroundOpacity => _settings?.Settings.Ui.ControlBackgroundOpacity ?? UiSettings.DefaultControlBackgroundOpacity;
 
     private void AnnounceCoverLayout() => AnnounceLayout(nameof(IsCompact), nameof(StillVisibility),
-        nameof(CoverPlayVisibility), nameof(CoverShadeVisibility), nameof(CompactVisibility));
+        nameof(CoverPlayVisibility), nameof(CoverShadeVisibility));
 
     private void AnnounceStoreArtwork() => AnnounceLayout(nameof(StoreBackdropVisibility), nameof(StoreCornerArtVisibility),
         nameof(StoreArtHeight), nameof(StoreArtWidth), nameof(StoreArtMargin), nameof(StoreArtWashHeight), nameof(StoreArtSelected));
@@ -46,17 +36,14 @@ public sealed partial class DetailViewModel : PageViewModel
     {
         AnnounceLayout(nameof(OverviewMaxLines), nameof(OverviewTrimming), nameof(OverviewVisibility),
             nameof(ReadMoreText), nameof(ReadMoreVisibility),
-            nameof(RemainingTimeVisibility), nameof(TrailerButtonVisibility),
-            nameof(StoreCoverActionsVisibility),
-            nameof(CompactVisibility), nameof(ColumnActionsVisibility));
+            nameof(TrailerButtonVisibility), nameof(StoreCoverActionsVisibility));
         AnnounceStoreArtwork();
         AnnounceLayout(nameof(StoreBackdropHeight), nameof(StoreAmbientHeight), nameof(StoreBackdropWidth),
             nameof(StoreTextWidth), nameof(StoreHeroWidth), nameof(StoreContentWidth),
             nameof(StorePreviewMargin), nameof(TailMinHeight));
         FitCorner();
         AnnounceCoverLayout();
-        AnnounceLayout(nameof(CornerVisibility), nameof(ColumnActionsVisibility),
-            nameof(WideProgressVisibility), nameof(PickersVisibility));
+        AnnounceLayout(nameof(CornerVisibility), nameof(PickersVisibility));
         // 设置切换不改变条目类型，不能走 AnnounceShape 的同类型早退。
         AnnounceHeroSurfaces();
         AnnounceLayout(nameof(CornerVisibility), nameof(HeroContent), nameof(HeroRoom),
@@ -490,13 +477,7 @@ public sealed partial class DetailViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(PlayText), nameof(ResumePlay), nameof(NotResumePlay), nameof(PlayVisibility),
         nameof(RestartVisibility))]
     [NotifyPropertyChangedFor(nameof(CoverPlayVisibility))]
-    [NotifyPropertyChangedFor(nameof(ProgressValue), nameof(ResumeRemain), nameof(ResumeVisibility),
-        nameof(RemainingTimeVisibility), nameof(InfoVisibility), nameof(PickersVisibility),
-        nameof(ColumnPickersVisibility), nameof(WideProgressVisibility))]
-    // 有断点没断点翻了宽版式进度那一行（WideProgressShown），其余三页的带高跟着给它留房 ——
-    // 带高一变，站在带高上的这一串都得重喊一遍（同 PageWidth 的名单）。
-    [NotifyPropertyChangedFor(nameof(HeroLayoutHeight), nameof(HeroHeight), nameof(StoreAmbientHeight),
-        nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight))]
+    [NotifyPropertyChangedFor(nameof(InfoVisibility), nameof(PickersVisibility), nameof(ColumnPickersVisibility))]
     [NotifyCanExecuteChangedFor(nameof(PlayCommand))]
     [NotifyCanExecuteChangedFor(nameof(RestartCommand))]
     public partial EmbyItem? PlayTarget { get; set; }

@@ -185,7 +185,7 @@ internal sealed partial class ShellNavigationProbe
                     }
                     // 直接量可见子项，避开 WinUI 对父级内边距与实际高度分别取整带来的误差。
                     StoreDetailTailProbeEvidence.Frame Measure() => new(changes, tail.ActualHeight,
-                        new[] { pickers, Get<StackPanel>(page, "CompactBlock"), overview }
+                        new[] { pickers, overview }
                         .Where(panel => panel.Visibility == Visibility.Visible)
                         .Sum(panel =>
                         {

@@ -293,8 +293,9 @@ internal sealed partial class ShellNavigationProbe
 
         async Task<string> OpenAsync()
         {
-            var anchor = new[] { Get<Button>(page, "ColumnMoreButton"), Get<Button>(page, "CompactMoreButton") }
-                .First(PanelVisible);
+            var anchor = Get<Button>(page, "ColumnMoreButton");
+            Require(PanelVisible(anchor) && anchor.IsEnabled && page.FindName("CompactMoreButton") is null,
+                "详情更多按钮不可用或仍有重复入口");
             anchor.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
             await LayoutAsync(page);
             ((IInvokeProvider)new ButtonAutomationPeer(anchor).GetPattern(PatternInterface.Invoke)).Invoke();
@@ -533,7 +534,7 @@ internal sealed partial class ShellNavigationProbe
         Require(play.Style == (Style)page.Resources["EgPlayButtonStyle"]
             && (stickyHolding ? Math.Abs(play.Opacity) < 0.01 && !play.IsTabStop : play.Opacity == 1 && play.IsHitTestVisible),
             $"主播放键样式或常驻状态不对（透明度 {play.Opacity:0.##}、命中 {play.IsHitTestVisible}、顶栏接手 {stickyHolding}）");
-        Require(play.CornerRadius == corner && Get<Button>(page, "CompactPlayButton").CornerRadius == corner
+        Require(play.CornerRadius == corner && page.FindName("CompactPlayButton") is null
             && Get<Button>(page, "StickyPlayButton").CornerRadius == corner, "商店播放键的圆角与上排图标键不一致");
         if (stickyHolding)
         {

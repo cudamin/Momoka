@@ -134,7 +134,6 @@ public sealed partial class DetailViewModel
     public double StoreHeroWidth => StoreMode
         ? DetailHero.StoreHeroColumn(PageWidth - (2 * ContentGutterWidth), StoreContentWidth, StillWidth, ColumnSpacing) : 0;
 
-    public Visibility RemainingTimeVisibility => StoreMode ? Visibility.Collapsed : ResumeVisibility;
     public Visibility TrailerButtonVisibility => StoreMode ? Visibility.Collapsed : TrailerVisibility;
 
     /// <summary>

@@ -1091,31 +1091,9 @@
 
                             </StackPanel>
 
-                            <!-- 那排键，宽版式的唯一一份（2026-09-13 起电影、剧、季也摆在这里，「向右移动
-                                 剧页面和电影页面的这样按钮…排列在封面右边」；带子底下独立那一行删了，四页
-                                 同一份）。集页先这么摆的（2026-09-12，他圈过的那块空位，死神 S2:E41 的截图）：
-                                 封面换成剧海报之后比文字高出一大截，按键排若是带子里独立的一行，就得等整个
-                                 封面行结束 —— 文字和按键之间空出海报高出来的那一截。进了这一叠，按键永远紧跟
-                                 文字；封面自己另有一道「不超过文字栏」的上限（DetailViewModel.FitStill），
-                                 两边谁也不给谁留洞。
-                                 商店模式例外（2026-11-14 用户令「参考上图布局」）：这一叠被 DetailPage.Store.cs
-                                 搬到封面下方的 StoreHeroDetails，排在剧情说明和文件选项之后，当那一块的收尾行 ——
-                                 和微软商店条目页一样，标题块底下依次是简介、文件选项、操作按钮。同一个实例只换父级，
-                                 绑定、事件和焦点都不动。2026-11-16 用户令：播放、已看、收藏、更多四颗全搬到片名
-                                 下面那行日期下方（StoreActionBlock）
-                                 （DetailPage.Store.cs 的 PlaceStoreActionButtons）；断点进度仍在收起的进度行里。
-                                 2026-12-29 用户令「去掉花絮与特典按钮」：详情宽窄两个版式都不再有这颗入口。
-                                 从前那颗「从头开始」不再单独占一颗键：它并进「更多」菜单，
-                                 只在有断点、原先那颗会露头的同一判据下出现（RestartVisibility）。
-                                 2026-11-19 用户令「把沉浸模式中的预告片按钮收进更多按钮中」：预告片也不再单独
-                                 占一颗键，并进同一张「更多」菜单（DetailPage.xaml.cs 的 OnMoreClicked）；
-                                 判据仍是 TrailerButtonVisibility，没有资源或商店模式时那一行不出现。
-                                 四颗键同一批命令；AutomationId 前缀 Column，和紧凑版式那份（Compact*）
-                                 同一个规矩 —— 一个 id 只说一颗键。 -->
-                            <StackPanel
-                                x:Name="ColumnActions"
-                                Spacing="12"
-                                Visibility="{x:Bind ViewModel.ColumnActionsVisibility, Mode=OneWay}">
+                            <!-- 宽窄共用四颗按钮。商店版式把同一批实例放到日期下方，其他条目保留这一行。
+                                 续播时间和图标随播放目标更新，“从头开始”沿用更多菜单。 -->
+                            <StackPanel x:Name="ColumnActions" Spacing="12">
                                 <local:WrapRow x:Name="ColumnActionRow" RowSpacing="10" Spacing="10">
                                     <Button
                                         x:Name="ColumnPlayButton"
@@ -1215,41 +1193,6 @@
                                         <FontIcon FontSize="15" Glyph="&#xE712;" />
                                     </Button>
                                 </local:WrapRow>
-
-                                <!-- 截图里那排键底下那一条断点进度（右边写着「剩余 5 分钟」）。条和字和
-                                     紧凑版式那份是同一套数（ProgressValue／ResumeRemain）、同一个判据
-                                     （WideProgressVisibility）—— 两份容器各按各的版式收着，屏上永远只有一份
-                                     在（宽版式只剩这一份：那排键 2026-09-13 搬进这一叠，其余三页从带子底下
-                                     那一行跟着搬了过来，「宽窗口缺少播放进度条」的账还在）。
-                                     条和右边那行字取 accent（2026-10-11，同连播那颗激活时「只有图标变色」的手法）：
-                                     这一行只在有断点时露头，它亮起来说的正是「接着看」这件事 —— 和上面播放键上
-                                     那颗转绿的回转图标同一句话。从前条走框架默认、字走 EgOnScrimDimBrush（压在
-                                     图上的那支暗墨），屏上是一条不说话的灰条。
-                                     不跟窗口宽走到底（「进度条怎么是随窗口宽度无限延长的」，2026-09-12）：
-                                     限在 EgProseWidth —— 剧情说明那行字的上限，页面上已有的一档量，靠左站，
-                                     和它上面那一列内容同一条左沿。条定死 4 高：这一行露头的时候带高跟着
-                                     实测长（StackRoom 量得到它），不带高多占一个像素。 -->
-                                <Grid
-                                    x:Name="WideProgress"
-                                    MaxWidth="{StaticResource EgProseWidth}"
-                                    ColumnSpacing="12"
-                                    HorizontalAlignment="Left"
-                                    Visibility="{x:Bind ViewModel.WideProgressVisibility, Mode=OneWay}"
-                                    ColumnDefinitions="*,Auto">
-                                    <ProgressBar
-                                        AutomationProperties.AutomationId="WideResumeProgress"
-                                        Height="4"
-                                        Maximum="100"
-                                        Foreground="{StaticResource EgAccentBrush}"
-                                        Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}" />
-                                    <TextBlock
-                                        Grid.Column="1"
-                                        VerticalAlignment="Center"
-                                        FontSize="{StaticResource EgCaptionFontSize}"
-                                        Foreground="{StaticResource EgAccentBrush}"
-                                        Text="{x:Bind ViewModel.ResumeRemain, Mode=OneWay}"
-                                        Visibility="{x:Bind ViewModel.RemainingTimeVisibility, Mode=OneWay}" />
-                                </Grid>
                             </StackPanel>
                         </StackPanel>
 
@@ -1455,149 +1398,6 @@
                                     </local:EgPicker.Header>
                                 </local:EgPicker>
                             </local:WrapRow>
-                        </StackPanel>
-
-                        <!-- ============ 紧凑版式的那一块 ============ -->
-                        <!-- 页面窄过 819.2（DetailHero.CompactFloor —— 「缩小到一定程度后 UI 参考手机版式切换」，
-                             2026-11-08 用户令改成原 1024 的八成）
-                             就换单列的紧凑版式：头图上只剩片名那一叠（封面在这一档整个不画 —— 2026-10-13
-                             「窄窗口下不要封面」，四种页面同一个答案，见 DetailHero.ShowsStill），宽版式那排键
-                             让位，同一排键和断点进度排在这里 —— 画面底下那段压暗的暗区里。
-                             这一块和上面两块（文件选项、剧情说明）同属尾部那条窄带，三块的竖距和内边距在紧凑
-                             档各收一档（DetailViewModel.TailSpacing／TailPanelPadding，同一天「这些组件上下之间
-                             弄紧凑一点」）—— 从前三块各带 24 的上下内边距、之间再隔 12，单列里就是一屏的空。
-                             从前这一块照参考图排的是「图标在上、字在下」的格子行、播放键通栏；他看完要回
-                             宽版式那副样子（2026-09-12：「把窄窗口里播放按钮下的已看、喜欢、网页等按钮删除，
-                             恢复上方被隐藏的原按钮」，配图正是宽版式那两排）—— 于是这一块和宽版式排的是
-                             同一批药丸键、同一个换行壳（WrapRow），次序一字不差，装不下就地折行；
-                             AutomationId 前缀 Compact，一个 id 只说一颗键。宽版式里整块收着
-                             （CompactVisibility），一个像素都不占。
-                             进度跟着断点走（PlayTarget.ProgressFraction），「剩余 x 分钟」由 ItemDetail.Remaining
-                             给；没有断点整行收起来（ResumeVisibility）—— 没有进度可言的条目上摆一条空进度条，
-                             读着像坏了。条和右边那行字取 accent（2026-10-11，同宽版式那份、同连播那颗激活时的
-                             手法）：这一行只在有断点时露头，亮起来说的正是「接着看」。限宽同宽版式那两份（EgProseWidth、
-                             靠左，「窄窗口的进度条太长，
-                             窄窗口多长它就多长」，2026-09-12）。这一块的字全用压在图上那套浅墨（EgOnScrim*）：
-                             它站在尾部，和音轨、剧情说明同一条竖线上，同一套墨才像一段。
-                             更多 和宽版式那颗是同一个处理器（OnMoreClicked），菜单挂在按下的那一颗上，
-                             锚点随发送者走。 -->
-                        <StackPanel
-                            x:Name="CompactBlock"
-                            Style="{StaticResource EgBodyPanelStyle}"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            CornerRadius="{StaticResource EgBleedCornerRadius}"
-                            Padding="{x:Bind ViewModel.TailPanelPadding, Mode=OneWay}"
-                            Spacing="10"
-                            Visibility="{x:Bind ViewModel.CompactVisibility, Mode=OneWay}">
-                            <local:WrapRow RowSpacing="10" Spacing="10">
-                                <Button
-                                    x:Name="CompactPlayButton"
-                                    AutomationProperties.AutomationId="CompactPlayButton"
-                                    Command="{x:Bind ViewModel.PlayCommand}"
-                                    Style="{StaticResource EgPlayButtonStyle}"
-                                    Visibility="{x:Bind ViewModel.PlayVisibility, Mode=OneWay}">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <!-- 与宽版式那颗同一条规矩：有断点时图标亮成 accent，没有断点时跟字同色、
-                                             都是压在图上那支浅墨。 -->
-                                        <FontIcon
-                                            x:Name="CompactPlayGlyph"
-                                            FontSize="14"
-                                            Glyph="&#xE768;"
-                                            Foreground="{StaticResource EgDetailActionTextBrush}"
-                                            Visibility="{x:Bind ViewModel.NotResumePlay, Mode=OneWay}" />
-                                        <FontIcon
-                                            x:Name="CompactResumeGlyph"
-                                            FontSize="14"
-                                            Glyph="&#xE768;"
-                                            Foreground="{StaticResource EgAccentBrush}"
-                                            Visibility="{x:Bind ViewModel.ResumePlay, Mode=OneWay}" />
-                                        <TextBlock Text="{x:Bind ViewModel.PlayText, Mode=OneWay}" />
-                                    </StackPanel>
-                                </Button>
-
-                                <Button
-                                    AutomationProperties.AutomationId="CompactWatchedButton"
-                                    AutomationProperties.Name="{x:Bind local:PosterCard.WatchedLabel(ViewModel.Watched), Mode=OneWay}"
-                                    ToolTipService.ToolTip="{x:Bind local:PosterCard.WatchedLabel(ViewModel.Watched), Mode=OneWay}"
-                                    Command="{x:Bind ViewModel.ToggleWatchedCommand}"
-                                    Style="{StaticResource EgPillButtonStyle}">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Grid x:Name="CompactWatchedGlyphs" Width="18" Height="18">
-                                            <Grid.RenderTransform><ScaleTransform /></Grid.RenderTransform>
-                                            <FontIcon
-                                                FontSize="15"
-                                                Glyph="&#xE73E;"
-                                                HorizontalAlignment="Center"
-                                                VerticalAlignment="Center"
-                                                Visibility="{x:Bind ViewModel.NotWatchedVisibility, Mode=OneWay}" />
-                                            <!-- 已观看：绿实心圆加白勾，和宽版式那颗同一份画法。 -->
-                                            <Grid Visibility="{x:Bind ViewModel.WatchedVisibility, Mode=OneWay}">
-                                                <Ellipse Fill="{StaticResource EgActionActiveBrush}" />
-                                                <FontIcon
-                                                    FontSize="11"
-                                                    Foreground="{ThemeResource EgDetailActionTextBrush}"
-                                                    Glyph="&#xE73E;"
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Grid>
-                                        <TextBlock x:Uid="DetailPage_WatchedOn" Visibility="{x:Bind ViewModel.WatchedVisibility, Mode=OneWay}" />
-                                        <TextBlock x:Uid="DetailPage_WatchedOff" Visibility="{x:Bind ViewModel.NotWatchedVisibility, Mode=OneWay}" />
-                                    </StackPanel>
-                                </Button>
-
-                                <Button
-                                    AutomationProperties.AutomationId="CompactFavoriteButton"
-                                    AutomationProperties.Name="{x:Bind local:PosterCard.FavoriteLabel(ViewModel.Favorite), Mode=OneWay}"
-                                    ToolTipService.ToolTip="{x:Bind local:PosterCard.FavoriteLabel(ViewModel.Favorite), Mode=OneWay}"
-                                    Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
-                                    Visibility="{x:Bind ViewModel.FavoriteActionVisibility, Mode=OneWay}"
-                                    Style="{StaticResource EgRoundButtonStyle}">
-                                    <Grid x:Name="CompactFavoriteGlyphs">
-                                        <Grid.RenderTransform><ScaleTransform /></Grid.RenderTransform>
-                                        <FontIcon
-                                            FontSize="15"
-                                            Glyph="&#xEB51;"
-                                            Visibility="{x:Bind ViewModel.NotFavoriteVisibility, Mode=OneWay}" />
-                                        <FontIcon
-                                            FontSize="15"
-                                            Foreground="{ThemeResource EgDangerBrush}"
-                                            Glyph="&#xEB52;"
-                                            Visibility="{x:Bind ViewModel.FavoriteVisibility, Mode=OneWay}" />
-                                    </Grid>
-                                </Button>
-
-                                <Button
-                                    x:Name="CompactMoreButton"
-                                    x:Uid="DetailPage_MoreButton"
-                                    Click="OnMoreClicked"
-                                    Style="{StaticResource EgRoundButtonStyle}">
-                                    <FontIcon FontSize="15" Glyph="&#xE712;" />
-                                </Button>
-                            </local:WrapRow>
-
-                            <Grid
-                                MaxWidth="{StaticResource EgProseWidth}"
-                                ColumnSpacing="12"
-                                HorizontalAlignment="Left"
-                                Visibility="{x:Bind ViewModel.ResumeVisibility, Mode=OneWay}"
-                                ColumnDefinitions="*,Auto">
-                                <ProgressBar
-                                    AutomationProperties.AutomationId="CompactResumeProgress"
-                                    Height="4"
-                                    Maximum="100"
-                                    Foreground="{StaticResource EgAccentBrush}"
-                                    Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}" />
-                                <TextBlock
-                                    Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    FontSize="{StaticResource EgCaptionFontSize}"
-                                    Foreground="{StaticResource EgAccentBrush}"
-                                    Text="{x:Bind ViewModel.ResumeRemain, Mode=OneWay}"
-                                        Visibility="{x:Bind ViewModel.RemainingTimeVisibility, Mode=OneWay}" />
-                            </Grid>
-
                         </StackPanel>
 
                         <!-- MaxLines + IsTextTrimmed 是 WinUI 自己就有的东西，WinForms 版那两次测量相减

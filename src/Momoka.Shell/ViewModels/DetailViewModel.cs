@@ -403,12 +403,12 @@ public sealed partial class DetailViewModel : PageViewModel
         nameof(HeroPlainVisibility),
         nameof(HeroCardVisibility), nameof(HeroCardShown), nameof(ScrimVisibility), nameof(StillVisibility))]
     [NotifyPropertyChangedFor(nameof(CoverPlayVisibility))]
-    [NotifyPropertyChangedFor(nameof(CoverShadeVisibility), nameof(CompactVisibility),
+    [NotifyPropertyChangedFor(nameof(CoverShadeVisibility),
         nameof(StoreCoverActionsVisibility), nameof(CornerVisibility), nameof(HeroInset), nameof(TailInset),
         nameof(TailSpacing), nameof(TailPanelPadding), nameof(OverviewPanelPadding), nameof(SheetPadding),
         nameof(SheetSpacing), nameof(BodyPanelPadding), nameof(ShowShelfLines), nameof(ColumnPickersVisibility),
         nameof(PickersVisibility), nameof(VideoLineVisibility), nameof(ColumnVideoVisibility),
-        nameof(HeroContentAlignment), nameof(ColumnActionsVisibility), nameof(WideProgressVisibility),
+        nameof(HeroContentAlignment),
         nameof(CardTailGapHeight), nameof(StoreBackdropHeight), nameof(StoreAmbientHeight),
         nameof(StoreTextWidth), nameof(StoreHeroWidth), nameof(StoreBackdropWidth),
         nameof(StoreCornerArtVisibility), nameof(StoreArtMargin), nameof(StoreArtWashHeight))]
@@ -819,12 +819,8 @@ public sealed partial class DetailViewModel : PageViewModel
 
         AnnounceHeroSurfaces();
 
-        // 片名那一栏里的那排键和那一条断点进度（ColumnActions/WideProgress）如今只按宽窄收放
-        // （PageWidth 那一头有通知），跟「是不是集页」不再相干；还相干的是「视频：…」那一行让不让位给
-        // 片名那一栏的 chips（VideoLineVisibility），以及文件选项那一行是搬在片名那一栏里还是在尾部
-        // （两份只有一份在屏上）。
-        AnnounceLayout(nameof(ColumnActionsVisibility), nameof(WideProgressVisibility),
-            nameof(ColumnPickersVisibility), nameof(VideoLineVisibility), nameof(ColumnVideoVisibility));
+        // 单集宽窄切换和主体类型更正都会改变文件选项的位置。
+        AnnounceLayout(nameof(ColumnPickersVisibility), nameof(VideoLineVisibility), nameof(ColumnVideoVisibility));
 
         // 那一行文件选项跟着播放键的落点开合（见 PickersVisibility）：落点是空的（人物页、集还没回来）就收起来。
         // 轨道那几个集合是上一个条目留下的，从一部剧翻到一集时它们可能一个都没变，那边的通知一次不会来。

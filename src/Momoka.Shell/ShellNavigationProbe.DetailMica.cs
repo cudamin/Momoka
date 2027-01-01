@@ -102,23 +102,19 @@ internal sealed partial class ShellNavigationProbe
                     // 再把按钮材质那几项改到另一个极端，证明它一个字节都不读。
                     // 商店模式四颗操作键常驻片名下方；三颗图标与闭合选择框共用固定面色和小圆角，
                     // 主播放键走主题色面，其余仍使用固定面色的操作分开核对。
-                    var actions = new[] { Get<StackPanel>(page, "ColumnActions"), Get<StackPanel>(page, "CompactBlock") }
-                        .SelectMany(group => group.Children).OfType<WrapRow>()
-                        .SelectMany(row => row.Children)
-                        .Concat(Get<Grid>(page, "StoreCoverActions").Children)
-                        .Concat(Get<Grid>(page, "StorePlaySlot").Children)
-                        .OfType<Control>()
-                        .Where(control => control is Button or ToggleButton && control.Visibility == Visibility.Visible)
-                        .ToArray();
-                    // 用户新要求的三颗图标键与闭合选择框同底同圆角，其他按钮仍是固定面色。
-                    var coverActions = actions.Where(page.IsStoreCoverAction).ToArray();
-                    var plays = actions.Where(control => !page.IsStoreCoverAction(control) && (control.Name is "ColumnPlayButton" or "CompactPlayButton")).ToArray();
-                    var fixedActions = actions.Except(plays).Except(coverActions).ToArray();
+                    var play = Get<Button>(page, "ColumnPlayButton");
+                    var fixedActions = new[] { "ColumnSourcePicker", "ColumnAudioPicker", "ColumnSubtitlePicker",
+                        "SourcePicker", "AudioPicker", "SubtitlePicker" }
+                        .Select(name => Get<EgPicker>(page, name)).ToArray();
                     if (width == 1200)
                     {
-                        Require(fixedActions.Length > 0, "简洁详情没有找到操作按钮");
+                        Require(ReferenceEquals(play.Parent, Get<Grid>(page, "StorePlaySlot"))
+                            && (page.ViewModel.PlayTarget is null || PanelVisible(play)),
+                            "商店主播放键没有随目标出现");
+                        Require(page.ViewModel.ColumnPickersVisibility != Visibility.Visible || fixedActions.Any(PanelVisible),
+                            "商店文件选项没有实际可见的选择框");
                         RequireFixedSurface(fixedActions);
-                        RequireAccentSurface(plays);
+                        RequireAccentSurface([play]);
                         RequireStoreCoverActionAppearance(page);
                         var saved = (fixture.Settings.Ui.UseAcrylicControls, fixture.Settings.Ui.ControlTintOpacity,
                             fixture.Settings.Ui.ControlTintLuminosityOpacity, fixture.Settings.Ui.ControlBackgroundOpacity,
@@ -134,7 +130,7 @@ internal sealed partial class ShellNavigationProbe
                             HideProbeSidebar(shell);
                             await LayoutAsync(page);
                             RequireFixedSurface(fixedActions);
-                            RequireAccentSurface(plays);
+                            RequireAccentSurface([play]);
                             RequireStoreCoverActionAppearance(page);
                         }
                         finally

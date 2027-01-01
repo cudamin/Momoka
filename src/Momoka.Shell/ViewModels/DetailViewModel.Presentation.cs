@@ -14,27 +14,6 @@ namespace Momoka.Shell.ViewModels;
 
 public sealed partial class DetailViewModel : PageViewModel
 {
-    /// <summary>紧凑版式进度条的位置 —— 断点占全片的比例乘满量，没有断点就是 0（那一行整个不画）。</summary>
-    public double ProgressValue => (PlayTarget?.ProgressFraction ?? 0) * 100;
-
-    /// <summary>进度条旁边「剩余 x 分钟」那一行 —— <see cref="ItemDetail.Remaining"/>，null 就不画。</summary>
-    public string? ResumeRemain => ItemDetail.Remaining(PlayTarget);
-
-    /// <summary>断点进度那一行画不画：有断点才有进度可言。</summary>
-    public Visibility ResumeVisibility => Show(PlayTarget?.HasResumePosition == true);
-
-    /// <summary>
-    /// 宽版式的断点进度（截图里的「剩余 5 分钟」）画不画 —— 就一份，站在片名那一栏的叠里那排键的底下
-    /// （<c>DetailPage</c> 标记里的 <c>WideProgress</c>）。其余三页 2026-09-12 起也有它（「宽窗口缺少播放
-    /// 进度条」），2026-09-13 那排键搬进这一叠之后屏上只剩这一份。
-    /// <para>
-    /// 带高那头不再单独留房：这一行在那一叠里，<see cref="StackRoom"/> 量得到，带高跟着实测走
-    /// （见 <see cref="HeroLayoutHeight"/>）—— 没有断点这一行收着，带高一个像素不动。紧凑版式里这一对
-    /// （条＋剩余时间）在画面底下那一块里，绑的是不带版式判据的 <see cref="ResumeVisibility"/>。
-    /// </para>
-    /// </summary>
-    public Visibility WideProgressVisibility => Visibility.Collapsed;
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WatchedVisibility), nameof(NotWatchedVisibility))]
     public partial bool Watched { get; set; }
@@ -213,17 +192,6 @@ public sealed partial class DetailViewModel : PageViewModel
 
     /// <summary>保持头部下沿的输入区域，内容本身透明。</summary>
     public Visibility ScrimVisibility => Show(!HeroCard);
-
-    /// <summary>沉浸模式退役（2026-12-21），原非商店紧凑动作块不再出现。</summary>
-    public Visibility CompactVisibility => Visibility.Collapsed;
-
-    /// <summary>
-    /// 片名那一叠里那排键（<c>DetailPage</c> 标记里的 <c>ColumnActions</c>）显不显 —— 宽版式上它是唯一
-    /// 的一份：2026-09-12 集页先把键搬进这一叠（独立一行要等封面行结束，文字和按键之间空出海报高出来的
-    /// 那一截），2026-09-13 电影、剧、季也搬了进来（「排列在封面右边」），带子底下那一行退役。紧凑版式里
-    /// 它收着，活交给画面底下那一块（<see cref="CompactVisibility"/>）。
-    /// </summary>
-    public Visibility ColumnActionsVisibility => Visibility.Visible;
 
     /// <summary>
     /// 剧名上方那一枚徽标画不画 —— 只问一句：图解出来了没有。

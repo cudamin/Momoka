@@ -40,7 +40,7 @@ internal static class AcrylicControlsTests
             var playbackStyle = Resource(page.Root!.Element(Xaml + "Page.Resources")!, "EgPlayButtonStyle");
             Assert.Equal("{StaticResource DefaultButtonStyle}", (string?)playbackStyle.Attribute("BasedOn"));
             Assert.Equal(Setter(style, "CornerRadius"), Setter(playbackStyle, "CornerRadius"));
-            foreach (var name in new[] { "ColumnPlayButton", "CompactPlayButton", "StickyPlayButton" })
+            foreach (var name in new[] { "ColumnPlayButton", "StickyPlayButton" })
             {
                 var button = Named(page, name);
                 Assert.Equal("{StaticResource EgPlayButtonStyle}", (string?)button.Attribute("Style"));
@@ -513,33 +513,66 @@ internal static class AcrylicControlsTests
             }
         });
 
-        foreach (var name in new[] { "ColumnActions", "CompactBlock" })
-            Test($"详情操作：{name} 四颗键共用灰色背景和平台模板", () =>
+        Test("详情操作：正文和悬浮栏同用播放名称、续播图标、命令与可见性", () =>
+        {
+            var page = Read("Views/DetailPage.xaml");
+            foreach (var prefix in new[] { "Column", "Sticky" })
             {
-                var page = Read("Views/DetailPage.xaml");
-                var actions = Named(page, name).Elements().First(element => element.Name.LocalName == "WrapRow");
-                Assert.False(actions.Elements().Any(element => element.Name.LocalName == "WrapRow.Resources"),
-                    name + " 仍带局部材质字典");
-                var buttons = actions.Elements().Where(element => element.Name.LocalName is "Button" or "ToggleButton").ToArray();
-                // 2026-11-14「把从头开始按钮折叠进更多按钮」之后少一颗，2026-11-19「把沉浸模式中的预告片按钮收进
-                // 更多按钮中」再少一颗，2026-12-29 撤下花絮与特典，2026-12-30 连播收进更多后只留播放、已看、收藏、更多。
-                Assert.Equal(4, buttons.Length, name + " 的动作范围变了（播放、已看、收藏、更多）");
-                Assert.False(buttons.Any(button =>
-                    ((string?)button.Attribute(X + "Name"))?.EndsWith("ExtrasButton", StringComparison.Ordinal) == true),
-                    name + " 仍保留花絮与特典按钮");
-                foreach (var button in buttons)
-                {
-                    var type = button.Name.LocalName;
-                    var styleKey = Reference((string?)button.Attribute("Style"));
-                    var style = Resource(page.Root!.Element(Xaml + "Page.Resources")!, styleKey);
-                    Assert.Equal("{StaticResource Default" + type + "Style}", (string?)style.Attribute("BasedOn"));
-                    Assert.False(style.Descendants(Xaml + "ControlTemplate").Any(), "详情按钮不应重写平台模板");
-                    Assert.Null(Setter(style, "Background"), name + "/" + styleKey + " 仍自设固定背景");
-                }
-                Assert.False(page.Descendants().Any(element =>
-                        (string?)element.Attribute("Source") == "ms-appx:///Theme/ActionButtons.xaml"),
-                    "详情页仍合入按钮亚克力字典");
-            });
+                var button = Named(page, prefix + "PlayButton");
+                Assert.Equal("{x:Bind ViewModel.PlayText, Mode=OneWay}", (string?)button.Attribute("AutomationProperties.Name"));
+                Assert.Equal("{x:Bind ViewModel.PlayText, Mode=OneWay}", (string?)button.Attribute("ToolTipService.ToolTip"));
+                Assert.Equal("{x:Bind ViewModel.PlayCommand}", (string?)button.Attribute("Command"));
+                Assert.Equal("{x:Bind ViewModel.PlayVisibility, Mode=OneWay}", (string?)button.Attribute("Visibility"));
+                Assert.Equal("{x:Bind ViewModel.ResumePlay, Mode=OneWay}", (string?)Named(page, prefix + "ResumeGlyph").Attribute("Visibility"));
+                Assert.Equal("{x:Bind ViewModel.NotResumePlay, Mode=OneWay}", (string?)Named(page, prefix + "PlayGlyph").Attribute("Visibility"));
+            }
+            Assert.Equal("{x:Bind ViewModel.PlayCommand}", (string?)Named(page, "CoverPlayButton").Attribute("Command"));
+        });
+        Test("详情操作：四颗键共用平台模板，紧凑和常规布局只有这一套动作", () =>
+        {
+            const string name = "ColumnActions";
+            var page = Read("Views/DetailPage.xaml");
+            var actions = Named(page, name).Elements().First(element => element.Name.LocalName == "WrapRow");
+            Assert.False(actions.Elements().Any(element => element.Name.LocalName == "WrapRow.Resources"),
+                name + " 仍带局部材质字典");
+            var buttons = actions.Elements().Where(element => element.Name.LocalName is "Button" or "ToggleButton").ToArray();
+            // 2026-11-14「把从头开始按钮折叠进更多按钮」之后少一颗，2026-11-19「把沉浸模式中的预告片按钮收进
+            // 更多按钮中」再少一颗，2026-12-29 撤下花絮与特典，2026-12-30 连播收进更多后只留播放、已看、收藏、更多。
+            Assert.Equal(4, buttons.Length, name + " 的动作范围变了（播放、已看、收藏、更多）");
+            Assert.False(buttons.Any(button =>
+                ((string?)button.Attribute(X + "Name"))?.EndsWith("ExtrasButton", StringComparison.Ordinal) == true),
+                name + " 仍保留花絮与特典按钮");
+            foreach (var button in buttons)
+            {
+                var type = button.Name.LocalName;
+                var styleKey = Reference((string?)button.Attribute("Style"));
+                var style = Resource(page.Root!.Element(Xaml + "Page.Resources")!, styleKey);
+                Assert.Equal("{StaticResource Default" + type + "Style}", (string?)style.Attribute("BasedOn"));
+                Assert.False(style.Descendants(Xaml + "ControlTemplate").Any(), "详情按钮不应重写平台模板");
+                Assert.Null(Setter(style, "Background"), name + "/" + styleKey + " 仍自设固定背景");
+            }
+            Assert.False(page.Descendants().Any(element =>
+                    (string?)element.Attribute("Source") == "ms-appx:///Theme/ActionButtons.xaml"),
+                "详情页仍合入按钮亚克力字典");
+        });
+
+        Test("详情操作：仅保留真实按钮和两组文件选择框，每个动作只绑一次", () =>
+        {
+            var page = Read("Views/DetailPage.xaml");
+            Assert.Null(Named(page, "ColumnActions").Attribute("Visibility"));
+            Assert.False(page.Descendants().Any(element => (string?)element.Attribute(X + "Name") == "CompactBlock"));
+            foreach (var field in new[] { "Watched", "Favorite" })
+            {
+                var command = "{x:Bind ViewModel.Toggle" + field + "Command}";
+                Assert.Equal(Named(page, "Column" + field + "Button"),
+                    page.Descendants().Single(element => (string?)element.Attribute("Command") == command));
+            }
+            Assert.Equal(Named(page, "ColumnMoreButton"),
+                page.Descendants().Single(element => (string?)element.Attribute("Click") == "OnMoreClicked"));
+            foreach (var field in new[] { "Source", "Audio", "Subtitle" })
+                Assert.Equal(Named(page, "Column" + field + "Picker").Attribute("SelectedItem")!.Value,
+                    Named(page, field + "Picker").Attribute("SelectedItem")!.Value);
+        });
 
         Test("详情操作：连播入口已移除，已观看仍保留固定绿色", () =>
         {
@@ -555,8 +588,10 @@ internal static class AcrylicControlsTests
             var code = Source("Views/DetailPage.Appearance.cs");
             Assert.DoesNotContain("PaintContinueInk", code);
             Assert.DoesNotContain("OnContinueToggled", code);
-            Assert.Equal(2, page.Descendants(Xaml + "Ellipse")
-                .Count(shape => (string?)shape.Attribute("Fill") == "{StaticResource EgActionActiveBrush}"));
+            var watched = page.Descendants(Xaml + "Ellipse")
+                .Single(shape => (string?)shape.Attribute("Fill") == "{StaticResource EgActionActiveBrush}");
+            Assert.True(watched.Ancestors().Contains(Named(page, "ColumnWatchedButton")));
+            Assert.Equal("{x:Bind ViewModel.WatchedVisibility, Mode=OneWay}", (string?)watched.Parent!.Attribute("Visibility"));
         });
         Test("按钮亚克力：货架翻页字典的高对比度文字与图标仍跟随系统色", () =>
         {

@@ -514,7 +514,7 @@ internal sealed partial class ShellNavigationProbe
         RequireDetailBackdropFade(page);
         var more = Get<Button>(page, "ColumnMoreButton");
         Require(ReferenceEquals(more.Parent, Get<Grid>(page, "StoreCoverActions")) && PanelVisible(more)
-            && more.IsEnabled && more.IsHitTestVisible && Get<StackPanel>(page, "CompactBlock").Visibility == Visibility.Collapsed,
+            && more.IsEnabled && more.IsHitTestVisible && page.FindName("CompactBlock") is null,
             $"{stage} 封面旁的更多按钮不可用或重复显示了紧凑操作区");
     }
 
@@ -634,7 +634,7 @@ internal sealed partial class ShellNavigationProbe
             .ToArray();
         // 用户新要求的三颗图标键与闭合选择框同底色同圆角，主播放键走主题色面；其余操作与闭合选择框保持原固定面色。
         var coverControls = controls.Where(page.IsStoreCoverAction).ToArray();
-        var plays = controls.Where(control => !page.IsStoreCoverAction(control) && (control.Name is "ColumnPlayButton" or "CompactPlayButton")).ToArray();
+        var plays = controls.Where(control => !page.IsStoreCoverAction(control) && control.Name == "ColumnPlayButton").ToArray();
         var fixedControls = controls.Except(plays).Except(coverControls).ToArray();
         Require(fixedControls.Length > 0, "商店模式夹具没有操作按钮或选择框");
         RequireFixedSurface(fixedControls);

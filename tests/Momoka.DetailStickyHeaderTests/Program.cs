@@ -227,18 +227,18 @@ internal static class Program
             f.Page.Scroll(106.999);
             Assert.False(f.Page.Shown);
         });
-        Test("窄窗单集也按屏上的主播放按钮接手，忽略隐藏的旧动作块", () =>
+        Test("窄窗单集也按屏上的主播放按钮接手，跟随主键实测位置", () =>
         {
             using var f = new Fixture();
             f.Page.Body.ActualWidth = 360;
             f.Page.Scroll(150);
             Assert.True(f.Page.Shown, "窄窗商店布局仍用Column主播放按钮");
-            Assert.Equal(0, f.Page.CompactPlayButton.TransformCalls);
+            Assert.True(f.Page.ColumnPlayButton.TransformCalls > 0);
             f.Page.ViewModel.IsCompact = true;
             f.Page.ViewModel.Notify(nameof(DetailViewModel.IsCompact));
             f.Drain();
-            Assert.True(f.Page.Shown, "紧凑单集不能读已收起的 CompactBlock");
-            Assert.Equal(0, f.Page.CompactPlayButton.TransformCalls);
+            Assert.True(f.Page.Shown, "紧凑单集也应跟随同一主键");
+            Assert.True(f.Page.ColumnPlayButton.TransformCalls > 0);
             f.Page.Scroll(220);
             Assert.True(f.Page.Shown);
         });
@@ -567,7 +567,7 @@ internal static class Program
             f.Page.Scroll(220);
             f.Page.StickyPlayButton.Focus(FocusState.Keyboard);
             f.Page.Scroll(108);
-            Assert.Equal(0, f.Page.CompactPlayButton.FocusCalls);
+            Assert.Equal(1, f.Page.StickyPlayButton.FocusCalls);
             Assert.Equal(1, f.Page.ColumnPlayButton.FocusCalls);
         });
         foreach (var system in new[] { false, true })
@@ -940,24 +940,23 @@ internal static class Program
             Assert.Equal(Visibility.Collapsed, f.Page.StickyHeader.Visibility);
             Assert.Equal(1d, f.Page.ColumnPlayButton.Opacity);
         });
-        Test("切换宽窄主按钮不变，收回还原原属性并保持旧动作块不动", () =>
+        Test("切换宽窄主按钮不变，收回还原原属性且保持同一实例", () =>
         {
             using var f = new Fixture(move: true);
             f.Page.ColumnPlayButton.Opacity = 0.8;
             f.Page.ColumnPlayButton.IsTabStop = false;
-            f.Page.CompactPlayButton.Opacity = 0.7;
-            f.Page.CompactPlayButton.IsHitTestVisible = false;
+            var anchor = f.Page.ColumnPlayButton;
             f.Page.Scroll(240);
             ConnectedAnimationService.Created[^1].Complete();
             f.Page.ViewModel.IsCompact = true;
             f.Page.UpdateHeader();
             Assert.Equal(0d, f.Page.ColumnPlayButton.Opacity);
-            Assert.Equal(0.7, f.Page.CompactPlayButton.Opacity);
+            Assert.True(ReferenceEquals(anchor, f.Page.ColumnPlayButton));
             f.Page.Scroll(0);
             Assert.Equal(0.8, f.Page.ColumnPlayButton.Opacity);
             Assert.False(f.Page.ColumnPlayButton.IsTabStop);
-            Assert.Equal(0.7, f.Page.CompactPlayButton.Opacity);
-            Assert.False(f.Page.CompactPlayButton.IsHitTestVisible);
+            Assert.True(ReferenceEquals(anchor, f.Page.ColumnPlayButton));
+            Assert.True(f.Page.ColumnPlayButton.IsHitTestVisible);
         });
         foreach (var stop in new[] { "离页", "关应用动画", "精简动画", "关系统动画", "播放失效", "改尺寸" })
             Test("返回期间" + stop + "立即恢复正文并清旧快照父层", () =>
@@ -1102,7 +1101,7 @@ internal static class Program
             // 副标题那一行自 2026-11-16 起是悬浮栏自己的资料行（评分／类型／日期／时长），不再是正文的副标题。
             Assert.True(header.Descendants().Any(element => element.Attribute("Text")?.Value == "{x:Bind ViewModel.HeaderFacts, Mode=OneWay}"
                 && element.Attribute("Visibility")?.Value.Contains("HeaderSubtitleVisibility", StringComparison.Ordinal) == true));
-            foreach (var name in new[] { "ColumnPlayButton", "CompactPlayButton", "StickyPlayButton" })
+            foreach (var name in new[] { "ColumnPlayButton", "StickyPlayButton" })
                 Assert.Equal("{x:Bind ViewModel.PlayCommand}", Named(xaml, name).Attribute("Command")?.Value);
         });
         Test("XAML图标播放仍保留实时可访问名称和提示", () =>

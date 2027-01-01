@@ -21,8 +21,14 @@ internal static class PageScrollChromeTests
             foreach (var picker in new[] { "ColumnSourcePicker", "ColumnAudioPicker", "ColumnSubtitlePicker" })
                 Tracks(Named(detail, picker).Parent!, columns: "Auto,*");
             foreach (var id in new[] { "WideResumeProgress", "CompactResumeProgress" })
-                Tracks(detail.Descendants().Single(e => e.Attribute("AutomationProperties.AutomationId")?.Value == id).Parent!,
-                    columns: "*,Auto");
+                Assert.False(detail.Descendants().Any(e => e.Attribute("AutomationProperties.AutomationId")?.Value == id));
+            foreach (var name in new[] { "ColumnPlayButton", "StickyPlayButton" })
+                Assert.True(Named(detail, name).Descendants().Any(e =>
+                    e.Attribute("Text")?.Value == "{x:Bind ViewModel.PlayText, Mode=OneWay}"));
+            var busy = detail.Descendants(detail.Root!.Name.Namespace + "ProgressBar").Single();
+            Assert.Equal("{StaticResource EgActivityBarStyle}", busy.Attribute("Style")?.Value);
+            Assert.Equal("{x:Bind ViewModel.BusyVisibility, Mode=OneWay}", busy.Attribute("Visibility")?.Value);
+            Assert.Equal("True", busy.Attribute("IsIndeterminate")?.Value);
             Tracks(TemplateGrid(Page("PersonPage.xaml"), "emby:PersonCreditRow"), columns: "48,*,Auto");
 
             var player = Page("PlayerPage.xaml");
