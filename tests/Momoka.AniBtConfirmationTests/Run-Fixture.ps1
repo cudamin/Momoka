@@ -75,7 +75,7 @@ if ($Baseline) {
 if (-not $SkipRestore) {
     foreach ($spec in @(
         @('communitytoolkit.mvvm', '8.4.2'),
-        @('microsoft.visualstudio.threading.analyzers', '18.12.1'),
+        @('microsoft.visualstudio.threading.analyzers', '18.13.4'),
         @('microsoft.codeanalysis.bannedapianalyzers', '5.6.0'),
         @('roslynator.analyzers', '5.0.1')
     )) {
