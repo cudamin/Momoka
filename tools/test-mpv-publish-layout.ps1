@@ -43,13 +43,14 @@ function Snapshot([string]$Root) {
 }
 Check 'complete fixed-source synthetic payload' $true
 foreach ($required in @('Momoka.dll', 'Momoka.Core.dll', 'Microsoft.WindowsAppRuntime.Bootstrap.dll')) {
-    Mutate ("missing required assembly $required") (Get-ChildPath $fixture.publish $required) { param($path) Remove-Item -LiteralPath $path } '发布缺少'
+    $missing = if ($required -eq 'Momoka.dll') { '发布验证失败：缺少 应用程序集' } else { '发布缺少' }
+    Mutate ("missing required assembly $required") (Get-ChildPath $fixture.publish $required) { param($path) Remove-Item -LiteralPath $path } $missing
 }
 $mainAssembly=Get-ChildPath $fixture.publish 'Momoka.dll'
 $mainBytes=[IO.File]::ReadAllBytes($mainAssembly)
 try {
     Remove-Item -LiteralPath $mainAssembly
-    Check 'self-contained missing main assembly' $false '发布缺少' -SelfContained
+    Check 'self-contained missing main assembly' $false '发布验证失败：缺少 应用程序集' -SelfContained
 } finally { [IO.File]::WriteAllBytes($mainAssembly,$mainBytes) }
 $solutionPath=Get-ChildPath $fixture.repository 'Momoka.sln'
 $solutionCases=@(
@@ -100,16 +101,16 @@ try {
     Mutate 'normal source still binds trusted native DLL bytes' (Get-ChildPath $fixture.publish 'Microsoft.WindowsAppRuntime.Bootstrap.dll') {
         param($target);$b=[IO.File]::ReadAllBytes($target);$b[0]=$b[0]-bxor 1;[IO.File]::WriteAllBytes($target,$b)
     } '字节'
-    $restored=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.7.0/runtimes/win-x64/native/Microsoft.WindowsAppRuntime.Bootstrap.dll'
+    $restored=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.7.2/runtimes/win-x64/native/Microsoft.WindowsAppRuntime.Bootstrap.dll'
     Mutate 'normal source still compares extraction to pinned ZIP entry' $restored {
         param($target);$b=[IO.File]::ReadAllBytes($target);$b[0]=$b[0]-bxor 1;[IO.File]::WriteAllBytes($target,$b)
     } '固定归档'
-    $archive=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.7.0/microsoft.windowsappsdk.foundation.2.7.0.nupkg'
+    $archive=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.7.2/microsoft.windowsappsdk.foundation.2.7.2.nupkg'
     Mutate 'normal source missing local archive fails offline without fallback' $archive {param($target);Remove-Item -LiteralPath $target} '归档缺失'
     Mutate 'normal source corrupt archive rejected by SHA512' $archive {
         param($target);$b=[IO.File]::ReadAllBytes($target);$b[0]=$b[0]-bxor 1;[IO.File]::WriteAllBytes($target,$b)
     } '归档'
-    $nativeMetadata=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.7.0/.nupkg.metadata'
+    $nativeMetadata=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.7.2/.nupkg.metadata'
     Mutate 'normal source changed contentHash rejected against pinned restore' $nativeMetadata {
         param($target);$m=Get-Content -LiteralPath $target -Raw|ConvertFrom-Json;$m.contentHash='invalid';[IO.File]::WriteAllText($target,($m|ConvertTo-Json))
     } 'restore'

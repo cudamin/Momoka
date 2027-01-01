@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 WORKFLOW = ".github/workflows/windows-ci.yml"
@@ -67,12 +68,32 @@ def _validate(text: str) -> None:
                 raise ValueError(f"{WORKFLOW} / {job}: 请恢复无条件执行并检查退出码的 pwsh 步骤 {command}")
 
 
+def _check_runtime(root: Path, workflow: str) -> None:
+    def components(project: str) -> dict[str, str]:
+        return {ref.attrib["Include"]: ref.attrib["Version"]
+                for ref in ET.parse(root / project).iter("PackageReference")
+                if ref.get("Include", "").startswith("Microsoft.WindowsAppSDK.")}
+
+    shell = components("src/Momoka.Shell/Momoka.Shell.csproj")
+    notification = components("tests/Momoka.SystemNotificationTests/Momoka.SystemNotificationTests.csproj")
+    version = shell["Microsoft.WindowsAppSDK.Base"]
+    for suffix in ("Base", "Foundation", "InteractiveExperiences", "Runtime"):
+        name = f"Microsoft.WindowsAppSDK.{suffix}"
+        if notification.get(name) != shell[name]:
+            raise ValueError(f"通知专项与 Shell 的 {name} 版本不一致")
+    line = version.rsplit(".", 1)[0]
+    url = f"https://aka.ms/windowsappsdk/{line}/{version}/windowsappruntimeinstall-x64.exe"
+    if f"-ge [version]'{version}.0'" not in workflow or f"Invoke-WebRequest -Uri '{url}'" not in workflow:
+        raise ValueError(f"Windows CI 必须准备 Shell 对应的 Windows App Runtime {version}")
+
+
 def validate_ci(root: Path, *, self_test: bool = False) -> int:
     path = root / WORKFLOW
     if not path.is_file():
         raise ValueError(f"请恢复 {WORKFLOW} 及 quality、offline-regressions 作业")
     text = path.read_text(encoding="utf-8-sig")
     _validate(text)
+    _check_runtime(root, text)
     if not self_test:
         return 0
     mutations = [(command + "\n", "# " + command + "\n") for command in (*QUALITY, OFFLINE, FIXTURES)]
@@ -96,4 +117,10 @@ def validate_ci(root: Path, *, self_test: bool = False) -> int:
         except ValueError:
             continue
         raise AssertionError(f"{WORKFLOW}: 未拦截失效的 CI 入口 {old!r}")
-    return len(mutations)
+    for token in ("-ge [version]", "Invoke-WebRequest -Uri"):
+        try:
+            _check_runtime(root, text.replace(token, ""))
+        except ValueError:
+            continue
+        raise AssertionError(f"{WORKFLOW}: 未拦截失效的 Windows App Runtime 配置 {token}")
+    return len(mutations) + 2

@@ -158,14 +158,14 @@
       identities in tools/mpv-payload-fixture.ps1 and the tools/test-*.ps1 that name Foundation's path;
       CI does not run those tool tests, so run them by hand after a bump.
     -->
-    <PackageReference Include="Microsoft.WindowsAppSDK.Base" Version="2.7.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Base" Version="2.7.2" />
     <!-- GeneratePathProperty on the three packages that carry a framework .pri: the injection target
          below needs their on-disk roots to find the files. See that target for the whole story. -->
-    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.0" GeneratePathProperty="true" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.7.0" GeneratePathProperty="true" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" GeneratePathProperty="true" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.7.0" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="[2.7.0]" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.2" GeneratePathProperty="true" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.7.2" GeneratePathProperty="true" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" GeneratePathProperty="true" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="[2.7.2]" />
     <!-- MVVM, source-generated. The pages bind to view models rather than reaching for named XAML
          elements, and this package is what makes that cheap enough to be worth doing everywhere:
          [ObservableProperty] on a partial property writes the backing field, the setter and the
