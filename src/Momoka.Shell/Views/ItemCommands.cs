@@ -417,36 +417,9 @@ internal static partial class ItemCommands
 
         // 详情页的播放操作保留用户选择的版本、音轨和字幕。
         if (restart is not null)
-        {
-            var entry = new MenuFlyoutItem
-            {
-                Style = (Style)Application.Current.Resources["EgPanelMenuItemStyle"],
-                Text = UiText.Translate("从头开始"),
-                Icon = new FontIcon { Glyph = "\uE892" }
-            };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(entry, "DetailRestartMenuItem");
-            entry.Click += (_, _) =>
-            {
-                if (canContinue?.Invoke() != false) restart();
-            };
-            rows.Add(entry);
-        }
-
+            rows.Add(Entry(UiText.Translate("从头开始"), "DetailRestartMenuItem", "\uE892", restart, canContinue));
         if (trailer is not null)
-        {
-            var entry = new MenuFlyoutItem
-            {
-                Style = (Style)Application.Current.Resources["EgPanelMenuItemStyle"],
-                Text = UiText.Translate("预告片"),
-                Icon = new FontIcon { Glyph = "\uE786" }
-            };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(entry, "DetailTrailerMenuItem");
-            entry.Click += (_, _) =>
-            {
-                if (canContinue?.Invoke() != false) trailer();
-            };
-            rows.Add(entry);
-        }
+            rows.Add(Entry(UiText.Translate("预告片"), "DetailTrailerMenuItem", "\uE786", trailer, canContinue));
 
         // 过滤不可用命令后，等下一组有可见操作才插线。详情独有的播放行也可能独立成组。
         var separator = rows.Count > 0 && display.Count > 0 && display[0].Command is not
@@ -464,18 +437,7 @@ internal static partial class ItemCommands
             separator = false;
             if (row.IsMultiSelect)
             {
-                var selection = new MenuFlyoutItem
-                {
-                    Style = (Style)Application.Current.Resources["EgPanelMenuItemStyle"],
-                    Text = row.Label,
-                    Icon = new FontIcon { Glyph = "\uE762" }
-                };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(selection, "LibrarySelectItem");
-                selection.Click += (_, _) =>
-                {
-                    if (canContinue?.Invoke() != false) select?.Invoke(card)?.Invoke();
-                };
-                rows.Add(selection);
+                rows.Add(Entry(row.Label, "LibrarySelectItem", "\uE762", () => select?.Invoke(card)?.Invoke(), canContinue));
                 continue;
             }
 
@@ -488,7 +450,7 @@ internal static partial class ItemCommands
             }));
         }
 
-        AddQueueRows(rows, shell, card, canContinue);
+        AddQueueRows(rows, shell, canContinue);
         card.SetMenuAvailability(rows.Count > 0);
         return rows;
     }
@@ -534,7 +496,10 @@ internal static partial class ItemCommands
     private static MenuFlyoutItemBase BuildEntry(ItemMenuEntry row, Action<ItemCommand> invoke)
     {
         if (row.Children is not { } children)
-            return Entry(row.Label, row.Command!.Value, () => invoke(row.Command.Value));
+        {
+            var command = row.Command!.Value;
+            return Entry(UiText.Translate(row.Label), "Item" + command, Glyph.Of(command), () => invoke(command), null, command);
+        }
         var submenu = new MenuFlyoutSubItem
         {
             Style = (Style)Application.Current.Resources["EgPanelSubMenuItemStyle"],
@@ -971,18 +936,22 @@ internal static partial class ItemCommands
     /// 菜单上的一行。<c>Tag</c> 上带着它是哪一条命令 —— 自检靠它认出搭出来的这一行是不是该在的那一行，见
     /// <see cref="Build"/>。
     /// </summary>
-    private static MenuFlyoutItem Entry(string text, ItemCommand command, Action invoke)
+    private static MenuFlyoutItem Entry(string text, string id, string glyph, Action invoke, Func<bool>? canContinue,
+        ItemCommand? command = null)
     {
         var entry = new MenuFlyoutItem
         {
             Style = (Style)Application.Current.Resources["EgPanelMenuItemStyle"],
-            Text = UiText.Translate(text),
-            Icon = new FontIcon { Glyph = Glyph.Of(command) },
+            Text = text,
+            Icon = new FontIcon { Glyph = glyph },
             Tag = command
         };
 
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(entry, "Item" + command);
-        entry.Click += (_, _) => invoke();
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(entry, id);
+        entry.Click += (_, _) =>
+        {
+            if (canContinue?.Invoke() != false) invoke();
+        };
         return entry;
     }
 

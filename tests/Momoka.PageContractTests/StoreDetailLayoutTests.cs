@@ -518,7 +518,7 @@ internal static class StoreDetailLayoutTests
             var code = Source("Views/DetailPage.xaml.cs");
             Assert.Contains("restart: ViewModel.RestartVisibility == Visibility.Visible", code);
             var commands = Source("Views/ItemCommands.cs");
-            Assert.Contains("Text = UiText.Translate(\"从头开始\")", commands);
+            Assert.Contains("Entry(UiText.Translate(\"从头开始\"), \"DetailRestartMenuItem\", \"\\uE892\", restart, canContinue)", commands);
             var restart = commands.IndexOf("DetailRestartMenuItem", StringComparison.Ordinal);
             var trailer = commands.IndexOf("DetailTrailerMenuItem", StringComparison.Ordinal);
             Assert.True(restart >= 0 && restart < trailer, "从头开始应排在预告片前面");

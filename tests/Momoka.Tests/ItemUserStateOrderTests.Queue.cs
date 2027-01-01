@@ -144,6 +144,35 @@ internal static partial class ItemUserStateOrderTests
             Assert.True(ReferenceEquals(f.Card.Item, f.Shell.Queued[0].Item), "card's bound identity passed unchanged");
             Assert.Equal(0, f.Handler.Count, "current queue does not write a server playlist");
         });
+        Case("恢复队列只在末尾出现一组，点击重查可恢复状态，关闭后忽略全部旧操作", async () =>
+        {
+            await using var f = new ItemUserStateFixture();
+            f.Shell.HasPendingVideoQueue = true;
+            f.Shell.CanResumeVideoQueue = true;
+            var menu = ItemCommands.Show(f.Session, f.Shell, f.Owner, f.Card, null);
+            var group = (MenuFlyoutSubItem)menu.Items[^1];
+            Assert.Equal(("本次播放队列", "SessionVideoQueue", "\uE142"), (group.Text, group.AutomationId, group.Icon!.Glyph));
+            Assert.True(menu.Items[^2] is MenuFlyoutSeparator);
+            Assert.Equal(2, group.Items.Count);
+            var resume = (MenuFlyoutItem)group.Items[0];
+            var clear = (MenuFlyoutItem)group.Items[1];
+            Assert.Equal(("继续本次队列", "ResumeVideoQueue", "\uE768"), (resume.Text, resume.AutomationId, resume.Icon!.Glyph));
+            Assert.Equal(("清空待播项", "ClearVideoQueue", "\uE711"), (clear.Text, clear.AutomationId, clear.Icon!.Glyph));
+            Assert.True(resume.Tag is null && clear.Tag is null);
+            Assert.True(ReferenceEquals(resume.Style, Microsoft.UI.Xaml.Application.Current.Resources["EgPanelMenuItemStyle"]));
+            Assert.True(ReferenceEquals(resume.Style, clear.Style));
+            f.Shell.CanResumeVideoQueue = false;
+            resume.ClickForFixture();
+            Assert.Equal(0, f.Shell.QueueResumes);
+            f.Shell.QueueChangedForFixture();
+            var reduced = (MenuFlyoutSubItem)menu.Items[^1];
+            Assert.Equal("ClearVideoQueue", reduced.Items.Single().AutomationId);
+            menu.Hide();
+            f.Shell.CanResumeVideoQueue = true;
+            resume.ClickForFixture();
+            clear.ClickForFixture();
+            Assert.Equal((0, 0, 0), (f.Shell.QueueResumes, f.Shell.QueueClears, f.Handler.Count));
+        });
         Case("batch5 actual card menu closes stale action and restores queue recovery", async () =>
         {
             await using var f = new ItemUserStateFixture();

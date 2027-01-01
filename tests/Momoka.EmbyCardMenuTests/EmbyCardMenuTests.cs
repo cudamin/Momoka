@@ -164,6 +164,9 @@ internal static class EmbyCardMenuTests
 
             var row = menu.Items.OfType<MenuFlyoutItem>().Single(entry => entry.Text == "多选");
             Assert.Equal("LibrarySelectItem", AutomationProperties.GetAutomationId(row));
+            Assert.Equal("\uE762", row.Icon!.Glyph);
+            Assert.Null(row.Tag);
+            Assert.True(ReferenceEquals(row.Style, Application.Current.Resources["EgPanelMenuItemStyle"]));
             row.ClickForFixture();
             Assert.Equal(1, picked);
         });
