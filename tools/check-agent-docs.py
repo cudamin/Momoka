@@ -453,7 +453,7 @@ def self_test() -> int:
             raise AssertionError("进展归档接受了无效月份")
         invalid_month.rename(volume)
 
-        for example in (rule_link + "\n" + rule_heading, rule_heading + "## 按任务选用技能\n" + rule_link,
+        for example in (rule_link + "\n" + rule_heading, rule_heading + "## 其他\n" + rule_link,
                         rule_heading + "docs/rules/rule.md", rule_heading + "[x](docs/rules/rule.md.bak)",
                         rule_heading + "[x](docs/rules/rule.md#missing)", rule_heading + "!" + rule_link,
                         rule_heading + "~~~\n" + rule_link + "\n~~~", rule_heading + "<!--" + rule_link + "-->"):

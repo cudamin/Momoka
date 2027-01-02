@@ -18,6 +18,7 @@ from urllib.parse import unquote
 from doc_links import headings, links, manual_only, reference_links
 
 SKILL_LINK = re.compile(r"\.claude/skills/([^/()]+)/SKILL\.md")
+RULE_SECTION = "按改动内容查阅规则"
 SCHEMES = ("http://", "https://", "mailto:", "computer:", "file:")
 # 本机绝对路径（`C:/...`、`C:\...`、UNC `\\server\share`）只在本机作为证据存在；
 # 它们既不是仓库内的相对链接，也不该在 CI 或其他机器上被要求存在。
@@ -43,16 +44,16 @@ def check_skill_index(root: Path) -> list[str]:
     manual = {name for name, path in skills.items() if manual_only(path.read_text(encoding="utf-8-sig"))}
     actual = skills.keys() - manual
     if not policy.is_file():
-        return ["CLAUDE.md: restore the 按任务选用技能 index"] if actual else []
-    indexed = {match[1] for path in reference_links(policy, "按任务选用技能")
+        return [f"CLAUDE.md: restore the {RULE_SECTION} index"] if actual else []
+    indexed = {match[1] for path in reference_links(policy, RULE_SECTION)
                if (match := SKILL_LINK.fullmatch(path))}
     return [
-        f"CLAUDE.md: skill index missing {name}, add [{name}](.claude/skills/{name}/SKILL.md) under 按任务选用技能"
+        f"CLAUDE.md: skill index missing {name}, add [{name}](.claude/skills/{name}/SKILL.md) under {RULE_SECTION}"
         for name in sorted(actual - indexed)
     ] + [
         f"CLAUDE.md: skill index names missing skill {name}" for name in sorted(indexed - skills.keys())
     ] + [
-        f"CLAUDE.md: remove manual-only skill {name} from 按任务选用技能" for name in sorted(indexed & manual)
+        f"CLAUDE.md: remove manual-only skill {name} from {RULE_SECTION}" for name in sorted(indexed & manual)
     ]
 
 
@@ -102,7 +103,7 @@ def self_test() -> int:
         if not check_skill_index(root):
             raise AssertionError("skill without CLAUDE.md was accepted")
         policy = root / "CLAUDE.md"
-        section = "## 按任务选用技能\n\n"
+        section = f"## {RULE_SECTION}\n\n"
         link = "[alpha](.claude/skills/alpha/SKILL.md)"
         manual = root / ".claude/skills/momoka-release/SKILL.md"
         manual.parent.mkdir()

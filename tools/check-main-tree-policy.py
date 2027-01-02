@@ -86,8 +86,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("测试入口", "预期", "实际命令", "未执行", "不适用", "缺少必需实证标为未验证", "阻碍和补验入口",
              "未编写、未执行、跳过或失败都阻断交付"),
         ),
-        "按任务选用技能": (
-            ("docs/guides/README.md",),
+        "按改动内容查阅规则": (
             ("交付回复用简体中文", "实际通过、失败或待验", "不贴代码"),
         ),
     },
@@ -333,7 +332,6 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     AGENTS: (
         (POLICY, "按改动内容查阅规则"),
-        (POLICY, "按任务选用技能"),
     ),
     PULL_REQUEST_TEMPLATE: (
         (POLICY, "每次修改的测试与交付"),
@@ -883,6 +881,8 @@ def validate(texts: dict[str, str]) -> None:
         raise ValueError(f"{AGENTS}: link to [{POLICY}]({POLICY}) before the topic indexes")
     if "#用户自行验收" not in link_targets(texts[POLICY], "每次修改的测试与交付"):
         raise ValueError(f"{POLICY}: link to [用户自行验收](#用户自行验收) from 每次修改的测试与交付")
+    if "docs/guides/README.md" not in link_targets(texts[POLICY], "按改动内容查阅规则"):
+        raise ValueError(f"{POLICY}: link to [开发专题索引](docs/guides/README.md) from 按改动内容查阅规则")
     agents_non_empty = [line for line in texts[AGENTS].splitlines() if line.strip()]
     if len(agents_non_empty) > 15:
         raise ValueError(f"AGENTS.md must remain a thin router (<= 15 non-empty lines, got {len(agents_non_empty)})")
@@ -1219,11 +1219,12 @@ def self_test(texts: dict[str, str]) -> int:
             old = f"{relpath(owner, dirname(name))}#{anchor}"
             must_reject(name, old, old.replace(Path(owner).name, "README.md"))
 
-    for route in ("CLAUDE.md", "CLAUDE.md#按改动内容查阅规则", "CLAUDE.md#按任务选用技能"):
+    for route in ("CLAUDE.md", "CLAUDE.md#按改动内容查阅规则"):
         link = re.search(rf"\[[^\]]+\]\({re.escape(route)}\)", texts[AGENTS])[0]
         for invalid in ("!" + link, f"[]({route})", f"`{link}`"):
             must_reject(AGENTS, link, invalid)
 
+    must_reject(POLICY, "[开发专题索引](docs/guides/README.md)", "`[开发专题索引](docs/guides/README.md)`")
     must_reject(RELEASE, "disable-model-invocation: true", "disable-model-invocation: false")
     must_reject(RELEASE_UI, "allow_implicit_invocation: false", "allow_implicit_invocation: true")
     release_sections = sections(prose_lines(texts[RELEASE]))
