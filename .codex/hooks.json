@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$(git rev-parse --show-toplevel)/tools/winui_prompt.py\"",
+            "commandWindows": "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -Command \"py -3 -I (Join-Path (git rev-parse --show-toplevel) 'tools/winui_prompt.py')\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
