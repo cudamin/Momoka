@@ -16,6 +16,8 @@ internal static partial class AnimatedPosterTests
 {
     private static void RegisterComposition()
     {
+        RegisterSixFrameComposition();
+
         Test("合成条带逐行保留原像素和边缘，裁填与位图相同，按显式当前帧交接", () =>
         {
             ResetComposition();
@@ -51,7 +53,7 @@ internal static partial class AnimatedPosterTests
             using var fixture = Composing();
             var bitmap = fixture.Surface();
             var painted = fixture.Animation.PaintedFrames;
-            fixture.Ui.Until(() => fixture.Animation.CompositionFrames >= 4 && CurrentFrame(fixture) == 0, "合成未推进到中间帧");
+            fixture.Ui.Until(() => fixture.Animation.CompositionFrames >= 4 && CurrentFrame(fixture) == 0, "合成未回到首帧");
             Assert.Equal(painted, fixture.Animation.PaintedFrames);
             Assert.Equal(2, fixture.Animation.DecodedFrames);
             Assert.Equal(1, Microsoft.UI.Xaml.Media.CompositionTarget.Subscriptions, "仍需原 UI 帧预约，不能宣称已去除");
@@ -75,11 +77,11 @@ internal static partial class AnimatedPosterTests
             CompositionReleased();
         });
 
-        Test("合成开关热切交还最后提交的中间帧，重新启用保留位图与首帧身份", () =>
+        Test("合成开关热切交还循环后的首帧，重新启用保留位图与首帧身份", () =>
         {
             using var fixture = Composing();
             var bitmap = fixture.Surface();
-            fixture.Ui.Until(() => fixture.Animation.CompositionFrames >= 4 && CurrentFrame(fixture) == 0, "合成没有回到首个中间帧");
+            fixture.Ui.Until(() => fixture.Animation.CompositionFrames >= 4 && CurrentFrame(fixture) == 0, "合成没有回到首帧");
             var painted = fixture.Animation.PaintedFrames;
             var first = fixture.Animation.FirstPaintedAt;
             HomeMotion.SetAcceleration(false);
@@ -297,6 +299,156 @@ internal static partial class AnimatedPosterTests
             ElementCompositionPreview.SetElementChildVisual(fixture.Image, null);
             CompositionReleased();
         });
+    }
+
+    private static void RegisterSixFrameComposition()
+    {
+        const int width = 160, height = 240, count = 6;
+        const long bitmapBytes = 4L * width * height * (count + 1);
+        const long layerBytes = 4L * (54 + 4 * width * (height + 2) * count);
+
+        foreach (var action in new[] { "Preference", "Navigation", "Rejected" })
+            Test($"六帧海报缩放后从第三帧交接，逐像素核对原帧和后续帧，{action}", () =>
+            {
+                ResetComposition();
+                using var fixture = new Fixture(withArrival: false);
+                var frames = Start(fixture);
+                var bitmap = fixture.Surface();
+                var animation = fixture.Animation;
+                var first = animation.FirstPaintedAt;
+                // 首轮末帧建层，此后依次提交第 1、2、3 帧。底图仍是第 6 帧，误用它也要报错。
+                fixture.Ui.Until(() => animation.CompositionFrames >= 4, "没有提交第三帧");
+                Assert.True(bitmap.PixelBuffer.Bytes.SequenceEqual(frames[5].Pixels));
+                var host = CheckStrip(2);
+                var clip = (InsetClip)host.Clip!;
+                fixture.Image.Resize(160, 120);
+                Assert.Equal((0f, 0f, 60f, 60f), (clip.LeftInset, clip.RightInset, clip.TopInset, clip.BottomInset));
+                fixture.Image.Resize(80, 240);
+                Assert.Equal((40f, 40f, 0f, 0f), (clip.LeftInset, clip.RightInset, clip.TopInset, clip.BottomInset));
+                Assert.True(ReferenceEquals(host, CheckStrip(2)));
+                var paints = bitmap.PaintedPixels.Count;
+                Action? release = null;
+                if (action == "Rejected")
+                {
+                    Visual.RejectOffset = true;
+                    try { fixture.Ui.Until(() => animation.CompositionFallback is not null, "位移失败未回退"); }
+                    finally { Visual.RejectOffset = false; }
+                }
+                else
+                {
+                    if (action == "Navigation") release = animation.RetainFrame();
+                    else HomeMotion.SetAcceleration(false);
+                    Assert.Equal(paints + 1, bitmap.PaintedPixels.Count);
+                    Assert.True(bitmap.PixelBuffer.Bytes.SequenceEqual(frames[2].Pixels));
+                    fixture.Ui.Until(() => bitmap.PaintedPixels.Count >= paints + 2, "交接后位图未更新");
+                }
+                Assert.Equal(action, animation.CompositionEnd);
+                Assert.Equal("WriteableBitmap", animation.ActualPath);
+                Assert.Null(animation.FallbackReason);
+                Assert.Null(ElementCompositionPreview.GetElementChildVisual(fixture.Image));
+                Assert.Equal(bitmapBytes, animation.ReservedBytes);
+                Assert.True(bitmap.PixelBuffer.Bytes.SequenceEqual(frames[3].Pixels));
+                Assert.Equal(paints + (action == "Rejected" ? 1 : 2), bitmap.PaintedPixels.Count);
+                if (action == "Preference") HomeMotion.SetAcceleration(true);
+                release?.Invoke();
+                fixture.Ui.Until(() => bitmap.PaintedPixels.Count >= paints + (action == "Rejected" ? 2 : 3), "第五帧未显示");
+                Assert.True(bitmap.PixelBuffer.Bytes.SequenceEqual(frames[4].Pixels));
+                if (action == "Rejected") Assert.Equal("WriteableBitmap", animation.ActualPath);
+                else CheckStrip(4);
+                Assert.True(ReferenceEquals(bitmap, fixture.Image.Source));
+                Assert.Equal(first, animation.FirstPaintedAt);
+                Assert.Equal(count, animation.DecodedFrames);
+                fixture.OutOfView();
+                Released(fixture);
+                CompositionReleased();
+
+                ContainerVisual CheckStrip(int index)
+                {
+                    var visual = (ContainerVisual)ElementCompositionPreview.GetElementChildVisual(fixture.Image)!;
+                    var offset = 1 + index * (height + 2);
+                    Assert.Equal(-(float)offset, visual.Children.Values.Single().Offset.Y);
+                    var bytes = LoadedImageSurface.Created.Last().Bytes;
+                    Assert.True(bytes.AsSpan(54 + offset * width * 4, width * height * 4).SequenceEqual(frames[index].Pixels));
+                    Assert.Equal(bitmapBytes + layerBytes, animation.ReservedBytes);
+                    return visual;
+                }
+            });
+
+        foreach (var shortage in new[] { 0, 1 })
+            Test($"六帧独立缓存已满一轮，合成预算差 {shortage} 字节时不抢占位图或排队", () =>
+            {
+                ResetComposition();
+                using var fixture = new Fixture(withArrival: false);
+                var budget = (AnimationSurfaceBudget)typeof(AnimatedPoster).GetField("CardSurfaces",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+                using var fill = budget.TryReserve(192L * 1024 * 1024 - bitmapBytes - layerBytes + shortage);
+                Assert.NotNull(fill);
+                var frames = Start(fixture);
+                var bitmap = fixture.Surface();
+                var animation = fixture.Animation;
+                fixture.Ui.Until(() => animation.CompositionStarts > 0 || animation.CompositionFallback is not null, "预算判断无结果");
+                Assert.Equal(shortage == 0 ? "Composition" : "WriteableBitmap", animation.ActualPath);
+                Assert.Equal(shortage == 0 ? null : "Budget", animation.CompositionFallback);
+                Assert.Null(animation.FallbackReason);
+                Assert.Equal(bitmapBytes + (shortage == 0 ? layerBytes : 0), animation.ReservedBytes);
+                fill!.Dispose();
+                if (shortage != 0)
+                {
+                    fixture.Ui.Until(() => bitmap.PaintedPixels.Count >= count + 2, "预算不足后未继续循环");
+                    Assert.True(bitmap.PixelBuffer.Bytes.SequenceEqual(frames[1].Pixels));
+                    Assert.Equal(0, LoadedImageSurface.Created.Count);
+                    Assert.Equal(count, animation.DecodedFrames);
+                    fixture.OutOfView();
+                    Released(fixture);
+                    fixture.InView();
+                    fixture.Ui.Until(() => animation.CompositionStarts == 1, "重新入屏后未恢复合成");
+                    Assert.Null(animation.CompositionFallback);
+                }
+                fixture.OutOfView();
+                Released(fixture);
+                CompositionReleased();
+            });
+
+        foreach (var material in new[] { "末像素半透明", "末帧时长不同" })
+            Test($"六帧合成检查整轮素材，{material}时逐帧位图继续复用", () =>
+            {
+                ResetComposition();
+                using var fixture = new Fixture(withArrival: false);
+                var frames = Start(fixture, material);
+                var bitmap = fixture.Surface();
+                fixture.Ui.Until(() => bitmap.PaintedPixels.Count >= count + 1, "回退后未循环");
+                Assert.Equal("TimingOrAlpha", fixture.Animation.CompositionFallback);
+                Assert.Equal("WriteableBitmap", fixture.Animation.ActualPath);
+                Assert.Null(fixture.Animation.FallbackReason);
+                Assert.Equal(0, LoadedImageSurface.Created.Count);
+                Assert.Equal(count, fixture.Animation.DecodedFrames);
+                Assert.True(bitmap.PaintedPixels.Take(count + 1).SequenceEqual(frames.Select(frame => frame.Pixels[0]).Append(frames[0].Pixels[0])));
+                fixture.OutOfView();
+                Released(fixture);
+            });
+
+        static AnimatedPngFrame[] Start(Fixture fixture, string? material = null)
+        {
+            var frames = Enumerable.Range(1, count).Select(index =>
+            {
+                var pixels = new byte[width * height * 4];
+                for (var i = 0; i < pixels.Length; i += 4)
+                {
+                    pixels[i] = (byte)index;
+                    pixels[i + 1] = (byte)(i / 4 % width);
+                    pixels[i + 2] = (byte)(i / 4 / width);
+                    pixels[i + 3] = 255;
+                }
+                return new AnimatedPngFrame(pixels, TimeSpan.FromMilliseconds(50));
+            }).ToArray();
+            if (material == "末像素半透明") frames[^1].Pixels[^1] = 254;
+            if (material == "末帧时长不同") frames[^1] = frames[^1] with { Delay = TimeSpan.FromMilliseconds(51) };
+            AnimatedPngFrames.Decode = (_, _) => Task.FromResult<AnimatedPngFrames?>(new(width, height, 0, frames) { IndependentFrames = true });
+            HomeMotion.SetAcceleration(true);
+            fixture.Image.Source = fixture.Original();
+            fixture.InView();
+            return frames;
+        }
     }
 
     private static Fixture Composing()
