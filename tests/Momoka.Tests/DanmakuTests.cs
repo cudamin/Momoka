@@ -898,22 +898,21 @@ internal static class DanmakuTests
         Test("弹幕说明涵盖全剧目录、跨平台零条恢复、回执与手动入口", () =>
         {
             var root = RepositoryRoot();
-            // 2026-12-10：`.agents/skills` 的分叉副本已删除，技能文档只认 `.claude/skills` 这一份。
             Assert.False(Directory.Exists(Path.Combine(root, ".agents", "skills")),
-                "技能文档出现第二份副本：`.claude/skills` 才是唯一来源");
-            var skillPath = Path.Combine(root, ".claude", "skills", "momoka-danmaku", "SKILL.md");
-            var skill = File.ReadAllText(skillPath);
-            Assert.Contains("SameWork` 先核对显式季标记，再清理括号标签", skill);
-            Assert.Contains("全剧目录", skill);
-            Assert.Contains("明确集号", skill);
-            Assert.Contains("零条图层回执", skill);
-            Assert.Contains("候选年份优先取作品标题括号内的年份", skill);
-            Assert.Contains("季条目正式标题可确认未写季号的续季候选", skill);
-            Assert.Contains("候选显式写出错误季号时必须拒绝", skill);
-            Assert.Contains("年、月、日三格", skill);
-            Assert.Contains("自动填充", skill);
-            Assert.Contains("`autofill` 只写入三格草稿", skill);
-            Assert.Contains("只写日志，不弹通知", skill);
+                "请勿在 .agents/skills 创建副本，弹幕资料统一维护在 docs/guides/danmaku");
+            var guidePath = Path.Combine(root, "docs", "guides", "danmaku", "README.md");
+            var guide = File.ReadAllText(guidePath);
+            Assert.Contains("SameWork` 先核对显式季标记，再清理括号标签", guide);
+            Assert.Contains("全剧目录", guide);
+            Assert.Contains("明确集号", guide);
+            Assert.Contains("零条图层回执", guide);
+            Assert.Contains("候选年份优先取作品标题括号内的年份", guide);
+            Assert.Contains("季条目正式标题可确认未写季号的续季候选", guide);
+            Assert.Contains("候选显式写出错误季号时必须拒绝", guide);
+            Assert.Contains("年、月、日三格", guide);
+            Assert.Contains("自动填充", guide);
+            Assert.Contains("`autofill` 只写入三格草稿", guide);
+            Assert.Contains("只写日志，不弹通知", guide);
 
             var featureDocs = File.ReadAllText(Path.Combine(root, "docs", "弹幕与快捷键.md"));
             Assert.True(featureDocs.Contains("候选明确写了错误季号时仍会拒绝", StringComparison.Ordinal));

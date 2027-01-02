@@ -50,13 +50,13 @@ def desktop_lock():
 class Options(unittest.TestCase):
     def test_documented_entry_and_options(self):
         guide = (ROOT / "docs/开发与验证.md").read_text(encoding="utf-8")
-        skill = (ROOT / ".claude/skills/momoka-verification/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("docs/开发与验证.md#单窗口录屏", skill)
+        verification = (ROOT / "docs/guides/verification/README.md").read_text(encoding="utf-8")
+        self.assertIn("../../开发与验证.md#单窗口录屏", verification)
         section = guide.split("### 单窗口录屏\n", 1)[1].split("\n##", 1)[0]
         for marker in ("-Action Record -Run", recorder.BUILD + ".7z", "artifacts/verification/",
                        "py tools/test_record_window.py", "-WindowHandle", "-Seconds", "-Fps"):
             self.assertIn(marker, section)
-        self.assertIn("-Action Record -Run", skill)
+        self.assertIn("-Action Record -Run", verification)
         self.assertNotIn("双击", section)
 
     def test_invalid_capture_limits(self):

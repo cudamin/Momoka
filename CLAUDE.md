@@ -38,14 +38,8 @@
 通用技能与本项目规则冲突时，遵循本项目规则。
 
 - 明确要求「跑日常维护」或同义操作时，直接按[日常维护流程](.claude/skills/momoka-release/SKILL.md#日常维护)执行。该运行指令授权将本轮维护范围内通过适用提交检查的变更推送到 GitHub。
-- 版本打包和 GitHub／微软商店交付读 [Momoka 打包与发布](.claude/skills/momoka-release/SKILL.md)；全项目代码审查、分区续审与集中修复读 [全项目代码审查](.claude/skills/momoka-project-code-review/SKILL.md)。
-- C# / XAML 修改、审查或规划先读 [WinUI Shell](.claude/skills/momoka-winui-shell/SKILL.md)。
+- 版本打包和 GitHub／微软商店交付读 [Momoka 打包与发布](.claude/skills/momoka-release/SKILL.md)。
 - WinUI 3 / Windows App SDK 环境、结构、界面、窗口、无障碍、性能和部署，另查用户级技能目录的通用技能 `winui-app`，不绑定特定切换器路径。
-- 服务协议按来源读 [Emby](.claude/skills/momoka-emby-api/SKILL.md)、[Jellyfin](.claude/skills/momoka-jellyfin-api/SKILL.md)、[飞牛影视](.claude/skills/momoka-fnnas-media-api/SKILL.md)、[Plex](.claude/skills/momoka-plex-api/SKILL.md)。
-- 播放按路径读[播放](.claude/skills/momoka-playback/SKILL.md)、[字幕](.claude/skills/momoka-subtitles/SKILL.md)、[弹幕](.claude/skills/momoka-danmaku/SKILL.md)、[视频输出](.claude/skills/momoka-video-output/SKILL.md)、[音频输出](.claude/skills/momoka-audio-output/SKILL.md)、[着色器](.claude/skills/mpv-shader-quality/SKILL.md)。
-- 集成及取证读 [MoviePilot](.claude/skills/momoka-moviepilot/SKILL.md) 和[验证技能](.claude/skills/momoka-verification/SKILL.md)。
-- 查询媒体服务或 MoviePilot 最新版本、筛选和适配时读 [上游版本同步](.claude/skills/momoka-upstream-sync/SKILL.md)。
-- 用匿名数据实跑合集移除、详情预告或音乐分页，读 [Momoka 离线操作验证](.claude/skills/verify-momoka/SKILL.md)。
-- AI 验收缺陷或统一交付需运行实证时，用 [实跑取证](.claude/skills/momoka-runtime-proof/SKILL.md) 取本树截图和启动数字，指标与判据见验证技能。
+- 服务、播放、界面、审查和验证的操作方法按需查阅[开发专题索引](docs/guides/README.md)。
 
 **交付回复用简体中文。** 写清改了什么、哪项检查实际通过、失败或待验，必要时附提交、报告、产物位置及代价。用普通用户能理解的说法，不贴代码。

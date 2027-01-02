@@ -8,7 +8,7 @@ Agent-facing text earns its place when a wrong edit breaks a check. This tool co
 claims that can be decided from the working tree: repository paths mentioned in inline code
 or used as the command in a PowerShell block, every docs/*.md being reachable from the
 document map, every rule file being routed from CLAUDE.md, every skill declaring its
-name and description, every skill main file indexing each of its reference documents, every
+name and description, each guide and skill indexing its reference documents, every
 feature README indexing its feature pages, and the frontend XAML inventory matching the
 actual Views/*.xaml set.
 Product decisions, visual judgements and "why" explanations cannot be checked here and stay
@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import re
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 from doc_links import FENCE, link_targets, reference_links, visible_lines
@@ -29,6 +30,7 @@ OVERVIEW = "docs/架构总览.md"
 FRONTEND = "docs/前端一致性.md"
 RULE_DIR = "docs/rules"
 SKILL_DIR = ".claude/skills"
+GUIDE_DIR = "docs/guides"
 SCOPE = (
     AGENTS,
     POLICY,
@@ -60,7 +62,8 @@ GROUP = re.compile(r"--group\s+((?:[A-Za-z_][A-Za-z0-9_.]*\s*)+)")
 def agent_docs(root: Path) -> list[Path]:
     files = [root / name for name in SCOPE]
     files += sorted((root / RULE_DIR).glob("*.md"))
-    files += sorted((root / SKILL_DIR).rglob("*.md"))
+    for directory in (SKILL_DIR, GUIDE_DIR):
+        files += sorted((root / directory).rglob("*.md"))
     return [path for path in files if path.is_file()]
 
 
@@ -204,29 +207,46 @@ def check_skills(root: Path) -> tuple[list[str], int]:
     return failures, len(skills)
 
 
-def check_reference_indexes(root: Path) -> tuple[list[str], int]:
-    """Every reference document must be linked from its skill's main file.
+def check_guide_index(root: Path) -> tuple[list[str], int]:
+    directory = root / GUIDE_DIR
+    index = directory / "README.md"
+    if not index.is_file():
+        return [f"{GUIDE_DIR}: 缺少开发专题索引"], 0
+    targets = reference_links(index)
+    failures = []
+    topics = sorted(path for path in directory.iterdir() if path.is_dir())
+    for topic in topics:
+        entry = topic / "README.md"
+        if not entry.is_file() or entry.relative_to(directory).as_posix() not in targets:
+            failures.append(f"{GUIDE_DIR}/README.md: 请补齐专题入口 {topic.name}/README.md")
+    for path in directory.rglob("SKILL.md"):
+        failures.append(f"{path.relative_to(root).as_posix()}: 专题文档使用 README.md")
+    return failures, len(topics)
 
-    The main file is the on-demand index: a reference that nothing in it points to
-    costs a file without being discoverable, and a deleted index line silently
-    strands the reference.
-    """
+
+def indexed_folders(root: Path, section: str) -> Iterator[tuple[Path, Path]]:
+    for directory, entry in ((SKILL_DIR, "SKILL.md"), (GUIDE_DIR, "README.md")):
+        for folder in sorted((root / directory).glob(f"*/{section}")):
+            yield folder, folder.parent / entry
+
+
+def check_reference_indexes(root: Path) -> tuple[list[str], int]:
+    """Check reference links from each guide or skill."""
     failures: list[str] = []
     count = 0
-    for references in sorted((root / SKILL_DIR).glob("*/references")):
-        skill = references.parent / "SKILL.md"
-        relative_skill = skill.relative_to(root).as_posix()
-        if not skill.is_file():
-            failures.append(f"{relative_skill}: 缺少参考文档入口")
+    for references, entry in indexed_folders(root, "references"):
+        relative_entry = entry.relative_to(root).as_posix()
+        if not entry.is_file():
+            failures.append(f"{relative_entry}: 缺少参考文档入口")
             continue
-        targets = reference_links(skill)
+        targets = reference_links(entry)
         for reference in sorted(references.rglob("*.md")):
             if not reference.is_file():
                 continue
             count += 1
-            relative = reference.relative_to(skill.parent).as_posix()
+            relative = reference.relative_to(entry.parent).as_posix()
             if relative not in targets:
-                failures.append(f"{relative_skill}: 请添加 [{reference.stem}]({relative})")
+                failures.append(f"{relative_entry}: 请添加 [{reference.stem}]({relative})")
     return failures, count
 
 
@@ -272,18 +292,17 @@ def check_frontend_xaml_inventory(root: Path) -> tuple[list[str], int]:
 
 
 def check_feature_indexes(root: Path) -> tuple[list[str], int]:
-    """Require every skill feature page to be reachable from its feature README."""
+    """Require every feature page to be reachable from its feature README."""
     failures: list[str] = []
     count = 0
-    for features in sorted((root / SKILL_DIR).glob("*/features")):
+    for features, entry in indexed_folders(root, "features"):
         readme = features / "README.md"
-        skill = features.parent / "SKILL.md"
         relative_readme = readme.relative_to(root).as_posix()
         if not readme.is_file():
             failures.append(f"{relative_readme}: 缺少功能地图")
             continue
-        if not skill.is_file() or "features/README.md" not in reference_links(skill):
-            failures.append(f"{skill.relative_to(root).as_posix()}: 请添加 [功能地图](features/README.md)")
+        if not entry.is_file() or "features/README.md" not in reference_links(entry):
+            failures.append(f"{entry.relative_to(root).as_posix()}: 请添加 [功能地图](features/README.md)")
         targets = reference_links(readme)
         for feature in sorted(features.rglob("*.md")):
             if feature == readme:
@@ -338,8 +357,9 @@ def run(root: Path) -> int:
         ("规则索引", lambda: check_rule_index(root)),
         ("测试组名", lambda: check_groups(root)),
         ("技能元数据", lambda: check_skills(root)),
-        ("技能参考索引", lambda: check_reference_indexes(root)),
-        ("技能功能索引", lambda: check_feature_indexes(root)),
+        ("开发专题", lambda: check_guide_index(root)),
+        ("参考索引", lambda: check_reference_indexes(root)),
+        ("功能索引", lambda: check_feature_indexes(root)),
         ("前端 XAML 清单", lambda: check_frontend_xaml_inventory(root)),
     ):
         problems, total = check()
@@ -402,6 +422,17 @@ def self_test() -> int:
             "`docs/架构总览.md`\n`--group One`\n",
             encoding="utf-8",
         )
+        topic = root / GUIDE_DIR / "sample"
+        topic.mkdir(parents=True)
+        guide_index = topic.parent / "README.md"
+        entry = topic / "README.md"
+        guide_index.write_text("# 开发专题\n", encoding="utf-8")
+        entry.write_text("# Sample\n", encoding="utf-8")
+        if not check_guide_index(root)[0]:
+            raise AssertionError("未发现专题漏登记")
+        guide_index.write_text("[Sample](sample/README.md)\n", encoding="utf-8")
+        if check_guide_index(root) != ([], 1):
+            raise AssertionError("专题索引应能找到唯一入口")
         clean = run(root)
         if clean != 0:
             print("自测失败：干净夹具应通过")
@@ -563,7 +594,26 @@ def self_test() -> int:
         if index_failures:
             print("自测失败：主文件已索引参考文档仍被误报")
             return 1
-    print("Agent 文档检查自测通过：PR 模板断路径、文档断路径、地图漏项、进展混月与归档漏索引、规则漏路由、测试组名、技能元数据缺失、参考文档漏索引、功能地图漏索引和前端 XAML 清单重复/漏项/失效都会失败。")
+        (topic / "SKILL.md").touch()
+        if not check_guide_index(root)[0]:
+            raise AssertionError("专题目录不应再注册技能")
+        reference = topic / "references" / "details.md"
+        reference.parent.mkdir()
+        reference.write_text("`tools/lost.py`\n", encoding="utf-8")
+        if not any("tools/lost.py" in item for item in check_paths(root, agent_docs(root))[0]):
+            raise AssertionError("未检查专题中引用的工具")
+        feature_map = topic / "features" / "README.md"
+        feature_map.parent.mkdir()
+        feature_map.write_text("[用例](case.md)\n", encoding="utf-8")
+        (feature_map.parent / "case.md").touch()
+        if not any("sample/README.md" in item for item in check_feature_indexes(root)[0]):
+            raise AssertionError("未发现专题缺少功能地图入口")
+        if not check_reference_indexes(root)[0]:
+            raise AssertionError("未发现专题缺少参考链接")
+        entry.write_text("[地图](features/README.md)\n[参考](references/details.md)\n", encoding="utf-8")
+        if check_reference_indexes(root)[0] or any("sample/" in item for item in check_feature_indexes(root)[0]):
+            raise AssertionError("完整的专题链接被误报")
+    print("Agent 文档检查自测通过：专题漏项、PR 模板断路径、文档断路径、地图漏项、进展混月与归档漏索引、规则漏路由、测试组名、技能元数据缺失、参考文档漏索引、功能地图漏索引和前端 XAML 清单重复/漏项/失效都会失败。")
     return 0
 
 

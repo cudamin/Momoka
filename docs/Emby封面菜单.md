@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | Emby 官方网页端（hosted web app） | `https://app.emby.media/`，`data-appversion="26.0.60"` | `modules/itemcontextmenu.js`、`modules/commandprocessor.js`、`modules/common/itemmanager/baseitemcontroller.js`、`genericitemcontroller.js`、`modules/common/playback/playbackmanager.js`、`modules/missingepisodesdialog/missingepisodesdialog.js`、`modules/emby-apiclient/apiclient.js` |
 | Emby Server | 4.10.3.0（历史核对版本） | 版本门：`Collections/{id}/Missing` ≥ 4.10.0.24；`Shows/Missing` ≥ 4.8.0.59/60；`resetmetadata` ≥ 4.8.0.30；`addtocollection` 对 BoxSet 在 < 4.11.0.25 不显示 |
-| Emby OpenAPI 快照 | 4.10.0.40（2026-10-08，[接口清单](../.claude/skills/momoka-emby-api/references/endpoints.md)） | 端点/参数存在性 |
+| Emby OpenAPI 快照 | 4.10.0.40（2026-10-08，[接口清单](guides/emby/references/endpoints.md)） | 端点/参数存在性 |
 | Emby 官方 SDK 字典 | 4.10.2.0 `f8499bd9d0e356b8a204a27b142765494dc6f450` | `BaseItemDto.cs`（`CanDelete`/`CanDownload`/`CanEditItems`/`SupportsResume`/`SupportsSync`）、`ItemsQuery.cs`、`ItemsServiceApi.cs`（`StartItemId` 参数） |
 
 本地副本：`work/emby-ref/`（已 git 忽略）。
@@ -264,7 +264,7 @@ $HOME/.dotnet/dotnet.exe run --project work/emby-menu-proto/EmbyMenuProto.csproj
 以下决定替代前面历史表中的同类决定。2026-12-30 用户将「详细信息、从这里播放、媒体信息、打开所属剧集、打开所属季」改为参考各自服务网页端的对应页面显隐；不是全局删除五项。下表依据 Emby Web 26.0.60；其他来源不套用此处 Emby 条件。
 
 - [Jellyfin 对照表](Jellyfin封面菜单.md) §1–2：保留可用的「从这里开始播放」与「媒体信息」，网页命令表没有单独的「详细信息」或「打开所属剧集」。[飞牛影视对照表](飞牛影视-更多菜单对照.md) 的 `Eq` 分组没有这五项。
-- Plex Web 4.163.0 / 8246fd2：重新取回官方脚本核实，两套卡片菜单 `isGetInfoVisible` 和 `showGetInfo` 保留「媒体信息」；复制父级标识不是打开所属剧集或季，菜单也没有单独的详情导航。脚本和摘要见 [Plex 一手证据](../.claude/skills/momoka-plex-api/references/v2-login-official-evidence.json)，本次 `plex-main.js` 的 SHA256 为 `BDB3E4CE5D49B5EB6BE48E11A4AEA0F33A357561F8BF1E1303D31255F701CD97`。
+- Plex Web 4.163.0 / 8246fd2：重新取回官方脚本核实，两套卡片菜单 `isGetInfoVisible` 和 `showGetInfo` 保留「媒体信息」；复制父级标识不是打开所属剧集或季，菜单也没有单独的详情导航。脚本和摘要见 [Plex 一手证据](guides/plex/references/v2-login-official-evidence.json)，本次 `plex-main.js` 的 SHA256 为 `BDB3E4CE5D49B5EB6BE48E11A4AEA0F33A357561F8BF1E1303D31255F701CD97`。
 
 - Emby 按下面对应页面处理这五项与「打开」。`open:false` 不是普通条目菜单的总开关；独立「详细信息／转到条目／打开」对应 `gotoItem` 生成的 `link`，菜单标题链接另由 `play !== false` 决定，两者不能混为同一行。普通剧集卡片不额外增加「打开」。
 - 普通「立即播放／继续播放」菜单入口统一为「从头开始」，走从零开始的正式播放链，不显示两个重复的从头播放行。

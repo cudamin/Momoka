@@ -259,7 +259,7 @@ Jellyfin 12 默认关闭旧式 `?api_key=`；项目红线禁止令牌进 URL/日
 ## 7. 范围外（明确不做 / 单列）
 - 直播（Timer/SeriesTimer/Program/TvChannel/Record）、音乐（Audio/MusicAlbum/MusicArtist/MusicGenre/InstantMix/EditLyrics/ViewAlbum/ViewArtist/ViewLyrics）、分享（Share）、评分（Rate）、播放队列（AddToQueue/PlayNext 的网页端语义）：不属视频媒体卡片范围；Momoka 既有 `ItemCommands.Queue.cs` 保留。
 - 播放列表内条目菜单（编辑播放列表/移除/置顶/置底）在本次历史专项中未接入。当前播放列表视图入口已存在，现行边界见 §9。
-- 真实 Jellyfin 10.10.x / 12.x 服务器联调：本轮仅离线原型、离线夹具与开源源码核对；实现交付时再补匿名离线实例的真实菜单/弹窗/多选截图（按 `momoka-runtime-proof`），并标注未连接真实服务器。
+- 真实 Jellyfin 10.10.x / 12.x 服务器联调：本轮仅离线原型、离线夹具与开源源码核对；实现交付时再补匿名离线实例的真实菜单/弹窗/多选截图（按 [实跑取证](guides/runtime-proof/README.md)），并标注未连接真实服务器。
 
 
 ---

@@ -115,8 +115,8 @@ internal static class PrivacyTests
                 "普通视频、音乐视频、预告片与音频", "放不下的评论直接丢弃", "同时间优先保留滚动弹幕",
                 "只有用户手输或点旁边的「自动填充」", "默认全部留空");
             Assert.False(Directory.Exists(Path.Combine(root, ".agents", "skills")),
-                "技能文档出现第二份副本：`.claude/skills` 才是唯一来源");
-            var references = Path.Combine(root, ".claude", "skills/momoka-danmaku/references");
+                "请勿在 .agents/skills 创建副本，弹幕资料统一维护在 docs/guides/danmaku");
+            var references = Path.Combine(root, "docs", "guides/danmaku/references");
             var danmuApi = File.ReadAllText(Path.Combine(references, "danmu-api.md"));
             ContainsAll(danmuApi, "保留 `/match` 返回的有效候选", "不完整结果不会自动选择或读取候选",
                 "检查完整目录", "必须读到明确集号", "`MatchAsync` 不缓存", "最多 16 份 JSON", "默认留空");

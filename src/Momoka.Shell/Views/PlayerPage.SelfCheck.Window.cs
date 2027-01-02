@@ -122,7 +122,7 @@ public sealed partial class PlayerPage
         if (MaximizeGlyph.Glyph != Glyph(RestoreGlyphCode)) trouble.Add("全屏时窗口化图标不对");
 
         // **大档的图标字号**（用户令 2026-09-28 更晚「跟独占模式一样，全屏的时候放大，窗口化的时候缩小」＋
-        // 「包括进度条上方的按钮」）。这一档没有照片能拍：`--show-osd` 那条路不接受合成输入（见技能），
+        // 「包括进度条上方的按钮」）。这一档没有照片能拍：`--show-osd` 那条路不接受合成输入，
         // 所以它在自检里钉住 —— 判据是三颗的 `FontSize` 与 `ApplyWindowGlyphScale` 该摆的那一档相等。
         // 页面这一档的判据是 `BigChrome`（全屏**或最大化**），与时间轴的 `TimelineFullHeight` 同一个。
         var bigGlyphs = new (string Name, FontIcon Glyph)[]

@@ -48,17 +48,17 @@ ALLOWED_HIDDEN_DIRS = {".claude", ".github", ".git"}
 SKIP_DIRS = {"bin", "obj", "work", "artifacts", "node_modules", ".git", "outputs", "shots"}
 
 DOC = "docs/开发与验证.md"
-SKILL = ".claude/skills/momoka-verification/SKILL.md"
-WINUI_VALIDATION = ".claude/skills/momoka-verification/references/winui-validation.md"
+VERIFICATION_GUIDE = "docs/guides/verification/README.md"
+WINUI_VALIDATION = "docs/guides/verification/references/winui-validation.md"
 RELEASE = ".claude/skills/momoka-release/SKILL.md"
 RELEASE_DETAILS = ".claude/skills/momoka-release/references/release-details.md"
-RUNTIME_PROOF = ".claude/skills/momoka-runtime-proof/SKILL.md"
-CODE_REVIEW = ".claude/skills/momoka-project-code-review/SKILL.md"
+RUNTIME_PROOF = "docs/guides/runtime-proof/README.md"
+CODE_REVIEW = "docs/guides/code-review/README.md"
 FRONTEND = "docs/前端一致性.md"
 MATRIX = "docs/后端能力矩阵.md"
 PULL_REQUEST_TEMPLATE = ".github/PULL_REQUEST_TEMPLATE.md"
-WINUI_SHELL = ".claude/skills/momoka-winui-shell/SKILL.md"
-RETIRED_GALLERY_MAP = ".claude/skills/momoka-winui-shell/references/gallery-source-map.md"
+WINUI_SHELL = "docs/guides/winui/README.md"
+RETIRED_GALLERY_MAP = "docs/guides/winui/references/gallery-source-map.md"
 RELEASE_PACKAGING = "Package and publish"
 RELEASE_STAGES = ("Select the candidate", "Verify and repair", RELEASE_PACKAGING)
 RELEASE_STEP_COUNTS = {"日常维护": 3, RELEASE_PACKAGING: 4}
@@ -93,6 +93,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         "按任务选用技能": (
             ("跑日常维护", f"{RELEASE}#日常维护", "维护范围内", "提交检查", "推送到 GitHub"),
             ("通用技能", "winui-app", "用户级技能目录", "不绑定特定切换器路径"),
+            ("docs/guides/README.md",),
             ("交付回复用简体中文", "实际通过、失败或待验", "不贴代码"),
         ),
     },
@@ -353,7 +354,7 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
         (RULE_VERIFY, "播放相关改动的验证三档"),
         (POLICY, "每次修改的测试与交付"),
     ),
-    SKILL: (
+    VERIFICATION_GUIDE: (
         (RULE_COLLAB, "git-与协作"),
         (RULE_VERIFY, "四道闸门与日常交付"),
         (RULE_VERIFY, "探针范围与复验"),
@@ -403,21 +404,23 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
     ),
 }
 REQUIRED = {
-    WINUI_SHELL: ("**requires** the applicable Learn guidance",
+    WINUI_SHELL: ("**requires** the applicable official Microsoft Learn guidance",
                   "code is actually copied",
-                  "../../../docs/前端一致性.md"),
+                  "../../前端一致性.md"),
     DOC: ("tools/check-doc-commands.ps1", "py tools/check-main-tree-policy.py --self-test",
           "<中文简述>", "不带 `Momoka-` 前缀", "TargetPath", "WorkingDirectory",
           "按相对路径复制到 `$storeOutput/publish/win-x64`", "逐文件 SHA-256 与已验清单一致",
           "`Directory.Build.props` 的发行号与已验版本一致",
           "tools/remove-worktree.ps1", "tools/test-remove-worktree.ps1"),
-    SKILL: ("instantiate the affected production view",
-            "apply its template", "deferred external suites", "working directory"),
-    RUNTIME_PROOF: ("../../../docs/开发与验证.md#实跑取证截图与启动数字",),
-    CODE_REVIEW: ("../../../docs/开发与验证.md#现行规范先读这里", "../../../docs/架构总览.md"),
-    RELEASE: ("references/release-details.md#triage-application-logs",
+    VERIFICATION_GUIDE: ("instantiate the affected production view",
+                         "apply its template", "deferred external suites", "working directory"),
+    RUNTIME_PROOF: ("../../开发与验证.md#实跑取证截图与启动数字",),
+    CODE_REVIEW: ("../../开发与验证.md#现行规范先读这里", "../../架构总览.md"),
+    RELEASE: ("../../../docs/guides/verification/README.md",
+              "references/release-details.md#triage-application-logs",
               "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=0", "GH_PROMPT_DISABLED=1"),
     RELEASE_DETAILS: ("../../../../PROGRESS.md",
+                      "../../../../docs/guides/danmaku/README.md", "../../../../docs/guides/moviepilot/README.md",
                       "Reopen a fixed issue when it reproduces on the candidate",
                       "Decide independently which findings warrant a fix", "Make those fixes directly",
                       "Apply the required gate and probe criteria to this run"),
@@ -508,7 +511,7 @@ FORBIDDEN = {
         "日常改 UI 与批次内小修默认不跑探针",
     ),
     RELEASE: ("For a full release use `-Profile all`",),
-    SKILL: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
+    VERIFICATION_GUIDE: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
         "small-change exemptions",
         "This skill does not add testing obligations for exempt changes.",
         "At batch close, run gate 2, the affected runtime checks/probes and gate 3 once",
@@ -528,7 +531,7 @@ DELETE_COMMAND = re.compile(
 WORKTREE_CONTEXT = re.compile(r"工作树|worktree|\$(?:wt|target)\b", re.I)
 BAN_WORDING = re.compile(r"禁止|不得|不要|别再")
 DANGEROUS_DELETE_FILES = ("CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md", "docs/开发与验证.md")
-DANGEROUS_DELETE_DIRS = (".claude/skills", "docs/rules")
+DANGEROUS_DELETE_DIRS = (".claude/skills", "docs/rules", "docs/guides")
 
 
 def dangerous_cleanup(clause: str, *, output_script: bool = False) -> bool:

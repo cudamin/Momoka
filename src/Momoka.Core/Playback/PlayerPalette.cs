@@ -235,8 +235,8 @@ public static class PlayerPalette
 
     /// <summary>
     /// 关闭那颗悬停时的红：Win11 系统 caption 关闭键那一支（<c>#C42B1C</c>），也就是首页那颗鼠标压上去的
-    /// 颜色（用户令「和首页一样变成红色」）。取值照系统的值，**没有在这台机器上悬停取样过**：把指针停到首页
-    /// 那颗关闭键上取色，验证技能里是禁止的（用户用的是同一只鼠标）。
+    /// 颜色（用户令「和首页一样变成红色」）。取值照系统的值，**没有在这台机器上悬停取样过**：用户也会移动指针，
+    /// 不能依赖固定悬停位置取色（见 docs/guides/verification/README.md）。
     /// </summary>
     public static ThemeColor CloseRed { get; } = ThemeColor.Parse("#C42B1C");
 

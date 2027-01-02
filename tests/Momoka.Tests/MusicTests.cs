@@ -269,7 +269,7 @@ internal static class MusicTests
         {
             var root = FindRoot();
             var docs = Path.Combine(root, "docs");
-            var features = Path.Combine(root, ".claude", "skills", "momoka-verification", "features");
+            var features = Path.Combine(root, "docs", "guides", "verification", "features");
             var guide = File.ReadAllText(Path.Combine(docs, "音乐媒体库.md"));
             var matrix = File.ReadAllText(Path.Combine(docs, "后端能力矩阵.md"));
             var sourceMap = File.ReadAllText(Path.Combine(docs, "源码结构.md"));

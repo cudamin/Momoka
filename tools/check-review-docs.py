@@ -8,47 +8,47 @@ from pathlib import Path
 import re
 
 DANMAKU_GUIDE = "docs/弹幕与快捷键.md"
-DANDAN = ".claude/skills/momoka-danmaku/SKILL.md"
-ENDPOINT = ".claude/skills/momoka-danmaku/references/credential-endpoint.md"
-PROTOCOL = ".claude/skills/momoka-danmaku/references/protocol.md"
-PLAYBACK = ".claude/skills/momoka-playback/SKILL.md"
-VERIFICATION = ".claude/skills/momoka-verification/SKILL.md"
-FNNAS_TRANSPORT = ".claude/skills/momoka-fnnas-media-api/references/http-and-auth.md"
+DANDAN = "docs/guides/danmaku/README.md"
+ENDPOINT = "docs/guides/danmaku/references/credential-endpoint.md"
+PROTOCOL = "docs/guides/danmaku/references/protocol.md"
+PLAYBACK = "docs/guides/playback/README.md"
+VERIFICATION = "docs/guides/verification/README.md"
+FNNAS_TRANSPORT = "docs/guides/fnnas/references/http-and-auth.md"
 IMAGE_PERFORMANCE = "tests/Momoka.ImagePerformanceTests/README.md"
 PAGE_CONTRACT = "tests/Momoka.PageContractTests/README.md"
 README_EN = "README_EN.md"
 LOCAL_MEDIA_NOTES = "docs/本机整理.md"
-AUDIO_SKILL = ".claude/skills/momoka-audio-output/SKILL.md"
+AUDIO_GUIDE = "docs/guides/audio-output/README.md"
 AUDIO_SETTINGS = "src/Momoka.Core/Configuration/AppSettings.cs"
 PLAYBACK_PLANNER = "src/Momoka.Core/Playback/PlaybackPlanner.cs"
 MPV_OPTIONS = "src/Momoka.Core/Mpv/MpvOutputOptions.cs"
-SUBTITLES_SKILL = ".claude/skills/momoka-subtitles/SKILL.md"
-VIDEO_SKILL = ".claude/skills/momoka-video-output/SKILL.md"
-SHADER_SKILL = ".claude/skills/mpv-shader-quality/SKILL.md"
-PLEX_TRANSPORT = ".claude/skills/momoka-plex-api/references/http-and-auth.md"
+SUBTITLES_GUIDE = "docs/guides/subtitles/README.md"
+VIDEO_GUIDE = "docs/guides/video-output/README.md"
+SHADER_GUIDE = "docs/guides/shaders/README.md"
+PLEX_TRANSPORT = "docs/guides/plex/references/http-and-auth.md"
 PLEX_REALTIME = "src/Momoka.Core/Emby/EmbyRealtimeConnection.cs"
-MOVIEPILOT_SEARCH = ".claude/skills/momoka-moviepilot/references/search-identity.md"
+MOVIEPILOT_SEARCH = "docs/guides/moviepilot/references/search-identity.md"
 MOVIEPILOT_SERVICE = "src/Momoka.Core/MoviePilot/MoviePilotService.cs"
-FNNAS_SKILL = ".claude/skills/momoka-fnnas-media-api/SKILL.md"
-FNNAS_ENDPOINTS = ".claude/skills/momoka-fnnas-media-api/references/endpoints.md"
+FNNAS_GUIDE = "docs/guides/fnnas/README.md"
+FNNAS_ENDPOINTS = "docs/guides/fnnas/references/endpoints.md"
 FNNAS_MANAGEMENT = "src/Momoka.Core/FnNas/FnNasClient.Management.cs"
 FNNAS_SUPPORT = "docs/飞牛影视.md"
-MPV_PITFALLS = ".claude/skills/momoka-playback/references/mpv-pitfalls.md"
-JELLYFIN_ENDPOINTS = ".claude/skills/momoka-jellyfin-api/references/endpoints.md"
-EMBY_SDK = ".claude/skills/momoka-emby-api/references/official-sdk.md"
+MPV_PITFALLS = "docs/guides/playback/references/mpv-pitfalls.md"
+JELLYFIN_ENDPOINTS = "docs/guides/jellyfin/references/endpoints.md"
+EMBY_SDK = "docs/guides/emby/references/official-sdk.md"
 EMBY_MENU = "docs/Emby封面菜单.md"
-EMBY_ENDPOINTS = ".claude/skills/momoka-emby-api/references/endpoints.md"
-EMBY_SKILL = ".claude/skills/momoka-emby-api/SKILL.md"
+EMBY_ENDPOINTS = "docs/guides/emby/references/endpoints.md"
+EMBY_GUIDE = "docs/guides/emby/README.md"
 BACKEND_MATRIX = "docs/后端能力矩阵.md"
-SKIP_MARKERS = ".claude/skills/momoka-playback/references/skip-markers.md"
-VIDEO_SOURCES = ".claude/skills/momoka-video-output/references/sources.md"
+SKIP_MARKERS = "docs/guides/playback/references/skip-markers.md"
+VIDEO_SOURCES = "docs/guides/video-output/references/sources.md"
 MPV_PAYLOAD = "assets/mpv-runtime/approved-payload.json"
 MPV_NOTICE = "assets/mpv-runtime/NOTICE.txt"
-GALLERY_ROUTES = ".claude/skills/momoka-winui-shell/references/gallery-source-map.md"
-WINUI_SKILL = ".claude/skills/momoka-winui-shell/SKILL.md"
-WINUI_MATERIALS = ".claude/skills/momoka-winui-shell/references/materials.md"
-WINUI_FEATURES = ".claude/skills/momoka-winui-shell/references/winui-features.md"
-WINUI_VALIDATION = ".claude/skills/momoka-verification/references/winui-validation.md"
+GALLERY_ROUTES = "docs/guides/winui/references/gallery-source-map.md"
+WINUI_GUIDE = "docs/guides/winui/README.md"
+WINUI_MATERIALS = "docs/guides/winui/references/materials.md"
+WINUI_FEATURES = "docs/guides/winui/references/winui-features.md"
+WINUI_VALIDATION = "docs/guides/verification/references/winui-validation.md"
 PROGRESS_ARCHIVE_DIR = "docs/archive/progress"
 PROGRESS_ARCHIVE = tuple(
     f"{PROGRESS_ARCHIVE_DIR}/{path.name}"
@@ -60,12 +60,12 @@ FILES = (
     "docs/开发与验证.md", "docs/MoviePilot订阅.md", "docs/Plex支持.md",
     DANMAKU_GUIDE, DANDAN, ENDPOINT, PROTOCOL, PLAYBACK, VERIFICATION, FNNAS_TRANSPORT,
     IMAGE_PERFORMANCE, PAGE_CONTRACT, "PROGRESS.md", *PROGRESS_ARCHIVE,
-    README_EN, LOCAL_MEDIA_NOTES, AUDIO_SKILL, AUDIO_SETTINGS, PLAYBACK_PLANNER, MPV_OPTIONS,
-    SUBTITLES_SKILL, VIDEO_SKILL, SHADER_SKILL,
+    README_EN, LOCAL_MEDIA_NOTES, AUDIO_GUIDE, AUDIO_SETTINGS, PLAYBACK_PLANNER, MPV_OPTIONS,
+    SUBTITLES_GUIDE, VIDEO_GUIDE, SHADER_GUIDE,
     PLEX_TRANSPORT, PLEX_REALTIME, MOVIEPILOT_SEARCH, MOVIEPILOT_SERVICE,
-    FNNAS_SKILL, FNNAS_ENDPOINTS, FNNAS_MANAGEMENT, FNNAS_SUPPORT,
-    MPV_PITFALLS, JELLYFIN_ENDPOINTS, EMBY_SDK, EMBY_MENU, EMBY_ENDPOINTS, EMBY_SKILL, BACKEND_MATRIX, SKIP_MARKERS,
-    VIDEO_SOURCES, MPV_PAYLOAD, MPV_NOTICE, WINUI_SKILL, WINUI_MATERIALS, WINUI_FEATURES, WINUI_VALIDATION,
+    FNNAS_GUIDE, FNNAS_ENDPOINTS, FNNAS_MANAGEMENT, FNNAS_SUPPORT,
+    MPV_PITFALLS, JELLYFIN_ENDPOINTS, EMBY_SDK, EMBY_MENU, EMBY_ENDPOINTS, EMBY_GUIDE, BACKEND_MATRIX, SKIP_MARKERS,
+    VIDEO_SOURCES, MPV_PAYLOAD, MPV_NOTICE, WINUI_GUIDE, WINUI_MATERIALS, WINUI_FEATURES, WINUI_VALIDATION,
 )
 
 
@@ -116,9 +116,9 @@ def emby_menu_conversion_docs_match(texts: dict[str, str]) -> bool:
                      "ProfileOptions/QualityOptions", "EnableQualityOptions", "POST Sync/Jobs", "JSON 正文",
                      "UserId", "ItemIds", "Profile/Quality/Bitrate/Container/VideoCodec/AudioCodec/UnwatchedOnly/SyncNewContent/ItemLimit",
                      "缺失或超时正文不能触发重复创建", "已接受任务须在服务器转换管理中停止或删除")),
-        (texts[EMBY_SKILL], ("EnableMediaConversion=true", "未知、缺字段和 `false` 都拒绝",
+        (texts[EMBY_GUIDE], ("EnableMediaConversion=true", "未知、缺字段和 `false` 都拒绝",
                              "含混合库", "references/endpoints.md#服务器后台媒体转换2026-12-30",
-                             "../../../docs/Emby封面菜单.md#9-当前菜单与转换边界2026-12-30")),
+                             "../../Emby封面菜单.md#9-当前菜单与转换边界2026-12-30")),
         (texts[BACKEND_MATRIX], ("EnableMediaConversion=true", "含混合库", "真实任务写入待验",
                                 "不全局删除", "其他来源保留各自网页端的原生能力判断",
                                 "按来源保留非空组分隔", "退出多选后重新核对入口", "空菜单隐藏",
@@ -156,7 +156,7 @@ def check(root: Path) -> dict[str, bool]:
     reference_text = texts[FNNAS_TRANSPORT]
     reference_links = re.findall(r"\]\(([^)]+)\)", reference_text)
     readme_en_features, _, readme_en_history = texts[README_EN].partition("## Development and verification")
-    audio_skill = texts[AUDIO_SKILL]
+    audio_guide = texts[AUDIO_GUIDE]
     plex_cn = next((line for line in cn.splitlines() if "https://plex.tv/api/v2/users/signin" in line), "")
     plex_en = next((line for line in en.splitlines() if "https://plex.tv/api/v2/users/signin" in line), "")
     return {
@@ -167,24 +167,24 @@ def check(root: Path) -> dict[str, bool]:
         "Plex WebSocket ownership": f"](../../../../{PLEX_REALTIME})" in texts[PLEX_TRANSPORT]
         and "WebSocket" in texts[PLEX_TRANSPORT]
         and "new ClientWebSocket()" in texts[PLEX_REALTIME],
-        "MoviePilot subscription rejection": "../../../../docs/rules/安全与凭据.md#凭据" in texts[MOVIEPILOT_SEARCH]
+        "MoviePilot subscription rejection": "../../../rules/安全与凭据.md#凭据" in texts[MOVIEPILOT_SEARCH]
         and "服务器自己的拒绝话术" not in texts[MOVIEPILOT_SEARCH]
         and "服务器自己的话" not in texts[MOVIEPILOT_SERVICE],
         "fnOS management endpoints": f"](../../../../{FNNAS_MANAGEMENT})" in texts[FNNAS_ENDPOINTS]
         and "api/v1/mdb/create" in texts[FNNAS_MANAGEMENT]
         and "随原生管理页退役" not in texts[FNNAS_ENDPOINTS],
-        "fnOS multi-server settings": f"](../../../{FNNAS_SUPPORT})" in texts[FNNAS_SKILL]
+        "fnOS multi-server settings": f"](../../{Path(FNNAS_SUPPORT).name})" in texts[FNNAS_GUIDE]
         and any(all(word in paragraph for word in ("多服务器", "默认收起", "帐号", "管理员", "影视服务器"))
-                for paragraph in texts[FNNAS_SKILL].split("\n\n"))
-        and "两组一起收起" not in texts[FNNAS_SKILL],
+                for paragraph in texts[FNNAS_GUIDE].split("\n\n"))
+        and "两组一起收起" not in texts[FNNAS_GUIDE],
         "mpv video manuals match approved payload": video_sources_match_payload(
             texts[VIDEO_SOURCES], texts[MPV_PAYLOAD], texts[MPV_NOTICE]),
-        "WinUI shell skill omits Gallery source references": not (root / GALLERY_ROUTES).exists()
+        "WinUI shell guide omits Gallery source references": not (root / GALLERY_ROUTES).exists()
         and all(
             re.search(r"\bgallery\b|gallery-source-map\.md", texts[path], re.I) is None
-            for path in (WINUI_SKILL, WINUI_MATERIALS, WINUI_FEATURES, WINUI_VALIDATION)
+            for path in (WINUI_GUIDE, WINUI_MATERIALS, WINUI_FEATURES, WINUI_VALIDATION)
         )
-        and "as needed" in next((line for line in texts[WINUI_SKILL].splitlines()
+        and "as needed" in next((line for line in texts[WINUI_GUIDE].splitlines()
                                  if line.startswith("| Plan further UI work |")), ""),
         "R13-001": "[English](README_EN.md)" in texts["README.md"]
         and "[简体中文](README.md)" in texts[README_EN]
@@ -192,7 +192,7 @@ def check(root: Path) -> dict[str, bool]:
         and "local file organization and its associated media libraries" in readme_en_history
         and f"]({LOCAL_MEDIA_NOTES})" in readme_en_history
         and "主树移除本机整理及关联本地媒体库" in texts[LOCAL_MEDIA_NOTES],
-        "R13-004": "](../momoka-playback/references/mpv-pitfalls.md#volume-and-audio-devices)" in audio_skill
+        "R13-004": "](../playback/references/mpv-pitfalls.md#volume-and-audio-devices)" in audio_guide
         and "`AudioSettings.MaxVolume` = 130" in texts[MPV_PITFALLS] and "`volume-max=100`" in texts[MPV_PITFALLS]
         and all(f"const int {name} = {value};" in texts[AUDIO_SETTINGS]
                 for name, value in (("MaxVolume", 130), ("MusicVolumeMaximum", 100)))
@@ -232,16 +232,16 @@ def check(root: Path) -> dict[str, bool]:
         and "danmu_api" in dandan and "all nine library" not in verification
         and "设置页把这一套拆成四张卡" in texts[DANMAKU_GUIDE]
         and "Emby 的七种视图" in dev and "LibraryDisplayCatalog.EmbyViews" in dev,
-        "R18-010": "../../momoka-playback/SKILL.md" in reference_text
+        "R18-010": "../../playback/README.md" in reference_text
         and all((reference.parent / target.split("#", 1)[0]).is_file()
                 for target in reference_links if not re.match(r"[a-z][a-z0-9+.-]*:", target, re.I)
                 and not target.startswith("#")),
-        "R18-011 playback subdomain reference entries": "](../../../docs/开发与验证.md#音频输出离线验证)" in audio_skill
-        and "](scripts/probe-audio-native.py)" in audio_skill
-        and "](scripts/test-probe-audio-native.py)" in audio_skill
-        and "](references/test-matrix.md" in texts[SUBTITLES_SKILL]
-        and "](references/sources.md)" in texts[VIDEO_SKILL]
-        and "](../../../assets/shaders/README.md)" in texts[SHADER_SKILL],
+        "R18-011 playback subdomain reference entries": "](../../开发与验证.md#音频输出离线验证)" in audio_guide
+        and "](../../../tools/audio-output/probe-audio-native.py)" in audio_guide
+        and "](../../../tools/audio-output/test-probe-audio-native.py)" in audio_guide
+        and "](references/test-matrix.md" in texts[SUBTITLES_GUIDE]
+        and "](references/sources.md)" in texts[VIDEO_GUIDE]
+        and "](../../../assets/shaders/README.md)" in texts[SHADER_GUIDE],
         "Jellyfin media-segment source evidence": all(word in texts[JELLYFIN_ENDPOINTS] for word in (
             "MediaSegmentsController", "MediaSegmentDto", "2026-11-03", "StartTicks", "EndTicks",
             "`Recap`", "`Preview`", "`Commercial`", "`Unknown`", "treats 404 as no server markers")),
@@ -254,7 +254,7 @@ def check(root: Path) -> dict[str, bool]:
         "Emby SDK version evidence": all(word in texts[EMBY_SDK] for word in (
             "4.10.1.0 Release", "2026-09-29", "2026-10-17", "4.10.2.0 Release", "2026-11-02")),
         "Emby SDK license boundary": "Autogenerated Code. No license applied." in texts[EMBY_SDK]
-        and "](../../../../docs/第三方组件许可合规.md)" in texts[EMBY_SDK]
+        and "](../../../第三方组件许可合规.md)" in texts[EMBY_SDK]
         and "不要复制或引入 SDK 代码" in texts[EMBY_SDK] and "按 MIT 分发" not in texts[EMBY_SDK],
         "non-overlapping player chapters remain eligible": "Non-overlapping chapters still fill gaps" in texts[SKIP_MARKERS]
         and "fill only the kinds" not in texts[SKIP_MARKERS],

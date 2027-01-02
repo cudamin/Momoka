@@ -8,7 +8,7 @@ description: >-
 
 # Momoka packaging and release
 
-Read [CLAUDE.md](../../../CLAUDE.md) from the active worktree at the start and after context compaction. Use the [current verification commands](../../../docs/开发与验证.md#现行规范先读这里), [packaging commands](../../../docs/开发与验证.md#发布与交付), and the [verification skill](../momoka-verification/SKILL.md). Open [release details](references/release-details.md) for log triage, artifact checks, and release notes. Apply the stages requested for this run. For log-only investigation, use log triage and the checks affected by any fix. For a request limited to the Microsoft Store package, use the [Store package procedure](references/release-details.md#store-package-only) and the applicable verification level.
+Read [CLAUDE.md](../../../CLAUDE.md) from the active worktree at the start and after context compaction. Use the [current verification commands](../../../docs/开发与验证.md#现行规范先读这里), [packaging commands](../../../docs/开发与验证.md#发布与交付), and the [verification guide](../../../docs/guides/verification/README.md). Open [release details](references/release-details.md) for log triage, artifact checks, and release notes. Apply the stages requested for this run. For log-only investigation, use log triage and the checks affected by any fix. For a request limited to the Microsoft Store package, use the [Store package procedure](references/release-details.md#store-package-only) and the applicable verification level.
 
 所有入口按[无人值守执行](../../../docs/rules/发布与依赖.md#无人值守执行)办理。远端操作使用已有凭据，在本轮 Git/GCM 进程环境设 `GIT_TERMINAL_PROMPT=0`、`GCM_INTERACTIVE=0`，GitHub CLI 设 `GH_PROMPT_DISABLED=1`。
 

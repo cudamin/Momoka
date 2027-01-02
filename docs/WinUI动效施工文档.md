@@ -152,7 +152,7 @@ S1、S2 共用 Frame、BrowsePresentation 和关联票据，顺序实施。S3 �
 
 ### S0：刷新基线，确定测量场景
 
-**输入文件**：CLAUDE.md、本文、Shell 项目文件、第三节全部生产文件、[开发与验证](开发与验证.md)、[WinUI 验证矩阵](../.claude/skills/momoka-verification/references/winui-validation.md)。
+**输入文件**：CLAUDE.md、本文、Shell 项目文件、第三节全部生产文件、[开发与验证](开发与验证.md)、[WinUI 验证矩阵](guides/verification/references/winui-validation.md)。
 
 **执行步骤**：
 
@@ -311,7 +311,7 @@ S1、S2 共用 Frame、BrowsePresentation 和关联票据，顺序实施。S3 �
 
 默认使用匿名假 HTTP、临时设置和本地素材，不登录真实媒体库，不执行播放、进度上报、收藏/已看写入。只读导航也可能联网，必须按实际数据来源标注。
 
-集成播放器改动按 [播放技能](../.claude/skills/momoka-playback/SKILL.md) 与 CLAUDE 选择隔离本地探针；当前集成探针不证明独占窗口、uosc 或外部 mpv 覆盖。真实服务器播放和有副作用的验证仍需已有的明确授权范围。
+集成播放器改动按 [播放指南](guides/playback/README.md) 与 CLAUDE 选择隔离本地探针；当前集成探针不证明独占窗口、uosc 或外部 mpv 覆盖。真实服务器播放和有副作用的验证仍需已有的明确授权范围。
 
 同桌面检查串行；资源被占用时按项目规则轻量确认、等待释放后继续，不结束其他会话进程。屏幕和系统偏好不为测试而静默改动。
 

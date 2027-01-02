@@ -6,7 +6,7 @@
 
 现在从同一顶层对象读取正整数 `id`、字符串 `authToken` 和 `username`／`title`；显示名称可缺省，错误类型明确拒绝。目标 PMS 二次核对、用户／服务器完整身份、取消和迟到结果守卫均保留。没有仅凭 token Adopt，也没有无证兼容嵌套 envelope／字符串 id，PMS XML数字字符串转换不是账号登录契约。
 
-官方来源是2026-10-24匿名静态前端 auth-form与UserModel；位置、页面hash与标记hash见 [已入库证据](../../.claude/skills/momoka-plex-api/references/v2-login-official-evidence.json)。没有向官方登录接口提交密码，也没有把静态字段定义冒充真实成功服务响应。
+官方来源是2026-10-24匿名静态前端 auth-form与UserModel；位置、页面hash与标记hash见 [已入库证据](../../docs/guides/plex/references/v2-login-official-evidence.json)。没有向官方登录接口提交密码，也没有把静态字段定义冒充真实成功服务响应。
 
 ## 当前树执行
 

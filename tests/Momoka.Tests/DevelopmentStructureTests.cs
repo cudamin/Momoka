@@ -103,7 +103,7 @@ internal static class DevelopmentStructureTests
             Assert.Contains("App.OnWindowClosed", overview);
             Assert.Contains("_container.Dispose()", overview);
             Assert.Contains("IAsyncDisposable", overview);
-            var reference = File.ReadAllText(Path.Combine(Root(), ".claude", "skills", "momoka-winui-shell", "references", "architecture.md"));
+            var reference = File.ReadAllText(Path.Combine(Root(), "docs", "guides", "winui", "references", "architecture.md"));
             Assert.Contains("container owns singleton disposal", reference);
             Assert.Contains("DandanPlayClient", reference);
         });
@@ -120,7 +120,7 @@ internal static class DevelopmentStructureTests
             var overview = File.ReadAllText(Path.Combine(Root(), "docs", "架构总览.md"));
             Assert.Contains("MediaBackendPorts.cs", overview);
             Assert.Contains("基线为 13", overview);
-            var reference = File.ReadAllText(Path.Combine(Root(), ".claude", "skills", "momoka-winui-shell", "references", "architecture.md"));
+            var reference = File.ReadAllText(Path.Combine(Root(), "docs", "guides", "winui", "references", "architecture.md"));
             Assert.Contains("baseline of 13", reference);
             Assert.Contains("MediaBackendPorts.cs", reference);
             var cases = File.ReadAllText(Path.Combine(Root(), "tests", "Momoka.ArchitectureTests", "ArchitectureCases.cs"));
@@ -414,7 +414,7 @@ internal static class DevelopmentStructureTests
             Assert.Contains("至少一项可恢复偏好", overview);
             Assert.Contains("本机主文件、常规备份和旧版恢复副本", overview);
             Assert.Contains("ShellPrefs.CarouselDwellChanged", overview);
-            var settingsGuide = File.ReadAllText(Path.Combine(Root(), ".claude", "skills", "momoka-verification", "features", "settings-search.md"));
+            var settingsGuide = File.ReadAllText(Path.Combine(Root(), "docs", "guides", "verification", "features", "settings-search.md"));
             var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.Settings.cs"));
             foreach (var scenario in new[] { "read-blocked", "backup-error", "restore-invalid", "restore-confirm" })
             {
@@ -463,29 +463,29 @@ internal static class DevelopmentStructureTests
                 Assert.False(text.Contains("技术文档.md", StringComparison.Ordinal), $"{entry} 仍在引用旧路径 技术文档.md");
             }
         });
-        static string ProofSkill() => File.ReadAllText(Path.Combine(Root(), ".claude", "skills", "momoka-runtime-proof", "SKILL.md"));
+        static string ProofGuide() => File.ReadAllText(Path.Combine(Root(), "docs", "guides", "runtime-proof", "README.md"));
         Test("开发结构：实跑取证区分测试、展示、输入和性能对照", () =>
         {
-            var skill = ProofSkill();
-            Assert.Contains("测试报告只证明", skill);
-            Assert.Contains("只证明所见内容", skill);
-            Assert.Contains("独立预期", skill);
-            Assert.Contains("目标窗口收到输入", skill);
-            Assert.Contains("重复测量", skill);
-            Assert.Contains("单次差值", skill);
-            Assert.DoesNotContain("这台机器注不进鼠标事件", skill);
-            Assert.DoesNotContain("数据对、排版对", skill);
-            Assert.DoesNotContain("同一场景连跑两次的差值就是噪声下限", skill);
+            var guide = ProofGuide();
+            Assert.Contains("测试报告只证明", guide);
+            Assert.Contains("只证明所见内容", guide);
+            Assert.Contains("独立预期", guide);
+            Assert.Contains("目标窗口收到输入", guide);
+            Assert.Contains("重复测量", guide);
+            Assert.Contains("单次差值", guide);
+            Assert.DoesNotContain("这台机器注不进鼠标事件", guide);
+            Assert.DoesNotContain("数据对、排版对", guide);
+            Assert.DoesNotContain("同一场景连跑两次的差值就是噪声下限", guide);
         });
         Test("开发结构：实跑取证保留预检和功能地图入口，提醒核对证据文件", () =>
         {
-            var skill = ProofSkill();
-            Assert.DoesNotContain("少一个就算这条取证失败", skill);
-            Assert.Contains("逐项核对", skill);
+            var guide = ProofGuide();
+            Assert.DoesNotContain("少一个就算这条取证失败", guide);
+            Assert.Contains("逐项核对", guide);
             foreach (var entry in new[] { "-Doctor", "-Plan", "-Compare", "-KeepOpen", "screen.png", "manifest.json" })
-                Assert.Contains(entry, skill);
-            foreach (var link in new[] { "](features/README.md)", "](../../../docs/开发与验证.md#实跑取证截图与启动数字)" })
-                Assert.Equal(1, skill.Split(link, StringSplitOptions.None).Length - 1, link);
+                Assert.Contains(entry, guide);
+            foreach (var link in new[] { "](features/README.md)", "](../../开发与验证.md#实跑取证截图与启动数字)" })
+                Assert.Equal(1, guide.Split(link, StringSplitOptions.None).Length - 1, link);
         });
     }
 
