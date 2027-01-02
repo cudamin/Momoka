@@ -1,5 +1,4 @@
 #if CARD_IMAGE_RESIZE_FIXTURE
-using System.Text;
 using Momoka.Emby;
 using Momoka.Shell.Media;
 using static Momoka.Tests.TestHarness;
@@ -41,12 +40,10 @@ internal static partial class BannerCacheTests
                     await old;
                     Assert.True(ReferenceEquals(warm, slide.Picture), "旧解码不能覆盖已经命中的原模式成品图");
                     var key = Key(slide, extended);
-                    Assert.True(BannerBackdropCache.TryGet(key, out var cached));
-                    Assert.True(ReferenceEquals(warm, cached));
-                    Assert.True(BannerBackdropCache.TryGetPixels(key, out var pixels));
-                    Assert.Equal("source" + Mark(extended), Encoding.UTF8.GetString(pixels!.Pixels), "旧像素不能污染原模式缓存");
-                    Assert.False(BannerBackdropCache.TryGetPixels(Key(slide, !extended), out _), "被取消的模式没有已提交像素");
-                    Assert.False(BannerBackdropCache.TryGet(Key(slide, !extended), out _));
+                    var cached = BannerBackdropCache.Find(key) as BannerBackdropCache.Rendered;
+                    Assert.True(ReferenceEquals(warm, cached?.Picture));
+                    Assert.Equal("source" + Mark(extended), cached!.Picture.FixtureImage, "旧像素不能污染原模式缓存");
+                    Assert.Null(BannerBackdropCache.Find(Key(slide, !extended)), "被取消的模式没有已提交像素和成品");
                     BannerPictureLoader.HoldDecodeByExtension = null;
                     slide.SetLeftExtension(!extended);
                     await slide.EnsureAsync();
@@ -67,12 +64,12 @@ internal static partial class BannerCacheTests
             Assert.True(ReferenceEquals(warm, rebuilt.Picture));
             rebuilt.SetLeftExtension(false);
             Assert.Null(rebuilt.Picture, "尚未调用Ensure的构造暖图也属于旧扩边模式");
-            Assert.Null(rebuilt.BackdropPixels);
+            Assert.Equal(CarouselInk.None, rebuilt.Ambient);
             await rebuilt.EnsureAsync();
             Assert.Equal("source|original", rebuilt.Picture!.FixtureImage);
             Assert.Equal(2, BannerPictureLoader.Decodes);
-            Assert.True(BannerBackdropCache.TryGet(Key(rebuilt, true), out var extended));
-            Assert.True(ReferenceEquals(warm, extended), "正确旧模式缓存应继续可用");
+            var cached = BannerBackdropCache.Find(Key(rebuilt, true)) as BannerBackdropCache.Rendered;
+            Assert.True(ReferenceEquals(warm, cached?.Picture), "正确旧模式缓存应继续可用");
         });
     }
 

@@ -100,8 +100,8 @@ internal sealed partial class ShellNavigationProbe
             var libraryCard = libraryRow.Cards.Single();
             Require(libraryCard.LibraryWall && libraryCard.LibraryTileCount == 3,
                 $"飞牛库卡没有按 posters 拼三张封面墙：wall={libraryCard.LibraryWall} count={libraryCard.LibraryTileCount}");
-            await UntilAsync(() => libraryCard.LibraryTile2 is not null);
-            Require(libraryCard.LibraryTile0 is not null && libraryCard.LibraryTile1 is not null,
+            await UntilAsync(() => libraryCard.CollageTile2 is not null);
+            Require(libraryCard.CollageTile0 is not null && libraryCard.CollageTile1 is not null,
                 "库封面墙没有把三张图都载入");
             var libraryImages = uris
                 .Where(uri => uri.StartsWith("/media/v/api/v1/sys/img/library/", StringComparison.Ordinal))

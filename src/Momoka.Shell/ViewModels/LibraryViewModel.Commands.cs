@@ -326,6 +326,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// <summary>把依赖这套设置的读数一起喊一遍（行高、格宽、视图名、取图顺序）。</summary>
     private void RaiseDisplay(bool switchShape = false)
     {
+        var previousWidth = CardWidth;
         var target = MinimumCardWidth;
         if (target != _gridTarget)
         {
@@ -336,7 +337,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         {
             if (UsesNativeLayout) _fnNasCardView = View;
             var wide = CardBuildWide;
-            foreach (var card in Cards) card.SwitchLibraryShape(CardBuildWidth, wide);
+            foreach (var card in Cards) card.SwitchLibraryShape(CardWidth, wide);
         }
         else if (UsesNativeLayout)
         {
@@ -353,13 +354,11 @@ public sealed partial class LibraryViewModel : PageViewModel
         }
         // 这一页真正生效的字段：换页（文件夹 ↔ 节目 ↔ 集 ↔ 索引页）也要重算，所以放在这里而不是只算一次。
         _fields = LibraryDisplayCatalog.Applied(_display.Fields, Section, View, IndexKind, CollectionType);
-        // 卡片宽度就是这一面墙此刻按哪一档画的 —— 自检与探针读的是它，它得跟着图像大小走。
-        CardWidth = CardBuildWidth;
+        if (previousWidth != CardWidth) OnPropertyChanged(nameof(CardWidth));
         AnnounceLayout(
             nameof(View), nameof(CardSize), nameof(GroupIntoCollections), nameof(Fields),
             nameof(ViewGlyph), nameof(ViewLabel), nameof(FnNasLayoutWide),
-            nameof(RowHeight), nameof(CellWidth), nameof(CardMinWidth),
-            nameof(GridColumns), nameof(CardBuildWidth), nameof(CardImageTypes));
+            nameof(RowHeight), nameof(CellWidth), nameof(GridColumns), nameof(CardImageTypes));
         UpdateSearchGroupMetrics();
     }
 

@@ -8,6 +8,10 @@
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 - [2026-12](docs/archive/progress/PROGRESS-2026-12.md)
 
+## 2027-01-02 产品代码减半实验
+
+独立工作树 788a/Momoka，分支 `codex/halve-momoka-jan`，从 `bc3fea04` 开始，待合并，未推送。前 32 轮到 `cd05243b`，产品有效行累计净减 991。计量、各模块调用链、逐项实测与未通过检查见[产品精简实验](docs/产品精简实验.md)。原版主屏全量 301/316，当前仅有分区证据，尚未完成整合验收。
+
 ## 2027-01-01 Momoka 0.4.8 正式版
 
 [Momoka 0.4.8](https://github.com/cudamin/Momoka/releases/tag/v0.4.8) 已发布为 GitHub 最新正式版，标签 `v0.4.8` 对应提交 `7a082a1246c46b203b2dabac558ac2ecc7fd58be`。**完整界面验收未通过。**

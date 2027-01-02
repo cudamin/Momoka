@@ -90,6 +90,12 @@ $loading = Join-Path $missingDirectory 'LibraryViewModel.Loading.cs'
 [IO.File]::WriteAllText($loading, ([IO.File]::ReadAllText($loading)).Replace(
     '    private void UpdateUpcomingDays()', '    private void RemovedUpcomingDays()'), [Text.UTF8Encoding]::new($false))
 Generate-Rejection 'reject-missing-method' $missing 'Missing/ambiguous production method'
+$offsetDirectory = Join-Path $evidence 'missing-offset'
+$offset = Copy-Family $offsetDirectory
+$offsetSource = Join-Path $offsetDirectory 'LibraryViewModel.Loading.cs'
+[IO.File]::WriteAllText($offsetSource, ([IO.File]::ReadAllText($offsetSource)).Replace(
+    '    private int NextPageOffset()', '    private int RemovedOffset()'), [Text.UTF8Encoding]::new($false))
+Generate-Rejection 'reject-missing-offset' $offset 'Missing/ambiguous production method:     private int NextPageOffset()'
 $guardDirectory = Join-Path $evidence 'guard-copy'
 $guard = Copy-Family $guardDirectory
 $paging = Join-Path $guardDirectory 'LibraryViewModel.Paging.cs'

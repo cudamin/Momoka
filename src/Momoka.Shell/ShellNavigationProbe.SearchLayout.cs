@@ -122,7 +122,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(lastBox.Left >= -1 && lastBox.Right <= categoryScroll.ViewportWidth + 1,
                     $"最右侧播放列表分类不可达：{lastBox.Right:F1}/{categoryScroll.ViewportWidth:F1}");
                 categoryScroll.ChangeView(0, null, null, disableAnimation: true);
-                var sources = Get<SearchSourceTabs>(page, "SourceTabs");
+                var sources = Get<Segmented>(page, "SourceTabs");
                 RequireSearchSourceLayout(page, 0);
                 if (width == 1040)
                 {
@@ -216,7 +216,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAtWindowSizeAsync(page, 1040, 880);
             await SaveProbeScreenAsync("search-recent-screen-wide.png");
             await PersistentSearchHeaderAsync(page);
-            Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex = 1;
+            Get<Segmented>(page, "SourceTabs").SelectedIndex = 1;
             await page.SearchTypingAsync("");
             var subscriptionPanel = page.MoviePilotPanel
                 ?? throw new InvalidOperationException("订阅来源没有创建搜索面板");
@@ -362,7 +362,7 @@ internal sealed partial class ShellNavigationProbe
     private static void RequireSearchSourceLayout(LibraryPage page, int selected, bool enabled = true)
     {
         var input = Get<AutoSuggestBox>(page, "SearchInput");
-        var sources = Get<SearchSourceTabs>(page, "SourceTabs");
+        var sources = Get<Segmented>(page, "SourceTabs");
         var field = Descendants(input).OfType<TextBox>().Single(box => box.Name == "TextBox");
         // ContentElement 覆盖整个输入框，文字只占扣除 TextBox 内边距后的范围。
         var viewport = Bounds(Descendants(field).OfType<ScrollViewer>().Single(node => node.Name == "ContentElement"), input);
@@ -399,24 +399,29 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    private static async Task SelectSearchSourceAsync(SearchSourceTabs sources, int index)
+    private static async Task SelectSearchSourceAsync(Segmented sources, int index)
     {
         var item = (SegmentedItem)sources.Items[index];
         var parent = FrameworkElementAutomationPeer.CreatePeerForElement(sources);
+        Require(parent is CommunityToolkit.WinUI.Automation.Peers.SegmentedAutomationPeer
+            && parent.GetPattern(PatternInterface.Selection) is ISelectionProvider { CanSelectMultiple: false },
+            "搜索来源栏未提供 Toolkit 的单选辅助功能");
         var name = AutomationProperties.GetName(item);
-        var peer = parent?.GetChildren()?.SingleOrDefault(child => child.GetName() == name)
-            ?? FrameworkElementAutomationPeer.CreatePeerForElement(item);
+        var peer = parent!.GetChildren()?.SingleOrDefault(child => child.GetName() == name);
+        Require(peer is ListViewItemDataAutomationPeer, $"第 {index + 1} 个搜索来源没有数据项辅助功能");
         var selection = peer?.GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider
             ?? throw new InvalidOperationException($"第 {index + 1} 个搜索来源没有原生选择入口");
         Require(!string.IsNullOrWhiteSpace(peer!.GetName()), $"第 {index + 1} 个搜索来源缺少可读名称");
         selection.Select();
-        await UntilAsync(() => sources.SelectedIndex == index && item.IsSelected);
+        await UntilAsync(() => sources.SelectedIndex == index && item.IsSelected && selection.IsSelected);
     }
 
     // 搜索、日历与 AniBT 需检查实际模板。只读资源键会漏掉 Toolkit 的默认选中色覆盖页面设置。
     private static void RequireSegmentedTabs(Segmented tabs, int selectedIndex)
     {
         var resources = TabPalette(tabs);
+        Require(tabs.Orientation == Orientation.Horizontal && tabs.ItemsPanelRoot is StackPanel { Orientation: Orientation.Horizontal },
+            $"{tabs.Name} 分段栏与选项面板必须同时横排，实际高度为 {tabs.ActualHeight}");
         Require(tabs.SelectedIndex == selectedIndex && tabs.ActualHeight == 32 && tabs.CornerRadius == new CornerRadius(16)
             && tabs.BorderThickness == new Thickness(0) && ReferenceEquals(tabs.Background, resources["CardBackgroundFillColorDefaultBrush"]),
             $"{tabs.Name} 的选择、轨道尺寸或卡片材质与分段栏样式不一致");
@@ -474,7 +479,7 @@ internal sealed partial class ShellNavigationProbe
             await Task.WhenAll(old, newest);
             Require(fixture.Transport.Requests.All(request => !request.Contains(Uri.EscapeDataString("旧词"), StringComparison.Ordinal)), "防抖仍发送旧词");
             Require(page.LoadedCount == 2 && page.ViewModel.SearchText == "新词",
-                $"键入后没有结果：rows={page.LoadedCount}, text={page.ViewModel.SearchText}, source={Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex}, busy={page.ViewModel.Busy}, notice={page.ViewModel.NoticeMessage}, requests={string.Join(';', fixture.Transport.Requests)}");
+                $"键入后没有结果：rows={page.LoadedCount}, text={page.ViewModel.SearchText}, source={Get<Segmented>(page, "SourceTabs").SelectedIndex}, busy={page.ViewModel.Busy}, notice={page.ViewModel.NoticeMessage}, requests={string.Join(';', fixture.Transport.Requests)}");
 
             // 同一趟媒体库搜索还该在结果里摆出订阅命中（只过滤本机订阅清单，不另发 MP 媒体搜索），
             // 身份对得上的结果卡同时带上已订阅标记。
@@ -504,7 +509,7 @@ internal sealed partial class ShellNavigationProbe
             Require(page.ViewModel.RecentSearches.Count == 0, "最近搜索不能逐条移除");
             var input = Get<AutoSuggestBox>(page, "SearchInput");
             input.Text = "订阅关键词";
-            var tabs = Get<SearchSourceTabs>(page, "SourceTabs");
+            var tabs = Get<Segmented>(page, "SourceTabs");
 
             // 换来源只换面板，不替用户搜一次（2026-10-15 用户令「切换时不要自动触发搜索」）：切过去之后
             // 搜索请求数必须原封不动，搜不搜由回车或搜索图标决定。
@@ -594,7 +599,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task PersistentSearchHeaderAsync(LibraryPage page)
     {
-        var tabs = Get<SearchSourceTabs>(page, "SourceTabs");
+        var tabs = Get<Segmented>(page, "SourceTabs");
         var input = Get<AutoSuggestBox>(page, "SearchInput");
         var search = Get<Border>(page, "SearchSurface");
         var submit = Descendants(input).OfType<Button>().Single(button => button.Name == "QueryButton");

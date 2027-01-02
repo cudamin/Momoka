@@ -100,6 +100,18 @@ internal static class HomeLibraryCoverStaticTests
                     "images.Select(image => image.Source).Distinct().Count() == PosterCount(entry)");
             }
         });
+        Test("主页 MP 断图返回失败时保留滚动、实际可见性与透明度读数", () =>
+        {
+            var method = Block(Read("src/Momoka.Shell/ShellNavigationProbe.HomeMoviePilotLibrary.cs"), "Task HomeMoviePilotLibraryAsync()");
+            var returned = method[method.IndexOf("var restored = false;", StringComparison.Ordinal)..];
+            var record = Block(returned, "finally");
+            foreach (var evidence in new[] { "scroll={scroller.State}", "width={scroller.ViewportWidth}",
+                "visible={VisibleInStrip(strip, item)}", "SubscriptionCoverReady(poster, preset)",
+                "hosts.Select(host => host.Opacity)", "images.Select(image => image.Opacity)" })
+                Assert.Contains(evidence, record);
+            CheckOrder(record, "home-subscription-covers.txt", "if (!restored)", "return-failed-screen.png",
+                "server.ImageReplies[reply.Key] = reply.Value");
+        });
         Test("主页 MP 库卡验收：聚焦末卡后等横向滚动到位，再查两张订阅卡的可见边界", () =>
         {
             var source = Read("src/Momoka.Shell/ShellNavigationProbe.HomeMoviePilotLibrary.cs");

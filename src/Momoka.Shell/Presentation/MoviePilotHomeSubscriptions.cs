@@ -26,7 +26,13 @@ internal sealed class MoviePilotHomeSubscriptions
     {
         Movies = new(this, HomeLayout.MoviePilotMovies);
         Series = new(this, HomeLayout.MoviePilotSeries);
-        ViewModel.PropertyChanged += (_, _) => Changed?.Invoke();
+        // Visible 同时覆盖换连接、两排内容和提示开关。最终读取完成后，才能区分成功的空列表与暂时清空。
+        ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ViewModel.Visible)
+                || (args.PropertyName == nameof(ViewModel.IsReady) && ViewModel.IsReady))
+                Changed?.Invoke();
+        };
     }
 
     internal void Attach(MoviePilotService service, Action<MoviePilotSubscription>? open)
@@ -105,13 +111,15 @@ public sealed partial class MoviePilotHomeRow : ObservableObject
     public string Key { get; }
     public string Title => HomeLayout.FixedTitle(Key)!;
     public double RowHeight => Owner.ViewModel.RowHeight;
+    internal bool IsMovie => Key == HomeLayout.MoviePilotMovies;
+    internal IReadOnlyList<MoviePilotSubscriptionCard> Cards => IsMovie ? Owner.ViewModel.Movies : Owner.ViewModel.Series;
 
     /// <summary>主页上这一排能不能用鼠标拖动翻页，绑到两排订阅各自 <see cref="ShelfStrip.DragPaging"/>。</summary>
     [ObservableProperty]
     public partial bool DragPaging { get; set; }
 
     internal bool HasContent => Owner.Service?.Available == true && Owner.ViewModel.Visible == Visibility.Visible
-        && (Owner.ViewModel.NoticeOpen || (Key == HomeLayout.MoviePilotMovies ? Owner.ViewModel.Movies.Count : Owner.ViewModel.Series.Count) > 0);
+        && (Owner.ViewModel.NoticeOpen || Cards.Count > 0);
 
     /// <summary>点标题：进这一排的订阅库。首页那两排接上了外壳的回调，订阅列表页自建的属主没有门。</summary>
     internal void OpenLibrary() => Owner.OpenLibrary(Key);

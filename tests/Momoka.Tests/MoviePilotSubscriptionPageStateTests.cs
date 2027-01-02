@@ -57,6 +57,49 @@ internal static class MoviePilotSubscriptionPageStateTests
                         mediaType.GetMethod("Cancel", Members)!.Invoke(media, null);
                         Assert.Equal(0, transport.Writes);
                     });
+                Test("主页订阅只为可见内容与最终读取结果更新入口，失败关闭后保持旧图来源", () =>
+                {
+                    using var fixture = new Fixture(type, null, "both");
+                    var ownerType = assembly.GetType("Momoka.Shell.Presentation.MoviePilotHomeSubscriptions", true)!;
+                    var owner = Activator.CreateInstance(ownerType, nonPublic: true)!;
+                    var model = ownerType.GetProperty("ViewModel", Members)!.GetValue(owner)!;
+                    var changes = new List<(int Movies, int Series, bool Notice, bool Ready)>();
+                    object Value(string name) => type.GetProperty(name, Members)!.GetValue(model)!;
+                    void Observe() => changes.Add((((IList)Value("Movies")).Count, ((IList)Value("Series")).Count,
+                        (bool)Value("NoticeOpen"), (bool)Value("IsReady")));
+                    void Read()
+                    {
+                        changes.Clear();
+                        ((Task)type.GetMethod("ReloadAsync", Members)!.Invoke(model, null)!).GetAwaiter().GetResult();
+                    }
+                    ownerType.GetEvent("Changed", Members)!.GetAddMethod(nonPublic: true)!.Invoke(owner, [(Action)Observe]);
+                    try
+                    {
+                        ownerType.GetMethod("Attach", Members)!.Invoke(owner, [fixture.Service, null]);
+                        Assert.Equal((1, 1, false, true), changes.Last());
+                        Read();
+                        Assert.True(changes.Count <= 2, $"列表不变仍同步首页 {changes.Count} 次");
+                        Assert.Equal((1, 1, false, true), changes.Last());
+                        fixture.Transport.Fail = true;
+                        Read();
+                        Assert.Equal((1, 1, true, true), changes.Last());
+                        Assert.True((bool)Value("WallListFailed"));
+                        type.GetProperty("NoticeOpen", Members)!.SetValue(model, false);
+                        Assert.Equal((1, 1, false, true), changes.Last());
+                        Assert.True((bool)Value("WallListFailed"));
+                        fixture.Transport.Fail = false;
+                        fixture.Transport.Kind = "empty";
+                        Read();
+                        Assert.Equal((0, 0, false, true), changes.Last());
+                        Assert.False((bool)Value("WallListFailed"));
+                        fixture.Transport.Kind = "series";
+                        Read();
+                        Assert.Equal((0, 1, false, true), changes.Last());
+                        Assert.Equal(5, fixture.Transport.ListReads);
+                        Assert.Equal(0, fixture.Transport.Writes);
+                    }
+                    finally { ownerType.GetMethod("Release", Members)!.Invoke(owner, null); }
+                });
                 foreach (var kind in new[] { "both", "movie", "series", "empty" })
                     Test("MP 订阅库汇总空态与集合恢复 " + kind, () =>
                     {
@@ -914,6 +957,7 @@ internal static class MoviePilotSubscriptionPageStateTests
         private readonly MoviePilotClient _client;
         private readonly MoviePilotService _service;
         public SubscriptionTransport Transport { get; } = new();
+        public MoviePilotService Service => _service;
         public object Vm { get; }
         public Fixture(Type type, string? key, string kind)
         {
@@ -964,6 +1008,7 @@ internal static class MoviePilotSubscriptionPageStateTests
         public string Kind { get; set; } = "series";
         public bool Fail { get; set; }
         public bool Hold { get; set; }
+        public int ListReads { get; private set; }
         public int Writes { get; private set; }
         private readonly TaskCompletionSource _pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -982,6 +1027,7 @@ internal static class MoviePilotSubscriptionPageStateTests
                 Writes++;
                 throw new AssertionException("订阅夹具仅允许匿名列表读取，不登录／写入／取图");
             }
+            ListReads++;
             if (Hold) await _pending.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
             var body = Fail ? "{\"success\":false,\"message\":\"anonymous fixture error\"}" : JsonSerializer.Serialize(
                 (Kind == "empty" ? [] : Kind == "both" ? new[] { "movie", "series" } : new[] { Kind }).Select((kind, index) => new

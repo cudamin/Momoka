@@ -1795,19 +1795,6 @@ internal static class ItemDetailTests
     /// </summary>
     private static void RegisterHero()
     {
-        Test("头图：高由内容定，跟窗口无关", () =>
-        {
-            // 「一大片空白」的修法本身：窗口再高，这一格还是那一格带子。
-            Assert.Equal(DetailHero.ArtHeight, DetailHero.Height(true));
-            Assert.Equal(DetailHero.PlainHeight, DetailHero.Height(false));
-
-            // 两档并轨（2026-09-12「上方空位太多了」把有图那档压到 380，正好落在无图那档上）：高相同是
-            // 有意的，判据留着是因为背景层、尾部、纸面下限还按它分档。
-            Assert.Equal(DetailHero.PlainHeight, DetailHero.ArtHeight);
-        });
-
-        // 「缩小到一定程度后换成紧凑版式」—— 接替从前「窄过这条线整层收背景」那条线的班：背景图改成等比
-        // 缩放之后任何宽度都摆得下，同一个程度给的答案换成了「换版式」。
         Test("紧凑：页面窄过线就换单列版式", () =>
         {
             Assert.True(DetailHero.IsCompact(DetailHero.CompactFloor - 1));
@@ -1826,40 +1813,6 @@ internal static class ItemDetailTests
             Assert.False(DetailHero.IsCompact(820));
         });
 
-        Test("紧凑：带高是画面条和片名那一叠里高的那个", () =>
-        {
-            // 宽 600 的页面，一张 16:9 就是 337 高；片名那一叠实测 260 站得下，带子就是画面条本身。
-            Assert.Equal(337.5, DetailHero.CompactHeight(600, 9d / 16, 260, artwork: true));
-
-            // 比画面条还高的一叠（长片名折几行的条目）就地撑高带子 —— 挤的是画面，不是字。
-            Assert.Equal(410d, DetailHero.CompactHeight(600, 9d / 16, 410, artwork: true));
-
-            // 等于画面条的那一档：两者取大，不多让一像素。
-            Assert.Equal(337.5d, DetailHero.CompactHeight(600, 9d / 16, 337.5, artwork: true));
-        });
-
-        // 「窄窗口时候上方有大片空位」（2026-09-12，配图是 880 宽的窗口上的集页）：没有画面可铺的那一档从前
-        // 写死那一档底色版面（412），而集页在紧凑版式下永远没有画面可铺 —— 底对齐的那一叠头上空着一百多像素。
-        // 两条分别是：没有画面就按内容给、有画面照旧按画面条给（同一张表的两行，别互相串了）。
-        Test("紧凑：没有画面可铺时带高按内容给，一像素不多", () =>
-        {
-            // 那一叠连上下留白 236 → 带子就是 236，而不是 412 那一档；页宽和比例这两个数在这条路上不参与。
-            Assert.Equal(236d, DetailHero.CompactHeight(880, 9d / 16, 236, artwork: false));
-            Assert.Equal(236d, DetailHero.CompactHeight(880, 16d / 9, 236, artwork: false));
-
-            // 和宽版式那一档同一个答案：同一个内容高在两处给出同一个带高（EpisodeHeight 就是这一支）。
-            Assert.Equal(DetailHero.EpisodeHeight(236), DetailHero.CompactHeight(880, 9d / 16, 236, artwork: false));
-
-            // 下限仍然是那一档：什么都还没量到的时候不给一个没有带子的页面。
-            Assert.Equal(DetailHero.EpisodeFloor, DetailHero.CompactHeight(880, 9d / 16, 0, artwork: false));
-
-            // 有画面的那一档不受影响：画面条 495 比那一叠高，带子听画面条的。
-            Assert.Equal(495d, DetailHero.CompactHeight(880, 9d / 16, 236, artwork: true));
-        });
-
-        // 「当拉窄窗口导致剧情说明接近移出背景图时，自动将组件向上移动，窗口越窄布局越紧凑（动态响应），
-        // 同时保持合理美观的间距避免元素拥挤，无法再收缩时允许剧情说明超出背景图范围」（2026-11-02）。
-        // 三条曲线：窗口窄多少（Narrow）、还差多少才装得下（Fit）、两档之间怎么取（Between）。
         Test("窄窗：窗口越窄，竖留白收得越紧", () =>
         {
             // 1440 以上一分不收，窄到紧凑断点收到最紧 —— 中间是一条两头平的 smoothstep。
@@ -1889,10 +1842,10 @@ internal static class ItemDetailTests
 
         Test("窄窗：两档之间一起收，越界和没量到都夹回两头", () =>
         {
-            Assert.Equal(DetailHero.HeroTopRoom,
-                DetailHero.Between(DetailHero.HeroTopRoom, DetailHero.HeroTopTight, 0));
-            Assert.Equal(DetailHero.HeroTopTight,
-                DetailHero.Between(DetailHero.HeroTopRoom, DetailHero.HeroTopTight, 1));
+            Assert.Equal(DetailHero.TailGapRoom,
+                DetailHero.Between(DetailHero.TailGapRoom, DetailHero.TailGapTight, 0));
+            Assert.Equal(DetailHero.TailGapTight,
+                DetailHero.Between(DetailHero.TailGapRoom, DetailHero.TailGapTight, 1));
             Assert.Equal(22d, DetailHero.Between(28, 16, 0.5));
 
             // 越界按两头夹；NaN 当「还没量到」，给常态那一档。
@@ -1901,335 +1854,24 @@ internal static class ItemDetailTests
             Assert.Equal(28d, DetailHero.Between(28, 16, double.NaN));
         });
 
-        Test("窄窗：剧情说明快掉出画面时，整页的竖留白一起收", () =>
-        {
-            // 常态总高 686、最紧 588（差 98）。画面下沿 652，收口还要留 8 的余量：要收掉 42，走 42/98。
-            Assert.Equal(0d, DetailHero.Fit(686, 588, 700));
-            Assert.True(Math.Abs(DetailHero.Fit(686, 588, 652) - (42d / 98d)) < 1e-9,
-                $"652 上该收 42/98，实际 {DetailHero.Fit(686, 588, 652):0.####}");
-
-            // 差得比总余量多：收到最紧就停，超出去的那一段照用户的话允许。
-            Assert.Equal(1d, DetailHero.Fit(686, 588, 560));
-
-            // 两档一样高（没有可收的）或画面下沿还没量到：不收。
-            Assert.Equal(0d, DetailHero.Fit(686, 686, 500));
-            Assert.Equal(0d, DetailHero.Fit(686, 588, 0));
-            Assert.Equal(0d, DetailHero.Fit(586, 588, 500));
-        });
-
-        Test("窄窗：封面等距顶边固定，底边仍随窗口收紧", () =>
-        {
-            // 海报尺寸保留；顶部30与面包屑下方约12合成42的留白（2026-11-08 封面左边从 32 挪到 42
-            // —— 正文纸面左右各让 10 那一笔 —— 上沿补同样的 10 才不歪）。
-            Assert.Equal(354d, DetailHero.WideHeight(300, DetailHero.HeroTopRoom, DetailHero.HeroBottomRoom));
-
-            // 上距保持，底边24→12，宽窄两档仍留12的压缩余量。
-            Assert.Equal(342d, DetailHero.WideHeight(300, DetailHero.HeroTopTight, DetailHero.HeroBottomTight));
-
-            // 那一叠比海报还高的时候带子跟着长，压缩只动留白。
-            Assert.Equal(472d, DetailHero.WideHeight(420, 28, 24));
-            Assert.Equal(448d, DetailHero.WideHeight(420, 16, 12));
-
-            // 还没量到内容那一下仍给下限，不给一条没有带子的页面。
-            Assert.Equal(DetailHero.EpisodeFloor, DetailHero.WideHeight(0, 0, 0));
-        });
-
-        // 「窗口收窄时背景图要等比例缩放」—— 从前那支铺满整层的画刷在窄窗口上按高撑满、裁得越来越狠，
-        // 屏上是越窄越放大。现在盒高跟着页宽走：宽的窗口上被视口封顶照旧铺满，窄过交点之后整张图等比缩小。
-        Test("背景：宽窗铺满视口，窄窗整张等比缩", () =>
-        {
-            // 16:9 的图在宽 1760、视口 900 的窗口上：1760×9/16 = 990 ≥ 900，照旧铺满第一屏。
-            Assert.Equal(900d, DetailHero.PictureHeight(1760, 9d / 16, 900, 460));
-
-            // 同一张图收到宽 900：画面条 506，视口以下不再多画 —— 盒高精确等于「页宽 × 比例」，整张图无裁切。
-            Assert.Equal(506.25, DetailHero.PictureHeight(900, 9d / 16, 900, 359));
-
-            // 再窄到 600：337.5，跟着页宽一像素一像素地缩 —— 这就是「等比例缩放」本身。
-            Assert.Equal(337.5, DetailHero.PictureHeight(600, 9d / 16, 900, 337.5));
-
-            // 带子比画面条还高（紧凑版式里片名那一叠撑高了带子）的时候，至少垫住带子。
-            Assert.Equal(410d, DetailHero.PictureHeight(600, 9d / 16, 900, 410));
-
-            // 视口还没量到（第一次布局之前）不封顶，先按等比那条给，量到了再收。
-            Assert.Equal(506.25, DetailHero.PictureHeight(900, 9d / 16, 0, 359));
-
-            // 比例不成话（图还没解出来）按 16:9 兜底，不按 0 把盒子算没。
-            Assert.Equal(337.5, DetailHero.PictureHeight(600, 0, 900, 300));
-        });
-
         Test("正文：补满头图下面看得见的那一段", () =>
         {
-            // 887 高的视口减去 412 的带子，剩下的 475 是整个 BodyRegion 的下限。没有剧照的那一档靠它补满：
-            // HeroTail 先占实际内容高，星号行再把余下高度交给 BodySheet，不给这个下限，短页面的下半屏就露底。
-            // 有剧照的那一档富余高度改由尾部吃掉（见下面「尾部：撑到封顶就停」那一条），这一支同时就是那个数。
-            Assert.Equal(475d, DetailHero.BodyHeight(887, DetailHero.ArtHeight));
-            Assert.Equal(475d, DetailHero.BodyHeight(887, DetailHero.PlainHeight));
-
-            // 视口是小数的那一下（缩放比不是整数时常有），四舍五入到整像素，不留半像素的缝。
-            Assert.Equal(475d, DetailHero.BodyHeight(886.6, DetailHero.ArtHeight));
-
-            // 集页的带子按第一屏收窄，这张纸的下限跟着变宽 —— 传进来的是那一次真正的带高，不是两档之一。
+            Assert.Equal(475d, DetailHero.BodyHeight(887, 412));
+            Assert.Equal(475d, DetailHero.BodyHeight(886.6, 412));
             Assert.Equal(459d, DetailHero.BodyHeight(887, 428));
+            Assert.Equal(458.5d, DetailHero.BodyHeight(887, 428.5));
         });
 
         Test("正文：比头图还矮的窗口上不要负数", () =>
         {
             // 窗口矮到带子都放不下时，纸没有下限可言 —— 该滚动，而不是撑出一格负高来。
-            Assert.Equal(0d, DetailHero.BodyHeight(300, DetailHero.ArtHeight));
+            Assert.Equal(0d, DetailHero.BodyHeight(300, 412d));
 
             // 还没量到视口的那一下不是「窗口很矮」而是「还没量」，同样给 0。
-            Assert.Equal(0d, DetailHero.BodyHeight(0, DetailHero.ArtHeight));
-            Assert.Equal(0d, DetailHero.BodyHeight(-40, DetailHero.ArtHeight));
+            Assert.Equal(0d, DetailHero.BodyHeight(0, 412d));
+            Assert.Equal(0d, DetailHero.BodyHeight(-40, 412d));
         });
 
-        // 「窗口大于1600*900后开始显示下方的黑边，小于1600*900时海报占满整个窗口」—— 同一处。富余的高度
-        // 从纸挪给尾部：尾部里那一叠顶对齐，撑高它只是在剧情说明底下多出一段同色的画面；撑高纸是把那道不透明的
-        // 边往上提，也就是压在剧照上的那块板子。线跟着显示器走（PaperLineFor），这里按 2K 那一档（视口 832）算。
-        Test("尾部：撑到纸面那条线为止，纸露出来的量一像素一像素地长", () =>
-        {
-            const double line = 832d;
-
-            // 线以内的窗口上尾部就是「补满第一屏」那个数：带子加尾部正好一屏，纸的上沿落在视口下沿上。写死的那
-            // 一版（纸的上沿只由内容定）在这些窗口上碰巧看不见，拉高就露出三百像素的板子。
-            Assert.Equal(188d, DetailHero.TailHeight(600, DetailHero.ArtHeight, true, line));
-
-            // 集页的带子按里面那一叠实测给，尾部跟着变宽：传进来的是那一次真正的带高，不是两档之一。
-            Assert.Equal(172d, DetailHero.TailHeight(600, 428, true, line));
-
-            // 半像素的那一下四舍五入到整像素，不留半像素的缝。
-            Assert.Equal(289d, DetailHero.TailHeight(700.6, DetailHero.ArtHeight, true, line));
-
-            // 到线之前带子加尾部都不短于一屏 —— 也就是纸的上沿不在第一屏里。412 的带子上这一档一直到 832。
-            foreach (var viewport in new double[] { 400, 600, 730, 740, 831, 832 })
-            {
-                var band = DetailHero.ArtHeight;
-                Assert.Equal(Math.Max(viewport, band), band + DetailHero.TailHeight(viewport, band, true, line));
-            }
-
-            // 过线之后封在尾部身上：撑到「线减带子」为止，多出来的高度全归正文那张纸。于是那段透着画面的暗区
-            // 不管窗口多高都是同一个长度，而第一屏底下多出来的是 媒体信息 那一叠内容。上一版封的是第一屏
-            // （860 → 900 → 1000 三档），那正是空地跟着窗口长的原因。
-            foreach (var viewport in new double[] { 833, 900, 1004, 1314, 1400 })
-            {
-                Assert.Equal(line - DetailHero.ArtHeight,
-                    DetailHero.TailHeight(viewport, DetailHero.ArtHeight, true, line));
-            }
-
-            // 带子矮的页面在同一条线上：过线之前一样铺满第一屏（哪怕要撑出比带子高得多的尾部），过线之后一起在
-            // 线上停 —— 纸的上沿在哪个页面上都从同一个视口高度开始，这正是「统一」要的答案。
-            Assert.Equal(573d, DetailHero.TailHeight(795, 222, true, line));
-            Assert.Equal(line - 222d, DetailHero.TailHeight(900, 222, true, line));
-
-            // 「拉大窗口之后下面突然冒出一大截」：纸露出来的量只许跟着窗口一像素一像素地长，不许有台阶。上一版
-            // 在这儿留了一道 120 的门槛（露不够那么多就当封顶不存在），于是视口过 860 的那一下纸整块跳上来 120。
-            var revealed = 0d;
-
-            for (var viewport = 500d; viewport <= 1400d; viewport++)
-            {
-                var reveal = viewport - DetailHero.ArtHeight
-                    - DetailHero.TailHeight(viewport, DetailHero.ArtHeight, true, line);
-
-                Assert.True(reveal >= revealed - 0.001, $"视口 {viewport} 上纸反而缩回去了（{revealed} → {reveal}）");
-                Assert.True(reveal - revealed <= 1.001, $"视口 {viewport} 上纸一下多露了 {reveal - revealed}");
-                revealed = reveal;
-            }
-
-            // 分界因此落在那条线上，而且两边接得上：832 那一下纸的上沿还在第一屏下沿，833 起每高一像素多露一像素。
-            Assert.Equal(0d, line - DetailHero.ArtHeight - DetailHero.TailHeight(line, DetailHero.ArtHeight, true, line));
-            Assert.Equal(1d, line + 1 - DetailHero.ArtHeight - DetailHero.TailHeight(line + 1, DetailHero.ArtHeight, true, line));
-
-            // 没有剧照的条目上不撑：背后没有图可露，撑起来只是一段空黑，而 媒体信息 却要多滚一屏才看得到。
-            Assert.Equal(0d, DetailHero.TailHeight(887, DetailHero.PlainHeight, false, line));
-
-            // 显示器还没读到（线是 0）也不撑：纸面回到由内容定的位置，等线到了再来。
-            Assert.Equal(0d, DetailHero.TailHeight(887, DetailHero.ArtHeight, true, 0));
-
-            // 窗口矮到带子都放不下、以及还没量到视口的那一下，同 BodyHeight：给 0，该滚动。
-            Assert.Equal(0d, DetailHero.TailHeight(300, DetailHero.ArtHeight, true, line));
-            Assert.Equal(0d, DetailHero.TailHeight(0, DetailHero.ArtHeight, true, line));
-        });
-
-        // 「当窗口拉宽导致背景图下方被裁切的时候，触发背景图模糊，裁切越多越模糊」的自变量：铺满那一档
-        // （图按宽撑满、顶部对齐）裁掉的全在下方，占比 = 1 − 视口 ÷ 画面条高；画面条那一档整张图都看得见，给 0。
-        Test("裁切：铺满那一档才裁，裁掉的占比跟着宽长", () =>
-        {
-            // 视口 900：16:9 的图要宽到 1600 才撑满；900 宽时整张都看得见，正好撑满的那一下也没有裁切。
-            Assert.Equal(0d, DetailHero.PictureCrop(900, 9d / 16, 900));
-            Assert.Equal(0d, DetailHero.PictureCrop(1600, 9d / 16, 900));
-
-            // 拉到 1800：画面条 1012.5，视口占掉八成九，裁掉约一成一。两边同一套算式，比的是精确值。
-            Assert.Equal(1 - 900d / 1012.5d, DetailHero.PictureCrop(1800, 9d / 16, 900));
-
-            // 拉到 2880：画面条 1620，视口 900 只剩一半多一点，裁掉约五成半。
-            Assert.Equal(1 - 900d / 1620d, DetailHero.PictureCrop(2880, 9d / 16, 900));
-
-            // 比例不成话按 16:9 兜底，视口没量到不裁。
-            Assert.Equal(0d, DetailHero.PictureCrop(900, 0, 900));
-            Assert.Equal(0d, DetailHero.PictureCrop(2880, 9d / 16, 0));
-        });
-
-        // 「中间这么有空位，下方要自动填充」（2026-09-12，配图：背景等比缩放之后画面条底下还撑着一整段空黑，
-        // 纸面和货架被压到老下面去）。尾部是「压暗的画面」，画面条以下没有画面可压 —— 至多撑到画面的下沿，
-        // 底下的空当交给正文的内容自动补上。
-        Test("尾部：等比画面条以下不再撑，空当归内容", () =>
-        {
-            const double line = 832d;
-
-            // 视口 900、带子 412、画面条 598.5（一张 16:9 在 1064 宽上的高）：老规矩三道里最少是「线减带子」
-            // 的 420，画面下沿这道把尾部收到 186.5、取整到 186 —— 纸面正好从画面的下沿起，空位没有了。
-            Assert.Equal(186d, DetailHero.TailHeight(900, DetailHero.ArtHeight, true, line, 598.5));
-
-            // 画面铺满第一屏的那一档（下沿 = 视口）：这道上限不咬，老数字一个不变 —— 四参重载就是这个意思。
-            Assert.Equal(420d, DetailHero.TailHeight(900, DetailHero.ArtHeight, true, line, 900));
-            Assert.Equal(420d, DetailHero.TailHeight(900, DetailHero.ArtHeight, true, line));
-
-            // 紧凑版式：画面条就是带子（下沿 = 带高），这道上限把尾部收到 0 —— 撑不撑全看内容，
-            // 播放、操作、剧情说明底下紧跟纸面，正是单列版式要的连续。
-            Assert.Equal(0d, DetailHero.TailHeight(700, 337.5, true, line, 337.5));
-
-            // 画面条比带子还矮的不成话输入（不该发生）：收到 0，不出负数。
-            Assert.Equal(0d, DetailHero.TailHeight(900, 420, true, line, 400));
-
-            // 不跳：页宽不动（1064，画面条 598.5）的时候拉高窗口，纸露出来的量一像素一像素地长 —— 新上限
-            // 只会让尾部更短，不会带来新的台阶。页宽那条轴不在这条规矩里：等比画面随页宽长高、纸面跟着画面
-            // 下沿走，那正是「等比例缩放」本身。
-            var revealed = 0d;
-
-            for (var viewport = 500d; viewport <= 1400d; viewport++)
-            {
-                var bottom = Math.Min(viewport, 1064 * 0.5625);
-                var reveal = viewport - DetailHero.ArtHeight
-                    - DetailHero.TailHeight(viewport, DetailHero.ArtHeight, true, line, bottom);
-
-                Assert.True(reveal >= revealed - 0.001, $"视口 {viewport} 上纸反而缩回去了（{revealed} → {reveal}）");
-                Assert.True(reveal - revealed <= 1.001, $"视口 {viewport} 上纸一下多露了 {reveal - revealed}");
-                revealed = reveal;
-            }
-        });
-
-        // 「把集页面下方的剧情说明接到 剩余18分钟下面（多留点空位），然后自动剪裁下方空位（留点空位）」
-        // （2026-11-02 用户，红框圈的是带子底下那截空气）：集页的带高按封面和片名那一叠取大，封面高过那一叠时，
-        // 多出来的那一截全落在带子底下 —— 而剧情说明原本接在带子下沿之后，离「剩余 x 分钟」就隔着一整截空气。
-        // 同日更正「不要固定间距，以封面下沿为准」：这一支现在让说明的第一行落到封面下沿那条线上；只有封面下沿
-        // 离那一叠比 OverviewMinGap 还近（或者没有封面）时才退回那一叠底下 OverviewMinGap 处。提上来的量同时从
-        // 尾部自己的高里扣掉，纸面／板底于是跟着内容收（「自动剪裁下方空位」）。
-        Test("集页尾部：剧情说明以封面下沿为准", () =>
-        {
-            const double insetTop = 28d;   // 集页带子的上留白
-            const double tailTop = 12d;    // 尾部那一段自己的上留白
-            const double panelTop = 32d;   // 剧情说明上方再增加 8
-            const double coverBottom = 403d; // 封面 375 加带子上留 28：封面下沿正好是带子下沿
-
-            // 带高 403、字键那一叠实量 335（下沿 363）：说明的第一行落在封面下沿再加 8 的 411，离那一叠 48，
-            // 不再是一个固定数。提量 403 + 44 − 411 = 36。
-            Assert.Equal(36d, DetailHero.TailPull(
-                403, insetTop, 335, tailTop, panelTop, DetailHero.OverviewMinGap, coverBottom));
-            Assert.Equal(coverBottom + 8, 403d - 36d + tailTop + panelTop);
-            Assert.Equal(coverBottom + 8 - (insetTop + 335), 403d - 36d + tailTop + panelTop - (insetTop + 335));
-
-            // 那一叠更矮时（300）第一行落在封面下沿再加 8 的 411，间距自己变成 83 —— 这就是「以封面下沿为准」
-            // 与固定 40 的区别。
-            Assert.Equal(36d, DetailHero.TailPull(
-                403, insetTop, 300, tailTop, panelTop, DetailHero.OverviewMinGap, coverBottom));
-            Assert.Equal(coverBottom + 8, 403d - 36d + tailTop + panelTop);
-
-            // 同样那一叠、没有封面可画时退回 OverviewMinGap：说明落在 328 + 40 = 368，提 79。
-            Assert.Equal(79d, DetailHero.TailPull(
-                403, insetTop, 300, tailTop, panelTop, DetailHero.OverviewMinGap, 0));
-            Assert.Equal(40d, DetailHero.OverviewMinGap);
-            Assert.Equal(insetTop + 300 + DetailHero.OverviewMinGap, 403d - 79d + tailTop + panelTop);
-
-            // 封面下沿比那一叠只低一点（370 对 378）时也退回 OverviewMinGap：第一行落在 418，仍在封面下面。
-            Assert.Equal(29d, DetailHero.TailPull(
-                403, insetTop, 350, tailTop, panelTop, DetailHero.OverviewMinGap, 370));
-            Assert.Equal(insetTop + 350 + DetailHero.OverviewMinGap, 403d - 29d + tailTop + panelTop);
-            Assert.True(403d - 29d + tailTop + panelTop > 370d);
-
-            // 那一叠长过封面时带子正好就是那一叠（没有多出来的那一截）：说明落在那一叠底下 40（提 4），
-            // 不是被带子底下的空气推下去。
-            Assert.Equal(4d, DetailHero.TailPull(
-                380, insetTop, 352, tailTop, panelTop, DetailHero.OverviewMinGap, 0));
-
-            // 带子多出来的那一截只剩 27 时（带高 400、那一叠 345），提量跟着收：27 + 44 − 40 = 31。
-            Assert.Equal(31d, DetailHero.TailPull(
-                400, insetTop, 345, tailTop, panelTop, DetailHero.OverviewMinGap, 0));
-
-            // 还没量到那一叠（0）不提 —— 第一拍按原版面布，量到之后再来一次。
-            Assert.Equal(0d, DetailHero.TailPull(
-                403, insetTop, 0, tailTop, panelTop, DetailHero.OverviewMinGap, coverBottom));
-            Assert.Equal(0d, DetailHero.TailPull(
-                0, insetTop, 335, tailTop, panelTop, DetailHero.OverviewMinGap, coverBottom));
-
-            // 要的空比尾部自己那两道上边距加上带子多出来的那一截还大时也不倒着提（不出正边距把说明推下去）。
-            Assert.Equal(0d, DetailHero.TailPull(
-                403, insetTop, 335, tailTop, panelTop, 400, coverBottom));
-
-            // 提上去之后说明底下只剩面板自己的 8，靠尾部最后那一格把板底撑到能画 16 的圆角：8 + 16 合起来
-            // 才是「留点空位」的那 24（DetailViewModel.OverviewPanelPadding 的底 + CardTailGap）。
-            Assert.Equal(24d, 8d + DetailHero.CardTailGap);
-        });
-
-        // 「显示器分别为4k时设定为1920×1080 2k时1600×900 1080p时1366×768」—— 阈值窗口跟着显示器走。
-        // 判的是显示器这张屏有多大，给的是窗口多高开始露黑边；宽度不参与（黑边是竖着的事，带鱼屏按高算）。
-        Test("纸面那条线：跟着显示器分三档", () =>
-        {
-            Assert.Equal(1080d, DetailHero.PaperLineFor(3840, 2160));
-            Assert.Equal(1080d, DetailHero.PaperLineFor(4096, 2160));
-            Assert.Equal(900d, DetailHero.PaperLineFor(2560, 1440));
-            Assert.Equal(900d, DetailHero.PaperLineFor(3440, 1440));
-            Assert.Equal(768d, DetailHero.PaperLineFor(1920, 1080));
-            Assert.Equal(768d, DetailHero.PaperLineFor(1366, 768));
-            Assert.Equal(768d, DetailHero.PaperLineFor(1920, 1200));
-
-            // 显示器读不到就是 0：调用方那一线不撑，纸面回到由内容定的位置。
-            Assert.Equal(0d, DetailHero.PaperLineFor(0, 0));
-        });
-
-        Test("正文：纸自己至少一整屏", () =>
-        {
-            // 纸不再接在尾部的内容后面、跟它合起来正好一屏，而是从第一屏的下沿起（封顶那一档从更早一点起）——
-            // 滚到底的那一屏只能有纸，所以纸得自己站满一屏。纸的内容凑不满一屏的条目（没有单集、相似也寥寥的
-            // 电影）少了这个下限，滚到底时屏幕上沿会漏出一截剧照。跟 TailCap 无关：封顶只改纸从哪儿开始。
-            Assert.Equal(887d, DetailHero.PaperHeight(887, true));
-            Assert.Equal(887d, DetailHero.PaperHeight(886.6, true));
-
-            // 没有剧照的那一档不撑尾部，也就不用撑纸：那一页照旧一整页一屏，由 BodyHeight 把富余高度交给纸。
-            Assert.Equal(0d, DetailHero.PaperHeight(887, false));
-
-            // 还没量到视口的那一下给 0，同 BodyHeight。
-            Assert.Equal(0d, DetailHero.PaperHeight(0, true));
-            Assert.Equal(0d, DetailHero.PaperHeight(-40, true));
-        });
-
-        // 参考图上那两支往上的箭头 —— 集页那一格的高。别的页面照旧按内容分两档，这一支只管集页：从视口里减掉
-        // 底下那一整段（音轨那一行、同季那一带集、剧情说明）实测要占的地方，剩下的给带子，而下限是那一叠字和键
-        // 量出来的高 —— 「为什么中间要留空」说的就是那一版把富余高度都留给了带子。
-        // 「集拉大窗口后会导致左上角空空的，画面不协调，电影那边处理的就很好」—— 集页那一格的高由里面那一叠给，
-        // 跟窗口无关。电影页「处理的很好」不是另一套算法，是那一页的 460 恰好就是它量出来的内容高。
-        Test("集页头图：高由里面那一叠量出来，不跟窗口走", () =>
-        {
-            // 216 的那一叠 → 216 的带子：那一叠是底对齐的，所以带子高出来多少，它头上就空多少。
-            Assert.Equal(216d, DetailHero.EpisodeHeight(216));
-
-            // 半像素的那一下（缩放比不是整数时常有）四舍五入到整像素，不留半像素的缝。
-            Assert.Equal(216d, DetailHero.EpisodeHeight(215.6));
-
-            // 电影页那一档在这儿没有位置：一张 16:9 剧照配上少两行的字撑不到 460，撑不到的那一截就是空白。
-            Assert.True(DetailHero.EpisodeHeight(216) < DetailHero.ArtHeight);
-
-            // 不封顶：片名折两行、窄窗口上读数换行的时候那一叠会超过 460，带子得跟着长 —— 封了顶就是把那一叠
-            // 挤到底下的音轨那一行上。
-            Assert.Equal(520d, DetailHero.EpisodeHeight(520));
-
-            // 还没量到（0）就按兜底那个数：给 0 的话第一帧没有带子，给 460 的话每进一次集页都要当场缩一次，
-            // 而这个数和一张 16:9 剧照加两道留白只差几像素，屏上看不出挪动。量出来比它还矮也一样兜住。
-            Assert.Equal(DetailHero.EpisodeFloor, DetailHero.EpisodeHeight(0));
-            Assert.Equal(DetailHero.EpisodeFloor, DetailHero.EpisodeHeight(-40));
-            Assert.Equal(DetailHero.EpisodeFloor, DetailHero.EpisodeHeight(180));
-            Assert.True(DetailHero.EpisodeFloor < DetailHero.PlainHeight);
-        });
-
-        // 「海报下方会被裁切，要能看到完整的海报」—— 那一格按图自己的形状收窄，一个像素都不裁。
         Test("头图海报：按图自己的形状装进那一格，不裁", () =>
         {
             // 2:3 的海报装进原来那个 210×300 的框：高吃满，宽收到 200 —— 收掉的那 10 就是从前上下各裁掉的那几像素
@@ -2271,11 +1913,6 @@ internal static class ItemDetailTests
             Assert.Null(DetailHero.StillBox(667, 1000, 210, double.PositiveInfinity));
         });
 
-        // 「固定集页面封面的大小，拉窄窗口时不要缩小」+「切换到窄窗口时可以缩小」（2026-10-13 同一天两句）
-        // 那一版有一条按页面对 1024 的比例收的曲线（`DetailHero.StillWidth`），只活了几十分钟 —— 同一天最后
-        // 一句「窄窗口下不要封面」把紧凑版式那一档整个拿掉（见下面那条），曲线连同它那一组断言一起退役。
-        // 这里剩下的是「图怎么装进那一格」：盒子只有宽版式会用，两个数都是定值（DetailViewModel 里那两对
-        // 常量），所以这一条量的是 StillBox，不是「那一格多大」。
         Test("头图封面：按图自己的形状装进那一格，一个像素不裁", () =>
         {
             // 2:3 的剧海报装进集页那一格（260×375）：贴着高，宽收到 250 —— 比盒子窄，所以不裁。
@@ -2286,51 +1923,6 @@ internal static class ItemDetailTests
 
             // 其余页面那一格照旧 210×300。
             Assert.Equal((200d, 300d), DetailHero.StillBox(667, 1000, 210, 300));
-        });
-
-        // 「窄窗口下不要封面」（2026-10-13）—— 紧凑版式下四种页面同一个答案：都不画。这一句把 2026-09-12 那天
-        // 按页分的那条规矩整个作废（那天的来龙去脉在 DetailHero.ShowsStill 的注释里：早上把「紧凑版式不画海报」
-        // 整个作废、中午点走剧和集两页、傍晚「集页面的封面留着」把集页还回来、再一句把电影页也收回去，
-        // 最后落在「剧、电影两页不画，季、集照旧」）。
-        Test("头图封面：紧凑版式下四种页面都不画", () =>
-        {
-            // 紧凑档：四页一个答案，type 这个自变量已经不在这一支的签名里了。
-            Assert.False(DetailHero.ShowsStill(compact: true));
-
-            // 宽版式（还没量到宽也算宽 —— IsCompact 对 0 是 false）照旧画：紧凑线以上一张不少，
-            // 窗口从窄拉宽跨过 CompactFloor 的那一下封面就地回来。
-            Assert.True(DetailHero.ShowsStill(compact: false));
-        });
-
-        // 角图的题栏保底（同日）—— 窗口窄下来它让位，题栏永远留得住参考宽上那一份。
-        Test("头图艺术图：窗口窄了角图让位，题栏保底 308", () =>
-        {
-            // 参考宽上这道钳制不咬合：1280 − 96 内边距 − 352 封面 − 44 两道栏距 − 308 题栏 ＝ 480，正好封顶。
-            Assert.Equal(DetailHero.CornerWidth, DetailHero.CornerBoxWidth(1280, 352));
-
-            // 未传放大进度时仍保持默认大小。
-            Assert.Equal(DetailHero.CornerWidth, DetailHero.CornerBoxWidth(2000, 469));
-
-            // 窄到 1064（自检那一档）：角图让到 323，题栏保住 308。
-            Assert.Equal(323d, DetailHero.CornerBoxWidth(1064, 293));
-
-            // 再窄就让到 0 为止，不会把题栏挤成负的：700 的页面扣掉内边距、256 的封面、44 的栏距和 308 的
-            // 保底之后正好是 0。
-            Assert.Equal(0d, DetailHero.CornerBoxWidth(700, 256));
-        });
-
-        Test("头图艺术图：常规窗口之后连续放大到当前屏幕最大档", () =>
-        {
-            Assert.Equal(1d, DetailHero.CornerScale(1280, 1920));
-            Assert.Equal(1d, DetailHero.CornerScale(1100, 1920));
-            Assert.Equal(1.25, DetailHero.CornerScale(1600, 1920));
-            Assert.Equal(1.5, DetailHero.CornerScale(1920, 1920));
-            Assert.Equal(1.5, DetailHero.CornerScale(2560, 1920));
-            Assert.Equal(1.25, DetailHero.CornerScale(1920, 2560));
-            Assert.Equal(1d, DetailHero.CornerScale(1024, 1024));
-            Assert.Equal(1d, DetailHero.CornerScale(double.NaN, 1920));
-            Assert.Equal(540d, DetailHero.CornerBoxWidth(1920, 250, 1.5));
-            Assert.Equal(366d, DetailHero.CornerBoxWidth(1064, 250, 1.5));
         });
 
         Test("头图艺术图：那一格是一整格 16:9，图按形状装进去", () =>
@@ -2345,15 +1937,9 @@ internal static class ItemDetailTests
                 DetailHero.StillBox(1024, 768, DetailHero.CornerWidth, DetailHero.CornerHeight));
             Assert.Equal((114d, 202d),
                 DetailHero.StillBox(1080, 1920, DetailHero.CornerWidth, DetailHero.CornerHeight));
-
-            // 最大档仍可能比文字更高，带高需要纳入放大后的图片高度。
-            Assert.True(DetailHero.CornerHeight * DetailHero.CornerScaleLimit > 260);
-            Assert.True(DetailHero.CornerHeight < DetailHero.ArtHeight);
+            Assert.Equal(540d, DetailHero.CornerWidth * DetailHero.CornerScaleLimit);
         });
 
-        // 商店右上角的两档（2026-11-17 用户令「商店模式新增去掉背景图、渐变，右上角改为显示艺术图的功能。
-        // 做个选择框，选择背景图/预告 或者 艺术图」）：默认铺剧照；选艺术图之后剧照整块让开，艺术图只在
-        // 商店宽版式且图到手时摆出来。
         Test("商店右上角：默认铺剧照，选艺术图才摆艺术图且只在宽版式", () =>
         {
             // 默认那一档：商店模式 + 有剧照，背景图/预告那一块在；选艺术图之后它让开。
@@ -2372,11 +1958,10 @@ internal static class ItemDetailTests
             Assert.False(DetailHero.StoreCornerArtShown(store: false, artwork: true, wide: true, art: true));
         });
 
-        // 带子收窄之后那道罩子得跟着收：罩子比带子还高就从带子的上沿溢出去，而标题条上那层洗按收完的那一块算。
         Test("头图罩子：跟着带子收，最高还是那一档", () =>
         {
-            // 412 的带子上罩子正好坐满：带高减上面那道 20（440 的上限在这档够不着，见 DetailHero.ArtHeight）。
-            Assert.Equal(DetailHero.ArtHeight - DetailHero.ScrimInset, DetailHero.ScrimSpan(DetailHero.ArtHeight));
+            // 412 的带子上罩子正好坐满：带高减上面那道 20（440 的上限在这档够不着）。
+            Assert.Equal(392d, DetailHero.ScrimSpan(412d));
 
             // 更高的带子（集页片名折行那种）才轮到上限咬合：600 的带子上罩子停在 440，上面留 20。
             Assert.Equal(DetailHero.ScrimHeight, DetailHero.ScrimSpan(600));
@@ -2390,115 +1975,6 @@ internal static class ItemDetailTests
             Assert.Equal(0d, DetailHero.ScrimSpan(10));
         });
 
-        // 洗那条曲线跟着收完的罩子走：两头和拐点都按新的位置读，不然标题条上那道横缝就回来了。
-        Test("标题条：带子收窄之后洗的还是屏上那道罩子", () =>
-        {
-            // 收窄的带子上，罩子的上沿仍在 20 —— 那条线以上一点不洗。
-            Assert.Equal(0d, DetailHero.TopWash(20, true, 428));
-
-            // 末档落在带子的下沿上，而不是原来那个 460 上。
-            Assert.Equal(DetailHero.ScrimCeiling / 255d, DetailHero.TopWash(428, true, 428));
-
-            // 不传带高的那个重载就是内容那一档，两种写法在 460 上必须一个数。
-            Assert.Equal(DetailHero.TopWash(300, true), DetailHero.TopWash(300, true, DetailHero.ArtHeight));
-
-            // 同一个百分比在收窄的带子上落得更早：0.62 那一档在 20 + 0.62×408 上。
-            Assert.True(Math.Abs(DetailHero.TopWash(20 + (0.62 * 408), true, 428) - (0xAA / 255d)) < 0.001,
-                "0.62 那一档该正好是 #AA");
-        });
-
-        // 「往下拉之后标题颜色要渐变，变的和下方背景一样」—— 洗多浓这件事的那条曲线。它读的是头图底下那道渐深的
-        // 罩子在视口上沿那一行的浓度，所以下面这几个数就是屏上那道罩子的五个停点，只是换到了页面坐标上。
-        Test("标题条：洗的浓度读的是那道罩子自己的曲线", () =>
-        {
-            // 罩子上沿以上没有罩子：还没往下拉的那一下一点都不洗，也就是已经定下来的那一版原样不动。
-            Assert.Equal(0d, DetailHero.TopWash(0, true));
-            Assert.Equal(0d, DetailHero.TopWash(20, true));
-            Assert.Equal(0d, DetailHero.TopWash(-80, true));
-
-            // 没有剧照就没有那道罩子，也就没有那道横缝要补。
-            Assert.Equal(0d, DetailHero.TopWash(300, false));
-
-            // 那五个停点：#00@0、#40@0.14、#7A@0.34、#AA@0.62、#B8@1。罩子在 412 那格带子里收成 392 高
-            // （ScrimSpan：带高减上面那道 20，440 的上限在这档够不着），所以页面坐标要让出 20。这里照旧写死
-            // 这几个数：DetailHero.ScrimStops 现在是屏上那支画刷的唯一来源，拿它自己去算就成了同一句话说
-            // 两遍 —— 写死才拦得住「把表改了、曲线跟着变了，可谁都没发觉」。
-            Near(0x40 / 255d, DetailHero.TopWash(20 + (0.14 * 392), true));
-            Near(0x7A / 255d, DetailHero.TopWash(20 + (0.34 * 392), true));
-            Near(0xAA / 255d, DetailHero.TopWash(20 + (0.62 * 392), true));
-
-            // 拉过一整格带子之后浓度停在最浓那一档，不是满黑 ——「太黑了都看不清背景」：那张固定的剧照在这之后
-            // 仍然透着（见 DetailHero.ScrimCeiling），接下来经过的是同一个 alpha 的 HeroTail，纸面位置由
-            // PaperCover 另算。
-            Assert.Equal(DetailHero.ScrimCeiling / 255d, DetailHero.TopWash(DetailHero.ArtHeight, true));
-            Assert.Equal(DetailHero.ScrimCeiling / 255d, DetailHero.TopWash(4000, true));
-
-            // 满黑那一版留下的坑：这一档要是回到 1，标题条在尾部经过时就比尾部本身深一截，横缝原样长回来。
-            Assert.True(DetailHero.ScrimCeiling < 0xFF);
-        });
-
-        Test("标题条：这条曲线一路只深不浅", () =>
-        {
-            // 中间任何一段掉头，屏上就是往下拉的时候标题条忽然变浅一下 —— 比原来那道缝更难看。
-            var last = -1d;
-
-            for (var y = 0d; y <= DetailHero.ArtHeight + 40; y += 4)
-            {
-                var wash = DetailHero.TopWash(y, true);
-
-                Assert.True(wash >= last, $"{y:0} 处洗回去了：{last:0.000}→{wash:0.000}");
-                Assert.True(wash is >= 0 and <= 1, $"{y:0} 处洗出了 0..1 之外的数 {wash:0.000}");
-
-                last = wash;
-            }
-
-            Assert.Equal(DetailHero.ScrimCeiling / 255d, last);
-        });
-
-        // 屏上那支画刷现在是拿 ScrimStops 生成的（DetailPage.PaintScrim），XAML 里那份手写的副本已经撤掉。
-        // 所以这张表从「一份注释」变成了「画面本身」：它错一格，屏上就跟着错一格，而这一层没有眼睛看着。
-        Test("罩子：那张表本身站得住", () =>
-        {
-            var stops = DetailHero.ScrimStops;
-
-            // 一支渐变至少要有头有尾。生成那一支画刷时是照着表一格一格加停点的，表空了屏上就是一格不透明的墨。
-            Assert.True(stops.Count >= 2, $"表上只有 {stops.Count} 个停点");
-
-            // 头尾必须正好落在 0 和 1：渐变停点的 Offset 就是这个数，头不在 0 上、罩子上沿就凭空出现一道边；
-            // 尾不在 1 上、末段就留一截没有停点的地方，由画刷自己按最后一格铺平 —— 那一截和 HeroTail 的接缝
-            // 位置就跟着表走，而 BodySeal 只看颜色对不对，看不出它提前平了多少。
-            Assert.Equal(0d, stops[0].Along);
-            Assert.Equal(1d, stops[^1].Along);
-
-            // 上沿透明、末档就是 ScrimCeiling：前者是「罩子上面还能看见剧照」，后者是尾部那一块要接住的颜色
-            // （HeroTail 的底色取的是末档，见 PaintScrim）。
-            Assert.Equal(0x00, stops[0].Alpha);
-            Assert.Equal(DetailHero.ScrimCeiling, stops[^1].Alpha);
-
-            // 一路往下只深不浅，位置也只往下走。TopWash 那两条测的是「读出来的曲线」，这一条测的是「表本身」：
-            // 表上掉一次头，屏上的罩子中间就浅一道，而 TopWash 照旧读得出同一道浅 —— 两边一起错就没人报警。
-            for (var i = 1; i < stops.Count; i++)
-            {
-                Assert.True(stops[i].Along > stops[i - 1].Along,
-                    $"第 {i} 个停点没往下走：{stops[i - 1].Along:0.00}→{stops[i].Along:0.00}");
-                Assert.True(stops[i].Alpha >= stops[i - 1].Alpha,
-                    $"第 {i} 个停点浅回去了：0x{stops[i - 1].Alpha:X2}→0x{stops[i].Alpha:X2}");
-            }
-
-            // 罩子下沿正好落在带子下沿上：它是 VerticalAlignment=Bottom 加一个写死的高，所以这一档带子上让出
-            // 的那段（自检拿 带子高 - 罩子高 读回来当 inset）必须就是 ScrimInset —— ScrimSpan 收进来的 360
-            // 加上头的 20 正好是 380。这两个数任一动了而另一个没动，TopWash 算的那条曲线就和屏上的罩子错开一段。
-            Assert.Equal(DetailHero.ArtHeight, DetailHero.ScrimInset + DetailHero.ScrimSpan(DetailHero.ArtHeight));
-
-            // 那支墨的 RGB。生成停点时只取 R/G/B、alpha 由表给，所以这三个数就是罩子的颜色本身；
-            // 尾部那一块也是拿它上色的，差一位就是尾部和罩子之间横着一道色差。
-            Assert.Equal(0x0C, DetailHero.ScrimInk.R);
-            Assert.Equal(0x0E, DetailHero.ScrimInk.G);
-            Assert.Equal(0x11, DetailHero.ScrimInk.B);
-        });
-
-        // 「太黑了都看不清背景」的另一半：透光到什么程度算过头，由字说话，不由眼睛说话。这一条把
-        // DetailHero.ScrimCeiling 那段注释里的理由钉住 —— 再往下调这个数，这里先红。
         Test("头图罩子：最浓那一档底下，最淡的那行小字仍读得出", () =>
         {
             // 罩子和尾部那一家黑，以及压在图上那两支墨（Palette 里的 EgOnScrim*，那两支不跟主题走）。
@@ -2518,53 +1994,35 @@ internal static class ItemDetailTests
             Assert.True(strong >= 4.5, $"片名那支墨在最亮的剧照上只有 {strong:0.00}:1，罩子透过头了");
         });
 
-        Test("标题条：正文纸面按实际位置覆盖", () =>
-        {
-            const double paperTop = 660;
-            const double titleHeight = 72;
-
-            Assert.Equal(0d, DetailHero.PaperCover(620, paperTop, titleHeight));
-            Assert.Equal(0d, DetailHero.PaperCover(paperTop, paperTop, titleHeight));
-            Assert.Equal(0.5, DetailHero.PaperCover(paperTop + 36, paperTop, titleHeight));
-            Assert.Equal(1d, DetailHero.PaperCover(paperTop + titleHeight, paperTop, titleHeight));
-            Assert.Equal(1d, DetailHero.PaperCover(4000, paperTop, titleHeight));
-
-            // 第一次布局还没量到标题栏高度时，只要纸面越过边界就直接按盖满处理，不能除以 0。
-            Assert.Equal(1d, DetailHero.PaperCover(paperTop + 1, paperTop, 0));
-        });
-
-        Test("标题条：翻墨的那条线带回差", () =>
-        {
-            // 剧照和黑色 HeroTail 都用固定浅墨；正文纸面覆盖到四分之三后才换回主题墨。一条线上翻的话，
-            // 指针在纸面边界附近轻轻一滚就会来回跳。
-            Assert.False(DetailHero.WashedOver(0.70, false));
-            Assert.True(DetailHero.WashedOver(0.75, false));
-
-            // 已经翻过去了，得跌到 0.6 以下才翻回来。
-            Assert.True(DetailHero.WashedOver(0.65, true));
-            Assert.False(DetailHero.WashedOver(0.55, true));
-        });
-
-        // 2026-12-21 沉浸模式退役：DetailHero 不再有显示模式开关、订阅页沉浸判据、沉浸图高与错峰浮起。
-        // 详情页与订阅详情固定走商店版式，保留下来的是商店亚克力判据（三参）与商店前后景判据。
-        Test("商店版式：沉浸判据已退役，亚克力只认有图、宽窗、电影剧季", () =>
+        Test("商店版式：移除旧头图固定高度、分段纸面、标题栏洗色与角图缩放的入口", () =>
         {
             foreach (var name in new[] { "Immersive", "SubscriptionImmersive", "ImmersivePictureHeight", "FloatOrder" })
                 Assert.Null(typeof(DetailHero).GetMethod(name));
             Assert.Null(typeof(DetailHero).GetMethod("ShowcaseSheetTop"));
 
-            var flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static;
-            foreach (var signature in typeof(DetailHero).GetMethods(flags).Where(m => m.Name == "BackdropMaterial"))
-                Assert.Equal(3, signature.GetParameters().Length);
-            foreach (var signature in typeof(DetailHero).GetMethods(flags).Where(m => m.Name is "TailHeight" or "PaperHeight"))
-                Assert.True(signature.GetParameters().Length <= 5);
-            Assert.Null(typeof(DetailHero).GetMethod("PaperHeight", [typeof(double), typeof(bool), typeof(bool)]));
+            var retired = new[]
+            {
+                "Height", "WideHeight", "CompactHeight", "EpisodeHeight", "PictureHeight", "PictureCrop",
+                "TailHeight", "TailPull", "PaperLineFor", "PaperHeight", "TopWash", "PaperCover",
+                "WashedOver", "ShowsCorner", "ShowsStill", "CornerBoxWidth", "CornerScale", "Fit",
+                "BackdropMaterial", "StorePictureWidth", "StorePictureHeight", "ScrimStops"
+            };
+            foreach (var name in retired) Assert.Equal(0, typeof(DetailHero).GetMember(name).Length, name);
         });
 
-        // 差半级看不出来，差一级就是一道缝，所以按 255 级比。
-        static void Near(double expected, double actual) =>
-            Assert.True(Math.Abs(expected - actual) * 255 < 1,
-                $"洗的浓度差了 {(expected - actual) * 255:0.0} 级：该 {expected:0.000}，是 {actual:0.000}");
+        Test("详情阅读底：遮罩保留默认墨色与上限，按头部实高连续收窄", () =>
+        {
+            Assert.Equal(0x0C, DetailHero.ScrimInk.R);
+            Assert.Equal(0x0E, DetailHero.ScrimInk.G);
+            Assert.Equal(0x11, DetailHero.ScrimInk.B);
+            Assert.Equal(0xB8, DetailHero.ScrimCeiling);
+            for (var height = 0.5; height <= 1000; height += 0.5)
+            {
+                var span = DetailHero.ScrimSpan(height);
+                Assert.Equal(Math.Clamp(height - 20, 0, 440), span);
+                Assert.True(span <= height);
+            }
+        });
     }
 
     /// <summary>

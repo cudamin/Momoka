@@ -1,3 +1,4 @@
+using CommunityToolkit.WinUI.Controls;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -31,7 +32,7 @@ internal sealed partial class ShellNavigationProbe
         subscriptionCoversServer.Items[4]["username"] = "second-user";
         subscriptionCoversServer.Items[4]["last_update"] = DateTimeOffset.Now.AddDays(-4).ToString("O");
         using var subscriptionCoversService = SubscriptionService(subscriptionCoversServer).Item2;
-        MoviePilotSubscriptionsView? subscriptionCovers = null;
+        SubscriptionRows? subscriptionCovers = null;
         var item = Series();
         item.Name = "离线示例 · 媒体导航与封面管理";
         item.BackdropImageTags = ["a", "b"];
@@ -104,7 +105,7 @@ internal sealed partial class ShellNavigationProbe
         {
             await ConnectMoviePilotAsync(fixture);
             frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
-            Get<SearchSourceTabs>((LibraryPage)frame.Content, "SourceTabs").SelectedIndex = 2;
+            Get<Segmented>((LibraryPage)frame.Content, "SourceTabs").SelectedIndex = 2;
         });
         Add("InspectFile", "单集文件", () =>
         {
@@ -226,7 +227,7 @@ internal sealed partial class ShellNavigationProbe
         {
             if (frame.Content is IShellContent previous) previous.Release();
             subscriptionCovers?.Release();
-            subscriptionCovers = new MoviePilotSubscriptionsView();
+            subscriptionCovers = new SubscriptionRows();
             frame.Content = new ScrollViewer { Content = subscriptionCovers, Padding = new Thickness(24) };
             subscriptionCovers.Attach(subscriptionCoversService, null);
             await UntilAsync(() => subscriptionCovers.ViewModel.IsReady);

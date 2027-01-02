@@ -25,6 +25,15 @@ internal static class BrowseSnapshotKeys
     internal static IReadOnlyList<SnapshotSource> Sources(IEnumerable<EmbySessionScope> scopes) =>
         [.. scopes.Where(scope => scope.IsAvailable).Select(SnapshotSource.Of)];
 
+    // 同一个页面从挂接到首帧之间也可能换代。这里按挂接顺序检查，仓库仍允许同一组来源换序命中。
+    internal static bool Current(IReadOnlyList<SnapshotSource> captured, IReadOnlyList<EmbySessionScope> sources)
+    {
+        if (captured.Count == 0 || captured.Count != sources.Count) return false;
+        for (var index = 0; index < captured.Count; index++)
+            if (!captured[index].Matches(sources[index])) return false;
+        return true;
+    }
+
     internal static string Home(
         IReadOnlyList<SnapshotSource> sources,
         IReadOnlyList<EmbyItem> libraryViews,

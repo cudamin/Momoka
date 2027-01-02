@@ -1,9 +1,3 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Infrastructure;
 using Windows.System;
 using Momoka.Shell.Presentation;
@@ -854,6 +848,9 @@ public sealed partial class ShelfStrip : UserControl
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _live = true;
+        // 缓存页重挂时 ScrollPresenter 可能清掉视口但保留上次尺寸。同宽返回也要重新排版才能翻页。
+        if (Scroller.ActualWidth > 0 && Scroller.ViewportWidth == 0)
+            Scroller.ScrollPresenter?.InvalidateArrange();
         // Loaded 可能发生在数据和首轮布局之后；若有排队请求，马上再试一次。
         ApplyPendingFocusedItem();
     }

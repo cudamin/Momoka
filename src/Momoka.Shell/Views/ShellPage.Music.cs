@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml;
 using Momoka.Emby;
 using Momoka.Music;
 using Momoka.Shell.ViewModels;

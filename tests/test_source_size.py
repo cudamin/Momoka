@@ -17,6 +17,46 @@ class SourceSizeTests(unittest.TestCase):
         self.assertIn("py tests/test_source_size.py", examples)
         self.assertIn("py tools/source_size.py 7a082a12", examples)
 
+    def test_reduction_report_reconciles_the_checkpoint_and_each_round(self):
+        import re
+        report = (ROOT / "docs/产品精简实验.md").read_text(encoding="utf-8")
+        self.assertIn("py tools/source_size.py bc3fea049e98ef4936fd2289c4dba2ee6b93138b --files", report)
+        self.assertIn("py tools/source_size.py HEAD --files", report)
+        self.assertIn("codex/halve-momoka-jan", report)
+        volumes = [ROOT / "PROGRESS.md", *ROOT.glob("docs/archive/progress/PROGRESS-*.md")]
+        progress = "\n".join(file.read_text(encoding="utf-8") for file in volumes)
+        self.assertIn("产品精简实验.md", progress)
+        self.assertIn("788a/Momoka", progress)
+        for label in ("产品", "测试", "探针", "工具"):
+            self.assertRegex(report, rf"(?m)^\| {label} \| (?:\d+ \| ){{3}}\d+ \|$")
+        original, final = map(int, re.search(r"\| 产品 \| (\d+) \| \d+ \| (\d+) \|", report).groups())
+        rows = re.findall(r"(?m)^\| (\d+) `([0-9a-f]{8})` \| ([-+]?\d+) \|", report)
+        self.assertEqual(list(range(1, 25)), [int(number) for number, _, _ in rows])
+        self.assertEqual(24, len({commit for _, commit, _ in rows}))
+        self.assertEqual(final, original + sum(int(net) for _, _, net in rows))
+        self.assertIn(f"至少减去 {(original + 1) // 2:,} 行", report)
+        self.assertIn(f"净减 {original - final} 行", report)
+        self.assertIn("原生版仅 123/124", report)
+        self.assertIn("侧栏 200/200、详情图片 152/152", report)
+        self.assertIn("独立朴素参照核对 84 组输入", report)
+
+    def test_followup_rounds_keep_separate_scope_and_unresolved_results(self):
+        import re
+        report = (ROOT / "docs/产品精简实验.md").read_text(encoding="utf-8")
+        chapter = report.split("## 第 25 至 32 轮对账\n", 1)[1].split("\n## ", 1)[0]
+        rows = re.findall(r"(?m)^\| (\d+) \| `([0-9a-f]{8})` \| ([-+]?\d+) \|", chapter)
+        self.assertEqual(list(range(25, 33)), [int(number) for number, _, _ in rows])
+        self.assertEqual(8, len({commit for _, commit, _ in rows}))
+        original, earlier = map(int, re.search(r"\| 产品 \| (\d+) \| \d+ \| (\d+) \|", report).groups())
+        for label in ("产品", "测试", "探针", "工具"):
+            self.assertRegex(chapter, rf"(?m)^\| {label} \| \d+ \| \d+ \|$")
+        current = int(re.search(r"\| 产品 \| (\d+) \|", chapter)[1])
+        self.assertEqual(current, earlier + sum(int(net) for _, _, net in rows))
+        self.assertIn(f"累计净减 {original - current} 行", chapter)
+        self.assertIn(f"还差 {current - original // 2:,} 行", chapter)
+        for evidence in ("86/87", "8/8", "首次未命中原因未证实", "49 次合计", "未计为清理完成"):
+            self.assertIn(evidence, chapter)
+
     def test_disjoint_categories_include_shipped_scripts_and_test_tools(self):
         names = {
             "src/Momoka.Core/Playback/Probe.cs": "product",
@@ -32,6 +72,10 @@ class SourceSizeTests(unittest.TestCase):
             "tools/test-mpv.py": "test",
             ".claude/skills/x/scripts/test_control.py": "test",
             ".claude/skills/x/scripts/control.ps1": "tool",
+            "tools/verification/control.ps1": "tool",
+            "tools/offline-verification/test_verify.py": "test",
+            "tools/audio-output/test-probe-audio-native.py": "test",
+            "tools/upstream-sync/check_upstream.py": "tool",
             "tools/publish.ps1": "tool",
             "Directory.Build.props": "tool",
             "src/Momoka.Shell/Strings/en-US/Resources.resw": None,

@@ -441,6 +441,61 @@ internal static class CardImageResizeTests
             await PosterAsync(fixture, 250, "new-container-size");
         });
 
+        foreach (var type in new[] { Momoka.Emby.EmbyItemType.Folder, Momoka.Emby.EmbyItemType.CollectionFolder })
+            Case("拼图首图缺失、重复认领与回收只补齐仍需显示的格子 " + type, async () =>
+            {
+                await using var fixture = new CardImageFixture(artwork: false);
+                var card = fixture.Card;
+                fixture.Item.Type = type;
+                fixture.Item.PosterPaths = ["missing", "kept", "last", "fourth", "unused"];
+                var count = type == Momoka.Emby.EmbyItemType.Folder ? 4 : 3;
+                var load = fixture.Begin();
+                (await fixture.Handler.AtAsync(0)).Missing();
+                for (var i = 1; i < count; i++) (await fixture.Handler.AtAsync(i)).Complete("tile-" + i);
+                await load;
+                Assert.Null(card.RowPoster);
+                BitmapImage? Second() => card.CollageTile1;
+                var kept = Second();
+                Assert.Equal("tile-1", kept!.FixtureImage);
+                Assert.Equal(count, fixture.Handler.Count);
+                fixture.Changes.Clear();
+                await fixture.Ensure();
+                Assert.Equal(0, fixture.Changes.Count);
+                card.ReleasePoster(fixture.Container, false);
+                Assert.Null(Second());
+                await fixture.Begin();
+                Assert.True(ReferenceEquals(kept, Second()));
+                Assert.Equal(count, fixture.Handler.Count, "重入不能重复索取缺图或缓存图");
+                card.Resize(260, refreshImage: false);
+                await fixture.Ensure();
+                Assert.Equal(count, fixture.Handler.Count);
+                card.RefreshPosterSize();
+                for (var i = 1; i < count; i++)
+                    (await fixture.Handler.AtAsync(count + i - 1)).Complete("new-tile-" + i);
+                await CardImageFixture.UntilAsync(() => fixture.LoadingToken is null, "拼图换宽未完成");
+                Assert.Equal("new-tile-1", Second()!.FixtureImage);
+                Assert.Equal(260, Second()!.DecodePixelWidth);
+                Assert.Null(card.RowPoster);
+                Assert.Equal(2 * count - 1, fixture.Handler.Count);
+            });
+        Case("拼图属性变化只通知实际槽位与列表首图，不重复发布同一位图", async () =>
+        {
+            await using var f = new CardImageFixture(artwork: false);
+            f.Item.Type = Momoka.Emby.EmbyItemType.Folder;
+            f.Item.PosterPaths = ["a", "b", "c", "d"];
+            var load = f.Begin();
+            for (var i = 0; i < 4; i++) (await f.Handler.AtAsync(i)).Complete("image-" + i);
+            await load;
+            Assert.Equal("image-0", f.Card.RowPoster!.FixtureImage);
+            f.Card.ReleasePoster(f.Container, false);
+            Assert.Null(f.Card.RowPoster);
+            Assert.Equal(2, f.Changes.Count(name => name == "RowPoster"));
+            Assert.Equal(8, f.Changes.Count(name => name.Contains("Tile", StringComparison.Ordinal)),
+                string.Join(", ", f.Changes));
+            for (var index = 0; index < 4; index++)
+                Assert.Equal(2, f.Changes.Count(name => name == "CollageTile" + index));
+        });
+
         Case("封面自适应：目录拼图逐格保留，失败格留旧图并释放离屏画面", async () =>
         {
             await using var fixture = new CardImageFixture(artwork: false);
@@ -450,24 +505,24 @@ internal static class CardImageResizeTests
             await fixture.DeliverAsync(await fixture.Handler.AtAsync(0), "old-a");
             await fixture.DeliverAsync(await fixture.Handler.AtAsync(1), "old-b");
             await initial;
-            var old0 = fixture.Card.FolderTile0;
-            var old1 = fixture.Card.FolderTile1;
+            var old0 = fixture.Card.CollageTile0;
+            var old1 = fixture.Card.CollageTile1;
             fixture.Card.Resize(250, refreshImage: false);
-            Assert.True(ReferenceEquals(old0, fixture.Card.FolderTile0));
-            Assert.True(ReferenceEquals(old1, fixture.Card.FolderTile1));
+            Assert.True(ReferenceEquals(old0, fixture.Card.CollageTile0));
+            Assert.True(ReferenceEquals(old1, fixture.Card.CollageTile1));
             fixture.Card.RefreshPosterSize();
             await fixture.DeliverAsync(await fixture.Handler.AtAsync(2), "new-a");
             var second = await fixture.Handler.AtAsync(3);
-            Assert.Equal(250, fixture.Card.FolderTile0!.DecodePixelWidth);
-            Assert.Equal("new-a", fixture.Card.FolderTile0.FixtureImage);
-            Assert.True(ReferenceEquals(old1, fixture.Card.FolderTile1));
+            Assert.Equal(250, fixture.Card.CollageTile0!.DecodePixelWidth);
+            Assert.Equal("new-a", fixture.Card.CollageTile0.FixtureImage);
+            Assert.True(ReferenceEquals(old1, fixture.Card.CollageTile1));
             PosterLoader.ErrorFor = _ => new IOException("synthetic tile failure");
             await fixture.DeliverAsync(second, "failed-b");
             await CardImageFixture.UntilAsync(() => fixture.LoadingToken is null, "tile replacement failure did not settle");
-            Assert.True(ReferenceEquals(old1, fixture.Card.FolderTile1));
+            Assert.True(ReferenceEquals(old1, fixture.Card.CollageTile1));
             fixture.Card.ReleasePoster(fixture.Container, keepWaiting: false);
-            Assert.Null(fixture.Card.FolderTile0);
-            Assert.Null(fixture.Card.FolderTile1);
+            Assert.Null(fixture.Card.CollageTile0);
+            Assert.Null(fixture.Card.CollageTile1);
         });
 
         Case("R-012：从未上屏的卡换宽不开请求，Loaded显式取图采用新宽度", async () =>

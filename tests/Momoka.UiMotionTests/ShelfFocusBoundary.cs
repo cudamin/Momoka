@@ -96,6 +96,11 @@ public sealed partial class ShelfFocusFixture
     internal sealed class ViewportBoundary
     {
         internal double HorizontalOffset { get; set; }
+        internal double ActualWidth { get; set; } = 1154;
+        internal double ViewportWidth { get; set; } = 1154;
+        internal ViewportBoundary? ScrollPresenter => this;
+        internal int Arranges { get; private set; }
+        internal void InvalidateArrange() => Arranges++;
         internal double ScrollableWidth { get; set; } = 1800;
         internal bool ReuseCurrentRequest { get; set; }
         internal bool ScrollSettled { get; set; }

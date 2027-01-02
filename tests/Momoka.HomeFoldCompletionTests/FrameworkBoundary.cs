@@ -144,6 +144,10 @@ namespace Microsoft.UI.Xaml
         {
             if (_handlers.TryGetValue(routedEvent, out var handler)) handler.DynamicInvoke(this, args);
         }
+        public int Row { get; set; }
+        public int Column { get; set; }
+        public int RowSpan { get; set; } = 1;
+        public int ColumnSpan { get; set; } = 1;
         public double Opacity { get; set; } = 1;
         private Visibility _visibility = Visibility.Visible;
         public int CollapseCount { get; private set; }
@@ -263,7 +267,14 @@ namespace Microsoft.UI.Xaml.Controls
             if (property != CacheSizeProperty || !_callbacks.Remove(token)) throw new ArgumentException(nameof(token));
         }
     }
-    public sealed class Grid : FrameworkElement;
+    public sealed class Grid : FrameworkElement
+    {
+        public List<UIElement> Children { get; } = [];
+        public static void SetRow(FrameworkElement child, int value) => child.Row = value;
+        public static void SetColumn(FrameworkElement child, int value) => child.Column = value;
+        public static void SetRowSpan(FrameworkElement child, int value) => child.RowSpan = value;
+        public static void SetColumnSpan(FrameworkElement child, int value) => child.ColumnSpan = value;
+    }
     public sealed class TextBlock : FrameworkElement
     {
         public string Text { get; set; } = "";

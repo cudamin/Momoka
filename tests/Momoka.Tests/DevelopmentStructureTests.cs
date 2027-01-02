@@ -67,6 +67,20 @@ internal static class DevelopmentStructureTests
             Assert.False(typeof(DevelopmentStructureTests).Assembly.GetReferencedAssemblies()
                 .Any(reference => reference.Name is "Microsoft.WinUI" or "Microsoft.WindowsAppRuntime"));
         });
+        Test("开发结构：只在 Shell 整体编译的入口和页面直接使用现有 WinUI 公共导入", () =>
+        {
+            var root = Path.Combine(Root(), "src", "Momoka.Shell");
+            var imports = File.ReadLines(Path.Combine(root, "GlobalUsings.cs"))
+                .Where(line => line.StartsWith("global using ", StringComparison.Ordinal))
+                .Select(line => line["global ".Length..]).ToHashSet(StringComparer.Ordinal);
+            foreach (var path in new[]
+            {
+                "App.xaml.cs", "Program.cs", "Views/HomePage.xaml.cs", "Views/DetailPage.xaml.cs",
+                "Views/FilterPanel.xaml.cs", "Views/SettingsPage.xaml.cs", "Views/PosterCard.xaml.cs",
+                "Views/HomeBanner.xaml.cs", "Views/ShelfStrip.xaml.cs", "Windowing/HostWindow.cs"
+            })
+                Assert.False(File.ReadLines(Path.Combine(root, path)).Any(imports.Contains), path);
+        });
         Test("开发结构：Shell 只保留实际消费的 CommunityToolkit 包", () =>
         {
             var project = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Momoka.Shell.csproj"));
@@ -343,6 +357,9 @@ internal static class DevelopmentStructureTests
             var root = Root();
             var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
             Assert.Contains("../GLOSSARY.md#plex-媒体库目录", overview);
+            Assert.Contains("../src/Momoka.Core/Emby/BrowseSnapshotStore.cs", overview);
+            Assert.Contains("../src/Momoka.Shell/ViewModels/BrowseSnapshotKeys.cs", overview);
+            Assert.Contains("按账号、登录代次和权限版本逐来源核对", overview);
             Assert.Contains("../src/Momoka.Core/Plex/PlexBackendPort.cs", overview);
             Assert.Contains(nameof(Momoka.Emby.IMediaBackendAdapter), overview);
             Assert.Contains(nameof(Momoka.Plex.PlexMediaAdapter), overview);

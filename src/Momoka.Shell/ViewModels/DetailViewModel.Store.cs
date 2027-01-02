@@ -73,7 +73,7 @@ public sealed partial class DetailViewModel
     /// 视口几何用的宽：优先取窗口真实宽，还没量到时退回内容列宽（2026-11-17 起内容列铺满窗口，两者相同）。
     /// 画面大小不读它 —— 它只决定视口离<em>窗口右边缘</em>留多宽（见 <see cref="StorePreviewMargin"/>）。
     /// </summary>
-    private double StoreWindowWidth => WindowWidth > 0 ? WindowWidth : PageWidth;
+    internal double StoreWindowWidth => WindowWidth > 0 ? WindowWidth : PageWidth;
 
     /// <summary>
     /// 剧照、预告与亚克力视口贴右站，但给右侧滚动条留一道空隙（2026-11-15 用户令「最右边要留一点空隙」）。

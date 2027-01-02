@@ -1308,6 +1308,39 @@ internal static class ItemMenuTests
     /// <summary>开了 MoviePilot 之后多出来的那一条「在 MoviePilot 搜索…版本」。</summary>
     private static void RegisterMoviePilot()
     {
+        Test("更多菜单：能力变化时单算 MP 分组与四端卡片、详情的实际父子命令和顺序一致", () =>
+        {
+            foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin, MediaServerKind.FnNas, MediaServerKind.Plex })
+                foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Episode, EmbyItemType.Person, EmbyItemType.CollectionFolder })
+                    for (var mask = 0; mask < 256; mask++)
+                    {
+                        var enabled = (mask & 1) != 0;
+                        var anime = (mask & 2) != 0;
+                        var primary = (mask & 4) != 0;
+                        var manage = (mask & 8) != 0;
+                        var smart = (mask & 16) != 0;
+                        var aniBt = (mask & 32) != 0;
+                        var detail = (mask & 64) != 0;
+                        var list = (mask & 128) != 0;
+                        var item = new EmbyItem { Id = "offline", Type = type };
+                        var source = ServerCapabilitiesProfile.For(kind);
+                        var plan = ItemMenu.For(item, source, moviePilotEnabled: enabled, animeGenre: anime, aniBtScrapeAvailable: primary,
+                            moviePilotManagementAvailable: manage, moviePilotSmartAvailable: smart, aniBtEnabled: aniBt,
+                            listContext: list, canSelect: list, canQueue: list);
+                        var expected = ItemMenu.ForDisplay(plan, item, detail, kind)
+                            .Where(row => row.Command is { } command && ItemMenu.IsMoviePilot(command)).ToArray();
+                        var actual = ItemMenu.MoviePilotBlock(item, enabled, anime, source.UsesNativeLayout,
+                            source.UsesSectionCatalog, primary, manage, smart, aniBt);
+                        var context = $"{kind}/{type}/{mask}";
+                        Assert.Equal(expected.Length, actual.Count, context);
+                        foreach (var (parent, row) in expected.Zip(actual))
+                        {
+                            Assert.Equal(parent with { Children = null }, row with { Children = null }, context);
+                            Assert.True((parent.Children ?? []).SequenceEqual(row.Children ?? []), context);
+                        }
+                    }
+        });
+
         Test("更多菜单：四端普通与混合影视库的详情和卡片保留已授权的 MP 搜索、整理及管理", () =>
         {
             foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin, MediaServerKind.FnNas, MediaServerKind.Plex })

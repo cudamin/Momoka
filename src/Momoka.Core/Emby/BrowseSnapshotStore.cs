@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Momoka.Infrastructure;
 
 namespace Momoka.Emby;
@@ -5,17 +6,29 @@ namespace Momoka.Emby;
 /// <summary>One online identity a snapshot was read with; the owner reference is the login generation.</summary>
 public sealed record SnapshotSource(string Key, object Owner)
 {
-    public static SnapshotSource Of(EmbySessionScope scope) => new(scope.Key, scope.UserStateOwner);
+    public long PermissionRevision { get; init; }
+
+    public static SnapshotSource Of(EmbySessionScope scope) =>
+        new(scope.Key, scope.UserStateOwner) { PermissionRevision = scope.PermissionRevision };
+
+    // 已撤销的来源返回 -1，即使两个读数都是 -1 也不能复用。
+    internal bool Matches(EmbySessionScope source) => PermissionRevision >= 0
+        && ReferenceEquals(Owner, source.UserStateOwner) && Key == source.Key && PermissionRevision == source.PermissionRevision;
 }
 
 /// <summary>One home shelf's rows as they were drawn, plus the note the heading carried.</summary>
-public sealed record HomeRowSnapshot(string Key, IReadOnlyList<EmbyItem> Items, string? Note);
+public sealed class HomeRowSnapshot(string key, IEnumerable<EmbyItem> items, string? note)
+{
+    public string Key { get; } = key;
+    public IReadOnlyList<EmbyItem> Items { get; } = items.ToImmutableArray();
+    public string? Note { get; } = note;
+}
 
 /// <summary>
 /// What the home page showed for one identity, layout and carousel configuration. Items only: cards,
 /// decoded bitmaps and the page itself stay outside, so an evicted snapshot is collectable at once.
 /// </summary>
-public sealed class HomeSnapshot
+public sealed record HomeSnapshot
 {
     public required IReadOnlyList<HomeRowSnapshot> Rows { get; init; }
 
@@ -25,8 +38,6 @@ public sealed class HomeSnapshot
 
     public required string? Subheading { get; init; }
 
-    public required bool Banner { get; init; }
-
     public int ItemCount => Rows.Sum(row => row.Items.Count) + SlideItems.Count;
 }
 
@@ -35,7 +46,7 @@ public sealed class HomeSnapshot
 /// copy; a restore must copy it again before consuming pages, because two restores of the same entry
 /// must not share offsets.
 /// </summary>
-public sealed class LibrarySnapshot
+public sealed record LibrarySnapshot
 {
     public required IReadOnlyList<EmbyItem> Items { get; init; }
 
@@ -43,10 +54,6 @@ public sealed class LibrarySnapshot
     public int StartIndex { get; init; }
 
     public required int Total { get; init; }
-
-    public required bool FirstPage { get; init; }
-
-    public required int UpcomingReadCount { get; init; }
 
     public required IReadOnlyCollection<string> ResumeRead { get; init; }
 
@@ -96,56 +103,36 @@ public sealed class BrowseSnapshotStore
     public bool TryGetHome(string key, IReadOnlyList<SnapshotSource> sources, out HomeSnapshot snapshot) =>
         TryGet(_home, key, sources, out snapshot);
 
-    public void StoreHome(string key, IReadOnlyList<SnapshotSource> sources, HomeSnapshot snapshot)
-    {
-        ArgumentNullException.ThrowIfNull(key);
-        ArgumentNullException.ThrowIfNull(sources);
-        ArgumentNullException.ThrowIfNull(snapshot);
-
-        if (snapshot.ItemCount > MaxItemsPerSnapshot)
-        {
-            // 超限说明这一页已经不是「一次返回能记住」的规模；留着旧快照会让恢复的位置比实际少。
-            _home.Remove(key);
-            return;
-        }
-
-        var copy = new HomeSnapshot
-        {
-            Rows = [.. snapshot.Rows.Select(row => new HomeRowSnapshot(row.Key, [.. row.Items], row.Note))],
-            SlideItems = [.. snapshot.SlideItems],
-            LoadedCount = snapshot.LoadedCount,
-            Subheading = snapshot.Subheading,
-            Banner = snapshot.Banner
-        };
-        _home.Set(key, new Stamped<HomeSnapshot>(copy, [.. sources], _clock()));
-    }
+    public void StoreHome(string key, IReadOnlyList<SnapshotSource> sources, HomeSnapshot snapshot) =>
+        Store(_home, key, sources, snapshot, static home =>
+            home.ItemCount > MaxItemsPerSnapshot ? null : home with
+            {
+                Rows = home.Rows.ToImmutableArray(),
+                SlideItems = home.SlideItems.ToImmutableArray()
+            });
 
     public bool TryGetLibrary(string key, IReadOnlyList<SnapshotSource> sources, out LibrarySnapshot snapshot) =>
         TryGet(_libraries, key, sources, out snapshot);
 
-    public void StoreLibrary(string key, IReadOnlyList<SnapshotSource> sources, LibrarySnapshot snapshot)
+    public void StoreLibrary(string key, IReadOnlyList<SnapshotSource> sources, LibrarySnapshot snapshot) =>
+        Store(_libraries, key, sources, snapshot, static library =>
+            library.Items.Count > MaxItemsPerSnapshot || library.StartIndex < 0 ? null : library with
+            {
+                Items = library.Items.ToImmutableArray(),
+                ResumeRead = [.. library.ResumeRead],
+                Cursor = library.Cursor?.Copy()
+            });
+
+    private void Store<T>(LruCache<string, Stamped<T>> cache, string key, IReadOnlyList<SnapshotSource> sources,
+        T snapshot, Func<T, T?> capture) where T : class
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        if (snapshot.Items.Count > MaxItemsPerSnapshot || snapshot.StartIndex < 0)
-        {
-            _libraries.Remove(key);
-            return;
-        }
-
-        var copy = new LibrarySnapshot
-        {
-            Items = [.. snapshot.Items],
-            StartIndex = snapshot.StartIndex,
-            Total = snapshot.Total,
-            FirstPage = snapshot.FirstPage,
-            UpcomingReadCount = snapshot.UpcomingReadCount,
-            ResumeRead = [.. snapshot.ResumeRead],
-            Cursor = snapshot.Cursor?.Copy()
-        };
-        _libraries.Set(key, new Stamped<LibrarySnapshot>(copy, [.. sources], _clock()));
+        // 超限说明这一页已经不是「一次返回能记住」的规模；留着旧快照会让恢复的位置比实际少。
+        if (capture(snapshot) is { } copy) cache.Set(key, new Stamped<T>(copy, [.. sources], _clock()));
+        else cache.Remove(key);
     }
 
     public void InvalidateHome(string key) => _home.Remove(key);
@@ -194,7 +181,8 @@ public sealed class BrowseSnapshotStore
                 break;
             }
 
-            if (match is null || !ReferenceEquals(match.Owner, token.Owner)) return false;
+            if (match is null || !ReferenceEquals(match.Owner, token.Owner)
+                || token.PermissionRevision < 0 || token.PermissionRevision != match.PermissionRevision) return false;
         }
 
         return true;

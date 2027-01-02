@@ -124,6 +124,36 @@ internal static partial class ItemUserStateOrderTests
                         }
                 Assert.Equal(0, f.Handler.Count);
             });
+        foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin, MediaServerKind.FnNas, MediaServerKind.Plex })
+            Case($"更多入口：{kind} 菜单非空与否不依赖所在列表，实际命令仍按上下文变化", async () =>
+            {
+                await using var f = new ItemUserStateFixture(kind: kind);
+                f.Shell.PlexCapabilities = Momoka.Media.PlexMenuCapabilities.None;
+                var types = typeof(EmbyItemType).GetFields(BindingFlags.Public | BindingFlags.Static)
+                    .Where(field => field.IsLiteral && field.FieldType == typeof(string))
+                    .Select(field => (string)field.GetRawConstantValue()!).Append("Unknown");
+                foreach (var type in types)
+                    foreach (var folder in new[] { true, false })
+                        foreach (var admin in new bool?[] { true, false, null })
+                            foreach (var detail in new[] { false, true })
+                            {
+                                var card = f.NewCard(f.Scope.Bind(new EmbyItem { Id = type, Type = type, IsFolder = folder }));
+                                f.Shell.Permissions = new ItemMenuPermissions(IsAdministrator: admin);
+                                var empty = ItemCommands.Build(f.Session, f.Shell, f.Owner, card, self: detail);
+                                var listed = ItemCommands.Build(f.Session, f.Shell, f.Owner, card, self: detail,
+                                    playFromHere: _ => [card.Item]);
+                                var expected = empty.Items.Count > 0;
+                                var context = $"{type}/{folder}/{admin}/{detail}";
+                                Assert.Equal(expected, listed.Items.Count > 0, context);
+                                Assert.Equal(expected, ItemCommands.HasCommands(f.Shell, card, self: detail), context);
+                                if (kind == MediaServerKind.Emby && card.Item.IsPlayable && !folder && !detail)
+                                {
+                                    Assert.True(listed.Items.Any(row => row.Tag is ItemCommand.PlayAllFromHere), context);
+                                    Assert.False(empty.Items.Any(row => row.Tag is ItemCommand.PlayAllFromHere), context);
+                                }
+                            }
+                Assert.Equal(0, f.Handler.Count);
+            });
         Case("飞牛更多入口：普通剧卡空菜单收起，权限恢复后重开可达", async () =>
         {
             await using var f = new ItemUserStateFixture(type: EmbyItemType.Series, kind: MediaServerKind.FnNas);

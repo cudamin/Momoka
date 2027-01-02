@@ -12,7 +12,7 @@ internal sealed partial class ShellNavigationProbe
         using var server = new SubscriptionProbeServer();
         var (settings, service) = SubscriptionService(server);
         using var connection = service;
-        var view = new MoviePilotSubscriptionsView();
+        var view = new SubscriptionRows();
         _root.Children.Add(view);
         var today = DateOnly.FromDateTime(DateTime.Today);
         var yesterday = today.AddDays(-1);

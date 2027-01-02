@@ -364,10 +364,38 @@ internal static class HomeCarouselLayoutTests
             var loader = Source("Momoka.Shell/Media/BannerPictureLoader.cs");
             Assert.Contains("if (original is null || !extendLeft) return original;", loader);
             Assert.Contains("CarouselBackdrop.ExtendLeft(", loader);
+            Assert.Contains("HeroPictureLoader.RenderAsync(pixels, 0, token, timing: null)", loader);
+            Assert.DoesNotContain("SetGaussianBackdrop", banner + slide);
+            var xaml = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "HomeBanner.xaml"));
+            foreach (var shade in new[] { "Top", "Fade", "RightShade" })
+            {
+                var layer = xaml.Descendants().Single(element => (string?)element.Attribute(X + "Name") == shade);
+                Assert.Null(layer.Attribute("Visibility"));
+                Assert.DoesNotContain(shade + ".Visibility =", banner);
+            }
 
             var cache = Source("Momoka.Shell/Media/BannerBackdropCache.cs");
             Assert.Contains("int requestedWidth, bool extendLeft = true", cache);
             Assert.Contains("? CarouselBackdrop.LeftExtensionShare", cache);
+        });
+
+        Test("轮播外观：挂载和主题回调刷新渐变，界面偏好不再保留对轮播的引用", () =>
+        {
+            var banner = Source("Momoka.Shell/Views/HomeBanner.xaml.cs");
+            var loaded = banner.IndexOf("private void OnLoaded(", StringComparison.Ordinal);
+            var unloaded = banner.IndexOf("private void OnUnloaded(", StringComparison.Ordinal);
+            Assert.True(loaded >= 0 && unloaded > loaded);
+            Assert.Contains("ThemeHost.Changed += OnAppearanceThemeChanged", banner[loaded..unloaded]);
+            Assert.Contains("ApplyAppearance();", banner[loaded..unloaded]);
+            Assert.Contains("ThemeHost.Changed -= OnAppearanceThemeChanged", banner[unloaded..]);
+            Assert.Contains("lifetime == _appearanceLifetime", banner);
+            Assert.DoesNotContain("ShellPrefs.AppearanceChanged", banner);
+            Assert.DoesNotContain("_appearanceSettings", banner);
+            Assert.DoesNotContain("Brush(LayerA).Opacity =", banner);
+            Assert.DoesNotContain("Brush(LayerB).Opacity =", banner);
+            var overview = File.ReadAllText(Path.Combine(FindRoot(), "docs", "架构总览.md"));
+            Assert.Contains("BannerBackdropCache.cs", overview);
+            Assert.Contains("成品位图和代表色", overview);
         });
 
         Test("商店推荐图片：下排与侧栏都参与预取，未换条目不重复清空图片订阅", () =>

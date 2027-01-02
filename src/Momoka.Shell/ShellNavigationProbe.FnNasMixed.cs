@@ -87,9 +87,9 @@ internal sealed partial class ShellNavigationProbe
             var folderCard = page.ViewModel.Cards.Single(card => card.Item.Type == EmbyItemType.Folder);
             Require(folderCard.FolderCollage && folderCard.FolderTileCount == 4,
                 $"文件夹卡没有按 poster_list 拼四格：collage={folderCard.FolderCollage} count={folderCard.FolderTileCount}");
-            await UntilAsync(() => folderCard.FolderTile3 is not null);
-            Require(folderCard.FolderTile0 is not null && folderCard.FolderTile1 is not null
-                && folderCard.FolderTile2 is not null && folderCard.FolderTile3 is not null,
+            await UntilAsync(() => folderCard.CollageTile3 is not null);
+            Require(folderCard.CollageTile0 is not null && folderCard.CollageTile1 is not null
+                && folderCard.CollageTile2 is not null && folderCard.CollageTile3 is not null,
                 "文件夹封面墙的四张图没有全部载入");
             Require(uris.Count(uri => uri.StartsWith("/media/v/api/v1/sys/img/poster/fn-folder-", StringComparison.Ordinal)) == 4,
                 "文件夹封面没有按 poster_list 请求四张图：" + string.Join(" | ", uris.Where(uri => uri.Contains("sys/img", StringComparison.Ordinal))));

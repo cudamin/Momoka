@@ -24,6 +24,6 @@ internal static class BannerPictureLoader
         return new HeroPictureLoader.HeroPixels(extended.Pixels, extended.Width, original.Height);
     }
 
-    public static Task<BitmapImage?> RenderAsync(HeroPictureLoader.HeroPixels pixels, bool gaussian, CancellationToken token) =>
-        HeroPictureLoader.RenderAsync(pixels, gaussian ? GaussianBackdrop.Sigma : 0, token, null, gaussian);
+    public static Task<BitmapImage?> RenderAsync(HeroPictureLoader.HeroPixels pixels, CancellationToken token) =>
+        HeroPictureLoader.RenderAsync(pixels, 0, token, timing: null);
 }

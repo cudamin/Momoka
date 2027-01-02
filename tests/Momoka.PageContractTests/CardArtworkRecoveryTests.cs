@@ -12,6 +12,31 @@ internal static class CardArtworkRecoveryTests
 {
     internal static void Register()
     {
+        Test("飞牛拼图横竖版都按类型限制图片，文件夹最多四格，媒体库始终最多三列", () =>
+        {
+            foreach (var wide in new[] { false, true })
+                for (var count = 0; count <= 5; count++)
+                {
+                    var item = new EmbyItem
+                    {
+                        Type = EmbyItemType.Folder,
+                        PosterPaths = Enumerable.Range(0, count).Select(i => $"tile-{i}").ToList()
+                    };
+                    var card = new CardItem(item, null!, 170, fnNasWide: wide, navigate: () => { });
+                    Assert.Equal(Math.Min(count, 4), card.FolderTileCount);
+                    Assert.Equal(0, card.LibraryTileCount);
+                    Assert.Equal(count > 0, card.FolderCollage);
+                    Assert.False(card.LibraryWall);
+                    item.Type = EmbyItemType.CollectionFolder;
+                    Assert.Equal(Math.Min(count, 3), card.LibraryTileCount);
+                    Assert.Equal(0, card.FolderTileCount);
+                    Assert.Equal(count > 0, card.LibraryWall);
+                    Assert.False(card.FolderCollage);
+                    item.Type = EmbyItemType.Movie;
+                    Assert.Equal(0, card.FolderTileCount);
+                    Assert.Equal(0, card.LibraryTileCount);
+                }
+        });
         foreach (var firstMissing in new[] { true, false })
             Test($"R16-003：首选图{(firstMissing ? "404" : "坏图")}后继续备用，返回容器复用成功图", () => CardImageContext.Run(async () =>
             {
@@ -79,15 +104,15 @@ internal static class CardArtworkRecoveryTests
                     fixture.Card.ReleasePoster(fixture.Container, keepWaiting);
                     first.Complete("downloaded tile");
                     await load;
-                    var tile0 = type == EmbyItemType.Folder ? fixture.Card.FolderTile0 : fixture.Card.LibraryTile0;
-                    var tile1 = type == EmbyItemType.Folder ? fixture.Card.FolderTile1 : fixture.Card.LibraryTile1;
+                    var tile0 = fixture.Card.CollageTile0;
+                    var tile1 = fixture.Card.CollageTile1;
                     Assert.Equal(keepWaiting, tile0 is not null);
                     Assert.Equal(keepWaiting, tile1 is not null);
                     Assert.Equal(1, fixture.Handler.Count);
                     if (!keepWaiting)
                     {
                         await fixture.Card.EnsurePosterAsync();
-                        Assert.NotNull(type == EmbyItemType.Folder ? fixture.Card.FolderTile1 : fixture.Card.LibraryTile1);
+                        Assert.NotNull(fixture.Card.CollageTile1);
                         Assert.Equal(1, fixture.Handler.Count);
                     }
                 }));

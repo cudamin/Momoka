@@ -1,4 +1,9 @@
+using Momoka.Shell;
+using Momoka.Shell.Media;
+using Momoka.Shell.Views;
 using Momoka.Theming;
+using Windows.Foundation;
+using Windows.UI;
 using StoreBackdropBlend = Momoka.Shell.Views.StoreBackdropBlend;
 using static Momoka.Tests.TestHarness;
 
@@ -8,6 +13,83 @@ internal static class ArtworkAmbientTests
 {
     internal static void Register()
     {
+        Test("商店画刷：深浅切换、空几何、主题色重取与右沿变化，逐档检查方向和颜色", () =>
+        {
+            var shade = new StoreBackdropStyle.Shade();
+            var ink = ThemeHost.ToColor(ThemeColor.Rgb(12, 14, 17));
+            var across = new Border();
+            var down = new Border();
+            shade.Apply(across, down, true, 0, 0, 0);
+            Assert.True(across.Background is SolidColorBrush { Color.A: 0 });
+            var vertical = down.Background;
+            CheckStops(vertical!, ink, true, [(0, 48), (0.35, 16), (1, 0)]);
+            foreach (var (page, right, width) in new[] { (1280d, 100d, 800d), (1280, 67, 800), (2560, 545, 920), (760, 16, 760) })
+            {
+                var left = Math.Max(0, page - right - width);
+                var stops = StoreBackdropBlend.ShadeDarkStops(page, left, width);
+                shade.Apply(across, down, true, page, right, width);
+                var brush = across.Background!;
+                CheckStops(brush, ink, false,
+                    stops.Select(stop => (stop.Position, (byte)Math.Round(stop.Alpha * 255))).ToArray());
+                shade.Apply(across, down, false, page, right, width);
+                CheckStops(across.Background!, ink, false, [(0, 0), (0.3, 36), (0.5, 0), (0.7, 36), (1, 0)]);
+                Assert.True(ReferenceEquals(vertical, down.Background));
+                shade.Apply(across, down, true, page, right, width);
+                Assert.True(ReferenceEquals(brush, across.Background));
+                Assert.True(ReferenceEquals(vertical, down.Background));
+            }
+        });
+        Test("商店画刷：窄窗亚克力、艺术图与底色使用各自的色标，缺图或切换深浅后不串色", () =>
+        {
+            var surface = new Border();
+            var bottom = new Border();
+            var tint = new StoreBackdropStyle.Tint();
+            var wash = new StoreBackdropStyle.Wash();
+            var picture = new HeroPictureLoader.HeroPixels([28, 125, 234, 255], 1, 1);
+            foreach (var theme in new[] { UiThemes.Default, UiThemes.System(false), UiThemes.System(true), UiThemes.Default })
+            {
+                var window = theme.Colors.Window;
+                var page = ThemeHost.ToColor(window);
+                var sampled = ArtworkShade.Sample(picture.Pixels, 1, 1, window);
+                var expected = ThemeHost.ToColor(theme.IsDark ? sampled : window);
+                Assert.Equal(page, tint.Resolve(picture, false, window, theme.IsDark));
+                Assert.Equal(page, tint.Resolve(null, true, window, theme.IsDark));
+                var color = tint.Resolve(picture, true, window, theme.IsDark);
+                Assert.Equal(expected, color);
+                StoreBackdropStyle.ApplyAcrylic(surface, bottom, color, page);
+                var glass = (AcrylicBrush)surface.Background!;
+                Assert.Equal(expected, glass.TintColor);
+                Assert.Equal(expected, glass.FallbackColor);
+                Assert.Equal(0.5, glass.TintOpacity);
+                Assert.Equal(0.65, glass.TintLuminosityOpacity);
+                Assert.Equal(TimeSpan.Zero, glass.TintTransitionDuration);
+                CheckStops(bottom.Background!, page, true, [(0, 0), (0.35, 51), (0.7, 178), (1, 255)]);
+                var art = wash.Resolve(picture, theme);
+                CheckStops(art, ThemeHost.ToColor(theme.IsDark ? sampled : window.Mix(sampled, 0.35)),
+                    true, [(0, 255), (0.25, 215), (0.5, 155), (0.75, 75), (1, 0)]);
+                Assert.True(ReferenceEquals(art, wash.Resolve(picture, theme)));
+                Assert.True(wash.Resolve(null, theme) is SolidColorBrush { Color.A: 0 });
+                Assert.False(ReferenceEquals(art, wash.Resolve(picture, theme)));
+            }
+        });
+        Test("商店画刷：重复排版保留下沿渐变，窗口换色时单独重建，染色独立变化", () =>
+        {
+            var surface = new Border();
+            var bottom = new Border();
+            var window = ThemeHost.ToColor(UiThemes.Default.Colors.Window);
+            var light = ThemeHost.ToColor(UiThemes.System(false).Colors.Window);
+            StoreBackdropStyle.ApplyAcrylic(surface, bottom, window, window);
+            var first = bottom.Background;
+            var glass = surface.Background;
+            StoreBackdropStyle.ApplyAcrylic(surface, bottom, light, window);
+            Assert.True(ReferenceEquals(first, bottom.Background), "仅剧照换色时重建了下沿渐变");
+            Assert.False(ReferenceEquals(glass, surface.Background));
+            glass = surface.Background;
+            StoreBackdropStyle.ApplyAcrylic(surface, bottom, light, light);
+            Assert.False(ReferenceEquals(first, bottom.Background));
+            Assert.True(ReferenceEquals(glass, surface.Background));
+            CheckStops(bottom.Background!, light, true, [(0, 0), (0.35, 51), (0.7, 178), (1, 255)]);
+        });
         Test("视频底层：视口内实色匹配，外侧连续透回Mica，深浅色均预乘", () =>
         {
             foreach (var window in new[] { UiThemes.System(true).Colors.Window, UiThemes.System(false).Colors.Window })
@@ -353,5 +435,19 @@ internal static class ArtworkAmbientTests
     {
         var at = (y * ArtworkAmbient.Width + x) * 4;
         return new(pixels[at + 3], pixels[at + 2], pixels[at + 1], pixels[at]);
+    }
+
+    private static void CheckStops(Brush source, Color color, bool vertical, (double Offset, byte Alpha)[] stops)
+    {
+        var brush = (LinearGradientBrush)source;
+        Assert.Equal(vertical ? new Point(0.5, 0) : new Point(0, 0.5), brush.StartPoint);
+        Assert.Equal(vertical ? new Point(0.5, 1) : new Point(1, 0.5), brush.EndPoint);
+        Assert.Equal(stops.Length, brush.GradientStops.Count);
+        for (var index = 0; index < stops.Length; index++)
+        {
+            var actual = brush.GradientStops[index];
+            Assert.Equal(stops[index].Offset, actual.Offset);
+            Assert.Equal(color with { A = stops[index].Alpha }, actual.Color);
+        }
     }
 }

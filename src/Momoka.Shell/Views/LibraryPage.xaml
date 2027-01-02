@@ -161,6 +161,8 @@
             </StackPanel>
         </DataTemplate>
 
+        <!-- 海报、缩略图、横幅、光盘、徽标和 Jellyfin 卡片共用原生选择容器。
+             宽高与取图顺序由 CardItem 提供，换宽图无需切换模板。 -->
         <DataTemplate x:Key="PosterTemplate" x:DataType="presentation:CardItem">
             <!-- ItemContainer, not a Button in a Border: it is the one element that gives an
                  ItemsView child its hover state, keyboard focus and invoke handling for free. -->
@@ -180,28 +182,6 @@
                     ActionRequested="OnCardActionRequested"
                     Card="{x:Bind}"
                     IsSelected="{Binding IsSelected, ElementName=PosterContainer, Mode=OneWay}"
-                    CardWidth="{x:Bind CardWidth, Mode=OneWay}"
-                    ContextRequested="OnCardContextRequested"
-                    PosterHeight="{x:Bind PosterHeight, Mode=OneWay}" />
-            </ItemContainer>
-        </DataTemplate>
-
-        <!-- 缩略图视图：16:9 宽卡。PosterCard 本身就支持宽幅（CardItem 的 wide 决定取剧照优先），
-             这里只需要让卡片以自己的宽高绘制 —— 数据驱动，模板零分支。 -->
-        <DataTemplate x:Key="ThumbTemplate" x:DataType="presentation:CardItem">
-            <ItemContainer x:Name="ThumbContainer" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}">
-                <ItemContainer.Resources>
-                    <HorizontalAlignment x:Key="ItemContainerCheckboxHorizontalAlignment">Left</HorizontalAlignment>
-                    <Thickness x:Key="ItemContainerCheckboxMargin">12,12,0,0</Thickness>
-                    <SolidColorBrush x:Key="ItemContainerSelectionVisualBackground" Color="Transparent" />
-                    <SolidColorBrush x:Key="ItemContainerSelectionVisualPointerOverBackground" Color="Transparent" />
-                    <SolidColorBrush x:Key="ItemContainerSelectionVisualPressedBackground" Color="Transparent" />
-                    <SolidColorBrush x:Key="ItemContainerSelectedInnerBorderBrush" Color="Transparent" />
-                </ItemContainer.Resources>
-                <local:PosterCard
-                    ActionRequested="OnCardActionRequested"
-                    Card="{x:Bind}"
-                    IsSelected="{Binding IsSelected, ElementName=ThumbContainer, Mode=OneWay}"
                     CardWidth="{x:Bind CardWidth, Mode=OneWay}"
                     ContextRequested="OnCardContextRequested"
                     PosterHeight="{x:Bind PosterHeight, Mode=OneWay}" />
@@ -352,7 +332,7 @@
                         </Grid>
 
                         <!-- 来源只在搜索页输入框下方显示。 -->
-                        <local:SearchSourceTabs
+                        <tkcontrols:Segmented
                             x:Name="SourceTabs" x:Load="False"
                             Grid.Row="1"
                             SelectedIndex="0"
@@ -361,15 +341,15 @@
                             Style="{StaticResource EgSegmentedTabsStyle}"
                             ItemContainerStyle="{StaticResource EgSegmentedTabItemStyle}"
                             Visibility="Collapsed">
-                            <local:SearchSourceTabs.Resources>
+                            <tkcontrols:Segmented.Resources>
                                 <ResourceDictionary Source="ms-appx:///Theme/SegmentedTabColors.xaml" />
-                            </local:SearchSourceTabs.Resources>
+                            </tkcontrols:Segmented.Resources>
                             <tkcontrols:SegmentedItem x:Uid="LibraryPage_Localization1" AutomationProperties.Name="媒体库搜索"><TextBlock x:Uid="LibraryPage_Localization2" Text="媒体库" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></tkcontrols:SegmentedItem>
                             <tkcontrols:SegmentedItem x:Uid="LibraryPage_Localization3" AutomationProperties.Name="MoviePilot 订阅搜索"><TextBlock x:Uid="LibraryPage_Localization4" Text="MoviePilot 订阅" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></tkcontrols:SegmentedItem>
                             <tkcontrols:SegmentedItem x:Uid="LibraryPage_Localization5" AutomationProperties.Name="MoviePilot 资源搜索"><TextBlock x:Uid="LibraryPage_Localization6" Text="MoviePilot 资源" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></tkcontrols:SegmentedItem>
                             <tkcontrols:SegmentedItem x:Uid="LibraryPage_MoviePilotSubtitleTab" AutomationProperties.Name="MoviePilot 字幕搜索"><TextBlock x:Uid="LibraryPage_MoviePilotSubtitleTabText" Text="MoviePilot 字幕" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></tkcontrols:SegmentedItem>
                             <tkcontrols:SegmentedItem x:Uid="LibraryPage_AniBtSourceTab" x:Name="AniBtSourceTab" AutomationProperties.Name="AniBT 搜索"><TextBlock Text="AniBT" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></tkcontrols:SegmentedItem>
-                        </local:SearchSourceTabs>
+                        </tkcontrols:Segmented>
                     </Grid>
                 </Border>
 

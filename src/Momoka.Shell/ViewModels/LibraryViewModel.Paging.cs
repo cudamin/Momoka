@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
@@ -45,7 +46,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         _jumps.Cancel();
         card.AbandonPoster();
         Cards.Remove(card);
-        if (IsUpcomingPage && _upcomingReadCount > 0) _upcomingReadCount--;
+        if (IsUpcomingPage && _rawReadEnd > 0) _rawReadEnd--;
         UpdateUpcomingDays();
         var consumed = !IsResumePage || _resumeRead.Remove(card.Item.IdentityKey);
         if (IsResumePage && consumed && card.Scope is { } source) _cursor?.RemoveConsumed(source.Key);
@@ -153,12 +154,12 @@ public sealed partial class LibraryViewModel : PageViewModel
                 subtitle: LibraryUpcoming.Subtitle(item), title: LibraryUpcoming.Title(item),
                 artwork: LibraryUpcoming.Artwork(item), indicators: false, upcoming: true)
             : IndexKind != LibraryIndexKind.None
-            ? new(item, _images!, CardBuildWidth, CardBuildWide,
+            ? new(item, _images!, CardWidth, CardBuildWide,
                 subtitle: "", indicators: false, imageTypes: CardImageTypes,
                 title: item.Name,
                 containArtwork: LibraryIndexCards.ContainArtwork(IndexKind),
                 aspect: LibraryIndexCards.Aspect(IndexKind))
-            : new(item, _images!, CardBuildWidth,
+            : new(item, _images!, CardWidth,
                 // 搜索结果的单集按 16:9 剧照摆（用户令 2026-11-01），其余照这一面墙的宽窄。
                 CardBuildWide || (_request?.IsSearch == true && item.Type == EmbyItemType.Episode),
                 subtitle: CardLine(item),
@@ -278,11 +279,7 @@ public sealed partial class LibraryViewModel : PageViewModel
                 else if (current != index) Cards.Move(current, index);
             }
             _total = total;
-            if (IsUpcomingPage)
-            {
-                _upcomingReadCount = items.Count;
-                UpdateUpcomingDays();
-            }
+            if (IsUpcomingPage) UpdateUpcomingDays();
             _firstPage = true;
             SetPageFailed(false);
             ShowEmptyNotice = Cards.Count == 0;
@@ -318,12 +315,11 @@ public sealed partial class LibraryViewModel : PageViewModel
     private bool RestoreSnapshotCore()
     {
         _restoredFromCache = false;
-        if (!CacheEligible || _snapshotKey is null || _snapshots is null || _request is null) return false;
-        if (!_snapshots.TryGetLibrary(_snapshotKey, _sourceTokens, out var snapshot)) return false;
+        if (_request is null || CachedSnapshot is not { } snapshot) return false;
         if (snapshot.StartIndex > 0 && !HasSavedAnchor) return false;
 
         // 缓存只保存有上限的条目；离开时已经翻得比它更深时按未命中处理，不把滚动恢复到被截断的位置。
-        if (!snapshot.FirstPage || !WindowEligible && (snapshot.StartIndex != 0 || _request.LoadedCount > snapshot.Items.Count)) return false;
+        if (!WindowEligible && (snapshot.StartIndex != 0 || _request.LoadedCount > snapshot.Items.Count)) return false;
         if (WindowEligible && HasSavedAnchor
             && (_request.AnchorIndex < snapshot.StartIndex || _request.AnchorIndex >= snapshot.StartIndex + snapshot.Items.Count)) return false;
 
@@ -340,17 +336,14 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         _total = snapshot.Total;
         _firstPage = true;
-        _pageFailed = false;
-        _upcomingReadCount = snapshot.UpcomingReadCount;
         _resumeRead.Clear();
-        foreach (var key in snapshot.ResumeRead) _resumeRead.Add(key);
+        _resumeRead.UnionWith(snapshot.ResumeRead);
         _cursor = snapshot.Cursor?.Copy();
         SetPageFailed(false);
         EmptyNotice = UiText.Translate("这里没有内容");
         ShowEmptyNotice = Cards.Count == 0;
         RefreshUpcomingState();
         UpdateUpcomingDays();
-        UpdateSearchGroupMetrics();
         IsReady = true;
         _restoredFromCache = true;
         RowsArrived();
@@ -371,12 +364,10 @@ public sealed partial class LibraryViewModel : PageViewModel
         var window = WindowEligible ? SnapshotWindow() : (LocalStart: 0, Count: Cards.Count);
         _snapshots.StoreLibrary(_snapshotKey, _sourceTokens, new LibrarySnapshot
         {
-            Items = [.. Cards.Skip(window.LocalStart).Take(window.Count).Select(card => card.Item)],
+            Items = Cards.Skip(window.LocalStart).Take(window.Count).Select(card => card.Item).ToImmutableArray(),
             StartIndex = _windowStart + window.LocalStart,
             Total = _total,
-            FirstPage = _firstPage,
-            UpcomingReadCount = _upcomingReadCount,
-            ResumeRead = [.. _resumeRead],
+            ResumeRead = _resumeRead,
             Cursor = _cursor
         });
     }
@@ -503,8 +494,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         EmptyNotice = UiText.Translate("这里没有内容");
         ShowEmptyNotice = Cards.Count == 0;
         UpdateUpcomingDays();
-        UpdateSearchGroupMetrics();
-        // RowsArrived 会写快照并通知页面补页；这里不再重复写一次。
+        // RowsArrived 通知工具栏和命令。远跳的快照由 PageArrived 统一写入，后台核对在离页时保存。
         RowsArrived();
     }
 
@@ -579,8 +569,8 @@ public sealed partial class LibraryViewModel : PageViewModel
             _firstPage = false;
             SetPageFailed(false);
             _total = NotLoaded;
-            _upcomingReadCount = 0;
-            ResetCursor();
+            _cursor = null;
+            _resumeRead.Clear();
             // 同词、同分类刷新时继续显示已确认的空态。即使请求跨帧，也不先隐藏再重播进场。
             if (!_request.IsSearch || _emptySearch != (_request.SearchTerm, _request.SearchCategory))
                 ShowEmptyNotice = false;
@@ -596,10 +586,10 @@ public sealed partial class LibraryViewModel : PageViewModel
         RefreshUpcomingState();
         try
         {
-            var start = reset ? 0 : IsUpcomingPage ? _upcomingReadCount : _removed.Count > 0 ? _rawReadEnd : WindowEnd;
+            var start = reset ? 0 : NextPageOffset();
             // HTTP 可以先完成而页面接收回调仍在队列里。读取只消费副本，在同一 UI 提交点确认
             // 查询/载入仍有效后，才把新游标和它的卡片一起发布；已看/删除取消旧页时原账不受影响。
-            var cursor = UsesQueryCursor ? (_cursor ?? NewCursor()).Copy() : null;
+            var cursor = UsesQueryCursor ? _cursor?.Copy() ?? NewCursor() : null;
             var result = cursor is not null
                 ? await ReadCursorAsync(cursor, token).ConfigureAwait(true)
                 : await ReadAsync(start, token).ConfigureAwait(true);
@@ -635,8 +625,7 @@ public sealed partial class LibraryViewModel : PageViewModel
                         || IsResumePage && Cards.Any(card => card.Item.IdentityKey == item.IdentityKey)) continue;
                     Cards.Add(NewCard(item));
                 }
-                if (IsUpcomingPage) _upcomingReadCount += result.Items.Count;
-                if (result.Items.Count == 0 && !UsesQueryCursor) _total = IsUpcomingPage ? _upcomingReadCount : WindowEnd;
+                if (result.Items.Count == 0 && !UsesQueryCursor) _total = IsUpcomingPage ? _rawReadEnd : WindowEnd;
             }
             UpdateUpcomingDays();
             _firstPage = true;
@@ -673,7 +662,6 @@ public sealed partial class LibraryViewModel : PageViewModel
         {
             _retainedNavigationKey = NavigationReuseEligible ? NavigationContentKey() : null;
             _retainedPreferences = _retainedNavigationKey is null ? null : NavigationPreferencesKey();
-            _retainedPermissionRevision = _scope?.PermissionRevision ?? -1;
         }
         CaptureSnapshot();
         _active = false;
@@ -751,12 +739,6 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     private AggregateQueryCursor NewCursor() => new(_request?.IsSearch == true
         ? SearchChannels().Select(channel => channel.Key) : _sources.Select(source => source.Key));
-
-    private void ResetCursor()
-    {
-        _cursor = UsesQueryCursor ? NewCursor() : null;
-        _resumeRead.Clear();
-    }
 
     private async Task<ItemsResult> ReadCursorAsync(AggregateQueryCursor cursor, CancellationToken token, bool requireAll = false)
     {

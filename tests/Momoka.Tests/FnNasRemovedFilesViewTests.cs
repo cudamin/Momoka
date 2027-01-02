@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics;
 using System.ComponentModel;
 using System.Reflection;
 using System.Net;
@@ -20,6 +21,115 @@ internal static class FnNasRemovedFilesViewTests
         foreach (var libraryFiles in new[] { false, true })
         {
             var name = libraryFiles ? "库文件" : "已移除文件";
+            Test($"飞牛{name}连续下钻和原地重载都不丢父目录，目录栈只在成功后推进", () =>
+            {
+                using var state = new State(shell, libraryFiles);
+                state.Load();
+                state.ChildRows.Clear();
+                state.ChildRows.Add(new JsonObject { ["guid"] = "nested", ["type"] = "Directory", ["path"] = "/nested" });
+                state.Call("OpenAsync", state.Rows[0]!);
+                var nested = state.Rows[0]!;
+                state.ChildRows.Clear();
+                state.Call("OpenAsync", nested);
+                Assert.Equal("nested", state.Get<string>("FolderGuid"));
+                if (libraryFiles) Assert.Equal(3, state.Get<int>("Depth"));
+                state.Load();
+                state.Call("BackAsync");
+                Assert.Equal("folder", state.Get<string>("FolderGuid"));
+                Assert.True(state.Get<bool>("CanGoBack"));
+                state.Call("BackAsync");
+                Assert.False(state.Get<bool>("CanGoBack"));
+                Assert.True(state.Folders.SequenceEqual(["", "folder", "nested", "nested", "folder", ""]));
+                Assert.Equal(0, state.Writes);
+            });
+            Test($"飞牛{name}失败返回不移动目录，撤权无读写，重新获权只重试一次", () =>
+            {
+                using var state = new State(shell, libraryFiles);
+                var rows = state.Rows;
+                state.Load();
+                Assert.Equal("Collapsed", state.Get<object>("BackVisibility").ToString());
+                if (libraryFiles)
+                {
+                    Assert.False(state.Get<bool>("CanDeleteRows"));
+                    state.Call("DeleteAsync", rows[0]!, true);
+                    Assert.Equal(0, state.Writes);
+                }
+                state.Call("OpenAsync", rows[0]!);
+                Assert.True(ReferenceEquals(rows, state.Rows));
+                var child = rows[0]!;
+                var path = state.Get<string>("CurrentPath");
+                Assert.Equal("/media/电影", path);
+                Assert.True(state.Get<bool>("CanGoBack"));
+                if (libraryFiles) Assert.True(state.Get<bool>("CanDeleteRows"));
+                else state.Set("Selected", child);
+                state.FailReads = true;
+                state.Call("BackAsync");
+                Assert.True(ReferenceEquals(child, rows[0]));
+                Assert.Equal("folder", state.Get<string>("FolderGuid"));
+                Assert.Equal(path, state.Get<string>("CurrentPath"));
+                Assert.Equal("读取上级文件夹失败", state.Get<string>("NoticeTitle"));
+                var reads = state.Reads;
+                state.ChangePermission(false);
+                state.Call("BackAsync");
+                if (libraryFiles) state.Call("ReAddAsync", child);
+                else state.Call("RestoreSelectedAsync", true);
+                Assert.Equal(reads, state.Reads);
+                Assert.Equal(0, state.Writes);
+                state.FailReads = false;
+                state.ChangePermission(true);
+                state.Call("BackAsync");
+                Assert.Equal(reads + 1, state.Reads);
+                Assert.Null(state.Get<object?>("FolderGuid"));
+                Assert.False(state.Get<bool>("CanGoBack"));
+                Assert.False(state.Get<bool>("NoticeOpen"));
+                Assert.Equal("媒体库根目录", state.Get<string>("CurrentPath"));
+                if (!libraryFiles) Assert.Null(state.Get<object?>("Selected"));
+                state.Call("BackAsync");
+                Assert.Equal(reads + 1, state.Reads);
+            });
+            foreach (var outcome in new[] { "success", "refresh", "cancel" })
+                Test($"飞牛{name}恢复 {outcome}，重入和旧行重试均不重发", () =>
+                {
+                    using var state = new State(shell, libraryFiles);
+                    state.Load();
+                    state.Call("OpenAsync", state.Rows[0]!);
+                    var row = state.Rows[0]!;
+                    void Restore()
+                    {
+                        if (libraryFiles) state.Call("ReAddAsync", row);
+                        else
+                        {
+                            state.Set("Selected", row);
+                            state.Call("RestoreSelectedAsync", true);
+                        }
+                    }
+                    state.FailAfterWrite = outcome == "refresh";
+                    state.OnWriteCompleted = () =>
+                    {
+                        state.OnWriteCompleted = null;
+                        Restore();
+                        if (outcome == "cancel") state.Cancel();
+                    };
+                    var reads = state.Reads;
+                    Restore();
+                    Assert.Equal(1, state.Writes);
+                    Assert.Equal(reads + (outcome == "cancel" ? 0 : 1), state.Reads);
+                    Assert.Equal(0, state.Rows.Count);
+                    if (!libraryFiles) Assert.Null(state.Get<object?>("Selected"));
+                    if (outcome == "cancel") Assert.False(state.Get<bool>("NoticeOpen"));
+                    else
+                    {
+                        Assert.True(state.Get<bool>("NoticeOpen"));
+                        Assert.Equal(outcome == "refresh" ? "已提交恢复，但刷新失败" : libraryFiles ? "已重新加入媒体库" : "已提交恢复",
+                            state.Get<string>("NoticeTitle"));
+                        Assert.Equal(outcome == "refresh" ? "Warning" : "Success", state.Get<object>("NoticeSeverity").ToString());
+                    }
+                    Restore();
+                    state.FailAfterWrite = false;
+                    state.Load();
+                    Assert.Equal(1, state.Writes);
+                    Assert.Equal(0, state.Rows.Count);
+                });
             Test($"飞牛{name}从有内容到空目录再返回，绑定收到最终可见性", () =>
             {
                 using var state = new State(shell, libraryFiles);
@@ -138,6 +248,62 @@ internal static class FnNasRemovedFilesViewTests
             Assert.Equal(reads, state.Reads);
             Assert.Equal("Collapsed", state.Get<object>("ContentVisibility").ToString());
         });
+        Test("飞牛目录架构说明与实际的共用浏览、分开操作和恢复边界一致", () =>
+        {
+            var doc = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
+            Assert.Contains("FnNasDirectoryViewModel.cs", doc);
+            Assert.Contains("读取成功后才改变目录栈", doc);
+            var removed = shell.NewRow("FnNasRemovedFilesViewModel");
+            var files = shell.NewRow("FnNasLibraryFilesViewModel");
+            using var removedLifetime = (IDisposable)removed;
+            using var filesLifetime = (IDisposable)files;
+            var common = files.GetType().BaseType;
+            Assert.Equal("FnNasDirectoryViewModel", common?.Name);
+            Assert.Equal(common, removed.GetType().BaseType);
+            const BindingFlags actions = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+            foreach (var name in new[] { "DeleteAsync", "ScanAsync", "UnscrapAsync", "RescrapAsync" })
+            {
+                Assert.NotNull(files.GetType().GetMethod(name, actions));
+                Assert.Null(removed.GetType().GetMethod(name, actions));
+            }
+        });
+        Test("飞牛库文件批量目录读取时只在可操作性改变后重画完整行", () =>
+        {
+            using var state = new State(shell, libraryFiles: true);
+            state.Load();
+            const int count = 240;
+            state.ChildRows.Clear();
+            for (var i = 0; i < count; i++)
+                state.ChildRows.Add(new JsonObject { ["guid"] = "m" + i, ["file_name"] = i + ".mkv", ["type"] = "Movie", ["path"] = "/dir/" + i });
+            var dialog = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "FnNasLibraryFilesDialog.xaml.cs"));
+            var rows = state.Rows;
+            var redraws = 0;
+            var built = 0;
+            void OnRefresh()
+            {
+                redraws++;
+                built += rows.Count;
+            }
+            Assert.Contains("if (args.PropertyName == nameof(FnNasLibraryFilesViewModel.CanUse)) RefreshRows();", dialog);
+            Assert.Contains("Files.Items.RemoveAt(args.OldStartingIndex)", dialog);
+            Assert.DoesNotContain("ViewModel.Entries.CollectionChanged += (_, _) => RefreshRows()", dialog);
+            Assert.Equal(1, dialog.Split("RefreshRows();", StringSplitOptions.None).Length - 1);
+            state.Notifications.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == "CanUse") OnRefresh();
+            };
+            var bytes = GC.GetTotalAllocatedBytes(true);
+            var start = Stopwatch.GetTimestamp();
+            state.Call("OpenAsync", rows[0]!);
+            var elapsed = Stopwatch.GetElapsedTime(start);
+            var allocated = GC.GetTotalAllocatedBytes(true) - bytes;
+            Console.WriteLine($"    目录 {rows.Count} 项，触发刷新 {redraws} 次，遍历行 {built} 次，视图模型 {elapsed.TotalMilliseconds:F2} ms，进程分配 {allocated} 字节");
+            Assert.True(ReferenceEquals(rows, state.Rows));
+            Assert.Equal(count, rows.Count);
+            Assert.Equal(2, state.Reads);
+            Assert.Equal(0, state.Writes);
+            Assert.True(redraws <= 2 && built == count + 1, "目录追加逐行引发全量重建或未刷新完整新目录");
+        });
         return TestHarness.Run();
     }
 
@@ -151,6 +317,7 @@ internal static class FnNasRemovedFilesViewTests
         internal IList Rows => _shell.List(_vm, "Entries");
         internal int Writes { get; private set; }
         internal int Reads { get; private set; }
+        internal List<string> Folders { get; } = [];
         internal bool FailAfterWrite { get; set; }
         internal bool FailReads { get; set; }
         internal Action? OnWriteCompleted { get; set; }
@@ -179,8 +346,8 @@ internal static class FnNasRemovedFilesViewTests
             _vm = shell.NewRow(libraryFiles ? "FnNasLibraryFilesViewModel" : "FnNasRemovedFilesViewModel");
             // Instantiate the actual Shell service to match its loaded assembly's type identity.
             var service = Activator.CreateInstance(_vm.GetType().Assembly.GetType("Momoka.Shell.Services.FnNasLibraryRemovalService", true)!, new RemovedMedia())!;
-            if (libraryFiles) shell.Invoke(_vm, "AttachFiles", _session, Scope.Key, service, "library", "电影", false);
-            else shell.Invoke(_vm, "AttachRemoval", _session, Scope.Key, service, "library", "电影");
+            if (libraryFiles) shell.Invoke(_vm, "AttachFiles", _session, Scope.Key, service, "library", false);
+            else shell.Invoke(_vm, "AttachDirectory", _session, Scope.Key, service, "library");
         }
         internal T Get<T>(string name) => _shell.Get<T>(_vm, name);
         internal void Set(string name, object value) => _shell.Set(_vm, name, value);
@@ -208,7 +375,10 @@ internal static class FnNasRemovedFilesViewTests
                     return Task.FromResult(Reply(new JsonObject { ["is_admin"] = 1 }));
                 state.Reads++;
                 if (state.FailReads || state.Writes > 0 && state.FailAfterWrite) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
-                var child = request.RequestUri.Query.Contains("fv_guid", StringComparison.Ordinal);
+                var folder = request.RequestUri.Query.TrimStart('?').Split('&')
+                    .SingleOrDefault(part => part.StartsWith("fv_guid=", StringComparison.Ordinal));
+                state.Folders.Add(folder?["fv_guid=".Length..] ?? "");
+                var child = folder is not null;
                 return Task.FromResult(Reply(new JsonObject
                 {
                     ["mdb_name"] = "电影",

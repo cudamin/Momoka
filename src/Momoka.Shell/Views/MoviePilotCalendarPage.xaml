@@ -63,25 +63,25 @@
         <local:WrapRow Grid.Row="1" Margin="0,8,0,8" Spacing="{StaticResource EgSpaceM}" RowSpacing="{StaticResource EgSpaceS}" CenterRows="True">
             <TextBlock x:Name="SingleCalendarSource" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Center"
                 Margin="0,7" Visibility="Collapsed" />
-            <local:SearchSourceTabs x:Uid="MoviePilotCalendarPage_CalendarSources" x:Name="CalendarSources"
+            <toolkit:Segmented x:Uid="MoviePilotCalendarPage_CalendarSources" x:Name="CalendarSources"
                 Style="{StaticResource EgSegmentedTabsStyle}" ItemContainerStyle="{StaticResource EgSegmentedTabItemStyle}"
                 SelectionChanged="OnSourceChanged" AutomationProperties.Name="日历来源" Visibility="Collapsed">
-                <local:SearchSourceTabs.Resources>
+                <toolkit:Segmented.Resources>
                     <ResourceDictionary Source="ms-appx:///Theme/SegmentedTabColors.xaml" />
-                </local:SearchSourceTabs.Resources>
+                </toolkit:Segmented.Resources>
                 <toolkit:SegmentedItem x:Uid="MoviePilotCalendarPage_MoviePilotSource" x:Name="MoviePilotCalendarSource" Content="MoviePilot 订阅" />
                 <toolkit:SegmentedItem x:Uid="MoviePilotCalendarPage_AniBtSource" x:Name="AniBtCalendarSource" Content="AniBT 番剧" />
-            </local:SearchSourceTabs>
-            <local:SearchSourceTabs x:Uid="MoviePilotCalendarPage_MediaType" x:Name="MediaType"
+            </toolkit:Segmented>
+            <toolkit:Segmented x:Uid="MoviePilotCalendarPage_MediaType" x:Name="MediaType"
                 Style="{StaticResource EgSegmentedTabsStyle}" ItemContainerStyle="{StaticResource EgSegmentedTabItemStyle}"
                 SelectionChanged="OnMediaTypeChanged" AutomationProperties.Name="媒体类型">
-                <local:SearchSourceTabs.Resources>
+                <toolkit:Segmented.Resources>
                     <ResourceDictionary Source="ms-appx:///Theme/SegmentedTabColors.xaml" />
-                </local:SearchSourceTabs.Resources>
+                </toolkit:Segmented.Resources>
                 <toolkit:SegmentedItem x:Uid="MoviePilotCalendarPage_AllMedia" x:Name="AllMedia" Content="全部" />
                 <toolkit:SegmentedItem x:Uid="MoviePilotCalendarPage_MovieMedia" x:Name="MovieMedia" Content="电影" />
                 <toolkit:SegmentedItem x:Uid="MoviePilotCalendarPage_SeriesMedia" x:Name="SeriesMedia" Content="电视剧" />
-            </local:SearchSourceTabs>
+            </toolkit:Segmented>
         </local:WrapRow>
         <StackPanel Grid.Row="2" Spacing="6">
             <Grid Height="4">

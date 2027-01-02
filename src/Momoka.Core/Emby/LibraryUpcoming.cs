@@ -44,14 +44,17 @@ public static class LibraryUpcoming
         return [.. parameters];
     }
 
-    public static IReadOnlyList<UpcomingDateGroup> Group(IEnumerable<EmbyItem> items, TimeZoneInfo? timeZone = null)
+    public static IReadOnlyList<UpcomingDateGroup> Group(IEnumerable<EmbyItem> items, TimeZoneInfo? timeZone = null) =>
+        [.. ByDate(items, item => item, timeZone).Select(group => new UpcomingDateGroup(group.Key, [.. group]))];
+
+    internal static IEnumerable<IGrouping<DateOnly?, T>> ByDate<T>(IEnumerable<T> items, Func<T, EmbyItem> read,
+        TimeZoneInfo? timeZone = null)
     {
         var zone = timeZone ?? TimeZoneInfo.Local;
-        return [.. items.GroupBy(item => item.PremiereDate is { } date
+        return items.GroupBy(item => read(item).PremiereDate is { } date
                 ? (DateOnly?)DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(date, zone).DateTime) : null)
             .OrderBy(group => group.Key is null)
-            .ThenBy(group => group.Key)
-            .Select(group => new UpcomingDateGroup(group.Key, [.. group]))];
+            .ThenBy(group => group.Key);
     }
 
     public static string DateTitle(DateOnly? date, DateOnly today)

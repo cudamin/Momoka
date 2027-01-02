@@ -652,7 +652,7 @@ internal static class HomeLibraryCoverTests
                 ((IDictionary)Field(home, "_moviePilotLibraries")!)[id] = entry;
                 shell.Invoke(home, "SyncLibraryCovers");
                 Assert.Equal(HomeLibraryCoverPresets.Wall, shell.Get<string?>(card, "HomeLibraryCoverPreset"));
-                Assert.True((bool)Field(card, "_homeLibraryCoverFromOwner")!, "订阅入口的预设图应由属主提供");
+                Assert.True(Field(card, "_homeLibraryCoverOwnerImages") is Array { Length: 0 }, "订阅入口取图失败仍由属主提供");
                 Assert.Equal(0, ((IReadOnlyList<ArtworkRef>)Field(card, "_homeLibraryCoverArtwork")!).Count);
                 Assert.True(shell.Get<object>(card, "Poster") is null, "不能留下会被复制九份的合成封面");
                 var failedAt = entryType.GetProperty("TileFailedAt", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
@@ -711,6 +711,23 @@ internal static class HomeLibraryCoverTests
                 Assert.True(shell.Get<object?>(fixture.Entry, "Tiles") is null, "失效入口应释放保留的图片");
             });
         }
+        Case("主页订阅入口顺序：设置换序保留两张导航卡，普通库按账号键定位且再次发布不换卡", async () =>
+        {
+            using var fixture = new SubscriptionCoverNavigationFixture(shell, HomeLibraryCoverPresets.Wall);
+            await fixture.LoadAsync(installImages: false);
+            var original = fixture.LibraryCards;
+            var ordinary = original.Single(card => !shell.Get<bool>(card, "IsNavigation"));
+            var movie = original.Single(card => shell.Get<EmbyItem>(card, "Item").Id == HomeLayout.MoviePilotMovies);
+            var series = original.Single(card => shell.Get<EmbyItem>(card, "Item").Id == HomeLayout.MoviePilotSeries);
+            var libraryKey = HomeLayout.LibraryKey(shell.Get<EmbyItem>(ordinary, "Item"));
+            fixture.Order(HomeLibraryLayout.SubscriptionLibraryKey, libraryKey);
+            Assert.True(fixture.LibraryCards.SequenceEqual(new[] { movie, series, ordinary }, ReferenceEqualityComparer.Instance));
+            fixture.Order(libraryKey, HomeLibraryLayout.SubscriptionLibraryKey);
+            Assert.True(fixture.LibraryCards.SequenceEqual(new[] { ordinary, movie, series }, ReferenceEqualityComparer.Instance));
+            fixture.Order(libraryKey, HomeLibraryLayout.SubscriptionLibraryKey);
+            Assert.True(original.SequenceEqual(fixture.LibraryCards, ReferenceEqualityComparer.Instance));
+            Assert.Equal(fixture.ImageReadsBeforeLeaving, fixture.ImageReads);
+        });
         Case("主页订阅封面导航：离页取消请求并保留已成图，释放主页彻底清理", async () =>
         {
             using var fixture = new SubscriptionCoverNavigationFixture(shell, HomeLibraryCoverPresets.Wall);
@@ -810,13 +827,14 @@ internal static class HomeLibraryCoverTests
             var ownerType = _home.GetType().Assembly.GetType("Momoka.Shell.Presentation.MoviePilotHomeSubscriptions", true)!;
             _owner = Activator.CreateInstance(ownerType, nonPublic: true)!;
             _subscriptions = shell.Get<object>(_owner, "ViewModel");
-            ((System.ComponentModel.INotifyPropertyChanged)_subscriptions).PropertyChanged += (_, _) =>
-                shell.Invoke(_home, "RefreshMoviePilotLibrary");
+            ownerType.GetEvent("Changed", BindingFlags.Instance | BindingFlags.NonPublic)!.GetAddMethod(true)!
+                .Invoke(_owner, [(Action)(() => shell.Invoke(_home, "RefreshMoviePilotLibrary"))]);
             ChangeImageFetcher();
         }
 
-        internal async Task LoadAsync()
+        internal async Task LoadAsync(bool installImages = true)
         {
+            if (!installImages) _media.Settings.Settings.Ui.HomeLibraryCoverOverride = false;
             await Load(_shell, _home);
             Attach(ready: true);
             using var data = JsonDocument.Parse("""
@@ -833,6 +851,7 @@ internal static class HomeLibraryCoverTests
             _shell.Invoke(_home, "UseMoviePilotLibrary", _owner, _open);
             Entry = ((IDictionary)Field(_home, "_moviePilotLibraries")!)[HomeLayout.MoviePilotMovies]!;
             Card = _shell.Get<object>(Entry, "Card");
+            if (!installImages) return;
             var imageType = Card.GetType().GetProperty("HomeLibraryCoverImages")!.PropertyType.GenericTypeArguments.Single();
             // 原生图片解码是系统边界；只以两个引用哨兵断言真实 VM 如何持有和重新发布已解码图片。
             Images = [RuntimeHelpers.GetUninitializedObject(imageType), RuntimeHelpers.GetUninitializedObject(imageType)];
@@ -862,6 +881,13 @@ internal static class HomeLibraryCoverTests
         }
 
         internal void CloseNotice() => _shell.Set(_subscriptions, "NoticeOpen", false);
+
+        internal void Order(params string[] keys)
+        {
+            var ui = _media.Settings.Settings.Ui;
+            ui.HomeLibraryEntries = keys.Select(key => new HomeRowSetting { Key = key, Visible = true }).ToList();
+            _shell.Invoke(_home, "ApplyLibraryEntries", ui);
+        }
 
         internal void Return()
         {

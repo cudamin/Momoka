@@ -123,7 +123,7 @@ internal sealed class EmbyCardMenuFixture : IAsyncDisposable, IDisposable
         return row;
     }
 
-    public MenuFlyout RightClick(PosterCard poster, Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+    public MenuFlyout RightClick(PosterCard poster, Func<CardItem, IEnumerable<EmbyItem>?>? playFromHere = null,
         IReadOnlyList<EmbyItem>? siblings = null, Action? changed = null, Action<CardItem>? removed = null, Action<CardItem>? watched = null,
         Func<CardItem, Action?>? select = null)
     {
@@ -132,7 +132,7 @@ internal sealed class EmbyCardMenuFixture : IAsyncDisposable, IDisposable
         return Remember(ShownMenu ?? throw new AssertionException("right-click did not show a menu"), poster.Card!);
     }
 
-    public MenuFlyout KeyboardMenu(PosterCard poster, Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+    public MenuFlyout KeyboardMenu(PosterCard poster, Func<CardItem, IEnumerable<EmbyItem>?>? playFromHere = null,
         IReadOnlyList<EmbyItem>? siblings = null)
     {
         ItemCommands.Handle(Session, Shell, poster, new ContextRequestedEventArgs { Position = null },
@@ -140,7 +140,7 @@ internal sealed class EmbyCardMenuFixture : IAsyncDisposable, IDisposable
         return Remember(ShownMenu ?? throw new AssertionException("keyboard menu request did not show a menu"), poster.Card!);
     }
 
-    public MenuFlyout HoverMore(PosterCard poster, Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+    public MenuFlyout HoverMore(PosterCard poster, Func<CardItem, IEnumerable<EmbyItem>?>? playFromHere = null,
         FrameworkElement? anchor = null, IReadOnlyList<EmbyItem>? siblings = null)
     {
         ItemCommands.Handle(Session, Shell, poster, new CardActionEventArgs(CardAction.More, anchor ?? poster),
@@ -148,7 +148,7 @@ internal sealed class EmbyCardMenuFixture : IAsyncDisposable, IDisposable
         return Remember(ShownMenu ?? throw new AssertionException("hover more did not show a menu"), poster.Card!);
     }
 
-    public MenuFlyout HoverMore(EpisodeRow row, Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+    public MenuFlyout HoverMore(EpisodeRow row, Func<CardItem, IEnumerable<EmbyItem>?>? playFromHere = null,
         IReadOnlyList<EmbyItem>? siblings = null)
     {
         ItemCommands.Handle(Session, Shell, row, new CardActionEventArgs(CardAction.More, row),

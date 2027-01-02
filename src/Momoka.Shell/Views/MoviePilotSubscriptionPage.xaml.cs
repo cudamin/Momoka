@@ -1,9 +1,3 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Navigation;
 using Momoka.AniBt;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
@@ -109,7 +103,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
             AutomationProperties.SetName(button, (string)button.Content);
             ToolTipService.SetToolTip(button, button.Content);
         }
-        WatchTrailerPreferences();
+        StoreTrailer.WatchPreferences();
         WatchShowcaseTheme();
         WatchAppearance();
         DetailErrorState.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) =>

@@ -28,6 +28,73 @@ internal static class FailurePathTests
 
     private static void RegisterLoadGeneration()
     {
+        Test("载入代次：取消回调同步启动的请求晚于触发取消的外层请求", () =>
+        {
+            using var loads = new LoadGeneration();
+            var first = loads.Begin();
+            CancellationToken latest = default;
+            using var handler = first.Register(() => latest = loads.Begin());
+            var outer = loads.Begin();
+            Assert.True(first.IsCancellationRequested);
+            Assert.True(outer.IsCancellationRequested);
+            Assert.False(loads.IsCurrent(outer));
+            Assert.True(loads.IsCurrent(latest));
+            Assert.False(latest.IsCancellationRequested);
+            loads.Cancel();
+            Assert.True(latest.IsCancellationRequested);
+        });
+        Test("载入代次：取消回调离页会撤销正在开始的请求，重新挂载仍然可用", () =>
+        {
+            using var loads = new LoadGeneration();
+            using var handler = loads.Begin().Register(loads.Cancel);
+            var stale = loads.Begin();
+            Assert.False(loads.IsCurrent(stale));
+            Assert.True(stale.IsCancellationRequested);
+            var next = loads.Begin();
+            Assert.True(loads.IsCurrent(next));
+        });
+        Test("载入代次：释放时同步重入不能留下未取消的请求，释放后容许新一轮使用", () =>
+        {
+            using var loads = new LoadGeneration();
+            var first = loads.Begin();
+            CancellationToken nested = default;
+            using var handler = first.Register(() => nested = loads.Begin());
+            loads.Dispose();
+            Assert.True(first.IsCancellationRequested && nested.IsCancellationRequested);
+            Assert.False(loads.IsCurrent(nested));
+            loads.Dispose();
+            Assert.True(loads.IsCurrent(loads.Begin()));
+        });
+        Test("载入代次：回调异常保留给调用者，后续载入不会复用旧请求", () =>
+        {
+            using var loads = new LoadGeneration();
+            var first = loads.Begin();
+            using var handler = first.Register(() => throw new InvalidOperationException("anonymous callback"));
+            Exception? failure = null;
+            try { loads.Begin(); }
+            catch (AggregateException exception) { failure = exception.GetBaseException(); }
+            Assert.True(failure is InvalidOperationException);
+            Assert.False(loads.HasCurrent, "没有返回给调用者的令牌不应占用当前请求");
+            Assert.False(loads.IsCurrent(first));
+            Assert.True(loads.IsCurrent(loads.Begin()));
+        });
+
+        Test("载入代次：旧回调先重入再抛错，新请求仍然有效", () =>
+        {
+            using var loads = new LoadGeneration();
+            CancellationToken next = default;
+            using var handler = loads.Begin().Register(() =>
+            {
+                next = loads.Begin();
+                throw new InvalidOperationException("anonymous callback");
+            });
+            Exception? failure = null;
+            try { loads.Begin(); }
+            catch (AggregateException exception) { failure = exception.GetBaseException(); }
+            Assert.True(failure is InvalidOperationException);
+            Assert.True(loads.HasCurrent && loads.IsCurrent(next));
+        });
+
         Test("载入代次：刚开的那一趟就是最新的", () =>
         {
             using var loads = new LoadGeneration();

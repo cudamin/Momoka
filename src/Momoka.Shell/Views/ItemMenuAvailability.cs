@@ -15,19 +15,17 @@ internal sealed class ItemMenuAvailability : IDisposable
     private readonly EmbySession _session;
     private readonly IShellActions _shell;
     private readonly Func<CardItem, bool>? _canSelect;
-    private readonly Func<CardItem, bool>? _listContext;
     private readonly Action? _header;
     private readonly Dictionary<PosterCard, CardItem> _posters = [];
     private bool _disposed;
 
     private ItemMenuAvailability(FrameworkElement page, EmbySession session, IShellActions shell,
-        Func<CardItem, bool>? canSelect, Func<CardItem, bool>? listContext, Action? header)
+        Func<CardItem, bool>? canSelect, Action? header)
     {
         _page = page;
         _session = session;
         _shell = shell;
         _canSelect = canSelect;
-        _listContext = listContext;
         _header = header;
         session.PermissionsChanged += OnPermissionsChanged;
         session.SourcesChanged += OnChanged;
@@ -36,10 +34,10 @@ internal sealed class ItemMenuAvailability : IDisposable
     }
 
     internal static void Attach(FrameworkElement page, EmbySession session, IShellActions shell,
-        Func<CardItem, bool>? canSelect = null, Func<CardItem, bool>? listContext = null, Action? header = null)
+        Func<CardItem, bool>? canSelect = null, Action? header = null)
     {
         Detach(page);
-        var watch = new ItemMenuAvailability(page, session, shell, canSelect, listContext, header);
+        var watch = new ItemMenuAvailability(page, session, shell, canSelect, header);
         Owners.Add(page, watch);
         watch.Refresh();
     }
@@ -127,7 +125,7 @@ internal sealed class ItemMenuAvailability : IDisposable
     {
         if (card is null) return;
         card.SetMenuAvailability(card.IsCurrent && ItemCommands.HasCommands(_shell, card,
-            canSelect: _canSelect?.Invoke(card) == true, listContext: _listContext?.Invoke(card) == true));
+            canSelect: _canSelect?.Invoke(card) == true));
     }
 
     public void Dispose()

@@ -316,7 +316,7 @@ internal static class SearchCompactMergeTests
             Assert.Equal("ms-appx:///Theme/SegmentedTabs.xaml", dictionaries.Elements().Single().Attribute("Source")?.Value);
             Assert.Equal(2, styles.Descendants().Count(node =>
                 node.Attribute("Source")?.Value.Contains("CommunityToolkit.WinUI.Controls.Segmented/", StringComparison.Ordinal) == true));
-            var resources = tabs.Elements().Single(node => node.Name.LocalName == "SearchSourceTabs.Resources");
+            var resources = tabs.Elements().Single(node => node.Name.LocalName == "Segmented.Resources");
             Assert.Equal("ms-appx:///Theme/SegmentedTabColors.xaml", resources.Elements().Single().Attribute("Source")?.Value);
             var colors = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Theme/SegmentedTabColors.xaml"));
             Assert.False(colors.Descendants().Any(node => node.Name.LocalName == "ResourceDictionary.MergedDictionaries"));
@@ -372,12 +372,14 @@ internal static class SearchCompactMergeTests
         Test("搜索胶囊：真实父级和数据项辅助功能接到原生单选", () =>
         {
             var xml = Load(sourceRoot, "LibraryPage.xaml");
-            Assert.Equal("SearchSourceTabs", Named(xml, "SourceTabs").Name.LocalName);
-            var source = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/SearchSourceTabs.cs"));
-            Assert.Contains("OnCreateAutomationPeer() => new SourceTabsAutomationPeer(this)", source);
-            Assert.Contains("ListViewBaseAutomationPeer(owner)", source);
-            Assert.Contains("OnCreateItemAutomationPeer(object item)", source);
-            Assert.Contains("new ListViewItemDataAutomationPeer(item, this)", source);
+            Assert.Equal(XName.Get("Segmented", "using:CommunityToolkit.WinUI.Controls"), Named(xml, "SourceTabs").Name);
+            Assert.False(File.Exists(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/SearchSourceTabs.cs")));
+            var probe = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchLayout.cs"));
+            Assert.Contains("parent is CommunityToolkit.WinUI.Automation.Peers.SegmentedAutomationPeer", probe);
+            Assert.Contains("parent.GetPattern(PatternInterface.Selection) is ISelectionProvider { CanSelectMultiple: false }", probe);
+            Assert.Contains("peer is ListViewItemDataAutomationPeer", probe);
+            Assert.Contains("selection.IsSelected", probe);
+            Assert.Contains("StackPanel { Orientation: Orientation.Horizontal }", probe);
             var page = LibraryPageSource(sourceRoot);
             Assert.Contains("tabs.PreviewKeyDown += OnSourceTabsKeyDown", page);
             Assert.Contains("tabs.AddHandler(PointerReleasedEvent, new PointerEventHandler(OnSourceTabsPointerReleased)", page);

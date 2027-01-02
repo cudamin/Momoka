@@ -128,42 +128,16 @@ public sealed partial class LibraryViewModel : PageViewModel
         && left.GroupIntoCollections == right.GroupIntoCollections
         && left.Fields.SequenceEqual(right.Fields);
 
-    /// <summary>
-    /// 播放全部: the grid's first playable row, with the whole grid as the playlist — Emby's own
-    /// btnPlay. Falls back to the first page's rows when not everything has arrived; the player asks
-    /// the server for what follows.
-    /// </summary>
-    internal async Task PlayAllAsync()
+    private async Task PlayGridAsync(bool shuffle)
     {
         if (SelectingItems || _request is null || _actions is null || !HasPlayable) return;
 
         var (items, token) = await PlayableItemsAsync().ConfigureAwait(true);
         if (SelectingItems || items.Count == 0 || !IsCurrent(token)) return;
 
-        Log.Info(Category, $"播放全部：{items.Count} 项，从「{items[0].Name}」开始");
-        await _actions.PlayAsync(items[0], episodes: new UserPlaybackQueue(items)).ConfigureAwait(true);
-    }
-
-    /// <summary>
-    /// 随机播放: the same list, shuffled — Emby's btnShuffle. Shuffled here rather than by asking the
-    /// server to sort randomly, so 选集 shows the order the user is actually going to hear.
-    /// </summary>
-    internal async Task PlayRandomAsync()
-    {
-        if (SelectingItems || _request is null || _actions is null || !HasPlayable) return;
-
-        var (items, token) = await PlayableItemsAsync().ConfigureAwait(true);
-        if (SelectingItems || items.Count == 0 || !IsCurrent(token)) return;
-
-        var random = Random.Shared;
-        for (var index = items.Count - 1; index > 0; index--)
-        {
-            var swap = random.Next(index + 1);
-            (items[index], items[swap]) = (items[swap], items[index]);
-        }
-
-        Log.Info(Category, $"随机播放：{items.Count} 项，从「{items[0].Name}」开始");
-        await _actions.PlayAsync(items[0], episodes: new UserPlaybackQueue(items)).ConfigureAwait(true);
+        var queue = UserPlaybackQueue.Create(items, shuffle);
+        Log.Info(Category, $"{(shuffle ? "随机播放" : "播放全部")}：{queue.Count} 项，从「{queue[0].Name}」开始");
+        await _actions.PlayAsync(queue[0], episodes: queue).ConfigureAwait(true);
     }
 
     /// <summary>

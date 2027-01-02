@@ -106,7 +106,7 @@ internal static class SubscriptionResourceFlowTests
         {
             var pageXaml = Load("Views/LibraryPage.xaml");
             var tabs = pageXaml.Descendants().Single(element => element.Attribute(X + "Name")?.Value == "SourceTabs");
-            Assert.Equal("SearchSourceTabs", tabs.Name.LocalName);
+            Assert.Equal("Segmented", tabs.Name.LocalName);
             Assert.Equal("1", tabs.Attribute("Grid.Row")?.Value);
             var items = tabs.Elements().Where(element => element.Name.LocalName == "SegmentedItem").ToArray();
             Assert.Equal(5, items.Length);
@@ -217,7 +217,7 @@ internal static class SubscriptionResourceFlowTests
                 page[loadedStart..loadedEnd]);
             Assert.Contains("sourceTabs.SelectedIndex = _requestedSource;", page[loadedStart..loadedEnd]);
             // 钉定只在来源标签刚落下这一段窗口里生效：第一次排版对上就收手，别挡住之后的程序化切换。
-            Assert.Contains("private void WatchSourcePin(SearchSourceTabs tabs)", page);
+            Assert.Contains("private void WatchSourcePin(Segmented tabs)", page);
             Assert.Contains("tabs.LayoutUpdated += TrackSourcePin;", page);
             Assert.Contains("private void TrackSourcePin(object? sender, object e)", page);
             Assert.Contains("_pinningSource = false;", page);

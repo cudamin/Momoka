@@ -76,6 +76,28 @@ internal static class DetailHeroCacheTests
             timing.RequireSpan("hero-decode", 80 * 40);
             timing.RequireSpan("hero-pixels", 80 * 40 * 4);
         });
+        Test("实际WinRT：轮播两版式的成品逐像素保留原图或局部扩边，取消不交接", async () =>
+        {
+            using var ui = new TestUiContext();
+            BitmapImage.ExpectedThread = ui.ThreadId;
+            BitmapImage.Source = null;
+            await ui.Run(async () =>
+            {
+                var png = ImageData.Png(160, 80);
+                foreach (var extend in new[] { false, true })
+                {
+                    var decoded = await BannerPictureLoader.DecodePixelsAsync(png, 80, extend, default);
+                    var expected = decoded!.Pixels.ToArray();
+                    await Cancelled(BannerPictureLoader.RenderAsync(decoded, new CancellationToken(true)));
+                    var picture = await BannerPictureLoader.RenderAsync(decoded, default);
+                    Assert.Equal(extend ? 92 : 80, picture!.DecodePixelWidth);
+                    var roundTrip = await HeroPictureLoader.DecodePixelsAsync(picture.Bytes, 100, default, timing: null);
+                    Assert.Equal((decoded.Width, decoded.Height), (roundTrip!.Width, roundTrip.Height));
+                    Assert.True(expected.SequenceEqual(roundTrip.Pixels));
+                    Assert.True(expected.SequenceEqual(decoded.Pixels));
+                }
+            });
+        });
         Test("实际WinRT：轮播不放大小图，空图退空，非空取消和坏图不吞错", async () =>
         {
             var png = ImageData.Png(32, 16);

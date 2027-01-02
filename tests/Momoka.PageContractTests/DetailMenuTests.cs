@@ -23,12 +23,20 @@ internal static class DetailMenuTests
         Test("详情更多：初开、可用性、权限和队列重建都保留从头开始与预告片", () =>
         {
             var commands = Source("Views/ItemCommands.cs");
-            var callers = commands.Split('\n').Where(line =>
-                line.Contains("var menu = Build(", StringComparison.Ordinal)
-                || line.Contains("var rows = Rows(", StringComparison.Ordinal)
-                || line.Contains("Apply(menu, Rows(", StringComparison.Ordinal)).ToArray();
-            Assert.True(callers.Length >= 5, "初开、Build、可用性、权限与队列重建路径未全部找到");
-            foreach (var caller in callers) Assert.Contains("self, restart, trailer", caller);
+            Assert.Contains("MenuFlyout Rebuild(MenuFlyout? target = null) => Build(session, shell, owner, card, siblings, changed, removed, watched,", commands);
+            Assert.Contains("CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible, target, IsAnime());", commands);
+            Assert.Contains("var menu = Rebuild();", commands);
+            Assert.Contains("var menu = target ?? new MenuFlyout", commands);
+            Assert.Contains("Apply(menu, rows);", commands);
+            Assert.Equal(2, commands.Split("Rebuild(menu);").Length - 1);
+            Assert.Contains("if (source.Key == card.Scope?.Key) QueueChanged(sender, EventArgs.Empty);", commands);
+            Assert.Contains("if (CanContinue()) Rebuild(menu);", commands);
+            Assert.Contains("Rebuild(menu);\n            ResolveGenre();", commands.ReplaceLineEndings("\n"));
+            foreach (var eventName in new[] { "MoviePilotAvailabilityChanged", "PermissionsChanged", "VideoQueueChanged" })
+            {
+                Assert.Equal(2, commands.Split(eventName + " +=").Length);
+                Assert.Equal(2, commands.Split(eventName + " -=").Length);
+            }
         });
 
         Test("详情更多：探针从真实按钮打开，不改写偏好，集列表标题无连播占位", () =>
@@ -45,7 +53,15 @@ internal static class DetailMenuTests
         Test("更多入口：四页面持有可用性订阅，海报复用及退出选择重算入口", () =>
         {
             foreach (var name in new[] { "HomePage.xaml.cs", "LibraryPage.xaml.cs", "DetailPage.xaml.cs", "PersonPage.xaml.cs" })
-                Assert.Contains("ItemMenuAvailability.Attach(this, _session, _actions", Source("Views/" + name));
+            {
+                var page = Source("Views/" + name);
+                Assert.Contains("ItemMenuAvailability.Attach(this, _session, _actions", page);
+                var attach = page.Split("ItemMenuAvailability.Attach(")[1].Split(");")[0];
+                Assert.DoesNotContain("PlayFromHere(", attach);
+                Assert.DoesNotContain("listContext:", attach);
+                Assert.Contains("playFromHere:", page);
+            }
+            Assert.DoesNotContain("_listContext", Source("Views/ItemMenuAvailability.cs"));
             foreach (var name in new[] { "HomePage.xaml.cs", "LibraryPage.SearchLifecycle.cs", "DetailPage.xaml.cs", "PersonPage.xaml.cs" })
                 Assert.Contains("ItemMenuAvailability.Detach(this)", Source("Views/" + name));
             var poster = Source("Views/PosterCard.xaml.cs");

@@ -1,8 +1,5 @@
 using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Navigation;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Music;
@@ -116,7 +113,11 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
         if (card is null || _actions is null) return;
         if (MusicCatalog.IsAudio(card.Item.Type))
         {
-            if (_actions is ShellPage shell) await shell.PlayMusicAsync(card.Item, ViewModel.Tracks, ViewModel.CaptureQueueLoader());
+            if (_actions is ShellPage shell)
+            {
+                var queue = ViewModel.CaptureQueue();
+                await shell.PlayMusicAsync(card.Item, queue.Displayed, queue.Load);
+            }
             else await _actions.PlayAsync(card.Item, episodes: ViewModel.Tracks);
         }
         else if (_actions is ShellPage shell && _request is not null)

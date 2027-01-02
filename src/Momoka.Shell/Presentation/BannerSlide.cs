@@ -55,37 +55,13 @@ public sealed class BannerSlide : INotifyPropertyChanged
 
     private CancellationTokenSource? _loading;
     private bool _asked;
-    private BitmapImage? _pictureImage;
+    private BannerBackdropCache.Rendered? _backdrop;
     private BitmapImage? _logoImage;
     private readonly EmbySessionScope? _scope;
-    private HeroPictureLoader.HeroPixels? _backdropPixels;
-    internal HeroPictureLoader.HeroPixels? BackdropPixels => _backdropPixels;
 
-    /// <summary>
-    /// 这张剧照的代表色（卡片四周光晕与左侧渐变用它，2026-11-16）。第一次问的时候从已经解好的像素里算一遍，
-    /// 之后缓存 —— 换张回来不会重算。像素还没到（或者这张压根没有图）时是 <see cref="CarouselInk.None"/>。
-    /// </summary>
-    internal CarouselInk Ambient
-    {
-        get
-        {
-            if (_ambient is { } cached) return cached;
-            if (_backdropPixels is not { } pixels) return CarouselInk.None;
+    // 代表色和成品一起交接。Picture 的监听器同步读到的一定是这张图的颜色。
+    internal CarouselInk Ambient => _backdrop?.Ambient ?? CarouselInk.None;
 
-            _ambient = CarouselAmbient.Sample(pixels.Pixels, pixels.Width, pixels.Height);
-            return _ambient.Value;
-        }
-    }
-
-    private CarouselInk? _ambient;
-
-    private bool _useGaussian;
-    private bool _renderedGaussian;
-    private int _effectGeneration;
-    private CancellationTokenSource? _effect;
-    private Task? _effectTask;
-    internal bool GaussianBackdropApplied => _renderedGaussian && Picture is not null;
-    internal bool GaussianBackdropReady => _useGaussian == _renderedGaussian && _effect is null && Picture is not null;
     public BannerSlide(EmbyItem item, EmbyImageStore images)
     {
         Item = item;
@@ -97,26 +73,16 @@ public sealed class BannerSlide : INotifyPropertyChanged
 
         // 返回主页会重建一批幻灯片；同一来源、同一张图、同一套处理规则就不必再解一次。这里直接装进字段，
         // 不经过属性通知：构造期间还没有人订阅，而页面第一次 Show 会读到这张图并立即上屏。
-        if (_picture is { } picture && _scope is { IsAvailable: true } scope)
-        {
-            _backdropKey = BannerBackdropCache.Key(scope.Connection, picture, PictureWidth, _extendLeft);
-            if (BannerBackdropCache.TryGet(_backdropKey, out var cached))
-            {
-                _pictureImage = cached;
-                NavigationTiming.Mark("banner-memory-hit", 1);
-            }
-            if (BannerBackdropCache.TryGetPixels(_backdropKey, out var pixels)) _backdropPixels = pixels;
-        }
+        RestoreBackdrop();
+        if (_backdrop is not null) NavigationTiming.Mark("banner-memory-hit", 1);
     }
 
-    /// <summary>
-    /// 按当前扩边模式重算缓存键。来源不可用时留空。
-    /// </summary>
-    private void RefreshBackdropKey()
+    private void RestoreBackdrop()
     {
         _backdropKey = _picture is { } picture && _scope is { IsAvailable: true } scope
             ? BannerBackdropCache.Key(scope.Connection, picture, PictureWidth, _extendLeft)
             : null;
+        _backdrop = BannerBackdropCache.Find(_backdropKey) as BannerBackdropCache.Rendered;
     }
 
     /// <summary>
@@ -131,29 +97,10 @@ public sealed class BannerSlide : INotifyPropertyChanged
         if (_extendLeft == enabled) return;
 
         _extendLeft = enabled;
-        _loading?.Cancel();
-        _loading = null;
-        _asked = false;
-        _effectGeneration++;
-        _effect?.Cancel();
-        _effect = null;
-        _effectTask = null;
-        _ambient = null;
         if (_scope?.IsAvailable != true) { Release(); return; }
 
-        RefreshBackdropKey();
-        if (_backdropKey is { } key && BannerBackdropCache.TryGet(key, _useGaussian, out var cached))
-        {
-            _renderedGaussian = _useGaussian;
-            _backdropPixels = BannerBackdropCache.TryGetPixels(key, out var pixels) ? pixels : null;
-            _pictureImage = cached;
-            Raise(nameof(Picture));
-            return;
-        }
-
-        // 新模式未缓存时即使尚未 Ensure，也必须丢掉构造时命中的旧模式图。
-        _backdropPixels = null;
-        _pictureImage = null;
+        CancelLoad();
+        RestoreBackdrop();
         Raise(nameof(Picture));
     }
 
@@ -190,15 +137,13 @@ public sealed class BannerSlide : INotifyPropertyChanged
     /// <summary>What a reader who cannot see the band is told it is: 「打开 命运石之门」.</summary>
     public string OpenTip => UiText.Format("打开 {0}", Title);
 
-    public BitmapImage? Picture
+    public BitmapImage? Picture => _backdrop?.Picture;
+
+    private void SetBackdrop(BannerBackdropCache.Rendered? value)
     {
-        get => _pictureImage;
-        private set
-        {
-            if (ReferenceEquals(_pictureImage, value)) return;
-            _pictureImage = value;
-            Raise();
-        }
+        if (ReferenceEquals(_backdrop, value)) return;
+        _backdrop = value;
+        Raise(nameof(Picture));
     }
 
     public BitmapImage? Logo
@@ -240,82 +185,49 @@ public sealed class BannerSlide : INotifyPropertyChanged
         // 来源已经失效：连构造时从缓存装进来的那张也不能继续画 —— 「不能沿用旧图」说的是这个。
         if (_scope?.IsAvailable != true)
         {
-            Picture = null;
+            SetBackdrop(null);
             Logo = null;
             return;
         }
 
-        if (_asked || _loading is not null) return;
+        if (_asked) return;
 
         var cts = new CancellationTokenSource();
         _loading = cts;
         _asked = true;
         var unavailable = false;
         var cacheGeneration = BannerBackdropCache.Generation;
-        var extendLeft = _extendLeft;
-        var backdropKey = _backdropKey;
 
         try
         {
-            // 被 Release 放掉之后又转回来时再查一次：缓存里还留着同一张就不必走一遍取字节和解码。
-            if (Picture is null && backdropKey is { } cachedKey
-                && BannerBackdropCache.TryGet(cachedKey, _useGaussian, out var cached))
+            // 重新上台先查成品。没有成品才等入场动画，且必须先有剧照再请求徽标。
+            if (Picture is null && _backdropKey is { } key && _picture is { } reference)
             {
-                _renderedGaussian = _useGaussian;
-                Picture = cached;
-            }
-
-            if (Picture is null || _renderedGaussian != _useGaussian)
-            {
-                presentation ??= BrowsePresentation.WaitForImagesAsync();
-                if (!await WaitForPresentationAsync(cts, presentation).ConfigureAwait(true)) return;
-                // Sequential, and the picture first: it is the whole band, the logo is a stamp in one corner of
-                // it, and the two together would otherwise race for the one connection the session holds.
-                if (backdropKey is { } pixelsKey && BannerBackdropCache.TryGetPixels(pixelsKey, out var keptPixels))
-                    _backdropPixels = keptPixels;
-                else
-                {
-                    var pixels = _picture is { } reference && _scope is { IsAvailable: true } scope
-                        ? await _images.GetDecodedAsync(scope, reference.ItemId, reference.ImageType, reference.Tag,
-                            EmbyImageStore.RequestWidth(PictureWidth),
-                            bytes => BannerPictureLoader.DecodePixelsAsync(bytes, PictureWidth, extendLeft, cts.Token), cts.Token).ConfigureAwait(true)
-                        : null;
-                    if (!StillWanted(cts)) return;
-                    if (pixels is not null)
-                    {
-                        _backdropPixels = pixels;
-                        if (backdropKey is { } key) BannerBackdropCache.RememberPixels(key, pixels, cacheGeneration);
-                    }
-                }
-                if (_backdropPixels is not null)
-                {
-                    _effectTask = RenderBackdropAsync(cacheGeneration);
-                    await _effectTask.ConfigureAwait(true);
-                    // 切模式会取消旧渲染并替换任务；首读必须等当前后继，不把旧取消当作「图片缺失」。
-                    while (StillWanted(cts) && _effectTask is { } pending && !pending.IsCompleted)
-                        await pending.ConfigureAwait(true);
-                }
-                if (!StillWanted(cts)) return;
-            }
-
-            if (Picture is null)
-            {
-                unavailable = true;
-            }
-            else
-            {
-                if (_logo is not null && Logo is null)
+                var backdrop = BannerBackdropCache.Find(key) as BannerBackdropCache.Rendered;
+                if (backdrop is null)
                 {
                     presentation ??= BrowsePresentation.WaitForImagesAsync();
                     if (!await WaitForPresentationAsync(cts, presentation).ConfigureAwait(true)) return;
-                    var logo = await DecodeAsync(_logo, LogoWidth, cts.Token).ConfigureAwait(true);
+                    backdrop = await LoadBackdropAsync(reference, key, cts, cacheGeneration).ConfigureAwait(true);
                     if (!StillWanted(cts)) return;
-                    Logo = logo;
                 }
+                SetBackdrop(backdrop);
+                if (!StillWanted(cts)) return; // Picture 通知可以同步引发切版式或离树。
+            }
+
+            unavailable = Picture is null;
+            if (!unavailable && _logo is not null && Logo is null)
+            {
+                presentation ??= BrowsePresentation.WaitForImagesAsync();
+                if (!await WaitForPresentationAsync(cts, presentation).ConfigureAwait(true)) return;
+                var logo = await DecodeAsync(_logo, LogoWidth, cts.Token).ConfigureAwait(true);
+                if (!StillWanted(cts)) return;
+                Logo = logo;
             }
         }
         catch (OperationCanceledException)
         {
+            // 主动离树或切换版式不报告缺图。
         }
         catch (Exception error)
         {
@@ -335,6 +247,39 @@ public sealed class BannerSlide : INotifyPropertyChanged
         if (unavailable) PictureUnavailable?.Invoke(this, EventArgs.Empty);
     }
 
+    private async Task<BannerBackdropCache.Rendered?> LoadBackdropAsync(
+        ArtworkRef reference, string key, CancellationTokenSource cts, long cacheGeneration)
+    {
+        // 等待入场期间，另一份同图请求可能已经解码或渲染完毕。
+        var entry = BannerBackdropCache.Find(key);
+        if (entry is BannerBackdropCache.Rendered ready) return ready;
+
+        var pixels = (entry as BannerBackdropCache.DecodedPixels)?.Pixels;
+        if (pixels is null)
+        {
+            var extendLeft = _extendLeft;
+            pixels = await _images.GetDecodedAsync(_scope!, reference.ItemId, reference.ImageType, reference.Tag,
+                EmbyImageStore.RequestWidth(PictureWidth),
+                bytes => BannerPictureLoader.DecodePixelsAsync(bytes, PictureWidth, extendLeft, cts.Token), cts.Token).ConfigureAwait(true);
+            if (!StillWanted(cts) || pixels is null) return null;
+            if (BannerBackdropCache.Remember(key, new BannerBackdropCache.DecodedPixels(pixels), cacheGeneration) is { } cached)
+                return cached;
+        }
+
+        // 渲染故障不属于下载损坏，不能让图片仓为此再发一次请求。
+        BitmapImage? bitmap;
+        try { bitmap = await BannerPictureLoader.RenderAsync(pixels, cts.Token).ConfigureAwait(true); }
+        catch (OperationCanceledException) when (StillWanted(cts))
+        {
+            // 编码器自行取消时仍需摘下无图项。离树、换版式及撤销来源由上层静默结束。
+            return null;
+        }
+        if (!StillWanted(cts) || bitmap is null) return null;
+        var rendered = new BannerBackdropCache.Rendered(bitmap,
+            CarouselAmbient.Sample(pixels.Pixels, pixels.Width, pixels.Height));
+        return BannerBackdropCache.Remember(key, rendered, cacheGeneration) ?? rendered;
+    }
+
     /// <summary>这一趟还是这一张在等：没被换下、没被取消，账号也还在。取消不是失败，不报。</summary>
     private bool StillWanted(CancellationTokenSource cts) =>
         ReferenceEquals(_loading, cts) && !cts.IsCancellationRequested && _scope?.IsAvailable == true;
@@ -346,52 +291,11 @@ public sealed class BannerSlide : INotifyPropertyChanged
         return StillWanted(loading);
     }
 
-    internal void SetGaussianBackdrop(bool enabled)
+    private void CancelLoad()
     {
-        if (_useGaussian == enabled) return;
-        _useGaussian = enabled;
-        _effectGeneration++;
-        _effect?.Cancel();
-        if (_scope?.IsAvailable != true) { Release(); return; }
-        // 非活动幻灯片只记偏好；台上与预取邻居才处理，不同时重糊整个轮播目录。
-        if (!_asked) return;
-        if (_backdropKey is { } key && BannerBackdropCache.TryGet(key, enabled, out var cached))
-        {
-            _renderedGaussian = enabled;
-            Picture = cached;
-            return;
-        }
-        if (_backdropPixels is null && _backdropKey is { } sourceKey
-            && BannerBackdropCache.TryGetPixels(sourceKey, out var source)) _backdropPixels = source;
-        if (_backdropPixels is not null) _effectTask = RenderBackdropAsync();
-    }
-
-    private async Task RenderBackdropAsync(long? requestGeneration = null)
-    {
-        if (_backdropPixels is not { } pixels || _scope?.IsAvailable != true) return;
-        var generation = ++_effectGeneration;
-        _effect?.Cancel();
-        var effect = new CancellationTokenSource();
-        _effect = effect;
-        var gaussian = _useGaussian;
-        var backdropKey = _backdropKey;
-        var cacheGeneration = requestGeneration ?? BannerBackdropCache.Generation;
-        try
-        {
-            var picture = await BannerPictureLoader.RenderAsync(pixels, gaussian, effect.Token).ConfigureAwait(true);
-            if (generation != _effectGeneration || effect.IsCancellationRequested || _scope?.IsAvailable != true
-                || gaussian != _useGaussian || backdropKey != _backdropKey || picture is null) return;
-            _renderedGaussian = gaussian;
-            if (backdropKey is { } key) BannerBackdropCache.Remember(key, picture, gaussian, cacheGeneration);
-            Picture = picture;
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception error) { Log.Debug(Category, $"背景图处理失败：{error.Message}"); }
-        finally
-        {
-            if (ReferenceEquals(_effect, effect)) _effect = null;
-            effect.Dispose();
-        }
+        _loading?.Cancel();
+        _loading = null;
+        _asked = false;
     }
 
     /// <summary>
@@ -406,16 +310,8 @@ public sealed class BannerSlide : INotifyPropertyChanged
     /// </summary>
     public void Release()
     {
-        _loading?.Cancel();
-        _loading = null;
-        _asked = false;
-        _effectGeneration++;
-        _effect?.Cancel();
-        _effect = null;
-        _effectTask = null;
-        _backdropPixels = null;
-        _renderedGaussian = false;
-        Picture = null;
+        CancelLoad();
+        SetBackdrop(null);
         Logo = null;
     }
 

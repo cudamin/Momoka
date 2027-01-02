@@ -76,6 +76,8 @@ internal sealed class EntryFixture : IDisposable
 
     private void NotifySources() => typeof(EmbySession).GetMethod("NotifySourcesChanged", Private)!.Invoke(Session, null);
     internal int SourceListeners => (typeof(EmbySession).GetField("SourcesChanged", Private)!.GetValue(Session) as Delegate)?.GetInvocationList().Length ?? 0;
+    internal int PermissionListeners =>
+        (typeof(EmbySession).GetField("PermissionsChanged", Private)!.GetValue(Session) as Delegate)?.GetInvocationList().Length ?? 0;
     internal MenuFlyout Build() => ItemCommands.Build(Session, Actions, Owner, Card);
     internal MenuFlyout Show()
     {
@@ -151,6 +153,10 @@ internal sealed class EntryActions : IShellActions
     public bool MoviePilotEnabled { get; private set; } = true;
     public bool AniBtEnabled { get; private set; } = true;
     public event EventHandler? MoviePilotAvailabilityChanged;
+    public event EventHandler? VideoQueueChanged;
+    internal int AvailabilityListeners => MoviePilotAvailabilityChanged?.GetInvocationList().Length ?? 0;
+    internal void QueueChanged() => VideoQueueChanged?.Invoke(this, EventArgs.Empty);
+    internal int QueueListeners => VideoQueueChanged?.GetInvocationList().Length ?? 0;
     internal void SetMoviePilot(bool available)
     {
         MoviePilotEnabled = available;
@@ -175,8 +181,14 @@ internal sealed class EntryActions : IShellActions
     public Task SwitchProfileAsync(ServerProfile server, AccountProfile? account) => throw Unrelated();
     public void SetTitleStrip(TitleStrip strip) => throw Unrelated();
     public void OpenMoviePilotMedia(Momoka.MoviePilot.MoviePilotMedia media, Momoka.MoviePilot.MoviePilotSubscription? subscription = null) => throw Unrelated();
-    public bool MoviePilotMediaManagementEnabled => false;
-    public bool MoviePilotSmartReorganizeEnabled => false;
+    public bool MoviePilotMediaManagementEnabled { get; private set; }
+    public bool MoviePilotSmartReorganizeEnabled { get; private set; }
+    internal void SetManagement(bool available, bool smart)
+    {
+        MoviePilotMediaManagementEnabled = available;
+        MoviePilotSmartReorganizeEnabled = smart;
+        MoviePilotAvailabilityChanged?.Invoke(this, EventArgs.Empty);
+    }
     public void ShowMoviePilotHistoryAction(Momoka.Emby.EmbySessionScope scope, Momoka.Emby.EmbyItem item, Momoka.MoviePilot.MoviePilotHistoryAction action) { }
     public void ShowMoviePilotReorganize(Momoka.MoviePilot.MoviePilotTransferContext context) => throw Unrelated();
     public void ShowMissingEpisodes(EmbyItem item, IReadOnlyList<EmbyItem> missing) => throw Unrelated();

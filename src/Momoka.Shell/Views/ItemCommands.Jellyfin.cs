@@ -94,9 +94,8 @@ internal static partial class ItemCommands
             }
             if (!Current()) return;
 
-            var array = queue.ToArray();
-            start = Math.Clamp(start, 0, array.Length - 1);
-            await shell.PlayAsync(array[start], episodes: new UserPlaybackQueue(array) { CurrentIndex = start })
+            start = Math.Clamp(start, 0, queue.Count - 1);
+            await shell.PlayAsync(queue[start], episodes: new UserPlaybackQueue(queue) { CurrentIndex = start })
                 .ConfigureAwait(true);
         });
 
@@ -190,16 +189,6 @@ internal static partial class ItemCommands
                 scope.Connection.Capabilities.UsesJellyfin12Routes);
             await JellyfinMediaInfoDialog.ShowAsync(owner, report, shell).ConfigureAwait(true);
         });
-
-    private static int CardIndex(IReadOnlyList<CardItem> cards, CardItem card)
-    {
-        for (var index = 0; index < cards.Count; index++)
-            if (ReferenceEquals(cards[index], card)) return index;
-        var identity = card.Item.IdentityKey;
-        for (var index = 0; index < cards.Count; index++)
-            if (cards[index].Item.IdentityKey == identity) return index;
-        return -1;
-    }
 
     private static int FirstUnplayed(IReadOnlyList<EmbyItem> items)
     {

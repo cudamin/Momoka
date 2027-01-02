@@ -7,6 +7,55 @@ namespace Momoka.Tests;
 
 internal static partial class DetailActionReadinessTests
 {
+    private static void RegisterMeasuredLayoutTests(Assembly assembly, string root)
+    {
+        foreach (var shape in Enum.GetValues<Shape>())
+        {
+            Test($"详情实测尺寸：{shape} 的头部、正文、尾部与读色只跟随内容和当前版式", () =>
+            {
+                using var f = new Fixture(assembly, root, shape);
+                Await(f.Load());
+                Until(() => f.Get("StillPending") is false, shape + " 图片未收尾");
+                var target = f.Get("PlayTarget");
+                var requests = f.Transport.TotalRequests;
+                SetCornerValue(f, "StoreDetailsRoom", 130d);
+                foreach (var width in new[] { 360d, 547.5, 548, 599, 600, 819, 819.2, 921, 921.6, 1360, 2560, 360 })
+                {
+                    SetCornerValue(f, "PageWidth", width);
+                    var stacked = width < 548;
+                    var compact = shape == Shape.Episode && width < 819.2;
+                    var top = width < 600 ? 32 : width < 921.6 ? 56 : 72;
+                    Assert.Equal(compact, f.Get("IsCompact"));
+                    Assert.Equal(!compact, f.Get("HeroCardShown"));
+                    Assert.Equal(compact ? "Visible" : "Collapsed", f.Get("ScrimVisibility")!.ToString());
+                    foreach (var pending in new[] { false, true, false })
+                    foreach (var stack in new[] { 165d, 270, 456.5 })
+                    {
+                        SetCornerValue(f, "StillPending", pending);
+                        SetCornerValue(f, "StackRoom", stack);
+                        Assert.Equal(pending ? "Visible" : "Collapsed", f.Get("StillVisibility")!.ToString());
+                        var content = stacked ? stack + (pending ? 286 : 0) : Math.Max(stack, 270);
+                        var hero = top + content + 130;
+                        foreach (var viewport in new[] { 0d, 200, 886.6, 1314, 2000, 2160 })
+                        {
+                            SetCornerValue(f, "Viewport", viewport);
+                            Assert.Equal(hero, f.Get("HeroHeight"));
+                            Assert.Equal(Math.Min(hero - 20, 440), f.Get("ScrimHeight"));
+                            Assert.Equal(Math.Max(0, Math.Round(viewport) - hero), f.Get("BodyMinHeight"));
+                            Assert.Equal(0d, f.Get("TailMinHeight"));
+                            Assert.Equal(hero + 16, f.Get("StoreArtWashHeight"));
+                            var background = width < 921.6 ? Math.Max(420, hero) : TrailerPreview.BackgroundHeight(width);
+                            Assert.Equal(background, f.Get("StoreBackdropHeight"));
+                            Assert.Equal(background, f.Get("StoreAmbientHeight"));
+                        }
+                    }
+                }
+                Assert.True(ReferenceEquals(target, f.Get("PlayTarget")));
+                Assert.Equal(requests, f.Transport.TotalRequests);
+            });
+        }
+    }
+
     private static void RegisterCornerLimitTests(Assembly assembly, string root)
     {
         Test("商店艺术图：原图宽高只决定画幅，窗口与版式反复变化不回写头部", () =>

@@ -1,5 +1,3 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.FnNas;
 using Momoka.Shell.Services;
@@ -30,19 +28,19 @@ public sealed partial class FnNasLibraryFilesDialog : ContentDialog
         Title = "库文件视图 · " + item.Name;
         AutomationProperties.SetAutomationId(this, "FnNasLibraryFilesDialog");
         _match = match;
-        ViewModel.AttachFiles(session, sourceKey, service, item.Id, item.Name, item.FnNasOtherLibrary);
-        ViewModel.Entries.CollectionChanged += (_, _) => RefreshRows();
-        // 行操作按 CanUse 判可见，而目录替换发生在 Busy 为真时：Busy 落下后补画一次，否则行菜单按钮会丢。
+        ViewModel.AttachFiles(session, sourceKey, service, item.Id, item.FnNasOtherLibrary);
+        // CanUse 在加载开始、完成和权限变化时通知。整批替换目录时只在边界重建行和菜单。
         ViewModel.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName is nameof(FnNasLibraryFilesViewModel.CanUse) or nameof(FnNasLibraryFilesViewModel.CanDeleteRows))
-                RefreshRows();
+            if (args.PropertyName == nameof(FnNasLibraryFilesViewModel.CanUse)) RefreshRows();
         };
-        Opened += async (_, _) =>
+        // 恢复或删除已确认时立即移除原行，无需等待服务器刷新完成。
+        ViewModel.Entries.CollectionChanged += (_, args) =>
         {
-            await ViewModel.ReloadAsync();
-            RefreshRows();
+            if (args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Remove)
+                Files.Items.RemoveAt(args.OldStartingIndex);
         };
+        Opened += async (_, _) => await ViewModel.ReloadAsync();
         Closed += (_, _) => ViewModel.Dispose();
         Closing += (_, args) => { if (ViewModel.Busy && !_released) args.Cancel = true; };
     }
@@ -101,20 +99,12 @@ public sealed partial class FnNasLibraryFilesDialog : ContentDialog
         var menu = new MenuFlyout { MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["EgPanelMenuPresenterStyle"] };
         if (ViewModel.CanRestoreRow(entry))
         {
-            AddItem(menu, "重新加入媒体库", async () =>
-            {
-                await ViewModel.ReAddAsync(entry);
-                RefreshRows();
-            });
+            AddItem(menu, "重新加入媒体库", () => ViewModel.ReAddAsync(entry));
         }
         else
         {
             if (ViewModel.CanScanRow(entry))
-                AddItem(menu, "扫描文件", async () =>
-                {
-                    await ViewModel.ScanAsync(entry);
-                    RefreshRows();
-                });
+                AddItem(menu, "扫描文件", () => ViewModel.ScanAsync(entry));
             if (ViewModel.CanRescrapRow(entry))
                 AddItem(menu, "手动匹配影片", async () =>
                 {
@@ -123,11 +113,7 @@ public sealed partial class FnNasLibraryFilesDialog : ContentDialog
                     await _match(entry);
                 });
             if (ViewModel.CanUnscrapRow(entry))
-                AddItem(menu, "解除匹配影片", async () =>
-                {
-                    await ViewModel.UnscrapAsync(entry);
-                    RefreshRows();
-                });
+                AddItem(menu, "解除匹配影片", () => ViewModel.UnscrapAsync(entry));
             if (ViewModel.CanDeleteRow(entry))
             {
                 menu.Items.Add(new MenuFlyoutSeparator());
@@ -154,24 +140,12 @@ public sealed partial class FnNasLibraryFilesDialog : ContentDialog
 
     private async void OnItemClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is FrameworkElement { Tag: FnNasRemovedFile entry })
-        {
-            await ViewModel.OpenAsync(entry);
-            RefreshRows();
-        }
+        if (e.ClickedItem is FrameworkElement { Tag: FnNasRemovedFile entry }) await ViewModel.OpenAsync(entry);
     }
 
-    private async void OnBack(object sender, RoutedEventArgs e)
-    {
-        await ViewModel.BackAsync();
-        RefreshRows();
-    }
+    private async void OnBack(object sender, RoutedEventArgs e) => await ViewModel.BackAsync();
 
-    private async void OnRefresh(object sender, RoutedEventArgs e)
-    {
-        await ViewModel.ReloadAsync();
-        RefreshRows();
-    }
+    private async void OnRefresh(object sender, RoutedEventArgs e) => await ViewModel.ReloadAsync();
 
     private void OnConfirmCancel(object sender, RoutedEventArgs e)
     {
@@ -191,7 +165,6 @@ public sealed partial class FnNasLibraryFilesDialog : ContentDialog
         _confirmation.Hide();
         if (entry is null) return;
         await ViewModel.DeleteAsync(entry, confirmed: true);
-        RefreshRows();
     }
 
     internal void Release()

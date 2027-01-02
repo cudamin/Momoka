@@ -127,7 +127,7 @@ internal static class Program
         using var library = fixture.Library();
         await library.ReloadAsync();
         library.Search = "尚未提交";
-        var queue = library.CaptureQueueLoader();
+        var queue = library.CaptureQueue().Load;
         await library.LoadMoreAsync();
         var loaded = await queue(default);
         Require(loaded.Count == 100 && fixture.Transport.Requests.Count == 3
@@ -461,8 +461,7 @@ internal static class Program
         await library.ReloadAsync();
         Require(library.Rows.Count == 80 && library.MoreAvailable, "首屏不是 80 首带后页");
         var selected = library.Rows[7].Item;
-        var visible = library.Tracks;
-        var loader = library.CaptureQueueLoader();
+        var (visible, loader) = library.CaptureQueue();
         library.Release();
         var play = fixture.Music.PlayAsync(selected, visible, loader);
         await UntilAsync(() => fixture.Backend.Handles.Length == 1);
@@ -514,7 +513,8 @@ internal static class Program
         using var library = libraryRoot ? fixture.Library() : fixture.Library(EmbyItemType.MusicAlbum, "album");
         await library.ReloadAsync();
         preparing = true;
-        var play = fixture.Music.PlayAsync(library.Rows[0].Item, library.Tracks, library.CaptureQueueLoader());
+        var queue = library.CaptureQueue();
+        var play = fixture.Music.PlayAsync(library.Rows[0].Item, queue.Displayed, queue.Load);
         await entered.Task;
         await fixture.Music.StopAsync();
         Require(received.IsCancellationRequested, "真实余页 HTTP 没收到取消");

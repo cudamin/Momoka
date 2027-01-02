@@ -16,12 +16,14 @@ namespace Momoka.Shell.Media
         public static List<(string Bytes, int MaxWidth)> Requests { get; } = [];
         public static List<bool> Extensions { get; } = [];
         public static TaskCompletionSource<bool>? HoldRender { get; set; }
-        public static Func<bool, Task>? HoldByMode { get; set; }
         public static bool RenderFails { get; set; }
         public static Func<string, Exception?>? DecodeError { get; set; }
         public static int Renders { get; private set; }
         public static Func<bool, Task>? HoldDecodeByExtension { get; set; }
         public static bool IdentifyExtension { get; set; }
+        public static bool UseFullSizePixels { get; set; }
+        public static TaskCompletionSource? Rendering { get; set; }
+        public static bool IgnoreRenderCancellation { get; set; }
 
         public static async Task<HeroPictureLoader.HeroPixels?> DecodePixelsAsync(byte[] bytes, int maxWidth, bool extendLeft, CancellationToken token)
         {
@@ -32,23 +34,38 @@ namespace Momoka.Shell.Media
             if (DecodeError?.Invoke(Encoding.UTF8.GetString(bytes)) is { } error) throw error;
             if (HoldDecodeByExtension is { } hold) await hold(extendLeft);
             token.ThrowIfCancellationRequested();
+            if (UseFullSizePixels)
+            {
+                var width = extendLeft ? maxWidth + Momoka.Emby.CarouselBackdrop.ExtensionWidth(maxWidth) : maxWidth;
+                var height = maxWidth * 9 / 16;
+                var color = new byte[width * height * 4];
+                for (var i = 0; i < color.Length; i += 4)
+                {
+                    color[i] = 32;
+                    color[i + 1] = 64;
+                    color[i + 2] = bytes[0];
+                    color[i + 3] = 255;
+                }
+                return new(color, width, height);
+            }
             var pixels = IdentifyExtension ? Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(bytes) + (extendLeft ? "|extended" : "|original")) : bytes;
             return new(pixels, maxWidth, Math.Max(1, maxWidth * 9 / 16));
         }
 
-        public static async Task<BitmapImage?> RenderAsync(HeroPictureLoader.HeroPixels pixels, bool gaussian, CancellationToken token)
+        public static async Task<BitmapImage?> RenderAsync(HeroPictureLoader.HeroPixels pixels, CancellationToken token)
         {
             Renders++;
-            if (HoldByMode is { } byMode) await byMode(gaussian);
+            Rendering?.TrySetResult();
             if (HoldRender is { } hold) await hold.Task;
-            token.ThrowIfCancellationRequested();
+            if (!IgnoreRenderCancellation) token.ThrowIfCancellationRequested();
             if (RenderFails) throw new InvalidDataException("anonymous rendering failure");
             return new BitmapImage
             {
                 DecodePixelWidth = pixels.Width,
                 PixelWidth = pixels.Width,
                 PixelHeight = pixels.Height,
-                FixtureImage = Encoding.UTF8.GetString(pixels.Pixels) + (gaussian ? "|gaussian" : "")
+                FixtureImage = UseFullSizePixels ? pixels.Pixels[2].ToString()
+                    : Encoding.UTF8.GetString(pixels.Pixels)
             };
         }
 
@@ -75,11 +92,13 @@ namespace Momoka.Shell.Media
             Decodes = 0;
             Renders = 0;
             HoldRender = null;
-            HoldByMode = null;
             RenderFails = false;
             DecodeError = null;
             HoldDecodeByExtension = null;
             IdentifyExtension = false;
+            UseFullSizePixels = false;
+            Rendering = null;
+            IgnoreRenderCancellation = false;
             Extensions.Clear();
             Requests.Clear();
         }

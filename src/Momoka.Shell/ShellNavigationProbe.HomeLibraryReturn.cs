@@ -163,7 +163,7 @@ internal sealed partial class ShellNavigationProbe
                 var image = Get<Image>(poster, "Poster");
                 return card.Poster is not null && ReferenceEquals(image.Source, card.Poster) && image.Opacity == 1;
             }
-            return new[] { card.LibraryTile0, card.LibraryTile1, card.LibraryTile2 }
+            return new[] { card.CollageTile0, card.CollageTile1, card.CollageTile2 }
                 .Select((source, index) => source is not null
                     && ReferenceEquals(Get<Image>(poster, "LibraryPoster" + index).Source, source)
                     && Get<Image>(poster, "LibraryPoster" + index).Opacity == 1).All(ready => ready);

@@ -56,6 +56,113 @@ internal static class LibraryDeepReturnTests
             }
             return Task.CompletedTask;
         });
+        Case("媒体库缩放：卡片、网格和重挂通知期间读到同一个宽度，换档只通知一次", () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            using var vm = (IDisposable)fixture.CreateLibraryView();
+            var cards = (IList)shell.Get<object>(vm, "Cards");
+            var card = shell.Invoke(vm, "NewCard", fixture.Source("a").Bind(Movie(0)))!;
+            cards.Add(card);
+            var sizes = new List<(int Card, double Cell)>();
+            var changes = new List<string>();
+            ((System.ComponentModel.INotifyPropertyChanged)card).PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == "CardWidth") ReadSize();
+            };
+            ((System.ComponentModel.INotifyPropertyChanged)vm).PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName is "CardWidth" or "CellWidth" or "RowHeight")
+                {
+                    changes.Add(args.PropertyName);
+                    ReadSize();
+                }
+            };
+            void ReadSize() => sizes.Add((shell.Get<int>(vm, "CardWidth"), shell.Get<double>(vm, "CellWidth")));
+
+            Assert.True((bool)shell.Invoke(vm, "ResizeGrid", 635d)!);
+            Assert.True(sizes.Count == 4, "一次卡片宽度和三次页面尺寸通知");
+            Assert.True(sizes.All(size => size.Card == size.Cell), string.Join(", ", sizes));
+            Assert.False((bool)shell.Invoke(vm, "ResizeGrid", 635d)!);
+            Assert.Equal(4, sizes.Count);
+            changes.Clear();
+            var display = shell.Get<LibraryDisplay>(vm, "Display");
+            display.CardSize = LibraryCardSize.ExtraLarge;
+            shell.Invoke(vm, "ApplyDisplay", display, false, false);
+            foreach (var property in new[] { "CardWidth", "CellWidth", "RowHeight" })
+                Assert.Equal(1, changes.Count(name => name == property), property);
+            sizes.Clear();
+            fixture.Reattach(vm, searchTerm: "匿名");
+            Assert.True(sizes.Count > 0);
+            Assert.True(sizes.All(size => size.Card == size.Cell), string.Join(", ", sizes));
+            Assert.Equal(0, fixture.RequestCount);
+            return Task.CompletedTask;
+        });
+        Case("媒体库缩放：首张卡通知中再次缩放，旧尺寸不能覆盖剩余卡片", () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            using var vm = (IDisposable)fixture.CreateLibraryView();
+            var cards = (IList)shell.Get<object>(vm, "Cards");
+            for (var index = 0; index < 12; index++)
+                cards.Add(shell.Invoke(vm, "NewCard", fixture.Source("a").Bind(Movie(index)))!);
+
+            var nested = false;
+            ((System.ComponentModel.INotifyPropertyChanged)cards[0]!).PropertyChanged += (_, args) =>
+            {
+                if (nested || args.PropertyName != "CardWidth") return;
+                nested = true;
+                Assert.True((bool)shell.Invoke(vm, "ResizeGrid", 120d)!);
+            };
+            Assert.True((bool)shell.Invoke(vm, "ResizeGrid", 635d)!);
+            Assert.True(nested);
+            AssertWallFit(vm, 120, 1);
+            Assert.True(Cards(vm).All(card => shell.Get<double>(card, "CardWidth") == 120));
+            Assert.False((bool)shell.Invoke(vm, "ResizeGrid", 120d)!);
+            Assert.Equal(0, fixture.RequestCount);
+            return Task.CompletedTask;
+        });
+        Case("媒体库缩放：全局收藏不刷新搜索组，切入搜索后每种卡片立即使用当前尺寸", () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            using var vm = (IDisposable)fixture.CreateSearchView("词");
+            var cards = (IList)shell.Get<object>(vm, "Cards");
+            var groups = (IList)shell.Get<object>(vm, "SearchGroups");
+            void Fill()
+            {
+                foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Episode })
+                {
+                    var item = fixture.Source("a").Bind(new EmbyItem { Id = type, Name = "匿名", Type = type });
+                    cards.Add(shell.Invoke(vm, "NewCard", item)!);
+                }
+                Assert.Equal(2, groups.Count);
+            }
+            Fill();
+            object[] original = [.. groups.Cast<object>()];
+            var changes = 0;
+            foreach (var group in original)
+                ((System.ComponentModel.INotifyPropertyChanged)group).PropertyChanged += (_, _) => changes++;
+
+            cards.Clear();
+            fixture.Reattach(vm, favorites: true);
+            changes = 0;
+            shell.Invoke(vm, "ResizeGrid", 635d);
+            Assert.Equal(0, changes, "全局收藏没有搜索行，无需触发布局");
+            fixture.Reattach(vm, searchTerm: "新词");
+            Fill();
+            Assert.True(groups.Cast<object>().SequenceEqual(original, ReferenceEqualityComparer.Instance));
+            foreach (var width in new[] { 635d, 1198d, 120d })
+            {
+                shell.Invoke(vm, "ResizeGrid", width);
+                foreach (var group in original)
+                {
+                    var card = ((IList)shell.Get<object>(group, "Cards"))[0]!;
+                    Assert.Equal(shell.Get<int>(vm, "CardWidth"), shell.Get<int>(group, "CardWidth"));
+                    Assert.Equal(shell.Get<double>(card, "PosterHeight") + Momoka.Infrastructure.CardSize.Chrome,
+                        shell.Get<double>(group, "RowHeight"));
+                }
+            }
+            Assert.Equal(0, fixture.RequestCount);
+            return Task.CompletedTask;
+        });
         Case("媒体库缩放：从两侧经过换行边界时保持列数，拖远后正常换列", () =>
         {
             using var fixture = new Fixture(shell, 40);
@@ -111,6 +218,116 @@ internal static class LibraryDeepReturnTests
             Assert.False(page.Contains("UniformGridLayoutItemsStretch.Fill", StringComparison.Ordinal),
                 "ApplyView 不能覆盖静态None配置");
         });
+        foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
+            Case($"电视预告 {kind}：去重、删除和重试使用实际读取进度，日期页不写媒体库快照", async () =>
+            {
+                using var fixture = new Fixture(shell, 0, firstKind: kind);
+                var store = new BrowseSnapshotStore();
+                using var vm = (IDisposable)fixture.CreateLibraryView(store, collectionType: "tvshows",
+                    section: LibrarySection.Upcoming);
+                var reads = new List<int>();
+                var fail = false;
+                fixture.Transport.LibraryReply = (path, query) =>
+                {
+                    Assert.True(path.EndsWith("/Shows/Upcoming", StringComparison.Ordinal));
+                    Assert.Equal("library", query["ParentId"]);
+                    var start = int.Parse(query["StartIndex"], System.Globalization.CultureInfo.InvariantCulture);
+                    reads.Add(start);
+                    if (fail) return new HttpResponseMessage(HttpStatusCode.Forbidden);
+                    int[] ids = start switch { 0 => [1, 2, 2], 2 => [2, 3], _ => [] };
+                    return JsonReply(JsonSerializer.Serialize(new ItemsResult
+                    {
+                        Items = ids.Select(id => new EmbyItem
+                        {
+                            Id = "e" + id, Type = EmbyItemType.Episode, Name = "匿名剧集", PremiereDate = DateTimeOffset.UnixEpoch
+                        }).ToList(),
+                        TotalRecordCount = 8
+                    }));
+                };
+                await Load(vm, true);
+                Assert.True(Cards(vm).Select(Id).SequenceEqual(["e1", "e2"]));
+                Assert.Equal(0, store.LibraryKeys.Count);
+                var retained = Cards(vm)[1];
+                var token = shell.Get<CancellationToken>(vm, "QueryToken");
+                Assert.True(await (Task<bool>)shell.Invoke(vm, "RemoveAsync", Cards(vm)[0], token, true)!);
+                Assert.True(ReferenceEquals(retained, Cards(vm).Single()));
+                await Load(vm, false);
+                Assert.True(Cards(vm).Select(Id).SequenceEqual(["e2", "e3"]));
+                Assert.True(ReferenceEquals(retained, Cards(vm)[0]));
+                await Load(vm, false);
+                Assert.False(shell.Get<bool>(vm, "HasMore"));
+                await Load(vm, false);
+                Assert.True(reads.SequenceEqual([0, 2, 4]), string.Join(',', reads));
+                fail = true;
+                await Load(vm, true);
+                Assert.Equal("Visible", shell.Get<object>(vm, "UpcomingErrorVisibility").ToString());
+                Assert.Equal(0, Cards(vm).Count);
+                fail = false;
+                await Load(vm, true);
+                Assert.True(Cards(vm).Select(Id).SequenceEqual(["e1", "e2"]));
+                Assert.True(shell.Get<bool>(vm, "HasMore"));
+                Assert.True(reads.SequenceEqual([0, 2, 4, 0, 0]), string.Join(',', reads));
+                Assert.Equal(reads.Count, fixture.RequestCount);
+                shell.Invoke(vm, "Cancel");
+                Assert.Equal(0, store.LibraryKeys.Count);
+            });
+        foreach (var count in new[] { 0, 3 })
+            Case($"暖缓存：读取失败后恢复 {count} 项，重试按钮收到收起通知且恢复不发请求", async () =>
+            {
+                using var fixture = new Fixture(shell, count);
+                fixture.Transport.Rows["a"] = Enumerable.Range(0, count).Select(Movie).ToList();
+                var store = new BrowseSnapshotStore();
+                using var failed = (IDisposable)fixture.CreateLibraryView(store);
+                fixture.Transport.LibraryFailure = HttpStatusCode.ServiceUnavailable;
+                await Load(failed, true);
+                Assert.Equal("Visible", shell.Get<object>(failed, "RetryVisibility").ToString());
+                Assert.Equal(0, store.LibraryKeys.Count, "失败的首屏不能进入缓存");
+                Assert.False((bool)shell.Invoke(failed, "RestoreSnapshot")!);
+                fixture.Transport.LibraryFailure = null;
+                using (var success = (IDisposable)fixture.CreateLibraryView(store))
+                    await Load(success, true);
+                Assert.Equal(1, store.LibraryKeys.Count);
+                var before = fixture.RequestCount;
+                var changes = new List<string>();
+                ((System.ComponentModel.INotifyPropertyChanged)failed).PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == "RetryVisibility")
+                        changes.Add(shell.Get<object>(failed, "RetryVisibility").ToString()!);
+                };
+                Assert.True((bool)shell.Invoke(failed, "RestoreSnapshot")!);
+                Assert.Equal(count, Cards(failed).Count);
+                Assert.Equal(count == 0, shell.Get<bool>(failed, "ShowEmptyNotice"));
+                Assert.Equal<int?>(count, shell.Get<int?>(failed, "CachedLibraryTotal"));
+                Assert.Equal(before, fixture.RequestCount);
+                Assert.Equal("Collapsed", string.Join(',', changes));
+            });
+
+        foreach (var change in new[] { "revoked", "inactive", "permissions" })
+            Case($"暖缓存：挂接后到首帧间来源或访问改变，拒绝旧内容 {change}", async () =>
+            {
+                using var fixture = new Fixture(shell, 2, secondSource: true);
+                fixture.Transport.Rows["a"] = [Movie(1), Movie(2)];
+                var store = new BrowseSnapshotStore();
+                using (var first = (IDisposable)fixture.CreateLibraryView(store))
+                    await Load(first, true);
+                using var warm = (IDisposable)fixture.CreateLibraryView(store);
+                Assert.Equal<int?>(2, shell.Get<int?>(warm, "CachedLibraryTotal"));
+                var before = fixture.RequestCount;
+                if (change == "revoked") fixture.RevokeHomeSource("a");
+                if (change == "inactive") shell.Invoke(warm, "Cancel");
+                if (change == "permissions")
+                {
+                    var source = fixture.Source("a");
+                    fixture.Session.ReplaceClient(source, source.Connection with { IsAdministrator = false });
+                }
+                fixture.SelectDefault("b");
+                Assert.False((bool)shell.Invoke(warm, "RestoreSnapshot")!);
+                Assert.Null(shell.Get<int?>(warm, "CachedLibraryTotal"));
+                Assert.False(shell.Get<bool>(warm, "RestoredFromCache"));
+                Assert.Equal(0, Cards(warm).Count);
+                Assert.Equal(before, fixture.RequestCount);
+            });
+
         foreach (var count in new[] { 0, 2 })
             Case($"首屏封面占位：精确缓存 {count} 项，只供同一查询和账号读取", async () =>
             {
@@ -243,6 +460,29 @@ internal static class LibraryDeepReturnTests
                 Assert.True(Cards(second).SequenceEqual(identities), "未变卡片必须保留实例");
             }
             finally { ((IDisposable)second).Dispose(); }
+        });
+
+        Case("深返回：远跳完成只发布一次窗口快照，落点和下一页都保留", async () =>
+        {
+            using var fixture = Movies(shell);
+            var stamps = 0;
+            var store = new BrowseSnapshotStore(clock: () => DateTimeOffset.UnixEpoch.AddSeconds(++stamps));
+            using var vm = (IDisposable)fixture.CreateLibraryView(store);
+            await Load(vm, true);
+            Assert.Equal(1, stamps);
+            var before = fixture.Transport.LibraryReads.Count;
+            var local = await (Task<int?>)shell.Invoke(vm, "LoadUntilAsync", 1500)!;
+            Assert.True(local.HasValue);
+            Assert.Equal("movie-1500", Id(Cards(vm)[local.GetValueOrDefault()]));
+            Assert.Equal(before + 1, fixture.Transport.LibraryReads.Count);
+            Assert.Equal(2, stamps, "到页事件已写入快照，无需重复写");
+            Assert.True(store.TryGetLibrary(store.LibraryKeys.Single(), [SnapshotSource.Of(fixture.Source("a"))], out var snapshot));
+            Assert.Equal(1500, snapshot.StartIndex + local.GetValueOrDefault());
+            Assert.Equal("movie-1500", snapshot.Items[local.GetValueOrDefault()].Id);
+            var end = snapshot.StartIndex + snapshot.Items.Count;
+            await Load(vm, false);
+            Assert.Equal(end, fixture.Transport.LibraryReads.Last().Start);
+            Assert.Equal(4, stamps, "读缓存和下一页到达各取一次时钟");
         });
 
         Case("深返回：跳到第 1500 项后整页前插，行首身份和局部位置保持一致", async () =>
@@ -1105,7 +1345,7 @@ internal static class LibraryDeepReturnTests
 
         Case("暖页复用：新请求、可变分区和设置改变拒绝旧内容", async () =>
         {
-            foreach (var change in new[] { "request", "section", "display", "source" })
+            foreach (var change in new[] { "request", "section", "display", "source", "permissions" })
             {
                 using var fixture = Movies(shell);
                 var vm = fixture.CreateLibraryView(new BrowseSnapshotStore());
@@ -1124,6 +1364,11 @@ internal static class LibraryDeepReturnTests
                     if (change == "display") fixture.Settings.Settings.Ui.Display[BrowsingPreferences.LibraryKey(fixture.Source("a").Connection, "library")]
                         = new LibraryDisplay { View = LibraryView.List };
                     if (change == "source") fixture.RevokeHomeSource("a");
+                    if (change == "permissions")
+                    {
+                        var source = fixture.Source("a");
+                        fixture.Session.ReplaceClient(source, source.Connection with { IsAdministrator = false });
+                    }
                     Assert.False((bool)shell.Invoke(vm, "TryResumeNavigation", request, fixture.Settings)!, change);
                 }
                 finally { ((IDisposable)vm).Dispose(); }

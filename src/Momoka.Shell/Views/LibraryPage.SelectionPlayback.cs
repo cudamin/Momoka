@@ -25,19 +25,13 @@ public sealed partial class LibraryPage
         LibraryBatchResult.Severity = InfoBarSeverity.Informational;
         LibraryBatchResult.IsOpen = true;
         RefreshBatchControls();
-        EmbyItem[]? queue = null;
+        UserPlaybackQueue? queue = null;
         try
         {
             var items = await ItemBatchPlayback.CollectAsync(source, selected,
                 () => SelectionCurrent() && ReferenceEquals(_batchCancellation, cancellation), cancellation.Token).ConfigureAwait(true);
             if (!SelectionCurrent() || !ReferenceEquals(_batchCancellation, cancellation) || items.Count == 0) return;
-            queue = items.ToArray();
-            if (shuffle)
-                for (var index = queue.Length - 1; index > 0; index--)
-                {
-                    var swap = Random.Shared.Next(index + 1);
-                    (queue[index], queue[swap]) = (queue[swap], queue[index]);
-                }
+            queue = UserPlaybackQueue.Create(items, shuffle);
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
@@ -65,7 +59,7 @@ public sealed partial class LibraryPage
         var choice = fromBeginning ? new PlaybackChoice(null, null, null, false, 0) : null;
         try
         {
-            await actions.PlayAsync(queue[0], choice: choice, episodes: new UserPlaybackQueue(queue)).ConfigureAwait(true);
+            await actions.PlayAsync(queue[0], choice: choice, episodes: queue).ConfigureAwait(true);
         }
         catch (OperationCanceledException) { }
         catch (Exception error)

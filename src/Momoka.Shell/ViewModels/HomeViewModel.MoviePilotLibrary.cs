@@ -2,7 +2,6 @@ using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Shell.Media;
-using Momoka.Shell.Views;
 using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
@@ -77,7 +76,7 @@ public sealed partial class HomeViewModel
     internal void RefreshMoviePilotLibrary()
     {
         if (!_active || !SyncMoviePilotLibrary()) return;
-        PublishShelves();
+        PublishShelfLayout();
         ShowEmptyNotice = Shelves.Count == 0 && LibraryShelf is null;
     }
 
@@ -88,22 +87,15 @@ public sealed partial class HomeViewModel
         var entry = _all.FirstOrDefault(entry => entry.Row.Key == HomeLayout.Libraries);
         if (entry.Shelf is null || _images is not { } images) return false;
         var cards = entry.Shelf.Cards;
-        var wanted = new List<CardItem>();
         if (_active && entry.Row.Visible && _openSubscriptionLibrary is not null
             && _librarySubscriptions is { Service: { Available: true } service } owner)
         {
             var fetch = service.CaptureImageFetcher();
-            var rowsByKey = new Dictionary<string, MoviePilotSubscriptionCard[]>(StringComparer.Ordinal);
-            foreach (var key in new[] { HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries })
+            foreach (var category in new[] { owner.Movies, owner.Series })
             {
-                var rows = key == HomeLayout.MoviePilotMovies ? owner.ViewModel.Movies : owner.ViewModel.Series;
-                rowsByKey[key] = rows.Where(row => owner.ViewModel.Owns(row) && row.UsesImages(fetch)
+                var key = category.Key;
+                var current = category.Cards.Where(row => owner.ViewModel.Owns(row) && row.UsesImages(fetch)
                     && service.IsCurrentSubscription(row.Subscription)).ToArray();
-            }
-
-            foreach (var key in new[] { HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries })
-            {
-                var current = rowsByKey[key];
                 _moviePilotLibraries.TryGetValue(key, out var kept);
                 // 合成封面只要前四张；九宫格预设最多要九张。两组地址同源，卡片按预设各取所需。
                 // Attach 会先清空订阅行再重读。这个过渡空态不能抹掉同连接已成功的封面；
@@ -120,7 +112,7 @@ public sealed partial class HomeViewModel
                     var card = new CardItem(new EmbyItem
                     {
                         Id = key,
-                        Name = HomeLayout.FixedTitle(key)!,
+                        Name = category.Title,
                         Type = EmbyItemType.CollectionFolder
                     }, images, CardSize.LibraryWidth, wide: true, subtitle: "", indicators: false,
                         navigate: () =>
@@ -138,77 +130,68 @@ public sealed partial class HomeViewModel
                             if (!Current()) throw new OperationCanceledException();
                             return bytes;
                         });
-                    kept = new MoviePilotLibraryEntry(key, card, urls, fetch);
-                    _moviePilotLibraries[key] = kept;
+                    _moviePilotLibraries[key] = new MoviePilotLibraryEntry(key, card, urls, fetch);
                 }
-                wanted.Add(kept.Card);
 
                 bool Current() => _active && ReferenceEquals(_librarySubscriptions, owner)
                     && ReferenceEquals(owner.Service, service) && service.Available
                     && ReferenceEquals(service.CaptureImageFetcher(), fetch);
             }
         }
+        else ClearMoviePilotLibraries();
 
         var changed = false;
         for (var index = cards.Count - 1; index >= 0; index--)
         {
             if (!cards[index].IsNavigation || !IsSubscriptionLibrary(cards[index].Item.Id)) continue;
-            var replacement = wanted.FirstOrDefault(card => card.Item.Id == cards[index].Item.Id);
+            var replacement = _moviePilotLibraries.GetValueOrDefault(cards[index].Item.Id)?.Card;
             if (ReferenceEquals(cards[index], replacement)) continue;
             cards[index].AbandonPoster();
             if (replacement is null) cards.RemoveAt(index);
             else cards[index] = replacement;
             changed = true;
         }
-        foreach (var card in wanted)
-            if (!cards.Contains(card)) { cards.Add(card); changed = true; }
-        foreach (var key in _moviePilotLibraries.Keys.Where(key => !wanted.Any(card => card.Item.Id == key)).ToArray())
+        foreach (var library in _moviePilotLibraries.Values.ToArray())
         {
-            _moviePilotLibraries[key].Release();
-            _moviePilotLibraries.Remove(key);
+            if (cards.Contains(library.Card)) continue;
+            cards.Add(library.Card);
+            changed = true;
         }
-        changed |= ReorderLibraryEntries(cards);
-        return changed;
+        return ReorderLibraryEntries(cards) || changed;
     }
 
     private bool ReorderLibraryEntries(CardCollection cards)
     {
         var directory = HomeLibraryLayout.FromItems(_libraryViews)
             .Append(new HomeRowPlan(HomeLibraryLayout.SubscriptionLibraryKey, "MP 订阅库", Visible: true));
-        var ordered = HomeLibraryLayout.Plan(_settings?.Settings.Ui.HomeLibraryEntries, directory)
-            .Where(row => row.Visible)
-            .SelectMany(row => row.Key == HomeLibraryLayout.SubscriptionLibraryKey
-                ? new[] { row.Key, HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries }
-                : new[] { row.Key })
-            .ToList();
-        ordered.AddRange([HomeLibraryLayout.SubscriptionLibraryKey, HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries]);
+        var order = HomeLibraryLayout.Plan(_settings?.Settings.Ui.HomeLibraryEntries, directory)
+            .Where(row => row.Visible).Select(row => row.Key)
+            .Append(HomeLibraryLayout.SubscriptionLibraryKey).Distinct(StringComparer.Ordinal)
+            .SelectMany(key => key == HomeLibraryLayout.SubscriptionLibraryKey
+                ? new[] { key, HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries }
+                : new[] { key })
+            .Index().ToDictionary(pair => pair.Item, pair => pair.Index, StringComparer.Ordinal);
 
-        string? Key(CardItem card) => card.IsNavigation
-            ? card.Item.Id is HomeLayout.MoviePilotMovies or HomeLayout.MoviePilotSeries
-                or HomeLibraryLayout.SubscriptionLibraryKey ? card.Item.Id : null
-            : card.Item.Source is not null ? HomeLayout.LibraryKey(card.Item) : null;
-
-        var before = cards.ToArray();
-        var sortable = cards.Where(card => Key(card) is not null).ToArray();
-        var seen = new HashSet<CardItem>(ReferenceEqualityComparer.Instance);
-        var orderedCards = new List<CardItem>();
-        foreach (var key in ordered)
-            foreach (var card in cards.Where(card => string.Equals(Key(card), key, StringComparison.Ordinal)))
-                if (seen.Add(card)) orderedCards.Add(card);
-        orderedCards.AddRange(sortable.Where(card => seen.Add(card)));
-        var fullOrder = orderedCards.Concat(cards.Where(card => Key(card) is null).Cast<CardItem>()).ToArray();
-        if (fullOrder.Length != cards.Count) return false;
-
-        var index = 0;
-        foreach (var card in fullOrder)
+        // 目录外的库维持相对次序，非库卡始终在最后。相同顺序不向 WinUI 发送换位通知。
+        int Rank(CardItem card)
         {
-            var current = cards.IndexOf(card);
-            if (current >= 0 && current != index) cards.Move(current, index);
-            index++;
+            if (card.IsNavigation) return IsSubscriptionLibrary(card.Item.Id) ? order[card.Item.Id] : int.MaxValue;
+            return card.Item.Source is null ? int.MaxValue : order.GetValueOrDefault(HomeLayout.LibraryKey(card.Item), order.Count);
         }
-        return !before.SequenceEqual(cards);
+
+        var sorted = cards.OrderBy(Rank).ToArray();
+        var changed = false;
+        for (var index = 0; index < sorted.Length; index++)
+        {
+            if (index >= cards.Count || ReferenceEquals(cards[index], sorted[index])) continue;
+            var from = cards.IndexOf(sorted[index]);
+            if (from < 0) continue;
+            cards.Move(from, index);
+            changed = true;
+        }
+        return changed;
     }
 
     private static bool IsSubscriptionLibrary(string key) =>
-        key is HomeLayout.MoviePilotMovies or HomeLayout.MoviePilotSeries or MoviePilotSubscriptionsRequest.LibraryKey;
+        key is HomeLayout.MoviePilotMovies or HomeLayout.MoviePilotSeries or HomeLibraryLayout.SubscriptionLibraryKey;
 }

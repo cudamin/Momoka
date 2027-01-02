@@ -108,7 +108,6 @@ namespace Momoka.Shell.Views
             if (animate) Rises++;
             DuringShow?.Invoke();
         }
-        private void PaintBackdropShade() { }
         private static Layer Brush(Layer layer) => layer;
         private sealed class Layer : FrameworkElement
         {

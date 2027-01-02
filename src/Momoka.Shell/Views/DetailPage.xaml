@@ -275,7 +275,7 @@
         </Grid>
         <!-- 艺术图那一档的纯色底（2026-11-17 用户令「要纯色，铺满左上角和右上角」「面积不够大，要到卡片上方」）：
              从封面取一个颜色，纵向淡到透明，左右不收边，两个上角是一整片同色；高度到正文第一张卡的上沿
-             （StoreArtWashHeight），边距由 DetailPage.Store.cs 的 bleed 写，超宽窗口也铺到两侧；
+             （StoreArtWashHeight），跟随内容格铺满窗口两侧；
              剧照/环境底那一档收起。 -->
         <Border x:Name="StoreArtWash" Height="{x:Bind ViewModel.StoreArtWashHeight, Mode=OneWay}"
                 HorizontalAlignment="Stretch" VerticalAlignment="Top"
@@ -323,17 +323,9 @@
                   MinHeight="{x:Bind ViewModel.Viewport, Mode=OneWay}"
                   HorizontalAlignment="Stretch" VerticalAlignment="Top"
                   IsHitTestVisible="False" Visibility="Collapsed">
-                <!-- 横向画刷在 PaintStoreBackdrop 中按有效主题设置，避免重复维护色标。 -->
+                <!-- 两支画刷在展开这层之前设置，与预告片共用色标。 -->
                 <Border x:Name="StoreShadeAcross" />
-                <Border x:Name="StoreShadeDown">
-                    <Border.Background>
-                        <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                            <GradientStop Offset="0" Color="#300C0E11" />
-                            <GradientStop Offset="0.35" Color="#100C0E11" />
-                            <GradientStop Offset="1" Color="#000C0E11" />
-                        </LinearGradientBrush>
-                    </Border.Background>
-                </Border>
+                <Border x:Name="StoreShadeDown" />
             </Grid>
                 <!-- 商店宽版式右上角的艺术图（用户明确选择，或条目没有任何背景候选时自动回退；2026-11-17 用户令
                      「商店模式新增去掉背景图、渐变，右上角改为显示
@@ -370,7 +362,7 @@
                          v2.9.3 / 14a4a1a2b8ddc527dc4a7d5f7e743d7c2bc97db7：原生命令与可访问标签。
                          2026-11-18 用户令「放预告片的时候下面会出现大片空位，请修复」：这一排从画面下沿外侧挪进画框，
                          卡片因此不必替它让位；随后用户报「按钮位置都重合了」，最后令「移到右下」——
-                         现在挂在画框右下角，顶边与右边距由 code-behind 按画面高算（见 DetailPage.StoreTrailer.cs）。
+                         现在挂在画框右下角，顶边与右边距由 code-behind 按画面高算（见 StoreTrailerController.Arrange）。
                          竖排靠上是因为这一排与画面同格、格子比画面高，Bottom 会掉到页面底下。 -->
                     <CommandBar x:Name="StoreTrailerControls" HorizontalAlignment="Right"
                                 VerticalAlignment="Top" Canvas.ZIndex="1" Visibility="Collapsed"

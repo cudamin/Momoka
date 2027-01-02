@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.UI.Xaml;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
@@ -188,7 +187,6 @@ public sealed partial class LibraryViewModel : PageViewModel
     private bool _restoredFromCache;
     private string? _retainedNavigationKey;
     private string? _retainedPreferences;
-    private long _retainedPermissionRevision;
     private bool Aggregated => _sources.Count > 1;
     // 单来源继续观看同样按服务器消费量计数；补入的下一集只占显示槽，不占 Resume 偏移。
     private bool UsesQueryCursor => Aggregated || IsResumePage || _request?.IsSearch == true;
@@ -205,12 +203,10 @@ public sealed partial class LibraryViewModel : PageViewModel
         SortKey = EmbySortBy.Name;
         SortLabel = EmbySortBy.LabelOf(EmbySortBy.Name);
         FilterTooltip = UiText.Translate("筛选");
-        CardWidth = Momoka.Infrastructure.CardSize.PosterWidth;
         Cards.CollectionChanged += OnSearchCardsChanged;
         // 每次一页真正到达之后写快照；放在事件里而不是 LoadAsync 里，让「读取」和「记住读到了什么」
         // 各自只有一处，源链接夹具也能继续只提取加载流程。
         PageArrived += CaptureSnapshot;
-        UpdateSearchGroupMetrics();
     }
 
     /// <summary>
@@ -236,7 +232,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     public partial string Heading { get; set; }
 
     /// <summary>
-    /// 这一面网格上每张卡建出来、画出来的宽度，固定是 <see cref="CardSize.PosterWidth"/>（装机那一档 170）。
+    /// 卡片、原生布局和诊断共用实际格宽。未测量时使用图像大小档位，测量后按窗口宽度平摊。
     /// <para>
     /// The grid used to be the one place the setting did not reach: the markup carried
     /// <c>CardWidth="170" PosterHeight="255" MinItemWidth="170"</c> as literals, so moving 设置 → 海报宽度
@@ -247,9 +243,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// <see cref="CellWidth"/> ride on its announcement.
     /// </para>
     /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RowHeight), nameof(CellWidth))]
-    public partial int CardWidth { get; set; }
+    public int CardWidth => _gridFit.Cell;
 
     private static string Glyph(int codepoint) => char.ConvertFromUtf32(codepoint);
 }

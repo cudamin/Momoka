@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.AniBt;
 using Momoka.Diagnostics;
 using Momoka.Emby;

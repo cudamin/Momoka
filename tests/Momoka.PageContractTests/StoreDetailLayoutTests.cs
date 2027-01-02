@@ -65,6 +65,18 @@ internal static class StoreDetailLayoutTests
                 Assert.Contains("\"" + key + "\"", store);
             }
         });
+        Test("详情布局：说明和实际页面都由可见剧照与窄窗断点决定覆盖范围", () =>
+        {
+            var overview = File.ReadAllText(Path.Combine(FindRoot(), "docs", "架构总览.md"));
+            Assert.Contains("直接用预告视口计算宽窗剧照", overview);
+            Assert.Contains("正文下限由当前视口减去头部实高得出", overview);
+            var media = Source("Views/DetailPage.Store.cs");
+            Assert.Contains("ViewModel.PageWidth is > 0 and < DetailHero.StoreWideFloor", media);
+            Assert.Contains("ViewModel.HeroImage is not null && !_actionAccessibility.HighContrast", media);
+            var subscription = Source("Views/MoviePilotSubscriptionPage.Store.cs");
+            Assert.Contains("MediaViewModel.Backdrop is not null && !_accessibility.HighContrast", subscription);
+            Assert.Contains("storeShown && width is > 0 and < DetailHero.StoreWideFloor", subscription);
+        });
         Test("商店渐变：窄窗材料与图片共用最终遮罩，离页清缓存，浅色前景同步", () =>
         {
             foreach (var name in new[] { "DetailPage", "MoviePilotSubscriptionPage" })
@@ -86,9 +98,10 @@ internal static class StoreDetailLayoutTests
             Assert.Contains("MediaMeta.Foreground = new SolidColorBrush(heroInk);", mp);
             var detailTrailer = Source("Views/DetailPage.StoreTrailer.cs");
             Assert.Contains("_storeAmbientBrush.Frame", detailTrailer);
-            Assert.Contains("StoreTrailer.Brush.Resolve(", detailTrailer);
             Assert.Contains("StoreTrailer.ScrollStoreTrailer();", detailTrailer);
             var trailer = Source("Views/StoreTrailerController.cs");
+            Assert.Contains("fade.Background = Brush.Resolve(frame, theme.Colors.Window", trailer);
+            Assert.Contains("foundation.Background = Brush.ResolveFoundation(theme.Colors.Window", trailer);
             Assert.Contains("Brush.Clear();", trailer);
             Assert.Contains("foundation.Background = null;", trailer);
             Assert.Contains("foundation.Visibility = Visibility.Collapsed;", trailer);
@@ -201,22 +214,7 @@ internal static class StoreDetailLayoutTests
             Assert.True(after.Any(element => (string?)element.Attribute(X + "Name") == "StoreTrailerHost")
                 && after.Any(element => (string?)element.Attribute(X + "Name") == "StoreTrailerControls"),
                 "淡墨层盖到了预告片或控制键上");
-            // 横向画刷按有效主题在代码里设置，XAML 只保留竖向初值，末端收成透明。
-            Assert.False(Named("StoreShadeAcross").HasElements, "横向色标重新在 XAML 维护了一份");
-            Assert.Null(Named("StoreShadeAcross").Attribute("Background"));
-            var brushes = shade.Descendants().Where(element => element.Name.LocalName == "LinearGradientBrush").ToArray();
-            Assert.Equal(1, brushes.Length);
-            Assert.Equal("0.5,0", (string?)brushes[0].Attribute("StartPoint"));
-            Assert.Equal("0.5,1", (string?)brushes[0].Attribute("EndPoint"));
-            foreach (var brush in brushes)
-            {
-                var stops = brush.Elements().Where(element => element.Name.LocalName == "GradientStop").ToArray();
-                Assert.True(stops.Length >= 3 && stops[^1].Attribute("Color")?.Value == "#000C0E11",
-                    "渐变末端没有收成透明");
-                Assert.True(stops.All(stop => stop.Attribute("Color")!.Value.EndsWith("0C0E11", StringComparison.Ordinal)),
-                    "渐变没有用 #0C0E11 那一族墨色");
-            }
-            // 竖向 XAML 初值仍逐档核对共享色标；横向与视频都从生产色标生成，不再重复声明。
+            // 展开前设置画刷，横竖两道均从生产色标构造。实际画刷的每一档由 ArtworkAmbientTests 验证。
             var pages = new[]
             {
                 page,
@@ -225,30 +223,11 @@ internal static class StoreDetailLayoutTests
             foreach (var sheet in pages)
             {
                 var grid = sheet.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "StoreShade");
-                var across = grid.Elements().Single(element => (string?)element.Attribute(X + "Name") == "StoreShadeAcross");
-                Assert.False(across.HasElements, "横向色标重新在 XAML 维护了一份");
-                Assert.Null(across.Attribute("Background"));
-                var gradients = grid.Descendants().Where(element => element.Name.LocalName == "LinearGradientBrush").ToArray();
-                Assert.Equal(1, gradients.Length, "XAML 没有只保留竖向初值");
-                foreach (var (gradient, stops) in new[]
+                foreach (var name in new[] { "StoreShadeAcross", "StoreShadeDown" })
                 {
-                    (gradients[0], Momoka.Shell.Views.StoreBackdropBlend.ShadeDown)
-                })
-                {
-                    var declared = gradient.Elements().Where(element => element.Name.LocalName == "GradientStop").ToArray();
-                    Assert.Equal(stops.Length, declared.Length, "淡墨色标档数与代码不同");
-                    for (var index = 0; index < stops.Length; index++)
-                    {
-                        var offset = double.Parse((string)declared[index].Attribute("Offset")!,
-                            System.Globalization.CultureInfo.InvariantCulture);
-                        Assert.True(Math.Abs(stops[index].Position - offset) < 1e-6,
-                            $"淡墨第 {index + 1} 档的位置与代码不同：{offset} 对 {stops[index].Position}");
-                        var color = (string)declared[index].Attribute("Color")!;
-                        var alpha = Convert.ToInt32(color[1..3], 16) / 255d;
-                        Assert.True(Math.Abs(stops[index].Alpha - alpha) < 1e-6,
-                            $"淡墨第 {index + 1} 档的浓度与代码不同：{alpha} 对 {stops[index].Alpha}");
-                        Assert.True(color.EndsWith("0C0E11", StringComparison.Ordinal), "淡墨没有用 #0C0E11 那一族墨色");
-                    }
+                    var layer = grid.Elements().Single(element => (string?)element.Attribute(X + "Name") == name);
+                    Assert.False(layer.HasElements, name + " 在 XAML 重复声明了生产色标");
+                    Assert.Null(layer.Attribute("Background"));
                 }
                 // 订阅页的横向阅读底伸到全文末尾，竖向渐变仍按预告片同一个视口高度计算。
                 var verticalShade = grid;
@@ -265,8 +244,9 @@ internal static class StoreDetailLayoutTests
                 Assert.True(((string?)grid.Attribute("MinHeight"))?.EndsWith("Viewport, Mode=OneWay}", StringComparison.Ordinal) == true,
                     "淡墨不再最低铺满一屏");
             }
-            Assert.Contains("Math.Max(ViewModel.StoreAmbientHeight, ViewModel.Viewport)", Source("Views/DetailPage.StoreTrailer.cs"));
-            Assert.Contains("Math.Max(MediaViewModel.StoreAmbientHeight, MediaViewModel.Viewport)", Source("Views/MoviePilotSubscriptionPage.Trailer.cs"));
+            Assert.Contains("ViewModel.StoreAmbientHeight, ViewModel.Viewport, _storeAmbientBrush.Frame)", Source("Views/DetailPage.StoreTrailer.cs"));
+            Assert.Contains("MediaViewModel.StoreAmbientHeight, MediaViewModel.Viewport, _storeAmbientBrush.Frame)", Source("Views/MoviePilotSubscriptionPage.Trailer.cs"));
+            Assert.Contains("Math.Max(ambientHeight, viewport)", Source("Views/StoreTrailerController.cs"));
             Assert.Contains("StoreShade.Visibility = StoreBackdrop.Visibility;", Source("Views/DetailPage.Store.cs"));
             // 2026-11-16 用户令「在左上角加一层跟右侧一样的渐变」；2026-11-17 用户令订阅详情页也照媒体
             // 详情页：两页的环境底遮罩左端都起坡，左上角不再有一块从内容区左沿就满色的环境色。
@@ -279,12 +259,41 @@ internal static class StoreDetailLayoutTests
             Assert.Equal(0, AmbientAlpha(0));
             Assert.True(AmbientAlpha(0.1) is > 0 and < 255, "环境底左端没有渐隐");
             Assert.Equal(255, AmbientAlpha(0.5));
-            // 2026-11-16 用户令「渐变要填满左右两边」：装饰带越过 1840 内容列，用负边距铺到窗口两边。
             var store = Source("Views/DetailPage.Store.cs");
-            Assert.Contains("var bleed = store && Body.ActualWidth > columnWidth", store);
-            Assert.Contains("? (Body.ActualWidth - columnWidth) / 2 : 0;", store);
-            Assert.Contains("StoreAmbient.Margin = bleedMargin;", store);
-            Assert.Contains("StoreShade.Margin = bleedMargin;", store);
+            Assert.Contains("var columnWidth = Body.ActualWidth;", store);
+            Assert.Contains("StoreScrollContent.Width = store ? columnWidth : double.NaN;", store);
+            Assert.Contains("StoreScrollContent.HorizontalAlignment = store ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;", store);
+        });
+        Test("商店装饰层直接随窗口铺满，正文宽度和超宽窗口留白不会收窄环境底", () =>
+        {
+            foreach (var name in new[] { "DetailPage", "MoviePilotSubscriptionPage" })
+            {
+                var page = XDocument.Parse(Source("Views/" + name + ".xaml"));
+                var code = Source("Views/" + name + ".Store.cs");
+                XElement Named(string id) => page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == id);
+                var canvas = Named("StoreScrollContent");
+                foreach (var key in new[] { "Style", "Width", "MaxWidth", "Margin", "HorizontalAlignment" })
+                    Assert.Null(canvas.Attribute(key));
+                Assert.DoesNotContain("StoreScrollContent.MaxWidth =", code);
+                var layers = new List<string> { "StoreAmbient", "StoreShade", "StoreTrailerFoundation" };
+                if (name == "DetailPage") layers.Add("StoreArtWash");
+                else
+                {
+                    Assert.DoesNotContain("StoreScrollContent.Width =", code);
+                    Assert.DoesNotContain("StoreScrollContent.HorizontalAlignment =", code);
+                }
+                foreach (var id in layers)
+                {
+                    var layer = Named(id);
+                    Assert.Equal(canvas, layer.Parent);
+                    Assert.Equal("Stretch", (string?)layer.Attribute("HorizontalAlignment"));
+                    foreach (var key in new[] { "Style", "Margin", "MaxWidth", "Width" })
+                    {
+                        Assert.Null(layer.Attribute(key));
+                        Assert.DoesNotContain(id + "." + key + " =", code);
+                    }
+                }
+            }
         });
         Test("商店渐变：深浅模式跟随主题，两侧遮罩按剧照几何镜像", () =>
         {
@@ -302,31 +311,29 @@ internal static class StoreDetailLayoutTests
                 Assert.Equal(2, borders.Length);
                 Assert.Equal("StoreShadeAcross", (string?)borders[0].Attribute(X + "Name"));
                 Assert.Equal("StoreShadeDown", (string?)borders[1].Attribute(X + "Name"));
-                // 两页的 code-behind 都按主题在浅色静态那支与深色几何那支之间换，几何与预告片同一套坐标。
                 var source = Source("Views/" + code);
-                Assert.Contains("StoreShadeAcross.Background = StoreBackdropStyle.Shade.Across;", source);
-                Assert.Contains("if (ThemeHost.Current.IsDark)", source);
-                Assert.Contains("_storeShadeDark.Resolve(", source);
-                Assert.Contains(vm + ".StoreBackdropWidth);", source);
-                Assert.Contains(vm + ".StorePreviewMargin.Right - " + vm + ".StoreBackdropWidth", source);
-                Assert.Contains("StoreShadeDown.Background = StoreBackdropStyle.Shade.Down;", source);
+                var paint = source.IndexOf("_storeShade.Apply(StoreShadeAcross, StoreShadeDown, ThemeHost.Current.IsDark,", StringComparison.Ordinal);
+                Assert.True(paint >= 0 && paint < source.IndexOf("StoreShade.Visibility =", StringComparison.Ordinal));
+                Assert.Contains(vm + ".StorePreviewMargin.Right, " + vm + ".StoreBackdropWidth);", source);
+                if (vm == "ViewModel")
+                {
+                    Assert.Contains("ViewModel.StoreWindowWidth,", source);
+                    Assert.Contains("StoreWindowWidth => WindowWidth > 0 ? WindowWidth : PageWidth;", Source("ViewModels/DetailViewModel.Store.cs"));
+                }
+                else Assert.Contains("MediaViewModel.PageWidth > 0 ? MediaViewModel.PageWidth : MediaViewModel.StorePageWidth,", source);
             }
             var style = Source("Views/StoreBackdropStyle.cs");
-            Assert.Contains("internal static class Shade", style);
-            Assert.Contains("internal sealed class ShadeDark", style);
             Assert.Contains("StoreBackdropBlend.ShadeDarkStops(pageWidth, leftColumn, pictureWidth)", style);
-            // 画刷方向跟色标那一道一致：横向左 → 右，竖向上 → 下（两档同一支）。搭反了在屏上是另一道渐变。
-            Assert.Contains("internal static Brush Across => _across ??= ShadeBrush(StoreBackdropBlend.ShadeAcross, vertical: false);", style);
-            Assert.Contains("internal static Brush Down => _down ??= ShadeBrush(StoreBackdropBlend.ShadeDown, vertical: true);", style);
-            Assert.Contains("StartPoint = vertical ? new Point(0.5, 0) : new Point(0, 0.5),", style);
-            Assert.Contains("EndPoint = vertical ? new Point(0.5, 1) : new Point(1, 0.5)", style);
-            Assert.Contains("return _brush = ShadeBrush(stops, vertical: false);", style);
+            Assert.Contains("Gradient(Ink, vertical: false, StoreBackdropBlend.ShadeAcross)", style);
+            Assert.Contains("Gradient(Ink, vertical: true, StoreBackdropBlend.ShadeDown)", style);
+            Assert.Contains("ThemeHost.ToColor(StoreBackdropBlend.ShadeInk)", style);
             // 预告片叠图按同一份浓墨补端点色：缓存键带上深浅，两页都把当前主题传进去。
             var brush = Source("Views/StoreVideoBrush.cs");
             Assert.Contains("double ShadeWidth, double ShadeHeight, bool Dark) _layout;", brush);
             Assert.Contains("shadeWidth, shadeHeight, dark);", brush);
-            Assert.Contains("Math.Max(ViewModel.StoreAmbientHeight, ViewModel.Viewport), ThemeHost.Current.IsDark)", Source("Views/DetailPage.StoreTrailer.cs"));
-            Assert.Contains("Math.Max(MediaViewModel.StoreAmbientHeight, MediaViewModel.Viewport), ThemeHost.Current.IsDark)", Source("Views/MoviePilotSubscriptionPage.Trailer.cs"));
+            var controller = Source("Views/StoreTrailerController.cs");
+            Assert.Contains("var theme = ThemeHost.Current;", controller);
+            Assert.Contains("gap, window, Math.Max(ambientHeight, viewport), theme.IsDark)", controller);
 
             // 保留阅读底，图内两端同宽同浓；XAML 色标与视频取色的逐点计算一致。
             foreach (var (page, left, width, height) in new[]
@@ -375,18 +382,15 @@ internal static class StoreDetailLayoutTests
             Assert.Equal("Collapsed", (string?)wash.Attribute("Visibility"));
             var store = Source("Views/DetailPage.Store.cs");
             Assert.Contains("ViewModel.StoreMode && ViewModel.StoreArtSelected", store);
-            Assert.Contains("StoreArtWash.Margin = bleedMargin;", store);
+            Assert.Null(wash.Attribute("Margin"));
             Assert.Contains("StoreArtWash.Visibility = artShown ? Visibility.Visible : Visibility.Collapsed;", store);
             Assert.Contains("_storeArtWash.Resolve(ViewModel.StillColorPixels, ThemeHost.Current)", store);
             var style = Source("Views/StoreBackdropStyle.cs");
             Assert.Contains("internal sealed class Wash", style);
             Assert.Contains("ArtworkShade.Sample(pixels.Pixels, pixels.Width, pixels.Height, theme.Colors.Window)", style);
-            Assert.Contains("new LinearGradientBrush { StartPoint = new Point(0.5, 0), EndPoint = new Point(0.5, 1) }", style);
             Assert.Contains("theme.Colors.Window.Mix(color, 0.35)", style);
-            // 2026-11-17 用户令「过度要平滑啊，上面从浓到淡」：多档递减 alpha，不再是一段实色后突然收掉。
-            Assert.Contains("Offset = 0.25, Color = ThemeHost.ToColor(color.WithAlpha(215))", style);
-            Assert.Contains("Offset = 0.5, Color = ThemeHost.ToColor(color.WithAlpha(155))", style);
-            Assert.Contains("Offset = 0.75, Color = ThemeHost.ToColor(color.WithAlpha(75))", style);
+            // 首档与其余四档、画刷方向、深浅模式均由实际生成的画刷核对。
+            Assert.Contains("Gradient(ThemeHost.ToColor(color), vertical: true,", style);
             var vm = Source("ViewModels/DetailViewModel.cs");
             Assert.Contains("private const int StillColorDecodeWidth = 64;", vm);
             Assert.Contains("private HeroPictureLoader.HeroPixels? _stillColorPixels;", vm);
@@ -514,7 +518,7 @@ internal static class StoreDetailLayoutTests
             var code = Source("Views/DetailPage.xaml.cs");
             Assert.Contains("restart: ViewModel.RestartVisibility == Visibility.Visible", code);
             var commands = Source("Views/ItemCommands.cs");
-            Assert.Contains("Text = UiText.Translate(\"从头开始\")", commands);
+            Assert.Contains("Entry(UiText.Translate(\"从头开始\"), \"DetailRestartMenuItem\", \"\\uE892\", restart, canContinue)", commands);
             var restart = commands.IndexOf("DetailRestartMenuItem", StringComparison.Ordinal);
             var trailer = commands.IndexOf("DetailTrailerMenuItem", StringComparison.Ordinal);
             Assert.True(restart >= 0 && restart < trailer, "从头开始应排在预告片前面");
@@ -543,17 +547,51 @@ internal static class StoreDetailLayoutTests
             var store = Source("Views/DetailPage.Store.cs");
             Assert.Contains("ViewModel.WindowWidth = Body.ActualWidth;", store);
             // 视频底下那块局部色跟着装饰带一起铺满窗口，视口右移后右边不留一截短底。
-            Assert.Contains("StoreTrailerFoundation.Margin = bleedMargin;", store);
+            Assert.DoesNotContain("StoreTrailerFoundation.Margin =", store);
 
             var page = Source("Views/DetailPage.xaml.cs");
             Assert.Contains("ViewModel.WindowWidth = Body.ActualWidth;", page);
 
             var trailer = Source("Views/DetailPage.StoreTrailer.cs");
-            Assert.Contains("TrailerPreview.BackgroundWidth(ViewModel.PageWidth)", trailer);
-            Assert.Contains("TrailerPreview.BackgroundHeight(ViewModel.PageWidth)", trailer);
-            Assert.Contains("DetailHero.StorePreviewEdgeGap(window)", trailer);
-            // 2026-11-18 起控制排挂在画框里，紧挨右下角，不再贴着窗口右沿。
-            Assert.Contains("DetailHero.StoreTrailerControlsInset", trailer);
+            Assert.Contains("StoreTrailer.Arrange(ViewModel.PageWidth, ViewModel.WindowWidth, ViewModel.StorePreviewMargin.Right,", trailer);
+            Assert.DoesNotContain("StoreTrailerHost.Margin =", trailer);
+            var host = XDocument.Parse(Source("Views/DetailPage.xaml")).Descendants()
+                .Single(element => (string?)element.Attribute(X + "Name") == "StoreTrailerHost");
+            Assert.Equal("{x:Bind ViewModel.StorePreviewMargin, Mode=OneWay}", (string?)host.Attribute("Margin"));
+            var controller = Source("Views/StoreTrailerController.cs");
+            Assert.Contains("var window = windowWidth > 0 ? windowWidth : pageWidth;", controller);
+            Assert.Contains("host.Width = TrailerPreview.BackgroundWidth(pageWidth);", controller);
+            Assert.Contains("host.Height = TrailerPreview.BackgroundHeight(pageWidth);", controller);
+            Assert.Contains("var gap = DetailHero.StorePreviewEdgeGap(window);", controller);
+        });
+
+        Test("商店预告：页面各自决定资格，控制键在播放与静音变化时同步图标和无障碍操作", () =>
+        {
+            var detail = Source("Views/DetailPage.StoreTrailer.cs");
+            var subscription = Source("Views/MoviePilotSubscriptionPage.Trailer.cs");
+            Assert.Contains("!ViewModel.StoreMode", detail);
+            Assert.Contains("ViewModel.StoreArtSelected", detail);
+            Assert.Contains("subject.Source.Connection.Capabilities.HasTrailers(subject)", detail);
+            Assert.Contains("!MediaViewModel.StoreWide", subscription);
+            Assert.Contains("subject.LocalTrailerCount is not > 0", subscription);
+            foreach (var page in new[] { detail, subscription })
+            {
+                Assert.Contains("subject.Source?.IsAvailable != true", page);
+                Assert.Contains("TrailerPreview.YouTubeId(subject)", page);
+                Assert.Contains("StoreTrailer.TogglePause();", page);
+                Assert.Contains("StoreTrailer.ToggleMute();", page);
+                Assert.Contains("RefreshControls = UpdateStoreTrailerControls", page);
+                Assert.Contains("Layout = LayoutStoreTrailer", page);
+                Assert.Contains("StoreTrailer.UpdateButtons(StoreTrailerPause, StoreTrailerMute);", page);
+            }
+            var controller = Source("Views/StoreTrailerController.cs");
+            Assert.Contains("""SetAction(pause, paused ? "\uE768" : "\uE769", paused ? "播放预告片" : "暂停预告片");""", controller);
+            Assert.Contains("""SetAction(mute, muted ? "\uE74F" : "\uE767", muted ? "取消预告片静音" : "预告片静音");""", controller);
+            Assert.Contains("((FontIcon)command.Icon).Glyph = glyph;", controller);
+            Assert.Contains("command.Label = label;", controller);
+            Assert.Contains("((FontIcon)button.Content).Glyph = glyph;", controller);
+            Assert.Contains("ToolTipService.SetToolTip(button, label)", controller);
+            Assert.Contains("AutomationProperties.SetName(button, label)", controller);
         });
 
         Test("商店尾部：预告控制排进画框，卡片不再替它让位", () =>
@@ -569,19 +607,20 @@ internal static class StoreDetailLayoutTests
             // 2026-11-18 用户令「移到右下」：两页都把控制排摆在画框右下角 —— 顶边 = 画面高 − 键高 − 内缩，
             // 右边距 = 视口右沿空隙 + 内缩（视口自己右对齐，不必算绝对左边）。键高量不到时用同一个兜底常量，
             // 量到后由 SizeChanged 重摆；顶边不能用 VerticalAlignment=Bottom（那一格比画面高）。
-            foreach (var (page, margin) in new[]
+            var controller = Source("Views/StoreTrailerController.cs");
+            Assert.Contains("controls.SizeChanged +=", controller);
+            Assert.Contains("if (Math.Abs(args.NewSize.Height - _controlsHeight) > 0.5) Layout();", controller);
+            Assert.Contains("_controlsHeight = controls.ActualHeight;", controller);
+            Assert.Contains("DetailHero.StoreTrailerControlsOffset(host.Height, _controlsHeight, rightMargin)", controller);
+            Assert.Contains("controls.Margin = new Thickness(0, top, right, 0);", controller);
+            Assert.DoesNotContain("host.Height + 32", controller);
+            Assert.DoesNotContain("new Thickness(0, DetailHero.StoreTrailerControlsInset,", controller);
+            foreach (var path in new[] { "Views/DetailPage.StoreTrailer.cs", "Views/MoviePilotSubscriptionPage.Trailer.cs" })
             {
-                ("Views/DetailPage.StoreTrailer.cs", "ViewModel.StorePreviewMargin.Right + DetailHero.StoreTrailerControlsInset"),
-                ("Views/MoviePilotSubscriptionPage.Trailer.cs", "MediaViewModel.StorePreviewMargin.Right + DetailHero.StoreTrailerControlsInset")
-            })
-            {
-                var trailer = Source(page);
-                Assert.Contains("Math.Max(0, StoreTrailerHost.Height - controlsHeight - DetailHero.StoreTrailerControlsInset)", trailer);
-                Assert.Contains(margin, trailer);
-                Assert.Contains("DetailHero.StoreTrailerControlsRowHeight", trailer);
-                Assert.Contains("StoreTrailerControls.SizeChanged +=", trailer);
-                Assert.DoesNotContain("StoreTrailerHost.Height + 32", trailer);
-                Assert.DoesNotContain("new Thickness(0, DetailHero.StoreTrailerControlsInset,", trailer);
+                var trailer = Source(path);
+                Assert.Contains("StoreTrailer.Arrange(", trailer);
+                Assert.DoesNotContain("StoreTrailerControls.Margin =", trailer);
+                Assert.DoesNotContain("StoreTrailerControls.SizeChanged +=", trailer);
             }
             foreach (var name in new[] { "Views/DetailPage.xaml", "Views/MoviePilotSubscriptionPage.xaml" })
             {

@@ -171,7 +171,7 @@ namespace Momoka.Tests
                     PosterCache.Remember(key, kept);
                     using var gate = BrowsePresentation.Hold(out var release);
                     var load = f.Begin();
-                    Assert.True(ReferenceEquals(kept, type == EmbyItemType.Folder ? f.Card.FolderTile0 : f.Card.LibraryTile0));
+                    Assert.True(ReferenceEquals(kept, f.Card.CollageTile0));
                     Assert.Equal(0, f.Handler.Count);
                     release.TrySetResult();
                     (await f.Handler.AtAsync(0)).Complete("new tile");

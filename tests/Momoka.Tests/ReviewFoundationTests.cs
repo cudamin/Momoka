@@ -115,19 +115,32 @@ internal static class ReviewFoundationTests
         }
         Case("R06-002 媒体库搜索切走切回后可以接续分页", async () =>
         {
-            using var fixture = new Fixture(shell, 70);
+            const int page = LibraryBrowse.ChunkSize;
+            using var fixture = new Fixture(shell, 2 * page + 10);
             var vm = fixture.CreateSearchView("alpha");
             try
             {
                 await (Task)shell.Invoke(vm, "LoadAsync", true)!;
+                var initial = Cards(shell, vm);
+                Assert.Equal(page, initial.Count);
+                Assert.True(shell.Get<bool>(vm, "HasMore"));
                 var old = shell.Get<CancellationToken>(vm, "QueryToken");
                 shell.Invoke(vm, "Cancel");
                 shell.Invoke(vm, "Resume", false);
                 shell.Invoke(vm, "SetEmbySourceActive", true);
                 await (Task)shell.Invoke(vm, "LoadAsync", false)!;
-                Assert.Equal(40, Cards(shell, vm).Count);
+                var resumed = Cards(shell, vm);
+                Assert.Equal(2 * page, resumed.Count);
+                Assert.True(initial.SequenceEqual(resumed.Take(page)));
                 Assert.True(old.IsCancellationRequested);
                 Assert.False(shell.Get<CancellationToken>(vm, "QueryToken").IsCancellationRequested);
+                await (Task)shell.Invoke(vm, "LoadAsync", false)!;
+                Assert.False(shell.Get<bool>(vm, "HasMore"));
+                await (Task)shell.Invoke(vm, "LoadAsync", false)!;
+                Assert.True(Cards(shell, vm).Select(card => shell.Get<EmbyItem>(card, "Item").Id)
+                    .SequenceEqual(fixture.Transport.Rows["a"].Select(item => item.Id)));
+                Assert.True(fixture.Transport.LibraryReads.SequenceEqual([
+                    ("a", 0, page), ("a", page, page), ("a", 2 * page, page)]));
             }
             finally { ((IDisposable)vm).Dispose(); }
         });

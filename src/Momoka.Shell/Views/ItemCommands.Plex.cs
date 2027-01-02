@@ -1,6 +1,4 @@
 using System.Runtime.CompilerServices;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.Playback;
 using Momoka.Plex;
@@ -70,8 +68,8 @@ internal static partial class ItemCommands
                 shell.Notify($"「{subject.Name}」没有可播放的内容", InfoBarSeverity.Warning);
                 return;
             }
-            var queue = shuffle ? PlexPlayQueue.Shuffle(items, Random.Shared).ToArray() : items.ToArray();
-            await shell.PlayAsync(queue[0], episodes: new UserPlaybackQueue(queue)).ConfigureAwait(true);
+            var queue = UserPlaybackQueue.Create(items, shuffle);
+            await shell.PlayAsync(queue[0], episodes: queue).ConfigureAwait(true);
         }
 
         internal async Task MediaInfoAsync()

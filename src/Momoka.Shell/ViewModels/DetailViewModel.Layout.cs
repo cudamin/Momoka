@@ -267,7 +267,7 @@ public sealed partial class DetailViewModel : PageViewModel
 
     /// <summary>
     /// 带子下沿那道渐深罩子这一次有多高 —— <see cref="DetailHero.ScrimSpan"/>：带子收窄了它就跟着收，
-    /// 不然它会从带子的上沿溢出去，而标题条上那层洗（<see cref="DetailHero.TopWash"/>）算的是收完的那一块。
+    /// 防止遮罩从带子的上沿溢出。
     /// </summary>
     public double ScrimHeight => DetailHero.ScrimSpan(HeroHeight);
 

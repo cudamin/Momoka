@@ -1,15 +1,8 @@
 using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Documents;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
-using Microsoft.UI.Xaml.Navigation;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
@@ -81,7 +74,7 @@ public sealed partial class DetailPage : Page, IShellContent
             if (_appearanceObserved) ApplyAppearance();
         });
         PrepareShowcase();
-        PrepareStoreTrailerPreferences();
+        StoreTrailer.WatchPreferences();
         PrepareCardLayout();
         PrepareCoverHover();
         PrepareStickyHeader();
@@ -193,7 +186,7 @@ public sealed partial class DetailPage : Page, IShellContent
     /// <para>
     /// 比的是 <c>Body</c> 自己的下沿，不是窗口的下沿 —— 头上还压着标题栏和面包屑那两行。窗口连「带子加尾部」都
     /// 装不下的时候，落在屏里那几条只报不判：带子已经是它里面那一叠量出来的高（见
-    /// <see cref="DetailHero.EpisodeHeight"/>），再没有可让的地方，那是「窗口太矮」而不是版面算错了。
+    /// <see cref="DetailViewModel.HeroHeight"/>），再没有可让的地方，那是「窗口太矮」而不是版面算错了。
     /// </para>
     /// </summary>
     internal (bool Ok, string Detail) FirstScreenRead()
@@ -1230,9 +1223,7 @@ public sealed partial class DetailPage : Page, IShellContent
         // Native Frame navigation callbacks do not inherit AsyncLocal; capture this Frame's gate
         // after Attach resets the prior visit and before Reload starts artwork.
         ViewModel.UseImagePresentation(BrowsePresentation.WaitForImagesAsync(this));
-        ItemMenuAvailability.Attach(this, _session, _actions,
-            listContext: card => ItemCommands.PlayFromHere(ViewModel, card) is { Count: > 0 },
-            header: RefreshMoreVisibility);
+        ItemMenuAvailability.Attach(this, _session, _actions, header: RefreshMoreVisibility);
 
         ViewModel.PropertyChanged += OnViewModelChanged;
         // Attach 的能力通知早于这次订阅；同页重入即使题材未变/详情读取失败，也要收起旧链接。

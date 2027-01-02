@@ -32,8 +32,9 @@ internal static class DetailTrailerMenuTests
 
             var commands = Source("Views/ItemCommands.cs");
             Assert.Contains("Action? trailer = null", commands);
-            Assert.Contains("Text = UiText.Translate(\"预告片\"),", commands);
-            Assert.Contains("AutomationProperties.SetAutomationId(entry, \"DetailTrailerMenuItem\");", commands);
+            Assert.Contains("Entry(UiText.Translate(\"预告片\"), \"DetailTrailerMenuItem\", \"\\uE786\", trailer, canContinue)", commands);
+            Assert.Contains("AutomationProperties.SetAutomationId(entry, id);", commands);
+            Assert.Contains("if (canContinue?.Invoke() != false) invoke();", commands);
             // 菜单是自己搭的，自检抓不到实例就只能翻浮层模板；Show 交回一张。
             Assert.Contains("public static MenuFlyout Show(", commands);
         });

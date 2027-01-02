@@ -207,6 +207,91 @@ internal static class AggregateQueryTests
             Assert.Equal(0, cursor.ConsumedCount);
         });
 
+        Case("聚合分页：首个来源同步重入后，外层仍读取开始时待请求的全部来源", async () =>
+        {
+            var cursor = new AggregateQueryCursor(["a", "b"]);
+            var calls = new List<string>();
+            var page = await cursor.ReadAsync(async (key, _, token) =>
+            {
+                calls.Add("outer:" + key);
+                if (key == "a")
+                    await cursor.ReadAsync((inner, _, _) =>
+                    {
+                        calls.Add("inner:" + inner);
+                        return Task.FromResult(Page(0));
+                    }, token);
+                return Page(1, key);
+            }, CancellationToken.None);
+            Assert.Equal("outer:a,inner:a,inner:b,outer:b", string.Join(',', calls));
+            Assert.Equal("a,b", string.Join(',', page.Result.Items.Select(item => item.Id)));
+            Assert.False(cursor.HasMore);
+        });
+
+        Case("聚合分页：多次复制保留大小写不同的来源、部分失败和已删项，副本独立完成", async () =>
+        {
+            var original = new AggregateQueryCursor(["a", "A", "b", "a", "offline"]);
+            var calls = new List<string>();
+            var first = await original.ReadAsync((key, offset, _) =>
+            {
+                calls.Add($"{key}:{offset}");
+                return key switch
+                {
+                    "a" => Task.FromResult(Page(1, "only")),
+                    "A" => Task.FromResult(Page(7, "1", "2")),
+                    "b" => Task.FromResult(Page(2, "3")),
+                    _ => throw new IOException("offline")
+                };
+            }, CancellationToken.None);
+            Assert.Equal("a:0,A:0,b:0,offline:0", string.Join(',', calls));
+            Assert.Equal("only,1,3,2", string.Join(',', first.Result.Items.Select(item => item.Id)));
+            Assert.Equal(10, first.Result.TotalRecordCount);
+            Assert.Equal("offline", first.Failures.Keys.Single());
+            var snapshot = original.Copy();
+            snapshot.RemoveConsumed("a");
+            snapshot.RemoveConsumed("A");
+            var reading = snapshot.Copy();
+            calls.Clear();
+            var last = await reading.ReadAsync((key, offset, _) =>
+            {
+                calls.Add($"{key}:{offset}");
+                return Task.FromResult(key == "A" ? Page(9) : Page(0, "4"));
+            }, CancellationToken.None);
+            Assert.Equal("A:1,b:1", string.Join(',', calls));
+            Assert.Equal(3, last.Result.TotalRecordCount);
+            Assert.False(reading.HasMore);
+            Assert.Equal(3, reading.ConsumedCount);
+            Assert.True(snapshot.HasMore);
+            Assert.Equal(2, snapshot.ConsumedCount);
+            Assert.True(original.HasMore);
+            Assert.Equal(4, original.ConsumedCount);
+            var untouched = await original.ReadAsync((key, offset, _) =>
+                Task.FromResult(key == "A" ? Page(7, "next") : Page(2, "tail")), CancellationToken.None);
+            Assert.Equal(10, untouched.Result.TotalRecordCount);
+            Assert.Equal(6, original.ConsumedCount);
+            Assert.True(original.HasMore);
+        });
+
+        Case("聚合分页：零来源和读完后再读都不发请求，总数饱和后仍可回退", async () =>
+        {
+            var empty = new AggregateQueryCursor([]).Copy();
+            var none = await empty.ReadAsync((_, _, _) => throw new InvalidOperationException(), CancellationToken.None);
+            Assert.False(empty.HasMore);
+            Assert.Equal(0, none.Result.TotalRecordCount);
+            Assert.Equal(0, none.Failures.Count);
+            var cursor = new AggregateQueryCursor(["a", "b"]).Copy();
+            var full = await cursor.ReadAsync((key, _, _) =>
+                Task.FromResult(Page(int.MaxValue, key)), CancellationToken.None);
+            Assert.Equal(int.MaxValue, full.Result.TotalRecordCount);
+            cursor.RemoveConsumed("a");
+            Assert.True(cursor.HasMore);
+            await cursor.ReadAsync((_, _, _) => Task.FromResult(Page(int.MaxValue)), CancellationToken.None);
+            Assert.False(cursor.HasMore);
+            var again = await cursor.Copy().ReadAsync((_, _, _) => throw new InvalidOperationException(), CancellationToken.None);
+            Assert.Equal(1, again.Result.TotalRecordCount);
+            Assert.Equal(0, again.Result.Items.Count);
+            Assert.Equal(0, again.Failures.Count);
+        });
+
         Test("聚合主页：相同库 ID 按服务器账号保留独立货架，key 可还原原始 ID", () =>
         {
             var first = Scope("a", "user").Bind(new EmbyItem { Id = "same:id", Name = "电影" });

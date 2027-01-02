@@ -86,8 +86,13 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// 「nothing has been asked」 and 「everything has arrived」 must not look the same to the pager.
     /// </summary>
     internal bool HasMore => !IsRecommendedPage && !IsFavoritesPage && !(_request?.IsSearch == true && string.IsNullOrWhiteSpace(_request.SearchTerm))
-        && (UsesQueryCursor ? _cursor?.HasMore ?? true : _total < 0
-            || (IsUpcomingPage ? _upcomingReadCount : _removed.Count > 0 ? _rawReadEnd : WindowEnd) < _total);
+        && (UsesQueryCursor ? _cursor?.HasMore ?? true : _total < 0 || NextPageOffset() < _total);
+
+    // 日期页会去重，删除确认后也可能隐藏服务端仍返回的条目。这两种情况只能按实际读取量翻页。
+    private int NextPageOffset()
+    {
+        return IsUpcomingPage || _removed.Count > 0 ? _rawReadEnd : WindowEnd;
+    }
 
     // ---------------------------------------------------------------- 推荐页（若干排货架）
 
@@ -146,7 +151,6 @@ public sealed partial class LibraryViewModel : PageViewModel
     public Visibility UpcomingLoadingVisibility => Show(UpcomingLoading);
     public Visibility UpcomingErrorVisibility => Show(IsUpcomingPage && !Busy && _pageFailed && !_firstPage);
     private int _upcomingCardWidth = LibraryUpcoming.CardWidth;
-    private int _upcomingReadCount;
 
     private void RefreshUpcomingState() => AnnounceLayout(nameof(UpcomingLoading), nameof(UpcomingLoadingVisibility), nameof(UpcomingErrorVisibility));
 
@@ -168,11 +172,11 @@ public sealed partial class LibraryViewModel : PageViewModel
         if (next == before) return false;
 
         _gridFit = next;
+        // 宽度通知可能同步触发下一轮测量，每张卡都读最新格宽。
         if (IsCardWall)
-            foreach (var card in Cards) card.Resize(next.Cell, refreshImage: false);
-        CardWidth = next.Cell;
-        OnPropertyChanged(nameof(CardMinWidth));
-        if (before.Columns != next.Columns) OnPropertyChanged(nameof(GridColumns));
+            foreach (var card in Cards) card.Resize(CardWidth, refreshImage: false);
+        if (before.Cell != CardWidth) AnnounceLayout(nameof(CardWidth), nameof(RowHeight), nameof(CellWidth));
+        if (before.Columns != _gridFit.Columns) OnPropertyChanged(nameof(GridColumns));
         UpdateSearchGroupMetrics();
         return true;
     }
@@ -186,7 +190,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         foreach (var card in Cards)
         {
-            card.Resize(CardBuildWidth, refreshImage: false);
+            card.Resize(CardWidth, refreshImage: false);
             card.RefreshPosterSize();
         }
     }
@@ -198,10 +202,8 @@ public sealed partial class LibraryViewModel : PageViewModel
         if (_upcomingCardWidth == cardWidth) return;
         _upcomingCardWidth = cardWidth;
         if (!IsUpcomingPage || _images is null) return;
-        var items = Cards.Select(card => card.Item).ToArray();
-        foreach (var card in Cards) card.AbandonPoster();
-        Cards.Clear();
-        foreach (var item in items) Cards.Add(NewCard(item));
+        foreach (var card in Cards) card.Resize(_upcomingCardWidth);
+        // 预览补齐日期或跨过午夜，日期分组和「昨天」仍需核对。
         UpdateUpcomingDays();
     }
 
@@ -213,15 +215,13 @@ public sealed partial class LibraryViewModel : PageViewModel
             return;
         }
         var today = DateOnly.FromDateTime(DateTime.Now);
-        var cards = Cards.ToDictionary(card => card.Item.IdentityKey, StringComparer.Ordinal);
-        var groups = LibraryUpcoming.Group(Cards.Select(card => card.Item));
         var existingDays = UpcomingDays.ToDictionary(day => (day.Date, day.Title, day.CardWidth));
-        var desired = groups.Select(group =>
+        var desired = LibraryUpcoming.ByDate(Cards, card => card.Item).Select(group =>
         {
-            var title = LibraryUpcoming.DateTitle(group.Date, today);
-            var day = existingDays.GetValueOrDefault((group.Date, title, _upcomingCardWidth))
-                ?? new UpcomingDay(group.Date, title, _upcomingCardWidth);
-            day.UpdateCards(group.Items.Select(item => cards[item.IdentityKey]).ToArray());
+            var title = LibraryUpcoming.DateTitle(group.Key, today);
+            var day = existingDays.GetValueOrDefault((group.Key, title, _upcomingCardWidth))
+                ?? new UpcomingDay(group.Key, title, _upcomingCardWidth);
+            UpcomingListDiff.Apply(day.Cards, group.ToArray());
             return day;
         }).ToArray();
         UpcomingListDiff.Apply(UpcomingDays, desired);
@@ -558,9 +558,6 @@ public sealed partial class LibraryViewModel : PageViewModel
         // 搜索页等真的有词要搜时再读（见 OnSearchTextChanged）；普通媒体库页进来就要拿它标封面。
         if (request.IsSearch != true) EnsureMoviePilotSubscriptions();
 
-        // 「海报宽度」那一行设置 2026-09-05 删掉了，宽度回到 CardSize 固定的默认档。
-        CardWidth = Momoka.Infrastructure.CardSize.PosterWidth;
-
         Heading = request.IsSearch ? LibraryRequest.SearchTitle(request.SearchTerm!) : request.Title;
         SearchText = request.SearchTerm ?? "";
         // 空搜索框切到收藏或媒体库时词没变，setter 不会发通知；这几块的显隐必须按新请求重算一次。
@@ -605,8 +602,11 @@ public sealed partial class LibraryViewModel : PageViewModel
     internal bool RestoredFromCache => _restoredFromCache;
 
     /// <summary>Only a complete bounded root can retain its live controls and card state off-tree.</summary>
-    internal bool NavigationReuseEligible => WindowEligible && !_windowNeedsPrefix && _active && _firstPage && IsReady && !Busy && !_pageFailed
-        && Cards.Count <= BrowseSnapshotStore.MaxItemsPerSnapshot && _scope?.IsAvailable == true;
+    internal bool NavigationReuseEligible => _active && ReusableRoot;
+
+    private bool ReusableRoot => WindowEligible && !_windowNeedsPrefix && _firstPage && IsReady && !Busy && !_pageFailed
+        && Cards.Count <= BrowseSnapshotStore.MaxItemsPerSnapshot && _scope is not null
+        && _sourceTokens is [var source] && source.Matches(_scope);
 
     private string NavigationContentKey() => BrowseSnapshotKeys.Library(_sourceTokens, _request!, SortKey,
         SortDescending, _filters, _fnNasFilters, _display, _plexFilters, AlphaPrefix);
@@ -627,11 +627,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     internal bool TryResumeNavigation(LibraryRequest request, ISettingsService settings)
     {
         if (_active || _retainedNavigationKey is null || !ReferenceEquals(request, _request)
-            || !ReferenceEquals(settings, _settings) || !WindowEligible || _windowNeedsPrefix || !_firstPage
-            || !IsReady || Busy || _pageFailed || Cards.Count > BrowseSnapshotStore.MaxItemsPerSnapshot || _scope?.IsAvailable != true
-            || _scope.PermissionRevision != _retainedPermissionRevision
-            || _sourceTokens.Count != 1 || _sourceTokens[0].Key != _scope.Key
-            || !ReferenceEquals(_sourceTokens[0].Owner, _scope.UserStateOwner)
+            || !ReferenceEquals(settings, _settings) || !ReusableRoot
             || _retainedNavigationKey != NavigationContentKey() || _retainedPreferences != NavigationPreferencesKey()) return false;
 
         Resume(reload: false);
@@ -687,10 +683,12 @@ public sealed partial class LibraryViewModel : PageViewModel
     }
 
     /// <summary>Previous total for this query and login, without restoring the cards before the first frame.</summary>
-    internal int? CachedLibraryTotal =>
-        _active && SourcesAvailable && CacheEligible && _snapshotKey is not null && _snapshots is not null
-        && _snapshots.TryGetLibrary(_snapshotKey, _sourceTokens, out var snapshot)
-        && snapshot is { FirstPage: true, Total: >= 0 } ? snapshot.Total : null;
+    internal int? CachedLibraryTotal => CachedSnapshot is { Total: >= 0 } snapshot ? snapshot.Total : null;
+
+    private LibrarySnapshot? CachedSnapshot =>
+        _active && CacheEligible && _snapshotKey is not null && _snapshots is not null
+        && BrowseSnapshotKeys.Current(_sourceTokens, _sources)
+        && _snapshots.TryGetLibrary(_snapshotKey, _sourceTokens, out var snapshot) ? snapshot : null;
 
     /// <summary>
     /// Runs the search page's box. Reloads in place rather than navigating: a new page per search would

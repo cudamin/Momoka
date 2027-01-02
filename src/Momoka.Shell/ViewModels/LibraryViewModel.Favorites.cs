@@ -95,17 +95,15 @@ public sealed partial class LibraryViewModel
         if (!IsFavoritesPage || _images is null) return;
         foreach (var row in FavoriteRows)
         {
-            var cardWidth = LibraryFavorites.WidthFor(row.Wide, width);
+            var cardWidth = LibraryFavorites.WidthFor(row.Wide, _favoritesWidth);
             if (row.CardWidth == cardWidth) continue;
             row.CardWidth = cardWidth;
-            for (var index = 0; index < row.Cards.Count; index++)
+            foreach (var card in row.Cards)
             {
-                var previous = row.Cards[index];
-                var replacement = NewFavoriteCard(previous.Item, row);
-                var cardIndex = Cards.IndexOf(previous);
-                previous.AbandonPoster();
-                row.Cards[index] = replacement;
-                if (cardIndex >= 0) Cards[cardIndex] = replacement;
+                // 预览可能补齐年份和播出状态。宽度通知也可能同步触发新一轮测量。
+                if (!row.Wide && card.PreviewDetailsLoaded)
+                    card.UpdateCaption(LibraryFavorites.Title(card.Item), LibraryFavorites.Subtitle(card.Item));
+                card.Resize(row.CardWidth);
             }
         }
     }

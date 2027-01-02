@@ -533,6 +533,19 @@ internal static class Program
                 {
                     Assert.Equal("OnTileLoading", (string?)image.Attribute("Loading"));
                     Assert.Contains("views:PosterCard.TileSource(", (string?)image.Attribute("Source"));
+                    if (layer == "WideBackground") continue;
+                    var index = images.IndexOf(image);
+                    var flag = layer == "FolderTiles" ? "FolderCollage" : "LibraryWall";
+                    Assert.Equal($"{{x:Bind views:PosterCard.TileSource(Card.{flag}, Card.CollageTile{index}), Mode=OneWay}}",
+                        (string?)image.Attribute("Source"));
+                    Assert.Equal("UniformToFill", (string?)image.Attribute("Stretch"));
+                    Assert.True(image.Parent!.Attribute("Visibility") is null);
+                    if (layer == "FolderTiles")
+                    {
+                        Assert.Equal("Transparent", (string?)image.Parent.Attribute("Background"));
+                        Assert.Equal("{ThemeResource ControlCornerRadius}", (string?)image.Parent.Attribute("CornerRadius"));
+                        Assert.False(image.Parent.Attributes().Any(attribute => attribute.Name.LocalName.StartsWith("Grid.", StringComparison.Ordinal)));
+                    }
                 }
             }
             Assert.Contains("layer ??= (Grid)FindName(name)", source);

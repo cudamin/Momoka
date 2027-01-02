@@ -47,15 +47,8 @@ internal static partial class ItemCommands
                 return;
             }
 
-            var queue = collected.ToArray();
-            if (shuffle)
-                for (var index = queue.Length - 1; index > 0; index--)
-                {
-                    var swap = Random.Shared.Next(index + 1);
-                    (queue[index], queue[swap]) = (queue[swap], queue[index]);
-                }
-
-            await shell.PlayAsync(queue[0], episodes: new UserPlaybackQueue(queue)).ConfigureAwait(true);
+            var queue = UserPlaybackQueue.Create(collected, shuffle);
+            await shell.PlayAsync(queue[0], episodes: queue).ConfigureAwait(true);
         });
 
     /// <summary>读取当前服务器的转换选项，确认后为这张卡片提交一次后台转换任务。</summary>

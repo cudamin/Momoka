@@ -59,7 +59,7 @@ public sealed class SessionPlaybackQueue
                 var item = queue[offset];
                 if (Supports(item) && item.Source is { } scope)
                     _pending.Add(new(++_nextSlot, item, scope)
-                    { Navigation = new UserPlaybackQueue(queue) { CurrentIndex = offset } });
+                    { Navigation = queue.At(offset) });
             }
         }
     }

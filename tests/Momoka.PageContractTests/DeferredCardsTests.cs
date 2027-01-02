@@ -40,6 +40,21 @@ internal static class DeferredCardsTests
             Assert.Equal(1, created, "Contains/IndexOf不能实现其它槽位");
             shelf.Clear();
         }));
+        Test("P3 长剧：从这里播放查询和收集都不提前创建剩余海报", () => Run(fixture =>
+        {
+            var shelf = Shelf(fixture);
+            FillDeferred(shelf, Episodes(fixture, 2000), _ => null);
+            var card = shelf.Cards[1500];
+            Assert.True(shelf.Cards.PlaybackTail(card)!.Any());
+            Assert.Equal(1, shelf.Cards.MaterializedCount);
+            var tail = shelf.Cards.PlaybackTail(card)!.ToArray();
+            Assert.Equal(500, tail.Length);
+            Assert.True(ReferenceEquals(card.Item, tail[0]));
+            Assert.Equal("episode-1999", tail[^1].Id);
+            Assert.Null(shelf.Cards.PlaybackTail(fixture.Card));
+            Assert.Equal(1, shelf.Cards.MaterializedCount);
+            shelf.Clear();
+        }));
         Test("P3 长剧：Clear和重新填充不创建未访问卡且集合引用稳定", () => Run(fixture =>
         {
             var shelf = Shelf(fixture);

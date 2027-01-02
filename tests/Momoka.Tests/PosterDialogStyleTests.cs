@@ -1030,7 +1030,8 @@ internal static class PosterDialogStyleTests
             Assert.Contains("EgPanelMenuPresenterStyle", source);
             Assert.Contains("menu.MenuFlyoutPresenterStyle = presenterStyle", source);
             Assert.Contains("if (row.IsMultiSelect)", source);
-            Assert.Contains("if (canContinue?.Invoke() != false) select?.Invoke(card)?.Invoke();", source);
+            Assert.Contains("Entry(row.Label, \"LibrarySelectItem\", \"\\uE762\", () => select?.Invoke(card)?.Invoke(), canContinue)", source);
+            Assert.Contains("if (canContinue?.Invoke() != false) invoke();", source);
             Assert.Equal(source.Split("new MenuFlyoutItem").Length, source.Split("EgPanelMenuItemStyle").Length);
             Assert.Contains("EgPanelSubMenuItemStyle", source);
             Assert.Contains("submenu.Items.Add(BuildEntry(child, invoke))", source);

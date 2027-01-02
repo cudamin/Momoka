@@ -1,3 +1,4 @@
+using CommunityToolkit.WinUI.Controls;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -71,7 +72,7 @@ internal sealed partial class ShellNavigationProbe
             frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 1040, 880);
-            Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex = 2;
+            Get<Segmented>(page, "SourceTabs").SelectedIndex = 2;
             await LayoutAsync(page);
             await page.SubmitSearchAsync(title);
             var browser = Get<MoviePilotResourceBrowser>(page.MoviePilotResources!, "Browser");
@@ -254,7 +255,7 @@ internal sealed partial class ShellNavigationProbe
             frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 548, 880);
-            Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex = 2;
+            Get<Segmented>(page, "SourceTabs").SelectedIndex = 2;
             await LayoutAsync(page);
             var resources = page.MoviePilotResources!;
             var browser = Get<MoviePilotResourceBrowser>(resources, "Browser");
@@ -402,7 +403,7 @@ internal sealed partial class ShellNavigationProbe
             frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 1040, 800);
-            Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex = 2;
+            Get<Segmented>(page, "SourceTabs").SelectedIndex = 2;
             await LayoutAsync(page);
             var input = Get<AutoSuggestBox>(page, "SearchInput");
             input.Text = "离线资源布局";
@@ -933,7 +934,7 @@ internal sealed partial class ShellNavigationProbe
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 600, 560);
             var input = Get<AutoSuggestBox>(page, "SearchInput");
-            var tabs = Get<SearchSourceTabs>(page, "SourceTabs");
+            var tabs = Get<Segmented>(page, "SourceTabs");
             tabs.SelectedIndex = 1;
             await LayoutAsync(page);
             input.Text = "测试电影";

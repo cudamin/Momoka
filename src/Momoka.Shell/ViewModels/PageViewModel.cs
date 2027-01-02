@@ -186,18 +186,22 @@ public abstract partial class PageViewModel : ObservableObject, IDisposable
     protected CancellationToken BeginLoad(Action<CancellationToken>? beforeNotifications, bool preserveNotice = false)
     {
         var token = _loads.Begin();
+        if (token.IsCancellationRequested) return token;
         beforeNotifications?.Invoke(token);
         if (!IsCurrent(token)) return token;
 
         Busy = true;
         if (!IsCurrent(token)) return token;
         IsReady = false;
-        if (!IsCurrent(token) || preserveNotice) return token;
-        NoticeActionLabel = null;
-        _noticeAction = null;
-        NoticeOpen = false;
-
+        if (!preserveNotice && IsCurrent(token)) ClearNotice(token);
         return token;
+    }
+
+    protected void ClearNotice(CancellationToken token = default)
+    {
+        _noticeAction = null;
+        NoticeActionLabel = null;
+        if (!token.IsCancellationRequested) NoticeOpen = false;
     }
 
     /// <summary>
@@ -226,7 +230,7 @@ public abstract partial class PageViewModel : ObservableObject, IDisposable
     public virtual void Cancel()
     {
         _loads.Cancel();
-        Busy = false;
+        if (!_loads.HasCurrent) Busy = false;
     }
 
     /// <summary>Puts one failure in front of the user, worded for a person rather than a log.</summary>
@@ -262,13 +266,6 @@ public abstract partial class PageViewModel : ObservableObject, IDisposable
 
     /// <summary>页面自己收起提示条（关闭预告时一起收）。</summary>
     internal void DismissNotice() => ClearNotice();
-
-    protected void ClearNotice()
-    {
-        NoticeActionLabel = null;
-        _noticeAction = null;
-        NoticeOpen = false;
-    }
 
     public virtual void Dispose()
     {

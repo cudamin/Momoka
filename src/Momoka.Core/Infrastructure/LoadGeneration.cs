@@ -16,15 +16,26 @@ namespace Momoka.Infrastructure;
 public sealed class LoadGeneration : IDisposable
 {
     private CancellationTokenSource? _current;
+    private bool _disposing;
+
+    public bool HasCurrent => _current is { IsCancellationRequested: false };
 
     /// <summary>这一趟的令牌，同时把上一趟作废。</summary>
     public CancellationToken Begin()
     {
-        _current?.Cancel();
-        _current?.Dispose();
+        // Cancel 同步执行回调。先交接所有权，再取消上一趟，回调中的 Begin 或 Cancel 才能赢过外层。
+        if (_disposing) return new CancellationToken(canceled: true);
+        using var previous = _current;
         _current = new CancellationTokenSource();
-
-        return _current.Token;
+        var token = _current.Token;
+        try { previous?.Cancel(); }
+        catch
+        {
+            // 令牌尚未交给调用者。回调若已另开一趟，不能连新请求也收走。
+            if (IsCurrent(token)) Dispose();
+            throw;
+        }
+        return token;
     }
 
     /// <summary>
@@ -45,8 +56,15 @@ public sealed class LoadGeneration : IDisposable
 
     public void Dispose()
     {
-        _current?.Cancel();
-        _current?.Dispose();
-        _current = null;
+        // 可重开弹窗会在下一次挂载时复用本对象，只有本次释放期间不能开启新请求。
+        if (_disposing) return;
+        _disposing = true;
+        try
+        {
+            using var previous = _current;
+            _current = null;
+            previous?.Cancel();
+        }
+        finally { _disposing = false; }
     }
 }

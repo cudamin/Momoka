@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml.Hosting;
 using Momoka.Playback;
 using Momoka.Shell.ViewModels;
 using System.Numerics;

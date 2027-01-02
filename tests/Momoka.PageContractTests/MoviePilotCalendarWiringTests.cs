@@ -139,7 +139,7 @@ internal static class MoviePilotCalendarWiringTests
         {
             var page = XDocument.Load(Path.Combine(Root(), "src/Momoka.Shell/Views/MoviePilotCalendarPage.xaml"));
             var filters = Named(page, "MediaType");
-            Assert.Equal("SearchSourceTabs", filters.Name.LocalName);
+            Assert.Equal("Segmented", filters.Name.LocalName);
             Assert.Equal("OnMediaTypeChanged", filters.Attribute("SelectionChanged")?.Value);
             var choices = filters.Elements().Where(element => element.Name.LocalName == "SegmentedItem").ToArray();
             Assert.Equal(3, choices.Length);
@@ -149,7 +149,7 @@ internal static class MoviePilotCalendarWiringTests
             {
                 Assert.Equal("{StaticResource EgSegmentedTabsStyle}", tabs.Attribute("Style")?.Value);
                 Assert.Equal("{StaticResource EgSegmentedTabItemStyle}", tabs.Attribute("ItemContainerStyle")?.Value);
-                var resources = tabs.Elements().Single(node => node.Name.LocalName == "SearchSourceTabs.Resources");
+                var resources = tabs.Elements().Single(node => node.Name.LocalName == "Segmented.Resources");
                 Assert.Equal("ms-appx:///Theme/SegmentedTabColors.xaml", resources.Elements().Single().Attribute("Source")?.Value);
                 Assert.True(tabs.Elements().Except([resources]).All(element => element.Name.LocalName == "SegmentedItem" && element.Attribute("Style") is null));
             }

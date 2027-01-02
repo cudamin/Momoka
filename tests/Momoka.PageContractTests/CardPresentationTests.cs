@@ -36,21 +36,46 @@ internal static class CardPresentationTests
             }
             finally { UiText.Language = saved; }
         });
-        Test("原生搜索结果名称：外层导航按钮和两种卡墙容器绑定当前卡片标题", () =>
+        Test("原生搜索结果名称：外层导航按钮和全部卡墙容器绑定当前卡片标题", () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);
             while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) directory = directory.Parent;
             Assert.NotNull(directory);
             var page = XDocument.Load(Path.Combine(directory!.FullName, "src/Momoka.Shell/Views/LibraryPage.xaml"));
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
-            foreach (var key in new[] { "ShelfCardTemplate", "PosterTemplate", "ThumbTemplate" })
+            var wall = page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "CardWall");
+            Assert.Equal("{StaticResource PosterTemplate}", (string?)wall.Attribute("ItemTemplate"));
+            var templates = page.Descendants().Where(element => element.Name.LocalName == "DataTemplate"
+                && element.Elements().Any(root => root.Name.LocalName == "ItemContainer"
+                    && root.Elements().Any(child => child.Name.LocalName == "PosterCard"))).ToArray();
+            Assert.True(templates.Length > 0);
+            var keys = templates.Select(template => (string)template.Attribute(x + "Key")!).ToArray();
+            foreach (var key in keys.Append("ShelfCardTemplate"))
             {
                 var template = page.Descendants().Single(element => (string?)element.Attribute(x + "Key") == key);
                 var root = template.Elements().Single();
                 Assert.True(root.Name.LocalName is "Button" or "ItemContainer");
                 Assert.Equal("{x:Bind Title, Mode=OneWay}", (string?)root.Attribute("AutomationProperties.Name"));
                 Assert.False(root.Attributes().Any(attribute => attribute.Name.LocalName == "Template"));
+                if (key == "ShelfCardTemplate") continue;
+                Assert.Equal("ItemContainer", root.Name.LocalName);
+                var poster = root.Elements().Single(element => element.Name.LocalName == "PosterCard");
+                var name = (string?)root.Attribute(x + "Name");
+                Assert.False(string.IsNullOrWhiteSpace(name));
+                Assert.Equal($"{{Binding IsSelected, ElementName={name}, Mode=OneWay}}", (string?)poster.Attribute("IsSelected"));
+                Assert.Equal("{x:Bind}", (string?)poster.Attribute("Card"));
+                Assert.Equal("{x:Bind CardWidth, Mode=OneWay}", (string?)poster.Attribute("CardWidth"));
+                Assert.Equal("{x:Bind PosterHeight, Mode=OneWay}", (string?)poster.Attribute("PosterHeight"));
+                Assert.Equal("OnCardActionRequested", (string?)poster.Attribute("ActionRequested"));
+                Assert.Equal("OnCardContextRequested", (string?)poster.Attribute("ContextRequested"));
             }
+            var source = File.ReadAllText(Path.Combine(directory.FullName, "src/Momoka.Shell/Views/LibraryPage.xaml.cs"));
+            var apply = source.Split("private void ApplyView()", StringSplitOptions.None)[1].Split("ApplyAlphaResize();")[0];
+            foreach (var role in new[] { "ListTemplate", "TableRowTemplate", "ListLayout", "TableLayout", "PosterTemplate" })
+                Assert.Contains($"Resources[\"{role}\"]", apply);
+            Assert.Contains("CardLayout", apply);
+            Assert.True(keys.SequenceEqual(["PosterTemplate"]), "所有海报墙由同一份卡片模板处理，避免换图时重建整面墙");
+            Assert.DoesNotContain("ThumbTemplate", apply);
         });
         Test("原生结果命名数据：正式CardItem标题覆盖与来源身份原地通知", () => CardImageContext.Run(async () =>
         {
@@ -63,7 +88,9 @@ internal static class CardPresentationTests
             var navigational = new CardItem(new EmbyItem { Id = "navigation", Name = "原名" }, fixture.Images, 170, navigate: () => { });
             var changed = new List<string?>();
             navigational.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
-            navigational.UpdateNavigationText("新展示标题", "");
+            navigational.UpdateCaption("新展示标题", "");
+            navigational.UpdateCaption("新展示标题", "");
+            Assert.Equal(1, changed.Count(name => name == nameof(CardItem.Title)));
             Assert.Equal("新展示标题", navigational.Title);
             Assert.True(changed.Contains(nameof(CardItem.Title)));
             navigational.AbandonPoster();
@@ -231,6 +258,65 @@ internal static class CardPresentationTests
                 plain.AbandonPoster();
             }
         }));
+        Test("封面对齐：不切换设置也能释放旧卡和登记项，通知中创建的新卡从下轮接收", () =>
+        {
+            var saved = Momoka.Infrastructure.CardCaption.LeftAligned;
+            var item = new EmbyItem { Id = "caption", Name = "匿名", Type = EmbyItemType.Movie };
+            CardItem Create() => new(item, null!, 170, navigate: static () => { });
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+            WeakReference Browse()
+            {
+                var first = Create();
+                for (var index = 0; index < 512; index++) Create();
+                return new WeakReference(first);
+            }
+
+            // 不靠更改偏好触发清扫，验证连续浏览释放后的登记量。
+            var cards = (System.Collections.IEnumerable)typeof(CardItem).GetField("CaptionCards",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!;
+            var start = cards.Cast<object>().Count();
+            var expired = Browse();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            Assert.False(expired.IsAlive);
+            Assert.True(cards.Cast<object>().Count() <= start, "旧卡的对齐登记不能按浏览量无限增长");
+
+            var firstCard = Create();
+            var secondCard = Create();
+            CardItem? added = null;
+            var oldChanges = new List<string?>();
+            var newChanges = new List<string?>();
+            firstCard.PropertyChanged += (_, args) => oldChanges.Add(args.PropertyName);
+            secondCard.PropertyChanged += (_, args) =>
+            {
+                oldChanges.Add(args.PropertyName);
+                if (added is not null) return;
+                added = Create();
+                added.PropertyChanged += (_, change) => newChanges.Add(change.PropertyName);
+            };
+            try
+            {
+                var next = saved ? Momoka.Infrastructure.CardCaption.Center : Momoka.Infrastructure.CardCaption.Left;
+                Momoka.Infrastructure.CardCaption.Apply(next);
+                Assert.NotNull(added);
+                Assert.Equal(firstCard.TitleAlignment, added!.TitleAlignment);
+                Assert.True(oldChanges.SequenceEqual(["TitleAlignment", "TextMargin", "TitleAlignment", "TextMargin"]));
+                Assert.Equal(0, newChanges.Count);
+                Momoka.Infrastructure.CardCaption.Apply(next);
+                Assert.Equal(4, oldChanges.Count);
+                Momoka.Infrastructure.CardCaption.Apply(saved ? Momoka.Infrastructure.CardCaption.Left : Momoka.Infrastructure.CardCaption.Center);
+                Assert.Equal(8, oldChanges.Count);
+                Assert.True(newChanges.SequenceEqual(["TitleAlignment", "TextMargin"]));
+            }
+            finally
+            {
+                Momoka.Infrastructure.CardCaption.Apply(saved ? Momoka.Infrastructure.CardCaption.Left : Momoka.Infrastructure.CardCaption.Center);
+                GC.KeepAlive(firstCard);
+                GC.KeepAlive(secondCard);
+                GC.KeepAlive(added);
+            }
+        });
         Test("媒体订阅卡标题固定居中", () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);

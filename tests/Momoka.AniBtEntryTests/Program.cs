@@ -124,8 +124,12 @@ internal static class Program
             MenuFlyout.ShownForFixture = _ => f.Actions.SetMoviePilot(false);
             try
             {
-                ItemCommands.Show(f.Session, f.Actions, f.Owner, f.Card, position: null);
+                var menu = ItemCommands.Show(f.Session, f.Actions, f.Owner, f.Card, position: null);
+                Assert.False(menu.OpenForFixture);
                 Assert.Equal(0, f.SourceListeners);
+                Assert.Equal((0, 0, 0), (f.PermissionListeners, f.Actions.QueueListeners, f.Actions.AvailabilityListeners),
+                    "同步关闭之后不能再收到权限、播放队列或连接变更");
+                Assert.Equal(0, f.Transport.Reads + f.Transport.Writes);
             }
             finally { MenuFlyout.ShownForFixture = null; }
             return Task.CompletedTask;
@@ -216,6 +220,73 @@ internal static class Program
             Assert.True(f.HasScrape(f.Build()));
             return Task.CompletedTask;
         });
+        Case("连接能力未变无需再取播放列表和多选，队列与权限变化仍重读", async () =>
+        {
+            using var f = new EntryFixture(_root, knownAnime: true);
+            var lists = 0;
+            var selections = 0;
+            var menu = ItemCommands.Show(f.Session, f.Actions, f.Owner, f.Card, null,
+                playFromHere: card => { lists++; return [card.Item]; },
+                select: _ => { selections++; return () => { }; });
+            var original = menu.Items.ToArray();
+            f.Actions.SetMoviePilot(true);
+            f.Actions.SetAniBt(true);
+            Assert.True(menu.Items.SequenceEqual(original));
+            Assert.Equal((1, 1), (lists, selections));
+            f.Actions.QueueChanged();
+            f.Session.NotifyPermissionsChanged(f.B);
+            await SynchronizationContextIdle();
+            Assert.Equal((2, 2), (lists, selections));
+            f.Session.NotifyPermissionsChanged(f.A);
+            await SynchronizationContextIdle();
+            Assert.Equal((3, 3), (lists, selections));
+            Assert.True(menu.OpenForFixture);
+            menu.Hide();
+            Assert.Equal(0, f.Transport.Reads + f.Transport.Writes + f.Transport.Unexpected);
+        });
+        Case("整理子项单独增减时原地补全或关闭，失效项不可调用", () =>
+        {
+            using var f = new EntryFixture(_root, knownAnime: true);
+            var menu = f.Show();
+            Assert.False(menu.Items.Any(item => item.Tag is ItemCommand.MoviePilotMediaManagement));
+            f.Actions.SetManagement(true, false);
+            Assert.True(menu.OpenForFixture);
+            Assert.Equal(4, menu.Items.OfType<MenuFlyoutSubItem>()
+                .Single(item => item.Tag is ItemCommand.MoviePilotMediaManagement).Items.Count);
+            Assert.False(EntryFixture.Reorganize(menu).Items.Any(item => item.Tag is ItemCommand.MoviePilotSmartReorganize));
+            f.Actions.SetManagement(true, true);
+            var group = EntryFixture.Reorganize(menu);
+            Assert.True(group.Items.Any(item => item.Tag is ItemCommand.MoviePilotSmartReorganize));
+            f.Actions.SetManagement(true, true);
+            Assert.True(menu.OpenForFixture && ReferenceEquals(group, EntryFixture.Reorganize(menu)));
+            f.Actions.SetManagement(true, false);
+            Assert.False(menu.OpenForFixture);
+            EntryFixture.ClickSearch(menu, ItemCommand.AniBtVersions);
+            Assert.Equal(0, f.Actions.AniBtSearches);
+            Assert.Equal(0, f.Transport.Reads + f.Transport.Writes + f.Transport.Unexpected);
+            return Task.CompletedTask;
+        });
+        Case("动画补读只更新分组，不重新读取播放列表和多选", async () =>
+        {
+            using var f = new EntryFixture(_root, knownAnime: false);
+            var lists = 0;
+            var selections = 0;
+            var menu = ItemCommands.Show(f.Session, f.Actions, f.Owner, f.Card, null,
+                playFromHere: card => { lists++; return [card.Item]; },
+                select: _ => { selections++; return () => { }; });
+            await f.Transport.Started.Task;
+            var group = EntryFixture.Reorganize(menu);
+            f.Transport.Release();
+            await SynchronizationContextIdle();
+            f.Actions.SetMoviePilot(true);
+            Assert.True(menu.OpenForFixture && ReferenceEquals(group, EntryFixture.Reorganize(menu)));
+            EntryFixture.ClickSearch(menu, ItemCommand.AniBtVersions);
+            Assert.Equal(1, f.Actions.AniBtSearches);
+            Assert.Equal((1, 1), (lists, selections));
+            Assert.Equal(1, f.Transport.Reads);
+            Assert.Equal(0, f.Transport.Writes + f.Transport.Unexpected);
+            menu.Hide();
+        });
         Case("菜单中 AniBT 开启原地补回子项且 MoviePilot 操作保持", () =>
         {
             using var f = new EntryFixture(_root);
@@ -229,6 +300,45 @@ internal static class Program
             EntryFixture.ClickSearch(menu, ItemCommand.MoviePilotVersions);
             Assert.Equal(1, f.Actions.MoviePilotSearches);
             menu.Hide();
+            return Task.CompletedTask;
+        });
+        Case("开始显示与收到打开事件之间切换来源，暂时没有识别行也拒绝原菜单", async () =>
+        {
+            using var f = new EntryFixture(_root, knownAnime: false);
+            f.Card.Item.Type = EmbyItemType.Movie;
+            MenuFlyout.ShownForFixture = _ => f.Select(f.B);
+            try
+            {
+                var menu = ItemCommands.Show(f.Session, f.Actions, f.Owner, f.Card, null);
+                var stillOpen = menu.OpenForFixture;
+                if (stillOpen) menu.Hide();
+                f.Transport.Release();
+                await SynchronizationContextIdle();
+                Assert.False(stillOpen);
+                Assert.Equal(0, f.SourceListeners);
+                Assert.Equal(0, f.Actions.QueueListeners);
+            }
+            finally { MenuFlyout.ShownForFixture = null; }
+        });
+        Case("打开菜单后才连上 MP，来源切换再切回也不恢复旧识别权限", () =>
+        {
+            using var f = new EntryFixture(_root);
+            f.Actions.SetMoviePilot(false);
+            var held = new Queue<Action>();
+            f.Owner.DispatcherQueue.EnqueueForFixture = action => { held.Enqueue(action); return true; };
+            var menu = f.Show();
+            Assert.False(f.HasScrape(menu));
+            f.Actions.SetMoviePilot(true);
+            var row = EntryFixture.Scrape(menu);
+            f.Select(f.B);
+            f.Select(f.A);
+            row.ClickForFixture();
+            Assert.Equal(0, f.Actions.Scrapes);
+            while (held.TryDequeue(out var action)) action();
+            Assert.False(menu.OpenForFixture);
+            Assert.Equal(1, menu.HideCountForFixture);
+            Assert.Equal(0, f.SourceListeners);
+            Assert.Equal(0, f.Transport.Reads + f.Transport.Writes);
             return Task.CompletedTask;
         });
         Case("非当前来源直接旧命令拒绝", () =>
@@ -278,6 +388,30 @@ internal static class Program
             Assert.Equal(1, menu.HideCountForFixture);
             Assert.Equal(0, f.SourceListeners);
             return Task.CompletedTask;
+        });
+        Case("更多菜单反复开关和断线恢复，每个活动菜单只持有一份监听", () =>
+        {
+            using var f = new EntryFixture(_root);
+            for (var i = 0; i < 12; i++)
+            {
+                var menu = f.Show();
+                Assert.True(menu.OpenForFixture);
+                Assert.Equal((1, 1, 1, 1), Listeners());
+                var stale = EntryFixture.Scrape(menu);
+                if (i % 2 == 0) f.Actions.SetMoviePilot(false);
+                else menu.Hide();
+                Assert.False(menu.OpenForFixture);
+                Assert.Equal((0, 0, 0, 0), Listeners());
+                f.Actions.SetMoviePilot(true);
+                stale.ClickForFixture();
+                Assert.Equal(0, f.Actions.Scrapes);
+                Assert.Equal(1, menu.HideCountForFixture);
+            }
+            Assert.Equal(0, f.Transport.Reads + f.Transport.Writes);
+            return Task.CompletedTask;
+
+            (int, int, int, int) Listeners() =>
+                (f.SourceListeners, f.PermissionListeners, f.Actions.QueueListeners, f.Actions.AvailabilityListeners);
         });
         Case("菜单正常关闭不泄漏来源监听", () =>
         {
@@ -393,6 +527,29 @@ internal static class Program
             Assert.True(menu.Items.OfType<MenuFlyoutSubItem>().Any(row => row.Tag is ItemCommand.MoviePilotVersions));
             Assert.Equal(1, f.Transport.Reads);
         });
+        foreach (var update in new[] { "queue", "availability", "permission" })
+            Case("菜单补读类型后" + update + "重排不丢失版本搜索、不误收起、不重读", async () =>
+            {
+                using var f = new EntryFixture(_root, knownAnime: false);
+                var menu = f.Show();
+                var unaffected = menu.Items.First(row => row.Tag is ItemCommand.RefreshMetadata);
+                await f.Transport.Started.Task;
+                f.Transport.Release();
+                await SynchronizationContextIdle();
+                Assert.True(menu.Items.Contains(unaffected), "补读动画类型不替换无关菜单行");
+                Assert.NotNull(EntryFixture.Search(menu));
+                if (update == "queue") f.Actions.QueueChanged();
+                if (update == "availability") f.Actions.SetMoviePilot(true);
+                if (update == "permission") f.Session.NotifyPermissionsChanged(f.A);
+                await SynchronizationContextIdle();
+                Assert.True(menu.OpenForFixture, "未失权时不能误关菜单");
+                EntryFixture.ClickSearch(menu, ItemCommand.AniBtVersions);
+                Assert.Equal(1, f.Actions.AniBtSearches);
+                Assert.True(f.Card.Item.Genres.Count == 0);
+                Assert.Equal(1, f.Transport.Reads);
+                Assert.Equal(0, f.Transport.Writes + f.Transport.Unexpected);
+                menu.Hide();
+            });
         foreach (var change in new[] { "switch", "revoke", "close", "disconnect" })
             Case("动画GET期间" + change + "迟到不复活入口", async () =>
             {

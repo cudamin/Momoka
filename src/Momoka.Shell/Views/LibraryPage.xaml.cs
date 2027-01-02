@@ -1,12 +1,6 @@
+using CommunityToolkit.WinUI.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Navigation;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
@@ -699,8 +693,7 @@ public sealed partial class LibraryPage : Page, IShellContent, IConnectedPosterP
             services.GetRequiredService<EmbyImageStore>(),
             _capabilities, _moviePilot);
         ItemMenuAvailability.Attach(this, _session, _actions,
-            canSelect: card => SelectionCallback()(card) is not null,
-            listContext: card => ItemCommands.PlayFromHere(ViewModel, card) is { Count: > 0 });
+            canSelect: card => SelectionCallback()(card) is not null);
         // 在子控件进入可视树之前确定顺序，避免 Loaded 中拆装按钮打断其菜单事件与焦点。
         if (ViewModel.UsesNativeLayout && !request.IsSearch) ReorderFnNasToolbar();
 
@@ -913,7 +906,7 @@ public sealed partial class LibraryPage : Page, IShellContent, IConnectedPosterP
         var clip = (RectangleGeometry)LibraryLoadingPosters.Clip;
         if (clip.Rect != bounds) clip.Rect = bounds;
         var width = ViewModel.CellWidth;
-        var height = LibraryCardMetrics.Height(ViewModel.View, ViewModel.CardBuildWidth, ViewModel.Section, ViewModel.IndexKind);
+        var height = LibraryCardMetrics.Height(ViewModel.View, ViewModel.CardWidth, ViewModel.Section, ViewModel.IndexKind);
         var columnPitch = width + CardLayout.MinColumnSpacing;
         var artWidth = Math.Max(1, width - 2 * artInset);
         var template = (DataTemplate)Resources["LibraryLoadingPosterTemplate"];
@@ -1732,11 +1725,11 @@ public sealed partial class LibraryPage : Page, IShellContent, IConnectedPosterP
     }
 
     // 普通库不创建搜索专用的分段控件和模板。等五项构造完再接线，跳过初始 SelectionChanged。
-    private SearchSourceTabs EnsureSourceTabs()
+    private Segmented EnsureSourceTabs()
     {
         var tabs = SourceTabs;
         if (tabs is not null) return tabs;
-        tabs = FindName(nameof(SourceTabs)) as SearchSourceTabs;
+        tabs = FindName(nameof(SourceTabs)) as Segmented;
         if (tabs is null) throw new InvalidOperationException("搜索来源栏未能按需创建");
         tabs.SelectionChanged += OnSourceChanged;
 
@@ -1765,7 +1758,7 @@ public sealed partial class LibraryPage : Page, IShellContent, IConnectedPosterP
     }
 
     /// <summary>接上「来源标签落定」这一耳朵；每次导航重接一次，不叠监听。</summary>
-    private void WatchSourcePin(SearchSourceTabs tabs)
+    private void WatchSourcePin(Segmented tabs)
     {
         tabs.LayoutUpdated -= TrackSourcePin;
         tabs.LayoutUpdated += TrackSourcePin;
@@ -2135,22 +2128,12 @@ public sealed partial class LibraryPage : Page, IShellContent, IConnectedPosterP
         //
         // 从前这两页有一个专属模板与专属版面（写死 170×72 的文字格）。把它们去掉不只是删旧代码：换页时
         // 换模板换版面会让 ItemsView 把整面墙重新实现一遍，而「临时换一份版面」正是 2026-10-18 那次
-        // 格子宽度错乱（模型 342、屏上 422）的来源。现在四种视图之外的页共用同一份模板与版面，
-        // 换页不再动它们，那条路径就不存在了。
-        CardWall.ItemTemplate = ViewModel.View switch
+        // 格子宽度错乱（模型 342、屏上 422）的来源。只有列表和表格需要改用整行模板和版面。
+        (CardWall.ItemTemplate, CardWall.Layout) = ViewModel.View switch
         {
-            LibraryView.Thumb or LibraryView.ThumbCard or LibraryView.Banner or LibraryView.Disc or LibraryView.Logo =>
-                (DataTemplate)Resources["ThumbTemplate"],
-            LibraryView.List => (DataTemplate)Resources["ListTemplate"],
-            LibraryView.Table => (DataTemplate)Resources["TableRowTemplate"],
-            _ => (DataTemplate)Resources["PosterTemplate"]
-        };
-
-        CardWall.Layout = ViewModel.View switch
-        {
-            LibraryView.List => (Layout)Resources["ListLayout"],
-            LibraryView.Table => (Layout)Resources["TableLayout"],
-            _ => CardLayout
+            LibraryView.List => ((DataTemplate)Resources["ListTemplate"], (Layout)Resources["ListLayout"]),
+            LibraryView.Table => ((DataTemplate)Resources["TableRowTemplate"], (Layout)Resources["TableLayout"]),
+            _ => ((DataTemplate)Resources["PosterTemplate"], CardLayout)
         };
 
         // 卡片与格子共用 VM 给出的实际宽度；文件夹页保留整行居中，其余页从左排。

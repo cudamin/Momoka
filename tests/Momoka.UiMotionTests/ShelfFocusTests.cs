@@ -9,6 +9,27 @@ internal static class ShelfFocusTests
 {
     internal static void Register()
     {
+        Test("暖返回仅修复已排版但视口被清零的横排，不改滚动位置和焦点", () =>
+        {
+            var shelf = new ShelfFocusFixture();
+            shelf.ReplaceItems(12);
+            var scroll = shelf.Scroller;
+            scroll.HorizontalOffset = 260;
+            shelf.Load();
+            Assert.Equal(0, scroll.Arranges);
+            shelf.Unload();
+            shelf.XamlRoot = new();
+            scroll.ViewportWidth = 0;
+            shelf.Load();
+            Assert.Equal(1, scroll.Arranges);
+            Assert.Equal(260d, scroll.HorizontalOffset);
+            Assert.Equal(0, scroll.LastRequest);
+            Assert.Equal(-1, shelf.Pending);
+            scroll.ActualWidth = 0;
+            shelf.Load();
+            Assert.Equal(1, scroll.Arranges);
+        });
+
         Test("持续拒绝焦点只投递一次，等待下一次布局恢复", () =>
         {
             var (shelf, target) = Create();

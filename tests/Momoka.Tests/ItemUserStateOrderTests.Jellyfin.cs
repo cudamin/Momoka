@@ -77,6 +77,35 @@ internal static partial class ItemUserStateOrderTests
             Assert.Equal(0, f.Handler.Requests.Count);
         });
 
+        Case("Jellyfin 菜单流程：展开季前冻结点击时货架，异步返回不混用其他网格", async () =>
+        {
+            await using var f = new JellyfinMenuFlowFixture();
+            var season = f.Card(f.Item("season", EmbyItemType.Season));
+            var other = f.Card(f.Item("other", EmbyItemType.Movie));
+            var shelf = new List<EmbyItem> { season.Item, f.Item("old", EmbyItemType.Movie) };
+            var menu = f.OpenMenu(season, [season, other], playFromHere: _ => shelf.Select(item => item));
+            shelf[1] = f.Item("clicked", EmbyItemType.Movie);
+            Row(menu, ItemCommand.PlayAllFromHere).ClickForFixture();
+            await Wait(() => f.Handler.Requests.Count == 1, "未读取季");
+            shelf[1] = f.Item("late", EmbyItemType.Movie);
+            f.Handler.Requests.Single().FinishJson(ItemsJson(EpisodeJson("e1", "第一集", 1, false, "2026-01-01T00:00:00Z")));
+            await Wait(() => f.Shell.Plays.Count == 1, "季播放队列未交接");
+            Assert.Equal("e1,clicked", Ids(f.Shell.Plays.Single().Episodes));
+            Assert.Equal(1, f.Handler.Requests.Count);
+        });
+        foreach (var empty in new[] { true, false })
+            Case($"Jellyfin 菜单流程：仅缺少货架时回退网格，显式空货架={empty}", async () =>
+            {
+                await using var f = new JellyfinMenuFlowFixture();
+                var movie = f.Card(f.Item("movie", EmbyItemType.Movie));
+                var after = f.Card(f.Item("after", EmbyItemType.Movie));
+                var menu = f.OpenMenu(movie, [movie, after], playFromHere: _ => empty ? [] : null);
+                Row(menu, ItemCommand.PlayAllFromHere).ClickForFixture();
+                await Wait(() => f.Shell.Plays.Count == 1, "电影播放队列未交接");
+                Assert.Equal(empty ? "movie" : "movie,after", Ids(f.Shell.Plays.Single().Episodes));
+                Assert.Equal(0, f.Handler.Requests.Count);
+            });
+
         Case("Jellyfin 菜单流程：季卡从这里开始播放展开单集并按播出顺序从未看那一集起播", async () =>
         {
             await using var f = new JellyfinMenuFlowFixture();
@@ -791,7 +820,7 @@ internal sealed class JellyfinMenuFlowFixture : IAsyncDisposable
 
     /// <summary>模拟 LibraryPage 的上下文菜单请求：PosterCard → 真实 MenuFlyout。</summary>
     public MenuFlyout OpenMenu(CardItem card, IReadOnlyList<CardItem>? visible = null, Action<CardItem>? select = null,
-        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null)
+        Func<CardItem, IEnumerable<EmbyItem>?>? playFromHere = null)
     {
         var poster = new PosterCard { Card = card };
         MenuFlyout? shown = null;

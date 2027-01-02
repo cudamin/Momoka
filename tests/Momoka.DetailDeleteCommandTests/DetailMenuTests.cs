@@ -8,6 +8,23 @@ internal static class DetailMenuTests
 {
     internal static void Register()
     {
+        Test("详情更多：禁用 MoviePilot 后旧菜单命令不能越过入口，媒体删除仍单独确认", () =>
+        {
+            using var fixture = new DeleteFixture(MediaServerKind.Emby);
+            fixture.Actions.Permissions = new(IsAdministrator: true, CanDeleteContent: true);
+            fixture.Dialogs.ConfirmResult = Microsoft.UI.Xaml.Controls.ContentDialogResult.None;
+            foreach (var command in Enum.GetValues<ItemCommand>().Where(command =>
+                command.ToString().StartsWith("MoviePilot", StringComparison.Ordinal)
+                || command is ItemCommand.AniBtScrape or ItemCommand.AniBtVersions))
+                fixture.More(command);
+            Assert.Equal(0, fixture.Dialogs.Confirmations.Count);
+            fixture.More(ItemCommand.Delete);
+            fixture.Context.Drain();
+            Assert.Equal("删除", fixture.Dialogs.Confirmations.Single().PrimaryButtonText);
+            Assert.Equal(0, fixture.Transport.Requests.Count);
+            Assert.Equal(0, fixture.Actions.Plays);
+        });
+
         Test("详情更多：电影与单集重开保留从头开始，不保存设置或发起播放", () =>
         {
             using var fixture = new DeleteFixture();

@@ -54,6 +54,102 @@ internal static class HomeLibraryCoverLifecycleTests
             library.AbandonPoster();
         });
 
+        Case("订阅库封面在取消旧合成图时换预设，只留下最后一次交图", async () =>
+        {
+            await using var fixture = new CardImageFixture();
+            var pending = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var reads = 0;
+            CancellationToken token = default;
+            var card = new CardItem(fixture.Item, fixture.Images, 208, wide: true, navigate: () => { }, fetchPoster: stop =>
+            {
+                reads++;
+                token = stop;
+                return pending.Task;
+            });
+            var load = card.EnsurePosterAsync(Task.CompletedTask);
+            BitmapImage[] latest = [new() { FixtureImage = "latest" }];
+            using var registration = token.Register(() => card.ApplyHomeLibraryCoverImages(HomeLibraryCoverPresets.Stack, latest));
+            try
+            {
+                card.ApplyHomeLibraryCoverImages(HomeLibraryCoverPresets.Wall, [new() { FixtureImage = "old" }]);
+                pending.SetResult("late"u8.ToArray());
+                await load;
+                Assert.True(token.IsCancellationRequested);
+                Assert.Equal(HomeLibraryCoverPresets.Stack, card.HomeLibraryCoverPreset);
+                Assert.True(latest.SequenceEqual(card.HomeLibraryCoverImages));
+                Assert.Null(card.Poster);
+                card.AbandonPoster();
+                await card.EnsurePosterAsync(Task.CompletedTask);
+                Assert.Equal(1, reads, "弃卡丢图后仍不能回到合成图路径");
+                Assert.Equal(0, fixture.Handler.Count);
+            }
+            finally
+            {
+                pending.TrySetCanceled();
+                card.AbandonPoster();
+            }
+        });
+
+        Case("首页库覆盖封面：换图一次发布完整快照，回收释放显示列表，重挂不泄漏调用方修改", async () =>
+        {
+            await using var fixture = new CardImageFixture();
+            var card = NavigationCard(fixture, () => throw new InvalidOperationException("禁止重读"));
+            BitmapImage first = new() { FixtureImage = "first" };
+            BitmapImage second = new() { FixtureImage = "second" };
+            try
+            {
+                card.ApplyHomeLibraryCoverImages(HomeLibraryCoverPresets.Wall, [first]);
+                var displayed = card.HomeLibraryCoverImages;
+                List<string[]> frames = [];
+                card.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(CardItem.HomeLibraryCoverImages))
+                        frames.Add(card.HomeLibraryCoverImages.Select(image => image.FixtureImage).ToArray());
+                };
+                BitmapImage[] next = [second, first];
+                card.ApplyHomeLibraryCoverImages(HomeLibraryCoverPresets.Wall, next);
+                card.ApplyHomeLibraryCoverImages(HomeLibraryCoverPresets.Wall, next);
+                Assert.Equal(1, frames.Count, "同组重复交图不重画，换图也不能先画空帧");
+                Assert.True(frames.Single().SequenceEqual(["second", "first"]));
+                next[0] = first;
+                card.ReleaseHomeLibraryCover();
+                Assert.Equal(0, displayed.Count);
+                await card.EnsurePosterAsync(Task.CompletedTask);
+                Assert.True(ReferenceEquals(displayed, card.HomeLibraryCoverImages));
+                Assert.True(card.HomeLibraryCoverImages.SequenceEqual([second, first]));
+                Assert.Equal(0, fixture.Handler.Count);
+            }
+            finally { card.AbandonPoster(); }
+        });
+
+        Case("首页库覆盖封面：记住服务器缺图，换组以后重新判定，交图期间不发请求", async () =>
+        {
+            await using var fixture = new CardImageFixture();
+            var card = fixture.Card;
+            ArtworkRef[] artwork = [new("a", "Primary", "1"), new("b", "Primary", "2")];
+            card.ApplyHomeLibraryCover(HomeLibraryCoverPresets.Stack, artwork);
+            var load = card.EnsurePosterAsync(Task.CompletedTask);
+            (await fixture.Handler.AtAsync(0)).Missing();
+            (await fixture.Handler.AtAsync(1)).Complete("b");
+            await load;
+            Assert.Equal("b", card.HomeLibraryCoverImages.Single().FixtureImage);
+            card.ReleaseHomeLibraryCover();
+            await card.EnsurePosterAsync(Task.CompletedTask);
+            Assert.Equal("b", card.HomeLibraryCoverImages.Single().FixtureImage);
+            Assert.Equal(2, fixture.Handler.Count);
+            card.ApplyHomeLibraryCoverImages(HomeLibraryCoverPresets.Stack, []);
+            await card.EnsurePosterAsync(Task.CompletedTask);
+            Assert.Equal(0, card.HomeLibraryCoverImages.Count);
+            Assert.Equal(2, fixture.Handler.Count);
+            card.ReleaseHomeLibraryCover();
+            card.ApplyHomeLibraryCover(HomeLibraryCoverPresets.Stack, [new("a", "Primary", "changed")]);
+            var retry = card.EnsurePosterAsync(Task.CompletedTask);
+            (await fixture.Handler.AtAsync(2)).Complete("new");
+            await retry;
+            Assert.Equal("new", card.HomeLibraryCoverImages.Single().FixtureImage);
+            Assert.Equal(3, fixture.Handler.Count);
+        });
+
         foreach (var transition in new[] { "暂离树", "换容器", "离屏换宽", "主页保留后重入" })
             Case("订阅库覆盖封面：" + transition + "后恢复原海报且不重读图片", async () =>
             {
