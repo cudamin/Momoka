@@ -40,6 +40,23 @@ class SourceSizeTests(unittest.TestCase):
         self.assertIn("侧栏 200/200、详情图片 152/152", report)
         self.assertIn("独立朴素参照核对 84 组输入", report)
 
+    def test_followup_rounds_keep_separate_scope_and_unresolved_results(self):
+        import re
+        report = (ROOT / "docs/产品精简实验.md").read_text(encoding="utf-8")
+        chapter = report.split("## 第 25 至 32 轮对账\n", 1)[1].split("\n## ", 1)[0]
+        rows = re.findall(r"(?m)^\| (\d+) \| `([0-9a-f]{8})` \| ([-+]?\d+) \|", chapter)
+        self.assertEqual(list(range(25, 33)), [int(number) for number, _, _ in rows])
+        self.assertEqual(8, len({commit for _, commit, _ in rows}))
+        original, earlier = map(int, re.search(r"\| 产品 \| (\d+) \| \d+ \| (\d+) \|", report).groups())
+        for label in ("产品", "测试", "探针", "工具"):
+            self.assertRegex(chapter, rf"(?m)^\| {label} \| \d+ \| \d+ \|$")
+        current = int(re.search(r"\| 产品 \| (\d+) \|", chapter)[1])
+        self.assertEqual(current, earlier + sum(int(net) for _, _, net in rows))
+        self.assertIn(f"累计净减 {original - current} 行", chapter)
+        self.assertIn(f"还差 {current - original // 2:,} 行", chapter)
+        for evidence in ("86/87", "8/8", "首次未命中原因未证实", "49 次合计", "未计为清理完成"):
+            self.assertIn(evidence, chapter)
+
     def test_disjoint_categories_include_shipped_scripts_and_test_tools(self):
         names = {
             "src/Momoka.Core/Playback/Probe.cs": "product",
