@@ -258,6 +258,65 @@ internal static class CardPresentationTests
                 plain.AbandonPoster();
             }
         }));
+        Test("封面对齐：不切换设置也能释放旧卡和登记项，通知中创建的新卡从下轮接收", () =>
+        {
+            var saved = Momoka.Infrastructure.CardCaption.LeftAligned;
+            var item = new EmbyItem { Id = "caption", Name = "匿名", Type = EmbyItemType.Movie };
+            CardItem Create() => new(item, null!, 170, navigate: static () => { });
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+            WeakReference Browse()
+            {
+                var first = Create();
+                for (var index = 0; index < 512; index++) Create();
+                return new WeakReference(first);
+            }
+
+            // 不靠更改偏好触发清扫，验证连续浏览释放后的登记量。
+            var cards = (System.Collections.IEnumerable)typeof(CardItem).GetField("CaptionCards",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!;
+            var start = cards.Cast<object>().Count();
+            var expired = Browse();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            Assert.False(expired.IsAlive);
+            Assert.True(cards.Cast<object>().Count() <= start, "旧卡的对齐登记不能按浏览量无限增长");
+
+            var firstCard = Create();
+            var secondCard = Create();
+            CardItem? added = null;
+            var oldChanges = new List<string?>();
+            var newChanges = new List<string?>();
+            firstCard.PropertyChanged += (_, args) => oldChanges.Add(args.PropertyName);
+            secondCard.PropertyChanged += (_, args) =>
+            {
+                oldChanges.Add(args.PropertyName);
+                if (added is not null) return;
+                added = Create();
+                added.PropertyChanged += (_, change) => newChanges.Add(change.PropertyName);
+            };
+            try
+            {
+                var next = saved ? Momoka.Infrastructure.CardCaption.Center : Momoka.Infrastructure.CardCaption.Left;
+                Momoka.Infrastructure.CardCaption.Apply(next);
+                Assert.NotNull(added);
+                Assert.Equal(firstCard.TitleAlignment, added!.TitleAlignment);
+                Assert.True(oldChanges.SequenceEqual(["TitleAlignment", "TextMargin", "TitleAlignment", "TextMargin"]));
+                Assert.Equal(0, newChanges.Count);
+                Momoka.Infrastructure.CardCaption.Apply(next);
+                Assert.Equal(4, oldChanges.Count);
+                Momoka.Infrastructure.CardCaption.Apply(saved ? Momoka.Infrastructure.CardCaption.Left : Momoka.Infrastructure.CardCaption.Center);
+                Assert.Equal(8, oldChanges.Count);
+                Assert.True(newChanges.SequenceEqual(["TitleAlignment", "TextMargin"]));
+            }
+            finally
+            {
+                Momoka.Infrastructure.CardCaption.Apply(saved ? Momoka.Infrastructure.CardCaption.Left : Momoka.Infrastructure.CardCaption.Center);
+                GC.KeepAlive(firstCard);
+                GC.KeepAlive(secondCard);
+                GC.KeepAlive(added);
+            }
+        });
         Test("媒体订阅卡标题固定居中", () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);

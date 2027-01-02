@@ -39,9 +39,9 @@ public sealed partial class CardItem : INotifyPropertyChanged
 
     /// <summary>
     /// 封面文字对齐是全应用一档（设置 → 界面 → 「封面文字对齐」）：改了以后屏上的卡片各自换排法，不等下一次
-    /// 重建。弱引用只为这一声广播服务 —— 卡片本来就跟着页面生灭，订阅、退订都不该成为页面寿命的另一本账。
+    /// 重建。弱表随卡片回收登记项，即使用户从不切换文字对齐也不会积累每张旧卡的弱引用。
     /// </summary>
-    private static readonly List<WeakReference<CardItem>> CaptionCards = [];
+    private static readonly ConditionalWeakTable<CardItem, object> CaptionCards = new();
     private UserStateGroup _userState;
 
     static CardItem()
@@ -411,7 +411,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
             : [.. tableFields.Select(field => new CardCell(
                 LibraryCardText.Cell(item, field), LibraryTableColumns.WidthOf(field)))];
 
-        lock (CaptionCards) CaptionCards.Add(new WeakReference<CardItem>(this));
+        CaptionCards.Add(this, this);
     }
 
     /// <summary>表格视图这一行的每一格；别的视图是空数组。</summary>
@@ -601,16 +601,8 @@ public sealed partial class CardItem : INotifyPropertyChanged
 
     private static void RefreshCaptionLayouts()
     {
-        var live = new List<CardItem>();
-        lock (CaptionCards)
-        {
-            for (var index = CaptionCards.Count - 1; index >= 0; index--)
-            {
-                if (CaptionCards[index].TryGetTarget(out var card)) live.Add(card);
-                else CaptionCards.RemoveAt(index);
-            }
-        }
-        foreach (var card in live)
+        // 先做逆序快照。通知回调中新建的卡片从下一次改设置起接收通知。
+        foreach (var card in CaptionCards.Select(pair => pair.Key).Reverse())
         {
             card.Raise(nameof(TitleAlignment));
             card.Raise(nameof(TextMargin));
