@@ -211,15 +211,13 @@ public sealed partial class LibraryViewModel : PageViewModel
             return;
         }
         var today = DateOnly.FromDateTime(DateTime.Now);
-        var cards = Cards.ToDictionary(card => card.Item.IdentityKey, StringComparer.Ordinal);
-        var groups = LibraryUpcoming.Group(Cards.Select(card => card.Item));
         var existingDays = UpcomingDays.ToDictionary(day => (day.Date, day.Title, day.CardWidth));
-        var desired = groups.Select(group =>
+        var desired = LibraryUpcoming.ByDate(Cards, card => card.Item).Select(group =>
         {
-            var title = LibraryUpcoming.DateTitle(group.Date, today);
-            var day = existingDays.GetValueOrDefault((group.Date, title, _upcomingCardWidth))
-                ?? new UpcomingDay(group.Date, title, _upcomingCardWidth);
-            day.UpdateCards(group.Items.Select(item => cards[item.IdentityKey]).ToArray());
+            var title = LibraryUpcoming.DateTitle(group.Key, today);
+            var day = existingDays.GetValueOrDefault((group.Key, title, _upcomingCardWidth))
+                ?? new UpcomingDay(group.Key, title, _upcomingCardWidth);
+            UpcomingListDiff.Apply(day.Cards, group.ToArray());
             return day;
         }).ToArray();
         UpcomingListDiff.Apply(UpcomingDays, desired);

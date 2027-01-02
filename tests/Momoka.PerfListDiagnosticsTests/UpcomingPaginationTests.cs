@@ -65,6 +65,31 @@ internal static class UpcomingPaginationTests
                 Assert.Equal(100, events.Count, "重复更新没有额外集合通知");
             });
 
+        Test("预告日期按输入卡片本身分组：同名同号不借用同组或其他日期的对象", () =>
+        {
+            using var env = new MemoryEnvironment();
+            using var vm = new LibraryViewModel(env.Images);
+            var late = vm.NewCard(Item("same", At(2)));
+            var early = vm.NewCard(Item("same", At(1)));
+            var other = vm.NewCard(Item("same", At(1)));
+            var undated = vm.NewCard(Item("same", null));
+            vm.Cards.Add(late);
+            vm.Cards.Add(early);
+            vm.Cards.Add(undated);
+            vm.Cards.Add(other);
+            vm.Update();
+            var days = vm.UpcomingDays.ToArray();
+            Assert.Equal(3, days.Length);
+            Assert.True(days[0].Cards.SequenceEqual([early, other], ReferenceEqualityComparer.Instance));
+            Assert.True(ReferenceEquals(late, days[1].Cards.Single()));
+            Assert.True(ReferenceEquals(undated, days[2].Cards.Single()));
+            Assert.Null(days[2].Date);
+            vm.Cards.Move(3, 0);
+            vm.Update();
+            Assert.True(vm.UpcomingDays.SequenceEqual(days, ReferenceEqualityComparer.Instance));
+            Assert.True(days[0].Cards.SequenceEqual([other, early], ReferenceEqualityComparer.Instance));
+        });
+
         Test("PERF-06 真diff比较数：1万加100是10000次引用比较而非101014950", () =>
         {
             var current = new ObservableCollection<object>(Enumerable.Range(0, 10_000).Select(_ => new object()));
