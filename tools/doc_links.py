@@ -13,6 +13,12 @@ INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", re.DOTALL)
 LINK = re.compile(r"(?<![!\\])(!?)\[([^\]]*)\]\(([^)]+)\)")
 
 
+def manual_only(text: str) -> bool:
+    """Only a top-level opt-out in the opening skill frontmatter counts."""
+    header = re.match(r"\A---[ \t]*\n(.*?)^---[ \t]*$", text, re.M | re.S)
+    return bool(header and re.search(r"^disable-model-invocation:[ \t]+true[ \t]*(?:#.*)?$", header[1], re.M))
+
+
 def visible_lines(text: str) -> Iterator[tuple[int, str]]:
     """Keep original line numbers. A shorter or different fence cannot close a block."""
     fence = ""

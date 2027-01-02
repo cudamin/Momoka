@@ -1,6 +1,6 @@
 # Momoka 开发专题
 
-按问题查阅相关专题。常设规则见 [CLAUDE.md](../../CLAUDE.md)，项目结构见[架构总览](../架构总览.md)，构建和测试命令见[开发与验证](../开发与验证.md)。日常维护、打包和发布仍用 [momoka-release](../../.claude/skills/momoka-release/SKILL.md)。
+按问题查阅相关专题。常设规则见 [CLAUDE.md](../../CLAUDE.md)，项目结构见[架构总览](../架构总览.md)，构建和测试命令见[开发与验证](../开发与验证.md)。
 
 ## 服务接入
 

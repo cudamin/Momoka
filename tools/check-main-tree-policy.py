@@ -25,7 +25,7 @@ from posixpath import dirname, relpath
 import re
 
 from ci_checks import validate_ci
-from doc_links import link_targets, visible_lines
+from doc_links import link_targets, manual_only, visible_lines
 
 POLICY = "CLAUDE.md"
 AGENTS = "AGENTS.md"
@@ -51,6 +51,7 @@ DOC = "docs/开发与验证.md"
 VERIFICATION_GUIDE = "docs/guides/verification/README.md"
 WINUI_VALIDATION = "docs/guides/verification/references/winui-validation.md"
 RELEASE = ".claude/skills/momoka-release/SKILL.md"
+RELEASE_UI = ".claude/skills/momoka-release/agents/openai.yaml"
 RELEASE_DETAILS = ".claude/skills/momoka-release/references/release-details.md"
 RUNTIME_PROOF = "docs/guides/runtime-proof/README.md"
 CODE_REVIEW = "docs/guides/code-review/README.md"
@@ -82,7 +83,6 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("本次实测结果", "必需检查未通过或证据不足", "暂停对应步骤"),
         ),
         "按任务选用技能": (
-            ("跑日常维护", f"{RELEASE}#日常维护", "维护范围内", "提交检查", "推送到 GitHub"),
             ("通用技能", "winui-app", "用户级技能目录", "不绑定特定切换器路径"),
             ("docs/guides/README.md",),
             ("交付回复用简体中文", "实际通过、失败或待验", "不贴代码"),
@@ -258,12 +258,12 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
     },
     RELEASE: {
         "日常维护": (
-            ("明确要求", "跑日常维护", "依次", "GitHub Release", "明确的发版请求"),
+            ("GitHub Release", "明确的发版请求"),
             ("1. ", "每个分卷实际读到的字节位置", "AI 根据复现证据和影响自行决定是否修复", "需要修复时直接处理",
              "补测试", "重跑受影响的检查", "覆盖缺口"),
             ("2. ", "刷新桌面快捷方式", "tools/shortcut.ps1", "Momoka.lnk", "artifacts/publish/win-x64/Momoka.exe",
              "TargetPath", "WorkingDirectory", "libmpv-2.dll", "不改为指向候选件或体验件", "补验入口"),
-            ("3. ", "适用的提交检查", "整个待推送范围", "授权范围和提交检查均满足", "git push origin master", "回读远端提交"),
+            ("3. ", "适用的提交检查", "明确授权推送", "整个待推送范围", "授权范围和提交检查均满足", "git push origin master", "回读远端提交"),
         ),
         "Select the candidate": (
             ("1. ", "intended commit range", "affected behaviors", "required checks", "actual commands", "results", "evidence"),
@@ -328,7 +328,6 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
     POLICY: (
         (RULE_VERIFY, "播放相关改动的验证三档"),
         (RULE_VERIFY, "四道闸门与日常交付"),
-        (RELEASE, "日常维护"),
     ),
     AGENTS: (
         (POLICY, "按改动内容查阅规则"),
@@ -874,8 +873,10 @@ def validate(texts: dict[str, str]) -> None:
             if phrase in prose[name]:
                 raise ValueError(f"superseded or conflicting rule: {name}: {phrase}")
 
-    if "when asked to run 日常维护" not in texts[RELEASE].split("\n---\n", 1)[0]:
-        raise ValueError(f"{RELEASE}: include the 日常维护 trigger in the skill description")
+    if not manual_only(texts[RELEASE]):
+        raise ValueError(f"{RELEASE}: set disable-model-invocation: true")
+    if not re.search(r"(?m)^policy:\n +allow_implicit_invocation: false$", texts[RELEASE_UI]):
+        raise ValueError(f"{RELEASE_UI}: set policy.allow_implicit_invocation to false")
     if POLICY not in policy_links(texts[AGENTS]):
         raise ValueError(f"{AGENTS}: link to [{POLICY}]({POLICY}) before the topic indexes")
     if "#用户自行验收" not in link_targets(texts[POLICY], "每次修改的测试与交付"):
@@ -1221,7 +1222,8 @@ def self_test(texts: dict[str, str]) -> int:
         for invalid in ("!" + link, f"[]({route})", f"`{link}`"):
             must_reject(AGENTS, link, invalid)
 
-    must_reject(RELEASE, "when asked to run 日常维护", "")
+    must_reject(RELEASE, "disable-model-invocation: true", "disable-model-invocation: false")
+    must_reject(RELEASE_UI, "allow_implicit_invocation: false", "allow_implicit_invocation: true")
     release_sections = sections(prose_lines(texts[RELEASE]))
     unattended = next(line for line in texts[RELEASE].splitlines() if "docs/rules/发布与依赖.md#无人值守执行)" in line)
     daily_only = texts[RELEASE].replace(unattended, "").replace("## 日常维护\n", f"## 日常维护\n\n{unattended}\n")
@@ -1368,7 +1370,7 @@ def main() -> int:
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     try:
-        all_docs = dict.fromkeys((*POLICY_FILES, *ROUTES))
+        all_docs = dict.fromkeys((*POLICY_FILES, *ROUTES, RELEASE_UI))
         texts = {name: (args.root / name).read_bytes().decode("utf-8") for name in all_docs}
         validate(texts)
         for required_file in ("Directory.Build.props", "assets/mpv-runtime/approved-payload.json"):

@@ -30,8 +30,6 @@
 
 通用技能与本项目规则冲突时，遵循本项目规则。
 
-- 明确要求「跑日常维护」或同义操作时，直接按[日常维护流程](.claude/skills/momoka-release/SKILL.md#日常维护)执行。该运行指令授权将本轮维护范围内通过适用提交检查的变更推送到 GitHub。
-- 版本打包和 GitHub／微软商店交付读 [Momoka 打包与发布](.claude/skills/momoka-release/SKILL.md)。
 - WinUI 3 / Windows App SDK 环境、结构、界面、窗口、无障碍、性能和部署，另查用户级技能目录的通用技能 `winui-app`，不绑定特定切换器路径。
 - 服务、播放、界面、审查和验证的操作方法按需查阅[开发专题索引](docs/guides/README.md)。
 
