@@ -808,6 +808,7 @@ public sealed partial class DetailViewModel : PageViewModel
     public override void Cancel()
     {
         _imagePresentation = Task.CompletedTask;
+        _connectedFrame = null;
         if (_subjectStateCard is { } card) card.PropertyChanged -= OnSubjectStateChanged;
         _subjectStateCard = null;
         _active = false;

@@ -59,6 +59,8 @@ internal sealed partial class DetailViewModel : PageViewModel
     private long _lifetime;
     private readonly CancellationTokenSource? _versionLoad = null;
     private readonly CancellationTokenSource? _art = null;
+    // Cancel also clears the connected poster for this visit. This fixture never renders images.
+    internal object? _connectedFrame;
     private readonly IShellActions? _actions = null;
     private readonly IReadOnlyList<MediaVersion> _versions = [];
     internal EmbyItem? PlayTarget { get; private set; }

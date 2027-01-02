@@ -37,6 +37,7 @@ namespace Microsoft.UI.Xaml
     }
     public sealed class XamlRoot
     {
+        public UIElement Content { get; set; } = null!;
         public double RasterizationScale { get; set; } = 1;
         public bool IsHostVisible { get; private set; } = true;
         public int Subscriptions => Changed?.GetInvocationList().Length ?? 0;
@@ -105,7 +106,7 @@ namespace Microsoft.UI.Xaml
             SizeChanged?.Invoke(this, new());
         }
         public void SetViewport(Windows.Foundation.Rect viewport) => EffectiveViewportChanged?.Invoke(this, new(viewport));
-        public void Load() { IsLoaded = true; XamlRoot ??= new(); Loaded?.Invoke(this, new()); }
+        public void Load() { IsLoaded = true; XamlRoot ??= new() { Content = this }; Loaded?.Invoke(this, new()); }
         public void Unload(bool phantom = false) { IsLoaded = false; if (!phantom) XamlRoot = null; Unloaded?.Invoke(this, new()); }
     }
 }

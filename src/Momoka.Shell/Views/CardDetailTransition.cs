@@ -259,8 +259,13 @@ internal static class CardDetailTransition
                 // Body 才写。这一句先把这个数交过去，好让下面那次抢排把目标排对。
                 page.SeedConnectedLayoutWidth();
                 // x:Bind更新可能晚于Loaded；此处同步供平台生成目标快照。
-                if (page.ViewModel.StillImage is not BitmapSource { PixelWidth: > 0, PixelHeight: > 0 }
-                    && page.ViewModel.UseConnectedPoster(Item, picture)) page.ConnectedPoster.Source = picture;
+                if ((picture is WriteableBitmap || page.ViewModel.StillImage is not BitmapSource { PixelWidth: > 0, PixelHeight: > 0 })
+                    && page.ViewModel.UseConnectedPoster(Item, picture))
+                {
+                    if (picture is WriteableBitmap frame && _source.TryGetTarget(out var card))
+                        card.PosterAnimation.HandOffFrame(frame);
+                    page.ConnectedPoster.Source = picture;
+                }
                 page.ForceConnectedLayout();
             }
 

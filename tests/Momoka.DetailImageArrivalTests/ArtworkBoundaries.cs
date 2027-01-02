@@ -50,6 +50,8 @@ namespace Momoka.Shell.ViewModels
         public Task Start(EmbyItem item)
         {
             _detail = item;
+            // Start 表示新图批次，执行 Apply 重读整批图片时的封面重置。
+            ResetStillUnlessConnected(item);
             _art = new();
             return LoadArtworkAsync(item, _art);
         }
@@ -69,7 +71,12 @@ namespace Momoka.Shell.ViewModels
             ShowRequests++;
             return Task.FromResult<EmbyItem?>(item);
         }
-        private Task<BitmapImage?> DecodeFirstAsync(EmbyItem item, IReadOnlyList<string> types, int width, CancellationToken token) => Decode(token);
+        public int StillDecodeRequests { get; private set; }
+        private Task<BitmapImage?> DecodeFirstAsync(EmbyItem item, IReadOnlyList<string> types, int width, CancellationToken token)
+        {
+            if (width == StillDecodeWidth) StillDecodeRequests++;
+            return Decode(token);
+        }
         private Task<BitmapImage?> DecodeFirstAsync(IReadOnlyList<ArtworkRef> refs, int width, CancellationToken token)
             => refs.Count == 0 ? Task.FromResult<BitmapImage?>(null) : Decode(token);
         /// <summary>封面取色那一趟（2026-11-17）：只验归属与交付，像素内容不进这一套。</summary>

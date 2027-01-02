@@ -747,6 +747,30 @@ internal static partial class Program
             Assert.True(ReferenceEquals(highResolution, fixture.Target.ConnectedPoster.Source));
             Assert.True(CardDetailTransition.Started(fixture.Frame));
         });
+        Test("详情首图先解好时仍用同一张动图的交接帧，换图则拒绝", () =>
+        {
+            foreach (var changed in new[] { false, true })
+            {
+                using var fixture = new Fixture();
+                var arrived = new BitmapImage();
+                var frame = new WriteableBitmap();
+                fixture.Target.ViewModel.StillImage = arrived;
+                fixture.Target.ConnectedPoster.Source = arrived;
+                fixture.Source.ConnectedPoster.Source = frame;
+                Assert.True(fixture.Prepare());
+                Assert.Null(fixture.Source.PosterAnimation.Handed);
+                if (changed) fixture.Target.ViewModel.CurrentItem = new EmbyItem
+                {
+                    IdentityKey = fixture.Item.IdentityKey,
+                    Source = fixture.Item.Source,
+                    PrimaryTag = "updated"
+                };
+                CardDetailTransition.Attach(fixture.Target, fixture.Item);
+                Assert.True(ReferenceEquals(changed ? null : frame, fixture.Source.PosterAnimation.Handed));
+                Assert.True(ReferenceEquals(changed ? (BitmapSource)arrived : frame, fixture.Target.ConnectedPoster.Source));
+                Assert.Equal(!changed, CardDetailTransition.Started(fixture.Frame));
+            }
+        });
         Test("新页尚未Loaded时图片更正不打断Frame创建，Loaded后普通回退", () =>
         {
             using var fixture = new Fixture();

@@ -53,6 +53,11 @@ public sealed class ExtractDetailArtwork : BuildTask
                 "CancellationTokenSource", "art");
             AppendMethod(generated, detailTypes, "LoadArtworkCoreAsync", "Task", "EmbyItem", "item",
                 "CancellationTokenSource", "art");
+            const string frameKey = "(string Identity, object? Owner, ArtworkRef Artwork)?";
+            AppendField(generated, detailTypes, "_connectedFrame", frameKey);
+            AppendMethod(generated, detailTypes, "FrameKey", frameKey, "EmbyItem", "item");
+            AppendMethod(generated, detailTypes, "KeepConnectedFrame", "bool", "EmbyItem", "item");
+            AppendMethod(generated, detailTypes, "ResetStillUnlessConnected", "void", "EmbyItem", "item");
             AppendMethod(generated, detailTypes, "ShowStill", "void", "BitmapSource", "picture");
             AppendMethod(generated, detailTypes, "UseConnectedPoster", "bool", "EmbyItem", "item",
                 "BitmapSource", "picture");

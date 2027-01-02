@@ -37,12 +37,14 @@ internal static class Program
             var card = f.Parent.FixtureObserve();
             var presentation = new TaskCompletionSource();
             f.Parent.FixtureImagePresentation = presentation.Task;
+            f.Parent._connectedFrame = new object();
             Assert.Equal(1, card.Subscribers);
             f.Item.UserData = new() { Played = true };
             card.Change(nameof(Momoka.Shell.Presentation.CardItem.Watched));
             Assert.True(f.Parent.Watched);
             f.Parent.Cancel();
             Assert.True(ReferenceEquals(Task.CompletedTask, f.Parent.FixtureImagePresentation));
+            Assert.Null(f.Parent._connectedFrame);
             Assert.False(presentation.Task.IsCompleted);
             Assert.Equal(0, card.Subscribers);
             f.Item.UserData.IsFavorite = true;

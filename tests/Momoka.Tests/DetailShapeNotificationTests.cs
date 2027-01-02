@@ -11,6 +11,32 @@ internal static partial class DetailActionReadinessTests
     {
         RegisterCornerLimitTests(assembly, root);
         RegisterMeasuredLayoutTests(assembly, root);
+        Test("详情动态帧只属于本次登录的电影、剧集或季，同键重新登录也不能复用", () =>
+        {
+            using var original = new Fixture(assembly, root, Shape.Movie);
+            using var other = new Fixture(assembly, root, Shape.Movie);
+            var key = original.Vm.GetType().GetMethod("FrameKey", BindingFlags.Static | BindingFlags.NonPublic)!;
+            object? Read(EmbyItem item) => key.Invoke(null, [item]);
+            foreach (var name in new[] { "movie", "series", "season", "episode" })
+            {
+                var item = original.Transport.Catalog[name];
+                var replacement = other.Transport.Catalog[name];
+                Assert.Equal(item.IdentityKey, replacement.IdentityKey);
+                Assert.Null(Read(item));
+                item.ImageTags[EmbyImageStore.Primary] = replacement.ImageTags[EmbyImageStore.Primary] = "same";
+                if (name == "episode")
+                {
+                    Assert.Null(Read(item));
+                    continue;
+                }
+                var first = Read(item);
+                Assert.NotNull(first);
+                Assert.Equal(first, Read(item));
+                Assert.NotNull(Read(replacement));
+                Assert.False(Equals(first, Read(replacement)));
+            }
+            Assert.Equal(0, original.Transport.TotalRequests + other.Transport.TotalRequests);
+        });
         Test("播放和续播：宽窄共用同一目标与命令，目标失效收起，恢复后沿用断点", () =>
         {
             foreach (var shape in Enum.GetValues<Shape>())

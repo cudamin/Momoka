@@ -242,6 +242,7 @@ namespace Microsoft.UI.Xaml.Media.Imaging
         public int PixelHeight { get; set; } = 300;
     }
     public sealed class BitmapImage : BitmapSource;
+    public sealed class WriteableBitmap : BitmapSource;
 }
 
 namespace Microsoft.UI.Xaml.Media.Animation
@@ -468,6 +469,12 @@ namespace Momoka.Shell.Views
         public Microsoft.UI.Xaml.Controls.Image ConnectedPoster { get; set; } = new();
         public Microsoft.UI.Xaml.Controls.Border ConnectedPosterSurface { get; set; } = new();
         public int Retentions { get; private set; }
+        public PosterMotion PosterAnimation { get; } = new();
+        public sealed class PosterMotion
+        {
+            public Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap? Handed { get; private set; }
+            public void HandOffFrame(Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap frame) => Handed = frame;
+        }
         internal PreviewHeadingCapture? PreviewHeading { get; set; }
         internal PreviewHeadingCapture? TakePreviewHeading()
         {

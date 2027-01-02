@@ -422,7 +422,7 @@ public sealed partial class DetailPage : Page, IShellContent
         // 两种都还没有「裁没裁」可量，不是坏事。
         if (PosterStill.Visibility != Visibility.Visible) return (true, "海报还没解出来，这一格收着");
 
-        if (PosterImage.Source is not BitmapImage { PixelWidth: > 0, PixelHeight: > 0 } bitmap)
+        if (PosterImage.Source is not BitmapSource { PixelWidth: > 0, PixelHeight: > 0 } bitmap)
         {
             return ViewModel.StillPending
                 ? (true, "封面还在路上，这一格先站着等图")

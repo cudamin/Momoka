@@ -20,6 +20,107 @@ internal static partial class AnimatedPosterTests
 
     private static void RegisterBitmap()
     {
+        foreach (var replace in new[] { false, true })
+            Test($"准备导航后首帧才解出，离树释放时恢复原图且尊重外部换图，换图={replace}", () =>
+            {
+                using var fixture = new Fixture(withArrival: false);
+                var source = fixture.Original();
+                var card = new PosterCard { Card = new CardItem { Poster = source } };
+                var image = card.Poster;
+                var gate = new TaskCompletionSource<AnimatedPngFrames?>();
+                AnimatedPngFrames.Decode = (_, _) => gate.Task;
+                image.Load();
+                try
+                {
+                    image.Source = source;
+                    image.SetViewport(new(0, 0, 100, 100));
+                    var release = card.RetainConnectedPoster();
+                    Assert.True(ReferenceEquals(source, image.Source));
+                    gate.SetResult(Fixture.Frames);
+                    fixture.Ui.Until(() => image.Source is WriteableBitmap, "准备后未收到首帧");
+                    var bitmap = image.Source;
+                    image.Unload();
+                    Assert.True(ReferenceEquals(bitmap, image.Source));
+                    var replacement = new WriteableBitmap(2, 2);
+                    if (replace) image.Source = replacement;
+                    release();
+                    Released(fixture);
+                    if (replace)
+                    {
+                        Assert.True(ReferenceEquals(replacement, image.Source));
+                        return;
+                    }
+                    Assert.True(ReferenceEquals(source, image.Source), "缓存卡片没有恢复原图");
+                    image.Load();
+                    image.SetViewport(new(0, 0, 100, 100));
+                    fixture.Ui.Until(() => card.PosterAnimation.PaintedFrames >= 2, "返回后未恢复播放");
+                    Assert.False(ReferenceEquals(bitmap, image.Source));
+                }
+                finally { image.Unload(); }
+                Released(fixture);
+            });
+
+        foreach (var (accelerated, detailFirst) in new[] { (false, false), (false, true), (true, false), (true, true) })
+            Test($"原卡离树仍有 XamlRoot，不再改写交接帧或占用预算，返回能恢复，加速={accelerated}，详情先到={detailFirst}", () =>
+            {
+                ResetComposition();
+                using var fixture = new Fixture(withArrival: false);
+                var source = fixture.Original();
+                var card = new PosterCard { Card = new CardItem { Poster = source } };
+                var image = card.Poster;
+                var motion = card.PosterAnimation;
+                var root = new Grid();
+                var page = new Grid { Parent = root };
+                image.Parent = page;
+                image.Load();
+                image.XamlRoot!.Content = root;
+                HomeMotion.SetAcceleration(accelerated);
+                AnimatedPngFrames.Decode = (_, _) => Task.FromResult<AnimatedPngFrames?>(Fixture.Frames with { IndependentFrames = true });
+                try
+                {
+                    image.Source = source;
+                    image.SetViewport(new(0, 0, 100, 100));
+                    fixture.Ui.Until(() => accelerated ? motion.CompositionFrames >= 3 : motion.PaintedFrames >= 4, "海报未进入循环");
+                    var bitmap = (WriteableBitmap)image.Source!;
+                    image.Unload(phantom: true);
+                    Assert.True(ReferenceEquals(bitmap, image.Source) && motion.ReservedBytes > 0, "仍在原窗口内不应停播");
+                    var release = card.RetainConnectedPoster();
+                    var pixels = bitmap.PixelBuffer.Bytes.ToArray();
+                    var painted = motion.PaintedFrames;
+                    var stale = CompositionTarget.CaptureTick();
+                    if (detailFirst)
+                    {
+                        motion.HandOffFrame(bitmap);
+                        image.Resize(100, 100);
+                        stale();
+                        fixture.Ui.Pump();
+                        Assert.Equal(0L, motion.ReservedBytes);
+                        Assert.True(ReferenceEquals(bitmap, image.Source));
+                    }
+                    page.Parent = null;
+                    image.Unload(phantom: true);
+                    if (!detailFirst) motion.HandOffFrame(bitmap);
+                    Assert.Equal(0L, motion.ReservedBytes);
+                    Assert.True(ReferenceEquals(bitmap, image.Source), "平台截取来源之前不可闪回首图");
+                    release();
+                    release();
+                    stale();
+                    Released(fixture);
+                    CompositionReleased();
+                    Assert.Equal(0, image.XamlRoot.Subscriptions);
+                    Assert.Equal(painted, motion.PaintedFrames);
+                    Assert.True(ReferenceEquals(source, image.Source));
+                    page.Parent = root;
+                    image.Load();
+                    image.SetViewport(new(0, 0, 100, 100));
+                    fixture.Ui.Until(() => image.Source is WriteableBitmap && motion.PaintedFrames >= 2, "返回未恢复");
+                    Assert.False(ReferenceEquals(bitmap, image.Source));
+                    Assert.True(bitmap.PixelBuffer.Bytes.SequenceEqual(pixels));
+                }
+                finally { image.Unload(); }
+                Released(fixture);
+            });
+
         foreach (var state in new[] { "off", "reduced", "hidden", "solid", "missing", "hidden-button", "high-contrast", "active",
             "offscreen", "unloaded", "minimized", "replaced", "recycled", "resumed", "theme", "started", "new-target", "interrupted",
             "released", "device", "closed", "repaint", "cancel", "new-brush", "transparent", "phantom" })

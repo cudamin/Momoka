@@ -108,7 +108,7 @@ public sealed partial class DetailViewModel : PageViewModel
                     HeroAsync(item, art.Token),
                     Paint(CornerAsync(item, show, art.Token), ShowCorner),
                     Paint(FooterAsync(item, show, art.Token), picture => FooterImage = picture),
-                    Paint(StillAsync(item, show, art.Token), ShowStill),
+                    PaintStillAsync(),
                     PaintStillColor(StillColorAsync(item, show, art.Token)))
                 .ConfigureAwait(true);
         }
@@ -134,6 +134,16 @@ public sealed partial class DetailViewModel : PageViewModel
                 assign(picture);
                 NavigationTiming.Mark("image-assign");
             }
+        }
+
+        // 交接先到就省去首图解码。解码已经在途时，仍要在回填前复查交接帧。
+        async Task PaintStillAsync()
+        {
+            if (KeepConnectedFrame(item)) return;
+            var picture = await StillAsync(item, show, art.Token).ConfigureAwait(true);
+            if (picture is null || !Attached || !Fresh(art, item) || KeepConnectedFrame(item)) return;
+            ShowStill(picture);
+            NavigationTiming.Mark("image-assign");
         }
 
         // 封面取色那一趟（2026-11-17 用户令「参考上图使用封面颜色加个渐变」）：解成像素后交给页面做
@@ -291,11 +301,39 @@ public sealed partial class DetailViewModel : PageViewModel
         StillImage = picture;
     }
 
-    /// <summary>沿用 Gallery 先填目标再启动的顺序；网络高清图继续加载，首帧先接住实际源图。</summary>
+    // 只记这次访问的身份和主图版本。当前帧由 StillImage 持有，详情不再启动一套动画或复制像素。
+    private (string Identity, object? Owner, ArtworkRef Artwork)? _connectedFrame;
+
+    private static (string Identity, object? Owner, ArtworkRef Artwork)? FrameKey(EmbyItem item) =>
+        item.Type is EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season
+        && EmbyImageStore.TagFor(item, EmbyImageStore.Primary) is { } tag
+            ? (item.IdentityKey, item.Source?.UserStateOwner,
+                new ArtworkRef(EmbyImageStore.ImageItemId(item, EmbyImageStore.Primary), EmbyImageStore.Primary, tag))
+            : null;
+
+    private bool KeepConnectedFrame(EmbyItem item) =>
+        _connectedFrame is { } key && StillImage is WriteableBitmap && FrameKey(item) == key;
+
+    private void ResetStillUnlessConnected(EmbyItem item)
+    {
+        if (KeepConnectedFrame(item)) return;
+        _connectedFrame = null;
+        _stillPixels = null;
+        FitStill();
+        StillImage = null;
+    }
+
+    /// <summary>静图仍可升级为高清图。APNG 交来的原尺寸位图停在当前帧。</summary>
     internal bool UseConnectedPoster(EmbyItem item, BitmapSource picture)
     {
         if (!Attached || _detail is not { } current || current.IdentityKey != item.IdentityKey
             || !ReferenceEquals(current.Source?.UserStateOwner, item.Source?.UserStateOwner)) return false;
+        if (picture is WriteableBitmap)
+        {
+            if (FrameKey(item) is not { } key || FrameKey(current) != key) return false;
+            _connectedFrame = key;
+        }
+        else _connectedFrame = null;
         ShowStill(picture);
         return true;
     }

@@ -75,7 +75,19 @@ internal sealed class AnimatedPoster
             if (!active) return;
             active = false;
             _holds--;
+            // 首帧可能在准备后才解出。快照完成后归还已停写的位图，外部换图会由 UpdateSource 重置原图。
+            if (_holds == 0 && _surface is null && _source is not null && _image.Source is WriteableBitmap)
+            {
+                SetSource(_source);
+                Refresh();
+            }
         };
+    }
+
+    // 仅准备或取消时沿用原时钟。详情接收后立即停止写入，不等原卡的 Unloaded。
+    internal void HandOffFrame(WriteableBitmap frame)
+    {
+        if (_holds != 0 && ReferenceEquals(_surface, frame)) Stop(keepFrame: true);
     }
 
     private void OnAccelerationChanged()
@@ -262,7 +274,11 @@ internal sealed class AnimatedPoster
             && (_image.ActualWidth <= 0 || _viewport.X < _image.ActualWidth)
             && (_image.ActualHeight <= 0 || _viewport.Y < _image.ActualHeight)
             && _viewport.X + _viewport.Width > 0 && _viewport.Y + _viewport.Height > 0;
-        ObserveRoot(intersects ? _image.XamlRoot : null);
+        // 缓存页离树后仍可能保留 XamlRoot 和上一次的视口。只在状态变化时查父链，
+        // 避免把仍挂在窗口内容下的回收容器当作离屏，也不向逐帧路径增加查询。
+        var root = intersects ? _image.XamlRoot : null;
+        if (root is not null && _card is not null && !InWindow(root.Content)) root = null;
+        ObserveRoot(root);
         _inViewport = _root is not null && _image.ActualWidth > 0 && _image.ActualHeight > 0;
 
         if (!_inViewport || !IsVisible())
@@ -281,7 +297,8 @@ internal sealed class AnimatedPoster
             FallbackReason = null;
             return;
         }
-        if (FallbackReason is not null || _playback is not null || _surface is not null || _source is not { } original) return;
+        if (FallbackReason is not null || _playback is not null || _surface is not null || _source is not { } original
+            || _holds != 0 && _image.Source is WriteableBitmap) return;
         _card?.CancelPlayBackdrop("Resume");
         CompositionFallback = null;
         DecodedFrames = ReusedFrames = PaintedFrames = 0;
@@ -291,6 +308,13 @@ internal sealed class AnimatedPoster
     }
 
     private void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => Refresh();
+
+    private bool InWindow(UIElement content)
+    {
+        for (DependencyObject? node = _image; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (ReferenceEquals(node, content)) return true;
+        return false;
+    }
 
     private bool IsVisible()
     {
@@ -447,7 +471,7 @@ internal sealed class AnimatedPoster
         bitmap.Invalidate();
     }
 
-    private void Stop(bool refreshBackdrop = false)
+    private void Stop(bool refreshBackdrop = false, bool keepFrame = false)
     {
         if (refreshBackdrop) _card?.BackdropTrace?.Invoke("Stop", _surface is null ? 0 : 1);
         else _card?.CancelPlayBackdrop("Stop");
@@ -462,7 +486,7 @@ internal sealed class AnimatedPoster
         ReservedBytes = 0;
         try
         {
-            if (surface is not null && ReferenceEquals(_image.Source, surface))
+            if (!keepFrame && surface is not null && ReferenceEquals(_image.Source, surface) && (_holds == 0 || _inViewport))
             {
                 SetSource(_source);
                 if (refreshBackdrop && ReferenceEquals(_image.Source, _source))

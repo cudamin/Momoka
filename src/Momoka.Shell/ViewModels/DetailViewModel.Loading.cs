@@ -122,7 +122,8 @@ public sealed partial class DetailViewModel : PageViewModel
         // 通常一个字都没变 —— 那时候整批留着。重取的代价不是一次下载（缓存都在），是屏上的图先被清空再回来，
         // 也就是点一张封面进来看见的那一次闪。
         // 封面另加一句：集页那一格借的是剧集那一层的海报，而「这部剧是谁」可能这一趟才问出来（见 SameCoverSource）。
-        var keepArtwork = ItemArtwork.SamePictures(_detail, item) && ItemArtwork.SameCoverSource(_detail, item);
+        var keepArtwork = ItemArtwork.SamePictures(_detail, item) && ItemArtwork.SameCoverSource(_detail, item)
+            && (StillImage is not WriteableBitmap || KeepConnectedFrame(item));
 
         // 上一页那部剧只在还是同一部剧时留着（同一页的重新读取省一趟）：单集和季都认同一个 SeriesId ——
         // 季页的头几行同样要这部剧（见 LoadSeasonSeriesAsync）。换集、换剧、回电影页都作废。
@@ -169,13 +170,12 @@ public sealed partial class DetailViewModel : PageViewModel
         // FitStill 算 —— 集页那一页的盒子将来要改，改的也只是它自己那对常量。）
         if (!keepArtwork)
         {
-            _stillPixels = null;
+            // 补回徽标或背景时主图可能完全没变，此时保留交接帧和它的尺寸。
+            ResetStillUnlessConnected(item);
             _cornerPixels = null;
             _stillColorPixels = null;
             OnPropertyChanged(nameof(StillColorPixels));
-            FitStill();
             HeroImage = null;
-            StillImage = null;
             PlateImage = null;
             CornerImage = null;
             FooterImage = null;

@@ -3,6 +3,7 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Media;
+using Momoka.Shell.Presentation;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell;
@@ -236,6 +237,24 @@ internal sealed partial class ShellNavigationProbe
                         });
                         await SaveProbeScreenAsync($"{prefix}-visible-screen.png");
                     }
+
+                    // 放在所有计时、离屏和缩放检查之后。Invoke 会真正离开媒体库。
+                    ResizeProbeClient(1100, 760);
+                    await UntilAsync(() => Math.Abs(page.ActualWidth - 1100) < 1 && Math.Abs(page.ActualHeight - 760) < 1);
+                    // 和前两次缩放同样等待换宽取图完成，避免采到上一个尺寸的旧位图。
+                    await Task.Delay(1800);
+                    var final = await ReadCoversAsync();
+                    var cell = (ItemContainer)repeater.TryGetElement(0);
+                    Require(Descendants(cell).Contains(final[0]) && (FocusedAt(1)
+                        || ((ItemContainer)repeater.TryGetElement(1)).Focus(FocusState.Keyboard)), "进入详情前卡片或焦点不符");
+                    await UntilAsync(() => FocusedAt(1) && scroll.State == ScrollingInteractionState.Idle
+                        && final[0].PosterAnimation.ActualPath == (composed ? "Composition" : "WriteableBitmap"), 240);
+                    fixture.Transport.Reply = CardDetailReplies(() => movie[0], _ =>
+                    {
+                        Interlocked.Increment(ref downloads);
+                        return image;
+                    }, "动态海报详情只允许匿名只读请求");
+                    await VerifyPosterDetailAsync(fixture, frame, cell, final[0], stages, errors);
                 }
             }
             if (!policy.Equals(ReadPerformanceMotion(fixture.Settings.Ui))) errors.Add("海报测量期间设置发生变化");
@@ -307,10 +326,7 @@ internal sealed partial class ShellNavigationProbe
             }
             finally
             {
-                if (frame.Content is LibraryPage current) current.Release();
-                frame.Content = null;
-                frame.BackStack.Clear();
-                _root.Children.Remove(frame);
+                ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent, clearBackStack: true);
                 ResizeInspect(1420, 980);
             }
         }
@@ -524,7 +540,7 @@ internal sealed partial class ShellNavigationProbe
             var (index, rgb, alpha) = ReadCenter(captured!);
             var retained = ReferenceEquals(first.ConnectedPoster.Source, captured);
             var detached = !HasLayer(first);
-            var witness = Compare(visible, index);
+            var witness = ComparePosterFrame(visible, index, errors);
             switches.Add(new { step = "prepare", handoff, retained, detached, index, rgb, alpha, witness });
             Require(retained && detached && alpha == 255 && PosterMotionFixture.RetainedFrame(index), "详情交接的同一块位图未还原为不透明的动图帧");
             CardDetailTransition.Cancel(frame);
@@ -541,7 +557,7 @@ internal sealed partial class ShellNavigationProbe
                 HomeMotion.ApplyPreference(level, gpu, false);
                 var handed = ReadPosters(cards);
                 var live = ReadCenter(captured!);
-                var current = Compare(active, live.Index);
+                var current = ComparePosterFrame(active, live.Index, errors);
                 Require(ReferenceEquals(first.ConnectedPoster.Source, captured) && live.Alpha == 255, "硬件开关丢失原位图");
                 await Task.Delay(180);
                 var normal = ReadPosters(cards);
@@ -569,55 +585,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var item in captures) await item.Frame.SaveAsync(Path.Combine(_options.Paths.LogDirectory, item.File));
         }
 
-        // 取中间一帧，避免误回首图被首帧本身或末帧自然循环掩盖。取样后立即交接，写盘延至切换全部结束。
-        async Task<PosterFrameWitness> CaptureAsync(string step)
-        {
-            Require(!DualScreenProbe.IsSecondary, "海报交接需要主屏实拍");
-            await SettleUnexpectedPopupsAsync([]);
-            RequireIslandMatchesClient();
-            var region = new MotionCaptureRegion(PosterRegion(first, errors), 0);
-            var clock = Stopwatch.StartNew();
-            do
-            {
-                var shot = CompositionPlaybackProbe.CaptureMotionFrame(window.Handle, Stopwatch.GetTimestamp(), region);
-                var end = Stopwatch.GetTimestamp();
-                var pixels = shot.Pixels;
-                Require(pixels.Stable, "交接时窗口发生移动");
-                var sample = PosterMotionFixture.Sample(pixels.Bytes, pixels.Width, pixels.Height);
-                Require(sample.Valid, "交接前海报颜色、方向标记或圆角异常");
-                if (sample.Index > 0 && sample.Index < PosterMotionFixture.Colors.Length - 1)
-                {
-                    var item = new PosterFrameWitness($"motion-posters-{step}-before-screen.png", shot, end, sample.Index, sample.Rgb);
-                    captures.Add(item);
-                    return item;
-                }
-                await Task.Delay(8);
-            } while (clock.ElapsedMilliseconds < 750);
-            throw new InvalidOperationException("交接前未观察到中间帧");
-        }
-
-        object Compare(PosterFrameWitness visible, int index)
-        {
-            var start = visible.Frame.Pixels.At;
-            var readAt = Stopwatch.GetTimestamp();
-            var elapsedMs = Stopwatch.GetElapsedTime(start, readAt).TotalMilliseconds;
-            var valid = start <= visible.End && visible.End <= readAt
-                && PosterMotionFixture.RetainedFrame(index, visible.Index, elapsedMs);
-            if (!valid) errors.Add($"{visible.File} 交接前实屏 {visible.Index} 帧，位图 {index} 帧，间隔 {elapsedMs:F3} ms");
-            return new { visible.File, start, visible.End, visible.Index, visible.Rgb, readAt, elapsedMs, valid };
-        }
-
-        static bool HasLayer(PosterCard card) => ElementCompositionPreview.GetElementChildVisual(card.ConnectedPoster) is not null;
-
-        static (int Index, uint Rgb, byte Alpha) ReadCenter(WriteableBitmap bitmap)
-        {
-            Span<byte> pixel = stackalloc byte[4];
-            using var source = bitmap.PixelBuffer.AsStream();
-            source.Position = (PosterMotionFixture.Height / 2 * PosterMotionFixture.Width + PosterMotionFixture.Width / 2) * 4;
-            source.ReadExactly(pixel);
-            var rgb = (uint)(pixel[0] | pixel[1] << 8 | pixel[2] << 16);
-            return (PosterMotionFixture.FrameIndex(rgb), rgb, pixel[3]);
-        }
+        Task<PosterFrameWitness> CaptureAsync(string step) => CaptureMiddlePosterAsync(first, step, captures, errors);
 
         async Task VerifyAsync(string step, UiAnimationLevel requested, bool preference)
         {
@@ -639,7 +607,7 @@ internal sealed partial class ShellNavigationProbe
                 var (index, rgb, alpha) = retained ? ReadCenter(bitmap!) : (-1, 0u, (byte)0);
                 return new { retained, detached, index, rgb, alpha };
             }).ToArray();
-            var witness = visible is null || composite ? null : Compare(visible, resumed[0].index);
+            var witness = visible is null || composite ? null : ComparePosterFrame(visible, resumed[0].index, errors);
             if (hot && composite)
             {
                 await Task.Delay(80);
@@ -668,6 +636,197 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    // 取中间一帧，避免误回首图被首帧本身或末帧自然循环掩盖。取样后立即交接，写盘延至切换全部结束。
+    private async Task<PosterFrameWitness> CaptureMiddlePosterAsync(PosterCard first, string step,
+        List<PosterFrameWitness> captures, List<string> errors)
+    {
+        var window = _window!;
+        Require(!DualScreenProbe.IsSecondary, "海报交接需要主屏实拍");
+        await SettleUnexpectedPopupsAsync([]);
+        RequireIslandMatchesClient();
+        var region = new MotionCaptureRegion(PosterRegion(first, errors), 0);
+        var clock = Stopwatch.StartNew();
+        do
+        {
+            var shot = CompositionPlaybackProbe.CaptureMotionFrame(window.Handle, Stopwatch.GetTimestamp(), region);
+            var end = Stopwatch.GetTimestamp();
+            var pixels = shot.Pixels;
+            Require(pixels.Stable, "交接时窗口发生移动");
+            var sample = PosterMotionFixture.Sample(pixels.Bytes, pixels.Width, pixels.Height);
+            Require(sample.Valid, "交接前海报颜色、方向标记或圆角异常");
+            if (sample.Index > 0 && sample.Index < PosterMotionFixture.Colors.Length - 1)
+            {
+                var item = new PosterFrameWitness($"motion-posters-{step}-before-screen.png", shot, end, sample.Index, sample.Rgb);
+                captures.Add(item);
+                return item;
+            }
+            await Task.Delay(8);
+        } while (clock.ElapsedMilliseconds < 750);
+        throw new InvalidOperationException("交接前未观察到中间帧");
+    }
+
+    private static object ComparePosterFrame(PosterFrameWitness visible, int index, List<string> errors)
+    {
+        var start = visible.Frame.Pixels.At;
+        var readAt = Stopwatch.GetTimestamp();
+        var elapsedMs = Stopwatch.GetElapsedTime(start, readAt).TotalMilliseconds;
+        var valid = start <= visible.End && visible.End <= readAt
+            && PosterMotionFixture.RetainedFrame(index, visible.Index, elapsedMs);
+        if (!valid) errors.Add($"{visible.File} 交接前实屏 {visible.Index} 帧，位图 {index} 帧，间隔 {elapsedMs:F3} ms");
+        return new { visible.File, start, visible.End, visible.Index, visible.Rgb, readAt, elapsedMs, valid };
+    }
+
+    private static bool HasLayer(PosterCard card) => ElementCompositionPreview.GetElementChildVisual(card.ConnectedPoster) is not null;
+
+    private static (int Index, uint Rgb, byte Alpha) ReadCenter(WriteableBitmap bitmap)
+    {
+        Span<byte> pixel = stackalloc byte[4];
+        using var source = bitmap.PixelBuffer.AsStream();
+        source.Position = (PosterMotionFixture.Height / 2 * PosterMotionFixture.Width + PosterMotionFixture.Width / 2) * 4;
+        source.ReadExactly(pixel);
+        var rgb = (uint)(pixel[0] | pixel[1] << 8 | pixel[2] << 16);
+        return (PosterMotionFixture.FrameIndex(rgb), rgb, pixel[3]);
+    }
+
+    // 同步进入真实 DetailPage，再等所有图片任务结算。只看 TryStart 或首个布局会漏掉迟到的首图。
+    private async Task VerifyPosterDetailAsync(Fixture fixture, Frame frame, ItemContainer cell, PosterCard source,
+        List<object> stages, List<string> errors)
+    {
+        var window = _window!;
+        var topMost = window.TopMost;
+        var captures = new List<PosterFrameWitness>();
+        var receipts = new List<CardDetailTransitionReceipt>();
+        var events = new List<object>();
+        var seed = source.Card!.Item;
+        var identity = seed.IdentityKey;
+        var peer = new ItemContainerAutomationPeer(cell);
+        var handed = -1;
+        Action? unsubscribe = null;
+        Exception? failed = null;
+        var changed = 0;
+        try
+        {
+            window.TopMost = true;
+            await LayoutAsync(cell);
+            var original = source.ConnectedPoster.Source as WriteableBitmap;
+            Require(original is not null && fixture.Actions.Opened == 0, "动态海报缺少原位图或重复进入详情");
+            var before = await CaptureMiddlePosterAsync(source, "detail", captures, errors);
+            var hardware = HomeMotion.HardwareAccelerationRequested;
+            var path = source.PosterAnimation.ActualPath;
+            Require(Interop.Native.GetForegroundWindow() == window.Handle && HasLayer(source) == hardware
+                && path == (hardware ? "Composition" : "WriteableBitmap"), "详情交接前失去前台或海报执行路径不符");
+            fixture.Actions.CaptureOpen = opened =>
+            {
+                try
+                {
+                    var pixel = ReadCenter(original!);
+                    handed = pixel.Index;
+                    var witness = ComparePosterFrame(before, handed, errors);
+                    var request = DetailRequest.For(fixture.Services, opened);
+                    var prepared = CardDetailTransition.IsPrepared(frame, request);
+                    var detached = !HasLayer(source);
+                    var sameSource = ReferenceEquals(source.ConnectedPoster.Source, original);
+                    var sameIdentity = opened.IdentityKey == identity && opened.Id == "apng-01";
+                    var animation = source.PosterAnimation;
+                    events.Add(new
+                    {
+                        step = "open",
+                        path,
+                        prepared,
+                        detached,
+                        sameSource,
+                        sameIdentity,
+                        handed,
+                        pixel.Rgb,
+                        pixel.Alpha,
+                        witness,
+                        animation.CompositionEnd,
+                        animation.CompositionFallback
+                    });
+                    Require(prepared && detached && (!hardware || animation is { CompositionEnd: "Navigation", CompositionFallback: null })
+                        && pixel.Alpha == 255 && handed > 0 && sameIdentity && sameSource, "动态海报交接来源、路径或帧不符");
+                    unsubscribe = CardDetailTransition.Observe(frame, receipts.Add);
+                    Require(frame.Navigate(typeof(DetailPage), request, new SuppressNavigationTransitionInfo()), "详情导航失败");
+                    var poster = ((DetailPage)frame.Content).ConnectedPoster;
+                    if (!ReferenceEquals(poster.Source, original)) errors.Add("详情入口未接住原帧");
+                    var token = poster.RegisterPropertyChangedCallback(Image.SourceProperty, (_, _) =>
+                    {
+                        if (!ReferenceEquals(poster.Source, original)) changed++;
+                    });
+                    var stop = unsubscribe;
+                    unsubscribe = () => { poster.UnregisterPropertyChangedCallback(Image.SourceProperty, token); stop?.Invoke(); };
+                }
+                catch (Exception error) when (error is not OutOfMemoryException) { failed = error; }
+            };
+            peer.Invoke();
+            await UntilAsync(() => failed is not null || frame.Content is DetailPage { IsReady: true, ViewModel.StillPending: false }
+                && receipts.Any(r => r.Terminal), 240);
+            if (failed is not null) throw new InvalidOperationException("详情交接失败", failed);
+            var target = (DetailPage)frame.Content;
+            var vm = target.ViewModel;
+            var loaded = !vm.NoticeOpen && !vm.Busy && vm.CurrentItem is { } item && !ReferenceEquals(item, seed)
+                && item.IdentityKey == identity && vm.StillColorPixels is not null;
+            events.Add(new { step = "loaded", loaded, vm.StillPending, vm.NoticeOpen, vm.Busy });
+            if (!loaded) errors.Add("未确认完整详情替换预览并加载本条目主图");
+            await LayoutAsync(target);
+            foreach (var step in new[] { "landed", "settled" })
+            {
+                if (step == "settled") await Task.Delay(300);
+                RequireIslandMatchesClient();
+                Require(Interop.Native.GetForegroundWindow() == window.Handle && CardDetailTransition.VisibleImage(target.ConnectedPoster),
+                    "详情实屏缺失或窗口失去前台");
+                var region = PosterSurfaceRegion(target.ConnectedPosterSurface);
+                var shot = CompositionPlaybackProbe.CaptureMotionFrame(window.Handle, Stopwatch.GetTimestamp(), new MotionCaptureRegion(region, 0));
+                var pixels = shot.Pixels;
+                var sample = PosterMotionFixture.Sample(pixels.Bytes, pixels.Width, pixels.Height);
+                var file = $"motion-posters-detail-{step}-screen.png";
+                captures.Add(new(file, shot, Stopwatch.GetTimestamp(), sample.Index, sample.Rgb));
+                var same = target.ViewModel.CurrentItem?.IdentityKey == identity;
+                var retained = ReferenceEquals(target.ConnectedPoster.Source, original);
+                var shape = target.StillShape();
+                events.Add(new
+                {
+                    step,
+                    file,
+                    pixels.At,
+                    region,
+                    same,
+                    retained,
+                    changed,
+                    pixels.Stable,
+                    shape.Ok,
+                    shape.Detail,
+                    sample.Valid,
+                    sample.Index,
+                    sample.Rgb,
+                    sample.TopLeft,
+                    sample.BottomRight
+                });
+                if (!same || !retained || changed != 0 || !shape.Ok || !pixels.Stable || !sample.Valid || sample.Index != handed)
+                    errors.Add($"详情 {step} 实屏帧 {sample.Index} 与交接帧 {handed} 不符或海报发生替换、裁切");
+            }
+            var finalPixel = ReadCenter(original!);
+            var released = source.PosterAnimation.ReservedBytes == 0 && !HasLayer(source);
+            events.Add(new { step = "source", released, source.PosterAnimation.ReservedBytes, finalPixel.Index, finalPixel.Alpha });
+            if (!released || finalPixel.Index != handed || finalPixel.Alpha != 255)
+                errors.Add("原卡离屏后仍占用动画资源或交接位图被继续改写");
+            if (receipts.Where(r => r.Terminal).ToArray() is not [{ Direction: "forward", Started: true, Completed: true }]
+                || fixture.Actions.Opened != 1 || fixture.Actions.Plays != 0
+                || fixture.Transport.Requests.Any(r => !r.StartsWith("GET ", StringComparison.Ordinal)))
+                errors.Add("详情交接未唯一完成或违反匿名只读条件");
+            await SaveProbeScreenAsync("motion-posters-detail-page-screen.png");
+        }
+        finally
+        {
+            fixture.Actions.CaptureOpen = null;
+            unsubscribe?.Invoke();
+            CardDetailTransition.Cancel(frame);
+            window.TopMost = topMost;
+            stages.Add(new { stage = "detail", events, receipts, fixture.Actions.Opened, fixture.Actions.Plays, changed });
+            foreach (var capture in captures) await capture.Frame.SaveAsync(Path.Combine(_options.Paths.LogDirectory, capture.File));
+        }
+    }
+
     private static PosterMotionRead[] ReadPosters(PosterCard[] covers) => covers.Select(c =>
     {
         var animation = c.PosterAnimation;
@@ -686,10 +845,16 @@ internal sealed partial class ShellNavigationProbe
 
     private MotionMarkerRegion PosterRegion(PosterCard card, List<string> errors)
     {
-        var scale = _root.XamlRoot.RasterizationScale;
         var bounds = Bounds(card.ConnectedPosterSurface, _root);
         var center = new Windows.Foundation.Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
         if (!VisualTreeHelper.FindElementsInHostCoordinates(center, _root).Contains(card)) errors.Add("图层中心未命中真实卡片");
+        return PosterSurfaceRegion(card.ConnectedPosterSurface);
+    }
+
+    private MotionMarkerRegion PosterSurfaceRegion(Border surface)
+    {
+        var scale = _root.XamlRoot.RasterizationScale;
+        var bounds = Bounds(surface, _root);
         return new MotionMarkerRegion((int)Math.Round(bounds.Left * scale), (int)Math.Round(bounds.Top * scale),
             (int)Math.Round(bounds.Right * scale) - 1, (int)Math.Round(bounds.Bottom * scale) - 1);
     }

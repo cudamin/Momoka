@@ -855,6 +855,100 @@ internal static class Program
             gate.SetResult();
             Await(load);
         });
+        foreach (var decoding in new[] { false, true })
+            Test($"动态海报交给详情后同图首帧不能盖掉第三帧，{(decoding ? "解码中" : "门控前")}", () =>
+            {
+                var gate = Gate();
+                var vm = new DetailArtworkFixture { HoldDecode = decoding };
+                if (!decoding) UseGate(vm, gate.Task);
+                var load = vm.Start(Item());
+                Assert.Equal(decoding ? 1 : 0, vm.StillDecodeRequests);
+                var frame = new WriteableBitmap(160, 240) { PixelWidth = 160, PixelHeight = 240 };
+                frame.PixelBuffer.Bytes[0] = 3;
+                // 卡片与详情请求可能各持同一媒体条目的不同对象。
+                Assert.True(vm.UseConnectedPoster(Item(), frame));
+                if (decoding) vm.DecodeRelease.SetResult(new());
+                else gate.SetResult();
+                Await(load);
+                Assert.True(ReferenceEquals(frame, vm.StillImage), "同图的静态解码结果覆盖了交接帧");
+                Assert.Equal((byte)3, frame.PixelBuffer.Bytes[0]);
+                Assert.Equal((160, 240), vm.RefittedPixels!.Value);
+                Assert.Equal(decoding ? 1 : 0, vm.StillDecodeRequests);
+                Assert.NotNull(vm.StillColorPixels);
+                Assert.NotNull(vm.PlateImage);
+                Assert.False(vm.StillPending);
+            });
+        Test("静态海报交接后仍用详情高清图和它的尺寸", () =>
+        {
+            var vm = new DetailArtworkFixture { HoldDecode = true };
+            var item = Item();
+            var load = vm.Start(item);
+            Assert.True(vm.UseConnectedPoster(item, new BitmapImage { PixelWidth = 160, PixelHeight = 240 }));
+            var full = new BitmapImage { PixelWidth = 260, PixelHeight = 390 };
+            vm.DecodeRelease.SetResult(full);
+            Await(load);
+            Assert.True(ReferenceEquals(full, vm.StillImage));
+            Assert.Equal((260, 390), vm.RefittedPixels!.Value);
+        });
+        Test("同条目换了主图标签或图片归属时拒绝旧帧，当前海报照常加载", () =>
+        {
+            var vm = new DetailArtworkFixture { HoldDecode = true };
+            var load = vm.Start(Item());
+            var old = Item();
+            old.ImageTags[EmbyImageStore.Primary] = "obsolete";
+            Assert.False(vm.UseConnectedPoster(old, new WriteableBitmap(160, 240)));
+            var other = Item();
+            other.PrimaryImageItemId = "another-owner";
+            Assert.False(vm.UseConnectedPoster(other, new WriteableBitmap(160, 240)));
+            Assert.Null(vm.StillImage);
+            var current = new BitmapImage();
+            vm.DecodeRelease.SetResult(current);
+            Await(load);
+            Assert.True(ReferenceEquals(current, vm.StillImage));
+        });
+        foreach (var change in new[] { "换徽标", "换主图", "换条目", "换图片归属", "离页重进" })
+            Test($"动态海报交接后{change}，只保留本次访问的同一张主图，旧请求迟到不能覆盖", () =>
+            {
+                var vm = new DetailArtworkFixture { HoldDecode = true };
+                var item = Item();
+                var stale = vm.Start(item);
+                Assert.False(stale.IsCompleted);
+                Assert.Equal(1, vm.StillDecodeRequests);
+                var frame = new WriteableBitmap(160, 240);
+                Assert.True(vm.UseConnectedPoster(item, frame));
+                var next = Item();
+                switch (change)
+                {
+                    case "换徽标": next.ImageTags[EmbyImageStore.Logo] = "new-logo"; break;
+                    case "换主图": next.ImageTags[EmbyImageStore.Primary] = "updated"; break;
+                    case "换条目":
+                        next.Id = "other";
+                        next.PrimaryImageItemId = item.Id;
+                        break;
+                    case "换图片归属": next.PrimaryImageItemId = "new-owner"; break;
+                    case "离页重进":
+                        vm.Cancel();
+                        vm.Reactivate();
+                        break;
+                }
+                vm.HoldDecode = false;
+                var gate = Gate();
+                UseGate(vm, gate.Task);
+                var load = vm.Start(next);
+                if (change == "换徽标") Assert.True(ReferenceEquals(frame, vm.StillImage));
+                else Assert.Null(vm.StillImage);
+                gate.SetResult();
+                Await(load);
+                Assert.Equal(change == "换徽标" ? 1 : 2, vm.StillDecodeRequests);
+                var current = vm.StillImage;
+                if (change == "换徽标") Assert.True(ReferenceEquals(frame, current));
+                else Assert.True(current is BitmapImage);
+                Assert.NotNull(vm.PlateImage);
+                vm.DecodeRelease.SetResult(new());
+                Await(stale);
+                Assert.True(ReferenceEquals(current, vm.StillImage));
+                Assert.False(vm.StillPending);
+            });
         AnimatedPosterTests.Register();
         ArtworkScrollTests.Register();
         return Run();
