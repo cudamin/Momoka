@@ -307,6 +307,28 @@ internal static partial class AnimatedPosterTests
         const long bitmapBytes = 4L * width * height * (count + 1);
         const long layerBytes = 4L * (54 + 4 * width * (height + 2) * count);
 
+        Test("六帧海报换到折叠祖先，重挂通知到达前也不能再提交位移", () =>
+        {
+            ResetComposition();
+            using var fixture = new Fixture(withArrival: false);
+            var container = new Microsoft.UI.Xaml.FrameworkElement { Parent = new Microsoft.UI.Xaml.FrameworkElement() };
+            fixture.Image.Parent = container;
+            _ = Start(fixture);
+            fixture.Ui.Until(() => fixture.Animation.CompositionFrames >= 4, "合成没有到达第三帧");
+            var count = fixture.Animation.CompositionFrames;
+            var original = fixture.Animation.OriginalSource;
+            // 父链已换，旧 Loaded、Unloaded 和视口通知尚未送达。旧订阅仍指向可见祖先。
+            container.Parent = new Microsoft.UI.Xaml.FrameworkElement { Visibility = Microsoft.UI.Xaml.Visibility.Collapsed };
+            fixture.Ui.Until(() => fixture.Animation.ReservedBytes == 0 || fixture.Animation.CompositionFrames != count,
+                "换父层后没有处理到期的帧");
+            Assert.Equal(count, fixture.Animation.CompositionFrames);
+            Assert.Equal(0L, fixture.Animation.ReservedBytes);
+            Assert.True(ReferenceEquals(original, fixture.Image.Source));
+            Assert.Null(ElementCompositionPreview.GetElementChildVisual(fixture.Image));
+            Assert.Equal(0, Microsoft.UI.Xaml.Media.CompositionTarget.Subscriptions);
+            CompositionReleased();
+        });
+
         foreach (var action in new[] { "Preference", "Navigation", "Rejected" })
             Test($"六帧海报缩放后从第三帧交接，逐像素核对原帧和后续帧，{action}", () =>
             {
