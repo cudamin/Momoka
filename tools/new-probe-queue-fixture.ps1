@@ -120,6 +120,7 @@ public static class QueueFixture {
                 "{\"isSecondary\":true,\"primaryPid\":" + primaryPid + ",\"secondaryPid\":" + pid + "}");
         }
         string screen = secondary ? "2 块屏幕（共 2 块，非主屏），夹具，显示器 102" : "1 块屏幕（共 2 块，主屏），夹具，显示器 101";
+        if (Environment.GetEnvironmentVariable("QUEUE_SINGLE_MONITOR") == "1") screen = "1 块屏幕（共 1 块，主屏），夹具，显示器 101";
         File.WriteAllText(Path.Combine(logs, "app-fixture.log"), "[fixture] 主窗口开在第 " + screen + "\n");
         string mode = Environment.GetEnvironmentVariable("QUEUE_MODE");
         if (Environment.GetEnvironmentVariable("MOMOKA_PROBE_DISPATCH") == "1" &&

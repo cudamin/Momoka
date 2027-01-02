@@ -18,7 +18,10 @@ param(
     [string]$ArchiveDirectory = '',
     [ValidateRange(0, 86400)]
     [int]$WaitSeconds = 600,
-    [switch]$NoCoalesce
+    [switch]$NoCoalesce,
+    # 默认在本机空闲桌面运行，检测到用户正在使用本机时改派离线客机 Momoka-Probe。
+    [switch]$OnGuest,
+    [switch]$OnHost
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,6 +34,7 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 . (Join-Path $PSScriptRoot 'probe-evidence.ps1')
 . (Join-Path $PSScriptRoot 'probe-dual-screen.ps1')
 . (Join-Path $PSScriptRoot 'probe-dispatch.ps1')
+. (Join-Path $PSScriptRoot 'probe-vm.ps1')
 
 # 带探针验证件标记（AssemblyMetadata：prolog + 键长/键 + 值长/值 + 命名参数数 0），按字节读，不启动进程。
 function Test-ProbeMarker([byte[]]$AssemblyBytes, [string]$Key, [string]$Value) {
@@ -213,6 +217,9 @@ function Invoke-Analysis($Evidence, [string]$Label, $OriginalRun) {
 
     $archive = New-Archive $Label
     Write-ProbeEvidence $Evidence $archive
+    if ($Evidence.PSObject.Properties['VmStatus']) {
+        Write-ProbeVmReceipts $Evidence $archive
+    }
     $summary = [ordered]@{
         schemaVersion = 2
         kind = 'probe-gate'
@@ -359,7 +366,7 @@ function Get-ProbeBuild([string]$Target) {
         Hash = Get-ProbeHash (@($exeHash, $assemblyHash, ($dependencies -join '|')) -join '|') }
 }
 
-function Invoke-Run($RunPlan) {
+function Invoke-Run($RunPlan, [bool]$CheckInput) {
     $target = $RunPlan.Target
     $build = $RunPlan.Build
     $screenRequest = Get-ProbeScreenRequest $RunPlan.Screen
@@ -408,6 +415,9 @@ function Invoke-Run($RunPlan) {
             throw '排队期间验证件已改变，请重新发起探针。'
         }
         Assert-ProbeExecutable $target -RequireDualScreen:($Secondary.Count -gt 0)
+        if ($CheckInput -and (Get-ProbeVmHostIdle) -lt $probeVmIdleMilliseconds) {
+            throw 'probe-desktop-active'
+        }
         Write-Host ("运行：{0} {1}（{2} 份请求）" -f $target, ($arguments -join ' '), $SharedCount)
         $timer = [Diagnostics.Stopwatch]::StartNew()
         $stderr = $null
@@ -1126,6 +1136,27 @@ if ($Mode -eq 'selftest') {
     }
     Test-DispatchCases
 
+    # 客机路由在联系本机调度脚本前就拒绝不支持的请求；这些路径不依赖部署，也不会启动任何进程。
+    foreach ($case in @(
+        @{ Name = 'vm-dual-screen'; Arguments = @('-OnGuest', '-DualScreen', '-Exe', $fixtureExe); Reason = '不支持 -DualScreen' },
+        @{ Name = 'vm-numbered-screen'; Arguments = @('-OnGuest', '-Screen', '1', '-Exe', $fixtureExe); Reason = '只接受默认主屏' },
+        @{ Name = 'vm-both-switches'; Arguments = @('-OnGuest', '-OnHost', '-Exe', $fixtureExe); Reason = '不能一起使用' },
+        @{ Name = 'vm-unknown-section'; Arguments = @('-OnGuest', '-Section', 'no-such', '-Exe', $fixtureExe); Reason = '未知探针分区' }
+    )) {
+        $log = Join-Path $testRoot ($case.Name + '.log')
+        $arguments = $case.Arguments
+        $savedEa = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            & $hostExe -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath @arguments -ArchiveDirectory (Join-Path $testRoot ('archive-' + $case.Name)) *>&1 |
+                ForEach-Object { $_.ToString() } | Out-File -LiteralPath $log -Width 4096
+            $code = $LASTEXITCODE
+        } finally { $ErrorActionPreference = $savedEa }
+        Check ($code -eq 2 -and ([IO.File]::ReadAllText($log) -replace '\s+', '').Contains(($case.Reason -replace '\s', '')) -and
+            -not (Test-Path -LiteralPath (Join-Path $testRoot ('archive-' + $case.Name)))) "客机路由未在调度前拒绝：$($case.Name)；$log"
+        $cases.Add([pscustomobject]@{ name = $case.Name; passed = $true })
+    }
+
     function Test-PlanSharing {
         function Get-ProbeDisplayCount { return 2 }
         foreach ($scope in @('performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'performance-rows', 'motion-rows', 'performance-volume', 'motion-volume', 'performance-posters', 'motion-posters', 'motion-preferences', 'library-return', 'filter-return', 'preview-layout', 'design-tokens', 'more-forms', 'selection-surfaces', 'selection-hosts', 'poster-press', 'sidebar-pointer', 'wall-pointer', 'motion', 'micro-motion', 'settings-scroll', 'all')) {
@@ -1188,6 +1219,21 @@ if ($Mode -eq 'selftest') {
     Check ($verificationGuide.Contains('--probe-shell inspect --screen=-2') -and
         $danmakuVerification.Contains('--probe-shell --probe-section settings,playback --screen=-2')) '指南中的实屏取证命令须显式按 Windows 主屏标记选屏。'
     $cases.Add([pscustomobject]@{ name = 'documented-probe-commands'; passed = $true })
+    $policy = [IO.File]::ReadAllText((Join-Path $root 'CLAUDE.md'))
+    foreach ($doc in @($policy, $verificationRules, $guide, $verificationGuide, $danmakuVerification)) {
+        Check ($doc.Contains('Momoka-Probe') -and $doc.Contains('禁止回退主机')) '项目入口、验收规则和指南须标明指定客机及无法连接时的处理。'
+    }
+    foreach ($term in @('probe-vm-host.ps1', 'run-probes.ps1 -LibraryOnly', 'launch.ps1 -Test', '基本会话',
+        '不会自动重编', '拒绝 `-DualScreen` 和非零 `-Screen`', 'artifacts/probes/vm-<id>', 'jobs\<id>\run.log',
+        '-OnGuest', '-OnHost', '默认在本机', 'Hyper-V 管理员', '启动前复查', '客机桌面自动登录', '9 号入口关闭', 'tools/test-probe-vm.ps1',
+        'Momoka 虚拟机探针', 'probe-vm-launcher.cs', 'MomokaProbeVM\launcher', 'archiveMoveRetries')) {
+        Check ($guide.Contains($term)) "缺少虚拟机部署、运行或排障说明：$term"
+    }
+    Check ($verificationRules.Contains('匿名离线') -and $verificationRules.Contains('--probe-shell') -and
+        $verificationRules.Contains('检查台') -and $verificationRules.Contains('-Mode analyze') -and
+        $verificationRules.Contains('-Mode selftest') -and $verificationRules.Contains('默认在本机') -and
+        $verificationRules.Contains('-OnHost')) '须区分本机默认、客机界面操作与本机报告处理。'
+    $cases.Add([pscustomobject]@{ name = 'documented-probe-vm'; passed = $true })
     [IO.File]::WriteAllText((Join-Path $batch 'results.json'), ($cases.ToArray() | ConvertTo-Json) + "`n", $utf8)
     # 所有断言及报告写入成功才清理，异常时保留本轮现场。
     Remove-RegressionFixture $batch $testRoot
@@ -1202,9 +1248,30 @@ try {
     if ($DualScreen -and ($Mode -ne 'run' -or $Screen -ne 0 -or $Baseline -or $UpdateBaseline)) {
         throw '双屏仅用于默认选屏的独立开发检查，不支持单屏归档重判或基线。'
     }
+    if ($OnGuest -and $OnHost) { throw '-OnGuest 和 -OnHost 不能一起使用。' }
+    if (($OnGuest -or $OnHost) -and $Mode -ne 'run') { throw '-OnGuest 和 -OnHost 只用于探针运行。' }
     if ($Mode -eq 'run') {
-        $plan = New-ProbeRunPlan $PSBoundParameters
-        $run = Invoke-Run $plan
+        # 客机内直接本地执行；主机默认沿用本机桌面，用户正在使用时改派客机，客机不可用就停止。
+        $inGuest = Test-ProbeVmGuest
+        $useGuest = -not $inGuest -and (Test-ProbeVmRequested $PSBoundParameters)
+        if (-not $useGuest) {
+            $plan = New-ProbeRunPlan $PSBoundParameters
+            try { $run = Invoke-Run $plan (-not $inGuest -and -not $OnHost) }
+            catch {
+                if ($_.Exception.Message -cne 'probe-desktop-active') { throw }
+                # 排队期间用户回到电脑前。先释放队列，再派发原始请求。
+                $useGuest = $true
+            }
+        }
+        if ($useGuest) {
+            try {
+                $code = Invoke-ProbeVm $PSBoundParameters
+            } catch {
+                Write-Error "客机运行未完成，未在本机运行。$($_.Exception.Message)" -ErrorAction Continue
+                exit 2
+            }
+            exit $code
+        }
         if ($plan.Secondary.Count) { $code = Write-DualScreenResult $run $plan; exit $code }
         $selected = $plan.Primary
         if ($run['Side']) { $code = Write-ProbeSecondary $run $selected; exit $code }

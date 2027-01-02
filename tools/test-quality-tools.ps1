@@ -59,6 +59,16 @@ Check ($result.Output -match '通过 probe-gate 自测') '探针门禁报告自�
 $result = Run-Script (Join-Path $PSScriptRoot 'test-probe-queue.ps1')
 Write-Output $result.Output
 Check ($result.ExitCode -eq 0 -and $result.Output -match '通过探针排队测试') '探针排队、去重、超时和失败恢复'
+# 客机改派的三段各自离线核对：主机路由与回传、客机执行器、验证包封包。都不调用 Hyper-V 或真实桌面。
+foreach ($suite in @(
+    @{ File = 'test-probe-vm.ps1'; Summary = '通过客机改派模拟'; Name = '客机改派、回传核验、篡改拒绝与禁止主机启动' },
+    @{ File = 'test-probe-vm-guest.ps1'; Summary = '通过 .* 个客机调度模拟'; Name = '客机执行器的身份、显示器与主题回执' },
+    @{ File = 'test-probe-vm-kit.ps1'; Summary = '通过虚拟机验证包检查'; Name = '虚拟机验证包的目标核验与拒绝路径' }
+)) {
+    $result = Run-Script (Join-Path $PSScriptRoot $suite.File)
+    Write-Output $result.Output
+    Check ($result.ExitCode -eq 0 -and $result.Output -match $suite.Summary) $suite.Name
+}
 
 $diffChecker = Join-Path $PSScriptRoot 'check-diff.ps1'
 $dupChecker = Join-Path $PSScriptRoot 'check-duplication.ps1'

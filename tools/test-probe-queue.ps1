@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param([switch]$DispatchOnly)
 
-# 独立 Windows PowerShell 进程走正式入口，只替换系统进程查询、显示器枚举和探针 exe。
+# 独立 Windows PowerShell 进程走客机入口，只替换机器身份、进程、显示器和探针 exe。
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if (-not $DispatchOnly) { & (Join-Path $PSScriptRoot 'test-probe-order.ps1') }
@@ -22,6 +22,17 @@ Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'probe-*.ps1' | Copy-Item -Dest
 [IO.File]::WriteAllText($entry, @'
 param($Section, $Archive, $Mode)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$env:MOMOKA_VM_GUEST_ID = [guid]::NewGuid().ToString('D')
+function Get-CimInstance {
+    param($ClassName)
+    if ($ClassName -ne 'Win32_ComputerSystem') { throw '意外的机器查询。' }
+    return @{ Manufacturer = 'Microsoft Corporation'; Model = 'Virtual Machine'; HypervisorPresent = $true }
+}
+function Get-ItemProperty {
+    param($LiteralPath)
+    if ($LiteralPath -ne 'HKLM:\SOFTWARE\Microsoft\Virtual Machine\Guest\Parameters') { throw '意外的机器身份查询。' }
+    return @{ VirtualMachineId = $env:MOMOKA_VM_GUEST_ID }
+}
 function Get-Process {
     [CmdletBinding()]
     param([string]$Name, [int]$Id)
