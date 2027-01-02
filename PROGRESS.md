@@ -10,14 +10,14 @@
 
 ## 2027-01-02 动态海报进入详情保留当前帧
 
-修复树 `6d66/Momoka-detail-frame`，分支 `codex/detail-poster-frame`，产品基线 `c2c3dcb1`。只处理动态封面交接、离树释放和匿名验证。用户已授权验证后自动合入本地 master。未访问真实账号、起播或改动视频与设置。默认关闭、帧时钟及单图 1 MiB 整轮缓存上限不变。
+修复树 `6d66/Momoka-detail-frame`，分支 `codex/detail-poster-frame`，产品基线 `c2c3dcb1`。已按授权将 `edf5c7b5` 快进合入本地 master，未推送或发版。只处理动态封面交接、离树释放和匿名验证。未访问真实账号、起播或改动视频与设置。默认关闭、帧时钟及单图 1 MiB 整轮缓存上限不变。
 
 - [主屏复验](docs/封面关联动画.md#2027-01-02-主屏复验)列出画质取舍、对照图和逐轮数据。旧版 6 次落回静态首帧，修复件在两种开关状态各 2 次接住第 2 帧，原卡动画预算归零。首次只防静态图覆盖仍继续改写，加离树检查后仍多写一帧，最终在详情接收时停写。仅准备和取消不重置时钟。修复件 `pair6B` 在缩放阶段有一次实屏跳号，整轮失败。保留所有原件，不能据此宣称等画面稳定提速。
 - 匿名回归先见 `offline-red-run.log` 163/165、`detach-red-run.log` 169/171、`connected-red-run.log` 与 `handoff-red-run.log` 各 255/256、`pending-red-run.log` 174/175。最后一项复现准备后才解出首帧的缓存卡片返回停播。补测异步覆盖、图源变更、换账号、旧卸载通知、取消和重新进屏。Release 运行 `dotnet run --project tests/Momoka.<专项名> -c Release --no-build --no-restore` 对应的图片到达 175、关联动画 256、页面契约 824、UI 动效 570、字幕取消 91、浏览展示 50、主测试定向 496、三项详情反射 93/11/38、架构 17，合计 2621 项通过，失败及跳过 0。命令和证据清单见本机 `artifacts/detail-frame/replay.md`。
 - 日常批次检查。全仓 `tools/quality.ps1` 初次 10/14，修复字幕夹具、收窄当前进程 PATH 后 13/14，Release 构建 0 警告错误。剩余 8 个未改基线文件共 69 处格式问题，见 `whitespace-baseline.log`。后续修复了本次新增循环的格式问题，最终改动的 17 个 C# 文件格式检查退出 0，加载工作区有警告。架构及重复检查通过，31 段、0.15%。全仓质量未全绿。
 - 使用 SDK 10.0.400，本树 `tools/publish.ps1 -NoArchive` 的普通件和另加 `-WithProbes` 的验证件均通过发布校验。每轮 `tools/probe-gate.ps1 -Exe <本树验证件> -Section <单个分区> -Strict -SingleScreen -NoCoalesce -CopyScreenshots`。完整档新开关关、开各跑 `motion-posters`，旧值为关。静态 `library-return` 首次截图等前台超时，激活本树匿名窗口后 2/2，`detail-layout` 4/4。探针的真实入口、失败记录、构建标识和脱敏截图均留本机。未重测键盘 P95、逐次呈现、GPU 队列或进程成本。
-
 - 临时诊断版在 1106 DIP 各采 12 秒，旧版 `watchOldB` 复现应用提交 4、5、6 而实屏从 4 到 6，另有开头控件焦点及详情失败。修复版 `watchNewB` 通过并接住第 3 帧。跳号发生在详情导航前，属于旧版也有的持续播放风险，仍需另查呈现链。没有合入诊断代码或放宽断言。
+- 主树 `artifacts/detail-frame/` 已归档 24,275 份文件，逐份比对 SHA-256，从归档复算通过，见 `archive-sha256.json`、`check-archive.log`。普通件在 `builds/publish/win-x64/`，另一份验证件在 `builds/candidates/frame5/probe-publish/win-x64/`。修复树用 `tools/promote-publish.ps1` 切换已验候选，创建并回读临时快捷方式。合并后 `tools/remove-worktree.ps1` 已清理本次快捷方式、工作树和分支，见 `cleanup.log`。未改主快捷方式。合并前后另有 9 个工具文件，核对内容未变。
 
 ## 2027-01-02 六张动态海报 GPU 加速复测
 
