@@ -326,6 +326,29 @@ internal static class HomePerformanceTests
                 Assert.Equal(before, fixture.RequestCount);
             });
 
+        foreach (var banner in new[] { true, false })
+            Case($"主页暖缓存：开关 {banner} 只命中对应版式，恢复轮播条目不重读", async () =>
+            {
+                using var fixture = new Fixture(shell, 3);
+                var store = new BrowseSnapshotStore();
+                using var first = (IDisposable)fixture.CreateLoadingHome(banner, store);
+                await fixture.LoadHome(first);
+                await Supplement(first);
+                string[] Slides(object home) => ((IEnumerable)shell.Get<object>(home, "Slides")).Cast<object>()
+                    .Select(slide => shell.Get<EmbyItem>(slide, "Item").IdentityKey).ToArray();
+                var expected = Slides(first);
+                Assert.Equal(banner, expected.Length > 0);
+                shell.Invoke(first, "Cancel");
+                var before = fixture.RequestCount;
+                using var changed = (IDisposable)fixture.CreateLoadingHome(!banner, store);
+                Assert.False((bool)shell.Invoke(changed, "RestoreSnapshot")!);
+                shell.Invoke(changed, "Cancel");
+                using var matched = (IDisposable)fixture.CreateLoadingHome(banner, store);
+                Assert.True((bool)shell.Invoke(matched, "RestoreSnapshot")!);
+                Assert.True(expected.SequenceEqual(Slides(matched)));
+                Assert.Equal(before, fixture.RequestCount);
+            });
+
         Case("主页暖缓存：同身份版面恢复不联网，后台相同内容不重建货架", async () =>
         {
             using var fixture = new Fixture(shell, 2, secondSource: true);

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
@@ -318,7 +319,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         if (snapshot.StartIndex > 0 && !HasSavedAnchor) return false;
 
         // 缓存只保存有上限的条目；离开时已经翻得比它更深时按未命中处理，不把滚动恢复到被截断的位置。
-        if (!snapshot.FirstPage || !WindowEligible && (snapshot.StartIndex != 0 || _request.LoadedCount > snapshot.Items.Count)) return false;
+        if (!WindowEligible && (snapshot.StartIndex != 0 || _request.LoadedCount > snapshot.Items.Count)) return false;
         if (WindowEligible && HasSavedAnchor
             && (_request.AnchorIndex < snapshot.StartIndex || _request.AnchorIndex >= snapshot.StartIndex + snapshot.Items.Count)) return false;
 
@@ -336,7 +337,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         _total = snapshot.Total;
         _firstPage = true;
         _resumeRead.Clear();
-        foreach (var key in snapshot.ResumeRead) _resumeRead.Add(key);
+        _resumeRead.UnionWith(snapshot.ResumeRead);
         _cursor = snapshot.Cursor?.Copy();
         SetPageFailed(false);
         EmptyNotice = UiText.Translate("这里没有内容");
@@ -363,11 +364,10 @@ public sealed partial class LibraryViewModel : PageViewModel
         var window = WindowEligible ? SnapshotWindow() : (LocalStart: 0, Count: Cards.Count);
         _snapshots.StoreLibrary(_snapshotKey, _sourceTokens, new LibrarySnapshot
         {
-            Items = [.. Cards.Skip(window.LocalStart).Take(window.Count).Select(card => card.Item)],
+            Items = Cards.Skip(window.LocalStart).Take(window.Count).Select(card => card.Item).ToImmutableArray(),
             StartIndex = _windowStart + window.LocalStart,
             Total = _total,
-            FirstPage = _firstPage,
-            ResumeRead = [.. _resumeRead],
+            ResumeRead = _resumeRead,
             Cursor = _cursor
         });
     }
@@ -494,7 +494,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         EmptyNotice = UiText.Translate("这里没有内容");
         ShowEmptyNotice = Cards.Count == 0;
         UpdateUpcomingDays();
-        // RowsArrived 会写快照并通知页面补页；这里不再重复写一次。
+        // RowsArrived 通知工具栏和命令。远跳的快照由 PageArrived 统一写入，后台核对在离页时保存。
         RowsArrived();
     }
 

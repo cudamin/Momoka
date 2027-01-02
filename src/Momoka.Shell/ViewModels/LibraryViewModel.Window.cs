@@ -292,7 +292,6 @@ public sealed partial class LibraryViewModel
             _windowStart = result.Start;
             ApplyRefreshed(result.Items, result.Total, null);
             EndLoad(token);
-            CaptureSnapshot();
             PageArrived?.Invoke();
             return QueryCurrent(query) && IsCurrent(token);
         }

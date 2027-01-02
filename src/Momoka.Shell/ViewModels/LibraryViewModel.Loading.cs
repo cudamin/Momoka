@@ -683,7 +683,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     }
 
     /// <summary>Previous total for this query and login, without restoring the cards before the first frame.</summary>
-    internal int? CachedLibraryTotal => CachedSnapshot is { FirstPage: true, Total: >= 0 } snapshot ? snapshot.Total : null;
+    internal int? CachedLibraryTotal => CachedSnapshot is { Total: >= 0 } snapshot ? snapshot.Total : null;
 
     private LibrarySnapshot? CachedSnapshot =>
         _active && CacheEligible && _snapshotKey is not null && _snapshots is not null

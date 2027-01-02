@@ -36,6 +36,77 @@ internal static class BrowseSnapshotTests
             Assert.True(!ItemFingerprint.Same(left, right), "条目编号不同不能按内容相同处理");
         });
 
+        Test("快照仓库：写入后调用方改动原集合与游标不污染恢复内容，连续恢复独立消费", () =>
+        {
+            var store = new BrowseSnapshotStore();
+            var source = new SnapshotSource("a", new object());
+            var sources = new List<SnapshotSource> { source };
+            var items = new List<EmbyItem> { Item("a") };
+            var resume = new HashSet<string> { "a" };
+            var cursor = new AggregateQueryCursor(["a"]);
+            cursor.ReadAsync((_, _, _) => Task.FromResult(new ItemsResult
+            {
+                Items = items,
+                TotalRecordCount = 3
+            }), CancellationToken.None).GetAwaiter().GetResult();
+            var rows = new List<HomeRowSnapshot> { new("resume", items, "说明") };
+            var slides = new List<EmbyItem> { Item("slide") };
+            store.StoreHome("home", sources, new HomeSnapshot
+            {
+                Rows = rows, SlideItems = slides, LoadedCount = 1, Subheading = "一项"
+            });
+            store.StoreLibrary("library", sources, new LibrarySnapshot
+            {
+                Items = items, StartIndex = 2, Total = 3, ResumeRead = resume, Cursor = cursor
+            });
+            cursor.RemoveConsumed("a");
+            items.Clear();
+            sources.Clear();
+            resume.Clear();
+            rows.Clear();
+            slides.Clear();
+            Assert.True(store.TryGetHome("home", [source], out var home));
+            Assert.Equal("说明", home.Rows.Single().Note);
+            Assert.Equal("a", home.Rows.Single().Items.Single().Id);
+            Assert.Equal("slide", home.SlideItems.Single().Id);
+            Assert.Equal("一项", home.Subheading);
+            Assert.Equal(1, home.LoadedCount);
+            Assert.True(store.TryGetLibrary("library", [source], out var library));
+            Assert.Equal("a", library.Items.Single().Id);
+            Assert.Equal(2, library.StartIndex);
+            Assert.Equal(3, library.Total);
+            Assert.Equal("a", library.ResumeRead.Single());
+            var copy = library.Cursor!.Copy();
+            copy.RemoveConsumed("a");
+            Assert.Equal(0, copy.ConsumedCount);
+            Assert.True(store.TryGetLibrary("library", [source], out var again));
+            Assert.Equal(1, again.Cursor!.ConsumedCount);
+            Assert.True(again.Cursor.HasMore);
+        });
+
+        Test("快照仓库：主页条数包含轮播图，负窗口起点与越界首页都清掉旧值", () =>
+        {
+            var store = new BrowseSnapshotStore();
+            var sources = new[] { new SnapshotSource("a", new object()) };
+            var items = Enumerable.Range(0, BrowseSnapshotStore.MaxItemsPerSnapshot)
+                .Select(index => Item(index.ToString())).ToArray();
+            store.StoreHome("home", sources, Home(items));
+            Assert.True(store.TryGetHome("home", sources, out var home));
+            Assert.Equal(items.Length, home.ItemCount);
+            store.StoreHome("home", sources, new HomeSnapshot
+            {
+                Rows = home.Rows, SlideItems = [Item("one-more")], LoadedCount = items.Length, Subheading = null
+            });
+            Assert.False(store.TryGetHome("home", sources, out _));
+            store.StoreLibrary("library", sources, Library(items));
+            Assert.True(store.TryGetLibrary("library", sources, out _));
+            store.StoreLibrary("library", sources, new LibrarySnapshot
+            {
+                Items = items, StartIndex = -1, Total = items.Length, ResumeRead = [], Cursor = null
+            });
+            Assert.False(store.TryGetLibrary("library", sources, out _));
+        });
+
         Test("快照仓库：同一登录代次的媒体库快照可命中，来源换代即失效", () =>
         {
             var store = new BrowseSnapshotStore();
@@ -173,7 +244,6 @@ internal static class BrowseSnapshotTests
     {
         Items = items,
         Total = items.Count,
-        FirstPage = true,
         ResumeRead = [],
         Cursor = null
     };
@@ -183,7 +253,6 @@ internal static class BrowseSnapshotTests
         Rows = [new HomeRowSnapshot("resume", items, null)],
         SlideItems = [],
         LoadedCount = items.Count,
-        Subheading = null,
-        Banner = true
+        Subheading = null
     };
 }

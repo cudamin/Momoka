@@ -462,6 +462,29 @@ internal static class LibraryDeepReturnTests
             finally { ((IDisposable)second).Dispose(); }
         });
 
+        Case("深返回：远跳完成只发布一次窗口快照，落点和下一页都保留", async () =>
+        {
+            using var fixture = Movies(shell);
+            var stamps = 0;
+            var store = new BrowseSnapshotStore(clock: () => DateTimeOffset.UnixEpoch.AddSeconds(++stamps));
+            using var vm = (IDisposable)fixture.CreateLibraryView(store);
+            await Load(vm, true);
+            Assert.Equal(1, stamps);
+            var before = fixture.Transport.LibraryReads.Count;
+            var local = await (Task<int?>)shell.Invoke(vm, "LoadUntilAsync", 1500)!;
+            Assert.True(local.HasValue);
+            Assert.Equal("movie-1500", Id(Cards(vm)[local.GetValueOrDefault()]));
+            Assert.Equal(before + 1, fixture.Transport.LibraryReads.Count);
+            Assert.Equal(2, stamps, "到页事件已写入快照，无需重复写");
+            Assert.True(store.TryGetLibrary(store.LibraryKeys.Single(), [SnapshotSource.Of(fixture.Source("a"))], out var snapshot));
+            Assert.Equal(1500, snapshot.StartIndex + local.GetValueOrDefault());
+            Assert.Equal("movie-1500", snapshot.Items[local.GetValueOrDefault()].Id);
+            var end = snapshot.StartIndex + snapshot.Items.Count;
+            await Load(vm, false);
+            Assert.Equal(end, fixture.Transport.LibraryReads.Last().Start);
+            Assert.Equal(4, stamps, "读缓存和下一页到达各取一次时钟");
+        });
+
         Case("深返回：跳到第 1500 项后整页前插，行首身份和局部位置保持一致", async () =>
         {
             using var fixture = Movies(shell);

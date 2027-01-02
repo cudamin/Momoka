@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -700,7 +701,7 @@ public sealed partial class HomeViewModel : PageViewModel
         timing?.Mark("home-cards-end", _all.Sum(entry => entry.Shelf.Cards.Count));
 
         timing?.Mark("home-slides-begin");
-        Slides = snapshot.Banner
+        Slides = _banner
             ? [.. Shown(snapshot.SlideItems).Select(item => new BannerSlide(item, _images))]
             : [];
         timing?.Mark("home-slides-end", Slides.Count);
@@ -749,12 +750,13 @@ public sealed partial class HomeViewModel : PageViewModel
 
         _snapshots.StoreHome(_snapshotKey, _sourceTokens, new HomeSnapshot
         {
-            Rows = [.. _all.Where(entry => entry.Row.Visible && entry.Row.Key != HomeLayout.Libraries).Select(entry => new HomeRowSnapshot(
-                entry.Row.Key, [.. entry.Shelf.Cards.Where(card => !card.IsNavigation).Select(card => card.Item)], entry.Shelf.NoteOverride))],
-            SlideItems = [.. Slides.Select(slide => slide.Item)],
+            Rows = _all.Where(entry => entry.Row.Visible && entry.Row.Key != HomeLayout.Libraries)
+                .Select(entry => new HomeRowSnapshot(entry.Row.Key,
+                    entry.Shelf.Cards.Where(card => !card.IsNavigation).Select(card => card.Item),
+                    entry.Shelf.NoteOverride)).ToImmutableArray(),
+            SlideItems = Slides.Select(slide => slide.Item).ToImmutableArray(),
             LoadedCount = LoadedCount,
-            Subheading = Subheading,
-            Banner = _banner
+            Subheading = Subheading
         });
     }
 
