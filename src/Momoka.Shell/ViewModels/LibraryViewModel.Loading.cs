@@ -602,8 +602,11 @@ public sealed partial class LibraryViewModel : PageViewModel
     internal bool RestoredFromCache => _restoredFromCache;
 
     /// <summary>Only a complete bounded root can retain its live controls and card state off-tree.</summary>
-    internal bool NavigationReuseEligible => WindowEligible && !_windowNeedsPrefix && _active && _firstPage && IsReady && !Busy && !_pageFailed
-        && Cards.Count <= BrowseSnapshotStore.MaxItemsPerSnapshot && _scope?.IsAvailable == true;
+    internal bool NavigationReuseEligible => _active && ReusableRoot;
+
+    private bool ReusableRoot => WindowEligible && !_windowNeedsPrefix && _firstPage && IsReady && !Busy && !_pageFailed
+        && Cards.Count <= BrowseSnapshotStore.MaxItemsPerSnapshot && _scope is not null
+        && _sourceTokens is [var source] && source.Matches(_scope);
 
     private string NavigationContentKey() => BrowseSnapshotKeys.Library(_sourceTokens, _request!, SortKey,
         SortDescending, _filters, _fnNasFilters, _display, _plexFilters, AlphaPrefix);
@@ -624,11 +627,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     internal bool TryResumeNavigation(LibraryRequest request, ISettingsService settings)
     {
         if (_active || _retainedNavigationKey is null || !ReferenceEquals(request, _request)
-            || !ReferenceEquals(settings, _settings) || !WindowEligible || _windowNeedsPrefix || !_firstPage
-            || !IsReady || Busy || _pageFailed || Cards.Count > BrowseSnapshotStore.MaxItemsPerSnapshot || _scope?.IsAvailable != true
-            || _scope.PermissionRevision != _retainedPermissionRevision
-            || _sourceTokens.Count != 1 || _sourceTokens[0].Key != _scope.Key
-            || !ReferenceEquals(_sourceTokens[0].Owner, _scope.UserStateOwner)
+            || !ReferenceEquals(settings, _settings) || !ReusableRoot
             || _retainedNavigationKey != NavigationContentKey() || _retainedPreferences != NavigationPreferencesKey()) return false;
 
         Resume(reload: false);
@@ -684,10 +683,12 @@ public sealed partial class LibraryViewModel : PageViewModel
     }
 
     /// <summary>Previous total for this query and login, without restoring the cards before the first frame.</summary>
-    internal int? CachedLibraryTotal =>
-        _active && SourcesAvailable && CacheEligible && _snapshotKey is not null && _snapshots is not null
-        && _snapshots.TryGetLibrary(_snapshotKey, _sourceTokens, out var snapshot)
-        && snapshot is { FirstPage: true, Total: >= 0 } ? snapshot.Total : null;
+    internal int? CachedLibraryTotal => CachedSnapshot is { FirstPage: true, Total: >= 0 } snapshot ? snapshot.Total : null;
+
+    private LibrarySnapshot? CachedSnapshot =>
+        _active && CacheEligible && _snapshotKey is not null && _snapshots is not null
+        && BrowseSnapshotKeys.Current(_sourceTokens, _sources)
+        && _snapshots.TryGetLibrary(_snapshotKey, _sourceTokens, out var snapshot) ? snapshot : null;
 
     /// <summary>
     /// Runs the search page's box. Reloads in place rather than navigating: a new page per search would

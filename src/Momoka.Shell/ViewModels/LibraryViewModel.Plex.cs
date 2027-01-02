@@ -61,7 +61,7 @@ public sealed partial class LibraryViewModel
         _plexFilters = UsesSectionCatalog && MemoryKey() is { } key && Settings.Ui.PlexFilters.TryGetValue(key, out var saved)
             ? saved.Clone() : new();
         if (IsPlexSection && _scope is { IsAvailable: true } scope && _request?.PlexReturnCatalog is { } prior
-            && prior.Source == SnapshotSource.Of(scope) && prior.Revision == scope.PermissionRevision
+            && prior.Source.Matches(scope)
             && prior.Catalog.SectionId == _request.ParentId)
             ApplyPlexCatalog(prior.Catalog);
         _plexSelectionOperations.Clear();
@@ -118,10 +118,10 @@ public sealed partial class LibraryViewModel
         PlexFilterError = "";
         try
         {
-            var revision = scope.PermissionRevision;
+            var source = SnapshotSource.Of(scope);
             var catalog = await scope.ExecuteAsync((client, ct) => client.GetPlexLibraryCatalogAsync(section, ct, refresh), token).ConfigureAwait(true);
             if (!PlexCurrent(scope, request, epoch, token)) return;
-            request.PlexReturnCatalog = (SnapshotSource.Of(scope), revision, catalog);
+            request.PlexReturnCatalog = (source, catalog);
             ApplyPlexCatalog(catalog);
             _plexRefreshCatalog = false;
             PlexTypes.Clear();

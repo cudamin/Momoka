@@ -40,6 +40,23 @@ internal static class PlexLibraryViewTests
             f.Reattach();
             Assert.False(f.Get<bool>("HasSavedAnchor"), "布局变化后不能套用旧锚点");
         }));
+        Test("Plex 实际VM：权限代次变化不恢复旧目录或页面，重新读取后正常", () => SingleThread.Run(async () =>
+        {
+            using var f = new Fixture(shell);
+            await f.Load();
+            Assert.Equal("titleSort", f.Get<string>("SortKey"));
+            var before = f.Transport.Requests.Count;
+            f.Scope.Session.ReplaceClient(f.Scope, f.Scope.Connection with { IsAdministrator = false });
+            f.Reattach();
+            Assert.Equal(EmbySortBy.Name, f.Get<string>("SortKey"));
+            Assert.False((bool)shell.Invoke(f.Vm, "RestoreSnapshot")!);
+            Assert.Equal(before, f.Transport.Requests.Count);
+            await f.Load();
+            Assert.Equal("titleSort", f.Get<string>("SortKey"));
+            Assert.True(f.Many("Cards").Count > 0);
+            f.Reattach();
+            Assert.True((bool)shell.Invoke(f.Vm, "RestoreSnapshot")!);
+        }));
         Test("Plex 实际VM：返回后目录失效时不沿用原生排序或旧锚点", () => SingleThread.Run(async () =>
         {
             using var f = new Fixture(shell);

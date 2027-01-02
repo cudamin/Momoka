@@ -271,6 +271,63 @@ internal static class LibraryDeepReturnTests
                 shell.Invoke(vm, "Cancel");
                 Assert.Equal(0, store.LibraryKeys.Count);
             });
+        foreach (var count in new[] { 0, 3 })
+            Case($"暖缓存：读取失败后恢复 {count} 项，重试按钮收到收起通知且恢复不发请求", async () =>
+            {
+                using var fixture = new Fixture(shell, count);
+                fixture.Transport.Rows["a"] = Enumerable.Range(0, count).Select(Movie).ToList();
+                var store = new BrowseSnapshotStore();
+                using var failed = (IDisposable)fixture.CreateLibraryView(store);
+                fixture.Transport.LibraryFailure = HttpStatusCode.ServiceUnavailable;
+                await Load(failed, true);
+                Assert.Equal("Visible", shell.Get<object>(failed, "RetryVisibility").ToString());
+                Assert.Equal(0, store.LibraryKeys.Count, "失败的首屏不能进入缓存");
+                Assert.False((bool)shell.Invoke(failed, "RestoreSnapshot")!);
+                fixture.Transport.LibraryFailure = null;
+                using (var success = (IDisposable)fixture.CreateLibraryView(store))
+                    await Load(success, true);
+                Assert.Equal(1, store.LibraryKeys.Count);
+                var before = fixture.RequestCount;
+                var changes = new List<string>();
+                ((System.ComponentModel.INotifyPropertyChanged)failed).PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == "RetryVisibility")
+                        changes.Add(shell.Get<object>(failed, "RetryVisibility").ToString()!);
+                };
+                Assert.True((bool)shell.Invoke(failed, "RestoreSnapshot")!);
+                Assert.Equal(count, Cards(failed).Count);
+                Assert.Equal(count == 0, shell.Get<bool>(failed, "ShowEmptyNotice"));
+                Assert.Equal<int?>(count, shell.Get<int?>(failed, "CachedLibraryTotal"));
+                Assert.Equal(before, fixture.RequestCount);
+                Assert.Equal("Collapsed", string.Join(',', changes));
+            });
+
+        foreach (var change in new[] { "revoked", "inactive", "permissions" })
+            Case($"暖缓存：挂接后到首帧间来源或访问改变，拒绝旧内容 {change}", async () =>
+            {
+                using var fixture = new Fixture(shell, 2, secondSource: true);
+                fixture.Transport.Rows["a"] = [Movie(1), Movie(2)];
+                var store = new BrowseSnapshotStore();
+                using (var first = (IDisposable)fixture.CreateLibraryView(store))
+                    await Load(first, true);
+                using var warm = (IDisposable)fixture.CreateLibraryView(store);
+                Assert.Equal<int?>(2, shell.Get<int?>(warm, "CachedLibraryTotal"));
+                var before = fixture.RequestCount;
+                if (change == "revoked") fixture.RevokeHomeSource("a");
+                if (change == "inactive") shell.Invoke(warm, "Cancel");
+                if (change == "permissions")
+                {
+                    var source = fixture.Source("a");
+                    fixture.Session.ReplaceClient(source, source.Connection with { IsAdministrator = false });
+                }
+                fixture.SelectDefault("b");
+                Assert.False((bool)shell.Invoke(warm, "RestoreSnapshot")!);
+                Assert.Null(shell.Get<int?>(warm, "CachedLibraryTotal"));
+                Assert.False(shell.Get<bool>(warm, "RestoredFromCache"));
+                Assert.Equal(0, Cards(warm).Count);
+                Assert.Equal(before, fixture.RequestCount);
+            });
+
         foreach (var count in new[] { 0, 2 })
             Case($"首屏封面占位：精确缓存 {count} 项，只供同一查询和账号读取", async () =>
             {
@@ -1265,7 +1322,7 @@ internal static class LibraryDeepReturnTests
 
         Case("暖页复用：新请求、可变分区和设置改变拒绝旧内容", async () =>
         {
-            foreach (var change in new[] { "request", "section", "display", "source" })
+            foreach (var change in new[] { "request", "section", "display", "source", "permissions" })
             {
                 using var fixture = Movies(shell);
                 var vm = fixture.CreateLibraryView(new BrowseSnapshotStore());
@@ -1284,6 +1341,11 @@ internal static class LibraryDeepReturnTests
                     if (change == "display") fixture.Settings.Settings.Ui.Display[BrowsingPreferences.LibraryKey(fixture.Source("a").Connection, "library")]
                         = new LibraryDisplay { View = LibraryView.List };
                     if (change == "source") fixture.RevokeHomeSource("a");
+                    if (change == "permissions")
+                    {
+                        var source = fixture.Source("a");
+                        fixture.Session.ReplaceClient(source, source.Connection with { IsAdministrator = false });
+                    }
                     Assert.False((bool)shell.Invoke(vm, "TryResumeNavigation", request, fixture.Settings)!, change);
                 }
                 finally { ((IDisposable)vm).Dispose(); }

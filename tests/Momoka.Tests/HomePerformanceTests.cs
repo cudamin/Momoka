@@ -301,6 +301,31 @@ internal static class HomePerformanceTests
             }
             finally { await Supplement(home); ((IDisposable)home).Dispose(); }
         });
+        foreach (var change in new[] { "revoked", "permissions", "changed-before-attach" })
+            Case($"主页暖缓存：一个来源失效后其余来源仍在线，不能把旧聚合内容还给页面 {change}", async () =>
+            {
+                using var fixture = new Fixture(shell, 2, secondSource: true);
+                var store = new BrowseSnapshotStore();
+                using (var first = (IDisposable)fixture.CreateLoadingHome(snapshots: store))
+                {
+                    await fixture.LoadHome(first);
+                    await Supplement(first);
+                    Assert.Equal(1, store.HomeKeys.Count);
+                }
+
+                var source = fixture.Source("b");
+                void ChangePermissions() => fixture.Session.ReplaceClient(source, source.Connection with { IsAdministrator = false });
+                if (change == "changed-before-attach") ChangePermissions();
+                using var second = (IDisposable)fixture.CreateLoadingHome(snapshots: store);
+                var before = fixture.RequestCount;
+                if (change == "revoked") fixture.RevokeHomeSource("b");
+                if (change == "permissions") ChangePermissions();
+                Assert.True(fixture.Source("a").IsAvailable);
+                Assert.False((bool)shell.Invoke(second, "RestoreSnapshot")!);
+                Assert.False(shell.Get<bool>(second, "RestoredFromCache"));
+                Assert.Equal(before, fixture.RequestCount);
+            });
+
         Case("主页暖缓存：同身份版面恢复不联网，后台相同内容不重建货架", async () =>
         {
             using var fixture = new Fixture(shell, 2, secondSource: true);

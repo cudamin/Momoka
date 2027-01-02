@@ -5,7 +5,14 @@ namespace Momoka.Emby;
 /// <summary>One online identity a snapshot was read with; the owner reference is the login generation.</summary>
 public sealed record SnapshotSource(string Key, object Owner)
 {
-    public static SnapshotSource Of(EmbySessionScope scope) => new(scope.Key, scope.UserStateOwner);
+    public long PermissionRevision { get; init; }
+
+    public static SnapshotSource Of(EmbySessionScope scope) =>
+        new(scope.Key, scope.UserStateOwner) { PermissionRevision = scope.PermissionRevision };
+
+    // 已撤销的来源返回 -1，即使两个读数都是 -1 也不能复用。
+    internal bool Matches(EmbySessionScope source) => PermissionRevision >= 0
+        && ReferenceEquals(Owner, source.UserStateOwner) && Key == source.Key && PermissionRevision == source.PermissionRevision;
 }
 
 /// <summary>One home shelf's rows as they were drawn, plus the note the heading carried.</summary>
@@ -191,7 +198,8 @@ public sealed class BrowseSnapshotStore
                 break;
             }
 
-            if (match is null || !ReferenceEquals(match.Owner, token.Owner)) return false;
+            if (match is null || !ReferenceEquals(match.Owner, token.Owner)
+                || token.PermissionRevision < 0 || token.PermissionRevision != match.PermissionRevision) return false;
         }
 
         return true;

@@ -68,6 +68,20 @@ internal static class BrowseSnapshotTests
             Assert.False(store.TryGetHome("home", [], out _), "来源全部离线时不能命中");
         });
 
+        Test("快照仓库：来源权限变化后同一登录也不能命中，换序仍逐来源核对", () =>
+        {
+            var store = new BrowseSnapshotStore();
+            var a = new SnapshotSource("a", new object());
+            var b = new SnapshotSource("b", new object());
+            store.StoreLibrary("movies", [a, b], Library([Item("movie")]));
+            Assert.True(store.TryGetLibrary("movies", [b, a], out _));
+            Assert.False(store.TryGetLibrary("movies", [b, a with { PermissionRevision = 1 }], out _));
+            Assert.Equal(0, store.LibraryKeys.Count);
+            store.StoreHome("home", [a, b], Home([Item("movie")]));
+            Assert.False(store.TryGetHome("home", [b with { PermissionRevision = 1 }, a], out _));
+            Assert.Equal(0, store.HomeKeys.Count);
+        });
+
         Test("快照仓库：同键主页与媒体库独立过期，主页按最近使用淘汰", () =>
         {
             var now = new DateTimeOffset(2026, 11, 3, 12, 0, 0, TimeSpan.Zero);

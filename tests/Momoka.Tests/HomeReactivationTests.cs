@@ -45,7 +45,7 @@ internal static class HomeReactivationTests
 
         foreach (var change in new[] { "directory-name", "directory-type", "directory-image", "row-title", "row-visible",
             "row-order", "banner", "carousel-source", "carousel-media", "carousel-count", "carousel-dwell", "carousel-layout", "placement",
-            "control-color", "control-opacity", "acrylic", "source-owner", "removed" })
+            "control-color", "control-opacity", "acrylic", "source-owner", "permissions", "removed" })
         {
             Case("主页实例重入：改变 " + change + " 拒绝旧页面并清除内容", async () =>
             {
@@ -78,6 +78,10 @@ internal static class HomeReactivationTests
                         case "control-opacity": ui.ControlBackgroundOpacity = 10; break;
                         case "acrylic": ui.UseAcrylicControls = !ui.UseAcrylicControls; break;
                         case "source-owner": session = other!.Session; break;
+                        case "permissions":
+                            var source = fixture.Source("a");
+                            fixture.Session.ReplaceClient(source, source.Connection with { IsAdministrator = false });
+                            break;
                         case "removed":
                             var removed = new RemovedMedia();
                             removed.Remember(shell.Get<EmbyItem>(Cards(shell, home)[0], "Item"));

@@ -357,6 +357,9 @@ internal static class DevelopmentStructureTests
             var root = Root();
             var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
             Assert.Contains("../GLOSSARY.md#plex-媒体库目录", overview);
+            Assert.Contains("../src/Momoka.Core/Emby/BrowseSnapshotStore.cs", overview);
+            Assert.Contains("../src/Momoka.Shell/ViewModels/BrowseSnapshotKeys.cs", overview);
+            Assert.Contains("按账号、登录代次和权限版本逐来源核对", overview);
             Assert.Contains("../src/Momoka.Core/Plex/PlexBackendPort.cs", overview);
             Assert.Contains(nameof(Momoka.Emby.IMediaBackendAdapter), overview);
             Assert.Contains(nameof(Momoka.Plex.PlexMediaAdapter), overview);

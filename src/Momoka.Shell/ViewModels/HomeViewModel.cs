@@ -384,11 +384,7 @@ public sealed partial class HomeViewModel : PageViewModel
         ISettingsService settings, EmbySession session, EmbyImageStore images, IUiDispatcher dispatcher)
     {
         var sources = session.Sources;
-        var sameSources = _sources.Count == sources.Count && _sources.Count > 0
-            && _sources.Select((source, index) => source.IsAvailable && sources[index].IsAvailable
-                && source.Key == sources[index].Key
-                && ReferenceEquals(source.UserStateOwner, sources[index].UserStateOwner)).All(same => same);
-        if (_disposed || !IsReady || Busy || _retainedFingerprint is null || !sameSources
+        if (_disposed || !IsReady || Busy || _retainedFingerprint is null || !BrowseSnapshotKeys.Current(_sourceTokens, sources)
             || !ReferenceEquals(_actions, actions) || !ReferenceEquals(_settings, settings)
             || !ReferenceEquals(_session, session) || !ReferenceEquals(_images, images)
             || !ReferenceEquals(_dispatcher, dispatcher)
@@ -403,7 +399,6 @@ public sealed partial class HomeViewModel : PageViewModel
         _active = true;
         _scope = images.CaptureScope();
         _sources = sources;
-        _sourceTokens = BrowseSnapshotKeys.Sources(sources);
         _libraryViews = libraryViews;
         _watchBusy = false;
         _watchBaseline = Task.CompletedTask;
@@ -678,7 +673,8 @@ public sealed partial class HomeViewModel : PageViewModel
     private bool RestoreSnapshotCore()
     {
         _restoredFromCache = false;
-        if (_snapshots is null || _snapshotKey is null || _images is null || !Live) return false;
+        if (_snapshots is null || _snapshotKey is null || _images is null || !_active
+            || !BrowseSnapshotKeys.Current(_sourceTokens, _sources)) return false;
         if (!_snapshots.TryGetHome(_snapshotKey, _sourceTokens, out var snapshot)) return false;
 
         var timing = NavigationTiming.Capture();

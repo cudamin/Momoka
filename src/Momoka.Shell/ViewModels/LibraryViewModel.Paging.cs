@@ -314,8 +314,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     private bool RestoreSnapshotCore()
     {
         _restoredFromCache = false;
-        if (!CacheEligible || _snapshotKey is null || _snapshots is null || _request is null) return false;
-        if (!_snapshots.TryGetLibrary(_snapshotKey, _sourceTokens, out var snapshot)) return false;
+        if (_request is null || CachedSnapshot is not { } snapshot) return false;
         if (snapshot.StartIndex > 0 && !HasSavedAnchor) return false;
 
         // 缓存只保存有上限的条目；离开时已经翻得比它更深时按未命中处理，不把滚动恢复到被截断的位置。
@@ -336,7 +335,6 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         _total = snapshot.Total;
         _firstPage = true;
-        _pageFailed = false;
         _resumeRead.Clear();
         foreach (var key in snapshot.ResumeRead) _resumeRead.Add(key);
         _cursor = snapshot.Cursor?.Copy();
@@ -664,7 +662,6 @@ public sealed partial class LibraryViewModel : PageViewModel
         {
             _retainedNavigationKey = NavigationReuseEligible ? NavigationContentKey() : null;
             _retainedPreferences = _retainedNavigationKey is null ? null : NavigationPreferencesKey();
-            _retainedPermissionRevision = _scope?.PermissionRevision ?? -1;
         }
         CaptureSnapshot();
         _active = false;

@@ -187,7 +187,6 @@ public sealed partial class LibraryViewModel : PageViewModel
     private bool _restoredFromCache;
     private string? _retainedNavigationKey;
     private string? _retainedPreferences;
-    private long _retainedPermissionRevision;
     private bool Aggregated => _sources.Count > 1;
     // 单来源继续观看同样按服务器消费量计数；补入的下一集只占显示槽，不占 Resume 偏移。
     private bool UsesQueryCursor => Aggregated || IsResumePage || _request?.IsSearch == true;
