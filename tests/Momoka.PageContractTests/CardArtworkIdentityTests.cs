@@ -33,6 +33,54 @@ internal static class CardArtworkIdentityTests
                 card.ReleasePoster(fixture.Container, false);
                 Assert.Null(card.Poster);
             }));
+        foreach (var upcoming in new[] { false, true })
+            Test($"电视库横卡换宽保留剧照、回收不重读、迟到响应不回填，播出日历={upcoming}", () => CardImageContext.Run(async () =>
+            {
+                await using var fixture = new CardImageFixture();
+                var item = fixture.Scope.Bind(new EmbyItem
+                {
+                    Id = "episode", Name = "匿名", Type = EmbyItemType.Episode,
+                    ImageTags = new() { [EmbyImageStore.Thumb] = "still" }
+                });
+                var width = upcoming ? LibraryUpcoming.CardWidth : LibraryFavorites.EpisodeWidth;
+                var card = new CardItem(item, fixture.Images, width, wide: true, indicators: false,
+                    artwork: LibraryUpcoming.Artwork(item), upcoming: upcoming, containArtwork: !upcoming);
+                try
+                {
+                    card.Resize(111);
+                    Assert.Equal(0, fixture.Handler.Count);
+                    card.ClaimCard(fixture.Container);
+                    var load = card.EnsurePosterAsync();
+                    var original = await fixture.Handler.AtAsync(0);
+                    Assert.Contains("Thumb", original.Path);
+                    original.Complete("small");
+                    await load;
+                    var first = card.Poster;
+                    Assert.Equal("small", first?.FixtureImage);
+                    card.Resize(width);
+                    var full = await fixture.Handler.AtAsync(1);
+                    Assert.True(ReferenceEquals(first, card.Poster));
+                    Assert.Equal(EmbyImageStore.RequestWidth(width), full.Width);
+                    card.Resize(153);
+                    var current = await fixture.Handler.AtAsync(2);
+                    Assert.Contains("Thumb", current.Path);
+                    current.Complete("medium");
+                    await CardImageFixture.UntilAsync(() => card.Poster?.FixtureImage == "medium", "换宽后未收到新剧照");
+                    full.Complete("late");
+                    await CardImageFixture.UntilAsync(() => fixture.DownloadRunning == 0, "迟到剧照未结束");
+                    Assert.Equal("medium", card.Poster?.FixtureImage);
+                    Assert.Equal(LibraryUpcoming.Artwork(item), card.LoadedPosterArtwork);
+                    card.ReleasePoster(fixture.Container, keepWaiting: false);
+                    card.Resize(width);
+                    Assert.Equal(3, fixture.Handler.Count);
+                    Assert.Null(card.Poster);
+                    fixture.RevokeSource();
+                    card.ClaimCard(fixture.Container);
+                    await card.EnsurePosterAsync();
+                    Assert.Equal(3, fixture.Handler.Count);
+                }
+                finally { card.AbandonPoster(); }
+            }));
         Test("媒体库海报与列表往返保留选择，按新形状取图且旧容器不能清掉新图", () => CardImageContext.Run(async () =>
         {
             await using var fixture = new CardImageFixture();

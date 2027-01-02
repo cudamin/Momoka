@@ -198,10 +198,8 @@ public sealed partial class LibraryViewModel : PageViewModel
         if (_upcomingCardWidth == cardWidth) return;
         _upcomingCardWidth = cardWidth;
         if (!IsUpcomingPage || _images is null) return;
-        var items = Cards.Select(card => card.Item).ToArray();
-        foreach (var card in Cards) card.AbandonPoster();
-        Cards.Clear();
-        foreach (var item in items) Cards.Add(NewCard(item));
+        foreach (var card in Cards) card.Resize(_upcomingCardWidth);
+        // 预览补齐日期或跨过午夜，日期分组和「昨天」仍需核对。
         UpdateUpcomingDays();
     }
 

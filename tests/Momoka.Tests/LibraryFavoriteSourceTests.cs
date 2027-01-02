@@ -32,6 +32,113 @@ internal static class LibraryFavoriteSourceTests
 
     private static void Register(ShellFixture shell)
     {
+        foreach (var section in new[] { LibrarySection.Favorites, LibrarySection.Upcoming })
+            Case($"电视库 {section}：缩放只改宽高，不重建卡片、丢选择或重读", () =>
+            {
+                using var fixture = new Fixture(shell, 0);
+                using var vm = (IDisposable)fixture.CreateLibraryView(collectionType: "tvshows", section: section);
+                var favorite = section == LibrarySection.Favorites;
+                var resize = favorite ? "ResizeFavorites" : "ResizeUpcoming";
+                var groups = shell.Get<System.Collections.IList>(vm, favorite ? "FavoriteRows" : "UpcomingDays");
+                var cards = shell.Get<System.Collections.IList>(vm, "Cards");
+                if (favorite) shell.Invoke(vm, "EnsureFavoriteRows");
+                for (var i = 0; i < 12; i++)
+                {
+                    var item = fixture.Source("a").Bind(new EmbyItem
+                    {
+                        Id = i.ToString(), Name = "匿名" + i,
+                        Type = favorite && i % 2 == 0 ? EmbyItemType.Series : EmbyItemType.Episode,
+                        PremiereDate = DateTimeOffset.UnixEpoch.AddDays(i % 2)
+                    });
+                    var card = favorite
+                        ? shell.Invoke(vm, "NewFavoriteCard", item, groups[i % 2]!)!
+                        : shell.Invoke(vm, "NewCard", item)!;
+                    if (favorite) shell.Get<System.Collections.IList>(groups[i % 2]!, "Cards").Add(card);
+                    cards.Add(card);
+                }
+                if (!favorite) shell.Invoke(vm, "UpdateUpcomingDays");
+                var original = Sequence(cards);
+                Assert.Equal(2, groups.Count);
+                shell.Set(original[0], "IsSelecting", true);
+                var changes = new List<NotifyCollectionChangedAction>();
+                ((INotifyCollectionChanged)cards).CollectionChanged += (_, args) => changes.Add(args.Action);
+                foreach (var width in new[] { 130d, 130.5, 180, 768, 119 })
+                {
+                    shell.Invoke(vm, resize, width);
+                    Assert.True(Sequence(cards).SequenceEqual(original, ReferenceEqualityComparer.Instance));
+                    Assert.True(shell.Get<bool>(cards[0]!, "IsSelecting"));
+                    Assert.Equal(0, changes.Count);
+                    foreach (var group in Sequence(groups))
+                    {
+                        var wide = !favorite || shell.Get<bool>(group, "Wide");
+                        var expected = favorite ? LibraryFavorites.WidthFor(wide, width) : LibraryUpcoming.WidthFor(width);
+                        Assert.Equal(expected, shell.Get<int>(group, "CardWidth"));
+                        Assert.Equal(favorite ? LibraryFavorites.RowHeight(expected, wide) : LibraryUpcoming.RowHeight(expected),
+                            shell.Get<double>(group, "RowHeight"));
+                        var items = Sequence(shell.Get<object>(group, "Cards"));
+                        Assert.Equal(6, items.Count);
+                        foreach (var card in items)
+                        {
+                            Assert.True(original.Contains(card));
+                            Assert.Equal((double)expected, shell.Get<double>(card, "CardWidth"));
+                            Assert.Equal(Momoka.Infrastructure.CardSize.HeightFor(expected, wide), shell.Get<double>(card, "PosterHeight"));
+                        }
+                    }
+                }
+                Assert.Equal(0, fixture.RequestCount);
+                return Task.CompletedTask;
+            });
+        foreach (var section in new[] { LibrarySection.Favorites, LibrarySection.Upcoming })
+            Case($"电视库 {section}：预览补回年份或播出日，重复缩放使用最后量到的宽度", () =>
+            {
+                using var fixture = new Fixture(shell, 0);
+                using var vm = (IDisposable)fixture.CreateLibraryView(collectionType: "tvshows", section: section);
+                var favorite = section == LibrarySection.Favorites;
+                var resize = favorite ? "ResizeFavorites" : "ResizeUpcoming";
+                var cards = shell.Get<System.Collections.IList>(vm, "Cards");
+                if (favorite) shell.Invoke(vm, "EnsureFavoriteRows");
+                var groups = shell.Get<System.Collections.IList>(vm, favorite ? "FavoriteRows" : "UpcomingDays");
+                for (var index = 0; index < 4; index++)
+                {
+                    var item = fixture.Source("a").Bind(new EmbyItem
+                    {
+                        Id = index.ToString(), Name = "匿名",
+                        Type = favorite && index % 2 == 0 ? EmbyItemType.Series : EmbyItemType.Episode
+                    });
+                    var card = favorite
+                        ? shell.Invoke(vm, "NewFavoriteCard", item, groups[index % 2]!)!
+                        : shell.Invoke(vm, "NewCard", item)!;
+                    cards.Add(card);
+                    if (favorite) shell.Get<System.Collections.IList>(groups[index % 2]!, "Cards").Add(card);
+                }
+                if (!favorite) shell.Invoke(vm, "UpdateUpcomingDays");
+                var premiere = DateTimeOffset.UnixEpoch;
+                shell.Invoke(cards[0]!, "ApplyPreviewDetails", new EmbyItem
+                {
+                    ProductionYear = 2018, Status = "Continuing", PremiereDate = premiere
+                });
+                shell.Invoke(vm, resize, 133d);
+                if (favorite) Assert.Equal("2018 - 现在", shell.Get<string>(cards[0]!, "Subtitle"));
+                else
+                {
+                    Assert.Equal(2, groups.Count);
+                    Assert.Equal(DateOnly.FromDateTime(premiere.LocalDateTime), shell.Get<DateOnly?>(groups[0]!, "Date"));
+                    Assert.Null(shell.Get<DateOnly?>(groups[1]!, "Date"));
+                }
+                var nested = false;
+                ((System.ComponentModel.INotifyPropertyChanged)cards[0]!).PropertyChanged += (_, args) =>
+                {
+                    if (nested || args.PropertyName != "CardWidth") return;
+                    nested = true;
+                    shell.Invoke(vm, resize, 119d);
+                };
+                shell.Invoke(vm, resize, 180d);
+                Assert.True(nested, "缩放必须沿用旧卡的通知");
+                foreach (var card in Sequence(cards)) Assert.Equal(119d, shell.Get<double>(card, "CardWidth"));
+                foreach (var group in Sequence(groups)) Assert.Equal(119, shell.Get<int>(group, "CardWidth"));
+                Assert.Equal(0, fixture.RequestCount);
+                return Task.CompletedTask;
+            });
         Case("电视库收藏空行隐藏，出错和重试恢复原行且不重复通知", () =>
         {
             using var fixture = new Fixture(shell, 0);

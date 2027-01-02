@@ -88,7 +88,9 @@ internal static class CardPresentationTests
             var navigational = new CardItem(new EmbyItem { Id = "navigation", Name = "原名" }, fixture.Images, 170, navigate: () => { });
             var changed = new List<string?>();
             navigational.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
-            navigational.UpdateNavigationText("新展示标题", "");
+            navigational.UpdateCaption("新展示标题", "");
+            navigational.UpdateCaption("新展示标题", "");
+            Assert.Equal(1, changed.Count(name => name == nameof(CardItem.Title)));
             Assert.Equal("新展示标题", navigational.Title);
             Assert.True(changed.Contains(nameof(CardItem.Title)));
             navigational.AbandonPoster();

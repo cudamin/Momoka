@@ -699,10 +699,9 @@ public sealed partial class CardItem : INotifyPropertyChanged
 
     public string Subtitle => _subtitle ?? _item.CardSubtitle;
 
-    /// <summary>导航文字变化保持卡片及可见容器，直接通知已绑定文本。</summary>
-    internal void UpdateNavigationText(string title, string subtitle)
+    /// <summary>保留卡片及可见容器，直接通知已绑定的标题和副标题。</summary>
+    internal void UpdateCaption(string title, string? subtitle)
     {
-        if (!IsNavigation) return;
         if (_title != title) { _title = title; Raise(nameof(Title)); Raise(nameof(TitleVisibility)); }
         if (_subtitle != subtitle) { _subtitle = subtitle; Raise(nameof(Subtitle)); Raise(nameof(SubtitleVisibility)); }
     }
