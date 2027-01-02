@@ -67,13 +67,8 @@ RELEASE_STEP_COUNTS = {"日常维护": 3, RELEASE_PACKAGING: 4}
 # (a paragraph, bullet or table row) inside that section.
 DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
     POLICY: {
-        "优先级与完成条件": (
-            ("P0 红线", "授权", "真实数据与凭据", "证据真实性"),
-            ("P1 必做", "阻断", "检查并集"),
-            ("P2 默认", "等效实现", "证据", "不突破硬性依赖边界"),
-            ("上下文压缩后先重读", "当前工作树"),
-            ("可独立回滚", "一个 Git 提交", "#每次修改的测试与交付"),
-            ("待提交差异", "调用链", "错误出口"),
+        "Momoka 项目规则指引": (
+            ("只在授权范围内操作", "真实数据", "凭据", "他人改动", "分发许可"),
         ),
         "用户自行验收": (
             ("我自己验收", "我来测试", "不强制新增、扩展或运行测试", "不跑探针", "不为了合并再补跑"),
@@ -81,14 +76,10 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("AI 未运行测试或探针", "不算本轮受阻", "不自动追加验证任务", "合并仍须用户授权"),
         ),
         "每次修改的测试与交付": (
-            ("#用户自行验收", "每个逻辑变更必须新增或扩展相关测试", "纯重构", "文案", "配置", "文档", "项目规则", "验证工具",
-             "禁止仅运行既有测试代替编写相关测试"),
-            ("每个新增功能", "可重复执行", "模拟真实用户使用流程测试", "正常页面、控件或命令入口", "沿生产调用链",
-             "用户可观察的最终结果", "实际驱动控件", "替身只放在服务或系统边界", "授权"),
-            ("本次", "实际运行截图", "页面和状态", "相同环境和输入", "改动前后", "测量条件、指标和单位",
-             "操作步骤和实际结果", "检查输出"),
-            ("测试入口", "预期", "实际命令", "未执行", "不适用", "缺少必需实证标为未验证", "阻碍和补验入口",
-             "未编写、未执行、跳过或失败都阻断交付"),
+            ("可独立回滚", "单独提交"),
+            ("每个逻辑变更", "新增或扩展相关测试"),
+            ("新功能", "实际入口", "用户可见", "操作控件"),
+            ("本次实测结果", "必需检查未通过或证据不足", "暂停对应步骤"),
         ),
         "按任务选用技能": (
             ("跑日常维护", f"{RELEASE}#日常维护", "维护范围内", "提交检查", "推送到 GitHub"),
@@ -336,6 +327,7 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     POLICY: (
         (RULE_VERIFY, "播放相关改动的验证三档"),
+        (RULE_VERIFY, "四道闸门与日常交付"),
         (RELEASE, "日常维护"),
     ),
     AGENTS: (
@@ -886,6 +878,8 @@ def validate(texts: dict[str, str]) -> None:
         raise ValueError(f"{RELEASE}: include the 日常维护 trigger in the skill description")
     if POLICY not in policy_links(texts[AGENTS]):
         raise ValueError(f"{AGENTS}: link to [{POLICY}]({POLICY}) before the topic indexes")
+    if "#用户自行验收" not in link_targets(texts[POLICY], "每次修改的测试与交付"):
+        raise ValueError(f"{POLICY}: link to [用户自行验收](#用户自行验收) from 每次修改的测试与交付")
     agents_non_empty = [line for line in texts[AGENTS].splitlines() if line.strip()]
     if len(agents_non_empty) > 15:
         raise ValueError(f"AGENTS.md must remain a thin router (<= 15 non-empty lines, got {len(agents_non_empty)})")
@@ -1269,10 +1263,10 @@ def self_test(texts: dict[str, str]) -> int:
 
     # Exercise meaning-changing edits across layered rule owners.
     for owner, old, wrong in (
-        (POLICY, "每个逻辑变更必须新增或扩展相关测试", "只有新增功能才需要编写测试"),
-        (POLICY, "禁止仅运行既有测试代替编写相关测试", "既有用例运行通过便无需新增断言"),
-        (POLICY, "未编写、未执行、跳过或失败都阻断交付", "记录失败即可完成交付"),
-        (POLICY, "不突破硬性依赖边界", "可突破硬性依赖边界"),
+        (POLICY, "[用户自行验收](#用户自行验收)", "`[用户自行验收](#用户自行验收)`"),
+        (POLICY, "每个逻辑变更", "只有新增功能"),
+        (POLICY, "操作控件", "只检查源码"),
+        (POLICY, "暂停对应步骤", "照常交付"),
         (RULE_ARCH, "仅内置独占管线可用", "对内置集成与外部后端均可用"),
         (RULE_ARCH, "登记[源码结构]", "无需登记源码结构"),
         (RULE_ARCH, "禁止触发保存或确认", "可以触发保存或确认"),
