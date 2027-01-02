@@ -29,6 +29,21 @@ internal static class UpcomingPaginationTests
                 Assert.Equal("retained", vm.Cards.Single().Item.Id);
                 Assert.Equal(2, vm.ReadCount);
                 Assert.Equal(2, vm.RawReadEnd);
+                var next = -1;
+                vm.Read = (start, _) =>
+                {
+                    next = start;
+                    return Task.FromResult<ItemsResult?>(new()
+                    {
+                        Items = [source.Bind(Item("retained", null)), source.Bind(Item("third", null))],
+                        TotalRecordCount = 4
+                    });
+                };
+                await vm.Load(false);
+                Assert.Equal(2, next);
+                Assert.True(vm.Cards.Select(card => card.Item.Id).SequenceEqual(["retained", "third"]));
+                Assert.Equal(4, vm.ReadCount);
+                Assert.Equal(4, vm.RawReadEnd);
                 vm.Read = (_, _) => Task.FromResult<ItemsResult?>(new() { Items = [], TotalRecordCount = 0 });
                 await vm.Load(true);
                 Assert.Equal(0, vm.ReadCount);

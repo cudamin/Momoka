@@ -66,6 +66,7 @@
             "internal const string FixtureSourceRoot = @\"" + root.Replace("\"", "\"\"") + "\";\n" +
             "internal const string FixtureSourcePath = @\"" + input.Replace("\"", "\"\"") + "\";\n" +
             "internal const string FixtureSourceHash = \"" + sourceHash + "\";\n" +
+            method("    private int NextPageOffset()\n") +
             method("    private void UpdateUpcomingDays()\n") +
             method("    private async Task LoadAsync(bool reset, bool preserveNotice = false)\n") +
             "    internal bool QueryCurrent(CancellationToken token) =>\n" +

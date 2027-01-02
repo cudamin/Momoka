@@ -45,7 +45,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         _jumps.Cancel();
         card.AbandonPoster();
         Cards.Remove(card);
-        if (IsUpcomingPage && _upcomingReadCount > 0) _upcomingReadCount--;
+        if (IsUpcomingPage && _rawReadEnd > 0) _rawReadEnd--;
         UpdateUpcomingDays();
         var consumed = !IsResumePage || _resumeRead.Remove(card.Item.IdentityKey);
         if (IsResumePage && consumed && card.Scope is { } source) _cursor?.RemoveConsumed(source.Key);
@@ -278,11 +278,7 @@ public sealed partial class LibraryViewModel : PageViewModel
                 else if (current != index) Cards.Move(current, index);
             }
             _total = total;
-            if (IsUpcomingPage)
-            {
-                _upcomingReadCount = items.Count;
-                UpdateUpcomingDays();
-            }
+            if (IsUpcomingPage) UpdateUpcomingDays();
             _firstPage = true;
             SetPageFailed(false);
             ShowEmptyNotice = Cards.Count == 0;
@@ -341,7 +337,6 @@ public sealed partial class LibraryViewModel : PageViewModel
         _total = snapshot.Total;
         _firstPage = true;
         _pageFailed = false;
-        _upcomingReadCount = snapshot.UpcomingReadCount;
         _resumeRead.Clear();
         foreach (var key in snapshot.ResumeRead) _resumeRead.Add(key);
         _cursor = snapshot.Cursor?.Copy();
@@ -374,7 +369,6 @@ public sealed partial class LibraryViewModel : PageViewModel
             StartIndex = _windowStart + window.LocalStart,
             Total = _total,
             FirstPage = _firstPage,
-            UpcomingReadCount = _upcomingReadCount,
             ResumeRead = [.. _resumeRead],
             Cursor = _cursor
         });
@@ -577,7 +571,6 @@ public sealed partial class LibraryViewModel : PageViewModel
             _firstPage = false;
             SetPageFailed(false);
             _total = NotLoaded;
-            _upcomingReadCount = 0;
             ResetCursor();
             // 同词、同分类刷新时继续显示已确认的空态。即使请求跨帧，也不先隐藏再重播进场。
             if (!_request.IsSearch || _emptySearch != (_request.SearchTerm, _request.SearchCategory))
@@ -594,7 +587,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         RefreshUpcomingState();
         try
         {
-            var start = reset ? 0 : IsUpcomingPage ? _upcomingReadCount : _removed.Count > 0 ? _rawReadEnd : WindowEnd;
+            var start = reset ? 0 : NextPageOffset();
             // HTTP 可以先完成而页面接收回调仍在队列里。读取只消费副本，在同一 UI 提交点确认
             // 查询/载入仍有效后，才把新游标和它的卡片一起发布；已看/删除取消旧页时原账不受影响。
             var cursor = UsesQueryCursor ? (_cursor ?? NewCursor()).Copy() : null;
@@ -633,8 +626,7 @@ public sealed partial class LibraryViewModel : PageViewModel
                         || IsResumePage && Cards.Any(card => card.Item.IdentityKey == item.IdentityKey)) continue;
                     Cards.Add(NewCard(item));
                 }
-                if (IsUpcomingPage) _upcomingReadCount += result.Items.Count;
-                if (result.Items.Count == 0 && !UsesQueryCursor) _total = IsUpcomingPage ? _upcomingReadCount : WindowEnd;
+                if (result.Items.Count == 0 && !UsesQueryCursor) _total = IsUpcomingPage ? _rawReadEnd : WindowEnd;
             }
             UpdateUpcomingDays();
             _firstPage = true;

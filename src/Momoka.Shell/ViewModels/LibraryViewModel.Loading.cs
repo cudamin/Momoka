@@ -86,8 +86,13 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// 「nothing has been asked」 and 「everything has arrived」 must not look the same to the pager.
     /// </summary>
     internal bool HasMore => !IsRecommendedPage && !IsFavoritesPage && !(_request?.IsSearch == true && string.IsNullOrWhiteSpace(_request.SearchTerm))
-        && (UsesQueryCursor ? _cursor?.HasMore ?? true : _total < 0
-            || (IsUpcomingPage ? _upcomingReadCount : _removed.Count > 0 ? _rawReadEnd : WindowEnd) < _total);
+        && (UsesQueryCursor ? _cursor?.HasMore ?? true : _total < 0 || NextPageOffset() < _total);
+
+    // 日期页会去重，删除确认后也可能隐藏服务端仍返回的条目。这两种情况只能按实际读取量翻页。
+    private int NextPageOffset()
+    {
+        return IsUpcomingPage || _removed.Count > 0 ? _rawReadEnd : WindowEnd;
+    }
 
     // ---------------------------------------------------------------- 推荐页（若干排货架）
 
@@ -146,7 +151,6 @@ public sealed partial class LibraryViewModel : PageViewModel
     public Visibility UpcomingLoadingVisibility => Show(UpcomingLoading);
     public Visibility UpcomingErrorVisibility => Show(IsUpcomingPage && !Busy && _pageFailed && !_firstPage);
     private int _upcomingCardWidth = LibraryUpcoming.CardWidth;
-    private int _upcomingReadCount;
 
     private void RefreshUpcomingState() => AnnounceLayout(nameof(UpcomingLoading), nameof(UpcomingLoadingVisibility), nameof(UpcomingErrorVisibility));
 

@@ -160,7 +160,6 @@ internal static class BrowseSnapshotTests
         Items = items,
         Total = items.Count,
         FirstPage = true,
-        UpcomingReadCount = 0,
         ResumeRead = [],
         Cursor = null
     };

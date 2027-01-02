@@ -28,7 +28,6 @@ public sealed partial class LibraryViewModel : PageViewModel
     private bool _firstPage;
     private bool _pageFailed;
     private int _total = NotLoaded;
-    private int _upcomingReadCount;
     private readonly int _upcomingCardWidth = LibraryUpcoming.CardWidth;
     private readonly EmbyImageStore _images;
     private IReadOnlyList<EmbySessionScope> _sources = [];
@@ -53,7 +52,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     private bool IsFavoritesPage => false;
     private bool UsesQueryCursor => false;
     private bool SourcesAvailable => _request?.Source?.IsAvailable ?? true;
-    private bool HasMore => _total < 0 || _upcomingReadCount < _total;
+    private bool HasMore => _total < 0 || NextPageOffset() < _total;
     private bool Aggregated => false;
     private bool WindowEligible => false;
     private int WindowEnd => _windowStart + Cards.Count;
@@ -65,7 +64,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     private string Heading => _request?.Title ?? "测试";
     private string SearchText => "";
     internal event Action? PageArrived;
-    internal int ReadCount => _upcomingReadCount;
+    internal int ReadCount => NextPageOffset();
     internal Func<int, CancellationToken, Task<ItemsResult?>> Read { get; set; } =
         (_, _) => throw new InvalidOperationException("PERF 测试没有真实读取端点");
 

@@ -218,6 +218,59 @@ internal static class LibraryDeepReturnTests
             Assert.False(page.Contains("UniformGridLayoutItemsStretch.Fill", StringComparison.Ordinal),
                 "ApplyView 不能覆盖静态None配置");
         });
+        foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
+            Case($"电视预告 {kind}：去重、删除和重试使用实际读取进度，日期页不写媒体库快照", async () =>
+            {
+                using var fixture = new Fixture(shell, 0, firstKind: kind);
+                var store = new BrowseSnapshotStore();
+                using var vm = (IDisposable)fixture.CreateLibraryView(store, collectionType: "tvshows",
+                    section: LibrarySection.Upcoming);
+                var reads = new List<int>();
+                var fail = false;
+                fixture.Transport.LibraryReply = (path, query) =>
+                {
+                    Assert.True(path.EndsWith("/Shows/Upcoming", StringComparison.Ordinal));
+                    Assert.Equal("library", query["ParentId"]);
+                    var start = int.Parse(query["StartIndex"], System.Globalization.CultureInfo.InvariantCulture);
+                    reads.Add(start);
+                    if (fail) return new HttpResponseMessage(HttpStatusCode.Forbidden);
+                    int[] ids = start switch { 0 => [1, 2, 2], 2 => [2, 3], _ => [] };
+                    return JsonReply(JsonSerializer.Serialize(new ItemsResult
+                    {
+                        Items = ids.Select(id => new EmbyItem
+                        {
+                            Id = "e" + id, Type = EmbyItemType.Episode, Name = "匿名剧集", PremiereDate = DateTimeOffset.UnixEpoch
+                        }).ToList(),
+                        TotalRecordCount = 8
+                    }));
+                };
+                await Load(vm, true);
+                Assert.True(Cards(vm).Select(Id).SequenceEqual(["e1", "e2"]));
+                Assert.Equal(0, store.LibraryKeys.Count);
+                var retained = Cards(vm)[1];
+                var token = shell.Get<CancellationToken>(vm, "QueryToken");
+                Assert.True(await (Task<bool>)shell.Invoke(vm, "RemoveAsync", Cards(vm)[0], token, true)!);
+                Assert.True(ReferenceEquals(retained, Cards(vm).Single()));
+                await Load(vm, false);
+                Assert.True(Cards(vm).Select(Id).SequenceEqual(["e2", "e3"]));
+                Assert.True(ReferenceEquals(retained, Cards(vm)[0]));
+                await Load(vm, false);
+                Assert.False(shell.Get<bool>(vm, "HasMore"));
+                await Load(vm, false);
+                Assert.True(reads.SequenceEqual([0, 2, 4]), string.Join(',', reads));
+                fail = true;
+                await Load(vm, true);
+                Assert.Equal("Visible", shell.Get<object>(vm, "UpcomingErrorVisibility").ToString());
+                Assert.Equal(0, Cards(vm).Count);
+                fail = false;
+                await Load(vm, true);
+                Assert.True(Cards(vm).Select(Id).SequenceEqual(["e1", "e2"]));
+                Assert.True(shell.Get<bool>(vm, "HasMore"));
+                Assert.True(reads.SequenceEqual([0, 2, 4, 0, 0]), string.Join(',', reads));
+                Assert.Equal(reads.Count, fixture.RequestCount);
+                shell.Invoke(vm, "Cancel");
+                Assert.Equal(0, store.LibraryKeys.Count);
+            });
         foreach (var count in new[] { 0, 2 })
             Case($"首屏封面占位：精确缓存 {count} 项，只供同一查询和账号读取", async () =>
             {

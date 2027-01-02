@@ -1497,7 +1497,7 @@ internal static class LibraryResumePagingTests
             var host = uri.Host.Split('.')[0];
             var query = uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
                 .Select(value => value.Split('=', 2)).ToDictionary(pair => pair[0], pair => Uri.UnescapeDataString(pair[1]), StringComparer.Ordinal);
-            if (LibraryReply is { } reply && uri.Segments[^1] is "Items" or "Trailers" or "Genres" or "Studios"
+            if (LibraryReply is { } reply && uri.Segments[^1] is "Items" or "Trailers" or "Genres" or "Studios" or "Upcoming"
                 && reply(uri.AbsolutePath, query) is { } response) return response;
             if (HomeReads && uri.AbsolutePath.Contains("/library/", StringComparison.Ordinal))
             {

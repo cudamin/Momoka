@@ -46,8 +46,6 @@ public sealed class LibrarySnapshot
 
     public required bool FirstPage { get; init; }
 
-    public required int UpcomingReadCount { get; init; }
-
     public required IReadOnlyCollection<string> ResumeRead { get; init; }
 
     public required AggregateQueryCursor? Cursor { get; init; }
@@ -141,7 +139,6 @@ public sealed class BrowseSnapshotStore
             StartIndex = snapshot.StartIndex,
             Total = snapshot.Total,
             FirstPage = snapshot.FirstPage,
-            UpcomingReadCount = snapshot.UpcomingReadCount,
             ResumeRead = [.. snapshot.ResumeRead],
             Cursor = snapshot.Cursor?.Copy()
         };
