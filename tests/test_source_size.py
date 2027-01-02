@@ -57,6 +57,28 @@ class SourceSizeTests(unittest.TestCase):
         for evidence in ("86/87", "8/8", "首次未命中原因未证实", "49 次合计", "未计为清理完成"):
             self.assertIn(evidence, chapter)
 
+    def test_local_merge_counts_include_all_followup_rounds_without_counting_sync(self):
+        import re
+        report = (ROOT / "docs/产品精简实验.md").read_text(encoding="utf-8")
+        previous, chapter = report.split("## 第 33 至 35 轮与本地合并\n")
+        chapter = chapter.split("\n## ", 1)[0]
+        earlier = int(re.search(r"\| 产品 \| (\d+) \|", previous.split("## 第 25 至 32 轮对账")[1])[1])
+        rounds = re.findall(r"(?m)^\| (\d+) \| `([0-9a-f]{8})` \| ([-+]?\d+) \|", chapter)
+        self.assertEqual([33, 34, 35], [int(number) for number, _, _ in rounds])
+        self.assertEqual(3, len({commit for _, commit, _ in rounds}))
+        totals = re.findall(r"(?m)^\| (产品|测试|探针|工具) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$", chapter)
+        self.assertEqual(["产品", "测试", "探针", "工具"], [row[0] for row in totals])
+        original, _, final, _ = map(int, totals[0][1:])
+        self.assertEqual(earlier + sum(int(net) for _, _, net in rounds), final)
+        self.assertIn(f"累计净减 {original - final:,} 行", chapter)
+        self.assertIn(f"还差 {final - original // 2:,} 行", chapter)
+        for evidence in ("23/24", "68/73", "66/70", "8/9", "没有整合实屏验收", "master-76bdfca2.json"):
+            self.assertIn(evidence, chapter)
+        volumes = [ROOT / "PROGRESS.md", *ROOT.glob("docs/archive/progress/PROGRESS-*.md")]
+        progress = "\n".join(file.read_text(encoding="utf-8") for file in volumes)
+        self.assertIn("`76bdfca2` 已合入本地 master", progress)
+        self.assertIn(f"从 {original:,} 降至 {final:,}", progress)
+
     def test_disjoint_categories_include_shipped_scripts_and_test_tools(self):
         names = {
             "src/Momoka.Core/Playback/Probe.cs": "product",
