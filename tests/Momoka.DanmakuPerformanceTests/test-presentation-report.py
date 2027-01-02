@@ -133,9 +133,9 @@ class ReportTests(unittest.TestCase):
                          'vo-passes/count', '不是累计合成帧数', 'screen-capture.py'):
             self.assertIn(required, paragraph)
         self.assertFalse((root / '.agents/skills').exists())
-        skill = (root / '.claude/skills/momoka-danmaku/SKILL.md').read_text(encoding='utf-8')
-        self.assertIn('](references/pitfalls.md#七滚动弹幕的时钟与合成节拍)', skill)
-        pitfalls = (root / '.claude/skills/momoka-danmaku/references/pitfalls.md').read_text(encoding='utf-8')
+        guide = (root / 'docs/guides/danmaku/README.md').read_text(encoding='utf-8')
+        self.assertIn('](references/pitfalls.md#七滚动弹幕的时钟与合成节拍)', guide)
+        pitfalls = (root / 'docs/guides/danmaku/references/pitfalls.md').read_text(encoding='utf-8')
         heading = '## 七、滚动弹幕的时钟与合成节拍\n'
         self.assertIn(heading, pitfalls)
         clock_and_cadence = pitfalls.split(heading, 1)[1].split('\n## ', 1)[0]

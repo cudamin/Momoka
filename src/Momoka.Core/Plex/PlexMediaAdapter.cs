@@ -56,7 +56,7 @@ public sealed partial class PlexMediaAdapter(PlexClient client, PlexConnection c
         }
 
         // plex.tv v2 returns one bare account object; PMS XML-string coercion is not its contract.
-        // Official evidence: .claude/skills/momoka-plex-api/references/v2-login-official-evidence.json.
+        // Official evidence: docs/guides/plex/references/v2-login-official-evidence.json.
         var token = AccountText(account, "authToken");
         var accountName = AccountText(account, "username");
         if (accountName is { Length: 0 }) accountName = AccountText(account, "title");

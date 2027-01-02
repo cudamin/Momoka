@@ -53,7 +53,7 @@ internal static class MoviePilotPopularTests
         {
             var root = FindRoot();
             foreach (var relative in new[] { "docs/封面关联动画.md",
-                ".claude/skills/momoka-verification/features/detail-view.md" })
+                "docs/guides/verification/features/detail-view.md" })
             {
                 var document = File.ReadAllText(Path.Combine(root, relative));
                 foreach (var contract in new[] { "UseConnectedPoster", "首载正文和封面均为空",

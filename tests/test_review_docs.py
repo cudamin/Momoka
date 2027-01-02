@@ -52,7 +52,7 @@ class ReviewDocsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self.copy_inputs(root)
-            # The referenced playback skill is already one of the exact fixture inputs.
+            # The referenced playback guide is already one of the exact fixture inputs.
             target = root / path
             content = target.read_text(encoding="utf-8")
             self.assertIn(old, content)
@@ -66,7 +66,7 @@ class ReviewDocsTests(unittest.TestCase):
         self.mutate(docs.README_EN, f"]({docs.LOCAL_MEDIA_NOTES})", "](docs/missing.md)", "R13-001")
 
     def test_music_limit_matches_playback_chain(self):
-        self.mutate(docs.AUDIO_SKILL, "#volume-and-audio-devices", "#missing", "R13-004")
+        self.mutate(docs.AUDIO_GUIDE, "#volume-and-audio-devices", "#missing", "R13-004")
         self.mutate(docs.MPV_PITFALLS, "`volume-max=100`", "`volume-max=130`", "R13-004")
         self.mutate(docs.MPV_PITFALLS, "`AudioSettings.MaxVolume` = 130", "`AudioSettings.MaxVolume` = 100", "R13-004")
         self.mutate(docs.AUDIO_SETTINGS, "MusicVolumeMaximum = 100", "MusicVolumeMaximum = 130", "R13-004")
@@ -81,7 +81,7 @@ class ReviewDocsTests(unittest.TestCase):
 
     def test_plex_socket_owner_link(self):
         self.mutate(docs.PLEX_TRANSPORT, f"](../../../../{docs.PLEX_REALTIME})",
-                    "](../SKILL.md)", "Plex WebSocket ownership")
+                    "](../README.md)", "Plex WebSocket ownership")
 
     def test_shared_folder_deletion(self):
         self.mutate("PRIVACY.md", "shared folder", "folder", "R18-002")
@@ -119,7 +119,7 @@ class ReviewDocsTests(unittest.TestCase):
                     "fnOS management endpoints")
 
     def test_fnnas_multi_server_entries(self):
-        self.mutate(docs.FNNAS_SKILL, "每台飞牛一个可折叠组，默认收起", "两组一起收起", "fnOS multi-server settings")
+        self.mutate(docs.FNNAS_GUIDE, "每台飞牛一个可折叠组，默认收起", "两组一起收起", "fnOS multi-server settings")
 
     def test_mpv_manuals_match_the_approved_revision(self):
         version = "mpv v0.43.0-400-g1234abc"
@@ -142,8 +142,8 @@ class ReviewDocsTests(unittest.TestCase):
         self.mutate(docs.MOVIEPILOT_SERVICE, "由客户端根据 HTTP 状态或业务拒绝回执生成",
                     "由客户端优先带上服务器自己的话", "MoviePilot subscription rejection")
 
-    def test_winui_shell_skill_omits_gallery_source_references(self):
-        finding = "WinUI shell skill omits Gallery source references"
+    def test_winui_shell_guide_omits_gallery_source_references(self):
+        finding = "WinUI shell guide omits Gallery source references"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self.copy_inputs(root)
@@ -151,8 +151,8 @@ class ReviewDocsTests(unittest.TestCase):
             retired.parent.mkdir(parents=True, exist_ok=True)
             retired.write_text("# Retired Gallery source map\n", encoding="utf-8", newline="\n")
             self.assertFalse(docs.check(root)[finding])
-        self.mutate(docs.WINUI_SKILL, "as needed", "before any change", finding)
-        self.mutate(docs.WINUI_SKILL, "official Microsoft Learn guidance",
+        self.mutate(docs.WINUI_GUIDE, "as needed", "before any change", finding)
+        self.mutate(docs.WINUI_GUIDE, "official Microsoft Learn guidance",
                     "official guidance with Gallery source as a reference", finding)
         self.mutate(docs.WINUI_MATERIALS, "winui-app` skill.",
                     "winui-app` skill and the [source map](gallery-source-map.md).", finding)
@@ -196,7 +196,7 @@ class ReviewDocsTests(unittest.TestCase):
             (docs.EMBY_MENU, "不是全局删除五项"),
             (docs.EMBY_MENU, "gotoItem:true"),
             (docs.EMBY_MENU, "isGetInfoVisible"),
-            (docs.EMBY_SKILL, "未知、缺字段和 `false` 都拒绝"),
+            (docs.EMBY_GUIDE, "未知、缺字段和 `false` 都拒绝"),
             (docs.EMBY_ENDPOINTS, "缺失或超时正文不能触发重复创建"),
             (docs.BACKEND_MATRIX, "Emby封面菜单.md#9-当前菜单与转换边界2026-12-30"),
             (docs.BACKEND_MATRIX, "退出多选后重新核对入口"),
@@ -224,20 +224,20 @@ class ReviewDocsTests(unittest.TestCase):
                     "Player chapters fill only the kinds the server did not provide", "non-overlapping player chapters remain eligible")
 
     def test_reference_link_target(self):
-        self.mutate(docs.FNNAS_TRANSPORT, "../../momoka-playback/SKILL.md", "../momoka-playback/SKILL.md", "R18-010")
+        self.mutate(docs.FNNAS_TRANSPORT, "../../playback/README.md", "../playback/README.md", "R18-010")
 
     def test_playback_subdomain_reference_entries(self):
-        self.mutate(docs.AUDIO_SKILL, "](../../../docs/开发与验证.md#音频输出离线验证)",
-                    "](../../../docs/开发与验证.md#missing)", "R18-011 playback subdomain reference entries")
-        self.mutate(docs.AUDIO_SKILL, "](scripts/probe-audio-native.py)",
+        self.mutate(docs.AUDIO_GUIDE, "](../../开发与验证.md#音频输出离线验证)",
+                    "](../../开发与验证.md#missing)", "R18-011 playback subdomain reference entries")
+        self.mutate(docs.AUDIO_GUIDE, "](../../../tools/audio-output/probe-audio-native.py)",
                     "](scripts/missing.py)", "R18-011 playback subdomain reference entries")
-        self.mutate(docs.AUDIO_SKILL, "](scripts/test-probe-audio-native.py)",
+        self.mutate(docs.AUDIO_GUIDE, "](../../../tools/audio-output/test-probe-audio-native.py)",
                     "](scripts/missing.py)", "R18-011 playback subdomain reference entries")
-        self.mutate(docs.SUBTITLES_SKILL, "](references/test-matrix.md",
+        self.mutate(docs.SUBTITLES_GUIDE, "](references/test-matrix.md",
                     "](references/missing.md", "R18-011 playback subdomain reference entries")
-        self.mutate(docs.VIDEO_SKILL, "](references/sources.md)",
+        self.mutate(docs.VIDEO_GUIDE, "](references/sources.md)",
                     "](references/missing.md)", "R18-011 playback subdomain reference entries")
-        self.mutate(docs.SHADER_SKILL, "](../../../assets/shaders/README.md)",
+        self.mutate(docs.SHADER_GUIDE, "](../../../assets/shaders/README.md)",
                     "](../../../assets/shaders/missing.md)", "R18-011 playback subdomain reference entries")
 
 

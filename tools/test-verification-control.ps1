@@ -3,7 +3,10 @@ param()
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-. (Join-Path $PSScriptRoot '../.claude/skills/momoka-verification/scripts/control.ps1')
+. (Join-Path $PSScriptRoot 'verification/control.ps1')
+if ($script:MvkRepo -ne (Split-Path -Parent $PSScriptRoot)) {
+    throw '检查台没有定位到当前仓库根目录。'
+}
 $actualStartBoundary = ${function:Start-MvkOwnedProcess}
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('momoka-verification-control-' + [guid]::NewGuid().ToString('N'))
 $script:MvkRepo = Join-Path $testRoot 'repo'

@@ -51,7 +51,7 @@ internal static class PlayerInteractionTests
             var guide = Read("docs/开发与验证.md");
             foreach (var command in new[] { "--group TranscodingTests", "transcode-native-probe", "-Section playback -SingleScreen -CopyScreenshots",
                 "player-bitrate.json", "tools/test-uosc.py" }) Assert.Contains(command, guide);
-            Assert.Contains("player-bitrate.json", Read(".claude/skills/momoka-runtime-proof/features/playback.md"));
+            Assert.Contains("player-bitrate.json", Read("docs/guides/runtime-proof/features/playback.md"));
         });
 
         TestHarness.Test("播放页实时网速：十进制单位、零读数和未知值分别呈现", () =>

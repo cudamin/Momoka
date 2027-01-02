@@ -596,7 +596,7 @@
 
 # 2026-12-27 代理验证单窗口录屏（已合入本地 master）
 
-- 工作树 `.codex/worktrees/rec27/Momoka`，分支 `codex/window-recorder-rec27`，基线 `c560ce6f`。按用户要求合入本地 master，未推送。`50b1b46e` 的双击入口已在 `d62272bb` 移除。现由代理通过 [Record](../../../.claude/skills/momoka-verification/SKILL.md#record) 复核本轮进程、录制指定单窗、校验帧数并保存视频、预览和回执。当前用户的 `%LOCALAPPDATA%/MomokaTools` 已安装核过压缩包 SHA256 的 FFmpeg `2e805fa820`，未修改 PATH，工具和录像不随应用分发。见[单窗口录屏](../../开发与验证.md#单窗口录屏)。
+- 工作树 `.codex/worktrees/rec27/Momoka`，分支 `codex/window-recorder-rec27`，基线 `c560ce6f`。按用户要求合入本地 master，未推送。`50b1b46e` 的双击入口已在 `d62272bb` 移除。现由代理通过 [Record](../../guides/verification/README.md#record) 复核本轮进程、录制指定单窗、校验帧数并保存视频、预览和回执。当前用户的 `%LOCALAPPDATA%/MomokaTools` 已安装核过压缩包 SHA256 的 FFmpeg `2e805fa820`，未修改 PATH，工具和录像不随应用分发。见[单窗口录屏](../../开发与验证.md#单窗口录屏)。
 - 分支实录与检查已归档至主树 `artifacts/verification/20261227-window-recorder-rec27/`，下列路径相对此目录。`verification/20261227-140314-181bb162f72f46c993a92e30c580a872/` 中的 `recorded.json` 与 Doctor 匹配。主屏匿名检查台单窗录得无声 H.264，1408×792、90 秒、15 帧/秒，1350 帧解码通过。录像覆盖弹窗打开，后续内部点击和关闭另有截图、UI 树和 `actions.jsonl`。Cleanup 清单 19 项通过校验。未登录、未播放。
 - 最终录屏代码在分支运行 `py tools/test_record_window.py -v` 通过 9/9，含同名窗口遮挡下的动态及静态样片、错误目标、缺失参数、已有文件保护和短片拒绝。见 `window-20261227-220112.log`。验证技能 24/24、控制脚本 37/37、文档、脚本与差异检查通过，见 `window-checks-20261227-221205.log`。
 - 早期版本实测留档。Shell x64 Release 构建 0 警告、0 错误。旧入口曾录得 15 秒、450 帧，见 `recordings/Momoka-20261227-212921-804576.mp4`、`default-20261227-212840.log` 及 `build.log`。当时录屏测试 7/7，见 `window-20261227-212000.log`。初次检查继承了错误的模块路径，找不到 Get-FileHash，见 `window-checks-20261227-213013.log`。恢复 Windows PowerShell 默认模块路径后重跑通过，见 `window-checks-20261227-213434.log`。
@@ -1925,7 +1925,7 @@
 - 复核分支当时的 91 份 Markdown，保留授权、安全、凭据、许可、协议来源、用户决定和实测边界。`cd2bd90` 去除开发验证手册的重复段落。`0612818` 修正页面与视图模型、设置分类与会话、商店材质、四端字母栏和退役页面说明。用符号替代漂移的行号，自动核对 XAML 清单及技能功能地图。
 - 分支审计覆盖当时 16 项技能。`6009bf6` 收窄测试、页面展示和输入能力的证明范围，`DevelopmentStructureTests` 从 7/8 到 8/8。分支文档链接 209 份、命令 192 块、Agent 文档 70 份、XAML 88 个、政策反例 931 个均通过。
 - `2a8cfa6` 将 `dsh-e7dd6285-7bf6` 至 `6009bf6` 合入本地 `master`（原 `da4b5e3`）。保留双方进度，前端清单补入音乐音量面板、启动图标和登录背景。核对无独有提交或改动后已清理临时分支和工作树，未推送。
-- `56c4b48` 修正单次性能差值的解释。后续合并重复说明，按 `tools/prove.ps1` 的文件计数逻辑补充逐项核对要求。[实跑取证](../../../.claude/skills/momoka-runtime-proof/SKILL.md) 从 `da4b5e3` 的 5,643 字节减至 3,344 字节（−40.7%）。用入口和证据检查替代临时字节上限。`dotnet build tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-restore` 0 警告、0 错误，`dotnet run --project tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-build --no-restore -- --group DevelopmentStructureTests` 在旧文案下 7/9、改后 9/9，技能元数据验证通过。
+- `56c4b48` 修正单次性能差值的解释。后续合并重复说明，按 `tools/prove.ps1` 的文件计数逻辑补充逐项核对要求。[实跑取证](../../guides/runtime-proof/README.md) 从 `da4b5e3` 的 5,643 字节减至 3,344 字节（−40.7%）。用入口和证据检查替代临时字节上限。`dotnet build tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-restore` 0 警告、0 错误，`dotnet run --project tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-build --no-restore -- --group DevelopmentStructureTests` 在旧文案下 7/9、改后 9/9，技能元数据验证通过。
 - 整合树文档链接 214 份、命令 195 块、Agent 文档 75 份（17 项技能、91 个 XAML）均无问题。Agent 自测、主树政策 933 个反例、审查文档 26/26、审查回归 31/31、凭据回归 8/8 通过，报告凭据扫描 0 命中。未构建或运行 Shell，未做探针、实服、实屏或输入验证。
 - LLM 盲测未执行：当前模型目录没有独立跨供应商评审方，也没有本轮可审计的独立隔离复现会话与原始 transcript 组。静态审查、文档守卫与单测不替代盲测；待提供跨供应商评审与隔离 transcript 条件后再补。
 
@@ -1978,7 +1978,7 @@
 | mpv-shader-quality | 1 → 1 | 13,323 → 12,901 | 13,323 → 12,901 |
 | 合计 | 57 → 62 | 662,721 → 533,617 | 302,274 → 170,624 |
 
-新增的 5 份参考分别承载播放的[生命周期](../../../.claude/skills/momoka-playback/references/lifecycle.md)、[内核实测](../../../.claude/skills/momoka-playback/references/mpv-pitfalls.md)、[进度与传输](../../../.claude/skills/momoka-playback/references/reports-transport.md)、[跳过标记](../../../.claude/skills/momoka-playback/references/skip-markers.md)和 Plex [分段播放与 EDL](../../../.claude/skills/momoka-plex-api/references/multipart.md)。原有文件全部保留。
+新增的 5 份参考分别承载播放的[生命周期](../../guides/playback/references/lifecycle.md)、[内核实测](../../guides/playback/references/mpv-pitfalls.md)、[进度与传输](../../guides/playback/references/reports-transport.md)、[跳过标记](../../guides/playback/references/skip-markers.md)和 Plex [分段播放与 EDL](../../guides/plex/references/multipart.md)。原有文件全部保留。
 
 ### 复核 01–06 的检查与反例
 
@@ -1991,9 +1991,9 @@
 
 ### 保留项与未验证范围
 
-- [Emby SDK](../../../.claude/skills/momoka-emby-api/references/official-sdk.md) 保留两个版本的取证日期、无许可声明与禁止复制代码的边界。[Jellyfin 端点](../../../.claude/skills/momoka-jellyfin-api/references/endpoints.md) 保留媒体段类型、404 回退和源码出处。[飞牛传输](../../../.claude/skills/momoka-fnnas-media-api/references/http-and-auth.md) 补回三份管理端资源标识。[Plex 登录](../../../.claude/skills/momoka-plex-api/SKILL.md) 保留官方响应证据，真实登录与权限仍未验证。
-- 播放内核实测保留 libass 盒样式、窗口比例误读、2026-10-11 截图格式和 2026-10-16 自定义配置决定。进度参考保留 2026-11-24 Plex 节拍、2026-11-25 飞牛音乐上报决定。[WinUI 材质第 3 节](../../../.claude/skills/momoka-winui-shell/references/materials.md) 补回 2026-11-28 详情按钮与收起状态选择器的半透明叠层决定，Gallery 仅供参考。
-- [订阅刷新](../../../.claude/skills/momoka-moviepilot/references/subscriptions.md#mp-订阅库与刷新)保留上游证据。[弹幕实测第七节](../../../.claude/skills/momoka-danmaku/references/pitfalls.md)保留 250 ms、480 Hz、合成取证条件和同步恢复权。[弹幕凭据边界](../../../.claude/skills/momoka-danmaku/references/credential-endpoint.md)、[字幕写后待刷新处理](../../../.claude/skills/momoka-subtitles/SKILL.md#生命周期与危险操作)和待交付批次均保留。本次未连接实服、运行实窗探针、重新测量历史现象或销账。
+- [Emby SDK](../../guides/emby/references/official-sdk.md) 保留两个版本的取证日期、无许可声明与禁止复制代码的边界。[Jellyfin 端点](../../guides/jellyfin/references/endpoints.md) 保留媒体段类型、404 回退和源码出处。[飞牛传输](../../guides/fnnas/references/http-and-auth.md) 补回三份管理端资源标识。[Plex 登录](../../guides/plex/README.md) 保留官方响应证据，真实登录与权限仍未验证。
+- 播放内核实测保留 libass 盒样式、窗口比例误读、2026-10-11 截图格式和 2026-10-16 自定义配置决定。进度参考保留 2026-11-24 Plex 节拍、2026-11-25 飞牛音乐上报决定。[WinUI 材质第 3 节](../../guides/winui/references/materials.md) 补回 2026-11-28 详情按钮与收起状态选择器的半透明叠层决定，Gallery 仅供参考。
+- [订阅刷新](../../guides/moviepilot/references/subscriptions.md#mp-订阅库与刷新)保留上游证据。[弹幕实测第七节](../../guides/danmaku/references/pitfalls.md)保留 250 ms、480 Hz、合成取证条件和同步恢复权。[弹幕凭据边界](../../guides/danmaku/references/credential-endpoint.md)、[字幕写后待刷新处理](../../guides/subtitles/README.md#生命周期与危险操作)和待交付批次均保留。本次未连接实服、运行实窗探针、重新测量历史现象或销账。
 
 ### 07 本次验证
 
@@ -2011,7 +2011,7 @@
   - 弹幕合并／去重语义：`DanmakuTests` 新增「合并不去重，去重忽略大小写且只在10秒内丢弃」。把 `StringComparer.OrdinalIgnoreCase` 临时改成 `Ordinal`，红为“期望 later,Same,Edge,Edge，实际 later,Same,same,Edge,Edge”；把 `< 10` 临时改成 `<= 10`，红为既有 `1,11,12 → 1,12` 与本条 `4 → 3`；还原后 `danmaku-fixture` 111/111。
   - 精确资源双否决与缺字段不否决仍由 `MoviePilotQuerySafetyTests` 钉住；登录跳转由 `MoviePilotLoginRedirectTests`；Cookie／图片隔离由 `moviepilot-cookie-ownership-fixture`；这些散文已删，协议细节移入 `references/search-identity.md` 的「精确资源与下载」。
 - **保留（C 类：协议、实测、安全护栏与判断）。** MoviePilot 保留三种身份、登录 300–399 全拒且不回显 `Location`／正文、Cookie 配置代次与逐条 `Set-Cookie`、图片 A→B→A 隔离、写操作结果不明锁定、种子页只认 http(s)、AniBT 两段确认与 TMDB 复用核验、AI 推荐索引竞态、缺集连接戳、搜索页来源栏例外、真实整理授权；danmaku 保留来源边界表、danmu_api 仅无令牌部署与旧令牌阻断、内置凭据信封、发送只写 `/app`、401 GET 换钥一次、Lua 不联网／不读凭据、`display-vdrop` 与绝对截止、480 Hz／250 ms、uosc 输入只编辑草稿、共用行防重叠、官网 Worker 仓库测试与凭据信封同步。
-- **豁免核对位置。** MoviePilot 的协议与上游证据在 [references/search-identity.md](../../../.claude/skills/momoka-moviepilot/references/search-identity.md)、[upstream-download.md](../../../.claude/skills/momoka-moviepilot/references/upstream-download.md)、[subscriptions.md](../../../.claude/skills/momoka-moviepilot/references/subscriptions.md)（2.5 秒／15 秒上游链接）、[reorganization.md](../../../.claude/skills/momoka-moviepilot/references/reorganization.md)；danmaku 在 [protocol.md](../../../.claude/skills/momoka-danmaku/references/protocol.md)、[danmu-api.md](../../../.claude/skills/momoka-danmaku/references/danmu-api.md)、[credential-endpoint.md](../../../.claude/skills/momoka-danmaku/references/credential-endpoint.md)、[pitfalls.md](../../../.claude/skills/momoka-danmaku/references/pitfalls.md)、[verification.md](../../../.claude/skills/momoka-danmaku/references/verification.md)。凭据与传输总则仍在 [docs/rules/安全与凭据.md](../../rules/安全与凭据.md)。
+- **豁免核对位置。** MoviePilot 的协议与上游证据在 [references/search-identity.md](../../guides/moviepilot/references/search-identity.md)、[upstream-download.md](../../guides/moviepilot/references/upstream-download.md)、[subscriptions.md](../../guides/moviepilot/references/subscriptions.md)（2.5 秒／15 秒上游链接）、[reorganization.md](../../guides/moviepilot/references/reorganization.md)；danmaku 在 [protocol.md](../../guides/danmaku/references/protocol.md)、[danmu-api.md](../../guides/danmaku/references/danmu-api.md)、[credential-endpoint.md](../../guides/danmaku/references/credential-endpoint.md)、[pitfalls.md](../../guides/danmaku/references/pitfalls.md)、[verification.md](../../guides/danmaku/references/verification.md)。凭据与传输总则仍在 [docs/rules/安全与凭据.md](../../rules/安全与凭据.md)。
 - **字节收益。** 文件数 12→12，两技能合计 **140,126 → 106,191 字节（−33,935，−24.2%）**；两个主文件 **53,497 → 17,706（−35,791，−66.9%）**：
 
   | 技能 | 总字节前→后 | 主文件前→后 |

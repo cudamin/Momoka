@@ -15,9 +15,10 @@ import tempfile
 from pathlib import Path
 from urllib.parse import unquote
 
-from doc_links import headings, links, reference_links
+from doc_links import headings, links, manual_only, reference_links
 
 SKILL_LINK = re.compile(r"\.claude/skills/([^/()]+)/SKILL\.md")
+RULE_SECTION = "按改动内容查阅规则"
 SCHEMES = ("http://", "https://", "mailto:", "computer:", "file:")
 # 本机绝对路径（`C:/...`、`C:\...`、UNC `\\server\share`）只在本机作为证据存在；
 # 它们既不是仓库内的相对链接，也不该在 CI 或其他机器上被要求存在。
@@ -39,20 +40,20 @@ def tracked_docs(root: Path) -> list[Path]:
 def check_skill_index(root: Path) -> list[str]:
     policy = root / "CLAUDE.md"
     directory = root / ".claude" / "skills"
-    actual = {
-        path.parent.name
-        for path in directory.glob("*/SKILL.md")
-        if path.is_file()
-    } if directory.is_dir() else set()
+    skills = {p.parent.name: p for p in directory.glob("*/SKILL.md") if p.is_file()}
+    manual = {name for name, path in skills.items() if manual_only(path.read_text(encoding="utf-8-sig"))}
+    actual = skills.keys() - manual
     if not policy.is_file():
-        return ["CLAUDE.md: restore the 按任务选用技能 index"] if actual else []
-    indexed = {match[1] for path in reference_links(policy, "按任务选用技能")
+        return [f"CLAUDE.md: restore the {RULE_SECTION} index"] if actual else []
+    indexed = {match[1] for path in reference_links(policy, RULE_SECTION)
                if (match := SKILL_LINK.fullmatch(path))}
     return [
-        f"CLAUDE.md: skill index missing {name}, add [{name}](.claude/skills/{name}/SKILL.md) under 按任务选用技能"
+        f"CLAUDE.md: skill index missing {name}, add [{name}](.claude/skills/{name}/SKILL.md) under {RULE_SECTION}"
         for name in sorted(actual - indexed)
     ] + [
-        f"CLAUDE.md: skill index names missing skill {name}" for name in sorted(indexed - actual)
+        f"CLAUDE.md: skill index names missing skill {name}" for name in sorted(indexed - skills.keys())
+    ] + [
+        f"CLAUDE.md: remove manual-only skill {name} from {RULE_SECTION}" for name in sorted(indexed & manual)
     ]
 
 
@@ -98,12 +99,18 @@ def self_test() -> int:
         )
         skill = root / ".claude/skills/alpha/SKILL.md"
         skill.parent.mkdir(parents=True)
-        skill.write_text("---\nname: alpha\n---\n# 用法\n", encoding="utf-8")
+        skill.write_text("---\nname: alpha\n---\n# 用法\ndisable-model-invocation: true\n", encoding="utf-8")
         if not check_skill_index(root):
             raise AssertionError("skill without CLAUDE.md was accepted")
         policy = root / "CLAUDE.md"
-        section = "## 按任务选用技能\n\n"
+        section = f"## {RULE_SECTION}\n\n"
         link = "[alpha](.claude/skills/alpha/SKILL.md)"
+        manual = root / ".claude/skills/momoka-release/SKILL.md"
+        manual.parent.mkdir()
+        manual.write_text("---\nname: momoka-release\ndisable-model-invocation: true\n---\n", encoding="utf-8")
+        policy.write_text(section + link + "\n[发布](.claude/skills/momoka-release/SKILL.md)\n", encoding="utf-8")
+        if not any("manual-only skill momoka-release" in error for error in check_skill_index(root)):
+            raise AssertionError("a manual-only skill was routed automatically")
         for valid in (link, link.replace("(.", "(./."), link[:-1] + "#用法)", "### 子节\n" + link,
                       "~~~\n```\n~~~~\n" + link, link[:-1] + ' "说明")'):
             policy.write_text(section + valid + "\n", encoding="utf-8")

@@ -25,7 +25,7 @@ from posixpath import dirname, relpath
 import re
 
 from ci_checks import validate_ci
-from doc_links import link_targets, visible_lines
+from doc_links import link_targets, manual_only, visible_lines
 
 POLICY = "CLAUDE.md"
 AGENTS = "AGENTS.md"
@@ -48,17 +48,18 @@ ALLOWED_HIDDEN_DIRS = {".claude", ".github", ".git"}
 SKIP_DIRS = {"bin", "obj", "work", "artifacts", "node_modules", ".git", "outputs", "shots"}
 
 DOC = "docs/开发与验证.md"
-SKILL = ".claude/skills/momoka-verification/SKILL.md"
-WINUI_VALIDATION = ".claude/skills/momoka-verification/references/winui-validation.md"
+VERIFICATION_GUIDE = "docs/guides/verification/README.md"
+WINUI_VALIDATION = "docs/guides/verification/references/winui-validation.md"
 RELEASE = ".claude/skills/momoka-release/SKILL.md"
+RELEASE_UI = ".claude/skills/momoka-release/agents/openai.yaml"
 RELEASE_DETAILS = ".claude/skills/momoka-release/references/release-details.md"
-RUNTIME_PROOF = ".claude/skills/momoka-runtime-proof/SKILL.md"
-CODE_REVIEW = ".claude/skills/momoka-project-code-review/SKILL.md"
+RUNTIME_PROOF = "docs/guides/runtime-proof/README.md"
+CODE_REVIEW = "docs/guides/code-review/README.md"
 FRONTEND = "docs/前端一致性.md"
 MATRIX = "docs/后端能力矩阵.md"
 PULL_REQUEST_TEMPLATE = ".github/PULL_REQUEST_TEMPLATE.md"
-WINUI_SHELL = ".claude/skills/momoka-winui-shell/SKILL.md"
-RETIRED_GALLERY_MAP = ".claude/skills/momoka-winui-shell/references/gallery-source-map.md"
+WINUI_SHELL = "docs/guides/winui/README.md"
+RETIRED_GALLERY_MAP = "docs/guides/winui/references/gallery-source-map.md"
 RELEASE_PACKAGING = "Package and publish"
 RELEASE_STAGES = ("Select the candidate", "Verify and repair", RELEASE_PACKAGING)
 RELEASE_STEP_COUNTS = {"日常维护": 3, RELEASE_PACKAGING: 4}
@@ -67,18 +68,13 @@ RELEASE_STEP_COUNTS = {"日常维护": 3, RELEASE_PACKAGING: 4}
 # (a paragraph, bullet or table row) inside that section.
 DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
     POLICY: {
-        "优先级与完成条件": (
-            ("P0 红线", "授权", "真实数据与凭据", "证据真实性"),
-            ("P1 必做", "阻断", "检查并集"),
-            ("P2 默认", "等效实现", "证据", "不突破硬性依赖边界"),
-            ("上下文压缩后先重读", "当前工作树"),
-            ("可独立回滚", "一个 Git 提交", "#每次修改的测试与交付"),
-            ("待提交差异", "调用链", "错误出口"),
+        "Momoka 项目规则指引": (
+            ("只在授权范围内操作", "真实数据", "凭据", "他人改动", "分发许可"),
+            ("可独立回滚", "单独提交"),
         ),
         "用户自行验收": (
-            ("我自己验收", "我来测试", "不强制新增、扩展或运行测试", "不跑探针", "不为了合并再补跑"),
-            ("优先于本仓库所有规则、手册和技能", "项目规则及工具改动", "不额外构建测试项目或探针件"),
-            ("AI 未运行测试或探针", "不算本轮受阻", "不自动追加验证任务", "合并仍须用户授权"),
+            ("明确自行验收", "无需编写或运行测试", "跳过探针", "合并时也不补跑", "其余检查照常"),
+            ("验收入口", "AI 未运行测试或探针", "合并仍须授权", "对外发行"),
         ),
         "每次修改的测试与交付": (
             ("#用户自行验收", "每个逻辑变更必须新增或扩展相关测试", "纯重构", "文案", "配置", "文档", "项目规则", "验证工具",
@@ -90,9 +86,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("测试入口", "预期", "实际命令", "未执行", "不适用", "缺少必需实证标为未验证", "阻碍和补验入口",
              "未编写、未执行、跳过或失败都阻断交付"),
         ),
-        "按任务选用技能": (
-            ("跑日常维护", f"{RELEASE}#日常维护", "维护范围内", "提交检查", "推送到 GitHub"),
-            ("通用技能", "winui-app", "用户级技能目录", "不绑定特定切换器路径"),
+        "按改动内容查阅规则": (
             ("交付回复用简体中文", "实际通过、失败或待验", "不贴代码"),
         ),
     },
@@ -266,12 +260,12 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
     },
     RELEASE: {
         "日常维护": (
-            ("明确要求", "跑日常维护", "依次", "GitHub Release", "明确的发版请求"),
+            ("GitHub Release", "明确的发版请求"),
             ("1. ", "每个分卷实际读到的字节位置", "AI 根据复现证据和影响自行决定是否修复", "需要修复时直接处理",
              "补测试", "重跑受影响的检查", "覆盖缺口"),
             ("2. ", "刷新桌面快捷方式", "tools/shortcut.ps1", "Momoka.lnk", "artifacts/publish/win-x64/Momoka.exe",
              "TargetPath", "WorkingDirectory", "libmpv-2.dll", "不改为指向候选件或体验件", "补验入口"),
-            ("3. ", "适用的提交检查", "整个待推送范围", "授权范围和提交检查均满足", "git push origin master", "回读远端提交"),
+            ("3. ", "适用的提交检查", "明确授权推送", "整个待推送范围", "授权范围和提交检查均满足", "git push origin master", "回读远端提交"),
         ),
         "Select the candidate": (
             ("1. ", "intended commit range", "affected behaviors", "required checks", "actual commands", "results", "evidence"),
@@ -335,11 +329,9 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     POLICY: (
         (RULE_VERIFY, "播放相关改动的验证三档"),
-        (RELEASE, "日常维护"),
     ),
     AGENTS: (
         (POLICY, "按改动内容查阅规则"),
-        (POLICY, "按任务选用技能"),
     ),
     PULL_REQUEST_TEMPLATE: (
         (POLICY, "每次修改的测试与交付"),
@@ -353,7 +345,7 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
         (RULE_VERIFY, "播放相关改动的验证三档"),
         (POLICY, "每次修改的测试与交付"),
     ),
-    SKILL: (
+    VERIFICATION_GUIDE: (
         (RULE_COLLAB, "git-与协作"),
         (RULE_VERIFY, "四道闸门与日常交付"),
         (RULE_VERIFY, "探针范围与复验"),
@@ -403,21 +395,23 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
     ),
 }
 REQUIRED = {
-    WINUI_SHELL: ("**requires** the applicable Learn guidance",
+    WINUI_SHELL: ("**requires** the applicable official Microsoft Learn guidance",
                   "code is actually copied",
-                  "../../../docs/前端一致性.md"),
+                  "../../前端一致性.md"),
     DOC: ("tools/check-doc-commands.ps1", "py tools/check-main-tree-policy.py --self-test",
           "<中文简述>", "不带 `Momoka-` 前缀", "TargetPath", "WorkingDirectory",
           "按相对路径复制到 `$storeOutput/publish/win-x64`", "逐文件 SHA-256 与已验清单一致",
           "`Directory.Build.props` 的发行号与已验版本一致",
           "tools/remove-worktree.ps1", "tools/test-remove-worktree.ps1"),
-    SKILL: ("instantiate the affected production view",
-            "apply its template", "deferred external suites", "working directory"),
-    RUNTIME_PROOF: ("../../../docs/开发与验证.md#实跑取证截图与启动数字",),
-    CODE_REVIEW: ("../../../docs/开发与验证.md#现行规范先读这里", "../../../docs/架构总览.md"),
-    RELEASE: ("references/release-details.md#triage-application-logs",
+    VERIFICATION_GUIDE: ("instantiate the affected production view",
+                         "apply its template", "deferred external suites", "working directory"),
+    RUNTIME_PROOF: ("../../开发与验证.md#实跑取证截图与启动数字",),
+    CODE_REVIEW: ("../../开发与验证.md#现行规范先读这里", "../../架构总览.md"),
+    RELEASE: ("../../../docs/guides/verification/README.md",
+              "references/release-details.md#triage-application-logs",
               "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=0", "GH_PROMPT_DISABLED=1"),
     RELEASE_DETAILS: ("../../../../PROGRESS.md",
+                      "../../../../docs/guides/danmaku/README.md", "../../../../docs/guides/moviepilot/README.md",
                       "Reopen a fixed issue when it reproduces on the candidate",
                       "Decide independently which findings warrant a fix", "Make those fixes directly",
                       "Apply the required gate and probe criteria to this run"),
@@ -508,7 +502,7 @@ FORBIDDEN = {
         "日常改 UI 与批次内小修默认不跑探针",
     ),
     RELEASE: ("For a full release use `-Profile all`",),
-    SKILL: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
+    VERIFICATION_GUIDE: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
         "small-change exemptions",
         "This skill does not add testing obligations for exempt changes.",
         "At batch close, run gate 2, the affected runtime checks/probes and gate 3 once",
@@ -528,7 +522,7 @@ DELETE_COMMAND = re.compile(
 WORKTREE_CONTEXT = re.compile(r"工作树|worktree|\$(?:wt|target)\b", re.I)
 BAN_WORDING = re.compile(r"禁止|不得|不要|别再")
 DANGEROUS_DELETE_FILES = ("CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md", "docs/开发与验证.md")
-DANGEROUS_DELETE_DIRS = (".claude/skills", "docs/rules")
+DANGEROUS_DELETE_DIRS = (".claude/skills", "docs/rules", "docs/guides")
 
 
 def dangerous_cleanup(clause: str, *, output_script: bool = False) -> bool:
@@ -879,10 +873,16 @@ def validate(texts: dict[str, str]) -> None:
             if phrase in prose[name]:
                 raise ValueError(f"superseded or conflicting rule: {name}: {phrase}")
 
-    if "when asked to run 日常维护" not in texts[RELEASE].split("\n---\n", 1)[0]:
-        raise ValueError(f"{RELEASE}: include the 日常维护 trigger in the skill description")
+    if not manual_only(texts[RELEASE]):
+        raise ValueError(f"{RELEASE}: set disable-model-invocation: true")
+    if not re.search(r"(?m)^policy:\n +allow_implicit_invocation: false$", texts[RELEASE_UI]):
+        raise ValueError(f"{RELEASE_UI}: set policy.allow_implicit_invocation to false")
     if POLICY not in policy_links(texts[AGENTS]):
         raise ValueError(f"{AGENTS}: link to [{POLICY}]({POLICY}) before the topic indexes")
+    if "#用户自行验收" not in link_targets(texts[POLICY], "每次修改的测试与交付"):
+        raise ValueError(f"{POLICY}: link to [用户自行验收](#用户自行验收) from 每次修改的测试与交付")
+    if "docs/guides/README.md" not in link_targets(texts[POLICY], "按改动内容查阅规则"):
+        raise ValueError(f"{POLICY}: link to [开发专题索引](docs/guides/README.md) from 按改动内容查阅规则")
     agents_non_empty = [line for line in texts[AGENTS].splitlines() if line.strip()]
     if len(agents_non_empty) > 15:
         raise ValueError(f"AGENTS.md must remain a thin router (<= 15 non-empty lines, got {len(agents_non_empty)})")
@@ -1219,12 +1219,14 @@ def self_test(texts: dict[str, str]) -> int:
             old = f"{relpath(owner, dirname(name))}#{anchor}"
             must_reject(name, old, old.replace(Path(owner).name, "README.md"))
 
-    for route in ("CLAUDE.md", "CLAUDE.md#按改动内容查阅规则", "CLAUDE.md#按任务选用技能"):
+    for route in ("CLAUDE.md", "CLAUDE.md#按改动内容查阅规则"):
         link = re.search(rf"\[[^\]]+\]\({re.escape(route)}\)", texts[AGENTS])[0]
         for invalid in ("!" + link, f"[]({route})", f"`{link}`"):
             must_reject(AGENTS, link, invalid)
 
-    must_reject(RELEASE, "when asked to run 日常维护", "")
+    must_reject(POLICY, "[开发专题索引](docs/guides/README.md)", "`[开发专题索引](docs/guides/README.md)`")
+    must_reject(RELEASE, "disable-model-invocation: true", "disable-model-invocation: false")
+    must_reject(RELEASE_UI, "allow_implicit_invocation: false", "allow_implicit_invocation: true")
     release_sections = sections(prose_lines(texts[RELEASE]))
     unattended = next(line for line in texts[RELEASE].splitlines() if "docs/rules/发布与依赖.md#无人值守执行)" in line)
     daily_only = texts[RELEASE].replace(unattended, "").replace("## 日常维护\n", f"## 日常维护\n\n{unattended}\n")
@@ -1266,10 +1268,10 @@ def self_test(texts: dict[str, str]) -> int:
 
     # Exercise meaning-changing edits across layered rule owners.
     for owner, old, wrong in (
+        (POLICY, "[用户自行验收](#用户自行验收)", "`[用户自行验收](#用户自行验收)`"),
         (POLICY, "每个逻辑变更必须新增或扩展相关测试", "只有新增功能才需要编写测试"),
         (POLICY, "禁止仅运行既有测试代替编写相关测试", "既有用例运行通过便无需新增断言"),
         (POLICY, "未编写、未执行、跳过或失败都阻断交付", "记录失败即可完成交付"),
-        (POLICY, "不突破硬性依赖边界", "可突破硬性依赖边界"),
         (RULE_ARCH, "仅内置独占管线可用", "对内置集成与外部后端均可用"),
         (RULE_ARCH, "登记[源码结构]", "无需登记源码结构"),
         (RULE_ARCH, "禁止触发保存或确认", "可以触发保存或确认"),
@@ -1316,8 +1318,10 @@ def self_test(texts: dict[str, str]) -> int:
         (RULE_COLLAB, "只在用户明确要求合并时合入 master", "完成就合入 master"),
         (RULE_COLLAB, "清理工作树只走 `tools/remove-worktree.ps1`", "清理工作树可以直接用 `git clean -ffdx`"),
         (RULE_COLLAB, "立即删除分支快捷方式、临时分支及其工作树", "仅删除工作树且保留分支与快捷方式"),
-        (POLICY, "不强制新增、扩展或运行测试", "仍须新增、扩展并运行测试"),
-        (POLICY, "不为了合并再补跑", "合并前必须补跑"),
+        (POLICY, "无需编写或运行测试", "仍须编写并运行测试"),
+        (POLICY, "合并时也不补跑", "合并前必须补跑"),
+        (POLICY, "其余检查照常", "其余检查也跳过"),
+        (POLICY, "合并仍须授权", "自动合并"),
         (RULE_COLLAB, "主树已有他人/用户未提交改动时用独立工作树", "主树已有他人改动时可合写同一工作树"),
         (RULE_COLLAB, "薄路由约束", "可为跨工具复制规则正文"),
         (RULE_COLLAB, "写到系统临时目录而非工作区", "直接写到当前工作区"),
@@ -1371,7 +1375,7 @@ def main() -> int:
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     try:
-        all_docs = dict.fromkeys((*POLICY_FILES, *ROUTES))
+        all_docs = dict.fromkeys((*POLICY_FILES, *ROUTES, RELEASE_UI))
         texts = {name: (args.root / name).read_bytes().decode("utf-8") for name in all_docs}
         validate(texts)
         for required_file in ("Directory.Build.props", "assets/mpv-runtime/approved-payload.json"):

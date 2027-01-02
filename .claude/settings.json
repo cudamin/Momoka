@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py",
+            "args": ["-3", "-I", "${CLAUDE_PROJECT_DIR}/tools/winui_prompt.py"],
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

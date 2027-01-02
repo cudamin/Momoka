@@ -12,9 +12,9 @@ import re
 
 FILES = (
     "README.md", "docs/Jellyfin支持.md", "docs/飞牛影视.md", "docs/Plex支持.md", "docs/开发与验证.md",
-    ".claude/skills/momoka-jellyfin-api/SKILL.md",
-    ".claude/skills/momoka-fnnas-media-api/SKILL.md",
-    ".claude/skills/momoka-plex-api/SKILL.md",
+    "docs/guides/jellyfin/README.md",
+    "docs/guides/fnnas/README.md",
+    "docs/guides/plex/README.md",
 )
 # 有实服播放记录的文档需要声明续播覆盖与写入边界。
 MEASURED_SUPPORT = ("README.md", "docs/Jellyfin支持.md", "docs/飞牛影视.md")

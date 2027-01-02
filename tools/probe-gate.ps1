@@ -1180,13 +1180,13 @@ if ($Mode -eq 'selftest') {
     $examples = @([regex]::Matches($guide, 'probe-gate\.ps1 -Mode analyze -ReportDirectory (\S+) -Section library -Baseline (\S+)'))
     Check ($examples.Count -eq 2 -and $examples[0].Groups[1].Value -ne $examples[1].Groups[1].Value -and
         $examples[0].Groups[2].Value -eq $examples[1].Groups[2].Value) '手册的两次运行须使用独立归档和同一基线文件。'
-    $verificationSkill = [IO.File]::ReadAllText((Join-Path $root '.claude/skills/momoka-verification/SKILL.md'))
-    foreach ($doc in @($guide, $verificationRules, $verificationSkill)) {
-        Check ($doc.Contains('自动双屏') -and $doc.Contains('-SingleScreen')) '手册、规则和技能须说明自动分配和主屏取证入口。'
+    $verificationGuide = [IO.File]::ReadAllText((Join-Path $root 'docs/guides/verification/README.md'))
+    foreach ($doc in @($guide, $verificationRules, $verificationGuide)) {
+        Check ($doc.Contains('自动双屏') -and $doc.Contains('-SingleScreen')) '开发手册、规则和验证指南须说明自动分配和主屏取证入口。'
     }
-    $danmakuVerification = [IO.File]::ReadAllText((Join-Path $root '.claude/skills/momoka-danmaku/references/verification.md'))
-    Check ($verificationSkill.Contains('--probe-shell inspect --screen=-2') -and
-        $danmakuVerification.Contains('--probe-shell --probe-section settings,playback --screen=-2')) '技能实屏取证命令须显式按 Windows 主屏标记选屏。'
+    $danmakuVerification = [IO.File]::ReadAllText((Join-Path $root 'docs/guides/danmaku/references/verification.md'))
+    Check ($verificationGuide.Contains('--probe-shell inspect --screen=-2') -and
+        $danmakuVerification.Contains('--probe-shell --probe-section settings,playback --screen=-2')) '指南中的实屏取证命令须显式按 Windows 主屏标记选屏。'
     $cases.Add([pscustomobject]@{ name = 'documented-probe-commands'; passed = $true })
     [IO.File]::WriteAllText((Join-Path $batch 'results.json'), ($cases.ToArray() | ConvertTo-Json) + "`n", $utf8)
     # 所有断言及报告写入成功才清理，异常时保留本轮现场。

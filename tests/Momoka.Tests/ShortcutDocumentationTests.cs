@@ -55,7 +55,7 @@ internal static class ShortcutDocumentationTests
         {
             var root = Root();
             string Read(string path) => File.ReadAllText(Path.Combine(root, path));
-            const string features = ".claude/skills/momoka-verification/features/";
+            const string features = "docs/guides/verification/features/";
             var index = Read(features + "README.md");
             Assert.Contains("settings-search.md#浏览导航快捷键", index);
             Assert.Contains("`InspectBrowseShortcuts`", index);

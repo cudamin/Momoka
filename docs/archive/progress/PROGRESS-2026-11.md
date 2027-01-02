@@ -740,7 +740,7 @@
 
 按用户要求，将临时分支 `review_claude_md`（工作树 `C:/Users/89400/.gemini/antigravity/worktrees/Momoka/review_claude_md`，基点 `bef1f1b`，提交 `e2c9d3f`、`a89df06`、`58fee43`、`c47763a`）以非快进合并入本地主树 `C:/Users/89400/Momoka`（基点 `0ee3c09`，未推送远端）。合并保留 `master` 上「WinUI 外壳 Fluent 2 重构」条目；主树原有未提交的 scrobbling 工作树清理记录一行暂避并在合并提交后逐字恢复为未提交改动，未纳入本次提交。
 
-- **范围与校验**：整合 [CLAUDE](../../../CLAUDE.md)、[WinUI 验证矩阵](../../../.claude/skills/momoka-verification/references/winui-validation.md)、[材质指南](../../../.claude/skills/momoka-winui-shell/references/materials.md)、[架构专项说明](../../../tests/Momoka.ArchitectureTests/README.md) 与 [check-main-tree-policy.py](../../../tools/check-main-tree-policy.py)，在主树复核策略自检（358 项拒绝反例）、文档链接、文档命令语法、官网镜像、报告凭据、PowerShell 脚本与 Worker 凭据测试；纯文档与非随包策略检查工具变更，仅合并不触发全量编译、桌面探针、发布或快捷方式刷新。
+- **范围与校验**：整合 [CLAUDE](../../../CLAUDE.md)、[WinUI 验证矩阵](../../guides/verification/references/winui-validation.md)、[材质指南](../../guides/winui/references/materials.md)、[架构专项说明](../../../tests/Momoka.ArchitectureTests/README.md) 与 [check-main-tree-policy.py](../../../tools/check-main-tree-policy.py)，在主树复核策略自检（358 项拒绝反例）、文档链接、文档命令语法、官网镜像、报告凭据、PowerShell 脚本与 Worker 凭据测试；纯文档与非随包策略检查工具变更，仅合并不触发全量编译、桌面探针、发布或快捷方式刷新。
 - **待清理**：`review_claude_md` 内容已全部进入本地 `master` 且分支工作树干净，未创建桌面分支快捷方式；因当前会话工作目录仍在 `C:/Users/89400/.gemini/antigravity/worktrees/Momoka/review_claude_md`，该临时分支与工作树目录登记待清理，退出当前会话后从主树移除工作树并删除分支即可。
 
 ## 2026-11-27 WinUI 外壳 Fluent 2 重构（主树 master，已合并／待统一验证）

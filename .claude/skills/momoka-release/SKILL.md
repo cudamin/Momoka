@@ -1,24 +1,22 @@
 ---
 name: momoka-release
-description: >-
-  Verify Momoka changes and ship Windows releases. Use when asked to run 日常维护, or for
-  四道闸门, release probes, triage of 弹幕匹配 / 预告片 logs, version bumps, GitHub Pre-releases,
-  and a requested GitHub Latest release with an unsigned Microsoft Store MSIX for the user to upload.
+description: Momoka 日常维护、版本验证、打包与发布。
+disable-model-invocation: true
 ---
 
 # Momoka packaging and release
 
-Read [CLAUDE.md](../../../CLAUDE.md) from the active worktree at the start and after context compaction. Use the [current verification commands](../../../docs/开发与验证.md#现行规范先读这里), [packaging commands](../../../docs/开发与验证.md#发布与交付), and the [verification skill](../momoka-verification/SKILL.md). Open [release details](references/release-details.md) for log triage, artifact checks, and release notes. Apply the stages requested for this run. For log-only investigation, use log triage and the checks affected by any fix. For a request limited to the Microsoft Store package, use the [Store package procedure](references/release-details.md#store-package-only) and the applicable verification level.
+Read [CLAUDE.md](../../../CLAUDE.md) from the active worktree at the start and after context compaction. Use the [current verification commands](../../../docs/开发与验证.md#现行规范先读这里), [packaging commands](../../../docs/开发与验证.md#发布与交付), and the [verification guide](../../../docs/guides/verification/README.md). Open [release details](references/release-details.md) for log triage, artifact checks, and release notes. Apply the stages requested for this run. For log-only investigation, use log triage and the checks affected by any fix. For a request limited to the Microsoft Store package, use the [Store package procedure](references/release-details.md#store-package-only) and the applicable verification level.
 
 所有入口按[无人值守执行](../../../docs/rules/发布与依赖.md#无人值守执行)办理。远端操作使用已有凭据，在本轮 Git/GCM 进程环境设 `GIT_TERMINAL_PROMPT=0`、`GCM_INTERACTIVE=0`，GitHub CLI 设 `GH_PROMPT_DISABLED=1`。
 
 ## 日常维护
 
-用户明确要求「跑日常维护」或同义操作时，依次完成以下步骤。升版、发行包、发布标签、GitHub Release 和微软商店发行按明确的发版请求办理。
+升版、发行包、发布标签、GitHub Release 和微软商店发行按明确的发版请求办理。
 
 1. **复查新增报错并按需修复。** 按[日志复查流程](references/release-details.md#triage-application-logs)只读检查本机应用日志，从每个分卷实际读到的字节位置续查，另按运行编号检查本轮验证日志。AI 根据复现证据和影响自行决定是否修复。需要修复时直接处理，补测试，重跑受影响的检查。在 [PROGRESS.md](../../../PROGRESS.md) 记录复查时段、版本、处理依据和覆盖缺口。
 2. **刷新桌面快捷方式。** 运行 `tools/shortcut.ps1` 重建本树主快捷方式 `Momoka.lnk`，默认目标为本工作树 `artifacts/publish/win-x64/Momoka.exe` 对应的发布件；写完回读 `TargetPath` 与 `WorkingDirectory`，核对指向该程序及其所在目录，并记入 [PROGRESS.md](../../../PROGRESS.md)。主快捷方式只能指向含批准 `libmpv-2.dll` 且通过校验的发布件；正式发布目录缺失、发布件未通过校验或写入受阻时保留旧快捷方式，不改为指向候选件或体验件，在汇报中写明阻碍、当前目标与补验入口。
-3. **提交并推送到 GitHub。** 按 [Git 与协作](../../../docs/rules/协作与文档.md#git-与协作)执行适用的提交检查并提交本轮改动。核对 `origin` 和远端 `master`，审查整个待推送范围，包括先前未推送的提交。授权范围和提交检查均满足时执行 `git push origin master`，回读远端提交确认。远端已同步时记录核对结果。推送受阻时保留已完成的本地提交并写明原因。
+3. **提交本轮改动。** 按 [Git 与协作](../../../docs/rules/协作与文档.md#git-与协作)执行适用的提交检查并提交。仅在用户明确授权推送后，核对 `origin` 和远端 `master`，审查整个待推送范围，包括先前未推送的提交。授权范围和提交检查均满足时执行 `git push origin master`，回读远端提交确认。推送受阻时保留本地提交并写明原因。
 
 汇报本轮检查及受阻原因、新增报错及处理结果、快捷方式目标与刷新结果、GitHub 推送状态和已核对的远端提交。
 

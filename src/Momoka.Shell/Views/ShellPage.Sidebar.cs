@@ -293,7 +293,7 @@ public sealed partial class ShellPage
         SidebarFavorites.Visibility = Favorites.Visibility;
 
         // MoviePilot 的两条订阅入口跟着服务可用性走：开关已开且本进程真的连得上才算可用。收起只收入口，
-        // 不删订阅也不解除防重状态；条件恢复后它们照原样回来（同 momoka-moviepilot 的入口显隐）。
+        // 不删订阅也不解除防重状态；条件恢复后它们照原样回来（见 docs/guides/moviepilot/README.md 的「可用性与入口显隐」）。
         // 2026-11-18 用户令「去掉侧边栏的订阅分区，订阅按照媒体库顺序排序」：订阅不再单独成段，两条入口
         // 跟库项排在同一张名单里（见 RebuildSidebarLibraries），这里只翻它们自己的显隐 —— 没有分区标题要跟着收。
         var moviePilot = _moviePilotService?.Available == true;

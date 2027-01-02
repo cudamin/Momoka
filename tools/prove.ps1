@@ -1,6 +1,6 @@
 ﻿# 实跑取证：启动本树的 Momoka，等它把真实数据画到屏幕上，截一张实屏，量一组启动与占用数字，
 # 清理后把证据写进 artifacts/proofs/<时间>-<场景>/（manifest.json、proof.md、屏幕截图、日志尾巴）。
-# 这里只证明「跑起来、画出来、量到了」；某个控件按下去的后果仍要用 winapp 的真实输入另跑，见技能。
+# 这里只证明「跑起来、画出来、量到了」；某个控件按下去的后果仍要用 winapp 的真实输入另跑，见 docs/guides/runtime-proof/README.md。
 [CmdletBinding()]
 param(
     # 场景见 tools/proof-common.ps1 的场景表：home / library / detail / episode / settings / menu
