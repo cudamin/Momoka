@@ -571,7 +571,8 @@ public sealed partial class LibraryViewModel : PageViewModel
             _firstPage = false;
             SetPageFailed(false);
             _total = NotLoaded;
-            ResetCursor();
+            _cursor = null;
+            _resumeRead.Clear();
             // 同词、同分类刷新时继续显示已确认的空态。即使请求跨帧，也不先隐藏再重播进场。
             if (!_request.IsSearch || _emptySearch != (_request.SearchTerm, _request.SearchCategory))
                 ShowEmptyNotice = false;
@@ -590,7 +591,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             var start = reset ? 0 : NextPageOffset();
             // HTTP 可以先完成而页面接收回调仍在队列里。读取只消费副本，在同一 UI 提交点确认
             // 查询/载入仍有效后，才把新游标和它的卡片一起发布；已看/删除取消旧页时原账不受影响。
-            var cursor = UsesQueryCursor ? (_cursor ?? NewCursor()).Copy() : null;
+            var cursor = UsesQueryCursor ? _cursor?.Copy() ?? NewCursor() : null;
             var result = cursor is not null
                 ? await ReadCursorAsync(cursor, token).ConfigureAwait(true)
                 : await ReadAsync(start, token).ConfigureAwait(true);
@@ -741,12 +742,6 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     private AggregateQueryCursor NewCursor() => new(_request?.IsSearch == true
         ? SearchChannels().Select(channel => channel.Key) : _sources.Select(source => source.Key));
-
-    private void ResetCursor()
-    {
-        _cursor = UsesQueryCursor ? NewCursor() : null;
-        _resumeRead.Clear();
-    }
 
     private async Task<ItemsResult> ReadCursorAsync(AggregateQueryCursor cursor, CancellationToken token, bool requireAll = false)
     {

@@ -502,6 +502,31 @@ internal static class LibraryResumePagingTests
                 Assert.Equal(playedAgain, fixture.Read<EmbyItem>(card, "Item").UserData!.Played);
             });
 
+        Case("续播刷新：首屏在飞时再次刷新只接收新页面，下一页从新游标开始", async () =>
+        {
+            using var fixture = new Fixture(shell, Page + 1);
+            var firstGate = fixture.Transport.HoldResume(captureBefore: true);
+            var first = fixture.Load();
+            await firstGate.Entered.Task;
+            Assert.True(fixture.HasMore);
+            fixture.Transport.Rows["a"].RemoveAt(0);
+            fixture.Transport.Rows["a"].Add(Item("fresh-tail"));
+            var nextGate = fixture.Transport.HoldResume(captureBefore: true);
+            var next = fixture.Load();
+            await nextGate.Entered.Task;
+            nextGate.Release.TrySetResult();
+            await next;
+            firstGate.Release.TrySetResult();
+            await first;
+            Assert.Equal("a-1", fixture.Ids()[0]);
+            Assert.True(fixture.HasMore);
+            Assert.Equal(Page, fixture.CursorConsumed);
+            await fixture.Load(reset: false);
+            Assert.Equal($"a:0,a:0,a:{Page}", fixture.Transport.Asked());
+            Assert.Equal("fresh-tail", fixture.Ids()[^1]);
+            Assert.False(fixture.HasMore);
+        });
+
         Case("R-013 刚好两整页，按服务器原顺序读完且不再发空请求", async () =>
         {
             using var fixture = new Fixture(shell, 2 * Page);

@@ -99,7 +99,6 @@ public sealed partial class LibraryViewModel : PageViewModel
     private void RefreshUpcomingState() { }
     private void SetPageFailed(bool value) => _pageFailed = value;
     private void RowsArrived() { }
-    private void ResetCursor() { _cursor = null; _resumeRead.Clear(); }
     private void RefreshSnapshotKey() => _snapshotKey = null;
     private void ClearAnchor()
     {
